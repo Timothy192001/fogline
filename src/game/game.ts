@@ -330,6 +330,7 @@ export class Game {
       ['Your kills', String(s.kills)],
       ['Whole line\'s kills', String(this.horde.killed)],
       ['Head shots', String(s.headshots)],
+      ['Limbs shot off', String(s.limbs)],
       ['Accuracy', `${acc}%`],
     ], () => location.reload(), note)
   }

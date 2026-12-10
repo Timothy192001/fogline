@@ -31,7 +31,7 @@ export class Combat {
   readonly gore: Gore
   zombies: Zombie[] = []
   /** Stats for the game-over screen later. */
-  stats = { shots: 0, hits: 0, kills: 0, headshots: 0 }
+  stats = { shots: 0, hits: 0, kills: 0, headshots: 0, limbs: 0 }
   /** Called for every bullet, after it's resolved (gore hooks in here in Stage 5). */
   onShot: ((r: ShotResult, dir: THREE.Vector3, def: GunDef) => void) | null = null
   private ray = new THREE.Raycaster()
@@ -107,6 +107,7 @@ export class Combat {
         this.audio.play('flesh', { at, volume: 1, ref: 5, rate: 0.7 })
       }
       this.stats.hits++
+      this.stats.limbs += hit.severed.filter((p) => p !== 'head').length
       if (out !== 'hit') this.stats.kills++
       if (out === 'head') this.stats.headshots++
       this.hud.hit(out)
