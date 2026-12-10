@@ -16,6 +16,20 @@ import type { Defender } from './waves.ts'
 import type { PartId } from './limbs.ts'
 import type { Audio } from '../engine/audio.ts'
 import type { Puffs } from './effects.ts'
+
+/** How good the AI riflemen are (difficulty). They should thin a wave, not stop it: the player has to matter.
+ *  Tested with an idle player: the line falls around wave 4-5 on its own. */
+export const SQUAD = {
+  /** seconds between shots (bolt, re-aim, settle) */
+  interval: [6, 11] as [number, number],
+  /** hit chance = (aim - metres / 100) * skill, capped at maxHit */
+  aim: 0.45,
+  maxHit: 0.6,
+  /** share of hits that are head shots (instant kill) */
+  head: 0.06,
+  /** damage of a body hit (a shambler has 150) */
+  body: 80,
+}
 import type { Gore } from './gore.ts'
 
 const MODELS = ['soldier_1', 'soldier_2', 'soldier_3', 'soldier_4', 'soldier_5', 'soldier_6']
@@ -264,7 +278,7 @@ export class Squad {
   private fire(s: Soldier): void {
     const z = s.target!
     s.ammo--
-    s.nextShot = 5 + Math.random() * 5
+    s.nextShot = SQUAD.interval[0] + Math.random() * (SQUAD.interval[1] - SQUAD.interval[0])
     if (s.ammo <= 0) {
       s.reloading = 3.4
       if (Math.random() < 0.25) this.say('reload', s)
@@ -277,12 +291,12 @@ export class Squad {
     if (s.camDist < 14) { this.light.position.copy(m); this.light.intensity = 30 }
     // did it hit? better close up, worse in fog, better if they've been aiming at this one a while
     const d = s.pos.distanceTo(z.pos)
-    const p = THREE.MathUtils.clamp((0.55 - d / 100) * s.skill * (z.crawling ? 0.6 : 1), 0.1, 0.75)
+    const p = THREE.MathUtils.clamp((SQUAD.aim - d / 100) * s.skill * (z.crawling ? 0.6 : 1), 0.08, SQUAD.maxHit)
     if (Math.random() > p) return
     const r = Math.random()
-    const part: PartId = r < 0.1 ? 'head' : r < 0.65 ? 'torso' : r < 0.75 ? 'pelvis' : (['upperarm_l', 'upperarm_r', 'thigh_l', 'thigh_r', 'forearm_l', 'shin_r'] as PartId[])[(Math.random() * 6) | 0]
+    const part: PartId = r < SQUAD.head ? 'head' : r < 0.65 ? 'torso' : r < 0.75 ? 'pelvis' : (['upperarm_l', 'upperarm_r', 'thigh_l', 'thigh_r', 'forearm_l', 'shin_r'] as PartId[])[(Math.random() * 6) | 0]
     const dir = z.pos.clone().sub(s.pos).setY(0).normalize()
-    const dmg = part === 'head' ? 999 : part === 'torso' || part === 'pelvis' ? 110 : 70
+    const dmg = part === 'head' ? 999 : part === 'torso' || part === 'pelvis' ? SQUAD.body : 60
     const hit = z.damage(part, dmg, dir)
     const pt = z.chest(new THREE.Vector3())
     this.gore.hit(pt, dir, part === 'head')

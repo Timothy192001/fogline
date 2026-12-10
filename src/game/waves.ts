@@ -1,7 +1,7 @@
 // The horde: waves of zombies out of the fog, how they cross no-man's-land, snag on the wire, climb
 // over the sandbags, and go for the nearest defender in the trench.
 //
-// Waves: wave n has 5 + 3n zombies (every 5th wave is a big one with tanks). Shamblers from the
+// Waves: wave n has 6 + 4n zombies (every 5th wave is a big one with tanks). Shamblers from the
 // start, crawlers from wave 2, runners from wave 3, tanks on waves 5, 10, 15... A short break between
 // waves (ammo topped up, the fog creeps thicker). Zombies are pooled: made once, reused forever.
 import * as THREE from 'three'
@@ -46,6 +46,8 @@ export class Horde {
   inBreak = true
   /** At most this many alive at once (phones: fewer). */
   maxAlive = 22
+  /** Zombies put down by anyone (player and squad) this game. */
+  killed = 0
   private loading = new Set<string>()
   onEvent: ((e: WaveEvent) => void) | null = null
   private sep: { x: number; z: number; r: number }[] = []
@@ -100,7 +102,7 @@ export class Horde {
     this.wave++
     const n = this.wave
     const big = n % 5 === 0
-    let count = 5 + n * 3 + (big ? n : 0)
+    let count = 6 + n * 4 + (big ? n : 0)
     const q: ZombieKind[] = []
     const tanks = big ? 1 + Math.floor(n / 5) : 0
     for (let i = 0; i < tanks; i++) q.push('tank')
@@ -129,7 +131,8 @@ export class Horde {
     const d = this.defenders.filter((q) => q.alive)
     const near = d.length ? d[(Math.random() * d.length) | 0].pos.x : 0
     const x = THREE.MathUtils.clamp(near * 0.5 + (Math.random() - 0.5) * 80, T.x0 + 4, T.x1 - 4)
-    const zz = T.spawnZ + 15 - Math.random() * 20
+    // just inside the fog's reach: about a minute's shamble from the parapet
+    const zz = -70 - Math.random() * 15
     z.place(x, zz, 0)
     this.tracked.add(z)
   }
@@ -144,7 +147,7 @@ export class Horde {
       this.spawnT -= dt
       if (this.queue.length && this.spawnT <= 0 && this.aliveCount < this.maxAlive) {
         this.spawnOne()
-        this.spawnT = this.wave % 5 === 0 ? 0.5 : 0.9 + Math.random() * 0.8
+        this.spawnT = this.wave % 5 === 0 ? 0.4 : 0.6 + Math.random() * 0.6
       }
       if (!this.queue.length && this.aliveCount === 0) {
         this.inBreak = true
@@ -172,7 +175,7 @@ export class Horde {
       if (z.alive) this.think(z, dt, sep[si++], sep)
       z.update(dt, cam)
       if (!z.alive) {
-        if (this.tracked.delete(z)) { this.left--; this.onEvent?.({ type: 'kill', z }) }
+        if (this.tracked.delete(z)) { this.left--; this.killed++; this.onEvent?.({ type: 'kill', z }) }
         if (z.deadT > 1.2 && z.deadT - dt <= 1.2) this.gore.bloodPool(z.pos.x, z.pos.z)
         if (z.deadT > 10) z.sink(dt)
       }

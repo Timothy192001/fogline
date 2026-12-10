@@ -293,16 +293,19 @@ export class Game {
     this.input.releaseMouse()
     const s = this.combat.stats
     const held = Math.max(0, this.horde.wave - 1)
-    if (held > Number(localStorage.getItem('fogline.best') || 0)) localStorage.setItem('fogline.best', String(held))
+    const best = Number(localStorage.getItem('fogline.best') || 0)
+    if (held > best) localStorage.setItem('fogline.best', String(held))
+    const note = held > best && best > 0 ? `New best: ${held} waves held (was ${best})` : held > best ? '' : `Your best: ${best} wave${best === 1 ? '' : 's'} held`
     const mins = Math.floor(this.time / 60), secs = Math.floor(this.time % 60)
     const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0
     this.combat.hud.gameOver([
       ['Waves held', String(held)],
       ['Time in the line', `${mins}:${String(secs).padStart(2, '0')}`],
       ['Men still standing', `${this.squad.aliveCount} / ${this.squad.men.length}`],
-      ['Zombies killed', String(s.kills)],
+      ['Your kills', String(s.kills)],
+      ['Whole line\'s kills', String(this.horde.killed)],
       ['Head shots', String(s.headshots)],
       ['Accuracy', `${acc}%`],
-    ], () => location.reload())
+    ], () => location.reload(), note)
   }
 }

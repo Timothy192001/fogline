@@ -72,8 +72,10 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
 - CrazyGames: same zip. Paths are relative (`base: './'`), so it works in a sub-folder or iframe.
 
 ### Things Tim can change easily
-- Wave size and break: `src/game/waves.ts` (`5 + 3 * n`, 14 s break).
-- Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m, fire every 5–10 s).
+- Wave size and break: `src/game/waves.ts` (`6 + 4 * n`, 14 s break; zombies appear 70–85 m out).
+- Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m) and the `SQUAD` table at its top (fire every
+  6–11 s, hit chance, head-shot share, body damage). Balance check (Dec 10, simulated games): a player who never
+  fires is overrun at wave 4–5; a steady shot (60% hits, a third of them heads) holds 10+ waves.
 - Gun ammo / damage / reload: the `GUNS` table at the top of `src/game/guns.ts`.
 - Fog thickness: `src/game/game.ts` (`0.013 + gloom * 0.01`).
 
@@ -192,6 +194,8 @@ change to a line or two, says so in its commit message, and notes it in its sect
   zombies and the squad have loaded (`loads` in `game.ts`). Progress is megabytes downloaded against the last full
   load on that device (first visit: ~19 MB). On a phone-speed connection (8 Mbit/s) that is about 24 s; the models
   (18 MB) are most of it.
+- Game over: the banner and call-outs clear first; shows your kills and the whole line's kills, and a "New best" or
+  "Your best" line.
 
 ### Sound chat notes
 - **How recordings work:** `src/engine/sfx.ts` `RECORDED` lists each recorded sound and how many variants it has

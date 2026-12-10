@@ -96,10 +96,13 @@ export class Hud {
     this.hurtEl.style.opacity = String(Math.min(1, this.hurtK + steady))
   }
 
-  gameOver(lines: [string, string][], onRestart: () => void): void {
+  gameOver(lines: [string, string][], onRestart: () => void, note = ''): void {
+    // clear anything still on screen so it doesn't show through the panel
+    this.bannerEl.classList.remove('on'); this.bannerT = 0
+    this.callEl?.classList.remove('on'); this.callT = 0
     const o = document.createElement('div')
     o.className = 'overlay'
-    o.innerHTML = `<div class="panel over"><h2>Overrun</h2><table>${lines.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table><button class="big">Try again</button></div>`
+    o.innerHTML = `<div class="panel over"><h2>Overrun</h2>${note ? `<p class="note">${note}</p>` : ''}<table>${lines.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table><button class="big">Try again</button></div>`
     o.querySelector('button')!.addEventListener('click', onRestart)
     this.hurtEl.parentElement!.append(o)
   }

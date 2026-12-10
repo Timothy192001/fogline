@@ -119,3 +119,6 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
   .tb.crouch { bottom: max(34px, calc(env(safe-area-inset-bottom) + 18px)); }
   .panel.menu h1 { font-size: 34px; letter-spacing: 0.22em; }
 }
+
+/* game over: new-best / best line under the title */
+.panel.over .note { margin: -4px 0 10px; color: #d9c48a; letter-spacing: 0.04em; }
