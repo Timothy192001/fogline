@@ -349,3 +349,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
   landing dip, shake; added to the pivot before the wall test) and `JumpFeel` (Jump_Start / Jump_Loop / Jump_Land
   own the body while they play; landing sink goes into `plantFeet`'s base height, tip into the lean). Aim blend uses
   `easeAim`. `fps.ts`: `trauma` and `landDip` are now public (read by the camera).
+- **Smaller download (Main chat's Stage 9 note).** `animations.glb` 3.0 MB -> 1.46 MB: `tools/forge/trim_anims.mjs`
+  keeps only the 14 clips the game plays (`KEEP`; add a clip there before using it) and drops the tracks
+  `fitClips` throws away anyway (bone positions other than pelvis / root, scale tracks stuck at 1). Poses match
+  the old file to 0.0003 (checked on six clips). And `loadCharacter` now returns as soon as the full-detail model
+  is in; the `.lod` / `.far` models load after (setDetail falls back to full detail until they arrive), so Play
+  waits for about 12 MB instead of 18 MB. Textures stay 1024 (the player's own back fills the screen).

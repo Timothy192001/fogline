@@ -193,9 +193,11 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
   const high: THREE.SkinnedMesh[] = []
   inner.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) high.push(o as THREE.SkinnedMesh) })
   // simpler versions: their meshes are bound to this character's own skeleton, hidden until needed
-  const extra = async (file: string | undefined, tag: string): Promise<THREE.SkinnedMesh[]> => {
-    const out: THREE.SkinnedMesh[] = []
-    if (!opts.lod || !file || !high.length) return out
+  // They load after the character is returned (Play waits only for the full-detail model): until they
+  // arrive the lists are empty and setDetail falls back to the full model. Parts hidden on the full model
+  // by then (hair under a helmet) stay hidden on the late ones.
+  const extra = async (file: string | undefined, tag: string, out: THREE.SkinnedMesh[]): Promise<void> => {
+    if (!opts.lod || !file || !high.length) return
     const lg = await loadGltf(new URL(file, base).href).catch(() => null)
     const skeleton = high[0].skeleton
     lg?.scene.traverse((o) => {
@@ -208,13 +210,15 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
       m.castShadow = tag === '_lod'
       m.frustumCulled = false
       m.visible = false
+      if (high.some((h) => h.userData.hidden && (h.material as THREE.Material).name === mat.name)) m.userData.hidden = true
       high[0].parent!.add(m)
       m.bind(skeleton, high[0].bindMatrix)
       out.push(m)
     })
-    return out
   }
-  const [low, far] = await Promise.all([extra(meta.lod, '_lod'), extra(meta.far, '_far')])
+  const low: THREE.SkinnedMesh[] = [], far: THREE.SkinnedMesh[] = []
+  void extra(meta.lod, '_lod', low)
+  void extra(meta.far, '_far', far)
   const root = new THREE.Group()
   root.name = meta.id
   root.add(inner)
