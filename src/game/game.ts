@@ -15,6 +15,7 @@ import { Combat } from './combat.ts'
 import { Horde, type Defender } from './waves.ts'
 import { Squad } from './squad.ts'
 import { Soundscape } from './soundscape.ts'
+import { fitFov } from '../engine/orient.ts'
 
 export class Game {
   readonly stage: Stage
@@ -87,10 +88,9 @@ export class Game {
     this.player.yaw = 0
     this.player.pitch = 0
     if (this.input.touch) {
-      // phones: full screen, sideways (both may be refused; that's fine)
+      // phones: full screen (may be refused; that's fine); upright or sideways both work
       const de = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void }
       try { void (de.requestFullscreen?.() ?? de.webkitRequestFullscreen?.())?.catch?.(() => {}) } catch { /* not allowed */ }
-      try { void (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape').catch(() => {}) } catch { /* not allowed */ }
     }
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
   }
@@ -195,7 +195,7 @@ export class Game {
     vm.sprinting = this.player.sprinting
     vm.moving = Math.min(1, this.player.speed / 3)
     vm.stride = this.player.stride
-    this.player.applyCamera(this.stage.camera, this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov)
+    this.player.applyCamera(this.stage.camera, fitFov(this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov, this.stage.camera.aspect))
     this.stage.follow(this.player.pos)
     this.atmo.update(dt, this.stage.camera)
     if (live && !this.over) {

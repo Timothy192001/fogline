@@ -188,7 +188,10 @@ export class Input {
     const w = this.el.clientWidth || innerWidth
     for (const t of Array.from(e.changedTouches)) {
       if (kind === 'start') {
-        if (t.clientX < w * 0.4 && !this.stick) {
+        // sideways: left 40% moves. Upright: lower-left quarter moves, the rest looks
+        const h = this.el.clientHeight || innerHeight
+        const moveZone = h > w ? t.clientX < w * 0.5 && t.clientY > h * 0.45 : t.clientX < w * 0.4
+        if (moveZone && !this.stick) {
           this.stick = { id: t.identifier, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY }
           this.drawStick()
         } else if (!this.look) {

@@ -119,7 +119,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: n
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
-    ? `<p><b>Left thumb</b> anywhere on the left: move (push to the edge to run).<br><b>Right thumb</b>: drag to look.</p>
+    ? `<p><b>Left thumb</b> anywhere on the left (lower left when upright): move (push to the edge to run).<br><b>Right thumb</b>: drag to look.</p>
        <p><b>FIRE</b> hold to shoot (drag on it to aim) · <b>AIM</b> look down the sights · <b>R</b> reload · <b>⇄</b> swap gun · <b>▾</b> crouch</p>`
     : `<p><b>WASD</b> move · <b>Mouse</b> look · <b>Shift</b> run · <b>C</b> crouch · <b>Space</b> jump</p>
        <p><b>Left click</b> fire · <b>Right click</b> aim · <b>R</b> reload · <b>Q</b> swap gun · <b>Esc</b> pause</p>`

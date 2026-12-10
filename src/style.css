@@ -103,4 +103,18 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .panel.menu .best { margin: 12px 0 0; color: var(--accent); font-size: 13px; }
 #ui.menu-on > :not(.overlay) { display: none !important; }
 .rotate { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: #111; color: var(--ink); text-align: center; letter-spacing: 0.1em; }
-@media (orientation: portrait) and (pointer: coarse) { .rotate { display: grid; } }
+/* Phones held upright: the game plays either way, so the old "turn sideways" screen stays hidden.
+   Upright layout: stick lower left, buttons lower right, ammo and call-outs moved clear of them. */
+@media (orientation: portrait) and (pointer: coarse) {
+  .touch .stick { left: 26%; top: 74%; }
+  #ui.touch-on .ammo { left: auto; right: max(14px, env(safe-area-inset-right)); transform: none; bottom: auto; top: max(12px, env(safe-area-inset-top)); text-align: right; }
+  #ui.touch-on .callout { max-width: 70vw; top: max(92px, calc(env(safe-area-inset-top) + 80px)); }
+  #ui.touch-on .hint { top: 40%; left: 8%; right: 8%; transform: none; text-align: center; }
+  .tb.fire { bottom: max(96px, calc(env(safe-area-inset-bottom) + 80px)); }
+  .tb.aim { bottom: max(150px, calc(env(safe-area-inset-bottom) + 134px)); }
+  .tb.reload { bottom: max(206px, calc(env(safe-area-inset-bottom) + 190px)); }
+  .tb.swap { bottom: max(250px, calc(env(safe-area-inset-bottom) + 234px)); }
+  .tb.jump { bottom: max(40px, calc(env(safe-area-inset-bottom) + 24px)); }
+  .tb.crouch { bottom: max(34px, calc(env(safe-area-inset-bottom) + 18px)); }
+  .panel.menu h1 { font-size: 34px; letter-spacing: 0.22em; }
+}
