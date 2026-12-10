@@ -94,6 +94,11 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   `use` control in `input.ts`, the heat bar in `hud.ts`. The Characters chat's `third.setMounted()` hides your
   soldier while you're behind the gun. Sound (Sound chat): `sound.hmg()` per round, `hmgHeat()` steam hiss, `hmgJam()` when it seizes.
 - Game over now also shows limbs shot off.
+- Phone speed check (checklist 9.4) after today's additions (new gore, faces, helmets, mounted guns): phone
+  landscape view, medium quality: 418–445k triangles and 235–264 draw calls looking out or along the trench,
+  the same as before them. Game code per frame stays ~8–13 ms on the slow test machine, including a headshot
+  volley and firing a mounted gun non-stop. No errors. A real phone is still the final judge (Settings > Low if it
+  stutters).
 
 ### Things Tim can change easily
 - Wave size and break: `src/game/waves.ts` (`6 + 4 * n`, 14 s break; zombies appear 70–85 m out).
