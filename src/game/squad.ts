@@ -168,7 +168,7 @@ export class Squad {
   }
 
   private makeRifles(n: number): void {
-    const model = buildGun('rifle')
+    const model = buildGun('rifle', { lite: true }) // the men's rifles: a light model (248 triangles), seen from metres away
     model.parts.clip.visible = false
     model.root.updateMatrixWorld(true)
     const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>()

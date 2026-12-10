@@ -100,6 +100,8 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   volley and firing a mounted gun non-stop. No errors. A real phone is still the final judge (Settings > Low if it
   stutters).
   After the barbed wire, pick-ups and merging (same check): 451–478k triangles, 235–264 draw calls.
+  After the new guns, impacts and the idle-pool fix, with the squad carrying a light rifle model (`buildGun('rifle',
+  { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
 - Wave size and break: `src/game/waves.ts` (`6 + 4 * n`, 14 s break; zombies appear 70–85 m out).
