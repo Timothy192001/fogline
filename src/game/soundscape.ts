@@ -113,10 +113,12 @@ export class Soundscape {
   private steamLoop: Loop = null
   private hmgN = 0
   private steamFull = 1
-  /** One round from a heavy, water-cooled machine gun at `at` (the muzzle): deeper than the light gun, and links and brass rattle down. */
+  private hmgSeized = false
+  /** One round from the heavy water-cooled MG at `at` (the muzzle): a deeper shot than the light gun, and links and brass rattle down. */
   hmg(at: THREE.Vector3): void {
     if (this.stopped) return
-    this.audio.play('mg', { at, ref: 12, volume: 1, group: 'effects', reverb: 0.4, rate: 0.82 + Math.random() * 0.05 })
+    // the shot: the light gun's recording, slower and deeper (audio.ts ALIAS 'hmg')
+    this.audio.play('hmg', { at, ref: 12, volume: 1, group: 'effects', reverb: 0.4 })
     if (++this.hmgN % 3 === 0) {
       const g = at.clone()
       g.y -= 0.5
@@ -125,9 +127,12 @@ export class Soundscape {
   }
 
   /** How hot the gun is, 0..1, every frame or when it changes: the jacket boils and steam hisses from the vent as it nears overheating. */
-  hmgHeat(k: number): void {
+  hmgHeat(k: number, overheated = false): void {
     const ctx = this.audio.ctx
     if (!ctx || this.stopped) return
+    // seizing up when it overheats: the clank of the jammed action
+    if (overheated && !this.hmgSeized) this.hmgJam()
+    this.hmgSeized = overheated
     const want = k < 0.45 ? 0 : Math.min(1, (k - 0.45) / 0.5) * 0.7
     if (!this.steamLoop && want > 0.02) {
       this.steamLoop = this.audio.play('steam', { loop: true, group: 'effects', volume: 1 })

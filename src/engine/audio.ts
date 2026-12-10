@@ -25,6 +25,10 @@ export interface PlayOpts {
 /** Most sounds playing at once (phones crackle and stutter past a few dozen 3D voices). */
 const MAX_VOICES = 24
 /** Most copies of one sound at once; a new one replaces the oldest (default 5). */
+/** Sounds that are another sound played differently (no files of their own): the heavy water-cooled MG is the light gun's recording, slower and deeper. */
+const ALIAS: Record<string, { of: string; rate: number; volume?: number }> = {
+  hmg: { of: 'mg', rate: 0.84, volume: 1.1 },
+}
 const PER_SOUND: Record<string, number> = { rifle: 4, mg: 6, mg_far: 6, groan: 6, screech: 4, roar: 3, gurgle: 4, step: 4, step_wood: 4, shell: 3, wire: 3, boom: 3 }
 
 interface Voice { name: string; src: AudioBufferSourceNode; g: GainNode; prio: number; t: number; len: number; loop: boolean }
@@ -259,6 +263,8 @@ export class Audio {
 
   /** Play a sound; returns a handle to stop it (for loops) or null if audio isn't running. */
   play(name: string, o: PlayOpts = {}): { stop(): void; gain: GainNode } | null {
+    const al = ALIAS[name]
+    if (al) { name = al.of; o = { ...o, rate: (o.rate ?? 1) * al.rate, volume: (o.volume ?? 1) * (al.volume ?? 1) } }
     const ctx = this.ctx, mix = this.mixer
     if (!ctx || !mix || ctx.state !== 'running') return null
     let list = this.bank.get(name)
