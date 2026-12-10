@@ -251,6 +251,17 @@ function paper(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** Ears ringing after a blow or a blast: a thin high tone with a slow beat, swelling in and dying away. */
+function ring(ctx: BaseAudioContext): AudioBuffer {
+  return buf(ctx, 4.5, (d, sr) => {
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      const env = Math.min(1, t / 0.35) * Math.exp(-t / 1.6)
+      d[i] = env * (Math.sin(2 * Math.PI * 3900 * t) + 0.8 * Math.sin(2 * Math.PI * 3905.5 * t) + 0.15 * Math.sin(2 * Math.PI * 7420 * t))
+    }
+  })
+}
+
 /** Bullet into planks / crates: a hollow knock with a splintery edge. */
 function wood(ctx: BaseAudioContext, seed: number): AudioBuffer {
   return buf(ctx, 0.22, (d, sr) => {
@@ -444,6 +455,7 @@ export const SFX: Record<string, Maker> = {
   wire: (c) => variants(3, (s) => rattle(c, s)),
   heartbeat: (c) => [heartbeat(c)],
   whistle: (c) => variants(3, (s) => whistle(c, s, s === 2 ? [0.4, 1.0] : [0.55, 1.15])),
+  ring: (c) => [ring(c)],
   paper: (c) => variants(2, (s) => paper(c, s)),
   whistle_short: (c) => variants(2, (s) => whistle(c, s + 3, [0.45])),
   breath: (c) => variants(3, (s) => breath(c, s)),

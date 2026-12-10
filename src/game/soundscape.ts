@@ -69,15 +69,35 @@ export class Soundscape {
   }
 
   /** Silence the beds (game over). */
+  /**
+   * The game is over (you fell): the battle drains away over a few seconds while you hit the mud, your ears
+   * ring and your heart slows and stops. Then silence.
+   */
   stop(): void {
-    this.wind?.stop(); this.rain?.stop(); this.music?.stop(); this.musicOld?.stop()
-    for (const l of this.fireLoops) l?.stop()
-    this.flareFizz?.stop()
+    if (this.stopped) return
+    this.stopped = true
+    const ctx = this.audio.ctx
+    const loops = [this.wind, this.rain, this.music, this.musicOld, this.flareFizz, ...this.fireLoops]
+    for (const l of loops) {
+      if (!l) continue
+      if (ctx) {
+        const t = ctx.currentTime
+        l.gain.gain.cancelScheduledValues(t)
+        l.gain.gain.setValueAtTime(l.gain.gain.value, t)
+        l.gain.gain.linearRampToValueAtTime(0, t + 3)
+        setTimeout(() => l.stop(), 3200)
+      } else l.stop()
+    }
     this.fireLoops = []
     this.flareFizz = this.musicOld = null
     this.wind = this.rain = this.music = null
     this.recBed.clear()
-    this.stopped = true
+    this.whistles = []
+    if (!ctx || ctx.state !== 'running') return
+    this.audio.play('bodyfall', { volume: 1, group: 'effects', rate: 0.85 })
+    this.audio.play('ring', { volume: 0.3, group: 'effects' })
+    const beats: [number, number, number][] = [[0.7, 0.8, 1], [2.0, 0.6, 0.94], [3.7, 0.4, 0.88]]
+    for (const [at, volume, rate] of beats) setTimeout(() => this.audio.play('heartbeat', { volume, group: 'effects', rate }), at * 1000)
   }
 
   /** A soldier shouts his call-out ("Here they come!", "Man down!") from where he stands. */
