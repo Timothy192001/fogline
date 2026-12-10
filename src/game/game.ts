@@ -1,4 +1,4 @@
-// Fogline: the game loop. Stage 3 = walk the trench.
+// Fogline: the game loop. Stage 4 = walk the trench and shoot (test zombies shamble in from the fog).
 import * as THREE from 'three'
 import { createStage, type Stage } from '../engine/stage.ts'
 import { Input } from '../engine/input.ts'
@@ -10,6 +10,9 @@ import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
 import { buildMap, T, type MapBuild } from './map.ts'
 import { Atmosphere } from './atmosphere.ts'
+import { defineAll } from '../engine/sfx.ts'
+import { Combat } from './combat.ts'
+import { Zombie, type ZombieKind } from './zombie.ts'
 
 export class Game {
   readonly stage: Stage
@@ -20,6 +23,9 @@ export class Game {
   world!: Walkable
   map!: MapBuild
   atmo!: Atmosphere
+  combat!: Combat
+  zombies: Zombie[] = []
+  private usingPad = false
   private pause!: PauseMenu
   private clock = new THREE.Clock()
   private hint: HTMLElement
@@ -62,6 +68,12 @@ export class Game {
     this.player = new FpsPlayer(this.world)
     // on the fire step in the middle of the line, looking out over no-man's-land
     this.player.spawn(0, (T.front + T.stepEdge) / 2, 0)
+    defineAll(this.audio)
+    this.combat = new Combat(this.stage.scene, this.stage.camera, this.audio, this.player, this.map, this.ui, this.input.touch)
+    const st = this.stage
+    this.combat.vm.setEnv(st.scene.environment, st.sun.position.clone().normalize(), st.sun.color, st.sun.intensity, st.hemi.color, st.hemi.groundColor, st.hemi.intensity)
+    void this.spawnTestZombies()
+    setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.input.showTouch(true)
     this.fpsEl(settings.showFps)
     this.stage.renderer.setAnimationLoop(() => this.frame())
@@ -83,14 +95,57 @@ export class Game {
       this.hint.style.opacity = this.input.touch ? '0.7' : '0'
     }
     const live = !this.pause.isOpen && this.input.locked
-    if (live) this.player.update(dt, c)
-    this.player.applyCamera(this.stage.camera, this.player.aiming ? 45 : FPS.fov)
+    const cb = this.combat
+    const vm = cb.vm
+    if (live) {
+      const m = cb.assist(dt, this.usingPad)
+      c.lookYaw *= m
+      c.lookPitch *= m
+      // no aiming while reloading or swapping (phones: the AIM toggle switches off)
+      if (vm.state === 'reload' || vm.state === 'lower') c.aim = false
+      if (c.reload) { vm.reload(); if (this.input.touch) this.input.setAim(false) }
+      if (c.swap) vm.swap()
+      this.player.update(dt, c)
+      if (!this.player.sprinting) vm.trigger(c.firePressed, c.fire)
+    }
+    vm.aiming = this.player.aiming
+    vm.sprinting = this.player.sprinting
+    vm.moving = Math.min(1, this.player.speed / 3)
+    vm.stride = this.player.stride
+    this.player.applyCamera(this.stage.camera, this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov)
     this.stage.follow(this.player.pos)
     this.atmo.update(dt, this.stage.camera)
+    for (const z of this.zombies) this.updateTestZombie(z, dt)
+    cb.update(dt)
+    vm.update(dt, live ? c.lookYaw : 0, live ? c.lookPitch : 0, this.stage.camera)
     this.audio.setListener(this.stage.camera)
     this.stage.renderer.render(this.stage.scene, this.stage.camera)
+    vm.render(this.stage.renderer, this.stage.camera.aspect)
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
   }
 }
 
+
+// ---------------------------------------------------------------- Stage 4 test targets
+export interface Game {
+  spawnTestZombies(): Promise<void>
+  updateTestZombie(z: Zombie, dt: number): void
+}
+
+Game.prototype.spawnTestZombies = async function (this: Game) {
+  const list: [string, ZombieKind][] = [['zombie_thin', 'shambler'], ['zombie_heavy', 'tank'], ['zombie_runner', 'runner'], ['zombie_helmet', 'shambler'], ['zombie_thin', 'shambler'], ['zombie_crawler', 'crawler']]
+  const zs = await Promise.all(list.map(([id, k]) => Zombie.load(id, k)))
+  zs.forEach((z, i) => {
+    this.stage.scene.add(z.c.root)
+    z.place(-12 + i * 5 + Math.random() * 2, -22 - i * 7, (Math.random() - 0.5) * 0.3)
+    this.zombies.push(z)
+  })
+  this.combat.zombies = this.zombies
+}
+
+Game.prototype.updateTestZombie = function (this: Game, z: Zombie, dt: number) {
+  z.update(dt, this.stage.camera)
+  // back to the far side of no-man's-land once they're dead a while or reach the wire
+  if ((!z.alive && z.deadT > 5) || z.pos.z > -5) z.place(-25 + Math.random() * 50, -55 - Math.random() * 25, (Math.random() - 0.5) * 0.3)
+}

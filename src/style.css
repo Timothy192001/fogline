@@ -51,3 +51,25 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .tb.crouch { right: max(196px, calc(env(safe-area-inset-right) + 170px)); bottom: 30px; }
 .tb.swap { right: max(110px, calc(env(safe-area-inset-right) + 84px)); bottom: 200px; width: 46px; height: 46px; }
 .tb.pause { top: max(10px, env(safe-area-inset-top)); right: 50%; transform: translateX(50%); width: 44px; height: 34px; border-radius: 6px; font-size: 11px; }
+
+/* ---------- Stage 4: hit marker + ammo */
+.hitmark { position: fixed; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; pointer-events: none; opacity: 0; }
+.hitmark i { position: absolute; left: 50%; top: 50%; width: 9px; height: 2px; background: #fff; box-shadow: 0 0 2px #000; }
+.hitmark i:nth-child(1) { transform: translate(-50%, -50%) rotate(45deg) translate(-9px); }
+.hitmark i:nth-child(2) { transform: translate(-50%, -50%) rotate(135deg) translate(-9px); }
+.hitmark i:nth-child(3) { transform: translate(-50%, -50%) rotate(225deg) translate(-9px); }
+.hitmark i:nth-child(4) { transform: translate(-50%, -50%) rotate(315deg) translate(-9px); }
+.hitmark.show { animation: hm 0.32s ease-out; }
+.hitmark.kill i { background: #d42a1c; }
+.hitmark.head i { background: #ff3020; width: 13px; height: 3px; }
+.hitmark.head { animation: hmh 0.5s ease-out; }
+@keyframes hm { 0% { opacity: 1; transform: scale(1.25); } 60% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
+@keyframes hmh { 0% { opacity: 1; transform: scale(1.7) rotate(8deg); } 50% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; } }
+.ammo { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); color: #e8e2d0; font: 600 15px/1.1 system-ui, sans-serif; text-shadow: 0 1px 3px #000; text-align: right; pointer-events: none; }
+.ammo b { font-size: 30px; }
+.ammo b.low { color: #e0503a; }
+.ammo small { display: block; font-size: 11px; opacity: 0.75; letter-spacing: 0.06em; text-transform: uppercase; }
+#ui.touch-on .ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: max(8px, env(safe-area-inset-bottom)); text-align: center; }
+#ui.touch-on .ammo b { font-size: 22px; }
+.tip { position: fixed; left: 50%; top: 60%; transform: translateX(-50%); color: #f0e8d0; font: 600 14px system-ui, sans-serif; text-shadow: 0 1px 3px #000; pointer-events: none; }
+#ui.touch-on .hint { bottom: auto; top: 62px; }

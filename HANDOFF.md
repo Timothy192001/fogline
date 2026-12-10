@@ -24,6 +24,24 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
 - **Stage 3 — DONE.** The trench line (`src/game/map.ts`) and the weather (`src/game/atmosphere.ts`). You start on
   the fire step at the middle of a 120 m trench, looking over the sandbags into no-man's-land.
 
+- **Stage 4 — DONE.** Guns and shooting. Rifle (10 rounds, work the bolt after each shot, reloads with 5-round
+  clips), revolver (6 rounds, breaks open to reload), light machine gun built and ready (unlocked by waves in
+  Stage 6). Aim down the sights, recoil, muzzle flash + light + smoke, ejected cases, hit markers (white hit,
+  red kill, big red headshot) with sounds. Six test zombies shamble in from the fog to shoot at.
+
+### Guns (Stage 4)
+- `src/game/guns.ts` numbers + models (made in code, generic period designs). `src/game/viewmodel.ts` the arms,
+  the gun's moves (bolt, reloads, swap, sprint, sway, bob) and its own little scene drawn over the world so the
+  gun never pokes into walls. `src/game/combat.ts` turns a shot into a bullet: an instant ray from the screen
+  centre tested against each zombie's 11 body-part capsules, the walls/sandbags, and the ground.
+- Head = instant kill. Rifle body shot 110 / limb 70 vs 150 health (gore and per-limb health come in Stage 5).
+- Aim assist (Settings, on by default, phones + controllers only): look slows a little over a zombie; pressing
+  AIM pulls the sights most of the way onto a zombie within ~8°.
+- Sounds are made by code for now (`src/engine/sfx.ts`): shots with echo, bolt clicks, clip, cases, hit ticks.
+  Real CC0 recordings can replace them later (put files in `public/sounds/`).
+- Phone: FIRE (hold; drag on it to look), AIM toggle, R reload, ⇄ swap. Desktop: left click fire, right click
+  aim, R reload, Q swap.
+
 ### The map (Stage 3)
 - Trench ~1.75 m deep along x (-60..60): plank walls with uprights, fire step (stand on it to see over the
   sandbags; crouch to hide), duckboards over standing water, 4 ladders (walk into them to climb out the back),

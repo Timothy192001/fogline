@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import type { ConcreteTier } from '../engine/perf.ts'
 import { T, outsideHeight } from './map.ts'
 
-function softTexture(seed: number): THREE.Texture {
+export function softTexture(seed: number): THREE.Texture {
   // a soft, lumpy cloud puff (drawn once into a canvas)
   const c = document.createElement('canvas')
   c.width = c.height = 128

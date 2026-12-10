@@ -1,0 +1,212 @@
+// Shooting: turns a trigger pull into a bullet. The bullet is an instant ray from the middle of the
+// screen (with a little spread when not aiming) tested against every zombie's body parts, the
+// trench walls / sandbags / props, and the ground. Then: hit marker, sound, dirt or blood puff.
+// Also aim assist for phones and controllers.
+import * as THREE from 'three'
+import type { Audio } from '../engine/audio.ts'
+import { settings } from '../engine/settings.ts'
+import type { FpsPlayer } from '../engine/fps.ts'
+import { ViewModel } from './viewmodel.ts'
+import type { GunDef } from './guns.ts'
+import { Puffs } from './effects.ts'
+import { Hud } from './hud.ts'
+import { groundAt, type MapBuild } from './map.ts'
+import type { Zombie } from './zombie.ts'
+import type { PartId } from './limbs.ts'
+
+export interface ShotResult {
+  zombie: Zombie | null
+  part: PartId | null
+  point: THREE.Vector3
+  result: 'kill' | 'head' | 'hit' | 'world' | 'none'
+}
+
+const DEG = Math.PI / 180
+
+export class Combat {
+  readonly vm: ViewModel
+  readonly puffs: Puffs
+  readonly hud: Hud
+  zombies: Zombie[] = []
+  /** Stats for the game-over screen later. */
+  stats = { shots: 0, hits: 0, kills: 0, headshots: 0 }
+  /** Called for every bullet, after it's resolved (gore hooks in here in Stage 5). */
+  onShot: ((r: ShotResult, dir: THREE.Vector3, def: GunDef) => void) | null = null
+  private ray = new THREE.Raycaster()
+  private walls: THREE.Object3D[]
+  private snap: { yaw: number; pitch: number; t: number } | null = null
+  private wasAiming = false
+  readonly muzzleLight = new THREE.PointLight(0xffb060, 0, 14, 1.6)
+
+  constructor(
+    private scene: THREE.Scene,
+    private camera: THREE.PerspectiveCamera,
+    private audio: Audio,
+    private player: FpsPlayer,
+    map: MapBuild,
+    ui: HTMLElement,
+    private touch: boolean,
+  ) {
+    this.walls = map.solids.filter((o) => o.name !== 'ground')
+    this.puffs = new Puffs(scene)
+    this.hud = new Hud(ui)
+    scene.add(this.muzzleLight)
+    this.vm = new ViewModel({
+      shot: (def, muzzle) => this.shoot(def, muzzle),
+      sound: (name, volume) => this.audio.play(name, { volume: volume ?? 0.8, group: 'effects' }),
+    })
+  }
+
+  /** Fire one bullet. */
+  private shoot(def: GunDef, muzzleCam: THREE.Vector3): void {
+    this.stats.shots++
+    const cam = this.camera
+    // gun sound with a long tail
+    this.audio.play(def.sound, { volume: def.id === 'pistol' ? 0.8 : 1, reverb: 0.35, group: 'effects' })
+    // camera kick
+    const kick = def.kick * (this.player.aiming ? 0.75 : 1)
+    this.player.kick(kick, (Math.random() - 0.5) * kick * 0.5)
+    this.player.shake(def.id === 'rifle' ? 0.12 : 0.05)
+    // world-space muzzle: smoke and a flash of light
+    const muzzle = cam.localToWorld(muzzleCam.clone())
+    this.muzzleLight.position.copy(muzzle)
+    this.muzzleLight.intensity = def.id === 'pistol' ? 25 : 45
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
+    this.puffs.burst(muzzle.clone().addScaledVector(fwd, 0.15), fwd, { count: def.id === 'mg' ? 2 : 5, speed: 2.2, spread: 0.35, size: [0.12, 0.9], life: 2.2, alpha: 0.32, color: 0x9c9a94, drag: 2.5, grav: 0.25 })
+
+    // bullet direction: centre of the screen + spread
+    const moving = Math.min(1, this.player.speed / 3)
+    const spread = (this.player.aiming ? def.adsSpread : def.hipSpread) * (1 + moving * 0.8) * DEG
+    const dir = fwd.clone()
+    if (spread > 0) {
+      const r = Math.sqrt(Math.random()) * spread, a = Math.random() * Math.PI * 2
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion)
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion)
+      dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize()
+    }
+    const o = cam.getWorldPosition(new THREE.Vector3())
+    const res = this.trace(o, dir, def.range)
+    const r: ShotResult = { zombie: null, part: null, point: res.point, result: 'none' }
+    if (res.zombie && res.part) {
+      const z = res.zombie
+      const dmg = res.part === 'head' ? def.damage.head : res.part === 'torso' || res.part === 'pelvis' ? def.damage.torso : def.damage.limb
+      const out = z.damage(res.part, dmg, dir)
+      r.zombie = z; r.part = res.part; r.result = out
+      this.stats.hits++
+      if (out !== 'hit') this.stats.kills++
+      if (out === 'head') this.stats.headshots++
+      this.hud.hit(out)
+      this.audio.play(out === 'head' ? 'headshot' : out === 'kill' ? 'kill' : 'hit', { volume: 0.55, group: 'effects' })
+      this.audio.play('flesh', { at: res.point, volume: 0.9, ref: 4 })
+      this.puffs.burst(res.point, dir, { count: settings.gore === 'off' ? 0 : 6, speed: 2.5, spread: 0.5, size: [0.05, 0.4], life: 0.7, alpha: settings.gore === 'reduced' ? 0.3 : 0.7, color: 0x5a0c0a, drag: 3, grav: -2.5 })
+    } else if (res.t < Infinity) {
+      r.result = 'world'
+      const n = res.normal ?? new THREE.Vector3(0, 1, 0)
+      const soft = res.what === 'ground'
+      this.puffs.burst(res.point, n, { count: 5, speed: soft ? 3 : 2, spread: 0.45, size: [0.06, 0.55], life: 1.1, alpha: 0.55, color: soft ? 0x4a3d30 : 0x6b5c45, drag: 3, grav: -3 })
+      this.puffs.burst(res.point, n, { count: 2, speed: 0.6, spread: 0.8, size: [0.2, 0.9], life: 2, alpha: 0.2, color: 0x6a6258, drag: 1, grav: 0.2 })
+      this.audio.play('thud', { at: res.point, volume: 0.7, ref: 3 })
+    }
+    this.onShot?.(r, dir, def)
+  }
+
+  /** Follow a bullet: nearest of zombies, walls/props, ground. */
+  trace(o: THREE.Vector3, dir: THREE.Vector3, range: number): { t: number; point: THREE.Vector3; zombie?: Zombie; part?: PartId; normal?: THREE.Vector3; what?: string } {
+    let best = Infinity
+    let hitZ: Zombie | undefined, part: PartId | undefined
+    let normal: THREE.Vector3 | undefined, what = ''
+    // ground: march the height field, then refine
+    const step = 0.35
+    let prevT = 0
+    for (let t = step; t <= range; t += t < 20 ? step : step * 3) {
+      const x = o.x + dir.x * t, y = o.y + dir.y * t, z = o.z + dir.z * t
+      if (y < groundAt(x, z)) {
+        let lo = prevT, hi = t
+        for (let k = 0; k < 8; k++) {
+          const m = (lo + hi) / 2
+          if (o.y + dir.y * m < groundAt(o.x + dir.x * m, o.z + dir.z * m)) hi = m
+          else lo = m
+        }
+        best = hi
+        normal = new THREE.Vector3(0, 1, 0)
+        what = 'ground'
+        break
+      }
+      prevT = t
+    }
+    // walls, sandbags, crates
+    this.ray.set(o, dir)
+    this.ray.far = Math.min(best, range)
+    this.ray.near = 0.2
+    const hits = this.ray.intersectObjects(this.walls, false)
+    if (hits.length && hits[0].distance < best) {
+      best = hits[0].distance
+      normal = hits[0].face ? hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld) : undefined
+      if (normal && normal.dot(dir) > 0) normal.negate()
+      what = hits[0].object.name
+    }
+    // zombies
+    for (const zb of this.zombies) {
+      if (!zb.alive && zb.deadT > 0.4) continue
+      const h = zb.hitTest(o, dir, Math.min(best, range))
+      if (h && h.t < best) { best = h.t; hitZ = zb; part = h.part }
+    }
+    const point = o.clone().addScaledVector(dir, Math.min(best, range))
+    return { t: best, point, zombie: hitZ, part, normal, what }
+  }
+
+  /**
+   * Aim assist (phones and controllers, if on in Settings): look slows down a little while the
+   * crosshair is on a zombie, and starting to aim pulls the sights onto a nearby one.
+   * Returns the multiplier for this frame's look movement.
+   */
+  assist(dt: number, usingPad: boolean): number {
+    const on = settings.aimAssist && (this.touch || usingPad)
+    const aiming = this.player.aiming
+    let mult = 1
+    if (on) {
+      const cam = this.camera
+      const o = cam.getWorldPosition(new THREE.Vector3())
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
+      let bestA = Infinity
+      let bestP: THREE.Vector3 | null = null
+      const p = new THREE.Vector3()
+      for (const z of this.zombies) {
+        if (!z.alive) continue
+        z.chest(p)
+        const d = p.clone().sub(o)
+        const dist = d.length()
+        if (dist > 90) continue
+        const ang = Math.acos(THREE.MathUtils.clamp(d.dot(fwd) / dist, -1, 1))
+        if (ang < bestA) { bestA = ang; bestP = p.clone() }
+      }
+      if (bestP && bestA < 3.5 * DEG) mult = 0.55
+      if (aiming && !this.wasAiming && bestP && bestA < 8 * DEG) {
+        // turn toward the target's chest, most of the way, over a fraction of a second
+        const d = bestP.sub(o).normalize()
+        const yaw = Math.atan2(-d.x, -d.z)
+        const pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1))
+        this.snap = { yaw, pitch, t: 0.16 }
+      }
+    }
+    this.wasAiming = aiming
+    if (this.snap) {
+      const s = this.snap
+      const k = Math.min(1, dt / s.t) * 0.75
+      let dy = s.yaw - this.player.yaw
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy))
+      this.player.yaw += dy * k
+      this.player.pitch += (s.pitch - this.player.pitch) * k
+      s.t -= dt
+      if (s.t <= 0 || !aiming) this.snap = null
+    }
+    return mult
+  }
+
+  update(dt: number): void {
+    this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 900)
+    this.puffs.update(dt, this.scene.fog as THREE.FogExp2)
+    const vm = this.vm
+    this.hud.setAmmo(vm.gun.name, vm.ammo, vm.spare, vm.state === 'reload', this.touch)
+  }
+}

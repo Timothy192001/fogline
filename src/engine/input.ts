@@ -56,6 +56,7 @@ export class Input {
   holdKey(code: string, down: boolean): void {
     if (down) this.keys.add(code)
     else this.keys.delete(code)
+    if (code === 'Mouse0' && down) this.edge.fire = true
   }
 
   constructor(private el: HTMLElement, private ui: HTMLElement) {
@@ -123,8 +124,8 @@ export class Input {
       my = -dy * s
       if (m > 1.25) sprint = true
     }
-    let fire = this.mouseFire || this.touchFire
-    let aim = this.mouseAim || this.touchAim
+    let fire = this.mouseFire || this.touchFire || k.has('Mouse0')
+    let aim = this.mouseAim || this.touchAim || k.has('Mouse2')
     const ed = this.edge
     let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch
     let lookYaw = this.lx, lookPitch = this.ly
