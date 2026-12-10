@@ -327,10 +327,19 @@ def zombie_skin(rgb, t, seed, size, cover, pos, h, eye_d, mouthm, handm, head_y,
     rgb = mix(rgb, rgb * 0.74 + MUD * 0.1, body * np.clip((0.84 - h) / 0.04, 0, 1) * (0.7 + 0.3 * n))
     # skin that was under the uniform (seen only through the tears): in the shadow of the cloth, filthy,
     # soaked in old blood. Without this it is lit like open skin and reads as a pale sticker on the chest.
-    if underm is not None:
-        u = np.clip(underm, 0, 1)
-        rgb = mix(rgb, rgb * 0.38 + MUD * 0.1, u * (0.85 + 0.15 * n))
-        rgb = mix(rgb, BLOOD_DRY * (0.55 + 0.45 * nf)[..., None], u * np.clip((liv - 0.4) * 2.5, 0, 1) * 0.6 * t['blood'])
+    # Not every patch is flagged (some garments cover skin without deleting it), so all of the torso counts
+    # when a tunic is worn. Bruised, filthy and bloodied rather than near-black: a whole sleeve torn away
+    # read as a black sleeve when it was darkened to a third.
+    u = np.clip(underm, 0, 1) if underm is not None else np.zeros_like(h)
+    if t.get('tunic', True):
+        # hips up to the base of the neck (measured down from the eyes, so it fits any height)
+        torso = np.clip((h - 0.5) / 0.03, 0, 1) * np.clip(((head_y - 0.17) - y) / 0.02, 0, 1) * np.clip((0.19 - np.abs(x)) / 0.03, 0, 1)
+        u = np.maximum(u, torso)
+    if u.any():
+        rgb = mix(rgb, rgb * np.array([0.6, 0.52, 0.58]) + MUD * 0.08, u * (0.75 + 0.25 * n))
+        if t.get('tunic', True):   # torso skin is only ever seen through a hole in the tunic: deep in its shadow
+            rgb = mix(rgb, rgb * np.array([0.5, 0.42, 0.44]), torso * (0.8 + 0.2 * n))
+        rgb = mix(rgb, BLOOD_DRY * (0.6 + 0.5 * nf)[..., None], u * np.clip((liv - 0.35) * 2.2, 0, 1) * 0.55 * t['blood'])
     return rgb
 
 

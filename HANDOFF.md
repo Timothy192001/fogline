@@ -405,6 +405,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   so the fronts overlap, eases the collar in to sit on the neck and lifts it over the skin's ragged cut edge. The
   chest skin under the collar is painted as a grey-khaki flannel shirt (`trench.shirt_under`), so any gap reads as
   shirt. Moves existing points only: triangle counts unchanged.
+- **Zombie tears.** Torso skin on a zombie in a tunic is now always painted as seen through a tear (deep shadow,
+  bruised, old blood). Some patches weren't flagged as under-clothes, so the heavy's chest tear showed a pale
+  blue-white block. Bare arms where a sleeve is gone are darkened only gently (the crawler had a black-looking
+  arm). Runner's shirt is a muddier khaki (`#6a6450`, was reading white).
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).
 - Ladder and parapet sounds: soundscape.update takes `climbing` (game.ts passes player.climbing): a wooden knock per rung (every 0.314 m), a step off at the top. Zombies changing state to 'climb' (sandbag scrape) and then 'trench' (thud dropping in) are heard from zombie.state.
