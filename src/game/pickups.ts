@@ -94,46 +94,85 @@ export class Pickups {
 
   constructor(scene: THREE.Scene, private audio: Audio) {
     const duck = T.duck
-    const wood = new THREE.MeshStandardMaterial({ color: 0x5b4530, roughness: 0.85 })
-    const lid = new THREE.MeshStandardMaterial({ color: 0x4d3a28, roughness: 0.9 })
-    const tin = new THREE.MeshStandardMaterial({ color: 0x2f302b, roughness: 0.5, metalness: 0.6 })
+    const tin = new THREE.MeshStandardMaterial({ color: 0x2a2b27, roughness: 0.55, metalness: 0.6 })
     const brass = new THREE.MeshStandardMaterial({ color: 0x8a6a35, roughness: 0.35, metalness: 0.8 })
+    const iron = new THREE.MeshStandardMaterial({ color: 0x2b2724, roughness: 0.7, metalness: 0.5 })
+    const rope = new THREE.MeshStandardMaterial({ color: 0x4a4132, roughness: 1 })
+    const webbing = new THREE.MeshStandardMaterial({ color: 0x504a33, roughness: 0.95 })
+    // weathered deal planks: each plank its own shade (only colour data: the box is merged into one mesh)
+    const planks = [0x5b4530, 0x544029, 0x62492f, 0x4e3b28, 0x584430].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.88 }))
+    const dark = new THREE.MeshStandardMaterial({ color: 0x2c2118, roughness: 0.95 }) // inside, out of the light
+    let pk = 0
+    const plank = () => planks[pk++ % planks.length]
+    const part = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): THREE.Mesh => {
+      const o = new THREE.Mesh(g, m)
+      o.position.set(x, y, z)
+      o.rotation.set(rx, ry, rz)
+      return o
+    }
 
-    /** A wooden ammunition box (rope handles, lid propped open), with drums or clips inside. */
+    /** A wooden ammunition box: plank walls with small gaps, end cleats with rope handles, iron straps, and a
+     *  hinged plank lid propped open against the trench wall. Hollow, so what is inside shows. */
     const box = (x: number, z: number, yaw: number, drums: boolean): { root: THREE.Group; contents: THREE.Group } => {
       const root = new THREE.Group()
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.3, 0.34), wood)
-      body.position.y = 0.15
-      const top = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.025, 0.36), lid)
-      top.position.set(0, 0.32, 0.2)
-      top.rotation.x = -1.2 // propped open against the wall
-      const bands = new THREE.Mesh(new THREE.BoxGeometry(0.63, 0.31, 0.02), lid)
-      bands.position.set(0, 0.15, 0)
+      const shell = new THREE.Group()
+      const L = 0.62, H = 0.3, D = 0.34, t = 0.016, gap = 0.003
+      const ph = (H - t - 2 * gap) / 3 // three planks up each wall
+      for (let i = 0; i < 3; i++) {
+        const y = t + ph / 2 + i * (ph + gap)
+        for (const sz of [-1, 1]) shell.add(part(new THREE.BoxGeometry(L, ph, t), plank(), 0, y, sz * (D / 2 - t / 2)))
+        for (const sx of [-1, 1]) shell.add(part(new THREE.BoxGeometry(t, ph, D - 2 * t), plank(), sx * (L / 2 - t / 2), y, 0))
+      }
+      shell.add(part(new THREE.BoxGeometry(L, t, D), plank(), 0, t / 2, 0)) // bottom
+      shell.add(part(new THREE.BoxGeometry(L - 2 * t, 0.002, D - 2 * t), dark, 0, t + 0.001, 0)) // shadowed floor
+      // gaps between the planks read as dark lines: a dark core just inside the walls
+      for (const sz of [-1, 1]) shell.add(part(new THREE.BoxGeometry(L - 0.004, H - t, 0.002), dark, 0, t + (H - t) / 2, sz * (D / 2 - t - 0.001)))
+      for (const sx of [-1, 1]) {
+        // end cleat with a rope handle looped through it
+        shell.add(part(new THREE.BoxGeometry(0.022, 0.05, D - 0.06), plank(), sx * (L / 2 + 0.011), H - 0.07, 0))
+        const handle = new THREE.TorusGeometry(0.045, 0.007, 5, 12, Math.PI)
+        shell.add(part(handle, rope, sx * (L / 2 + 0.03), H - 0.1, 0, 0, Math.PI / 2, Math.PI))
+        // iron corner straps
+        for (const sz of [-1, 1]) shell.add(part(new THREE.BoxGeometry(0.035, H + 0.002, 0.035), iron, sx * (L / 2 - 0.012), H / 2, sz * (D / 2 - 0.012)))
+      }
+      // two iron bands round the long sides
+      for (const bx of [-0.19, 0.19]) for (const sz of [-1, 1]) shell.add(part(new THREE.BoxGeometry(0.028, H - 0.01, 0.004), iron, bx, H / 2, sz * (D / 2 + 0.002)))
+      // the lid: two planks on two battens, hinged at the back edge and leaning back against the wall
+      const lid = new THREE.Group()
+      for (const k of [0, 1]) lid.add(part(new THREE.BoxGeometry(L + 0.02, 0.018, D / 2 - 0.002), plank(), 0, 0.009, -(k + 0.5) * (D / 2)))
+      for (const bx of [-0.22, 0.22]) lid.add(part(new THREE.BoxGeometry(0.05, 0.016, D - 0.05), plank(), bx, -0.008, -D / 2))
+      for (const bx of [-0.2, 0.2]) {
+        lid.add(part(new THREE.BoxGeometry(0.03, 0.004, 0.14), iron, bx, 0.02, -0.07)) // hinge straps
+        lid.add(part(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 6), iron, bx, 0.005, 0, 0, 0, Math.PI / 2)) // knuckle
+      }
+      lid.position.set(0, H, D / 2)
+      lid.rotation.x = 1.92 // just past upright, resting on the revetment
+      shell.add(lid)
+
       const contents = new THREE.Group()
       if (drums) {
-        // Lewis gun pan magazines, stacked
-        for (let i = 0; i < 2; i++) {
-          const d = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.045, 18), tin)
-          d.position.set(-0.14 + i * 0.27, 0.32 + (i ? 0.01 : 0), 0)
-          d.rotation.z = (i - 0.5) * 0.08
-          contents.add(d)
+        // Lewis gun pan magazines (47 rounds each): flat drums with a centre hub, stacked inside
+        const pan = (px: number, py: number, pz: number, tilt: number) => {
+          contents.add(part(new THREE.CylinderGeometry(0.11, 0.11, 0.045, 20), tin, px, py, pz, tilt, 0, tilt * 0.6))
+          contents.add(part(new THREE.CylinderGeometry(0.028, 0.028, 0.062, 10), iron, px, py + 0.004, pz, tilt, 0, tilt * 0.6))
         }
+        pan(-0.15, 0.2, 0, 0.03); pan(0.15, 0.2, 0.01, -0.04)
+        pan(-0.14, 0.247, 0.01, -0.02); pan(0.15, 0.25, -0.01, 0.06)
       } else {
-        // bandoliers and five-round clips of brass
-        for (let i = 0; i < 9; i++) {
-          const c = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.012), brass)
-          c.position.set(-0.22 + (i % 5) * 0.1, 0.3, -0.07 + Math.floor(i / 5) * 0.12)
-          c.rotation.y = (Math.random() - 0.5) * 0.6
-          contents.add(c)
+        // cotton bandolier packets in rows, loose five-round charger clips on top, and a slung bandolier
+        for (let i = 0; i < 8; i++) {
+          const g = new THREE.BoxGeometry(0.13, 0.055, 0.075)
+          contents.add(part(g, webbing, -0.21 + (i % 4) * 0.14, 0.2 + (i % 3) * 0.004, -0.075 + Math.floor(i / 4) * 0.15, 0, (Math.random() - 0.5) * 0.08))
         }
-        const band = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.018, 5, 14), lid)
-        band.rotation.x = Math.PI / 2
-        band.scale.set(1.4, 1, 1)
-        band.position.set(0.05, 0.31, 0.02)
-        contents.add(band)
+        const clip = new THREE.BoxGeometry(0.056, 0.012, 0.016)
+        for (let i = 0; i < 9; i++) {
+          contents.add(part(clip, brass, -0.2 + (i % 5) * 0.095 + Math.random() * 0.02, 0.235, -0.07 + Math.floor(i / 5) * 0.12 + Math.random() * 0.03, 0, (Math.random() - 0.5) * 1.2))
+        }
+        const sling = new THREE.TorusGeometry(0.12, 0.016, 5, 16)
+        const s = part(sling, webbing, 0.08, 0.245, 0.02, Math.PI / 2, 0, 0.3)
+        s.scale.set(1.35, 1, 0.5)
+        contents.add(s)
       }
-      const shell = new THREE.Group()
-      shell.add(body, top, bands)
       bake(shell, true) // the box itself: one mesh, the only one casting a shadow
       bake(contents, false) // drums or clips: one mesh, hidden when taken
       root.add(shell, contents)
