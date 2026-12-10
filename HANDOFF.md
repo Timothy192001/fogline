@@ -275,6 +275,11 @@ change to a line or two, says so in its commit message, and notes it in its sect
   (`JumpFeel`: take-off / airborne / soft dip or hard landing with stagger) and `src/engine/camfeel.ts`
   (`CamFeel`: camera trail, stride bob, landing dip, positional shake; `easeAim`). Pure functions, no scene;
   the Characters chat adds the calls in `third.ts`. Tuning in `JUMP` and `CAMFEEL`.
+- **Hit reactions and death falls (Sound chat, agreed with Main + Characters):** `src/game/reactions.ts`
+  (`HitReact`): spring bend away from the shot, knock-back, walk stall (`react.slow`), arm spin, leg buckle;
+  deaths fall along the bullet (Death01 / Hit_Knockback backwards, turned up to 70 deg; face-down topple from
+  behind). Squad men jolt when hit (`Soldier.hurt(dmg, from)`). Called last each frame, after gait/poses.
+  Also fixed: pooled zombies kept their death clip mixed into the walk (`place()` now stops old clips).
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
