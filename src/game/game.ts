@@ -112,7 +112,8 @@ export class Game {
     this.fires.setTier(this.perf.tier)
     this.player = new FpsPlayer(this.world)
     // on the fire step in the middle of the line, looking out over no-man's-land
-    this.player.spawn(0, (T.front + T.stepEdge) / 2, 0)
+    // on the fire step, just clear of the front wall (the 0.3 m body must not touch it or it can't slide)
+    this.player.spawn(0, T.front + 0.33, 0)
     defineAll(this.audio)
     this.combat = new Combat(this.stage.scene, this.stage.camera, this.audio, this.player, this.map, this.ui, this.input.touch)
     const st = this.stage
