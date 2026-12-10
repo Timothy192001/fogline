@@ -42,6 +42,12 @@ where in the original recording it was cut from.
 | `screech_6` (zombieDeath2), `zattack_1`..`6` (zombieYell1, 2, 3, 4, 8, 9), `zdie_1`..`3` (zombieDeath1, 3, 4) | Voice Effects Zombie-Skeleton-Monster Human Male.zip | https://opengameart.org/content/zombie-skeleton-monster-voice-effects | ArcadeParty | CC0 |
 | `screech_7`, `gurgle_1`..`5` | hungry-ghoul.ogg (18.33, 5.35, 21.77, 23.28, 24.89, 26.46 s) | https://opengameart.org/content/hungry-ghoul | Darsycho | CC0 |
 | `roar_1`..`4` (pitched down 20%) | monsters-snarls-3.ogg (12.05 s), monster-snarl-attack.ogg (4.92 s, 9.69 s), monster-snarls.ogg (0.13 s) | https://opengameart.org/content/monster-snarls | Darsycho | CC0 |
+| `wind_1` (24 s loop, softened above 1.8 kHz) | storm_arwen_2022.flac (from 2 s) | https://opengameart.org/content/storm-arwen-2022 | Tsorthan Grove | CC0 |
+| `rain_1` (20 s loop) | Rain MP3.zip: 4.mp3 (from 3 s) | https://opengameart.org/content/rain-loopable | Ylmir | CC0 |
+| `boom_1` | NenadSimic - Muffled Distant Explosion.wav | https://opengameart.org/content/muffled-distant-explosion | NenadSimic | CC0 |
+| `boom_2` | explosion_somewhere_far.mp3 | https://opengameart.org/content/explosion-somewhere-far | pauliuw | CC0 |
+| `boom_3`, `boom_4` (muffled) | cannon_fire_1.ogg, cannon_hit_wall_1.ogg | https://opengameart.org/content/battle-at-sea | Thimras | CC0 |
+| `boom_5` (thunder roll, muffled, used as far artillery) | rain-thunder.ogg (from 21.3 s) | https://opengameart.org/content/rain-long-thunder | WuxiaScrub | CC0 |
 
 ## Characters (Characters chat)
 _Add one row per downloaded file: file, source URL, author, licence. CC0 only._

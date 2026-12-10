@@ -188,6 +188,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   down), gurgles (crawlers, 6). New, all from `soundscape.ts` with no changes elsewhere: a death cry (`zdie`) when
   a zombie dies, an attack snarl (`zattack`, tanks roar) when one starts a swing, a pain grunt (`zpain`, 60% of
   hits, at most every 0.2 s) when one is shot. ~0.35 MB.
+- **Step 3 done:** recorded wind (Storm Arwen) and rain loops, 5 distant shell blasts. Fixed in `soundscape.ts`:
+  about half the far shelling was placed past the 160 m cut-off and never played (now 70-145 m away); the
+  wind bed could stay silent for the whole game if it wasn't ready at the first frame (beds now start when
+  ready and cross-fade to the recording when it arrives); beds stay quiet after game over. ~0.37 MB.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

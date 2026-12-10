@@ -4,6 +4,7 @@
 // the breaks.
 import * as THREE from 'three'
 import type { Audio } from '../engine/audio.ts'
+import type { MixGroup } from '../engine/mix.ts'
 import { settings } from '../engine/settings.ts'
 import type { Zombie } from './zombie.ts'
 
@@ -13,14 +14,17 @@ export class Soundscape {
   private wind: Loop = null
   private rain: Loop = null
   private music: Loop = null
-  private started = false
   private boomT = 8
   private groanT = 1
   private lastStride = 0
   private musicLevel = 0
   /** Last frame's state of each zombie, to notice a death, a new swing or a fresh hit. */
+  /** Beds already playing their real recording. */
+  private recBed = new Set<string>()
   private seen = new WeakMap<Zombie, { alive: boolean; swing: number; flinch: number }>()
   private painT = 0
+  /** Game over: the beds stay quiet (a new game reloads the page). */
+  private stopped = false
 
   constructor(private audio: Audio) {}
 
@@ -28,19 +32,38 @@ export class Soundscape {
   stop(): void {
     this.wind?.stop(); this.rain?.stop(); this.music?.stop()
     this.wind = this.rain = this.music = null
+    this.recBed.clear()
+    this.stopped = true
+  }
+
+  /** Keep a looping bed going: start it once its sound exists; swap in the recording (2 s cross-fade). */
+  private bed(cur: Loop, name: string, group: MixGroup, volume: number): Loop {
+    const rec = this.audio.recorded.has(name)
+    if (cur && (!rec || this.recBed.has(name))) return cur
+    const h = this.audio.play(name, { loop: true, group, volume })
+    if (!h) return cur
+    if (rec) this.recBed.add(name)
+    const ctx = this.audio.ctx
+    if (cur && ctx) {
+      const t = ctx.currentTime, full = h.gain.gain.value
+      h.gain.gain.setValueAtTime(0, t)
+      h.gain.gain.linearRampToValueAtTime(full, t + 2)
+      cur.gain.gain.setValueAtTime(cur.gain.gain.value, t)
+      cur.gain.gain.linearRampToValueAtTime(0, t + 2)
+      setTimeout(() => cur.stop(), 2200)
+    }
+    return h
   }
 
   update(dt: number, o: { zombies: Zombie[]; stride: number; speed: number; grounded: boolean; inWave: boolean; cam: THREE.Camera; onBoom?: (k: number) => void }): void {
     const ctx = this.audio.ctx
-    if (!ctx || ctx.state !== 'running') return
-    if (!this.started) {
-      this.started = true
-      this.wind = this.audio.play('wind', { loop: true, group: 'ambience', volume: 0.55 })
-      this.music = this.audio.play('music', { loop: true, group: 'music', volume: 0 })
-    }
+    if (!ctx || ctx.state !== 'running' || this.stopped) return
+    // the beds start as soon as their sound is ready, and cross-fade to the recording when it arrives
+    this.wind = this.bed(this.wind, 'wind', 'ambience', 0.55)
+    if (!this.music) this.music = this.audio.play('music', { loop: true, group: 'music', volume: 0 })
     // rain bed follows the setting
-    if (settings.rain && !this.rain) this.rain = this.audio.play('rain', { loop: true, group: 'ambience', volume: 0.35 })
-    if (!settings.rain && this.rain) { this.rain.stop(); this.rain = null }
+    if (settings.rain) this.rain = this.bed(this.rain, 'rain', 'ambience', 0.35)
+    if (!settings.rain && this.rain) { this.rain.stop(); this.rain = null; this.recBed.delete('rain') }
     // music: up in a wave, down in the breaks
     this.musicLevel += ((o.inWave ? 0.55 : 0.18) - this.musicLevel) * Math.min(1, dt * 0.3)
     if (this.music) this.music.gain.gain.value = this.musicLevel
@@ -50,8 +73,9 @@ export class Soundscape {
     if (this.boomT <= 0) {
       this.boomT = 12 + Math.random() * 28
       const near = Math.random()
-      const a = Math.random() * Math.PI * 2
-      const at = new THREE.Vector3(Math.cos(a) * 140, 0, -Math.abs(Math.sin(a)) * 160 - 40).add(o.cam.position)
+      // somewhere out front or off to the sides, 70-145 m away (inside the 160 m cut-off for 3D sounds)
+      const a = Math.random() * Math.PI, d = 145 - near * 75
+      const at = new THREE.Vector3(Math.cos(a) * d, 0, -Math.sin(a) * d).add(o.cam.position)
       this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5 })
       if (near > 0.7) o.onBoom?.((near - 0.7) * 0.4)
     }

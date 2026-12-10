@@ -40,6 +40,8 @@ export class Audio {
   private trim = new Map<string, number>()
   private wantTrim = new Map<string, number>()
   private t0 = 0
+  /** Sounds whose real recording has arrived (the code-made one is no longer used). */
+  readonly recorded = new Set<string>()
 
   constructor() {
     const unlock = () => {
@@ -128,6 +130,7 @@ export class Audio {
       const ok = got.filter((b): b is AudioBuffer => !!b)
       if (ok.length) {
         this.bank.set(name, ok)
+        this.recorded.add(name)
         const t = this.wantTrim.get(name)
         if (t !== undefined) this.trim.set(name, t)
       }

@@ -352,10 +352,16 @@ export const RECORDED: Record<string, { n: number; gain?: number }> = {
   zpain: { n: 6 },
   zattack: { n: 6 },
   zdie: { n: 5 },
+  boom: { n: 5 },
+  rain: { n: 1 },
+  wind: { n: 1 },
 }
 
 /** Loop points (s) for recorded loops, per file: [loopStart, loopEnd] (the files carry a little wrap-around). */
-export const LOOPS: Record<string, [number, number]> = {}
+export const LOOPS: Record<string, [number, number]> = {
+  wind_1: [0.25, 24.25],
+  rain_1: [0.25, 20.25],
+}
 
 type Bank = {
   define(name: string, make: Maker): void
