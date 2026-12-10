@@ -5,10 +5,10 @@
   "lod": "zombie_thin.lod.glb",
   "far": "zombie_thin.far.glb",
   "animations": "animations.glb",
-  "height": 1.722,
-  "builtHeight": 1.722,
+  "height": 1.844,
+  "builtHeight": 1.844,
   "rig": "makehuman",
-  "hipScale": 0.9903830313047802,
+  "hipScale": 1.0721715956785345,
   "kind": "zombie",
   "gear": {
     "type": "shambler"

@@ -5,10 +5,10 @@
   "lod": "zombie_runner.lod.glb",
   "far": "zombie_runner.far.glb",
   "animations": "animations.glb",
-  "height": 1.615,
-  "builtHeight": 1.615,
+  "height": 1.591,
+  "builtHeight": 1.591,
   "rig": "makehuman",
-  "hipScale": 0.9266021617428356,
+  "hipScale": 0.9108660694588658,
   "kind": "zombie",
   "gear": {
     "type": "runner"

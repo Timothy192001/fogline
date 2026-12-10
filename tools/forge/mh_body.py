@@ -316,7 +316,7 @@ def make(skel_path, mh, with_clothes=True):
         hv = np.array(sorted(hidden))
         val = trench.noise3(to_m(V[hv]), 9.0, int(ts['seed']) + 47)
         thr = 1 - ts['tears'] * 0.55
-        hidden -= set(hv[val >= thr - 0.05].tolist())
+        hidden -= set(hv[val >= thr - 0.12].tolist())   # a margin, so no hole can be seen through
     # body (with UV seams split), minus the skin hidden under clothes
     body_f = [i for i, gg in enumerate(G) if gg == 'body' and not any(v in hidden for v in F[i])]
     key = {}; Pv, UVv, Tris = [], [], []
@@ -409,6 +409,10 @@ def build(skel_path, out):
             sim = trench.skin(Image.open(os.path.join(sd, diffuse[0])), p, R, H, eye_centres)
             mat = {'name': 'mh_skin', 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex(sim)}, 'metallicFactor': 0, 'roughnessFactor': 0.55},
                    'normalTexture': {'index': tex(skin_detail_normal(sim), size=1024), 'scale': 0.6}, 'extensions': dict(SKIN_SHEEN)}
+            if trench.settings(R)['kind'] == 'zombie':   # dead skin: waxy, a little clammy, no warm glow
+                mat['pbrMetallicRoughness']['roughnessFactor'] = 0.47
+                mat['normalTexture']['scale'] = 0.85
+                mat['extensions'] = {'KHR_materials_sheen': {'sheenColorFactor': [0.07, 0.08, 0.07], 'sheenRoughnessFactor': 0.5}}
         elif p['name'] == 'fire_eyes':
             mat = {'name': 'fire_eyes', 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex(trench.eyes(Image.open(eye_png), R), png=True, size=256)}, 'metallicFactor': 0, 'roughnessFactor': 0.15}}
         elif p['name'] == 'mh_outfit':
@@ -422,7 +426,9 @@ def build(skel_path, out):
         else:
             pngs = [f for f in os.listdir(p['dir']) if f.endswith('.png') and 'normal' not in f and '_ao' not in f]
             pngs.sort(key=lambda f: 'diffuse' not in f)
-            mat = {'name': p['name'], 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex(Image.open(os.path.join(p['dir'], pngs[0])), png=True, size=512)}, 'metallicFactor': 0, 'roughnessFactor': 0.6},
+            img = Image.open(os.path.join(p['dir'], pngs[0]))
+            if p['name'] == 'fire_hair': img = trench.hair(img, R)
+            mat = {'name': p['name'], 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex(img, png=True, size=512)}, 'metallicFactor': 0, 'roughnessFactor': 0.6},
                    'alphaMode': 'MASK', 'alphaCutoff': 0.4, 'doubleSided': True}
             nm = normal_png(p['dir'])
             if nm and p['name'] == 'fire_hair':

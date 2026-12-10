@@ -15,19 +15,24 @@
   "proportions": 0.6,
   "skin": "young_asian_male",
   "hair": "short02",
-  "hair_color": "#151110",
-  "top": "male_casualsuit05"
+  "hair_color": "#1a1512",
+  "top": "male_casualsuit03"
  },
  "trench": {
   "kind": "zombie",
-  "uniform": "#55503a",
+  "uniform": "#5d5237",
   "mud": 0.85,
   "grime": 0.6,
-  "decay": 0.7,
+  "decay": 0.65,
   "tears": 0.3,
   "wounds": 6,
   "blood": 0.6,
-  "seed": 25
+  "seed": 25,
+  "skin": "#7d8372",
+  "livor": 0.5,
+  "kit_loss": 0.15,
+  "rank": 1,
+  "hair_loss": 0.3
  },
  "gear": {
   "type": "shambler",

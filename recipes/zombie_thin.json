@@ -8,26 +8,30 @@
   "eye_color": "brown",
   "eyebrows": "eyebrow001",
   "shoes": "shoes03",
-  "age": 0.4,
-  "muscle": 0.25,
-  "weight": 0.12,
+  "age": 0.55,
+  "muscle": 0.15,
+  "weight": 0.05,
   "height": 0.6,
   "proportions": 0.4,
   "skin": "young_caucasian_male",
   "hair": "short04",
-  "hair_color": "#2b2520",
-  "top": "male_casualsuit01"
+  "hair_color": "#2a2420",
+  "top": "male_casualsuit02"
  },
  "trench": {
   "kind": "zombie",
-  "uniform": "#55503a",
+  "uniform": "#5b5036",
   "mud": 0.85,
   "grime": 0.6,
   "decay": 0.8,
   "tears": 0.4,
   "wounds": 7,
-  "blood": 0.6,
-  "seed": 21
+  "blood": 0.55,
+  "seed": 21,
+  "skin": "#8b908b",
+  "livor": 0.6,
+  "kit_loss": 0.55,
+  "hair_loss": 0.55
  },
  "gear": {
   "type": "shambler"

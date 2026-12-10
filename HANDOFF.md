@@ -220,3 +220,14 @@ change to a line or two, says so in its commit message, and notes it in its sect
 - Soldiers now use the lighter collared shirt (`male_casualsuit03`) or plain sweater (`02`) as the tunic base,
   so every soldier has the same or fewer triangles than v1 (soldier 1 and 3: 40k -> 28k).
 - Helmets / caps are still the ones made in `src/game/gear.ts` (main chat's file, not changed).
+- **Step 2 — zombie variety (done).** All five are now dead British soldiers in the same painted WW1 kit, torn
+  and with parts missing (recipe `"kit_loss"`), and each has its own look: shambler (thin) waxy grey-blue, starved;
+  helmeted shambler grey-green, full kit with a lance-corporal stripe; runner fresh yellow-grey in his shirt sleeves
+  (recipe `"shirt"` colour) with lots of fresh blood; crawler bald, rotted green-brown, most kit gone; tank (heavy)
+  bloated purple-grey with heavy lividity in a greatcoat-like jacket. New zombie skin painter (`trench.zombie_skin`):
+  lividity pooled low and on the back (`"livor"`), vein marbling, rot patches, slipped skin, bruised sunken eyes,
+  dark dried lips with crusted blood streaks (no more red ring), ragged wounds and bullet holes placed in 3-D, filthy
+  scalp. Zombie hair is thinned and patchy (`"hair_loss"`). Zombie skin is waxier (lower roughness, cold sheen).
+  All five are under their v1 triangle counts (crawler and thin: ~40k / 38k -> ~30k / 26k).
+- `src/engine/character.ts`: clothes' inside faces (seen through tears, collars, sleeves) are now shaded dark
+  in the shader (one shared variant, no extra cost); before, they reflected the sky and showed as grey-white patches.

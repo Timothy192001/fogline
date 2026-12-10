@@ -5,10 +5,10 @@
   "lod": "zombie_crawler.lod.glb",
   "far": "zombie_crawler.far.glb",
   "animations": "animations.glb",
-  "height": 1.728,
-  "builtHeight": 1.728,
+  "height": 1.716,
+  "builtHeight": 1.716,
   "rig": "makehuman",
-  "hipScale": 0.9954174932296777,
+  "hipScale": 0.9959191208796917,
   "kind": "zombie",
   "gear": {
     "type": "crawler"

@@ -154,6 +154,10 @@ def outfit(im, p, R, H, clothes_name, ao_path=None):
         # slight colour drift across the garment (faded on the shoulders, darker low down)
         drift = fbm((size, size), 90, seed + 3)
         tint = base[None, None, :] * (0.92 + drift[..., None] * 0.16)
+        if t.get('shirt'):   # shirt sleeves: the top half (and the sleeves) in the shirt's colour
+            top = np.clip((h - 0.575) / 0.01, 0, 1)
+            top = np.maximum(top, np.clip(S['arm'] * 2 - 0.6, 0, 1))
+            tint = mix(tint, hex_rgb(t['shirt'])[None, None, :] * (0.92 + drift[..., None] * 0.16), top)
         col = tint * np.clip(shade, 0.35, 1.5)[..., None] * wool((size, size), seed + 11)[..., None]
         # worn: lighter on high points (shoulders, elbows) via the shading's bright parts
         col = mix(col, col * 1.12 + 6, np.clip((shade - 1.05) * 2, 0, 1) * 0.5)
@@ -218,6 +222,118 @@ def zombie_outfit(col, P, T, UV, h, m, t, size, seed, is_shoes):
 
 
 # ---------- skin ----------
+def ridged(shape, scale, seed, octaves=3):
+    """Thin branching lines (vein / marbling network), 0..1."""
+    v = np.zeros(shape, np.float32); a = 1.0; tot = 0
+    for o in range(octaves):
+        f = value_noise(shape, scale / (2 ** o), seed + o * 13)
+        v += a * (1 - np.abs(f * 2 - 1)) ** 6; tot += a; a *= 0.55
+    return np.clip(v / tot * 1.6, 0, 1)
+
+
+def zombie_skin(rgb, t, seed, size, cover, pos, h, eye_d, mouthm, handm, head_y, H, P, n, nf):
+    """Dead skin: a bloodless base tone with blotchy variation, lividity pooled low and on the back,
+    marbled veins, rot patches, slipped skin, sunken bruised eyes, dark crusted lips, torn wounds and
+    bullet holes. All placed by body position, so nothing breaks at the texture seams."""
+    decay = t['decay']
+    lum = rgb @ np.array([0.299, 0.587, 0.114])
+    ref = max(1.0, np.median(lum[cover]) if cover.any() else np.median(lum))
+    target = hex_rgb(t['skin'])
+    # base: the living skin's light/dark kept (pores, features), its colour moved to the dead tone;
+    # a little of the original hue stays so faces don't all look alike
+    tone = target[None, None, :] * np.clip(0.68 + 0.32 * lum / ref, 0.5, 1.15)[..., None]
+    patch = fbm((size, size), 70, seed + 63)
+    tone = tone * (0.88 + 0.24 * n)[..., None]
+    tone = mix(tone, tone * np.array([1.05, 1.02, 0.86]), np.clip((patch - 0.5) * 3, 0, 1) * 0.6)   # yellowed
+    tone = mix(tone, tone * np.array([0.9, 0.95, 1.06]), np.clip((0.5 - patch) * 3, 0, 1) * 0.6)    # grey-blue
+    rgb = mix(rgb, tone, np.full(lum.shape, 0.78 + 0.18 * decay))
+    x, y, z = pos[..., 0], pos[..., 1], pos[..., 2]
+    face = np.clip((y - (head_y - 0.16)) / 0.03, 0, 1)
+    body = 1 - face
+    # lividity: purple-red blood settled in the lower and back parts
+    liv = fbm((size, size), 24, seed + 65)
+    low = np.clip((0.55 - h) / 0.25, 0, 1) + np.clip(-z / 0.08, 0, 1) * 0.8
+    w = np.clip((liv - 0.42) * 2.5, 0, 1) * np.clip(low, 0, 1) * t.get('livor', 0.6)
+    rgb = mix(rgb, rgb * np.array([0.78, 0.55, 0.68]) + np.array([12, 0, 10]), w * 0.8)
+    # marbling: dark green-brown vein network, strongest on the chest, shoulders, neck and thighs
+    veins = ridged((size, size), 40, seed + 67)
+    where = np.clip((0.86 - h) / 0.08, 0, 1) * (0.4 + 0.6 * fbm((size, size), 60, seed + 69))
+    rgb = mix(rgb, rgb * np.array([0.42, 0.47, 0.38]), veins * where * decay * 0.75)
+    # face veins: finer and fainter, round the temples and neck
+    rgb = mix(rgb, rgb * np.array([0.55, 0.55, 0.65]), ridged((size, size), 14, seed + 71) * face * decay * 0.35)
+    # rot: dark green-black soft blotches, and slipped skin (paler patches with a dark raw rim)
+    rot = fbm((size, size), 20, seed + 73)
+    rw = np.clip((rot - 0.62) * 4, 0, 1) * decay * (0.5 + 0.5 * body)
+    rgb = mix(rgb, np.array([46, 50, 34], float) * (0.8 + 0.4 * nf)[..., None], rw * 0.85)
+    slip = fbm((size, size), 16, seed + 75)
+    sl = np.clip((slip - 0.66) * 6, 0, 1) * decay * body
+    rim = np.clip(1 - np.abs(slip - 0.66) / 0.02, 0, 1) * decay * body
+    rgb = mix(rgb, rgb * np.array([1.12, 1.0, 0.96]) + np.array([14, 6, 6]), sl * 0.6)
+    rgb = mix(rgb, np.array([70, 32, 28], float), rim * 0.6)
+    # sunken, bruised eye sockets and a red-rimmed lid line
+    sock = np.clip(1 - eye_d, 0, 1) ** 1.4
+    rgb = mix(rgb, rgb * np.array([0.3, 0.22, 0.27]), sock * 0.9)
+    rgb = mix(rgb, np.array([95, 35, 38], float), np.clip(1 - np.abs(eye_d - 0.42) / 0.06, 0, 1) * 0.35)
+    # lips: dark, dried, pulled back; crusted old blood round the mouth and dribbled down the chin
+    lips = np.clip(mouthm * 3 - 1.4, 0, 1)
+    rgb = mix(rgb, np.array([48, 26, 30], float), lips * 0.9)
+    my = head_y - 0.085
+    crust = np.clip(mouthm ** 2 * 1.5, 0, 1) * np.clip((nf - 0.3) * 2.5, 0, 1)
+    streaks = (np.sin(x / 0.0035 + nf * 5) > 0.6) * np.clip((my - y) / 0.004, 0, 1) * np.clip(1 - (my - y) / 0.075, 0, 1) \
+        * np.clip(1 - np.abs(x) / 0.028, 0, 1) * (z > 0.03)
+    rgb = mix(rgb, BLOOD_DRY * 0.8 * (0.7 + 0.3 * nf)[..., None], np.clip(crust + streaks * 0.8, 0, 1) * t['blood'] * 0.85)
+    # wounds (placed in 3-D so they wrap round seams): torn ones with a bruised halo, a raw red ring,
+    # yellowish fat at the edge and a dark wet hole; small bullet holes with a dark rim
+    rng = np.random.default_rng(seed + 59)
+    hv = P[:, 1] / H
+    ok = np.where((hv > 0.25) & (P[:, 1] < head_y - 0.12) & (np.abs(P[:, 0]) < 0.36))[0]   # not the face or hands
+    jag = fbm((size, size), 6, seed + 77)
+    for i in range(int(t['wounds'])):
+        if not len(ok): break
+        ctr = P[ok[rng.integers(len(ok))]]
+        bullet = i % 3 == 2
+        r = rng.uniform(0.006, 0.01) if bullet else rng.uniform(0.018, 0.04)
+        stretch = np.array([1.0, rng.uniform(0.6, 1.8), 1.0])           # some long gashes
+        d = np.linalg.norm((pos - ctr) / stretch, axis=-1) / r * (0.75 + 0.5 * jag)
+        halo = np.clip(1.9 - d, 0, 1) * 0.6
+        rgb = mix(rgb, rgb * np.array([0.55, 0.42, 0.5]), halo)
+        if not bullet:
+            fat = np.clip(1 - np.abs(d - 1.15) * 5, 0, 1)
+            rgb = mix(rgb, np.array([150, 128, 82], float), fat * 0.5)
+        ring = np.clip(1 - np.abs(d - 1.0) * 3.5, 0, 1)
+        rgb = mix(rgb, np.array([78, 20, 16], float) * (0.75 + 0.4 * jag)[..., None], ring * 0.8)
+        core = np.clip((1.0 - d) * 3, 0, 1)
+        rgb = mix(rgb, np.array([26, 6, 6], float) + np.array([40, 6, 4], float) * jag[..., None], core)
+        # a run of blood down from it
+        run = np.clip(1 - np.abs(x - ctr[0]) / (r * 0.6), 0, 1) * np.clip((ctr[1] - y) / 0.004, 0, 1) * np.clip(1 - (ctr[1] - y) / (r * 4), 0, 1) * (np.abs(z - ctr[2]) < r)
+        rgb = mix(rgb, BLOOD_DRY, run * 0.7 * t['blood'])
+    # scalp: grey, filthy, with old scabs (shows where the hair has fallen out)
+    scalp = np.clip((y - (head_y + 0.01)) / 0.03, 0, 1)
+    rgb = mix(rgb, rgb * 0.55 + MUD * 0.22, scalp * (0.55 + 0.35 * n))
+    rgb = mix(rgb, np.array([60, 30, 26], float), scalp * np.clip((nf - 0.68) * 5, 0, 1) * 0.7)
+    # hands: dirty nails and knuckles, grazed
+    rgb = mix(rgb, rgb * 0.5 + MUD * 0.2, np.clip(handm * (nf - 0.3) * 2, 0, 1) * 0.7)
+    # the body (not the face) is filthier and darker: it's been in the mud for months
+    rgb = mix(rgb, rgb * 0.55 + MUD * 0.16, body * np.clip((0.84 - h) / 0.04, 0, 1) * (0.7 + 0.3 * n))
+    return rgb
+
+
+def hair(im, R):
+    """Zombie hair: thinned and patchy (fallen out in clumps), matted and dull."""
+    t = settings(R)
+    if t['kind'] != 'zombie' or not t.get('hair_loss', 0.4): return im
+    a = np.asarray(im.convert('RGBA'), np.float32).copy()
+    sz = a.shape[:2]
+    loss = t.get('hair_loss', 0.4)
+    patch = fbm(sz, sz[0] / 6, int(t['seed']) + 91)
+    thin = value_noise(sz, 1.5, int(t['seed']) + 93)
+    keep = (patch > loss * 0.55) & (thin > loss * 0.6)
+    a[..., 3] *= keep
+    a[..., :3] *= 0.7 + 0.3 * fbm(sz, 8, int(t['seed']) + 95)[..., None]
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA')
+
+
+# ---------- skin (soldier and zombie) ----------
 def skin(im, p, R, H, eye_centres):
     t = settings(R); seed = int(t['seed'])
     size = 1024
@@ -232,44 +348,13 @@ def skin(im, p, R, H, eye_centres):
     jaw = np.clip(((head_y - 0.045) - c[:, 1]) / 0.025, 0, 1) * np.clip((c[:, 1] - (head_y - 0.15)) / 0.02, 0, 1) * np.clip(c[:, 2] / 0.04 + 0.5, 0, 1)
     hand = np.clip((0.55 - hgt) / 0.05, 0, 1) * (np.abs(c[:, 0]) > 0.18)
     mouth = np.exp(-(((c[:, 1] - (head_y - 0.085)) / 0.02) ** 2)) * np.exp(-((c[:, 0] / 0.03) ** 2)) * (c[:, 2] > 0.05)
-    m, cover = kit.raster(T, UV, np.stack([np.clip(de / 0.06, 0, 1), jaw, hand, np.clip(hgt, 0, 1), mouth], 1), size)
+    m, cover = kit.raster(T, UV, np.stack([np.clip(de / 0.06, 0, 1), jaw, hand, np.clip(hgt, 0, 1), mouth, c[:, 0], c[:, 1], c[:, 2]], 1), size)
     eye_d, jawm, handm, h, mouthm = m[..., 0], m[..., 1], m[..., 2], m[..., 3], m[..., 4]
+    pos = m[..., 5:8]
     n = fbm((size, size), 30, seed + 51)
     nf = fbm((size, size), 4, seed + 53)
     if t['kind'] == 'zombie':
-        lum = rgb @ np.array([0.299, 0.587, 0.114])
-        target = hex_rgb(t['skin'])
-        dead = target[None, None, :] * (lum / max(1.0, np.median(lum[cover]) if cover.any() else np.median(lum)))[..., None] * (0.85 + 0.3 * n)[..., None]
-        rgb = mix(rgb, dead, np.full(lum.shape, min(1.0, 0.6 + t['decay'] * 0.4)))
-        # mottling and dark veins
-        mott = fbm((size, size), 18, seed + 55)
-        rgb = mix(rgb, rgb * np.array([0.75, 0.68, 0.72]), np.clip((mott - 0.55) * 3, 0, 1) * t['decay'])
-        veins = np.abs(fbm((size, size), 22, seed + 57) - 0.5) < 0.012
-        rgb = mix(rgb, rgb * np.array([0.55, 0.5, 0.62]), veins.astype(np.float32) * 0.5 * t['decay'])
-        # sunken eyes: dark, bruised sockets
-        sock = np.clip(1 - eye_d, 0, 1) ** 1.5
-        rgb = mix(rgb, rgb * np.array([0.32, 0.25, 0.28]), sock * 0.85)
-        # wounds: dark red-black blotches with a raw ring
-        rng = np.random.default_rng(seed + 59)
-        th = hgt[T].mean(1)
-        tri_ok = np.where((th > 0.25) & (th < 0.9))[0]
-        for _ in range(int(t['wounds'])):
-            if not len(tri_ok): break
-            ti = tri_ok[rng.integers(len(tri_ok))]
-            uv = UV[T[ti]].mean(0); cx, cy = uv[0] * size, (1 - uv[1]) * size
-            r = rng.uniform(10, 26)
-            yy, xx = np.ogrid[:size, :size]
-            d = np.sqrt((xx - cx) ** 2 + (yy - cy) ** 2) / r * (0.8 + 0.4 * nf)
-            core = np.clip(1.2 - d, 0, 1)
-            ring = np.clip(1 - np.abs(d - 1.1) * 2.5, 0, 1)
-            rgb = mix(rgb, np.broadcast_to(np.array([30, 6, 6], float), rgb.shape).copy(), core)
-            rgb = mix(rgb, np.broadcast_to(BLOOD, rgb.shape).copy(), ring * 0.7)
-        # blood round the mouth and down the chin
-        drip = np.clip(mouthm * 2.5, 0, 1) * (0.6 + 0.4 * nf)
-        rgb = mix(rgb, np.broadcast_to(BLOOD_DRY, rgb.shape).copy(), np.clip(drip, 0, 1) * t['blood'])
-        # the body (not the face) is filthier and darker: it's been in the mud for months
-        body = np.clip((0.8 - h) / 0.05, 0, 1)
-        rgb = mix(rgb, rgb * 0.62 + MUD * 0.12, body * (0.7 + 0.3 * n))
+        rgb = zombie_skin(rgb, t, seed, size, cover, pos, h, eye_d, mouthm, handm, head_y, H, P, n, nf)
         grime = 0.75
     else:
         grime = t['grime']

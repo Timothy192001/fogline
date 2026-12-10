@@ -88,6 +88,24 @@ export function updateDetail(c: Character, camera: THREE.Camera, near = 14, far 
 const _p = new THREE.Vector3()
 const _q = new THREE.Vector3()
 
+/**
+ * Clothes are drawn on both sides; their inside faces (seen through a collar, a sleeve opening or a
+ * zombie's torn hole) would otherwise be lit like the outside. Shade them dark, as the inside of a
+ * garment is. One shared shader variant for every character.
+ */
+function shadeClothInside(m: THREE.Material): void {
+  if (!/outfit/.test(m.name)) return
+  m.onBeforeCompile = clothInside
+  m.customProgramCacheKey = clothKey
+}
+const clothInside = (sh: { fragmentShader: string }) => {
+  sh.fragmentShader = sh.fragmentShader.replace(
+    '#include <opaque_fragment>',
+    'if ( ! gl_FrontFacing ) outgoingLight *= 0.2;\n#include <opaque_fragment>',
+  )
+}
+const clothKey = () => 'fogline-cloth-inside'
+
 const loader = new GLTFLoader()
 loader.setMeshoptDecoder(MeshoptDecoder) // Forge models and animations are meshopt-compressed
 const fittedClips = new Map<string, THREE.AnimationClip[]>()
@@ -164,6 +182,7 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
     m.frustumCulled = false
     // Own material per copy, so a hit flash only touches this one.
     const own = ((Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial).clone()
+    shadeClothInside(own)
     m.material = own
     const verts = m.geometry.getAttribute('position').count
     if (verts > biggest && !own.name.includes('hair')) {
@@ -182,7 +201,9 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
     lg?.scene.traverse((o) => {
       const s = o as THREE.SkinnedMesh
       if (!s.isSkinnedMesh) return
-      const m = new THREE.SkinnedMesh(s.geometry, (s.material as THREE.Material).clone())
+      const mat = (s.material as THREE.Material).clone()
+      shadeClothInside(mat)
+      const m = new THREE.SkinnedMesh(s.geometry, mat)
       m.name = s.name + tag
       m.castShadow = tag === '_lod'
       m.frustumCulled = false
