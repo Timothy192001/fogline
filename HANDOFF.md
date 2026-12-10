@@ -184,6 +184,8 @@ change to a line or two, says so in its commit message, and notes it in its sect
   smoke; the 3 big ones throw flickering orange light), plus real light from the 2 lanterns nearest you. Low
   quality turns the fire lights off. To make the night brighter or darker: `sunIntensity` / `hemiIntensity` /
   `exposure` in the `fogline` preset.
+- Flares: one goes up as each wave starts, then every 8–15 s while the wave lasts (22–42 s in breaks), so the
+  field is lit now and then and you can pick out targets in the dark (`busy` in `atmosphere.ts`).
 
 ### Sound chat notes
 - **How recordings work:** `src/engine/sfx.ts` `RECORDED` lists each recorded sound and how many variants it has

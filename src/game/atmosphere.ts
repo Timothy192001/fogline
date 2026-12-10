@@ -158,6 +158,8 @@ export class Atmosphere {
   /** Fog density scale (waves make the fog thicker). */
   thickness = 1
   rainOn = true
+  /** During a wave the line sends flares up much more often, so you can find targets in the dark. */
+  busy = false
 
   constructor(private scene: THREE.Scene, lanterns: THREE.Vector3[]) {
     const fogTex = softTexture(7)
@@ -218,7 +220,7 @@ export class Atmosphere {
     this.nextFlare -= dt
     if (!this.flare && this.nextFlare <= 0) {
       this.launchFlare()
-      this.nextFlare = 18 + Math.random() * 25
+      this.nextFlare = this.busy ? 8 + Math.random() * 7 : 22 + Math.random() * 20
     }
     const f = this.flare
     if (f) {

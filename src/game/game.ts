@@ -135,6 +135,7 @@ export class Game {
     this.horde.defenders = [this.me]
     this.horde.onEvent = (e) => {
       if (e.type === 'wave') {
+        this.atmo.launchFlare(this.player.pos.x + (Math.random() - 0.5) * 30) // flare up as they come
         this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
         this.squad.say('wave')
         if (e.n === 5) { this.combat.vm.unlock('mg'); this.combat.hud.banner(`Wave ${e.n}`, 'A big push — machine gun issued (swap to it)', 4) }
@@ -219,6 +220,7 @@ export class Game {
     // the fog creeps in as the waves go on
     ;(this.stage.scene.fog as THREE.FogExp2).density = 0.013 + this.horde.gloom * 0.01
     this.atmo.thickness = 1 + this.horde.gloom * 0.8
+    this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {
       zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded,
       inWave: !this.horde.inBreak, cam: this.stage.camera, onBoom: (k) => this.player.shake(k),
