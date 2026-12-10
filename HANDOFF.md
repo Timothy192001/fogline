@@ -91,8 +91,8 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   each way, 9° up, 14° down. It never reloads but heats up: about 9 s of non-stop fire overheats it, the barrel
   steams, and it won't fire until it cools to a third. E / LEAVE / jump steps off. Code: `src/game/emplacement.ts`
   (model, heat, camera), `mount()` / `dismount()` / `mgPrompt()` in `game.ts`, `fireMounted()` in `combat.ts`, a
-  `use` control in `input.ts`, the heat bar in `hud.ts`. Small hook in the Characters chat's `third.ts`:
-  `setHidden()` hides your soldier while you're behind the gun. It fires the existing `mg` sound for now.
+  `use` control in `input.ts`, the heat bar in `hud.ts`. The Characters chat's `third.setMounted()` hides your
+  soldier while you're behind the gun. It fires the existing `mg` sound for now.
 - Game over now also shows limbs shot off.
 
 ### Things Tim can change easily

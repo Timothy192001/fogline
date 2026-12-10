@@ -159,12 +159,6 @@ export class ThirdPerson {
     }
   }
 
-  /** Main chat hook (mounted machine guns): hide the soldier and his guns while the view is behind a gun's sights. */
-  setHidden(on: boolean): void {
-    if (this.c) this.c.root.visible = !on
-    for (const [id, g] of this.guns) g.root.visible = !on && id === this.gunId
-  }
-
   /** World position of the held gun's muzzle (for the flash and smoke). */
   muzzle(out: THREE.Vector3): THREE.Vector3 {
     const g = this.guns.get(this.gunId)

@@ -312,7 +312,7 @@ export class Game {
     this.player.move.vx = this.player.move.vz = 0
     this.player.speed = 0
     g.aimAt(this.player.yaw, this.player.pitch)
-    if (this.third.on) this.third.setHidden(true)
+    if (this.third.on) this.third.setMounted(true)
     if (this.input.touch) this.input.setAim(false)
   }
 
@@ -323,7 +323,7 @@ export class Game {
     this.mgs.manned = null
     this.player.yaw = g.yaw
     this.player.pitch = g.pitch
-    if (this.third.on) this.third.setHidden(false)
+    if (this.third.on) this.third.setMounted(false)
     this.combat.hud.setHeat(null, false)
     if (this.input.touch) this.input.setAim(false)
   }
