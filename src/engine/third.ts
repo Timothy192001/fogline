@@ -62,6 +62,14 @@ export const TPS = {
   /** Seconds standing before glancing about, and the largest glance (radians). */
   glanceAfter: 3,
   glanceMax: 0.55,
+  /** Hit flinch: the upper body jolts away from the blow and springs back. Radians = base + per damage point. */
+  flinchBase: 0.1,
+  flinchPerDmg: 0.008,
+  flinchStiff: 140,
+  flinchDamp: 12,
+  /** A blow this heavy (a tank's) staggers: the Hit_Chest clip owns the body this long (s). */
+  staggerDmg: 25,
+  staggerTime: 0.55,
   /** Standing turn: steps in place (slow walk clip) while the body is this far (radians) from its target. */
   stepTurn: 0.3,
 }
@@ -108,6 +116,11 @@ export class ThirdPerson {
   private glanceT = 0
   private stepping = false
   private crouchY = 0
+  private seenHits = 0
+  private flinch = 0
+  private flinchV = 0
+  private flinchAxis = new THREE.Vector3(1, 0, 0)
+  private staggerT = 0
   /** Camera trail / bob / dip / shake (Sound chat's camfeel.ts) and jump / landing (landing.ts). */
   private feel = new CamFeel()
   private jump = new JumpFeel()
@@ -196,7 +209,15 @@ export class ThirdPerson {
     // locomotion clip matched to the speed (no sliding feet)
     // jumping, falling and landing own the body while they play (landing.ts)
     const j = this.jump.update(dt, { grounded: p.move.grounded, jumped: p.move.jumped, landed: p.move.landed, landImpact: p.move.landImpact, speed })
-    if (j.clip) {
+    // a heavy blow staggers him (the clip plays once, then the legs pick up again)
+    if (p.hits !== this.seenHits) {
+      this.seenHits = p.hits
+      this.onHit(p.hitDmg, p.hitFrom, !j.clip && p.move.grounded && !p.climbing)
+    }
+    this.staggerT -= dt
+    if (this.staggerT > 0) {
+      this.stepping = false
+    } else if (j.clip) {
       this.stepping = false
       if (j.once) b.playOnce(j.clip, j.fade, j.speed)
       else b.play(j.clip, j.fade, j.speed)
@@ -215,7 +236,7 @@ export class ThirdPerson {
       else playStride(b, 'Walk_Loop', 0.25, Math.max(0.6, speed / TPS.walkClip))
     }
     // backing away while facing the aim: play the walk backwards
-    if (faceAim && speed > 0.25 && !j.clip) {
+    if (faceAim && speed > 0.25 && !j.clip && this.staggerT <= 0) {
       const fx = Math.sin(this.bodyYaw), fz = Math.cos(this.bodyYaw)
       const along = (vx * fx + vz * fz) / speed
       const a = b.action(b.current)
@@ -223,6 +244,14 @@ export class ThirdPerson {
     }
     b.update(dt)
     this.idle(dt, speed, held)
+    // flinch spring: the torso tips away from the blow, the head a little more
+    this.flinchV += (-TPS.flinchStiff * this.flinch - TPS.flinchDamp * this.flinchV) * dt
+    this.flinch += this.flinchV * dt
+    if (Math.abs(this.flinch) > 1e-3) {
+      b.twist('spine_02', this.flinchAxis, this.flinch * 0.6)
+      b.twist('spine_03', this.flinchAxis, this.flinch * 0.4)
+      b.twist('Head', this.flinchAxis, this.flinch * 0.3)
+    }
 
     // lean into speed changes and turns (Elemental's controller lean), on the model under the root
     const acc = (Math.hypot(vx, vz) - this.lastV.length()) / Math.max(dt, 1e-3)
@@ -263,6 +292,22 @@ export class ThirdPerson {
     for (const m of c.detail.high) m.visible = !near && !m.userData.hidden
     const g = this.guns.get(this.gunId)
     if (g) g.root.visible = !near // and the gun with it, or it floats on its own
+  }
+
+  /** A zombie's blow: set the flinch going away from where it came from; a heavy one staggers. */
+  private onHit(dmg: number, from: THREE.Vector3, canStagger: boolean): void {
+    const b = this.body, c = this.c
+    if (!b || !c) return
+    // push direction (flat, from the zombie through the player); tip about the axis across it
+    const push = this.v3.copy(c.root.position).sub(from).setY(0)
+    if (push.lengthSq() < 1e-4) push.set(Math.sin(this.bodyYaw), 0, Math.cos(this.bodyYaw)).negate()
+    push.normalize()
+    this.flinchAxis.crossVectors(UP, push).normalize()
+    this.flinchV += (TPS.flinchBase + dmg * TPS.flinchPerDmg) * Math.sqrt(TPS.flinchStiff) * 1.6
+    if (canStagger && dmg >= TPS.staggerDmg) {
+      this.staggerT = TPS.staggerTime
+      b.playOnce('Hit_Chest', 0.08, 1.1)
+    }
   }
 
   /**

@@ -360,3 +360,7 @@ change to a line or two, says so in its commit message, and notes it in its sect
   the old file to 0.0003 (checked on six clips). And `loadCharacter` now returns as soon as the full-detail model
   is in; the `.lod` / `.far` models load after (setDetail falls back to full detail until they arrive), so Play
   waits for about 12 MB instead of 18 MB. Textures stay 1024 (the player's own back fills the screen).
+- **Player hit reactions (`third.ts` `onHit`).** `fps.ts` `hit(dmg, from)` counts blows (`hits`, `hitDmg`,
+  `hitFrom`); `game.ts` passes the zombie's position (1 line in `this.me.hurt`). Every blow springs the spine and
+  head away from where it came from (`TPS.flinch*`); a tank's blow (>= `staggerDmg` 25) also plays `Hit_Chest`
+  for `staggerTime` while on the ground.

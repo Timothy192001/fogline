@@ -53,6 +53,16 @@ export class FpsPlayer {
     this.pitch = 0
   }
 
+  /** Hits taken (counts up), the last one's damage and where it came from: the third-person body reacts. */
+  hits = 0
+  hitDmg = 0
+  readonly hitFrom = new THREE.Vector3()
+  hit(dmg: number, from: THREE.Vector3): void {
+    this.hits++
+    this.hitDmg = dmg
+    this.hitFrom.copy(from)
+  }
+
   kick(pitch: number, yaw: number): void {
     this.recoilPitch += pitch
     this.recoilYaw += yaw

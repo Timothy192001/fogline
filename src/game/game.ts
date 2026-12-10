@@ -138,7 +138,7 @@ export class Game {
       pos: player.pos,
       get alive() { return !game.over },
       lure: 1.3,
-      hurt: (dmg) => this.hurt(dmg),
+      hurt: (dmg, from) => { this.player.hit(dmg, from); this.hurt(dmg) }, // Characters chat: hit reaction
     }
     const game = this
     this.horde.defenders = [this.me]
