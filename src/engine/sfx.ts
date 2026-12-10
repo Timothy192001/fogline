@@ -230,6 +230,27 @@ function whistle(ctx: BaseAudioContext, seed: number, blasts: number[]): AudioBu
   })
 }
 
+/** A field message form being unfolded: a soft slide of paper and a scatter of crisp crackles. */
+function paper(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.75, (d, sr) => {
+    const n = noise(d.length, seed + 500)
+    highpass(n, sr, 1500); highpass(n, sr, 1500)
+    let r = seed * 4931 + 7
+    const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff }
+    // the slide: two swells as the sheet opens
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = n[i] * 0.18 * (Math.exp(-(((t - 0.12) / 0.07) ** 2)) + 0.7 * Math.exp(-(((t - 0.38) / 0.09) ** 2)))
+    }
+    // crackles: short sharp ticks clustered where the paper flexes
+    for (let k = 0; k < 38; k++) {
+      const at = (rnd() < 0.55 ? 0.05 + rnd() * 0.18 : 0.28 + rnd() * 0.25) * sr
+      const len = Math.floor(sr * (0.002 + rnd() * 0.008)), g = 0.25 + rnd() * 0.75
+      for (let i = 0; i < len && at + i < d.length; i++) d[Math.floor(at) + i] += n[(Math.floor(at) * 7 + i) % n.length] * g * Math.exp(-i / (len * 0.3))
+    }
+  })
+}
+
 /** Bullet into planks / crates: a hollow knock with a splintery edge. */
 function wood(ctx: BaseAudioContext, seed: number): AudioBuffer {
   return buf(ctx, 0.22, (d, sr) => {
@@ -423,6 +444,7 @@ export const SFX: Record<string, Maker> = {
   wire: (c) => variants(3, (s) => rattle(c, s)),
   heartbeat: (c) => [heartbeat(c)],
   whistle: (c) => variants(3, (s) => whistle(c, s, s === 2 ? [0.4, 1.0] : [0.55, 1.15])),
+  paper: (c) => variants(2, (s) => paper(c, s)),
   whistle_short: (c) => variants(2, (s) => whistle(c, s + 3, [0.45])),
   breath: (c) => variants(3, (s) => breath(c, s)),
 }

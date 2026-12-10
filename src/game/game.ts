@@ -302,6 +302,7 @@ export class Game {
     const m = n + 1, big = m % 5 === 0
     const next = 6 + m * 4 + (big ? m : 0)
     const warn = m === 2 ? 'Crawlers in the mud from now on' : m === 3 ? 'Runners from now on: they come fast' : big ? 'A big push: tanks among them' : ''
+    this.sound.paper(3) // Sound chat: paper rustle as the report card appears (hud.report's default wait)
     this.combat.hud.report(`Wave ${n} report`, [
       ['Your kills', heads ? `${kills} (${heads} head${heads === 1 ? '' : 's'})` : String(kills)],
       ['Whole line', `${line} down`],

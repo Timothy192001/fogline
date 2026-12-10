@@ -89,6 +89,11 @@ export class Soundscape {
     this.audio.play('shout', { at, ref: 8, volume: 1, group: 'voice', rate: 0.95 + Math.random() * 0.1 })
   }
 
+  /** The wave report form unfolding, `wait` s from now (when hud.report shows it). */
+  paper(wait = 3): void {
+    this.whistles.push({ t: wait, name: 'paper', at: null, volume: 0.55, rate: 0.95 + Math.random() * 0.1 })
+  }
+
   /** A flare goes up from (x, z) out in front: the pop of the pistol and the whoosh of it climbing. */
   flareUp(x: number, z: number, groundY = 0): void {
     if (this.stopped) return
@@ -327,7 +332,7 @@ export class Soundscape {
       const w = this.whistles[i]
       if ((w.t -= dt) > 0) continue
       this.whistles.splice(i, 1)
-      this.audio.play(w.name, { at: w.at ?? undefined, ref: 8, volume: w.volume, rate: w.rate, group: 'effects', reverb: 0.3 })
+      this.audio.play(w.name, { at: w.at ?? undefined, ref: 8, volume: w.volume, rate: w.rate, group: 'effects', reverb: w.at ? 0.3 : 0 })
     }
 
     // the player hurt: a grunt when a blow lands; badly hurt, the heart pounds and the breath comes hard
