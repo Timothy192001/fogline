@@ -213,6 +213,9 @@ export class Game {
       this.horde.update(dt, this.stage.camera)
       this.squad.update(dt, this.stage.camera, this.horde.all)
       this.squad.checkLosses()
+    } else if (!this.over) {
+      // paused or not yet clicked in: still pose the men (rifle ready), or they keep the bind pose, arms out
+      this.squad.update(0, this.stage.camera, [])
     }
     this.time += dt
     // health comes back slowly after a few seconds out of reach
