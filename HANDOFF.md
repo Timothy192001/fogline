@@ -255,6 +255,12 @@ change to a line or two, says so in its commit message, and notes it in its sect
   (game.ts wraps the FOV passed to `applyCamera`). **Third-person camera: pass your FOV through `fitFov` too.**
   Upright touch: lower-left quarter moves, rest looks (`input.ts`); upright layout in the portrait block at the
   end of `style.css`. The `.rotate` div in game.ts is now never shown and can be deleted by Main.
+- **Screen effects (Sound chat, at Tim's request):** `src/engine/post.ts`. The world is drawn into a buffer
+  exactly as it would be drawn to the screen, then: glow on fires / lanterns / muzzle flash, cold green-grey shadows
+  (firelit areas keep their orange), slightly dark screen edges, light film grain. Tier low = off, medium = glow at
+  quarter size, high = half size (+ MSAA on desktop). Numbers in `POST` (also `fogline.post.tune` in the console).
+  `game.ts` wraps the two draw lines in `post.render(() => ...)`: **new things drawn each frame go inside that
+  callback.**
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
