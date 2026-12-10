@@ -12,7 +12,8 @@ import { Puffs } from './effects.ts'
 import { Hud } from './hud.ts'
 import { groundAt, type MapBuild } from './map.ts'
 import type { Zombie } from './zombie.ts'
-import type { PartId } from './limbs.ts'
+import { PART, type PartId } from './limbs.ts'
+import { Gore } from './gore.ts'
 
 export interface ShotResult {
   zombie: Zombie | null
@@ -27,6 +28,7 @@ export class Combat {
   readonly vm: ViewModel
   readonly puffs: Puffs
   readonly hud: Hud
+  readonly gore: Gore
   zombies: Zombie[] = []
   /** Stats for the game-over screen later. */
   stats = { shots: 0, hits: 0, kills: 0, headshots: 0 }
@@ -50,6 +52,7 @@ export class Combat {
     this.walls = map.solids.filter((o) => o.name !== 'ground')
     this.puffs = new Puffs(scene)
     this.hud = new Hud(ui)
+    this.gore = new Gore(scene, this.puffs)
     scene.add(this.muzzleLight)
     this.vm = new ViewModel({
       shot: (def, muzzle) => this.shoot(def, muzzle),
@@ -72,7 +75,7 @@ export class Combat {
     this.muzzleLight.position.copy(muzzle)
     this.muzzleLight.intensity = def.id === 'pistol' ? 25 : 45
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
-    this.puffs.burst(muzzle.clone().addScaledVector(fwd, 0.15), fwd, { count: def.id === 'mg' ? 2 : 5, speed: 2.2, spread: 0.35, size: [0.12, 0.9], life: 2.2, alpha: 0.32, color: 0x9c9a94, drag: 2.5, grav: 0.25 })
+    this.puffs.burst(muzzle.clone().addScaledVector(fwd, 0.15), fwd, { count: def.id === 'mg' ? 2 : 5, speed: 2.2, spread: 0.35, size: [0.1, 0.7], life: 2.0, alpha: 0.2, color: 0x6a6964, drag: 2.5, grav: 0.25 })
 
     // bullet direction: centre of the screen + spread
     const moving = Math.min(1, this.player.speed / 3)
@@ -90,15 +93,23 @@ export class Combat {
     if (res.zombie && res.part) {
       const z = res.zombie
       const dmg = res.part === 'head' ? def.damage.head : res.part === 'torso' || res.part === 'pelvis' ? def.damage.torso : def.damage.limb
-      const out = z.damage(res.part, dmg, dir)
+      const hit = z.damage(res.part, dmg, dir, def.id !== 'pistol')
+      const out = hit.result
       r.zombie = z; r.part = res.part; r.result = out
+      this.gore.hit(res.point, dir, res.part === 'head')
+      if (hit.severed.length) {
+        const first = hit.severed[0]
+        const bone = z.c.bones.get(PART[first].sever!)
+        const at = bone ? bone.getWorldPosition(new THREE.Vector3()) : res.point
+        this.gore.sever(first, at, dir, z.stump(first))
+        this.audio.play('flesh', { at, volume: 1, ref: 5, rate: 0.7 })
+      }
       this.stats.hits++
       if (out !== 'hit') this.stats.kills++
       if (out === 'head') this.stats.headshots++
       this.hud.hit(out)
       this.audio.play(out === 'head' ? 'headshot' : out === 'kill' ? 'kill' : 'hit', { volume: 0.55, group: 'effects' })
       this.audio.play('flesh', { at: res.point, volume: 0.9, ref: 4 })
-      this.puffs.burst(res.point, dir, { count: settings.gore === 'off' ? 0 : 6, speed: 2.5, spread: 0.5, size: [0.05, 0.4], life: 0.7, alpha: settings.gore === 'reduced' ? 0.3 : 0.7, color: 0x5a0c0a, drag: 3, grav: -2.5 })
     } else if (res.t < Infinity) {
       r.result = 'world'
       const n = res.normal ?? new THREE.Vector3(0, 1, 0)
@@ -206,6 +217,7 @@ export class Combat {
   update(dt: number): void {
     this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 900)
     this.puffs.update(dt, this.scene.fog as THREE.FogExp2)
+    this.gore.update(dt)
     const vm = this.vm
     this.hud.setAmmo(vm.gun.name, vm.ammo, vm.spare, vm.state === 'reload', this.touch)
   }

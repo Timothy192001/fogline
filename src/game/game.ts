@@ -145,7 +145,11 @@ Game.prototype.spawnTestZombies = async function (this: Game) {
 }
 
 Game.prototype.updateTestZombie = function (this: Game, z: Zombie, dt: number) {
+  const before = z.deadT
   z.update(dt, this.stage.camera)
-  // back to the far side of no-man's-land once they're dead a while or reach the wire
-  if ((!z.alive && z.deadT > 5) || z.pos.z > -5) z.place(-25 + Math.random() * 50, -55 - Math.random() * 25, (Math.random() - 0.5) * 0.3)
+  // blood pools under a body a moment after it drops
+  if (!z.alive && before < 1.2 && z.deadT >= 1.2) this.combat.gore.bloodPool(z.pos.x, z.pos.z)
+  // corpses lie a while, sink into the mud, and come back as new zombies far out
+  if (!z.alive && z.deadT > 12 && z.sink(dt)) z.place(-25 + Math.random() * 50, -55 - Math.random() * 25, (Math.random() - 0.5) * 0.3)
+  if (z.alive && z.pos.z > -5) z.place(-25 + Math.random() * 50, -55 - Math.random() * 25, (Math.random() - 0.5) * 0.3)
 }

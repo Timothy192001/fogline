@@ -29,6 +29,18 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   Stage 6). Aim down the sights, recoil, muzzle flash + light + smoke, ejected cases, hit markers (white hit,
   red kill, big red headshot) with sounds. Six test zombies shamble in from the fog to shoot at.
 
+- **Stage 5 — DONE.** Gore. Each arm and leg has its own health; shoot it enough and it comes off (flies,
+  tumbles, lands; blood pumps from the stump). Lost arm: reaches with the other one. Lost leg (or both): falls
+  and crawls on its arms. Rifle head shot pops the head. Blood mist on every hit, blood splats on the ground,
+  a pool under each body. Bodies lie 12 s then sink into the mud. Settings → Gore: Full / Reduced (less blood,
+  no flying limbs) / Off (no blood, nothing comes off).
+
+### Gore (Stage 5)
+- `src/game/gore.ts`: pooled flying limb pieces (5 kinds x 6, oldest reused), ground splats (80, oldest
+  replaced), stump gushes. `src/game/zombie.ts`: limb health (arm 60, leg 65; tanks much more), damage rules
+  (limb hits cost the body only 45%), crawling (the model tips forward inside its upright root).
+- Death is the shared Death01 clip (no physics ragdoll: cheaper on phones and looks steady); crawlers just stop.
+
 ### Guns (Stage 4)
 - `src/game/guns.ts` numbers + models (made in code, generic period designs). `src/game/viewmodel.ts` the arms,
   the gun's moves (bolt, reloads, swap, sprint, sway, bob) and its own little scene drawn over the world so the

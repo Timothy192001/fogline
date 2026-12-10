@@ -1,12 +1,14 @@
 // One zombie: its body, its body parts for hit testing, health and what it's doing.
-// Stage 4: they shamble toward the trench so there is something to shoot. Stage 5 adds per-limb
-// damage and gore, Stage 6 the real behaviour and waves.
+// Each limb has its own health: shoot an arm enough and it comes off (the zombie reaches with the
+// other one), lose a leg and it falls and crawls, a head shot always kills. Stage 6 adds the real
+// behaviour and waves.
 import * as THREE from 'three'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
 import { dress } from './gear.ts'
-import { shamble } from './poses.ts'
-import { PARTS, prepareLimbs, type Limbs, type PartId } from './limbs.ts'
+import { shamble, crawl } from './poses.ts'
+import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs, type PartId } from './limbs.ts'
+import { settings } from '../engine/settings.ts'
 import { groundAt } from './map.ts'
 
 export interface Hit {
@@ -51,6 +53,12 @@ export class Zombie {
   speed = 0.55 + Math.random() * 0.3
   heading = 0
   private time = Math.random() * 10
+  /** Health of each limb that can come off. */
+  limbHp: Partial<Record<PartId, number>> = {}
+  /** On the ground crawling (born crawler or lost a leg). */
+  crawling = false
+  /** Seconds since it fell to crawling (for the fall). */
+  private fallT = 1
   /** Hit flinch (0..1) to jolt the body when shot. */
   flinch = 0
   private flinchDir = new THREE.Vector3()
@@ -74,25 +82,54 @@ export class Zombie {
     this.heading = heading
     this.c.root.rotation.y = heading
     this.alive = true
-    this.hp = 150
+    this.hp = this.kind === 'tank' ? 420 : 150
     this.deadT = 0
+    restoreLimbs(this.c, this.limbs)
+    const arm = this.kind === 'tank' ? 140 : 60, leg = this.kind === 'tank' ? 160 : 65
+    this.limbHp = { upperarm_l: arm, upperarm_r: arm, forearm_l: arm * 0.8, forearm_r: arm * 0.8, thigh_l: leg, thigh_r: leg, shin_l: leg * 0.8, shin_r: leg * 0.8 }
+    this.setCrawl(this.kind === 'crawler')
+    this.fallT = 1
     this.body.play('Walk_Loop', 0.01, this.speed)
     this.c.root.visible = true
+    this.c.model.position.y = this.crawling ? this.c.model.position.y : 0
+  }
+
+  /** Lie face down and pull along with the arms (the model tips forward inside the upright root). */
+  private setCrawl(on: boolean): void {
+    this.crawling = on
+    if (!on) { this.c.model.rotation.x = 0; this.c.model.position.set(0, 0, 0); return }
+    this.fallT = 0
   }
 
   update(dt: number, cam: THREE.Camera): void {
     this.time += dt
     updateDetail(this.c, cam)
+    const L = this.limbs.lost
     if (this.alive) {
-      // walk forward (model faces +z; heading turns it)
+      // walk (or crawl) forward (model faces +z; heading turns it)
+      const legs = (L.has('thigh_l') || L.has('shin_l') ? 0 : 1) + (L.has('thigh_r') || L.has('shin_r') ? 0 : 1)
+      const sp = this.crawling ? 0.28 * (legs === 0 ? 0.8 : 1) : this.speed * 0.8
       const sx = Math.sin(this.heading), sz = Math.cos(this.heading)
-      this.pos.x += sx * this.speed * 0.8 * dt
-      this.pos.z += sz * this.speed * 0.8 * dt
+      // crawlers pull in surges
+      const surge = this.crawling ? 0.5 + 0.5 * Math.max(0, Math.sin(this.time * 2.2 + this.seed * 6)) : 1
+      this.pos.x += sx * sp * surge * dt
+      this.pos.z += sz * sp * surge * dt
       this.pos.y = groundAt(this.pos.x, this.pos.z)
       this.c.root.rotation.y = this.heading
     } else this.deadT += dt
+    if (this.crawling) {
+      // tip over onto the front over half a second
+      this.fallT = Math.min(1, this.fallT + dt * 2.2)
+      const k = this.fallT * this.fallT
+      this.c.model.rotation.x = k * 1.42
+      this.c.model.position.set(0, k * 0.16, -k * 0.95)
+      if (this.alive && this.body.current !== 'Idle_Loop') this.body.play('Idle_Loop', 0.2)
+    }
     this.body.update(dt)
-    if (this.alive) shamble(this.body, this.time, this.seed, 1)
+    holdSevered(this.c, this.limbs)
+    const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }
+    if (this.alive && this.crawling) crawl(this.body, this.time, this.seed, arms)
+    else if (this.alive) shamble(this.body, this.time, this.seed, 1, arms)
     if (this.flinch > 0) {
       // a quick jolt of the upper body away from the shot
       this.flinch = Math.max(0, this.flinch - dt * 5)
@@ -145,20 +182,56 @@ export class Zombie {
     return b ? b.getWorldPosition(out) : out.copy(this.pos).setY(this.pos.y + 1.3)
   }
 
-  /** Take a hit. Returns 'kill' | 'head' | 'hit'. */
-  damage(part: PartId, amount: number, dir: THREE.Vector3): 'kill' | 'head' | 'hit' {
-    if (!this.alive) return 'hit'
+  /**
+   * Take a hit. Returns what happened and which parts came off (empty with Gore: Off, though the
+   * limb still stops working: an arm stops reaching, a leg gives way).
+   */
+  damage(part: PartId, amount: number, dir: THREE.Vector3, headPops = true): { result: 'kill' | 'head' | 'hit'; severed: PartId[] } {
+    const severed: PartId[] = []
+    if (!this.alive) {
+      // shooting corpses can still take limbs off
+      if (part !== 'head' && part !== 'torso' && part !== 'pelvis') this.hurtLimb(part, amount, severed)
+      return { result: 'hit', severed }
+    }
     this.flinch = 1
     this.flinchDir.set(dir.z, 0, -dir.x).normalize()
-    if (part === 'head') { this.die(); return 'head' }
-    this.hp -= amount
-    if (this.hp <= 0) { this.die(); return 'kill' }
-    return 'hit'
+    if (part === 'head') {
+      if (headPops && settings.gore === 'full') severed.push(...sever(this.c, this.limbs, 'head'))
+      this.die()
+      return { result: 'head', severed }
+    }
+    if (part === 'torso' || part === 'pelvis') this.hp -= amount
+    else { this.hp -= amount * 0.45; this.hurtLimb(part, amount, severed) }
+    if (this.hp <= 0) { this.die(); return { result: 'kill', severed } }
+    return { result: 'hit', severed }
+  }
+
+  private hurtLimb(part: PartId, amount: number, severed: PartId[]): void {
+    const hp = this.limbHp[part]
+    if (hp === undefined || this.limbs.lost.has(part)) return
+    this.limbHp[part] = hp - amount
+    if (hp - amount > 0) return
+    if (settings.gore !== 'off') severed.push(...sever(this.c, this.limbs, part))
+    else { this.limbs.lost.add(part); for (const t of PART[part].takes ?? []) this.limbs.lost.add(t) }
+    // a leg gone: down it goes, and crawls from now on
+    if (this.alive && (part.startsWith('thigh') || part.startsWith('shin')) && !this.crawling) this.setCrawl(true)
+  }
+
+  /** The stump cap object for a lost part (blood pumps from here). */
+  stump(part: PartId): THREE.Object3D | undefined {
+    return this.limbs.caps.get(part)
   }
 
   die(): void {
     this.alive = false
     this.deadT = 0
-    this.body.playOnce('Death01', 0.1, 1)
+    if (!this.crawling) this.body.playOnce('Death01', 0.1, 0.9 + Math.random() * 0.3)
+  }
+
+  /** Corpses sink into the mud after a while (so the field doesn't fill up). Returns true when gone. */
+  sink(dt: number): boolean {
+    this.c.root.position.y -= dt * 0.12
+    if (this.c.root.position.y < groundAt(this.pos.x, this.pos.z) - 0.6) { this.c.root.visible = false; return true }
+    return false
   }
 }
