@@ -110,6 +110,11 @@ export class Soundscape {
       if (near > 0.7) o.onBoom?.((near - 0.7) * 0.4)
     }
 
+    // boxed in: head below the parapet down in the trench (crouched on the fire step, or on the duckboards)
+    const c = o.cam.position
+    const box = inTrench(c.x, c.z) ? Math.min(1, Math.max(0, (T.parapet - 0.05 - c.y) / 0.35)) : 0
+    this.audio.enclosed += (box - this.audio.enclosed) * Math.min(1, dt * 6)
+
     // the rest of the front: a few rifle shots or a machine-gun burst far off to the front or sides
     this.battleT -= dt * (o.inWave ? 1.4 : 1)
     if (this.battleT <= 0) {

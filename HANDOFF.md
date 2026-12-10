@@ -214,6 +214,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   0.44 MB, downloads last; the heavy code-made drone waits up to 15 s for it (`wait` in `RECORDED`) and is only
   made if the file fails or is slow; 3 s cross-fade if the drone was already playing. Same Music slider and
   wave swell. Still code-made: hit-marker ticks. Total audio now ~1.8 MB (126 files).
+- **Round 3, step 2 (boxed-in shots):** `audio.enclosed` (0..1, set by `soundscape.ts`: in the trench with
+  the head below the parapet, e.g. crouched on the fire step or down on the duckboards) gives the player's
+  own shots (flat sounds with a reverb send) a tight slap off the trench walls (a short code-made
+  reflection pattern in `audio.ts`) and less of the open-air tail. Standing up to look over: open again.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

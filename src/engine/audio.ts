@@ -42,6 +42,13 @@ export class Audio {
   /** How long (ms) a code-made stand-in waits for its recording (default 4 s). */
   private waitMs = new Map<string, number>()
   private t0 = 0
+  /**
+   * 0..1: how boxed in the player is (head below the parapet, down in the trench). Set by the soundscape.
+   * The player's own shots (flat sounds with a reverb send) then get a tight slap off the trench walls and
+   * less of the open-air tail.
+   */
+  enclosed = 0
+  private walls: ConvolverNode | null = null
   /** Sounds whose real recording has arrived (the code-made one is no longer used). */
   readonly recorded = new Set<string>()
 
@@ -171,6 +178,32 @@ export class Audio {
     this.bank.set(name, bufs)
   }
 
+  /** Early reflections between two plank walls ~2 m apart: dense slaps over 0.2 s, dulled (mud and sacking). */
+  private trenchWalls(ctx: AudioContext, mix: Mixer): ConvolverNode {
+    if (this.walls) return this.walls
+    const sr = ctx.sampleRate, n = Math.floor(sr * 0.22)
+    const b = ctx.createBuffer(2, n, sr)
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c)
+      let t = 0.002 + c * 0.0013, amp = 1
+      while (t < 0.2) {
+        const at = Math.floor(t * sr)
+        for (let i = 0; i < sr * 0.0015 && at + i < n; i++) d[at + i] += (Math.random() * 2 - 1) * amp * (1 - i / (sr * 0.0015))
+        t += 0.004 + Math.random() * 0.007
+        amp *= 0.86
+      }
+      // one-pole low-pass at ~2.5 kHz: the walls swallow the top end
+      const a = 1 - Math.exp((-2 * Math.PI * 2500) / sr)
+      let y = 0
+      for (let i = 0; i < n; i++) { y += a * (d[i] - y); d[i] = y }
+    }
+    const cv = ctx.createConvolver()
+    cv.buffer = b
+    cv.connect(mix.input('effects'))
+    this.walls = cv
+    return cv
+  }
+
   setListener(cam: THREE.Camera): void {
     const ctx = this.ctx
     if (!ctx) return
@@ -231,9 +264,19 @@ export class Audio {
       tail = p
     }
     tail.connect(mix.input(o.group ?? 'effects'))
-    if (o.reverb) {
+    let reverb = o.reverb ?? 0
+    if (!o.at && reverb > 0 && this.enclosed > 0.01) {
+      const k = this.enclosed
+      const w = ctx.createGain()
+      w.gain.value = 0.9 * k
+      tail.connect(w)
+      w.connect(this.trenchWalls(ctx, mix))
+      g.gain.value *= 1 - 0.25 * k
+      reverb *= 1 - 0.6 * k
+    }
+    if (reverb) {
       const s = ctx.createGain()
-      s.gain.value = o.reverb
+      s.gain.value = reverb
       tail.connect(s)
       s.connect(mix.reverbInput())
     }
