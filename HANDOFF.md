@@ -99,6 +99,7 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   the same as before them. Game code per frame stays ~8–13 ms on the slow test machine, including a headshot
   volley and firing a mounted gun non-stop. No errors. A real phone is still the final judge (Settings > Low if it
   stutters).
+  After the barbed wire, pick-ups and merging (same check): 451–478k triangles, 235–264 draw calls.
 
 ### Things Tim can change easily
 - Wave size and break: `src/game/waves.ts` (`6 + 4 * n`, 14 s break; zombies appear 70–85 m out).
