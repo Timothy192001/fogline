@@ -373,6 +373,11 @@ change to a line or two, says so in its commit message, and notes it in its sect
   rise, 0.62 m lean): **if the main chat changes the ladders, change `LADDER` too.**
 - **Hand grip (`gait.ts` `grip`).** Fingers curl round the rifle (right index finger rests on the trigger, a
   little straighter); on a ladder both hands close round the rungs. Squad men can use `grip(body, 'l'|'r')` too.
+- **Shouldered rifle fix (the grey slab over the pack).** When aiming, the gun is now posed butt-first in the
+  shoulder pocket and the hands go to its own grip points (`gripR`/`gripL`); before, the hands sat 20 cm from
+  the shoulder while the rifle grip is 37 cm from the butt, so the stock poked out through the back. The aiming
+  stance turn was also the wrong way round (right shoulder forward); now left shoulder forward (`TPS.stance -0.6`),
+  so the left hand reaches the fore-end.
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).
 - Ladder and parapet sounds: soundscape.update takes `climbing` (game.ts passes player.climbing): a wooden knock per rung (every 0.314 m), a step off at the top. Zombies changing state to 'climb' (sandbag scrape) and then 'trench' (thud dropping in) are heard from zombie.state.

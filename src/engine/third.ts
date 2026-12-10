@@ -49,7 +49,7 @@ export const TPS = {
   /** Camera heights to try above the shoulder when the spot behind is blocked (m). */
   lifts: [0, 0.45, 0.9],
   /** While aiming, the body turns this far (radians) from the aim, left shoulder forward, like a rifleman. */
-  stance: 0.45,
+  stance: -0.6,
   /** Stop settle (Elemental's SETTLE): the upper body tips on with the momentum and springs back. */
   settleKick: 0.035, // radians of forward swing per m/s of running speed just before the stop
   settleStiff: 70,
@@ -95,6 +95,9 @@ export class ThirdPerson {
   c: Character | null = null
   private body: Body | null = null
   private guns = new Map<GunId, GunModel>()
+  private buttZ = new Map<GunId, number>()
+  /** True while the gun is posed from the shoulder (placeGun then leaves it be). */
+  private shouldered: GunId | null = null
   private gunId: GunId = 'rifle'
   private bodyYaw = Math.PI
   private camT = 1
@@ -148,6 +151,9 @@ export class ThirdPerson {
       if (g.parts.clip) g.parts.clip.visible = id !== 'rifle' // the rifle's stripper clip only shows while reloading
       g.root.visible = id === 'rifle'
       g.root.traverse((o) => { o.castShadow = true })
+      // the butt end (the gun points along -z, so the butt is its furthest +z), for shouldering
+      g.root.updateMatrixWorld(true)
+      this.buttZ.set(id, new THREE.Box3().setFromObject(g.root).max.z)
       this.scene.add(g.root)
       this.guns.set(id, g)
     }
@@ -417,10 +423,24 @@ export class ThirdPerson {
     const hr = this.hA, hl = this.hB
     if (this.aimHold > 0 && !held.reloading && !sprint) {
       // shouldered: the gun lies along the look line through the right shoulder pocket
+      // butt end in the pocket: the gun is posed first and the hands go to its grips, so the stock
+      // can never poke out behind the back (it did when the hands sat closer than the gun's grip)
       along.copy(look).normalize()
       const butt = this.hD.copy(sh).addScaledVector(R, -0.07).addScaledVector(UP, 0.02)
-      hr.copy(butt).addScaledVector(along, 0.2).addScaledVector(UP, -0.06)
-      hl.copy(butt).addScaledVector(along, 0.52).addScaledVector(UP, -0.06).addScaledVector(R, -0.02)
+      const g = this.guns.get(this.gunId)
+      if (g) {
+        g.root.quaternion.setFromRotationMatrix(this.hM.lookAt(_o, along, UP))
+        const local = this.hE.set(0, g.gripR.y, this.buttZ.get(this.gunId) ?? 0.4).applyQuaternion(g.root.quaternion)
+        g.root.position.copy(butt).sub(local)
+        g.root.updateMatrixWorld(true)
+        g.root.localToWorld(hr.copy(g.gripR))
+        g.root.localToWorld(hl.copy(g.gripL))
+        // the fore-end can be past the left arm's reach: slide that hand back along the stock
+        const ls = c.bones.get('upperarm_l')!.getWorldPosition(this.hE)
+        const arm = this.armLen(b, 'l') * 0.97
+        for (let i = 0; i < 8 && hl.distanceTo(ls) > arm && hl.distanceTo(hr) > 0.2; i++) hl.addScaledVector(along, -0.03)
+        this.shouldered = this.gunId
+      }
     } else if (sprint) {
       // port arms: across the chest, muzzle up by the left shoulder
       along.copy(F).multiplyScalar(0.35).addScaledVector(UP, 0.75).addScaledVector(R, -0.55).normalize()
@@ -443,6 +463,17 @@ export class ThirdPerson {
   private hA = new THREE.Vector3()
   private hB = new THREE.Vector3()
   private hD = new THREE.Vector3()
+  private hE = new THREE.Vector3()
+  private hM = new THREE.Matrix4()
+  private arms: Partial<Record<'l' | 'r', number>> = {}
+  /** Shoulder-to-wrist length of an arm (measured once). */
+  private armLen(b: Body, side: 'l' | 'r'): number {
+    const got = this.arms[side]
+    if (got) return got
+    const u = b.c.bones.get(`upperarm_${side}`)!.getWorldPosition(_s), l = b.c.bones.get(`lowerarm_${side}`)!.getWorldPosition(_e)
+    const h = b.c.bones.get(`hand_${side}`)!.getWorldPosition(_h)
+    return (this.arms[side] = u.distanceTo(l) + l.distanceTo(h))
+  }
 
   /** How far (0..1) from `a` toward `b` the camera can go before touching something solid. */
   private clearTo(a: THREE.Vector3, b: THREE.Vector3): number {
@@ -475,6 +506,9 @@ export class ThirdPerson {
     const g = this.guns.get(id)
     if (!g) return
     g.root.visible = true
+    const posed = this.shouldered === id
+    this.shouldered = null
+    if (posed) return // already posed from the shoulder in holdGun
     const hr = c.bones.get('hand_r'), hl = c.bones.get('hand_l')
     if (!hr || !hl) return
     const a = hr.getWorldPosition(new THREE.Vector3())
@@ -494,7 +528,7 @@ export class ThirdPerson {
   }
 }
 
-const _s = new THREE.Vector3(), _e = new THREE.Vector3(), _h = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3()
+const _o = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Vector3(), _h = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3()
 
 /**
  * Two-bone reach: bend the arm on `side` so its hand lands on `target` (world), the elbow pointing
