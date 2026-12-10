@@ -41,26 +41,44 @@ function helmetGeometry(): THREE.BufferGeometry {
 
 function helmetMaterial(): THREE.MeshStandardMaterial {
   if (helmetMat) return helmetMat
-  // painted steel: matt khaki-green paint, worn to metal at the rim (a canvas texture for the wear)
+  // WW1 steel helmet: matt khaki paint with sand mixed in (grainy, not shiny), a few small mud smears and
+  // chips worn to bare steel along the rolled rim. Everything is drawn wrapped left-right, so there is no seam
+  // where the texture meets itself round the back of the dome. Texture rows: top = brim edge, bottom = crown.
   const c = document.createElement('canvas')
   c.width = c.height = 256
   const x = c.getContext('2d')!
-  x.fillStyle = '#6a6c4c'
+  const wrap = (draw: (ox: number) => void) => { draw(0); draw(-256); draw(256) }
+  x.fillStyle = '#65614a'
   x.fillRect(0, 0, 256, 256)
-  for (let i = 0; i < 1400; i++) {
-    const v = Math.random()
-    x.fillStyle = v > 0.92 ? 'rgba(120,112,95,0.5)' : v > 0.6 ? 'rgba(40,36,26,0.25)' : 'rgba(95,100,72,0.2)'
-    const r = Math.random() * 3 + 0.5
-    x.beginPath(); x.arc(Math.random() * 256, Math.random() * 256, r, 0, 7); x.fill()
+  // broad, soft unevenness in the paint
+  for (let i = 0; i < 40; i++) {
+    const px = Math.random() * 256, py = Math.random() * 256, r = 14 + Math.random() * 22
+    const shade = Math.random() < 0.5 ? 'rgba(86,78,58,0.16)' : 'rgba(66,68,50,0.16)'
+    wrap((ox) => { x.fillStyle = shade; x.beginPath(); x.arc(px + ox, py, r, 0, 7); x.fill() })
   }
-  // mud smears
-  for (let i = 0; i < 30; i++) {
-    x.fillStyle = `rgba(58,47,36,${0.2 + Math.random() * 0.3})`
-    x.beginPath(); x.ellipse(Math.random() * 256, 150 + Math.random() * 106, 10 + Math.random() * 25, 4 + Math.random() * 8, Math.random(), 0, 7); x.fill()
+  // sand grain in the paint: fine light and dark specks
+  for (let i = 0; i < 7000; i++) {
+    const v = Math.random()
+    x.fillStyle = v > 0.55 ? `rgba(150,140,110,${0.10 + Math.random() * 0.12})` : `rgba(38,36,26,${0.10 + Math.random() * 0.12})`
+    const r = 0.4 + Math.random() * 0.8
+    const px = Math.random() * 256, py = Math.random() * 256
+    x.fillRect(px, py, r, r)
+  }
+  // a few small mud smears, mostly low on the dome and on the brim
+  for (let i = 0; i < 12; i++) {
+    const px = Math.random() * 256, py = Math.random() * 90, rx = 4 + Math.random() * 8, ry = 2 + Math.random() * 4, rot = Math.random() * 3
+    const col = `rgba(104,88,64,${0.25 + Math.random() * 0.25})`
+    wrap((ox) => { x.fillStyle = col; x.beginPath(); x.ellipse(px + ox, py, rx, ry, rot, 0, 7); x.fill() })
+  }
+  // chips worn to dull steel along the rolled rim
+  for (let i = 0; i < 110; i++) {
+    const px = Math.random() * 256, py = 26 + Math.random() * 30, w = 1 + Math.random() * 4, h = 0.6 + Math.random() * 1.6
+    const col = `rgba(146,142,128,${0.45 + Math.random() * 0.35})`
+    wrap((ox) => { x.fillStyle = col; x.fillRect(px + ox, py, w, h) })
   }
   const tex = new THREE.CanvasTexture(c)
   tex.colorSpace = THREE.SRGBColorSpace
-  helmetMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.68, metalness: 0.15, side: THREE.DoubleSide })
+  helmetMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.86, metalness: 0.08, side: THREE.DoubleSide })
   return helmetMat
 }
 
