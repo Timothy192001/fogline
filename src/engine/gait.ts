@@ -102,3 +102,78 @@ export function walkGait(b: Body, speed: number): void {
   }
   playStride(b, g.clip, 0.3, THREE.MathUtils.clamp(g.ts, 0.3, 1.3))
 }
+
+const _s = new THREE.Vector3(), _e = new THREE.Vector3(), _h = new THREE.Vector3(), _d = new THREE.Vector3()
+const _p = new THREE.Vector3(), _m = new THREE.Vector3()
+
+/**
+ * Two-bone reach: turn `a` (shoulder / hip) and `m` (elbow / knee) so the end bone `e` (hand / foot) lands
+ * on `target`, bending toward `pole`. Law of cosines; the end bone keeps its own rotation.
+ */
+export function twoBone(b: Body, a: string, m: string, e: string, target: THREE.Vector3, pole: THREE.Vector3): void {
+  const A = b.bone(a), M = b.bone(m), E = b.bone(e)
+  if (!A || !M || !E) return
+  A.getWorldPosition(_s)
+  M.getWorldPosition(_e)
+  E.getWorldPosition(_h)
+  const l1 = _s.distanceTo(_e), l2 = _e.distanceTo(_h)
+  _d.copy(target).sub(_s)
+  const d = THREE.MathUtils.clamp(_d.length(), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3)
+  _d.normalize()
+  const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+  const h = Math.sqrt(Math.max(0, l1 * l1 - x * x))
+  _p.copy(pole).addScaledVector(_d, -pole.dot(_d)).normalize()
+  const mid = _m.copy(_s).addScaledVector(_d, x).addScaledVector(_p, h)
+  b.aim(a, m, _e.copy(mid).sub(_s), 1)
+  M.getWorldPosition(_e)
+  b.aim(m, e, _h.copy(_s).addScaledVector(_d, d).sub(_e), 1)
+}
+
+export const FEET = {
+  /** Largest hip drop (m) to let the lower foot reach down (a step edge, a slope). */
+  maxDrop: 0.32,
+  /** How fast the hips follow (per second). */
+  hipRate: 10,
+  /** Ground differences smaller than this (m) are left to the clip. */
+  minOff: 0.015,
+}
+
+const _fl = new THREE.Vector3(), _fr = new THREE.Vector3(), _pole = new THREE.Vector3()
+const hips = new WeakMap<Body, { hip: number }>()
+
+/**
+ * Feet on the ground (Elemental's plantFeet, cut down). Each foot keeps the clip's lift above the sole
+ * plane but is put on the ground under it (a step edge, a slope); the hips drop when the lower foot can't
+ * reach, and a crouch (`baseY` below 0) bends the knees instead of sinking the feet into the floor. Call
+ * after the clip and leans are applied. `rootY` is the ground the body stands on; `w` 0..1 fades the foot
+ * targets (0 in the air or on a ladder).
+ */
+export function plantFeet(b: Body, ground: (x: number, z: number) => number, rootY: number, baseY: number, w: number, dt: number): void {
+  let st = hips.get(b)
+  if (!st) { st = { hip: 0 }; hips.set(b, st) }
+  const fl = b.bone('foot_l'), fr = b.bone('foot_r')
+  if (!fl || !fr) return
+  const model = b.c.model
+  // the clip's feet with the body at its plain height: their lift above the sole plane
+  model.position.y = 0
+  model.updateMatrixWorld(true)
+  fl.getWorldPosition(_fl)
+  fr.getWorldPosition(_fr)
+  // a drop or rise bigger than the hips can take is a ledge or a wall: that foot stays on the body's level
+  const level = (g: number) => (Math.abs(g - rootY) > FEET.maxDrop ? rootY : g)
+  const gl = level(ground(_fl.x, _fl.z)), gr = level(ground(_fr.x, _fr.z))
+  const want = THREE.MathUtils.clamp(Math.min(gl - rootY, gr - rootY, 0) * w, -FEET.maxDrop, 0)
+  st.hip += (want - st.hip) * Math.min(1, dt * FEET.hipRate)
+  const drop = baseY + st.hip
+  model.position.y = drop
+  model.updateMatrixWorld(true)
+  if (w <= 0) return
+  // knees bend forward, the way the body faces
+  _pole.set(0, 0, 1).applyQuaternion(model.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize()
+  // each foot's target: its lift above the ground under it (blended by w); skip if the clip already has it
+  const tl = _fl.clone(), tr = _fr.clone()
+  tl.y += ((gl - rootY) * w)
+  tr.y += ((gr - rootY) * w)
+  if (Math.abs(tl.y - (_fl.y + drop)) > FEET.minOff) twoBone(b, 'thigh_l', 'calf_l', 'foot_l', tl, _pole)
+  if (Math.abs(tr.y - (_fr.y + drop)) > FEET.minOff) twoBone(b, 'thigh_r', 'calf_r', 'foot_r', tr, _pole)
+}

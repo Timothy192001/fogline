@@ -336,3 +336,8 @@ change to a line or two, says so in its commit message, and notes it in its sect
   follows the real speed incl. wire and crowd slowing; runners use the jog clip at their pace instead of an
   over-fast sprint, which slid their feet). Hooks: 2 lines in `squad.ts` (import + `standGait` after
   `body.update`) and 2 in `zombie.ts` (import + `walkGait` before `body.update`). `third.ts` uses `playStride`.
+- **Feet on the ground (`gait.ts` `plantFeet`, `twoBone`).** Each foot is put on the ground under it (fire-step
+  edge, duckboards, mud) keeping the clip's lift; the hips drop (up to `FEET.maxDrop` 0.32 m) when the lower foot
+  can't reach; a bigger drop or rise counts as a ledge / wall and that foot stays level. Crouch now bends the knees
+  with the feet on the floor (before, the whole body sank 0.32 m and the feet went into the boards). Off in the
+  air and on ladders. Player only for now (`third.ts`); squad / zombies can use it the same way.

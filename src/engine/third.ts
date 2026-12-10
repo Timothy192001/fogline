@@ -14,7 +14,7 @@ import * as THREE from 'three'
 import { fitFov } from './orient.ts'
 import { loadCharacter, setDetail, type Character } from './character.ts'
 import { Body } from './body.ts'
-import { playStride } from './gait.ts'
+import { playStride, plantFeet } from './gait.ts'
 import { floorAt, type Walkable } from './collide.ts'
 import type { FpsPlayer } from './fps.ts'
 import { buildGun, type GunId, type GunModel } from '../game/guns.ts'
@@ -105,6 +105,7 @@ export class ThirdPerson {
   private glanceWant = 0
   private glanceT = 0
   private stepping = false
+  private crouchY = 0
 
   constructor(private scene: THREE.Scene, private world: Walkable, private player: FpsPlayer) {}
 
@@ -232,8 +233,10 @@ export class ThirdPerson {
     c.model.rotation.z = this.lean.y + this.idleK * Math.sin((this.clock * Math.PI * 2) / TPS.shift) * 0.018
     c.model.position.x = this.idleK * Math.sin((this.clock * Math.PI * 2) / TPS.shift) * TPS.shiftAmp
     // crouch: sink the body a little (no crouch clip in the set)
-    c.model.position.y += ((p.crouching ? -0.32 : 0) - c.model.position.y) * Math.min(1, dt * 10)
-    c.model.updateMatrixWorld(true)
+    this.crouchY += ((p.crouching ? -0.32 : 0) - this.crouchY) * Math.min(1, dt * 10)
+    // feet on the ground under each one (fire step edge, duckboards, mud), hips dropping to let one reach
+    const footW = p.move.grounded && !p.climbing ? 1 : 0
+    plantFeet(b, (x, z) => floorAt(this.world, x, z, p.pos.y + 0.35, 0.04), p.pos.y, this.crouchY, footW, dt)
 
     // arms on the gun (two-bone reach to hand targets): butt in the right shoulder when aiming or
     // shooting, low ready when walking, across the chest at a sprint, tipped up to reload
