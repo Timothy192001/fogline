@@ -197,6 +197,39 @@ function breath(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/**
+ * An officer's trench whistle (a pea whistle): a shrill ~3 kHz note with the pea's fast, uneven trill,
+ * a little breath, and the blasts given (seconds, gap between). seed varies the pitch and trill.
+ */
+function whistle(ctx: BaseAudioContext, seed: number, blasts: number[]): AudioBuffer {
+  const gap = 0.16
+  const len = blasts.reduce((a, b) => a + b + gap, 0) + 0.15
+  return buf(ctx, len, (d, sr) => {
+    const f0 = 2750 + seed * 110
+    const air = noise(d.length, seed + 300)
+    highpass(air, sr, 1800); lowpass(air, sr, 5200)
+    let r = seed * 7919 + 13
+    const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff }
+    let at = 0
+    for (const dur of blasts) {
+      const i0 = Math.floor(at * sr), n = Math.floor(dur * sr)
+      let ph = 0, tph = 0, rate = 26 + rnd() * 8
+      for (let i = 0; i < n && i0 + i < d.length; i++) {
+        const t = i / sr
+        if (i % 512 === 0) rate += (28 + seed * 2 - rate) * 0.2 + (rnd() - 0.5) * 6 // the pea never spins evenly
+        tph += (2 * Math.PI * rate) / sr
+        const trill = Math.sin(tph)
+        const blow = Math.min(1, t / 0.025) * Math.min(1, (dur - t) / 0.06) * (1 - 0.15 * Math.exp(-t / 0.08)) // a puff, held, cut off
+        const f = f0 * (0.97 + 0.03 * Math.min(1, t / 0.05)) + trill * 110 // scoops up to pitch, warbles
+        ph += (2 * Math.PI * f) / sr
+        const tone = Math.sin(ph) + 0.18 * Math.sin(2 * ph) + 0.05 * Math.sin(3 * ph)
+        d[i0 + i] += blow * (tone * (0.62 + 0.38 * trill) + air[i0 + i] * 0.35)
+      }
+      at += dur + gap
+    }
+  })
+}
+
 /** Bullet into planks / crates: a hollow knock with a splintery edge. */
 function wood(ctx: BaseAudioContext, seed: number): AudioBuffer {
   return buf(ctx, 0.22, (d, sr) => {
@@ -389,6 +422,8 @@ export const SFX: Record<string, Maker> = {
   thud_wood: (c) => variants(3, (s) => wood(c, s)),
   wire: (c) => variants(3, (s) => rattle(c, s)),
   heartbeat: (c) => [heartbeat(c)],
+  whistle: (c) => variants(3, (s) => whistle(c, s, s === 2 ? [0.4, 1.0] : [0.55, 1.15])),
+  whistle_short: (c) => variants(2, (s) => whistle(c, s + 3, [0.45])),
   breath: (c) => variants(3, (s) => breath(c, s)),
 }
 

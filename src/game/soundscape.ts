@@ -29,6 +29,9 @@ export class Soundscape {
   private heartT = 0
   private breathT = 0
   private gruntT = 0
+  /** Was a wave on last frame (null before the first frame), and whistles still to blow (s from now, where). */
+  private wasWave: boolean | null = null
+  private whistles: { t: number; name: string; at: THREE.Vector3 | null; volume: number; rate: number }[] = []
   private musicLevel = 0
   /** The code-made drone fading out while the recorded music fades in (0..1 progress). */
   private musicOld: Loop = null
@@ -304,6 +307,28 @@ export class Soundscape {
     if (!o.grounded && this.wasGrounded) this.audio.play(this.surface(o.cam.position), { volume: 0.45, group: 'effects', rate: 1.1 })
     if (o.grounded) this.airT = 0
     this.wasGrounded = o.grounded
+
+    // waves: the officers' whistles blow along the line as one comes (yours close, then others down the
+    // trench); when it is held, a single blast far down the line stands the men down
+    if (this.wasWave !== null && o.inWave !== this.wasWave) {
+      const c = o.cam.position, side = Math.random() < 0.5 ? -1 : 1
+      const along = (dx: number) => new THREE.Vector3(c.x + dx, c.y + 0.3, 0.3)
+      if (o.inWave) {
+        this.whistles.push({ t: 0.2, name: 'whistle', at: along(side * (5 + Math.random() * 3)), volume: 0.8, rate: 1 })
+        for (let k = 0; k < 3; k++) {
+          this.whistles.push({ t: 0.9 + k * 0.7 + Math.random() * 0.5, name: 'whistle', at: along((k % 2 ? side : -side) * (25 + k * 22 + Math.random() * 10)), volume: 0.9, rate: 0.96 + Math.random() * 0.08 })
+        }
+      } else {
+        this.whistles.push({ t: 1.2, name: 'whistle_short', at: along(side * (35 + Math.random() * 15)), volume: 0.8, rate: 0.98 + Math.random() * 0.05 })
+      }
+    }
+    this.wasWave = o.inWave
+    for (let i = this.whistles.length - 1; i >= 0; i--) {
+      const w = this.whistles[i]
+      if ((w.t -= dt) > 0) continue
+      this.whistles.splice(i, 1)
+      this.audio.play(w.name, { at: w.at ?? undefined, ref: 8, volume: w.volume, rate: w.rate, group: 'effects', reverb: 0.3 })
+    }
 
     // the player hurt: a grunt when a blow lands; badly hurt, the heart pounds and the breath comes hard
     if (o.hp !== undefined) {
