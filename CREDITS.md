@@ -53,6 +53,8 @@ where in the original recording it was cut from.
 | `thud_wood_1`, `thud_wood_2` | bfh1_wood_hit_01.ogg, bfh1_wood_hit_03.ogg | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | rubberduck | CC0 |
 | `thud_wood_6` | wood01.ogg | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud | TinyWorlds | CC0 |
 | `thud_1`..`6` (bullet into mud, sandbags, trench floor) | mud_05, 06, 08, 12, 22, 24.ogg | https://opengameart.org/content/25-cc0-mud-sfx | rubberduck | CC0 |
+| `step_1`..`7` (footsteps in mud) | mud_02, 03, 04, 09, 13, 15, 19.ogg | https://opengameart.org/content/25-cc0-mud-sfx | rubberduck | CC0 |
+| `step_8` | mud02.ogg | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud | TinyWorlds | CC0 |
 
 ## Characters (Characters chat)
 _Add one row per downloaded file: file, source URL, author, licence. CC0 only._

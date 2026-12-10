@@ -371,6 +371,7 @@ export const RECORDED: Record<string, { n: number; gain?: number }> = {
   flesh: { n: 5 },
   thud: { n: 6 },
   thud_wood: { n: 6 },
+  step: { n: 8, gain: 0.8 },
 }
 
 /** Loop points (s) for recorded loops, per file: [loopStart, loopEnd] (the files carry a little wrap-around). */
