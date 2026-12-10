@@ -170,7 +170,8 @@ If a chat needs a change in a file it doesn't own (for example a new sound trigg
 change to a line or two, says so in its commit message, and notes it in its section below.
 
 ### Main chat notes
-- (started) Real Poly Haven textures for mud, wood, sandbags.
+- Trench walls, mud and dead trees now use real Poly Haven photo textures (`public/textures/ph_*`, about 0.8 MB
+  total). Sandbags keep the code-made burlap (Poly Haven has no sacking).
 
 ### Sound chat notes
 

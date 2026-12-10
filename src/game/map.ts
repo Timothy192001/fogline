@@ -103,27 +103,30 @@ export function inTrench(x: number, z: number): boolean {
 }
 
 // ---------------------------------------------------------------- materials
-function tex(url: string, rep: [number, number], srgb = true): THREE.Texture {
+function tex(url: string, rep: [number, number], srgb = true, rot = 0): THREE.Texture {
   const t = new THREE.TextureLoader().load(url)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   t.repeat.set(...rep)
+  t.rotation = rot
   t.anisotropy = 4
   if (srgb) t.colorSpace = THREE.SRGBColorSpace
   return t
 }
 
 function mats() {
-  const planks = new THREE.MeshStandardMaterial({ map: tex('./textures/planks_col.jpg', [1, 1]), normalMap: tex('./textures/planks_nor.jpg', [1, 1], false), roughness: 0.92 })
+  // Photo textures from Poly Haven (CC0): weathered_planks (2 m, boards turned to lie flat), brown_mud_02,
+  // bark_brown_02. The older code-made textures (tools/textures.py) are kept for burlap and the plain wood.
+  const planks = new THREE.MeshStandardMaterial({ map: tex('./textures/ph_planks_col.jpg', [0.5, 0.5], true, Math.PI / 2), normalMap: tex('./textures/ph_planks_nor.jpg', [0.5, 0.5], false, Math.PI / 2), roughness: 0.92, color: 0xc8beb0 })
   const burlap = new THREE.MeshStandardMaterial({ map: tex('./textures/burlap_col.jpg', [1, 1]), normalMap: tex('./textures/burlap_nor.jpg', [1, 1], false), roughness: 1, color: 0x9a8c74, envMapIntensity: 0.5 })
   const mud = new THREE.MeshStandardMaterial({
-    map: tex('./textures/mud_col.jpg', [1, 1]),
-    normalMap: tex('./textures/mud_nor.jpg', [1, 1], false),
+    map: tex('./textures/ph_mud_col.jpg', [2, 2]),
+    normalMap: tex('./textures/ph_mud_nor.jpg', [2, 2], false),
     roughness: 0.95,
     vertexColors: true,
     envMapIntensity: 0.35,
   })
   mud.normalScale.set(1.2, 1.2)
-  const bark = new THREE.MeshStandardMaterial({ map: tex('./textures/bark_col.jpg', [1, 1]), normalMap: tex('./textures/bark_nor.jpg', [1, 1], false), roughness: 0.95 })
+  const bark = new THREE.MeshStandardMaterial({ map: tex('./textures/ph_bark_col.jpg', [1, 1]), normalMap: tex('./textures/ph_bark_nor.jpg', [1, 1], false), roughness: 0.95, color: 0x9a9690 })
   const wood = new THREE.MeshStandardMaterial({ map: tex('./textures/planks_col.jpg', [1, 1]), roughness: 0.9, color: 0xb8a890 })
   const water = new THREE.MeshStandardMaterial({ color: 0x1d1c18, roughness: 0.04, metalness: 0.0, envMapIntensity: 1.6 })
   const iron = new THREE.MeshStandardMaterial({ color: 0x3a342e, roughness: 0.75, metalness: 0.4 })

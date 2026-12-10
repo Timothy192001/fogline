@@ -8,7 +8,7 @@ Everything in Fogline is original or from free CC0 (public domain) sources.
 | Skeleton and animation clips | Quaternius Universal Animation Library (quaternius.com) | CC0 (`public/models/UAL-License.txt`) |
 | Ground textures | Poly Haven (polyhaven.com): forest_ground_04, sparse_grass, rock_face | CC0 |
 | Helmet, cap, scarf, stumps, uniforms' wool / mud / puttee painting, zombie skin | Made in code for Fogline | original |
-| Planks, burlap, mud, bark textures (`tools/textures.py`) | Made in code for Fogline | original |
+| Burlap and plain wood textures (`tools/textures.py`) | Made in code for Fogline | original |
 | Rifle, revolver, machine gun, arms, trench, wire, trees, fog, rain, flares, blood | Made in code for Fogline | original |
 | Rocks (rock_07 / rock_09) | Poly Haven via Elemental Bastions | CC0 |
 | Mesh compression | meshoptimizer (Arseny Kapoulkine) | MIT (build tool only) |
@@ -23,7 +23,12 @@ To use real recordings later: put CC0 files in `public/sounds/` and load them wi
 build machine, so this wasn't possible yet.)
 
 ## Textures & map (main chat)
-_Add one row per downloaded file: file, source URL, author, licence._
+| File | Source | Author | Licence |
+|---|---|---|---|
+| `public/textures/ph_mud_*` | https://polyhaven.com/a/brown_mud_02 | Poly Haven | CC0 |
+| `public/textures/ph_planks_*` | https://polyhaven.com/a/weathered_planks | Poly Haven | CC0 |
+| `public/textures/ph_bark_*` | https://polyhaven.com/a/bark_brown_02 | Poly Haven | CC0 |
+(Resized and toned down for phones.)
 
 ## Real sound recordings (Sound chat)
 _Add one row per downloaded file: file, source URL, author, licence. CC0 only._
