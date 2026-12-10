@@ -240,7 +240,7 @@ def ridged(shape, scale, seed, octaves=3):
     return np.clip(v / tot * 1.6, 0, 1)
 
 
-def zombie_skin(rgb, t, seed, size, cover, pos, h, eye_d, mouthm, handm, head_y, H, P, n, nf):
+def zombie_skin(rgb, t, seed, size, cover, pos, h, eye_d, mouthm, handm, head_y, H, P, n, nf, underm=None):
     """Dead skin: a bloodless base tone with blotchy variation, lividity pooled low and on the back,
     marbled veins, rot patches, slipped skin, sunken bruised eyes, dark crusted lips, torn wounds and
     bullet holes. All placed by body position, so nothing breaks at the texture seams."""
@@ -324,6 +324,12 @@ def zombie_skin(rgb, t, seed, size, cover, pos, h, eye_d, mouthm, handm, head_y,
     rgb = mix(rgb, rgb * 0.5 + MUD * 0.2, np.clip(handm * (nf - 0.3) * 2, 0, 1) * 0.7)
     # the body (not the face) is filthier and darker: it's been in the mud for months
     rgb = mix(rgb, rgb * 0.55 + MUD * 0.16, body * np.clip((0.84 - h) / 0.04, 0, 1) * (0.7 + 0.3 * n))
+    # skin that was under the uniform (seen only through the tears): in the shadow of the cloth, filthy,
+    # soaked in old blood. Without this it is lit like open skin and reads as a pale sticker on the chest.
+    if underm is not None:
+        u = np.clip(underm, 0, 1)
+        rgb = mix(rgb, rgb * 0.38 + MUD * 0.1, u * (0.85 + 0.15 * n))
+        rgb = mix(rgb, BLOOD_DRY * (0.55 + 0.45 * nf)[..., None], u * np.clip((liv - 0.4) * 2.5, 0, 1) * 0.6 * t['blood'])
     return rgb
 
 
@@ -357,13 +363,14 @@ def skin(im, p, R, H, eye_centres):
     jaw = np.clip(((head_y - 0.045) - c[:, 1]) / 0.025, 0, 1) * np.clip((c[:, 1] - (head_y - 0.15)) / 0.02, 0, 1) * np.clip(c[:, 2] / 0.04 + 0.5, 0, 1)
     hand = np.clip((0.55 - hgt) / 0.05, 0, 1) * (np.abs(c[:, 0]) > 0.18)
     mouth = np.exp(-(((c[:, 1] - (head_y - 0.085)) / 0.02) ** 2)) * np.exp(-((c[:, 0] / 0.03) ** 2)) * (c[:, 2] > 0.05)
-    m, cover = kit.raster(T, UV, np.stack([np.clip(de / 0.06, 0, 1), jaw, hand, np.clip(hgt, 0, 1), mouth, c[:, 0], c[:, 1], c[:, 2]], 1), size)
+    under = p.get('under', np.zeros(len(c)))   # 1 = this skin was under the clothes (kept only to fill a tear)
+    m, cover = kit.raster(T, UV, np.stack([np.clip(de / 0.06, 0, 1), jaw, hand, np.clip(hgt, 0, 1), mouth, c[:, 0], c[:, 1], c[:, 2], under], 1), size)
     eye_d, jawm, handm, h, mouthm = m[..., 0], m[..., 1], m[..., 2], m[..., 3], m[..., 4]
     pos = m[..., 5:8]
     n = fbm((size, size), 30, seed + 51)
     nf = fbm((size, size), 4, seed + 53)
     if t['kind'] == 'zombie':
-        rgb = zombie_skin(rgb, t, seed, size, cover, pos, h, eye_d, mouthm, handm, head_y, H, P, n, nf)
+        rgb = zombie_skin(rgb, t, seed, size, cover, pos, h, eye_d, mouthm, handm, head_y, H, P, n, nf, m[..., 8])
         grime = 0.75
     else:
         grime = t['grime']

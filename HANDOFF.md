@@ -255,3 +255,7 @@ change to a line or two, says so in its commit message, and notes it in its sect
   leather kit, both as colour detail and as bump (added to the normal map). Boots are now glossier leather
   (roughness 0.62) under the mud. Brace / belt shading fixed; braces run smoothly over the shoulders. No change to
   triangles; low / far files are a little smaller than v1, full-detail files +1.5% in total.
+- **Fix — skin seen through zombie tears.** The skin kept under a tear is now marked (`under` in `mh_body.py`)
+  and painted as a dark, bloodied cavity in the cloth's shadow (`trench.zombie_skin`). Before, it was lit like
+  open skin and showed as a bright white patch (worst on the tank's chest and the runner's leg). Bare arms,
+  hands and faces are not affected. No triangle change.

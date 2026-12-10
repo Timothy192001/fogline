@@ -306,13 +306,14 @@ def make(skel_path, mh, with_clothes=True):
     extra = []
     if hair and hair != 'none': extra.append(('fire_hair', os.path.join(SYS, 'hair', hair, hair + '.mhclo')))
     for c in clothes: extra.append(('mh_outfit', os.path.join(SYS, 'clothes', c, c + '.mhclo')))
-    hidden = set()
+    hidden = set(); under_clothes = set()
     for _, path in extra:
         hidden |= read_proxy(path)[0].get('delete', set())
     # Fogline zombies: keep the skin under the clothes only where the uniform is torn (trench.tear_value
     # is the same noise that cuts the holes), so the body shows through the holes and nowhere else
     ts = trench.settings(R)
     if ts['kind'] == 'zombie' and ts['tears'] > 0 and hidden:
+        under_clothes = set(hidden)
         hv = np.array(sorted(hidden))
         val = trench.noise3(to_m(V[hv]), 9.0, int(ts['seed']) + 47)
         thr = 1 - ts['tears'] * 0.55
@@ -328,7 +329,8 @@ def make(skel_path, mh, with_clothes=True):
             corners.append(key[k2])
         for c in range(1, len(corners) - 1): Tris.append([corners[0], corners[c], corners[c + 1]])
     Pv = np.array(Pv)
-    parts.append({'name': 'mh_skin', 'P': repose(V[Pv], WV[Pv]), 'W': WV[Pv], 'UV': np.array(UVv), 'T': np.array(Tris)})
+    parts.append({'name': 'mh_skin', 'P': repose(V[Pv], WV[Pv]), 'W': WV[Pv], 'UV': np.array(UVv), 'T': np.array(Tris),
+                  'under': np.array([float(v in under_clothes) for v in Pv])})
     # proxies
     pr = [('fire_eyes', os.path.join(SYS, 'eyes', 'low-poly', 'low-poly.mhclo')),
           ('fire_brows', os.path.join(SYS, 'eyebrows', mh.get('eyebrows', 'eyebrow001'), mh.get('eyebrows', 'eyebrow001') + '.mhclo')),
