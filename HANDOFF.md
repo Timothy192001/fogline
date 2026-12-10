@@ -80,6 +80,11 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
 - CrazyGames wants its own SDK for ads, loading events and "game is playing" signals before full release. It is
   not added yet: that is a business choice for Tim (ads on or off). The game runs on their site without it.
 
+- **Wave report (main chat):** in each break, after the "Wave N held" banner, a small card shows your kills (and
+  head shots) that wave, how many the whole line put down, men lost, and how many come next, with a warning when
+  something new arrives (crawlers on wave 2, runners on wave 3, tanks every 5th). It fades after 9 s and goes when
+  the next wave starts. Code: `waveReport()` in `game.ts`, `hud.report()` in `hud.ts`, `.report` in `style.css`.
+
 ### Things Tim can change easily
 - Wave size and break: `src/game/waves.ts` (`6 + 4 * n`, 14 s break; zombies appear 70–85 m out).
 - Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m) and the `SQUAD` table at its top (fire every

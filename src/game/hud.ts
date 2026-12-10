@@ -30,6 +30,9 @@ export class Hud {
   private hpFill!: HTMLElement
   private hurtEl!: HTMLElement
   private bannerT = 0
+  private reportEl!: HTMLElement
+  private reportT = 0
+  private reportWait = 0
   private hurtK = 0
 
   /** Second half of the set-up (wave, health, banners). */
@@ -44,7 +47,9 @@ export class Hud {
     this.hpFill = this.hpEl.querySelector('i')!
     this.hurtEl = document.createElement('div')
     this.hurtEl.className = 'hurt'
-    ui.append(this.hurtEl, this.waveEl, this.bannerEl, this.hpEl)
+    this.reportEl = document.createElement('div')
+    this.reportEl.className = 'report'
+    ui.append(this.hurtEl, this.waveEl, this.bannerEl, this.hpEl, this.reportEl)
   }
 
   private callEl: HTMLElement | null = null
@@ -72,6 +77,18 @@ export class Hud {
     this.bannerT = secs
   }
 
+  /** Short wave report during the break: shown after `wait` seconds (once the banner has gone), for `secs`. */
+  report(title: string, lines: [string, string][], foot = '', wait = 3, secs = 9): void {
+    this.reportEl.innerHTML = `<b>${title}</b><table>${lines.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>${foot ? `<span>${foot}</span>` : ''}`
+    this.reportEl.classList.remove('on')
+    this.reportWait = wait
+    this.reportT = secs
+  }
+
+  hideReport(): void {
+    this.reportEl.classList.remove('on'); this.reportT = 0; this.reportWait = 0
+  }
+
   setHealth(hp: number): void {
     this.hpFill.style.width = `${Math.max(0, hp)}%`
     this.hpEl.classList.toggle('low', hp < 35)
@@ -82,6 +99,13 @@ export class Hud {
   }
 
   tick(dt: number, hp: number): void {
+    if (this.reportWait > 0) {
+      this.reportWait -= dt
+      if (this.reportWait <= 0) this.reportEl.classList.add('on')
+    } else if (this.reportT > 0) {
+      this.reportT -= dt
+      if (this.reportT <= 0) this.reportEl.classList.remove('on')
+    }
     if (this.bannerT > 0) {
       this.bannerT -= dt
       if (this.bannerT <= 0) this.bannerEl.classList.remove('on')
@@ -99,6 +123,7 @@ export class Hud {
   gameOver(lines: [string, string][], onRestart: () => void, note = ''): void {
     // clear anything still on screen so it doesn't show through the panel
     this.bannerEl.classList.remove('on'); this.bannerT = 0
+    this.hideReport()
     this.callEl?.classList.remove('on'); this.callT = 0
     const o = document.createElement('div')
     o.className = 'overlay'

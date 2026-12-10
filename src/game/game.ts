@@ -46,6 +46,8 @@ export class Game {
   me!: Defender
   hp = 100
   private lastHurt = -99
+  /** Counts at the start of the current wave, for the between-waves report. */
+  private waveStart = { kills: 0, heads: 0, line: 0, men: 0 }
   private time = 0
   over = false
   /** Off while the title screen shows. */
@@ -147,11 +149,16 @@ export class Game {
     this.horde.defenders = [this.me]
     this.horde.onEvent = (e) => {
       if (e.type === 'wave') {
+        // what things looked like at the start of the wave, for the report at the end of it
+        const st0 = this.combat.stats
+        this.waveStart = { kills: st0.kills, heads: st0.headshots, line: this.horde.killed, men: this.squad.men.filter((m) => m.alive).length }
+        this.combat.hud.hideReport()
         this.atmo.launchFlare(this.player.pos.x + (Math.random() - 0.5) * 30) // flare up as they come
         this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
         this.squad.say('wave')
         if (e.n === 5) { this.combat.vm.unlock('mg'); this.combat.hud.banner(`Wave ${e.n}`, 'A big push — machine gun issued (swap to it)', 4) }
       } else if (e.type === 'clear') {
+        this.waveReport(e.n)
         const back = this.squad.reinforce(2)
         this.combat.hud.banner(`Wave ${e.n} held`, back.length ? `Ammunition and ${back.length === 1 ? 'a fresh man' : 'fresh men'} coming down the line` : 'Ammunition coming down the line', 3)
         this.combat.vm.resupply()
@@ -284,6 +291,23 @@ export class Game {
     this.player.kick(-0.04, (Math.random() - 0.5) * 0.06)
     this.audio.play('flesh', { volume: 0.9, rate: 0.8 })
     if (this.hp <= 0) this.gameOver()
+  }
+
+  /** The short report in the break: what you and the line did, who was lost, what comes next. */
+  private waveReport(n: number): void {
+    const st = this.combat.stats, w = this.waveStart
+    const kills = st.kills - w.kills, heads = st.headshots - w.heads
+    const line = this.horde.killed - w.line
+    const lost = Math.max(0, w.men - this.squad.men.filter((m) => m.alive).length)
+    const m = n + 1, big = m % 5 === 0
+    const next = 6 + m * 4 + (big ? m : 0)
+    const warn = m === 2 ? 'Crawlers in the mud from now on' : m === 3 ? 'Runners from now on: they come fast' : big ? 'A big push: tanks among them' : ''
+    this.combat.hud.report(`Wave ${n} report`, [
+      ['Your kills', heads ? `${kills} (${heads} head${heads === 1 ? '' : 's'})` : String(kills)],
+      ['Whole line', `${line} down`],
+      ['Men lost', lost ? String(lost) : 'none'],
+      [`Wave ${m}`, `${next} coming`],
+    ], warn)
   }
 
   private gameOver(): void {
