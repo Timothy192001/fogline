@@ -267,6 +267,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   pops and whooshes (`flare_up`), and fizzes while it burns (`flare_burn`, volume follows the flare light). Hooks
   in Main's files: `fires.ts` `get spots()`, `atmosphere.ts` `onFlare` callback (called in `launchFlare`), and one
   line in `game.ts` connecting them. +90 KB.
+- **Movement plan 2.4 + 2.8 (Sound chat, split agreed with the Characters chat):** `src/engine/landing.ts`
+  (`JumpFeel`: take-off / airborne / soft dip or hard landing with stagger) and `src/engine/camfeel.ts`
+  (`CamFeel`: camera trail, stride bob, landing dip, positional shake; `easeAim`). Pure functions, no scene;
+  the Characters chat adds the calls in `third.ts`. Tuning in `JUMP` and `CAMFEEL`.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
