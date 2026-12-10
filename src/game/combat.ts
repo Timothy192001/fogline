@@ -10,6 +10,7 @@ import { ViewModel } from './viewmodel.ts'
 import type { GunDef } from './guns.ts'
 import { Puffs } from './effects.ts'
 import { Hud } from './hud.ts'
+import { Impacts } from './impacts.ts' // Sound chat: bullet holes, splinters, sparks
 import { groundAt, type MapBuild } from './map.ts'
 import type { Zombie } from './zombie.ts'
 import { PART, type PartId } from './limbs.ts'
@@ -29,6 +30,7 @@ export class Combat {
   readonly puffs: Puffs
   readonly hud: Hud
   readonly gore: Gore
+  readonly impacts: Impacts
   zombies: Zombie[] = []
   /** Stats for the game-over screen later. */
   stats = { shots: 0, hits: 0, kills: 0, headshots: 0, limbs: 0 }
@@ -55,6 +57,7 @@ export class Combat {
     this.puffs = new Puffs(scene)
     this.hud = new Hud(ui)
     this.gore = new Gore(scene, this.puffs)
+    this.impacts = new Impacts(scene, this.audio)
     scene.add(this.muzzleLight)
     this.vm = new ViewModel({
       shot: (def, muzzle) => this.shoot(def, muzzle),
@@ -124,6 +127,7 @@ export class Combat {
       const soft = res.what === 'ground'
       this.puffs.burst(res.point, n, { count: 5, speed: soft ? 3 : 2, spread: 0.45, size: [0.06, 0.55], life: 1.1, alpha: 0.55, color: soft ? 0x4a3d30 : 0x6b5c45, drag: 3, grav: -3 })
       this.puffs.burst(res.point, n, { count: 2, speed: 0.6, spread: 0.8, size: [0.2, 0.9], life: 2, alpha: 0.2, color: 0x6a6258, drag: 1, grav: 0.2 })
+      this.impacts.hit(res.point, n, res.what ?? '', dir)
       this.audio.play(soft || /sandbags|floor|tents/.test(res.what ?? '') ? 'thud' : 'thud_wood', { at: res.point, volume: 0.7, ref: 3 })
     }
     this.onShot?.(r, dir, def)
@@ -226,6 +230,7 @@ export class Combat {
     this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 900)
     this.puffs.update(dt, this.scene.fog as THREE.FogExp2)
     this.gore.update(dt)
+    this.impacts.update(dt)
     const vm = this.vm
     this.hud.setAmmo(vm.gun.name, vm.ammo, vm.spare, vm.state === 'reload', this.touch)
   }

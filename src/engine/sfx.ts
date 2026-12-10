@@ -127,6 +127,41 @@ function shell(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** A bullet glancing off iron: a crack, then a falling "pee-oww" whine (noise through a resonator that
+ *  sweeps down, plus a thin tone), with a little wobble from the tumbling bullet. */
+function ricochet(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.75, (d, sr) => {
+    const n = noise(d.length, seed + 60)
+    const f0 = 2600 + (seed % 3) * 600, f1 = f0 * (0.42 + (seed % 2) * 0.1)
+    let y1 = 0, y2 = 0, ph = 0
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      const f = f1 + (f0 - f1) * Math.exp(-t / 0.22) + Math.sin(t * (38 + seed * 7)) * 60
+      const w = (2 * Math.PI * f) / sr, r = 0.997
+      const y = 2 * r * Math.cos(w) * y1 - r * r * y2 + n[i] * 0.02
+      y2 = y1; y1 = y
+      ph += w
+      const env = (1 - Math.exp(-t / 0.012)) * Math.exp(-t / 0.2)
+      d[i] = (y * 0.8 + Math.sin(ph) * 0.35) * env + n[i] * Math.exp(-t / 0.006) * 0.9
+    }
+  })
+}
+
+/** A bullet striking iron (picket, sheet): a hard click and a short inharmonic ring. */
+function ping(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.4, (d, sr) => {
+    const n = noise(d.length, seed + 70)
+    highpass(n, sr, 2000)
+    const f = 1500 + seed * 330
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = n[i] * Math.exp(-t / 0.004) * 1.2
+        + (Math.sin(2 * Math.PI * f * t) * Math.exp(-t / 0.09) + 0.6 * Math.sin(2 * Math.PI * f * 2.76 * t) * Math.exp(-t / 0.05)
+          + 0.35 * Math.sin(2 * Math.PI * f * 5.4 * t) * Math.exp(-t / 0.03)) * 0.5
+    }
+  })
+}
+
 /** Hit marker sounds: tick for a hit, a heavier knock for a kill, a crack for a headshot. */
 function tick(ctx: BaseAudioContext, f: number, dur: number, thump: number): AudioBuffer {
   return buf(ctx, dur + 0.02, (d, sr) => {
@@ -457,6 +492,8 @@ export const SFX: Record<string, Maker> = {
   hammer: (c) => variants(2, (s) => click(c, s + 28, 3200, 0.03)),
   dry: (c) => variants(1, (s) => click(c, s + 30, 3600, 0.03)),
   shell: (c) => variants(3, (s) => shell(c, s)),
+  ricochet: (c) => variants(3, (s) => ricochet(c, s)),
+  ping: (c) => variants(3, (s) => ping(c, s)),
   // pump shotgun stand-ins until the recordings load: a big, low shot and loose, scrapey slide clacks
   shotgun: (c) => variants(2, (s) => gunshot(c, s + 40, 1.4)),
   pump_back: (c) => variants(2, (s) => click(c, s + 44, 900, 0.07, 0.09)),
