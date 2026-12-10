@@ -197,7 +197,7 @@ change to a line or two, says so in its commit message, and notes it in its sect
   **One line changed in `src/game/combat.ts`** (Main chat's file): the world-hit sound picks `thud` or `thud_wood`
   from the surface name.
 - **Step 5 done:** footsteps are squelches recorded in real mud (8 variants, a little quieter than before).
-- **Total audio: ~1.3 MB** (126 files, all mono MP3), under the 3 MB budget. Still code-made: hit-marker ticks,
+- **Total audio: ~1.3 MB** (107 files, all mono MP3), under the 3 MB budget. Still code-made: hit-marker ticks,
   brass cases, music drone. Idea for later: duckboard (wood) steps when the player is on the trench floor would
   need the surface under the player from `game.ts`.
 
