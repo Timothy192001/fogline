@@ -66,10 +66,6 @@ export class Game {
     this.hint.textContent = this.input.touch ? 'Left thumb: move · Right thumb: look' : 'Click to play · WASD move · Mouse look · Shift sprint · C crouch · Space jump · Esc pause · ladders: walk into them'
     ui.append(this.hint)
     this.pause = makePauseMenu(ui, () => { this.input.enabled = true }, () => location.reload())
-    const rot = document.createElement('div')
-    rot.className = 'rotate'
-    rot.textContent = 'Turn your phone sideways'
-    document.body.append(rot)
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {

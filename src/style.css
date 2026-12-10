@@ -102,8 +102,7 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .panel.menu .page { text-align: left; font-size: 14px; }
 .panel.menu .best { margin: 12px 0 0; color: var(--accent); font-size: 13px; }
 #ui.menu-on > :not(.overlay) { display: none !important; }
-.rotate { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: #111; color: var(--ink); text-align: center; letter-spacing: 0.1em; }
-/* Phones held upright: the game plays either way, so the old "turn sideways" screen stays hidden.
+/* Phones held upright: the game plays either way.
    Upright layout: stick lower left, buttons lower right, ammo and call-outs moved clear of them. */
 @media (orientation: portrait) and (pointer: coarse) {
   .touch .stick { left: 26%; top: 74%; }
