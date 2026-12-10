@@ -278,7 +278,8 @@ export class Zombie {
     if (hp === undefined || this.limbs.lost.has(part)) return
     this.limbHp[part] = hp - amount
     if (hp - amount > 0) return
-    if (settings.gore !== 'off') severed.push(...sever(this.c, this.limbs, part))
+    // Reduced gore: no limbs come off (the leg still gives way below)
+    if (settings.gore === 'full') severed.push(...sever(this.c, this.limbs, part))
     else { this.limbs.lost.add(part); for (const t of PART[part].takes ?? []) this.limbs.lost.add(t) }
     // a leg gone: down it goes, and crawls from now on
     if (this.alive && (part.startsWith('thigh') || part.startsWith('shin')) && !this.crawling) this.setCrawl(true)

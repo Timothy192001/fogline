@@ -77,7 +77,7 @@ export class Soundscape {
     if (this.stopped) return
     this.stopped = true
     const ctx = this.audio.ctx
-    const loops = [this.wind, this.rain, this.music, this.musicOld, this.flareFizz, ...this.fireLoops]
+    const loops = [this.wind, this.rain, this.music, this.musicOld, this.flareFizz, this.steamLoop, ...this.fireLoops]
     for (const l of loops) {
       if (!l) continue
       if (ctx) {
@@ -89,7 +89,7 @@ export class Soundscape {
       } else l.stop()
     }
     this.fireLoops = []
-    this.flareFizz = this.musicOld = null
+    this.flareFizz = this.musicOld = this.steamLoop = null
     this.wind = this.rain = this.music = null
     this.recBed.clear()
     this.whistles = []
@@ -107,6 +107,44 @@ export class Soundscape {
     const at = m.pos.clone()
     at.y += 1.5
     this.audio.play('shout', { at, ref: 8, volume: 1, group: 'voice', rate: 0.95 + Math.random() * 0.1 })
+  }
+
+  // ---------------------------------------------------------------- the heavy machine gun (emplacement.ts)
+  private steamLoop: Loop = null
+  private hmgN = 0
+  private steamFull = 1
+  /** One round from a heavy, water-cooled machine gun at `at` (the muzzle): deeper than the light gun, and links and brass rattle down. */
+  hmg(at: THREE.Vector3): void {
+    if (this.stopped) return
+    this.audio.play('mg', { at, ref: 12, volume: 1, group: 'effects', reverb: 0.4, rate: 0.82 + Math.random() * 0.05 })
+    if (++this.hmgN % 3 === 0) {
+      const g = at.clone()
+      g.y -= 0.5
+      this.audio.play('shell', { at: g, ref: 2, volume: 0.5, group: 'effects', rate: 0.85 + Math.random() * 0.2 })
+    }
+  }
+
+  /** How hot the gun is, 0..1, every frame or when it changes: the jacket boils and steam hisses from the vent as it nears overheating. */
+  hmgHeat(k: number): void {
+    const ctx = this.audio.ctx
+    if (!ctx || this.stopped) return
+    const want = k < 0.45 ? 0 : Math.min(1, (k - 0.45) / 0.5) * 0.7
+    if (!this.steamLoop && want > 0.02) {
+      this.steamLoop = this.audio.play('steam', { loop: true, group: 'effects', volume: 1 })
+      if (this.steamLoop) { this.steamFull = this.steamLoop.gain.gain.value; this.steamLoop.gain.gain.setValueAtTime(0, ctx.currentTime) }
+    }
+    if (!this.steamLoop) return
+    const g = this.steamLoop.gain.gain
+    g.setTargetAtTime(want * this.steamFull, ctx.currentTime, 0.3)
+    if (want <= 0.02 && g.value < 0.03 * this.steamFull) { this.steamLoop.stop(); this.steamLoop = null }
+  }
+
+  /** The gun jams (or seizes when overheated): the trigger clicks on nothing, then the crank is yanked back. */
+  hmgJam(): void {
+    if (this.stopped) return
+    this.audio.play('dry', { volume: 1, group: 'effects', rate: 0.8 })
+    this.whistles.push({ t: 0.18, name: 'bolt_back', at: null, volume: 1, rate: 0.75 })
+    this.whistles.push({ t: 0.45, name: 'bolt_fwd', at: null, volume: 0.9, rate: 0.75 })
   }
 
   /** The wave report form unfolding, `wait` s from now (when hud.report shows it). */

@@ -262,6 +262,30 @@ function ring(ctx: BaseAudioContext): AudioBuffer {
   })
 }
 
+/**
+ * Steam from an overheated water-cooled machine gun: a breathy hiss from the vent with the water
+ * bubbling and spitting in the jacket. 3 s, loops (its swells repeat a whole number of times).
+ */
+function steam(ctx: BaseAudioContext): AudioBuffer {
+  return buf(ctx, 3, (d, sr) => {
+    const hiss = noise(d.length, 61), boil = noise(d.length, 67)
+    highpass(hiss, sr, 1600); lowpass(hiss, sr, 7000)
+    lowpass(boil, sr, 600); highpass(boil, sr, 120)
+    let r = 5
+    const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff }
+    const pops = new Float32Array(d.length)
+    for (let k = 0; k < 40; k++) {
+      const at = Math.floor(rnd() * d.length), len = Math.floor(sr * (0.01 + rnd() * 0.03)), g = 0.5 + rnd()
+      for (let i = 0; i < len; i++) pops[(at + i) % d.length] += boil[(at + i) % d.length] * g * Math.sin((Math.PI * i) / len)
+    }
+    for (let i = 0; i < d.length; i++) {
+      const u = i / d.length
+      const swell = 0.75 + 0.15 * Math.sin(u * Math.PI * 2 * 3) + 0.1 * Math.sin(u * Math.PI * 2 * 7 + 1)
+      d[i] = hiss[i] * swell * 0.6 + pops[i] * 1.6
+    }
+  })
+}
+
 /** Bullet into planks / crates: a hollow knock with a splintery edge. */
 function wood(ctx: BaseAudioContext, seed: number): AudioBuffer {
   return buf(ctx, 0.22, (d, sr) => {
@@ -456,6 +480,7 @@ export const SFX: Record<string, Maker> = {
   heartbeat: (c) => [heartbeat(c)],
   whistle: (c) => variants(3, (s) => whistle(c, s, s === 2 ? [0.4, 1.0] : [0.55, 1.15])),
   ring: (c) => [ring(c)],
+  steam: (c) => [steam(c)],
   paper: (c) => variants(2, (s) => paper(c, s)),
   whistle_short: (c) => variants(2, (s) => whistle(c, s + 3, [0.45])),
   breath: (c) => variants(3, (s) => breath(c, s)),

@@ -445,3 +445,8 @@ change to a line or two, says so in its commit message, and notes it in its sect
   - Rifle/MG headshots: 70% burst the head (skull shards + flesh, instanced pools of 48 each, plus a heavy spray), otherwise the head flies off whole. The neck pumps in beats for 2.8 s.
   - Tuning is in `GORE`; counts scale with the perf tier (FEET.tier).
   - Hooks: combat.ts and squad.ts pass the body to gore.hit (`z.c`; squad only for near torso hits).
+- Heavy MG sound hooks for emplacement.ts (Main chat):
+  - `sound.hmg(at)`: per round, a deeper 'mg' with links/brass every 3rd round.
+  - `sound.hmgHeat(k 0..1)`: call each frame. Steam hiss and boiling (code-made `steam` loop) fade in from k 0.45 and reach full at 0.95.
+  - `sound.hmgJam()`: a dead click, then the crank back and forward.
+- Reduced gore no longer severs limbs (zombie.ts hurtLimb: sever only on Full; the leg still gives way).
