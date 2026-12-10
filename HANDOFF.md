@@ -70,6 +70,15 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
 - itch.io: `npm run package`, upload `fogline-web.zip` as an HTML game, tick "mobile friendly", landscape,
   viewport 1280x720 (or "click to launch in fullscreen").
 - CrazyGames: same zip. Paths are relative (`base: './'`), so it works in a sub-folder or iframe.
+- Checked on a test page (the game in a sub-folder inside another page's frame, as itch.io and CrazyGames show
+  it): it loads with no missing files and no errors, and Play is ready in about 5 s on a fast line. It still runs
+  when the browser blocks saving inside the frame (Safari can do this); it then just forgets your best score and
+  settings. If mouse capture is refused, there is no error.
+- Zip: about 17 MB, 227 files (itch.io allows 1000 files and 500 MB; CrazyGames is well within its limits).
+  First load before Play is about 12 MB of models and textures, plus 2 MB of sound.
+- itch.io frame: tick "Fullscreen button" and "Mobile friendly". 960x540 also works.
+- CrazyGames wants its own SDK for ads, loading events and "game is playing" signals before full release. It is
+  not added yet: that is a business choice for Tim (ads on or off). The game runs on their site without it.
 
 ### Things Tim can change easily
 - Wave size and break: `src/game/waves.ts` (`6 + 4 * n`, 14 s break; zombies appear 70–85 m out).

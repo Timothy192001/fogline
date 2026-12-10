@@ -75,7 +75,11 @@ export class Input {
     el.addEventListener('contextmenu', (e) => e.preventDefault())
     el.addEventListener('mousedown', (e) => {
       if (this.touch) return
-      if (document.pointerLockElement !== el) { el.requestPointerLock?.(); return }
+      if (document.pointerLockElement !== el) {
+        // inside a game site's frame the lock can be refused; don't let that show as an error
+        try { void (el.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => {}) } catch { /* refused */ }
+        return
+      }
       if (e.button === 0) { this.mouseFire = true; this.edge.fire = true }
       if (e.button === 2) this.mouseAim = true
     })

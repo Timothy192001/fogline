@@ -66,3 +66,12 @@ export function updateSettings(patch: Partial<Settings>): void {
 export function onSettings(l: Listener): void {
   listeners.push(l)
 }
+
+/** Read a saved value. Game sites run the game inside their own page; some browsers block saving
+ *  there, so reading or writing can throw. Then nothing is remembered, but the game still runs. */
+export function getStored(key: string): string | null {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+export function setStored(key: string, value: string): void {
+  try { localStorage.setItem(key, value) } catch { /* blocked: forget it */ }
+}

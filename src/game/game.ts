@@ -4,7 +4,7 @@ import { createStage, type Stage } from '../engine/stage.ts'
 import { Input } from '../engine/input.ts'
 import { FpsPlayer, FPS } from '../engine/fps.ts'
 import { PerfGovernor } from '../engine/perf.ts'
-import { settings, onSettings } from '../engine/settings.ts'
+import { settings, onSettings, getStored, setStored } from '../engine/settings.ts'
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
@@ -168,7 +168,7 @@ export class Game {
     this.fpsEl(settings.showFps)
     this.stage.renderer.info.autoReset = false
     this.ui.classList.add('menu-on')
-    const best = Number(localStorage.getItem('fogline.best') || 0)
+    const best = Number(getStored('fogline.best') || 0)
     if (new URLSearchParams(location.search).has('test')) this.start()
     else {
       // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
@@ -178,8 +178,8 @@ export class Game {
       // Progress by megabytes downloaded (models are a few big files), measured against what a full load
       // took last time on this device (first visit: a typical size). Falls back to counting files where the
       // browser won't report sizes (some hosts).
-      const expectBytes = Number(localStorage.getItem('fogline.loadBytes')) || LOAD_BYTES
-      const expectItems = Number(localStorage.getItem('fogline.loadItems')) || LOAD_ITEMS
+      const expectBytes = Number(getStored('fogline.loadBytes')) || LOAD_BYTES
+      const expectItems = Number(getStored('fogline.loadItems')) || LOAD_ITEMS
       let bytes = 0, items = 0, seen = 0
       const report = () => menu.progress(Math.max(bytes / expectBytes, items))
       const po = 'PerformanceObserver' in window ? new PerformanceObserver((list) => {
@@ -192,8 +192,8 @@ export class Game {
         menu.ready()
         lm.onProgress = () => {}
         po?.disconnect()
-        if (seen > 20) localStorage.setItem('fogline.loadItems', String(seen))
-        if (bytes > 1e6) localStorage.setItem('fogline.loadBytes', String(bytes))
+        if (seen > 20) setStored('fogline.loadItems', String(seen))
+        if (bytes > 1e6) setStored('fogline.loadBytes', String(bytes))
       })
     }
     this.stage.renderer.setAnimationLoop(() => this.frame())
@@ -293,8 +293,8 @@ export class Game {
     this.input.releaseMouse()
     const s = this.combat.stats
     const held = Math.max(0, this.horde.wave - 1)
-    const best = Number(localStorage.getItem('fogline.best') || 0)
-    if (held > best) localStorage.setItem('fogline.best', String(held))
+    const best = Number(getStored('fogline.best') || 0)
+    if (held > best) setStored('fogline.best', String(held))
     const note = held > best && best > 0 ? `New best: ${held} waves held (was ${best})` : held > best ? '' : `Your best: ${best} wave${best === 1 ? '' : 's'} held`
     const mins = Math.floor(this.time / 60), secs = Math.floor(this.time % 60)
     const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0
