@@ -11,9 +11,9 @@ export type PostTier = 'low' | 'medium' | 'high'
 /** Tuning, all in one place. */
 export const POST = {
   /** Screen brightness (0..1) above which things start to glow. */
-  threshold: 0.62,
+  threshold: 0.72,
   /** Soft start of the glow below the threshold (0 = hard edge). */
-  knee: 0.3,
+  knee: 0.15,
   /** How strong the glow is. */
   bloom: 0.7,
   /** Edge darkening, 0..1. */
@@ -150,6 +150,8 @@ export class Post {
     r.setRenderTarget(target)
     r.clear()
     draw()
+    // the game's per-frame counts (renderer.info) should show the world only, not these screen passes
+    const info = r.info.render, calls = info.calls, tris = info.triangles
     // glow
     const mips = this.mips
     this.prefilter.uniforms.uThreshold.value = POST.threshold
@@ -172,6 +174,8 @@ export class Post {
     this.quad.material = this.final
     r.setRenderTarget(null)
     r.render(this.quad, this.cam)
+    info.calls = calls
+    info.triangles = tris
   }
 
   private pass(m: THREE.ShaderMaterial, src: THREE.Texture, dst: THREE.WebGLRenderTarget, tx: number, ty: number, clear = true): void {
