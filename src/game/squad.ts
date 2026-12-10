@@ -6,11 +6,11 @@ import { loadCharacter, updateDetail, type Character } from '../engine/character
 import { Body } from '../engine/body.ts'
 import { dress } from './gear.ts'
 import { rifleReady } from './poses.ts'
-import { standGait } from '../engine/gait.ts'
+import { standGait, settleCorpse } from '../engine/gait.ts'
 import { HitReact } from './reactions.ts'
 import { buildGun } from './guns.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { T } from './map.ts'
+import { T, groundAt } from './map.ts'
 import type { Zombie } from './zombie.ts'
 import type { Defender } from './waves.ts'
 import type { PartId } from './limbs.ts'
@@ -100,6 +100,7 @@ class Soldier implements Defender {
     if (!this.alive) {
       this.deadT += dt
       this.body.update(dt)
+      settleCorpse(this.body, groundAt, dt) // Characters: slide off the fire step instead of lying in mid-air
       return
     }
     // aim swings toward the wanted direction (not instantly)

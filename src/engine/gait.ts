@@ -198,3 +198,60 @@ export function grip(b: Body, side: 'l' | 'r', amount = 1, trigger = false): voi
   }
   for (let j = 0; j < 3; j++) b.twist(`thumb_0${j + 1}_${side}`, axis, GRIP.thumb[j] * amount)
 }
+
+// ---------------------------------------------------------------- corpses
+/** Dead bodies lying over a drop (off the fire step into the trench) tip down onto the lower ground. */
+export const CORPSE = { maxTilt: 1.0, rate: 2.5, lie: 0.12, minReach: 0.8 }
+type CorpseState = { tilt: number; at: number; baseP: THREE.Vector3; baseQ: THREE.Quaternion; wroteP: THREE.Vector3; wroteQ: THREE.Quaternion }
+const _corpse = new WeakMap<Body, CorpseState>()
+const _pv = new THREE.Vector3(), _hd = new THREE.Vector3(), _ch = new THREE.Vector3(), _pl = new THREE.Vector3(), _ax = new THREE.Vector3()
+const _cq = new THREE.Quaternion()
+/**
+ * Call each frame for a dead body, after its clip has updated. The death fall lies the body flat at the
+ * height it died at, so a man shot on the fire step ended up stretched out in mid-air over the trench.
+ * This rotates the whole skeleton about the feet (which stay on the step) until the head and chest
+ * rest on the ground below, eased so he slides down. Works on the hip bone, which the clip resets each
+ * frame, so nothing is left over when the body is reused (a reinforcement, a pooled zombie).
+ */
+export function settleCorpse(b: Body, ground: (x: number, z: number) => number, dt: number): void {
+  const c = b.c
+  const pelvis = c.bones.get('pelvis'), head = c.bones.get('Head'), chest = c.bones.get('spine_03')
+  const fl = c.bones.get('foot_l'), fr = c.bones.get('foot_r')
+  if (!pelvis || !head || !chest || !fl || !fr || !pelvis.parent) return
+  const now = performance.now()
+  let st = _corpse.get(b)
+  if (!st || now - st.at > 500) { // a new death
+    st = { tilt: 0, at: now, baseP: new THREE.Vector3(), baseQ: new THREE.Quaternion(), wroteP: new THREE.Vector3(NaN), wroteQ: new THREE.Quaternion() }
+    _corpse.set(b, st)
+  }
+  st.at = now
+  // once a death clip has finished the mixer stops writing the hip, so last frame's tilt would still be on
+  // it and be tilted again: put the untilted pose back first
+  if (pelvis.position.equals(st.wroteP) && pelvis.quaternion.equals(st.wroteQ)) { pelvis.position.copy(st.baseP); pelvis.quaternion.copy(st.baseQ) }
+  st.baseP.copy(pelvis.position); st.baseQ.copy(pelvis.quaternion)
+  c.model.updateMatrixWorld(true)
+  const pivot = fl.getWorldPosition(_pv).add(fr.getWorldPosition(_pl)).multiplyScalar(0.5)
+  head.getWorldPosition(_hd)
+  chest.getWorldPosition(_ch)
+  // how far each must come down, over how far it is from the feet
+  let want = 0
+  for (const p of [_hd, _ch]) {
+    const L = Math.hypot(p.x - pivot.x, p.z - pivot.z)
+    if (L < 0.3) continue
+    const gap = p.y - ground(p.x, p.z) - CORPSE.lie
+    if (gap > 0) want = Math.max(want, Math.atan2(gap, L))
+  }
+  if (Math.hypot(_hd.x - pivot.x, _hd.z - pivot.z) < CORPSE.minReach) want = 0 // still falling
+  st.tilt += (Math.min(want, CORPSE.maxTilt) - st.tilt) * Math.min(1, dt * CORPSE.rate)
+  if (st.tilt < 1e-3) { st.wroteP.set(NaN, 0, 0); return }
+  // rotate about the feet: axis across the body, so the head end goes down
+  _ax.set(_hd.x - pivot.x, 0, _hd.z - pivot.z).normalize()
+  _ax.set(_ax.z, 0, -_ax.x) // UP x dir
+  _cq.setFromAxisAngle(_ax, st.tilt)
+  const p = pelvis.getWorldPosition(_pl)
+  const moved = p.clone().sub(pivot).applyQuaternion(_cq).add(pivot)
+  b.twist('pelvis', _ax, st.tilt)
+  pelvis.position.copy(pelvis.parent.worldToLocal(moved))
+  pelvis.updateMatrixWorld(true)
+  st.wroteP.copy(pelvis.position); st.wroteQ.copy(pelvis.quaternion)
+}

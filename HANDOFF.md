@@ -424,6 +424,12 @@ change to a line or two, says so in its commit message, and notes it in its sect
 - **Mounted guns hook.** `third.setMounted(true|false)` hides the player body and held gun and makes
   `third.update` do nothing (no camera, no posing), so emplacement.ts can own the gunner's view. Posing the
   player on the gun in third person would be a later Characters job (third.ts).
+- **Corpses over a drop (`gait.ts` `settleCorpse`).** The death clips lay a body flat at the height it died at,
+  so a soldier shot on the fire step lay stretched out in mid-air over the trench, and a zombie shot on the
+  parapet lip did the same. Each frame for the dead, the skeleton is turned about the feet until head and chest
+  rest on the ground below, eased so it slides. Works on the hip bone and restores it itself (the mixer stops
+  writing it once a clamped death clip ends), so reused bodies carry nothing over. Hooked from squad.ts and
+  zombie.ts (one call each, plus the imports).
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).
 - Ladder and parapet sounds: soundscape.update takes `climbing` (game.ts passes player.climbing): a wooden knock per rung (every 0.314 m), a step off at the top. Zombies changing state to 'climb' (sandbag scrape) and then 'trench' (thud dropping in) are heard from zombie.state.

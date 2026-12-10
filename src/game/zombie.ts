@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
-import { walkGait, plantFeet } from '../engine/gait.ts'
+import { walkGait, plantFeet, settleCorpse } from '../engine/gait.ts'
 import { dress } from './gear.ts'
 import { shamble, crawl } from './poses.ts'
 import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs, type PartId } from './limbs.ts'
@@ -200,6 +200,7 @@ export class Zombie {
     this.react.update(dt, this.body, this.c.root, this.c.model, !this.manual, !this.crawling)
     // feet on the uneven mud (gait.ts); close ones only, where you can see the feet
     if (!this.crawling && this.camDist < FEET.range[FEET.tier()]) plantFeet(this.body, groundAt, this.pos.y, this.react.baseY, this.alive && !this.manual ? 1 : 0, dt)
+    if (!this.alive && !this.crawling) settleCorpse(this.body, groundAt, dt) // Characters: dead over a drop tip down onto the ground
   }
 
   /** Bullet test against every body part. */
