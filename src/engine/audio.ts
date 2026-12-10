@@ -22,6 +22,13 @@ export interface PlayOpts {
   ref?: number
 }
 
+/** Most sounds playing at once (phones crackle and stutter past a few dozen 3D voices). */
+const MAX_VOICES = 24
+/** Most copies of one sound at once; a new one replaces the oldest (default 5). */
+const PER_SOUND: Record<string, number> = { rifle: 4, mg: 6, mg_far: 6, groan: 6, screech: 4, roar: 3, gurgle: 4, step: 2, step_wood: 2, shell: 3, wire: 3, boom: 3 }
+
+interface Voice { name: string; src: AudioBufferSourceNode; g: GainNode; prio: number; t: number; len: number; loop: boolean }
+
 const FIRST = ['rifle', 'pistol', 'hit', 'kill', 'headshot', 'bolt_up', 'bolt_back', 'bolt_fwd', 'bolt_down', 'flesh', 'thud', 'dry']
 
 export class Audio {
@@ -49,6 +56,8 @@ export class Audio {
    */
   enclosed = 0
   private walls: ConvolverNode | null = null
+  /** Sounds playing now, oldest first. */
+  private voices: Voice[] = []
   /** Sounds whose real recording has arrived (the code-made one is no longer used). */
   readonly recorded = new Set<string>()
 
@@ -240,6 +249,26 @@ export class Audio {
       trim = this.trim.get(name + '_far') ?? 1
     }
     if (!list?.length) return null
+    // ---- voice limit: how loud will this be where the player is?
+    const ref = o.ref ?? 3
+    const heard = (o.volume ?? 1) * trim * (o.at && dist > ref ? ref / (ref + 1.1 * (dist - ref)) : 1)
+    if (o.at && !o.loop && heard < 0.012) return null // too far / quiet to hear: don't spend the phone's time on it
+    const prio = o.at ? heard : heard + 10 // the player's own sounds (flat) beat everything in the world
+    if (!o.loop) {
+      const same = this.voices.filter((v) => v.name === name && !v.loop)
+      if (same.length >= (PER_SOUND[name] ?? 5)) this.release(same[0])
+      if (this.voices.length >= MAX_VOICES) {
+        // replace the quietest (fading) sound, or skip this one if it would be the quietest
+        let low: Voice | null = null, lowP = Infinity
+        for (const v of this.voices) {
+          if (v.loop) continue
+          const p = v.prio * (1 - Math.min(0.9, (ctx.currentTime - v.t) / v.len))
+          if (p < lowP) { low = v; lowP = p }
+        }
+        if (!low || lowP >= prio) return null
+        this.release(low)
+      }
+    }
     const src = ctx.createBufferSource()
     src.buffer = list[(Math.random() * list.length) | 0]
     src.playbackRate.value = (o.rate ?? 1) * (0.96 + Math.random() * 0.08)
@@ -252,7 +281,8 @@ export class Audio {
     src.connect(g)
     if (o.at) {
       const p = ctx.createPanner()
-      p.panningModel = 'HRTF'
+      // full 3D (HRTF) only near by: it is the costliest part on a phone and can't be heard far off
+      p.panningModel = dist < 25 ? 'HRTF' : 'equalpower'
       p.distanceModel = 'inverse'
       p.refDistance = o.ref ?? 3
       p.rolloffFactor = 1.1
@@ -281,6 +311,29 @@ export class Audio {
       s.connect(mix.reverbInput())
     }
     src.start(0, lp ? lp[0] : 0)
-    return { stop: () => { try { src.stop() } catch { /* already stopped */ } }, gain: g }
+    const voice: Voice = { name, src, g, prio, t: ctx.currentTime, len: src.buffer.duration / src.playbackRate.value, loop: !!o.loop }
+    this.voices.push(voice)
+    src.onended = () => this.forget(voice)
+    return { stop: () => { this.forget(voice); try { src.stop() } catch { /* already stopped */ } }, gain: g }
+  }
+
+  /** How many sounds are playing now (for tests and the debug overlay). */
+  get voiceCount(): number { return this.voices.length }
+
+  private forget(v: Voice): void {
+    const i = this.voices.indexOf(v)
+    if (i >= 0) this.voices.splice(i, 1)
+  }
+
+  /** Stop a sound early with a very short fade (no click). */
+  private release(v: Voice): void {
+    this.forget(v)
+    const ctx = this.ctx
+    if (!ctx) return
+    const t = ctx.currentTime
+    v.g.gain.cancelScheduledValues(t)
+    v.g.gain.setValueAtTime(v.g.gain.value, t)
+    v.g.gain.linearRampToValueAtTime(0, t + 0.04)
+    try { v.src.stop(t + 0.05) } catch { /* already stopped */ }
   }
 }

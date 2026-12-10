@@ -223,6 +223,12 @@ change to a line or two, says so in its commit message, and notes it in its sect
   (wood hits were 11 dB apart, screeches 8); gunshots +3 to +6 dB (were quieter than the code-made ones);
   silence trimmed off the start of zombie voices so cries/snarls land on time. Footsteps lost their 0.8 trim.
   Deliberately quieter: machine gun (fires 9/s) and brass cases. Total audio ~1.8 MB (126 files).
+- **Round 4, step 1 (phone safety):** `audio.ts` keeps a list of playing sounds: at most 24 at once
+  (`MAX_VOICES`) and a per-sound limit (`PER_SOUND`, e.g. 6 groans, 4 rifles; the oldest copy is replaced).
+  When full, the quietest (distance, volume, how far through it is) is faded out in 40 ms, or the new one is
+  skipped if it would be quietest. The player's own (flat) sounds always win; loops are never cut. 3D sounds
+  too quiet to hear are not started; those over 25 m use cheap equal-power panning instead of HRTF.
+  `audio.voiceCount` shows how many are playing.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
