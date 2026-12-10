@@ -263,6 +263,11 @@ export class ViewModel {
     this.t = 0
   }
 
+  /** Between waves: spare ammo topped back up to at least the starting amount. */
+  resupply(): void {
+    for (const h of this.guns.values()) h.spare = Math.max(h.spare, h.def.spare)
+  }
+
   addAmmo(id: GunId, n: number): void {
     const h = this.guns.get(id)
     if (h) h.spare += n

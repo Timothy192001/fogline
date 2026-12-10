@@ -59,6 +59,22 @@ export class Zombie {
   crawling = false
   /** Seconds since it fell to crawling (for the fall). */
   private fallT = 1
+  // ---- steering, set by the horde (waves.ts) each frame
+  /** Where it wants to go (unit x/z) and a speed factor (wire, crowding). */
+  steerX = 0
+  steerZ = 1
+  slow = 1
+  /** The horde moves it itself (climbing over the parapet). */
+  manual = false
+  state: 'advance' | 'climb' | 'trench' = 'advance'
+  /** Time left in an attack swing. */
+  swing = 0
+  /** Seconds until it can hit again. */
+  hitCooldown = 0
+  /** Distance to the camera (for cheaper updates far away). */
+  camDist = 0
+  private skipDt = 0
+  private frameNo = Math.floor(Math.random() * 3)
   /** Hit flinch (0..1) to jolt the body when shot. */
   flinch = 0
   private flinchDir = new THREE.Vector3()
@@ -68,6 +84,14 @@ export class Zombie {
     this.body = new Body(c)
     this.limbs = prepareLimbs(c)
     c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+    if (kind === 'tank') c.root.scale.setScalar(1.12)
+  }
+
+  /** The walking clip for this kind, and the playback speed that matches its pace. */
+  private loco(): void {
+    if (this.crawling) { this.body.play('Idle_Loop', 0.2); return }
+    if (this.kind === 'runner') this.body.play('Sprint_Loop', 0.2, 0.9 + this.seed * 0.2)
+    else this.body.play('Walk_Loop', 0.25, this.speed * 0.7)
   }
 
   static async load(id: string, kind: ZombieKind): Promise<Zombie> {
@@ -82,16 +106,28 @@ export class Zombie {
     this.heading = heading
     this.c.root.rotation.y = heading
     this.alive = true
-    this.hp = this.kind === 'tank' ? 420 : 150
+    this.hp = this.kind === 'tank' ? 420 : this.kind === 'runner' ? 110 : 150
+    this.speed = this.kind === 'runner' ? 3.1 + Math.random() * 0.6 : this.kind === 'tank' ? 0.8 : 0.8 + Math.random() * 0.4
+    this.state = 'advance'
+    this.manual = false
+    this.swing = 0
+    this.hitCooldown = 0
+    this.slow = 1
     this.deadT = 0
     restoreLimbs(this.c, this.limbs)
     const arm = this.kind === 'tank' ? 140 : 60, leg = this.kind === 'tank' ? 160 : 65
     this.limbHp = { upperarm_l: arm, upperarm_r: arm, forearm_l: arm * 0.8, forearm_r: arm * 0.8, thigh_l: leg, thigh_r: leg, shin_l: leg * 0.8, shin_r: leg * 0.8 }
     this.setCrawl(this.kind === 'crawler')
     this.fallT = 1
-    this.body.play('Walk_Loop', 0.01, this.speed)
+    this.body.current = ''
+    this.loco()
     this.c.root.visible = true
-    this.c.model.position.y = this.crawling ? this.c.model.position.y : 0
+  }
+
+  /** Swing at whoever is in front (the horde deals the damage). */
+  attack(): void {
+    this.swing = this.crawling ? 0.7 : 0.8
+    if (!this.crawling) this.body.playOnce(Math.random() < 0.5 ? 'Punch_Cross' : 'Melee_Hook', 0.12, 1.1)
   }
 
   /** Lie face down and pull along with the arms (the model tips forward inside the upright root). */
@@ -103,33 +139,52 @@ export class Zombie {
 
   update(dt: number, cam: THREE.Camera): void {
     this.time += dt
+    this.camDist = this.pos.distanceTo(cam.position)
     updateDetail(this.c, cam)
     const L = this.limbs.lost
-    if (this.alive) {
-      // walk (or crawl) forward (model faces +z; heading turns it)
+    this.hitCooldown = Math.max(0, this.hitCooldown - dt)
+    if (this.swing > 0) {
+      this.swing -= dt
+      if (this.swing <= 0 && this.alive) this.loco()
+    }
+    if (this.alive && !this.manual) {
+      // walk (or crawl) where the horde steers it (model faces +z; heading turns it)
       const legs = (L.has('thigh_l') || L.has('shin_l') ? 0 : 1) + (L.has('thigh_r') || L.has('shin_r') ? 0 : 1)
-      const sp = this.crawling ? 0.28 * (legs === 0 ? 0.8 : 1) : this.speed * 0.8
-      const sx = Math.sin(this.heading), sz = Math.cos(this.heading)
+      let sp = this.crawling ? 0.3 * (legs === 0 ? 0.8 : 1) : this.speed
+      if (this.swing > 0) sp *= 0.15
+      sp *= this.slow
       // crawlers pull in surges
-      const surge = this.crawling ? 0.5 + 0.5 * Math.max(0, Math.sin(this.time * 2.2 + this.seed * 6)) : 1
-      this.pos.x += sx * sp * surge * dt
-      this.pos.z += sz * sp * surge * dt
+      const surge = this.crawling ? 0.45 + 0.55 * Math.max(0, Math.sin(this.time * 2.2 + this.seed * 6)) : 1
+      this.pos.x += this.steerX * sp * surge * dt
+      this.pos.z += this.steerZ * sp * surge * dt
       this.pos.y = groundAt(this.pos.x, this.pos.z)
-      this.c.root.rotation.y = this.heading
-    } else this.deadT += dt
+      if (this.steerX || this.steerZ) {
+        const want = Math.atan2(this.steerX, this.steerZ)
+        let d = want - this.heading
+        d = Math.atan2(Math.sin(d), Math.cos(d))
+        this.heading += THREE.MathUtils.clamp(d, -4 * dt, 4 * dt)
+      }
+    } else if (!this.alive) this.deadT += dt
+    this.c.root.rotation.y = this.heading
+    // far away: animate every third frame (with the time saved up) to save phone CPU
+    this.frameNo++
+    this.skipDt += dt
+    if (this.camDist > 45 && this.frameNo % 3 !== 0) return
+    dt = this.skipDt
+    this.skipDt = 0
     if (this.crawling) {
       // tip over onto the front over half a second
       this.fallT = Math.min(1, this.fallT + dt * 2.2)
       const k = this.fallT * this.fallT
       this.c.model.rotation.x = k * 1.42
       this.c.model.position.set(0, k * 0.16, -k * 0.95)
-      if (this.alive && this.body.current !== 'Idle_Loop') this.body.play('Idle_Loop', 0.2)
+      if (this.alive && this.swing <= 0 && this.body.current !== 'Idle_Loop') this.body.play('Idle_Loop', 0.2)
     }
     this.body.update(dt)
     holdSevered(this.c, this.limbs)
     const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }
-    if (this.alive && this.crawling) crawl(this.body, this.time, this.seed, arms)
-    else if (this.alive) shamble(this.body, this.time, this.seed, 1, arms)
+    if (this.alive && this.crawling && this.swing <= 0) crawl(this.body, this.time, this.seed, arms)
+    else if (this.alive && this.swing <= 0) shamble(this.body, this.time, this.seed, this.kind === 'runner' ? 0.45 : 1, arms)
     if (this.flinch > 0) {
       // a quick jolt of the upper body away from the shot
       this.flinch = Math.max(0, this.flinch - dt * 5)

@@ -35,6 +35,19 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   a pool under each body. Bodies lie 12 s then sink into the mud. Settings → Gore: Full / Reduced (less blood,
   no flying limbs) / Off (no blood, nothing comes off).
 
+- **Stage 6 — DONE.** Waves (`src/game/waves.ts`). Zombies come out of the fog spread along the line, weave and
+  keep apart, get slowed and tangled at the 3 wire belts (crawlers slip under), climb over the sandbags onto the
+  fire step, then go for the nearest defender and swing at them. Wave n = 5 + 3n zombies; crawlers from wave 2,
+  runners from wave 3, every 5th wave is a big push with tanks (wave 5 also hands you the machine gun). 14 s
+  break between waves, ammo topped up, the fog gets thicker. Player health 100, comes back slowly after 5 s
+  out of reach; red screen edge when hurt; "Overrun" game-over panel with your stats.
+
+### Waves (Stage 6)
+- Pooled zombies (13 made at the start, more added quietly as needed, never more than ~34); at most 14/18/24
+  alive at once on Low/Medium/High. Far zombies (>45 m) animate every 3rd frame; only zombies within 25 m cast
+  shadows; detail levels switch at 14 m and 40 m.
+- Damage per swing: shambler 12, runner 9 (faster), crawler 8, tank 30.
+
 ### Gore (Stage 5)
 - `src/game/gore.ts`: pooled flying limb pieces (5 kinds x 6, oldest reused), ground splats (80, oldest
   replaced), stump gushes. `src/game/zombie.ts`: limb health (arm 60, leg 65; tanks much more), damage rules

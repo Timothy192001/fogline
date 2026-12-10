@@ -1,4 +1,4 @@
-// Fogline: the game loop. Stage 4 = walk the trench and shoot (test zombies shamble in from the fog).
+// Fogline: the game loop. Hold the trench against waves of the dead coming out of the fog.
 import * as THREE from 'three'
 import { createStage, type Stage } from '../engine/stage.ts'
 import { Input } from '../engine/input.ts'
@@ -12,7 +12,7 @@ import { buildMap, T, type MapBuild } from './map.ts'
 import { Atmosphere } from './atmosphere.ts'
 import { defineAll } from '../engine/sfx.ts'
 import { Combat } from './combat.ts'
-import { Zombie, type ZombieKind } from './zombie.ts'
+import { Horde, type Defender } from './waves.ts'
 
 export class Game {
   readonly stage: Stage
@@ -24,7 +24,14 @@ export class Game {
   map!: MapBuild
   atmo!: Atmosphere
   combat!: Combat
-  zombies: Zombie[] = []
+  horde!: Horde
+  /** The player as the zombies see them. */
+  me!: Defender
+  hp = 100
+  private lastHurt = -99
+  private time = 0
+  over = false
+  get zombies() { return this.horde ? this.horde.all : [] }
   private usingPad = false
   private pause!: PauseMenu
   private clock = new THREE.Clock()
@@ -72,7 +79,29 @@ export class Game {
     this.combat = new Combat(this.stage.scene, this.stage.camera, this.audio, this.player, this.map, this.ui, this.input.touch)
     const st = this.stage
     this.combat.vm.setEnv(st.scene.environment, st.sun.position.clone().normalize(), st.sun.color, st.sun.intensity, st.hemi.color, st.hemi.groundColor, st.hemi.intensity)
-    void this.spawnTestZombies()
+    this.combat.hud.more(this.ui)
+    this.horde = new Horde(st.scene, this.combat.gore)
+    this.horde.maxAlive = this.perf.tier === 'low' ? 14 : this.perf.tier === 'medium' ? 18 : 24
+    this.combat.zombies = this.horde.all
+    const player = this.player
+    this.me = {
+      pos: player.pos,
+      get alive() { return !game.over },
+      lure: 1.3,
+      hurt: (dmg) => this.hurt(dmg),
+    }
+    const game = this
+    this.horde.defenders = [this.me]
+    this.horde.onEvent = (e) => {
+      if (e.type === 'wave') {
+        this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
+        if (e.n === 5) { this.combat.vm.unlock('mg'); this.combat.hud.banner(`Wave ${e.n}`, 'A big push — machine gun issued (swap to it)', 4) }
+      } else if (e.type === 'clear') {
+        this.combat.hud.banner(`Wave ${e.n} held`, 'Ammunition coming down the line', 3)
+        this.combat.vm.resupply()
+      }
+    }
+    void this.horde.preload()
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.input.showTouch(true)
     this.fpsEl(settings.showFps)
@@ -115,7 +144,16 @@ export class Game {
     this.player.applyCamera(this.stage.camera, this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov)
     this.stage.follow(this.player.pos)
     this.atmo.update(dt, this.stage.camera)
-    for (const z of this.zombies) this.updateTestZombie(z, dt)
+    if (live && !this.over) this.horde.update(dt, this.stage.camera)
+    this.time += dt
+    // health comes back slowly after a few seconds out of reach
+    if (!this.over && this.time - this.lastHurt > 5) this.hp = Math.min(100, this.hp + dt * 4)
+    cb.hud.setHealth(this.hp)
+    cb.hud.tick(dt, this.hp)
+    cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
+    // the fog creeps in as the waves go on
+    ;(this.stage.scene.fog as THREE.FogExp2).density = 0.02 + this.horde.gloom * 0.012
+    this.atmo.thickness = 1 + this.horde.gloom * 0.8
     cb.update(dt)
     vm.update(dt, live ? c.lookYaw : 0, live ? c.lookPitch : 0, this.stage.camera)
     this.audio.setListener(this.stage.camera)
@@ -124,32 +162,30 @@ export class Game {
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
   }
-}
 
+  /** A zombie hit the player. */
+  hurt(dmg: number): void {
+    if (this.over) return
+    this.hp -= dmg
+    this.lastHurt = this.time
+    this.combat.hud.hurt(0.35 + dmg / 40)
+    this.player.shake(0.25 + dmg / 60)
+    this.player.kick(-0.04, (Math.random() - 0.5) * 0.06)
+    this.audio.play('flesh', { volume: 0.9, rate: 0.8 })
+    if (this.hp <= 0) this.gameOver()
+  }
 
-// ---------------------------------------------------------------- Stage 4 test targets
-export interface Game {
-  spawnTestZombies(): Promise<void>
-  updateTestZombie(z: Zombie, dt: number): void
-}
-
-Game.prototype.spawnTestZombies = async function (this: Game) {
-  const list: [string, ZombieKind][] = [['zombie_thin', 'shambler'], ['zombie_heavy', 'tank'], ['zombie_runner', 'runner'], ['zombie_helmet', 'shambler'], ['zombie_thin', 'shambler'], ['zombie_crawler', 'crawler']]
-  const zs = await Promise.all(list.map(([id, k]) => Zombie.load(id, k)))
-  zs.forEach((z, i) => {
-    this.stage.scene.add(z.c.root)
-    z.place(-12 + i * 5 + Math.random() * 2, -22 - i * 7, (Math.random() - 0.5) * 0.3)
-    this.zombies.push(z)
-  })
-  this.combat.zombies = this.zombies
-}
-
-Game.prototype.updateTestZombie = function (this: Game, z: Zombie, dt: number) {
-  const before = z.deadT
-  z.update(dt, this.stage.camera)
-  // blood pools under a body a moment after it drops
-  if (!z.alive && before < 1.2 && z.deadT >= 1.2) this.combat.gore.bloodPool(z.pos.x, z.pos.z)
-  // corpses lie a while, sink into the mud, and come back as new zombies far out
-  if (!z.alive && z.deadT > 12 && z.sink(dt)) z.place(-25 + Math.random() * 50, -55 - Math.random() * 25, (Math.random() - 0.5) * 0.3)
-  if (z.alive && z.pos.z > -5) z.place(-25 + Math.random() * 50, -55 - Math.random() * 25, (Math.random() - 0.5) * 0.3)
+  private gameOver(): void {
+    this.over = true
+    this.input.enabled = false
+    this.input.releaseMouse()
+    const s = this.combat.stats
+    const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0
+    this.combat.hud.gameOver([
+      ['Waves held', String(Math.max(0, this.horde.wave - 1))],
+      ['Zombies killed', String(s.kills)],
+      ['Head shots', String(s.headshots)],
+      ['Accuracy', `${acc}%`],
+    ], () => location.reload())
+  }
 }

@@ -1,4 +1,5 @@
-// On-screen bits for Stage 4: hit marker and ammo. (Health, wave and the rest come in Stage 9.)
+// On-screen bits: hit marker, ammo, health, wave and zombies left, wave banners, the red edge when
+// hurt, and the game-over panel.
 export type Mark = 'hit' | 'kill' | 'head'
 
 export class Hud {
@@ -23,6 +24,67 @@ export class Hud {
     this.spare = box.querySelector('span')!
   }
   private spare: HTMLElement
+  private waveEl!: HTMLElement
+  private bannerEl!: HTMLElement
+  private hpEl!: HTMLElement
+  private hpFill!: HTMLElement
+  private hurtEl!: HTMLElement
+  private bannerT = 0
+  private hurtK = 0
+
+  /** Second half of the set-up (wave, health, banners). */
+  more(ui: HTMLElement): void {
+    this.waveEl = document.createElement('div')
+    this.waveEl.className = 'wave'
+    this.bannerEl = document.createElement('div')
+    this.bannerEl.className = 'banner'
+    this.hpEl = document.createElement('div')
+    this.hpEl.className = 'hp'
+    this.hpEl.innerHTML = '<i></i>'
+    this.hpFill = this.hpEl.querySelector('i')!
+    this.hurtEl = document.createElement('div')
+    this.hurtEl.className = 'hurt'
+    ui.append(this.hurtEl, this.waveEl, this.bannerEl, this.hpEl)
+  }
+
+  setWave(n: number, left: number, breakIn: number | null): void {
+    const txt = n === 0 ? (breakIn !== null ? `Stand to… ${Math.ceil(breakIn)}` : '') : breakIn !== null ? `Wave ${n} cleared · next in ${Math.ceil(breakIn)}` : `Wave ${n} · ${left} left`
+    if (this.waveEl.textContent !== txt) this.waveEl.textContent = txt
+  }
+
+  banner(title: string, sub = '', secs = 3): void {
+    this.bannerEl.innerHTML = `<b>${title}</b>${sub ? `<span>${sub}</span>` : ''}`
+    this.bannerEl.classList.add('on')
+    this.bannerT = secs
+  }
+
+  setHealth(hp: number): void {
+    this.hpFill.style.width = `${Math.max(0, hp)}%`
+    this.hpEl.classList.toggle('low', hp < 35)
+  }
+
+  hurt(k: number): void {
+    this.hurtK = Math.min(1, this.hurtK + k)
+  }
+
+  tick(dt: number, hp: number): void {
+    if (this.bannerT > 0) {
+      this.bannerT -= dt
+      if (this.bannerT <= 0) this.bannerEl.classList.remove('on')
+    }
+    this.hurtK = Math.max(0, this.hurtK - dt * 1.6)
+    // red edges: a flash when hit, and a steady glow when badly hurt
+    const steady = hp < 40 ? (40 - hp) / 40 * 0.55 : 0
+    this.hurtEl.style.opacity = String(Math.min(1, this.hurtK + steady))
+  }
+
+  gameOver(lines: [string, string][], onRestart: () => void): void {
+    const o = document.createElement('div')
+    o.className = 'overlay'
+    o.innerHTML = `<div class="panel over"><h2>Overrun</h2><table>${lines.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table><button class="big">Try again</button></div>`
+    o.querySelector('button')!.addEventListener('click', onRestart)
+    this.hurtEl.parentElement!.append(o)
+  }
 
   hit(kind: Mark): void {
     const m = this.mark

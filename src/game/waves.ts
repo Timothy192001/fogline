@@ -1,0 +1,263 @@
+// The horde: waves of zombies out of the fog, how they cross no-man's-land, snag on the wire, climb
+// over the sandbags, and go for the nearest defender in the trench.
+//
+// Waves: wave n has 5 + 3n zombies (every 5th wave is a big one with tanks). Shamblers from the
+// start, crawlers from wave 2, runners from wave 3, tanks on waves 5, 10, 15... A short break between
+// waves (ammo topped up, the fog creeps thicker). Zombies are pooled: made once, reused forever.
+import * as THREE from 'three'
+import { Zombie, type ZombieKind } from './zombie.ts'
+import { T, groundAt } from './map.ts'
+import { separate, weave } from '../engine/steer.ts'
+import type { Gore } from './gore.ts'
+
+/** Anyone the zombies can go for (the player, and the AI soldiers in Stage 7). */
+export interface Defender {
+  pos: THREE.Vector3
+  alive: boolean
+  /** Hurt by a zombie. */
+  hurt(dmg: number, from: THREE.Vector3): void
+  /** How much the zombies want this one (the player a bit more). */
+  lure?: number
+}
+
+const MODELS: Record<ZombieKind, string[]> = {
+  shambler: ['zombie_thin', 'zombie_helmet'],
+  runner: ['zombie_runner'],
+  crawler: ['zombie_crawler'],
+  tank: ['zombie_heavy'],
+}
+
+const HIT: Record<ZombieKind, number> = { shambler: 12, runner: 9, crawler: 8, tank: 30 }
+
+export type WaveEvent =
+  | { type: 'wave'; n: number; big: boolean }
+  | { type: 'clear'; n: number; breakSec: number }
+  | { type: 'kill'; z: Zombie }
+
+export class Horde {
+  readonly all: Zombie[] = []
+  defenders: Defender[] = []
+  wave = 0
+  /** Zombies still to come this wave (spawned or not). */
+  left = 0
+  private queue: ZombieKind[] = []
+  private spawnT = 0
+  breakT = 4
+  inBreak = true
+  /** At most this many alive at once (phones: fewer). */
+  maxAlive = 22
+  private loading = new Set<string>()
+  onEvent: ((e: WaveEvent) => void) | null = null
+  private sep: { x: number; z: number; r: number }[] = []
+  private time = 0
+  /** Zombies of this wave still standing (so a kill is counted once, whoever made it). */
+  private tracked = new Set<Zombie>()
+  /** Blows that land part-way through a swing. */
+  private blows = new Map<Zombie, { t: number; target: Defender }>()
+
+  constructor(private scene: THREE.Scene, private gore: Gore) {}
+
+  /** Load a few of each kind up front so the first waves start without a pause. */
+  async preload(): Promise<void> {
+    const want: [ZombieKind, number][] = [['shambler', 8], ['crawler', 2], ['runner', 2], ['tank', 1]]
+    await Promise.all(want.flatMap(([k, n]) => Array.from({ length: n }, (_, i) => this.make(k, MODELS[k][i % MODELS[k].length]))))
+  }
+
+  private async make(kind: ZombieKind, id: string): Promise<Zombie> {
+    const z = await Zombie.load(id, kind)
+    z.alive = false
+    z.deadT = 999
+    z.c.root.visible = false
+    this.scene.add(z.c.root)
+    this.all.push(z)
+    return z
+  }
+
+  /** A free pooled zombie of this kind (one lying dead is recycled if none is free). */
+  private take(kind: ZombieKind): Zombie | null {
+    const free = this.all.find((z) => z.kind === kind && !z.alive && !z.c.root.visible)
+    if (free) return free
+    // grow the pool in the background (used from the next spawn on)
+    const key = `${kind}:${this.all.filter((z) => z.kind === kind).length}`
+    if (!this.loading.has(key) && this.all.length < this.maxAlive + 10) {
+      this.loading.add(key)
+      const ids = MODELS[kind]
+      void this.make(kind, ids[(Math.random() * ids.length) | 0]).finally(() => this.loading.delete(key))
+    }
+    // recycle the oldest corpse of this kind
+    let old: Zombie | null = null
+    for (const z of this.all) if (z.kind === kind && !z.alive && (!old || z.deadT > old.deadT)) old = z
+    return old && old.deadT > 3 ? old : null
+  }
+
+  get aliveCount(): number {
+    let n = 0
+    for (const z of this.all) if (z.alive) n++
+    return n
+  }
+
+  private startWave(): void {
+    this.wave++
+    const n = this.wave
+    const big = n % 5 === 0
+    let count = 5 + n * 3 + (big ? n : 0)
+    const q: ZombieKind[] = []
+    const tanks = big ? 1 + Math.floor(n / 5) : 0
+    for (let i = 0; i < tanks; i++) q.push('tank')
+    count -= tanks
+    for (let i = 0; i < count; i++) {
+      const r = Math.random()
+      if (n >= 3 && r < Math.min(0.32, (n - 2) * 0.06)) q.push('runner')
+      else if (n >= 2 && r > 0.85) q.push('crawler')
+      else q.push('shambler')
+    }
+    // tanks come in the middle of the wave, not first
+    q.sort(() => Math.random() - 0.5)
+    this.queue = q
+    this.left = q.length
+    this.inBreak = false
+    this.spawnT = 0
+    this.onEvent?.({ type: 'wave', n, big })
+  }
+
+  private spawnOne(): void {
+    const kind = this.queue[0]
+    const z = this.take(kind)
+    if (!z) return
+    this.queue.shift()
+    // from the fog, spread along the line, a little bunched toward the defenders
+    const d = this.defenders.filter((q) => q.alive)
+    const near = d.length ? d[(Math.random() * d.length) | 0].pos.x : 0
+    const x = THREE.MathUtils.clamp(near * 0.5 + (Math.random() - 0.5) * 80, T.x0 + 4, T.x1 - 4)
+    const zz = T.spawnZ + 15 - Math.random() * 20
+    z.place(x, zz, 0)
+    this.tracked.add(z)
+  }
+
+  update(dt: number, cam: THREE.Camera): void {
+    this.time += dt
+    // ---- waves
+    if (this.inBreak) {
+      this.breakT -= dt
+      if (this.breakT <= 0) this.startWave()
+    } else {
+      this.spawnT -= dt
+      if (this.queue.length && this.spawnT <= 0 && this.aliveCount < this.maxAlive) {
+        this.spawnOne()
+        this.spawnT = this.wave % 5 === 0 ? 0.5 : 0.9 + Math.random() * 0.8
+      }
+      if (!this.queue.length && this.aliveCount === 0) {
+        this.inBreak = true
+        this.breakT = 14
+        this.onEvent?.({ type: 'clear', n: this.wave, breakSec: this.breakT })
+      }
+    }
+
+    // ---- blows landing
+    for (const [z, b] of this.blows) {
+      b.t -= dt
+      if (b.t > 0) continue
+      this.blows.delete(z)
+      const t = b.target
+      if (z.alive && t.alive && Math.hypot(t.pos.x - z.pos.x, t.pos.z - z.pos.z) < 1.5) t.hurt(HIT[z.kind] * (z.crawling ? 0.7 : 1), z.pos)
+    }
+
+    // ---- each zombie's mind
+    const sep = this.sep
+    sep.length = 0
+    for (const z of this.all) if (z.alive) sep.push({ x: z.pos.x, z: z.pos.z, r: z.kind === 'tank' ? 0.45 : 0.32 })
+    let si = 0
+    for (const z of this.all) {
+      if (!z.c.root.visible) continue
+      if (z.alive) this.think(z, dt, sep[si++], sep)
+      z.update(dt, cam)
+      // shadows only near the camera (cheaper)
+      const sh = z.camDist < 25
+      if (z.c.detail.high[0] && z.c.detail.high[0].castShadow !== sh) for (const m of z.c.detail.high) m.castShadow = sh
+      if (!z.alive) {
+        if (this.tracked.delete(z)) { this.left--; this.onEvent?.({ type: 'kill', z }) }
+        if (z.deadT > 1.2 && z.deadT - dt <= 1.2) this.gore.bloodPool(z.pos.x, z.pos.z)
+        if (z.deadT > 10) z.sink(dt)
+      }
+    }
+  }
+
+  /** Steering and attacking for one zombie. */
+  private think(z: Zombie, dt: number, me: { x: number; z: number; r: number }, sep: { x: number; z: number; r: number }[]): void {
+    const p = z.pos
+    // nearest defender (the player is a bit more tempting)
+    let tgt: Defender | null = null, best = Infinity
+    for (const d of this.defenders) {
+      if (!d.alive) continue
+      const dist = Math.hypot(d.pos.x - p.x, d.pos.z - p.z) * (d.lure ? 1 / d.lure : 1)
+      if (dist < best) { best = dist; tgt = d }
+    }
+
+    if (z.state === 'advance') {
+      // head for the trench in front of the target, weaving, kept apart from the others
+      const aimX = tgt ? tgt.pos.x + Math.sin(z.seed * 40) * (Math.abs(p.z) > 25 ? 10 : 2) : p.x
+      let dx = THREE.MathUtils.clamp((aimX - p.x) * 0.08, -0.6, 0.6) + weave(this.time, z.seed, 0.3)
+      let dz = 1
+      const [sx, szz] = separate(me, sep, 1.5)
+      dx += sx; dz += szz
+      const l = Math.hypot(dx, dz) || 1
+      z.steerX = dx / l
+      z.steerZ = dz / l
+      // barbed wire: slows walkers (they snag and tear through), crawlers slip under
+      z.slow = 1
+      for (const wz of T.wire) {
+        if (Math.abs(p.z - wz) < 0.9 && !z.crawling) {
+          z.slow = z.kind === 'tank' ? 0.55 : 0.28
+          z.flinch = Math.max(z.flinch, 0.35) // tugging at the wire
+        }
+      }
+      // reached the parapet: climb over
+      if (p.z > T.front - 1.25) {
+        z.state = 'climb'
+        z.manual = true
+        climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y })
+      }
+    } else if (z.state === 'climb') {
+      const c = climbs.get(z)!
+      c.t += dt * (z.kind === 'runner' ? 1.6 : z.crawling ? 0.6 : 1)
+      const u = Math.min(1, c.t / 1.3)
+      // up onto the sandbags, then drop down onto the fire step
+      const topY = T.parapet + 0.1
+      const zz = THREE.MathUtils.lerp(c.z0, T.front + 0.35, u)
+      const y = u < 0.55 ? THREE.MathUtils.lerp(c.y0, topY, Math.sin((u / 0.55) * Math.PI / 2)) : THREE.MathUtils.lerp(topY, T.step, ((u - 0.55) / 0.45) ** 2)
+      p.set(c.x, y, zz)
+      z.heading = 0
+      if (u >= 1) { z.state = 'trench'; z.manual = false; climbs.delete(z) }
+    } else {
+      // in the trench: go for the target along the line (the walls keep them inside)
+      if (!tgt) { z.steerX = 0; z.steerZ = 0; return }
+      const tx = tgt.pos.x, tz = THREE.MathUtils.clamp(tgt.pos.z, T.front + 0.25, T.back - 0.25)
+      let dx = tx - p.x, dz = tz - p.z
+      const dist = Math.hypot(dx, dz)
+      const [sx, szz] = separate(me, sep, 1.2)
+      dx = dx / (dist || 1) + sx; dz = dz / (dist || 1) + szz
+      const l = Math.hypot(dx, dz) || 1
+      z.steerX = dx / l
+      z.steerZ = dz / l
+      z.slow = dist < 0.9 ? 0 : 1
+      // keep inside the trench
+      p.z = THREE.MathUtils.clamp(p.z, T.front + 0.25, T.back - 0.25)
+      p.x = THREE.MathUtils.clamp(p.x, T.x0 + 0.4, T.x1 - 0.4)
+      p.y = groundAt(p.x, p.z)
+      // hit when close (from the parapet the player on the fire step is in reach too)
+      if (dist < 1.15 && z.hitCooldown <= 0 && z.swing <= 0) {
+        z.attack()
+        z.hitCooldown = z.kind === 'runner' ? 0.9 : 1.4
+        // the blow lands part-way through the swing
+        this.blows.set(z, { t: 0.38, target: tgt })
+      }
+    }
+  }
+
+  /** Thicker fog as the waves go on (0 = first wave). */
+  get gloom(): number {
+    return Math.min(1, (this.wave - 1) / 12)
+  }
+}
+
+const climbs = new Map<Zombie, { t: number; x: number; z0: number; y0: number }>()
