@@ -375,6 +375,13 @@ def skin(im, p, R, H, eye_centres):
         grime = 0.75
     else:
         grime = t['grime']
+        # the skin below the neck only shows where the tunic gapes at the collar: paint it as the grey-khaki
+        # flannel shirt worn under it (so a gap reads as shirt, not a ragged edge of bare chest)
+        py, px, pz = pos[..., 1], pos[..., 0], pos[..., 2]
+        chest = np.clip(((head_y - 0.185) - py) / 0.012, 0, 1) * (py > head_y - 0.45) * (np.abs(px) < 0.16) * cover
+        if chest.any():
+            sh = hex_rgb(t.get('shirt_under', '#6e6754'))[None, None, :] * (0.78 + 0.3 * wool((size, size), seed + 81))[..., None]
+            rgb = mix(rgb, sh, chest)
         wx = t['weather']
         if wx > 0:
             # tired eyes: a soft shadow round the sockets, heavier underneath

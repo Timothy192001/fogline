@@ -400,6 +400,11 @@ change to a line or two, says so in its commit message, and notes it in its sect
   same soft average) and a `face` list of MakeHuman shape targets (jaw, chin, brow, nose, cheeks), applied in
   `mh_body.py`. Trench paint has a new `weather` setting (default 0.6): shadowed, tired eyes and wind-reddened
   cheeks and nose. Triangle counts unchanged (shape targets only move vertices).
+- **Closed collars.** The skin under a tunic is deleted, so an open V-neck showed a black hole into the body.
+  `mh_body.close_collar` (soldiers; recipe `trench.collar` = `closed` by default) pulls the V's two edges together
+  so the fronts overlap, eases the collar in to sit on the neck and lifts it over the skin's ragged cut edge. The
+  chest skin under the collar is painted as a grey-khaki flannel shirt (`trench.shirt_under`), so any gap reads as
+  shirt. Moves existing points only: triangle counts unchanged.
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).
 - Ladder and parapet sounds: soundscape.update takes `climbing` (game.ts passes player.climbing): a wooden knock per rung (every 0.314 m), a step off at the top. Zombies changing state to 'climb' (sandbag scrape) and then 'trench' (thud dropping in) are heard from zombie.state.

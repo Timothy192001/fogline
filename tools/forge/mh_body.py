@@ -353,10 +353,88 @@ def make(skel_path, mh, with_clothes=True):
             for c in range(1, len(cs) - 1): Tr2.append([cs[0], cs[c], cs[c + 1]])
         Pv2 = np.array(Pv2)
         parts.append({'name': nm, 'P': repose(P[Pv2], W[Pv2]), 'W': W[Pv2], 'UV': np.array(UV2), 'T': np.array(Tr2), 'dir': os.path.dirname(path), 'mat': meta.get('material')})
+        if nm == 'mh_outfit' and ts['kind'] == 'soldier' and ts.get('collar', 'closed') == 'closed':
+            close_collar(parts[-1], to_m(J['joint-neck']), parts[0])
     j.setdefault('asset', {}).setdefault('extras', {}).update({'forge_rig': 'makehuman', 'hipScale': hip_scale, 'height': float(parts[0]['P'][:, 1].max())})
 
     return {'g': g, 'j': j, 'skin': skin, 'ibm': ibm, 'parts': parts, 'macro': macro, 'names': names, 'idx': idx,
             'bind_mh': new, 'bind_std': cur, 'hip_scale': hip_scale}
+
+
+def log(msg):
+    if os.environ.get('FORGE_LOG'): open(os.environ['FORGE_LOG'], 'a').write(msg + '\n')
+
+
+def close_collar(part, neck, skin=None):
+    """WW1 tunics button up to the neck: pull the two edges of an open V-neck together (no new triangles,
+    the body skin under it stays deleted, so an open V showed a hole)."""
+    P, T = part['P'], part['T']
+    q = np.round(P / 1e-5).astype(np.int64)
+    _, uid = np.unique(q, axis=0, return_inverse=True)
+    uid = uid.reshape(-1)
+    e = np.sort(np.concatenate([uid[T[:, [0, 1]]], uid[T[:, [1, 2]]], uid[T[:, [2, 0]]]]), 1)
+    ue, cnt = np.unique(e, axis=0, return_counts=True)
+    edge = np.zeros(uid.max() + 1, bool); edge[ue[cnt == 1].ravel()] = True
+    bnd = edge[uid]
+    x, y, z = P[:, 0], P[:, 1], P[:, 2]
+    front = z > neck[2] - 0.01
+    lo, hi = neck[1] - 0.3, neck[1] + 0.02
+    zone = front & (y > lo) & (y < hi) & (np.abs(x) < 0.14)
+    moved = 0
+    x = x.copy()   # measure both sides on the original shape (the first side's points cross the middle)
+    for side in (1, -1):
+        sel = bnd & zone & (np.sign(x) == side) & (np.abs(x) < 0.09)
+        if sel.sum() < 3: continue
+        by, bx = y[sel], np.abs(x[sel])
+        o = np.argsort(by); by, bx = by[o], bx[o]
+        # the V edge's distance from the middle at each height (lowest |x| among edge points near that height)
+        grid = np.linspace(by.min(), by.max(), 24)
+        gx = np.array([bx[np.abs(by - g) < 0.015].min() if np.any(np.abs(by - g) < 0.015) else np.nan for g in grid])
+        ok = ~np.isnan(gx)
+        if ok.sum() < 2 or grid[ok][-1] - grid[ok][0] < 0.08: continue   # a round neck, not a V
+        log(f'  collar side {side:+d}: V edge |x| {gx[ok].min():.3f}..{gx[ok].max():.3f} m over y {grid[ok][0]:.2f}..{grid[ok][-1]:.2f} (neck {neck[1]:.2f})')
+        w = 0.08
+        v = zone & (np.sign(x) == side)
+        b = np.interp(y[v], grid[ok], gx[ok])
+        ax = np.abs(x[v])
+        # the edges cross the middle by 6 mm, so the two fronts overlap like a buttoned placket
+        shift = (b + 0.006) * np.clip(1 - (ax - b) / w, 0, 1) * (ax >= b - 0.01)
+        P[np.where(v)[0], 0] = side * (ax - shift)
+        moved += int((shift > 0.001).sum())
+    log(f'  collar closed: {moved} tunic points moved')
+    # the collar stood 2-3 cm off the front of the neck, so you could look down inside it: pull the front
+    # of the collar in to sit on the neck (just outside the skin), easing off over 5 cm below its edge
+    rim = np.where(bnd & front & (y > neck[1] - 0.09) & (y < neck[1] + 0.03) & (np.abs(x) < 0.1))[0]
+    if skin is not None and len(rim):
+        S = skin['P']
+        sk = S[(S[:, 1] > neck[1] - 0.03) & (S[:, 1] < neck[1] + 0.01) & (S[:, 2] > neck[2])]
+        if len(sk):
+            r_neck = float(np.percentile(np.hypot(sk[:, 0], sk[:, 2] - neck[2]), 75)) + 0.006
+            cand = np.where(front & (y > neck[1] - 0.14) & (y < neck[1] + 0.03) & (np.abs(x) < 0.12))[0]
+            d = np.min(np.linalg.norm(P[cand][:, None, :] - P[rim][None, :, :], axis=2), 1)
+            w = np.clip(1 - d / 0.05, 0, 1)
+            dx, dz = P[cand, 0], P[cand, 2] - neck[2]
+            r = np.hypot(dx, dz)
+            k = np.where(r > r_neck, (r - (r - r_neck) * w) / np.maximum(r, 1e-6), 1)
+            P[cand, 0] = dx * k; P[cand, 2] = neck[2] + dz * k
+            log(f'  collar hugs the neck: r {r_neck:.3f} m, {int((w > 0).sum())} points eased in')
+            # and stands high enough to hide the skin's ragged cut edge (the skin under clothes is deleted
+            # triangle by triangle, so its edge zig-zags): lift the rim to just above that edge, by angle
+            def edges(Q, Tq):
+                q = np.round(Q / 1e-5).astype(np.int64); _, u = np.unique(q, axis=0, return_inverse=True); u = u.reshape(-1)
+                e = np.sort(np.concatenate([u[Tq[:, [0, 1]]], u[Tq[:, [1, 2]]], u[Tq[:, [2, 0]]]]), 1)
+                ue, c = np.unique(e, axis=0, return_counts=True); m = np.zeros(u.max() + 1, bool); m[ue[c == 1].ravel()] = True
+                return m[u]
+            se = S[edges(S, skin['T']) & (S[:, 1] > neck[1] - 0.14) & (S[:, 1] < neck[1] + 0.04) & (S[:, 2] > neck[2] - 0.02)]
+            if len(se):
+                ang_s = np.arctan2(se[:, 0], se[:, 2] - neck[2])
+                ang_r = np.arctan2(P[rim, 0], P[rim, 2] - neck[2])
+                top = np.array([se[np.abs(ang_s - a) < 0.3, 1].max() if np.any(np.abs(ang_s - a) < 0.3) else -9 for a in ang_r])
+                lift_r = np.clip(top + 0.008 - P[rim, 1], 0, 0.05)
+                if lift_r.max() > 0:
+                    near = np.argmin(np.linalg.norm(P[cand][:, None, :] - P[rim][None, :, :], axis=2), 1)
+                    P[cand, 1] += lift_r[near] * w
+                    log(f'  collar raised over the skin edge: up to {lift_r.max() * 100:.1f} cm')
 
 
 def build(skel_path, out):
