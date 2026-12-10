@@ -322,6 +322,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
   `pump_back` / `pump_fwd` (racking the slide), `shell_in` (one shell pushed into the tube), all recorded CC0.
   `shotshell` (empty paper hull), `cyl_click` (revolver cylinder) and `pan_click` (Lewis pan) are `ALIAS` entries
   in `audio.ts` (lower / quieter copies of `shell`, `hammer`, `clip`). Code-made stand-ins in `sfx.ts`. +100 KB.
+- **Pick-ups are merged for phones:** each pick-up is at most 3 meshes (Lewis gun: box, drums, gun; ammo box:
+  box, contents), and only the box casts a shadow. `bake()` in `pickups.ts` merges a group into one mesh; colour,
+  roughness and metalness ride along as vertex data under one shared material. Lewis pick-up 26 -> 4 draw calls.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

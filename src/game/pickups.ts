@@ -3,6 +3,7 @@
 // a handful of clips and drums before it is empty (they are brought back up the line after a while).
 // The mounted guns come first when both are in reach (game.ts asks the emplacements before us).
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildGun, gunMats, type GunId } from './guns.ts'
 import { T } from './map.ts'
 import type { Audio } from '../engine/audio.ts'
@@ -32,6 +33,60 @@ interface Item {
 export interface Armoury {
   unlock(id: GunId): void
   addAmmo(id: GunId, n: number): void
+}
+
+// ---- merging: every pick-up is drawn as a few meshes (phone draw calls). Each part keeps its own colour,
+// roughness and metalness as vertex data, so one shared material draws wood, tin and brass together.
+let baked: THREE.MeshStandardMaterial | null = null
+function bakedMat(): THREE.MeshStandardMaterial {
+  if (baked) return baked
+  baked = new THREE.MeshStandardMaterial({ vertexColors: true })
+  baked.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec2 rm;\nvarying vec2 vRM;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRM = rm;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vRM;')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;')
+  }
+  baked.customProgramCacheKey = () => 'pickup-baked'
+  return baked
+}
+/** Textured parts (the gun's grained wood) get this flat colour instead. */
+const TEXTURED = new THREE.Color(0x5e4129)
+
+/** Merge every mesh under `node` into one mesh (in node's own space) that replaces node's children. */
+function bake(node: THREE.Object3D, castShadow: boolean): THREE.Mesh {
+  node.updateWorldMatrix(true, true)
+  const inv = new THREE.Matrix4().copy(node.matrixWorld).invert()
+  const parts: THREE.BufferGeometry[] = []
+  node.traverseVisible((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh) return
+    const mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial
+    let g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k)
+    if (!g.attributes.normal) g.computeVertexNormals()
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))
+    const n = g.attributes.position.count
+    const c = mat.map ? TEXTURED : mat.color
+    const col = new Float32Array(n * 3), rm = new Float32Array(n * 2)
+    for (let i = 0; i < n; i++) {
+      col.set([c.r, c.g, c.b], i * 3)
+      rm.set([mat.roughness ?? 0.8, mat.metalness ?? 0], i * 2)
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    g.setAttribute('rm', new THREE.BufferAttribute(rm, 2))
+    parts.push(g)
+  })
+  const mesh = new THREE.Mesh(mergeGeometries(parts), bakedMat())
+  for (const p of parts) p.dispose()
+  mesh.castShadow = castShadow
+  mesh.receiveShadow = true
+  node.clear()
+  node.add(mesh)
+  return mesh
 }
 
 export class Pickups {
@@ -77,10 +132,13 @@ export class Pickups {
         band.position.set(0.05, 0.31, 0.02)
         contents.add(band)
       }
-      root.add(body, top, bands, contents)
+      const shell = new THREE.Group()
+      shell.add(body, top, bands)
+      bake(shell, true) // the box itself: one mesh, the only one casting a shadow
+      bake(contents, false) // drums or clips: one mesh, hidden when taken
+      root.add(shell, contents)
       root.position.set(x, duck, z)
       root.rotation.y = yaw
-      root.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
       scene.add(root)
       return { root, contents }
     }
@@ -98,11 +156,11 @@ export class Pickups {
         leg.rotation.z = s * 0.35
         g.add(leg)
       }
-      g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.frustumCulled = true } })
       g.position.set(0, 0.38, 0)
       g.rotation.set(0, 0.5, 0.18) // lying a little on its side
       const holder = new THREE.Group()
       holder.add(g)
+      bake(holder, false) // the whole gun: one mesh
       b.root.add(holder)
       this.items.push({ kind: 'gun', gun: 'mg', label: 'Lewis gun', at: b.root.position.clone(), root: b.root, shows: holder, taken: false, t: 0 })
       // its spare drums can be taken as ammunition once the gun is gone
