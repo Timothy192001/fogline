@@ -23,6 +23,7 @@ DEFAULT = {
     'mud': 0.6,                 # 0..1 how muddy
     'grime': 0.4,               # face / hands dirt
     'stubble': 0.0,             # 0..1 beard shadow (1 = full short beard)
+    'weather': 0.6,             # 0..1 months outdoors: wind-reddened cheeks and nose, tired shadowed eyes
     'sleeves_rolled': False,
     'seed': 1,
     # zombie only
@@ -374,6 +375,16 @@ def skin(im, p, R, H, eye_centres):
         grime = 0.75
     else:
         grime = t['grime']
+        wx = t['weather']
+        if wx > 0:
+            # tired eyes: a soft shadow round the sockets, heavier underneath
+            py = pos[..., 1]; pz = pos[..., 2]
+            ring = np.exp(-((eye_d - 0.55) / 0.3) ** 2) * (1 + 0.6 * (py < head_y - 0.005)) * cover
+            rgb = mix(rgb, rgb * np.array([0.7, 0.66, 0.7]), np.clip(ring * wx * 0.45, 0, 0.6))
+            # wind and cold: ruddy cheeks and nose on the front of the face
+            front = np.clip((pz - 0.04) / 0.03, 0, 1) * np.clip((py - (head_y - 0.1)) / 0.02, 0, 1) * np.clip(((head_y + 0.01) - py) / 0.02, 0, 1)
+            ruddy = front * np.clip(eye_d - 0.6, 0, 1)
+            rgb = mix(rgb, rgb * np.array([1.08, 0.9, 0.86]), np.clip(ruddy * wx * 0.6, 0, 0.5))
         # stubble / short beard on the jaw
         if t['stubble'] > 0:
             # a few days' growth: a soft blue-grey shadow plus fine dark whisker dots (not blotches)

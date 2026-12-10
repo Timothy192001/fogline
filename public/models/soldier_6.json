@@ -5,10 +5,10 @@
   "lod": "soldier_6.lod.glb",
   "far": "soldier_6.far.glb",
   "animations": "animations.glb",
-  "height": 1.564,
-  "builtHeight": 1.564,
+  "height": 1.502,
+  "builtHeight": 1.502,
   "rig": "makehuman",
-  "hipScale": 0.8910578675640617,
+  "hipScale": 0.8512394722272012,
   "kind": "soldier",
   "gear": {
     "helmet": true,

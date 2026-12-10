@@ -391,6 +391,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   the shoulder while the rifle grip is 37 cm from the butt, so the stock poked out through the back. The aiming
   stance turn was also the wrong way round (right shoulder forward); now left shoulder forward (`TPS.stance -0.6`),
   so the left hand reaches the fore-end.
+- **Faces.** Each soldier recipe now sets its own `race` blend (was the even 1/3 mix that made every face the
+  same soft average) and a `face` list of MakeHuman shape targets (jaw, chin, brow, nose, cheeks), applied in
+  `mh_body.py`. Trench paint has a new `weather` setting (default 0.6): shadowed, tired eyes and wind-reddened
+  cheeks and nose. Triangle counts unchanged (shape targets only move vertices).
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).
 - Ladder and parapet sounds: soundscape.update takes `climbing` (game.ts passes player.climbing): a wooden knock per rung (every 0.314 m), a step off at the top. Zombies changing state to 'climb' (sandbag scrape) and then 'trench' (thud dropping in) are heard from zombie.state.

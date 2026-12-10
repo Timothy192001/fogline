@@ -231,6 +231,11 @@ def make(skel_path, mh, with_clothes=True):
              'race': mh.get('race', {'asian': 0.34, 'caucasian': 0.33, 'african': 0.33})}
     V0, VT, F, FT, G = read_base()
     V = shaped(V0, macro)
+    # per-character face shaping on top of the macro body: "face": {"head/head-square": 0.5, ...}
+    for name, w in (mh.get('face') or {}).items():
+        t = read_target(name)
+        if t is None: raise SystemExit(f'no MakeHuman target {name}')
+        V[t[0]] += w * t[1]
     J = joint_centres(V, F, G)
     rig = json.load(open(os.path.join(MPFB, 'rigs', 'standard', 'rig.game_engine.json')))
     wts = json.load(open(os.path.join(MPFB, 'rigs', 'standard', 'weights.game_engine.json')))['weights']

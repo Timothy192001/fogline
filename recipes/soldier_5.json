@@ -16,7 +16,21 @@
   "skin": "middleage_caucasian_male",
   "hair": "short02",
   "hair_color": "#4a3f36",
-  "top": "male_casualsuit03"
+  "top": "male_casualsuit03",
+  "race": {
+   "caucasian": 0.8,
+   "asian": 0.08,
+   "african": 0.12
+  },
+  "face": {
+   "head/head-square": 0.6,
+   "head/head-fat-decr": 0.3,
+   "cheek/l-cheek-volume-decr": 0.4,
+   "cheek/r-cheek-volume-decr": 0.4,
+   "chin/chin-prognathism-incr": 0.3,
+   "nose/nose-hump-incr": 0.4,
+   "eyebrows/eyebrows-trans-down": 0.4
+  }
  },
  "trench": {
   "kind": "soldier",

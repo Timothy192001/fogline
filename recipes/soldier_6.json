@@ -16,7 +16,19 @@
   "skin": "young_asian_male",
   "hair": "short02",
   "hair_color": "#151110",
-  "top": "male_casualsuit02"
+  "top": "male_casualsuit02",
+  "race": {
+   "asian": 0.86,
+   "caucasian": 0.08,
+   "african": 0.06
+  },
+  "face": {
+   "head/head-square": 0.3,
+   "chin/chin-width-incr": 0.3,
+   "cheek/l-cheek-bones-incr": 0.3,
+   "cheek/r-cheek-bones-incr": 0.3,
+   "eyebrows/eyebrows-trans-down": 0.2
+  }
  },
  "trench": {
   "kind": "soldier",
