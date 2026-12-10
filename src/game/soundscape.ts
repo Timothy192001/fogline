@@ -7,6 +7,7 @@ import type { Audio } from '../engine/audio.ts'
 import type { MixGroup } from '../engine/mix.ts'
 import { settings } from '../engine/settings.ts'
 import type { Zombie } from './zombie.ts'
+import { T, inTrench } from './map.ts'
 
 type Loop = { stop(): void; gain: GainNode } | null
 
@@ -53,6 +54,12 @@ export class Soundscape {
       setTimeout(() => cur.stop(), 2200)
     }
     return h
+  }
+
+  /** What the player is walking on: planks on the fire step and duckboards, mud everywhere else. */
+  private surface(p: THREE.Vector3): string {
+    if (!inTrench(p.x, p.z)) return 'step'
+    return p.z < T.stepEdge || (p.z > -0.32 && p.z < 0.78) ? 'step_wood' : 'step'
   }
 
   update(dt: number, o: { zombies: Zombie[]; stride: number; speed: number; grounded: boolean; inWave: boolean; cam: THREE.Camera; onBoom?: (k: number) => void }): void {
@@ -118,7 +125,7 @@ export class Soundscape {
 
     // footsteps: one per half stride while moving on the ground
     if (o.grounded && o.speed > 0.6) {
-      if (Math.floor(o.stride * 0.75) !== Math.floor(this.lastStride * 0.75)) this.audio.play('step', { volume: Math.min(1, 0.25 + o.speed * 0.1), group: 'effects', rate: 0.9 + Math.random() * 0.2 })
+      if (Math.floor(o.stride * 0.75) !== Math.floor(this.lastStride * 0.75)) this.audio.play(this.surface(o.cam.position), { volume: Math.min(1, 0.25 + o.speed * 0.1), group: 'effects', rate: 0.9 + Math.random() * 0.2 })
     }
     this.lastStride = o.stride
   }

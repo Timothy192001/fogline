@@ -55,6 +55,7 @@ where in the original recording it was cut from.
 | `thud_1`..`6` (bullet into mud, sandbags, trench floor) | mud_05, 06, 08, 12, 22, 24.ogg | https://opengameart.org/content/25-cc0-mud-sfx | rubberduck | CC0 |
 | `step_1`..`7` (footsteps in mud) | mud_02, 03, 04, 09, 13, 15, 19.ogg | https://opengameart.org/content/25-cc0-mud-sfx | rubberduck | CC0 |
 | `step_8` | mud02.ogg | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud | TinyWorlds | CC0 |
+| `step_wood_1`..`6` (boots on duckboards: a wood step with a quiet mud squelch layered under it) | wood01/02/03.ogg + mud_02, 03, 04, 13, 15, 19.ogg | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud and https://opengameart.org/content/25-cc0-mud-sfx | TinyWorlds; rubberduck | CC0 |
 
 ## Characters (Characters chat)
 _Add one row per downloaded file: file, source URL, author, licence. CC0 only._

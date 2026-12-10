@@ -333,6 +333,7 @@ export const SFX: Record<string, Maker> = {
   rain: (c) => [rain(c)],
   boom: (c) => variants(3, (s) => boom(c, s)),
   step: (c) => variants(4, (s) => step(c, s)),
+  step_wood: (c) => variants(3, (s) => wood(c, s + 9)),
   music: (c) => [pad(c)],
   thud: (c) => variants(3, (s) => thud(c, s)),
   thud_wood: (c) => variants(3, (s) => wood(c, s)),
@@ -372,6 +373,7 @@ export const RECORDED: Record<string, { n: number; gain?: number }> = {
   thud: { n: 6 },
   thud_wood: { n: 6 },
   step: { n: 8, gain: 0.8 },
+  step_wood: { n: 6, gain: 0.8 },
 }
 
 /** Loop points (s) for recorded loops, per file: [loopStart, loopEnd] (the files carry a little wrap-around). */

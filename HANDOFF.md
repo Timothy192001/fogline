@@ -198,8 +198,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   from the surface name.
 - **Step 5 done:** footsteps are squelches recorded in real mud (8 variants, a little quieter than before).
 - **Total audio: ~1.3 MB** (107 files, all mono MP3), under the 3 MB budget. Still code-made: hit-marker ticks,
-  brass cases, music drone. Idea for later: duckboard (wood) steps when the player is on the trench floor would
-  need the surface under the player from `game.ts`.
+  brass cases, music drone.
+- **Round 2, step 1:** footsteps follow the surface: wooden `step_wood` on the fire step and duckboards, mud
+  `step` on the trench-floor water strip and outside. `soundscape.ts` reads `T` / `inTrench` from `map.ts`
+  (import only, map.ts unchanged).
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
