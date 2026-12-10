@@ -22,6 +22,8 @@ export class Soundscape {
   private boomT = 8
   private groanT = 1
   private lastStride = 0
+  /** Ladder: the rung last touched (rungs every 0.314 m, as map.ts builds them), or NaN off a ladder. */
+  private rung = NaN
   private musicLevel = 0
   /** The code-made drone fading out while the recorded music fades in (0..1 progress). */
   private musicOld: Loop = null
@@ -29,7 +31,7 @@ export class Soundscape {
   /** Last frame's state of each zombie, to notice a death, a new swing or a fresh hit. */
   /** Beds already playing their real recording. */
   private recBed = new Set<string>()
-  private seen = new WeakMap<Zombie, { alive: boolean; swing: number; flinch: number; wireT: number }>()
+  private seen = new WeakMap<Zombie, { alive: boolean; swing: number; flinch: number; wireT: number; state: Zombie["state"] }>()
   private painT = 0
   /** The squad (set by the game): their shouts with the call-outs, grunts when hit, cries when they fall. */
   men: readonly SquadMan[] = []
@@ -132,7 +134,7 @@ export class Soundscape {
     return p.z < T.stepEdge || (p.z > -0.32 && p.z < 0.78) ? 'step_wood' : 'step'
   }
 
-  update(dt: number, o: { zombies: Zombie[]; stride: number; speed: number; grounded: boolean; inWave: boolean; cam: THREE.Camera; onBoom?: (k: number) => void }): void {
+  update(dt: number, o: { zombies: Zombie[]; stride: number; speed: number; grounded: boolean; climbing?: boolean; inWave: boolean; cam: THREE.Camera; onBoom?: (k: number) => void }): void {
     const ctx = this.audio.ctx
     if (!ctx || ctx.state !== 'running' || this.stopped) return
     // the beds start as soon as their sound is ready, and cross-fade to the recording when it arrives
@@ -220,7 +222,14 @@ export class Soundscape {
     this.wireT -= dt
     for (const z of o.zombies) {
       const s = this.seen.get(z)
-      if (!s) { this.seen.set(z, { alive: z.alive, swing: z.swing, flinch: z.flinch, wireT: Math.random() }); continue }
+      if (!s) { this.seen.set(z, { alive: z.alive, swing: z.swing, flinch: z.flinch, wireT: Math.random(), state: z.state }); continue }
+      // over the parapet: clawing up the sandbags, then the drop onto the fire step
+      if (z.alive && z.state !== s.state) {
+        const at = z.pos.clone()
+        if (z.state === 'climb') { at.y += 0.6; this.audio.play('bodyfall', { at, ref: 3, volume: 0.6, group: 'effects', rate: 1.25 + Math.random() * 0.15 }); this.audio.play('step', { at, ref: 3, volume: 0.8, group: 'effects', rate: 0.8 }) }
+        else if (z.state === 'trench' && s.state === 'climb') this.audio.play('land', { at, ref: 4, volume: z.kind === 'tank' ? 1 : 0.8, group: 'effects', rate: z.kind === 'tank' ? 0.75 : 0.95 })
+      }
+      s.state = z.state
       // snagged on the wire (still out in the field and slowed): the wire shakes now and then
       s.wireT -= dt
       if (z.alive && z.state === 'advance' && z.slow > 0 && z.slow < 1 && s.wireT <= 0 && this.wireT <= 0 && z.camDist < 60) {
@@ -290,6 +299,17 @@ export class Soundscape {
     if (!o.grounded && this.wasGrounded) this.audio.play(this.surface(o.cam.position), { volume: 0.45, group: 'effects', rate: 1.1 })
     if (o.grounded) this.airT = 0
     this.wasGrounded = o.grounded
+
+    // ladders: a boot or hand on each wooden rung going up, a scrape stepping off at the top
+    if (o.climbing) {
+      const r = Math.floor(o.cam.position.y / 0.314)
+      if (Number.isNaN(this.rung)) this.audio.play('step_wood', { volume: 0.5, group: 'effects', rate: 1.05 })
+      else if (r !== this.rung) this.audio.play('step_wood', { volume: r % 2 ? 0.4 : 0.3, group: 'effects', rate: (r % 2 ? 1.15 : 1.3) + Math.random() * 0.1 })
+      this.rung = r
+      this.lastStride = o.stride
+      return
+    }
+    if (!Number.isNaN(this.rung)) { this.rung = NaN; this.audio.play(this.surface(o.cam.position), { volume: 0.5, group: 'effects', rate: 0.95 }) }
 
     // footsteps: one per half stride while moving on the ground
     if (o.grounded && o.speed > 0.6) {
