@@ -124,6 +124,7 @@ export class Puffs {
     const mat = this.mesh.material as THREE.ShaderMaterial
     if (fog) { mat.uniforms.fogColor.value.copy(fog.color); mat.uniforms.fogDensity.value = fog.density }
     const c = this.colAttr
+    let top = 0
     for (let i = 0; i < this.pool.length; i++) {
       const p = this.pool[i]
       if (!p.alive) continue
@@ -142,7 +143,11 @@ export class Puffs {
       this.m4.makeScale(s, s, s).setPosition(p.pos)
       this.mesh.setMatrixAt(i, this.m4)
       c.setXYZW(i, p.col.r, p.col.g, p.col.b, p.a0 * (1 - u) * Math.min(1, p.age * 12))
+      top = i + 1
     }
+    // only draw up to the last live puff (idle ones cost nothing; none at all when the air is clear)
+    this.mesh.count = top
+    this.mesh.visible = top > 0
     this.mesh.instanceMatrix.needsUpdate = true
     c.needsUpdate = true
   }
