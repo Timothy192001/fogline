@@ -3,6 +3,7 @@
 // generated textures (tools/textures.py), with repeated pieces drawn as instances (one draw call each)
 // and static pieces merged by material.
 import * as THREE from 'three'
+import { buildWire, wireMaterial } from './wire.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Walkable, Box, Ladder } from '../engine/collide.ts'
 
@@ -517,54 +518,16 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   }
 
   // ---------- no-man's-land: wire, pickets, dead trees, puddles in craters, debris
-  const wire: MapBuild['wire'] = []
+  // the wire belts (wire.ts, Sound chat): pickets and posts merge with the iron and wood, the wire is one mesh, nothing is solid
+  const built = buildWire(rnd, outsideHeight, T.wire)
+  const wire: MapBuild['wire'] = built.wire
+  add(built.pickets.map((g) => worldUV(g, 1)), M.iron, 'pickets', true, false)
+  add(built.posts.map((g) => worldUV(g, 1)), M.wood, 'wire-posts', true, false)
   {
-    const pickets: THREE.BufferGeometry[] = []
-    const pts: number[] = []
-    for (const wz of T.wire) {
-      const gaps: [number, number][] = []
-      // two or three gaps in each line (where zombies come through faster)
-      for (let g = 0; g < 2 + Math.floor(rnd() * 2); g++) { const gx = -50 + rnd() * 100; gaps.push([gx - 1.5, gx + 1.5]) }
-      wire.push({ z: wz, gaps })
-      const inGap = (x: number) => gaps.some(([a, b]) => x > a && x < b)
-      let prev: THREE.Vector3[] | null = null
-      for (let x = -70; x <= 70; x += 2.6) {
-        const z = wz + (rnd() - 0.5) * 0.6
-        if (inGap(x)) { prev = null; continue }
-        const y0 = outsideHeight(x, z)
-        const h = 1.1 + rnd() * 0.3
-        const tilt = (rnd() - 0.5) * 0.3
-        const pk = new THREE.BoxGeometry(0.05, h, 0.05)
-        pk.rotateZ(tilt)
-        pk.translate(x, y0 + h / 2 - 0.1, z)
-        pickets.push(worldUV(pk, 1))
-        const top = [0.25, 0.55, 0.85, h - 0.15].map((yy) => new THREE.Vector3(x + Math.sin(tilt) * -yy, y0 + yy, z))
-        if (prev) for (let k = 0; k < top.length; k++) {
-          // sagging strand made of a few segments
-          const a = prev[k], b = top[k]
-          for (let s = 0; s < 4; s++) {
-            const t0 = s / 4, t1 = (s + 1) / 4
-            const sag = (t: number) => Math.sin(t * Math.PI) * 0.08
-            pts.push(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0 - sag(t0), a.z + (b.z - a.z) * t0)
-            pts.push(a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1 - sag(t1), a.z + (b.z - a.z) * t1)
-          }
-        }
-        // a concertina coil between this picket and the next
-        const cx = x + 1.3, cy = outsideHeight(cx, z) + 0.45
-        for (let s = 0; s < 40; s++) {
-          const a0 = (s / 40) * Math.PI * 2 * 5, a1 = ((s + 1) / 40) * Math.PI * 2 * 5
-          const r = 0.45
-          pts.push(cx - 1.3 + (s / 40) * 2.6, cy + Math.sin(a0) * r, z + Math.cos(a0) * r)
-          pts.push(cx - 1.3 + ((s + 1) / 40) * 2.6, cy + Math.sin(a1) * r, z + Math.cos(a1) * r)
-        }
-        prev = top
-      }
-    }
-    add(pickets, M.iron, 'pickets', true, false)
-    const lg = new THREE.BufferGeometry()
-    lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
-    const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x2a2520, transparent: true, opacity: 0.85 }))
+    const lines = new THREE.Mesh(built.geometry, wireMaterial())
     lines.name = 'wire'
+    lines.castShadow = false
+    lines.receiveShadow = true
     scene.add(lines)
   }
   {

@@ -464,3 +464,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
   - `sound.hmgHeat(k 0..1)`: call each frame. Steam hiss and boiling (code-made `steam` loop) fade in from k 0.45 and reach full at 0.95.
   - `sound.hmgJam()`: a dead click, then the crank back and forward. hmgHeat(k, overheated) plays it once when the gun seizes.
 - Reduced gore no longer severs limbs (zombie.ts hurtLimb: sever only on Full; the leg still gives way).
+- Barbed wire (wire.ts; map.ts's wire section now calls buildWire):
+  - Concertina coils whose loops lean opposite ways, some crushed or torn open; 4 sagging strands per bay, some snapped and hanging.
+  - Barbs only on the nearest line. Iron screw pickets plus wooden posts.
+  - The wire is flat ribbons facing the trench in one mesh, about 29k triangles plus pickets/posts. It is not solid.
+  - T.wire and the gaps (MapBuild.wire) are unchanged. Tree positions shifted because map rnd() draws differ.
+  - Tuning in `WIRE`.
