@@ -242,6 +242,11 @@ change to a line or two, says so in its commit message, and notes it in its sect
   falls (`sdie`). Recordings only, no code-made stand-in (it would sound like a zombie). **Two lines changed in
   `src/game/game.ts`** (Main chat's file): `onCallout` also calls `this.sound.shout(c.who)`, and
   `this.sound.men = this.squad.men` (the soundscape watches their `alive` / `hp`). Total audio ~1.9 MB (148 files).
+- **Upright or sideways (done by the Sound chat at Tim's request, outside sound):** no more "Turn your phone
+  sideways" screen or landscape lock. Upright, `src/engine/orient.ts` `fitFov(fov, aspect)` widens the camera
+  (game.ts wraps the FOV passed to `applyCamera`). **Third-person camera: pass your FOV through `fitFov` too.**
+  Upright touch: lower-left quarter moves, rest looks (`input.ts`); upright layout in the portrait block at the
+  end of `style.css`. The `.rotate` div in game.ts is now never shown and can be deleted by Main.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
