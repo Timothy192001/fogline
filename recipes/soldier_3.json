@@ -16,15 +16,17 @@
   "skin": "young_african_male",
   "hair": "short01",
   "hair_color": "#120e0c",
-  "top": "male_casualsuit01"
+  "top": "male_casualsuit02"
  },
  "trench": {
   "kind": "soldier",
-  "uniform": "#615a3a",
+  "uniform": "#64573a",
   "mud": 0.5,
   "grime": 0.3,
   "stubble": 0.0,
-  "seed": 13
+  "seed": 13,
+  "webbing": "leather",
+  "puttees": "#665b42"
  },
  "gear": {
   "helmet": false,

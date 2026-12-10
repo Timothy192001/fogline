@@ -13,6 +13,7 @@
 # Recipe settings (all optional) under "trench": see DEFAULT below.
 import math, numpy as np
 from PIL import Image, ImageDraw, ImageFilter
+import kit
 
 DEFAULT = {
     'kind': 'soldier',          # soldier | zombie
@@ -132,8 +133,8 @@ def outfit(im, p, R, H, clothes_name, ao_path=None):
     im = im.convert('RGBA').resize((size, size), Image.LANCZOS)
     a = np.asarray(im, np.float32); rgb = a[..., :3]; alpha = a[..., 3]
     P, T, UV = p['P'], p['T'], p['UV']
-    hgt, sx, sz = tri_attrs(P, T, H)
-    m, cover = bake(T, UV, np.stack([np.clip(hgt, 0, 1), np.clip(sx / 0.6 + 0.5, 0, 1), np.clip(sz / 0.6 + 0.5, 0, 1)], 1), size)
+    S = kit.surface(p, H, size)
+    m = np.stack([np.clip(S['h'], 0, 1), np.clip(S['x'] / 0.6 + 0.5, 0, 1), np.clip(S['z'] / 0.6 + 0.5, 0, 1)], -1)
     h = m[..., 0]
     if ao_path:
         # folds and seams from the garment's ambient-occlusion map (no prints, no denim), plus a faint
@@ -160,19 +161,27 @@ def outfit(im, p, R, H, clothes_name, ao_path=None):
         pt_lo, pt_hi = 0.045, 0.27
         band = np.clip((h - pt_lo) / 0.01, 0, 1) * np.clip((pt_hi - h) / 0.012, 0, 1)
         yy = np.arange(size)[:, None].astype(np.float32); xx = np.arange(size)[None, :].astype(np.float32)
-        # wrap stripes: diagonal bands in texture space, a darker edge every ~2.5 cm of leg
-        stripes = 0.5 + 0.5 * np.sin((h * H / 0.028 + m[..., 1] * 1.3) * math.pi * 2)
+        # wrapped strips spiralling up the leg: each turn overlaps the one below, so it is lighter at its
+        # top edge, darker underneath, with a thin shadow line where it laps over (about 3.5 cm a turn)
+        lx = S['x'] - np.sign(S['x']) * 0.085
+        turn = np.arctan2(lx, S['z'] - 0.01) / (2 * math.pi)
+        phase = h * H / 0.034 + turn * np.sign(S['x'])
+        f = phase - np.floor(phase)
+        lap = np.clip(1 - np.abs(f - 0.0) / 0.06, 0, 1) + np.clip(1 - np.abs(f - 1.0) / 0.06, 0, 1)
         pcol = hex_rgb(t['puttees'])[None, None, :] * np.clip(shade, 0.5, 1.3)[..., None] * wool((size, size), seed + 21)[..., None]
-        pcol *= (0.82 + 0.18 * stripes)[..., None]
+        pcol *= (0.84 + 0.2 * f - 0.38 * lap)[..., None]
         col = mix(col, pcol, band)
-        mud_h = 0.18 + 0.25 * t['mud']
-        if t['sleeves_rolled']:
-            pass  # handled by choosing a short-sleeve garment
+        mud_h = 0.12 + 0.12 * t['mud']
+        # tunic details and webbing (kit.py), with a contact shadow round the raised kit and a relief
+        # map that mh_body adds to the garment's normal map
+        col, kh = kit.paint(col, S, H, t, seed)
+        col = col * (1 - 0.5 * kit.cavity(kh, S['ps']))[..., None]
+        p['kit_relief'] = kit.relief(kh, S['ps'], S['cover'])
     # mud: solid caked layer near the ground, splashes higher up, knee patches
     n1 = fbm((size, size), 40, seed + 31)
     n2 = fbm((size, size), 10, seed + 37)
     caked = np.clip((mud_h - h) / 0.06 + (n1 - 0.5) * 2.2, 0, 1) * t['mud'] * (1.0 if is_shoes else 1.15)
-    splash = np.clip((n2 - 0.62) * 4, 0, 1) * np.clip((0.55 - h) / 0.3, 0, 1) * t['mud'] * 0.8
+    splash = np.clip((n2 - 0.6) * 2.2, 0, 1) * np.clip((0.45 - h) / 0.3, 0, 1) * t['mud'] * 0.55
     knee = np.exp(-((h - 0.29) / 0.035) ** 2) * np.clip((m[..., 2] - 0.5) * 6, 0, 1) * np.clip((n1 - 0.3) * 2.5, 0, 1) * t['mud']
     mudw = np.clip(caked + splash + knee * 0.9, 0, 1)
     mudc = mix(np.broadcast_to(MUD, rgb.shape).copy(), np.broadcast_to(MUD_WET, rgb.shape).copy(), n2) * (0.85 + 0.3 * n1)[..., None]
@@ -215,15 +224,15 @@ def skin(im, p, R, H, eye_centres):
     im = im.convert('RGB').resize((size, size), Image.LANCZOS)
     rgb = np.asarray(im, np.float32)
     P, T, UV = p['P'], p['T'], p['UV']
-    hgt, sx, sz = tri_attrs(P, T, H)
-    c = P[T].mean(1)
+    c = P
+    hgt = c[:, 1] / H
     # distance to the nearest eye (m), and is this the lower face (stubble) or a hand
     de = np.min([np.linalg.norm(c - e, axis=1) for e in eye_centres], axis=0) if eye_centres else np.full(len(T), 9.0)
     head_y = max(e[1] for e in eye_centres) if eye_centres else H * 0.93
-    jaw = np.clip(((head_y - 0.03) - c[:, 1]) / 0.02, 0, 1) * np.clip((c[:, 1] - (head_y - 0.15)) / 0.02, 0, 1) * (c[:, 2] > 0.0)
+    jaw = np.clip(((head_y - 0.045) - c[:, 1]) / 0.025, 0, 1) * np.clip((c[:, 1] - (head_y - 0.15)) / 0.02, 0, 1) * np.clip(c[:, 2] / 0.04 + 0.5, 0, 1)
     hand = np.clip((0.55 - hgt) / 0.05, 0, 1) * (np.abs(c[:, 0]) > 0.18)
     mouth = np.exp(-(((c[:, 1] - (head_y - 0.085)) / 0.02) ** 2)) * np.exp(-((c[:, 0] / 0.03) ** 2)) * (c[:, 2] > 0.05)
-    m, cover = bake(T, UV, np.stack([np.clip(de / 0.06, 0, 1), jaw, hand, np.clip(hgt, 0, 1), mouth], 1), size)
+    m, cover = kit.raster(T, UV, np.stack([np.clip(de / 0.06, 0, 1), jaw, hand, np.clip(hgt, 0, 1), mouth], 1), size)
     eye_d, jawm, handm, h, mouthm = m[..., 0], m[..., 1], m[..., 2], m[..., 3], m[..., 4]
     n = fbm((size, size), 30, seed + 51)
     nf = fbm((size, size), 4, seed + 53)
@@ -242,7 +251,8 @@ def skin(im, p, R, H, eye_centres):
         rgb = mix(rgb, rgb * np.array([0.32, 0.25, 0.28]), sock * 0.85)
         # wounds: dark red-black blotches with a raw ring
         rng = np.random.default_rng(seed + 59)
-        tri_ok = np.where((hgt > 0.25) & (hgt < 0.9))[0]
+        th = hgt[T].mean(1)
+        tri_ok = np.where((th > 0.25) & (th < 0.9))[0]
         for _ in range(int(t['wounds'])):
             if not len(tri_ok): break
             ti = tri_ok[rng.integers(len(tri_ok))]
@@ -265,8 +275,13 @@ def skin(im, p, R, H, eye_centres):
         grime = t['grime']
         # stubble / short beard on the jaw
         if t['stubble'] > 0:
-            hair = np.clip((nf - 0.35) * 3, 0, 1) * jawm
-            rgb = mix(rgb, rgb * 0.35 + np.array([18, 14, 11]), hair * min(1, t['stubble']) * 0.85)
+            # a few days' growth: a soft blue-grey shadow plus fine dark whisker dots (not blotches)
+            st = min(1, t['stubble']); jm = np.clip(jawm, 0, 1) ** 0.8
+            rgb = mix(rgb, rgb * np.array([0.72, 0.72, 0.76]), jm * st * 0.55)
+            dots = np.random.default_rng(seed + 61).random((size, size)).astype(np.float32)
+            dots = np.asarray(Image.fromarray((dots * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.6)), np.float32) / 255
+            hair = np.clip((dots - 0.5) * 8, 0, 1) * jm
+            rgb = mix(rgb, rgb * 0.4 + np.array([14, 12, 11]), hair * st * 0.7)
     # dirt and sweat: patchy darkening, more on hands
     d = np.clip((n - 0.45) * 2, 0, 1) * grime * 0.45 + handm * grime * 0.35 * np.clip(nf * 1.5, 0, 1)
     rgb = mix(rgb, rgb * 0.55 + MUD * 0.25, np.clip(d, 0, 0.8))
@@ -282,3 +297,16 @@ def eyes(im, R):
     milky = np.stack([lum * 0.5 + 110, lum * 0.5 + 108, lum * 0.45 + 92], -1)
     a[..., :3] = mix(a[..., :3], milky, np.full(lum.shape, 0.8))
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'RGBA')
+
+
+def combine_normals(path, relief):
+    """The garment's own normal map (folds, seams) with the kit's relief laid over it (whiteout blend)."""
+    if relief is None: return Image.open(path).convert('RGB')
+    size = relief.shape[0]
+    if path:
+        a = np.asarray(Image.open(path).convert('RGB').resize((size, size), Image.LANCZOS), np.float32) / 127.5 - 1
+    else:
+        a = np.zeros((size, size, 3), np.float32); a[..., 2] = 1
+    n = np.stack([a[..., 0] + relief[..., 0], a[..., 1] + relief[..., 1], a[..., 2] * relief[..., 2]], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True) + 1e-9
+    return Image.fromarray(np.clip((n + 1) * 127.5, 0, 255).astype(np.uint8))

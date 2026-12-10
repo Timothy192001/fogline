@@ -186,3 +186,17 @@ change to a line or two, says so in its commit message, and notes it in its sect
   distant squad rifles, bolt / clip / hammer / revolver clicks. ~0.37 MB.
 
 ### Characters chat notes
+- **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
+  (only numpy + Pillow needed). Check triangles with `node tools/forge/tricount.mjs` (fails if any model has
+  more triangles than in v1: budget in `tools/forge/tri-budget.json`). Screenshots: run `npx vite --port 47331`,
+  then `PORT=47331 ONLY=0 node tools/forge/lineup-shot.cjs <folder> <label>` (ONLY = which person for the close-ups).
+- **Step 1 — WW1 British-style soldiers (done).** New `tools/forge/kit.py` paints the kit into the uniform texture
+  (no extra triangles): tunic buttons, placket, breast pockets with pointed flaps, tunic skirt hem; 1908-style
+  webbing (belt + brass buckle, 3+2 ammo pouches each side, braces crossing on the back, haversack on the back,
+  entrenching tool carrier, water bottle on the right hip, bayonet on the left); rank chevrons (recipe
+  `"rank": 1..3`); `"webbing": "web" | "leather" | "none"`. It also makes a relief map that is added to the
+  garment's normal map so the kit looks raised. Puttees are now a spiral wrap; mud lower; stubble is fine
+  whisker dots instead of blotches; all body-position painting is now smooth (no triangle-shaped patches).
+- Soldiers now use the lighter collared shirt (`male_casualsuit03`) or plain sweater (`02`) as the tunic base,
+  so every soldier has the same or fewer triangles than v1 (soldier 1 and 3: 40k -> 28k).
+- Helmets / caps are still the ones made in `src/game/gear.ts` (main chat's file, not changed).

@@ -394,6 +394,7 @@ def build(skel_path, out):
         if p['name'] == 'mh_outfit':
             dif = [f for f in os.listdir(p['dir']) if f.endswith('_diffuse.png')] or [f for f in os.listdir(p['dir']) if f.endswith('.png') and 'normal' not in f and '_ao' not in f]
             aos = [f for f in os.listdir(p['dir']) if f.endswith('_ao.png')]
+            p['bones'] = M['names']
             p['image'], keep = trench.outfit(Image.open(os.path.join(p['dir'], dif[0])), p, R, H, os.path.basename(p['dir']), os.path.join(p['dir'], aos[0]) if aos else None)
             if keep is not None: p['T'] = p['T'][keep]
         Pp = p['P'].astype(np.float32); T = p['T'].astype(np.int64)
@@ -415,7 +416,8 @@ def build(skel_path, out):
             alpha = im.mode in ('RGBA', 'LA') and np.asarray(im.convert('RGBA'))[..., 3].min() < 250
             mat = {'name': 'mh_outfit', 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex(im, png=alpha, size=1024)}, 'metallicFactor': 0, 'roughnessFactor': 0.93}, 'doubleSided': True}
             nm = normal_png(p['dir'])
-            if nm: mat['normalTexture'] = {'index': tex(Image.open(nm).convert('RGB'), size=1024)}   # folds, seams, weave
+            if nm or p.get('kit_relief') is not None:   # folds, seams, weave (+ the painted kit's relief)
+                mat['normalTexture'] = {'index': tex(trench.combine_normals(nm, p.get('kit_relief')), size=1024)}
             if alpha: mat.update({'alphaMode': 'MASK', 'alphaCutoff': 0.5})
         else:
             pngs = [f for f in os.listdir(p['dir']) if f.endswith('.png') and 'normal' not in f and '_ao' not in f]

@@ -20,11 +20,12 @@
  },
  "trench": {
   "kind": "soldier",
-  "uniform": "#5f5a3c",
+  "uniform": "#625639",
   "mud": 0.7,
   "grime": 0.4,
   "stubble": 0.0,
-  "seed": 16
+  "seed": 16,
+  "puttees": "#665b42"
  },
  "gear": {
   "helmet": true,
