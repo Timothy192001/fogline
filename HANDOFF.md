@@ -486,6 +486,8 @@ change to a line or two, says so in its commit message, and notes it in its sect
   - combat.ts (Main agreed): pellets loop in `shoot()` (stats.shots per trigger pull, one hit/marker per shot,
     gore and dirt capped per shot); muzzle smoke is a fast jet plus a slow hanging cloud, by gun.
   - game.ts: one line, `this.third.gunState = this.combat.vm`.
+  - `buildGun('rifle', { lite: true })`: a 248-triangle rifle for the squad (same size, grips, muzzle; empty hidden
+    `parts.clip`). Full rifle stays for the player and view model.
   - Getting the shotgun: `combat.vm.unlock('shotgun')` + `addAmmo('shotgun', n)` from the Sound chat's pick-ups.
     `?guns` in the address gives all four guns from the start (testing). Sounds asked of the Sound chat:
     'shotgun', 'pump_back', 'pump_fwd', 'shell_in', 'shotshell', optional 'cyl_click', 'pan_click'.

@@ -593,7 +593,42 @@ function buildShotgun(): GunModel {
   }
 }
 
-export function buildGun(id: GunId): GunModel {
+/**
+ * A distant rifle (the squad's 24, mostly 5-40 m away): stock, handguard, barrel, receiver, magazine and
+ * bolt handle in about 250 triangles, same size, grips and muzzle as the full one. `parts.clip` is an empty
+ * hidden group so code written for the full rifle still works.
+ */
+function buildRifleLite(): GunModel {
+  const M = gunMats()
+  const root = new THREE.Group()
+  const wood = merge([
+    loft([[0.468, 0.016, -0.118, 0.04], [0.36, 0.022, -0.1, 0.044], [0.17, -0.002, -0.06, 0.031], [0.05, -0.004, -0.05, 0.036], [-0.3, -0.002, -0.034, 0.036], [-0.522, 0.0, -0.022, 0.026]]),
+    bar(0.032, 0.026, -0.11, -0.51, 0.013),
+  ])
+  root.add(new THREE.Mesh(wood, M.wood))
+  root.add(new THREE.Mesh(merge([
+    tube(0.009, -0.5, -0.69, 0.012, 0, 6),
+    tube(0.016, 0.07, -0.115, 0.014, 0, 6),
+    bar(0.022, 0.046, -0.02, -0.096, -0.06),
+    bar(0.034, 0.03, -0.515, -0.558, 0.006),
+    bar(0.044, 0.136, 0.466, 0.474, -0.051),
+    bar(0.05, 0.006, 0.06, 0.07, 0.016, 0.028), // bolt handle
+  ]), M.steel))
+  const clip = new THREE.Group()
+  clip.visible = false
+  root.add(clip)
+  finish(root)
+  return {
+    root, parts: { clip },
+    muzzle: new THREE.Vector3(0, 0.012, -0.69), ejector: new THREE.Vector3(0.02, 0.03, -0.04),
+    sightY: 0.052,
+    gripR: new THREE.Vector3(0.0, -0.03, 0.1), gripL: new THREE.Vector3(-0.0, -0.03, -0.27),
+  }
+}
+
+/** `lite`: a low-detail rifle for soldiers seen at a distance (only the rifle has one). */
+export function buildGun(id: GunId, opts: { lite?: boolean } = {}): GunModel {
+  if (opts.lite && id === 'rifle') return buildRifleLite()
   return id === 'rifle' ? buildRifle() : id === 'pistol' ? buildPistol() : id === 'shotgun' ? buildShotgun() : buildMg()
 }
 
