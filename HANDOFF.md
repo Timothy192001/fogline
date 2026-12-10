@@ -162,9 +162,13 @@ that chat's own section below. Small commits; before every push: `git pull --reb
 
 | Chat | Owns (may edit) | Must not edit |
 |---|---|---|
-| Main | `src/game/map.ts`, `atmosphere.ts`, `game.ts`, `waves.ts`, `hud.ts`, `src/engine/` (except files below), `public/textures/` | sound + character files |
+| Main | `src/game/map.ts`, `atmosphere.ts`, `game.ts`, `waves.ts`, `hud.ts`, `combat.ts`, `gear.ts`, `src/engine/sky.ts`, `stage.ts`, `perf.ts` and the rest of `src/engine/` not listed below, `public/textures/` | sound + character files |
 | Sound | `src/engine/sfx.ts`, `src/engine/audio.ts`, `src/game/soundscape.ts`, `public/audio/` | everything else |
-| Characters | `recipes/`, `tools/forge/`, `public/models/`, `src/engine/character.ts` | everything else |
+| Characters | `recipes/`, `tools/forge/`, `public/models/`, `src/engine/character.ts`, `src/engine/fps.ts`, `src/game/viewmodel.ts`, and new third-person / animator / camera files | everything else |
+
+Direction change (Tim, via the Characters chat): third-person over-the-shoulder view, with characters and movement
+taken from Elemental Bastions (copied, never edited). The Main chat matches the map and lighting to the reference
+video: night, dark green-black, violent warm firelight, pale zombies in the gloom.
 
 If a chat needs a change in a file it doesn't own (for example a new sound trigger in `game.ts`), it keeps that
 change to a line or two, says so in its commit message, and notes it in its section below.
