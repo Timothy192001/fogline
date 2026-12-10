@@ -118,7 +118,7 @@ function makeRain(count: number): THREE.LineSegments {
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uOpacity: { value: 0.18 } },
+    uniforms: { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uOpacity: { value: 0.12 } },
     vertexShader: /* glsl */ `
       attribute vec3 aSeed;
       uniform float uTime;
@@ -162,7 +162,7 @@ export class Atmosphere {
   constructor(private scene: THREE.Scene, lanterns: THREE.Vector3[]) {
     const fogTex = softTexture(7)
     this.fogCount = 70
-    this.fog = new Billboards(this.fogCount, fogTex, new THREE.Color(0x737870), { opacity: 0.55, nearFade: 8, fog: true })
+    this.fog = new Billboards(this.fogCount, fogTex, new THREE.Color(0x2c332f), { opacity: 0.55, nearFade: 8, fog: true })
     let s = 3
     const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647 }
     for (let i = 0; i < this.fogCount; i++) {

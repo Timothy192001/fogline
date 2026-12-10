@@ -75,7 +75,7 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
 - Wave size and break: `src/game/waves.ts` (`5 + 3 * n`, 14 s break).
 - Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m, fire every 5–10 s).
 - Gun ammo / damage / reload: the `GUNS` table at the top of `src/game/guns.ts`.
-- Fog thickness: `src/game/game.ts` (`0.02 + gloom * 0.012`).
+- Fog thickness: `src/game/game.ts` (`0.013 + gloom * 0.01`).
 
 ### Known limits / next ideas
 - All sounds and most textures are made by code because polyhaven.com, kenney.nl, opengameart.org and
@@ -178,6 +178,12 @@ change to a line or two, says so in its commit message, and notes it in its sect
   total). Sandbags keep the code-made burlap (Poly Haven has no sacking).
 - Sandbags: rounder, flat-bottomed, one tied end, darker damp undersides. Bags more than ~24 m away swap to
   plain 12-triangle boxes automatically (`THREE.LOD` per 20 m chunk), so the view got lighter, not heavier.
+- Night (reference-video lighting): the `fogline` sky preset in `src/engine/sky.ts` is now a moonlit night; the moon
+  sits behind the trench so whatever walks out of the dark has a pale lit face. Dark green-grey fog (density
+  0.013, thickening each wave). `src/game/fires.ts`: 7 burning shell holes in no-man's-land (flames, embers,
+  smoke; the 3 big ones throw flickering orange light), plus real light from the 2 lanterns nearest you. Low
+  quality turns the fire lights off. To make the night brighter or darker: `sunIntensity` / `hemiIntensity` /
+  `exposure` in the `fogline` preset.
 
 ### Sound chat notes
 - **How recordings work:** `src/engine/sfx.ts` `RECORDED` lists each recorded sound and how many variants it has

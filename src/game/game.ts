@@ -10,6 +10,7 @@ import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
 import { buildMap, T, type MapBuild } from './map.ts'
 import { Atmosphere } from './atmosphere.ts'
+import { Fires } from './fires.ts'
 import { defineAll } from '../engine/sfx.ts'
 import { Combat } from './combat.ts'
 import { Horde, type Defender } from './waves.ts'
@@ -26,6 +27,7 @@ export class Game {
   world!: Walkable
   map!: MapBuild
   atmo!: Atmosphere
+  fires!: Fires
   combat!: Combat
   horde!: Horde
   squad!: Squad
@@ -49,7 +51,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
     this.input = new Input(canvas, ui)
-    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => this.atmo?.setTier(t) })
+    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t) } })
     this.perf.setMode(settings.quality)
     onSettings((s) => {
       this.perf.setMode(s.quality)
@@ -104,10 +106,12 @@ export class Game {
   init(): void {
     this.map = buildMap(this.stage.scene)
     this.world = this.map.walk
-    ;(this.stage.scene.fog as THREE.FogExp2).density = 0.02
+    ;(this.stage.scene.fog as THREE.FogExp2).density = 0.013
     this.atmo = new Atmosphere(this.stage.scene, this.map.lanterns)
     this.atmo.setTier(this.perf.tier)
     this.atmo.rainOn = settings.rain
+    this.fires = new Fires(this.stage.scene, this.map.lanterns)
+    this.fires.setTier(this.perf.tier)
     this.player = new FpsPlayer(this.world)
     // on the fire step in the middle of the line, looking out over no-man's-land
     this.player.spawn(0, (T.front + T.stepEdge) / 2, 0)
@@ -198,6 +202,7 @@ export class Game {
     this.player.applyCamera(this.stage.camera, fitFov(this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov, this.stage.camera.aspect))
     this.stage.follow(this.player.pos)
     this.atmo.update(dt, this.stage.camera)
+    this.fires.update(dt, this.stage.camera)
     if (live && !this.over) {
       this.horde.update(dt, this.stage.camera)
       this.squad.update(dt, this.stage.camera, this.horde.all)
@@ -210,7 +215,7 @@ export class Game {
     cb.hud.tick(dt, this.hp)
     cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
-    ;(this.stage.scene.fog as THREE.FogExp2).density = 0.02 + this.horde.gloom * 0.012
+    ;(this.stage.scene.fog as THREE.FogExp2).density = 0.013 + this.horde.gloom * 0.01
     this.atmo.thickness = 1 + this.horde.gloom * 0.8
     this.sound.update(dt, {
       zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded,

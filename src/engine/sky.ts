@@ -117,28 +117,32 @@ export const SKIES: Record<TimeOfDay, SkyLook> = {
   // Fogline (reference/STYLE_GUIDE.md): late overcast dusk over the trenches. A grey-green cloud deck,
   // the sun a dull smear low in the west behind it, very soft shadows, fog the colour of wet ash.
   fogline: {
-    name: 'Trench dusk',
-    sunElevation: 9,
-    sunAzimuth: 250,
-    sunColor: 0xc2b4a0,
-    sunIntensity: 1.7,
-    hemiSky: 0x9aa3aa,
-    hemiGround: 0x4a3f33,
-    hemiIntensity: 1.9,
-    envIntensity: 0.6,
-    fogColor: 0x6b706a,
+    // Night over the line (reference video: near-black green, light from fires, pale shapes in the gloom).
+    // A cool moon behind thin cloud is the only soft fill; fires, lanterns and flares do the rest.
+    name: 'Trench night',
+    // moon behind the trench (+z) so the faces of whatever comes out of the dark are lit pale
+    sunElevation: 28,
+    sunAzimuth: 15,
+    sunColor: 0x9fb2c8,
+    sunIntensity: 3.2,
+    hemiSky: 0x50627a,
+    hemiGround: 0x241e18,
+    hemiIntensity: 2.2,
+    envIntensity: 0.25,
+    fogColor: 0x232a28,
     fogNear: 20,
     fogFar: 140,
-    exposure: 1.2,
-    horizon: [0.42, 0.44, 0.415],
-    mid: [0.27, 0.29, 0.3],
-    zenith: [0.15, 0.17, 0.19],
-    glow: [0.62, 0.52, 0.42],
-    cloudLit: [0.44, 0.43, 0.41],
-    cloudShade: [0.2, 0.21, 0.22],
-    cloudCover: 0.95,
+    exposure: 1.25,
+    horizon: [0.115, 0.135, 0.125],
+    mid: [0.06, 0.07, 0.072],
+    zenith: [0.025, 0.03, 0.036],
+    glow: [0.2, 0.22, 0.25],
+    cloudLit: [0.13, 0.14, 0.15],
+    cloudShade: [0.04, 0.045, 0.05],
+    cloudCover: 0.8,
     haze: 1.0,
   },
+
 }
 
 /** Unit vector from the ground toward the sun. */
