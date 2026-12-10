@@ -457,6 +457,29 @@ change to a line or two, says so in its commit message, and notes it in its sect
   pose, so it fits every body; each person gets small per-joint differences. Past 15 m (`HANDS.range`) the
   fingers are left alone. Player: third.ts (replaces gait.ts `grip`, still exported but unused). Squad and
   zombies: one `poseHands(...)` line each in squad.ts (alive and dead) and zombie.ts, plus the import.
+- **Guns (Tim: "add the shotgun and pistol, LMG, rifle ... graphics of the gun, the recoil, the smoothness of
+  shooting").** guns.ts is now Characters' (agreed with Main). Models rebuilt from turned (lathe), lofted and bent
+  parts: tapered crowned barrels with a dark bore, bands and swivels, leather slings, ladder rear sight, walnut
+  grain with pores and wear, blued steel with polish lines, edge wear and rust freckles. New **trench shotgun**
+  (`GunId 'shotgun'`, 6 shells, 9 pellets, `GunDef.pellets` optional): perforated heat shield, grooved pump,
+  exposed hammer, red paper shells. Rifle ~2.3k tris (squad: ~1.8k visible each), shotgun 2.1k, LMG 1.9k,
+  revolver 1.3k.
+  - viewmodel.ts: recoil is two springs (push back, muzzle rise) with a little overshoot, plus random roll/yaw
+    (`KICK`, `SPRING`); flash = star + a flame along the barrel; shotgun pumps after each shot (hull flies out)
+    and loads a shell at a time (a shot interrupts once one is in; racks the pump if it was empty); revolver
+    cylinder turns a sixth and the hammer falls; LMG pan turns a step a round. It also publishes `shots`,
+    `ejects`/`ejectKind`, and `gunHandR/L` (hand places in gun space) for the body.
+  - third.ts + new gunfx.ts: the body's gun copies the view model's moving parts (bolt, pump, cylinder, pan,
+    clip, shell), the hands follow its hand places (bolt knob, pump, clips, shells), the reload pose is gun-first,
+    recoil shoves the gun back and lifts the muzzle about the butt and rocks the shoulders, hands are turned to
+    hold (right palm round the wrist of the stock, left palm up under the fore-end; `turnHand`), the revolver is
+    held out in both hands. World flash (star + flame) and brass/hulls that bounce and lie for 30 s (48 max).
+  - combat.ts (Main agreed): pellets loop in `shoot()` (stats.shots per trigger pull, one hit/marker per shot,
+    gore and dirt capped per shot); muzzle smoke is a fast jet plus a slow hanging cloud, by gun.
+  - game.ts: one line, `this.third.gunState = this.combat.vm`.
+  - Getting the shotgun: `combat.vm.unlock('shotgun')` + `addAmmo('shotgun', n)` from the Sound chat's pick-ups.
+    `?guns` in the address gives all four guns from the start (testing). Sounds asked of the Sound chat:
+    'shotgun', 'pump_back', 'pump_fwd', 'shell_in', 'shotshell', optional 'cyl_click', 'pan_click'.
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).
 - Ladder and parapet sounds: soundscape.update takes `climbing` (game.ts passes player.climbing): a wooden knock per rung (every 0.314 m), a step off at the top. Zombies changing state to 'climb' (sandbag scrape) and then 'trench' (thud dropping in) are heard from zombie.state.

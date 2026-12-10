@@ -1,13 +1,14 @@
 // The guns: their numbers (damage, rate, magazine) and their 3D models, built in code.
-// Models are generic period designs (a bolt-action service rifle, a top-break revolver, a light
-// machine gun) made from simple shapes; no real product's look or markings are copied.
+// Models are generic period designs (a bolt-action service rifle, a top-break revolver, a pan-fed light
+// machine gun, a pump-action trench shotgun) made from turned, lofted and bent shapes; no real product's
+// look or markings are copied.
 //
 // Model space: metres, barrel along -z, the sight line runs along y = SIGHT_Y (see each gun's
 // `sightY`), so aiming down the sights is just "put the gun at (0, -sightY, z)".
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-export type GunId = 'rifle' | 'pistol' | 'mg'
+export type GunId = 'rifle' | 'pistol' | 'mg' | 'shotgun'
 
 export interface GunDef {
   id: GunId
@@ -18,19 +19,21 @@ export interface GunDef {
   /** Seconds between shots (for the rifle this includes working the bolt). */
   interval: number
   auto: boolean
-  /** Damage by body part group. Head is always a kill for rifle/mg. */
+  /** Damage by body part group (per pellet for a shotgun). Head is always a kill for rifle/mg. */
   damage: { head: number; torso: number; limb: number }
-  /** Spread (degrees) from the hip and aiming. */
+  /** Spread (degrees) from the hip and aiming. A shotgun's pellets spread this far around the aim. */
   hipSpread: number
   adsSpread: number
   /** Camera kick (radians) per shot. */
   kick: number
   /** Field of view when aiming. */
   adsFov: number
-  /** Reload time (s): `reload` for a full empty reload. */
+  /** Reload time (s): `reload` for a full empty reload (shotgun: per shell). */
   reload: number
   sound: string
   range: number
+  /** Balls per shot (shotgun); 1 when left out. */
+  pellets?: number
 }
 
 export const GUNS: Record<GunId, GunDef> = {
@@ -49,45 +52,97 @@ export const GUNS: Record<GunId, GunDef> = {
     damage: { head: 999, torso: 70, limb: 45 }, hipSpread: 3.2, adsSpread: 0.6, kick: 0.018, adsFov: 50,
     reload: 3.6, sound: 'mg', range: 200,
   },
+  shotgun: {
+    id: 'shotgun', name: 'Trench shotgun', mag: 6, spare: 24, interval: 0.85, auto: false, pellets: 9,
+    damage: { head: 999, torso: 32, limb: 24 }, hipSpread: 4.2, adsSpread: 3.0, kick: 0.11, adsFov: 52,
+    reload: 0.55, sound: 'shotgun', range: 45,
+  },
 }
 
 // ------------------------------------------------------------------ materials
 let mats: ReturnType<typeof makeMats> | null = null
 
-function grainTexture(): THREE.CanvasTexture {
+function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
   const c = document.createElement('canvas')
-  c.width = 64; c.height = 256
-  const g = c.getContext('2d')!
-  g.fillStyle = '#6a4428'
-  g.fillRect(0, 0, 64, 256)
-  for (let i = 0; i < 90; i++) {
-    const x = Math.random() * 64
-    g.strokeStyle = `rgba(${30 + Math.random() * 30},${15 + Math.random() * 15},5,${0.15 + Math.random() * 0.25})`
-    g.lineWidth = 0.5 + Math.random() * 1.5
-    g.beginPath()
-    g.moveTo(x, 0)
-    for (let y = 0; y <= 256; y += 16) g.lineTo(x + Math.sin(y * 0.03 + i) * 2.5, y)
-    g.stroke()
-  }
-  // handling wear: lighter patches
-  for (let i = 0; i < 12; i++) {
-    g.fillStyle = `rgba(150,110,70,${Math.random() * 0.12})`
-    g.beginPath(); g.ellipse(Math.random() * 64, Math.random() * 256, 10 + Math.random() * 20, 20 + Math.random() * 40, 0, 0, 7); g.fill()
-  }
+  c.width = w; c.height = h
+  draw(c.getContext('2d')!)
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
   t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.anisotropy = 4
   return t
+}
+
+/** Oiled walnut: dark wavy grain, lighter where hands have worn it, the odd dent. */
+function grainTexture(): THREE.CanvasTexture {
+  return canvasTex(64, 256, (g) => {
+    g.fillStyle = '#5e3b22'
+    g.fillRect(0, 0, 64, 256)
+    for (let i = 0; i < 110; i++) {
+      const x = Math.random() * 64
+      const dark = Math.random() < 0.7
+      g.strokeStyle = dark ? `rgba(${25 + Math.random() * 25},${12 + Math.random() * 12},4,${0.18 + Math.random() * 0.3})` : `rgba(140,95,55,${0.08 + Math.random() * 0.1})`
+      g.lineWidth = 0.4 + Math.random() * 1.6
+      g.beginPath()
+      g.moveTo(x, 0)
+      const f = 0.02 + Math.random() * 0.03, a = 1.5 + Math.random() * 3
+      for (let y = 0; y <= 256; y += 8) g.lineTo(x + Math.sin(y * f + i) * a, y)
+      g.stroke()
+    }
+    // pores: tiny dark flecks along the grain
+    for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(20,10,4,${Math.random() * 0.35})`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 2 + Math.random() * 3) }
+    // handling wear and mud
+    for (let i = 0; i < 14; i++) {
+      g.fillStyle = `rgba(160,120,80,${Math.random() * 0.12})`
+      g.beginPath(); g.ellipse(Math.random() * 64, Math.random() * 256, 8 + Math.random() * 20, 18 + Math.random() * 40, 0, 0, 7); g.fill()
+    }
+    for (let i = 0; i < 10; i++) {
+      g.fillStyle = `rgba(55,45,30,${0.15 + Math.random() * 0.2})`
+      g.beginPath(); g.ellipse(Math.random() * 64, Math.random() * 256, 2 + Math.random() * 6, 2 + Math.random() * 8, 0, 0, 7); g.fill()
+    }
+  })
+}
+
+/** Blued steel, worn: fine polishing lines along the part, bright metal on the edges, rust freckles. */
+function steelTexture(base: string, wear: number): THREE.CanvasTexture {
+  return canvasTex(128, 128, (g) => {
+    g.fillStyle = base
+    g.fillRect(0, 0, 128, 128)
+    for (let i = 0; i < 260; i++) {
+      g.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${Math.random() * 0.12})` : `rgba(200,205,215,${Math.random() * 0.06})`
+      g.fillRect(Math.random() * 128, Math.random() * 128, 1, 6 + Math.random() * 30)
+    }
+    for (let i = 0; i < 30 * wear; i++) {
+      g.fillStyle = `rgba(170,170,175,${0.05 + Math.random() * 0.1})`
+      g.beginPath(); g.ellipse(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 10, 4 + Math.random() * 18, 0, 0, 7); g.fill()
+    }
+    for (let i = 0; i < 70 * wear; i++) {
+      g.fillStyle = `rgba(${90 + Math.random() * 40},${45 + Math.random() * 20},20,${0.15 + Math.random() * 0.35})`
+      g.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 2, 1 + Math.random() * 2)
+    }
+  })
+}
+
+/** Paper shotgun hull: red card with a printed band, scuffed. */
+function hullTexture(): THREE.CanvasTexture {
+  return canvasTex(32, 64, (g) => {
+    g.fillStyle = '#8a2a1e'; g.fillRect(0, 0, 32, 64)
+    g.fillStyle = 'rgba(30,10,5,0.35)'; g.fillRect(0, 26, 32, 6)
+    for (let i = 0; i < 120; i++) { g.fillStyle = `rgba(255,220,190,${Math.random() * 0.08})`; g.fillRect(Math.random() * 32, Math.random() * 64, 1, 3) }
+  })
 }
 
 function makeMats() {
   return {
-    wood: new THREE.MeshStandardMaterial({ map: grainTexture(), roughness: 0.55, metalness: 0 }),
-    steel: new THREE.MeshStandardMaterial({ color: 0x45474b, roughness: 0.42, metalness: 0.75 }),
-    worn: new THREE.MeshStandardMaterial({ color: 0x6a6b70, roughness: 0.35, metalness: 0.85 }),
-    brass: new THREE.MeshStandardMaterial({ color: 0xb08a3e, roughness: 0.3, metalness: 1 }),
+    wood: new THREE.MeshStandardMaterial({ map: grainTexture(), roughness: 0.48, metalness: 0 }),
+    steel: new THREE.MeshStandardMaterial({ map: steelTexture('#2a2d33', 1), roughness: 0.46, metalness: 0.6, envMapIntensity: 0.6 }),
+    worn: new THREE.MeshStandardMaterial({ map: steelTexture('#5a5b60', 0.4), roughness: 0.36, metalness: 0.75, envMapIntensity: 0.7 }),
+    dark: new THREE.MeshStandardMaterial({ map: steelTexture('#202226', 1.4), roughness: 0.62, metalness: 0.5, envMapIntensity: 0.5 }),
+    brass: new THREE.MeshStandardMaterial({ color: 0xa8843c, roughness: 0.35, metalness: 0.9, envMapIntensity: 0.8 }),
     grip: new THREE.MeshStandardMaterial({ color: 0x1c1814, roughness: 0.6 }),
-    sling: new THREE.MeshStandardMaterial({ color: 0x5b5236, roughness: 0.95 }),
+    bore: new THREE.MeshBasicMaterial({ color: 0x050505 }),
+    sling: new THREE.MeshStandardMaterial({ color: 0x5a4027, roughness: 0.85 }),
+    hull: new THREE.MeshStandardMaterial({ map: hullTexture(), roughness: 0.8 }),
   }
 }
 export function gunMats() {
@@ -103,47 +158,111 @@ function bar(w: number, h: number, z0: number, z1: number, y: number, x = 0): TH
 }
 function tube(r: number, z0: number, z1: number, y: number, x = 0, seg = 10, r1 = r): THREE.BufferGeometry {
   const g = new THREE.CylinderGeometry(r1, r, Math.abs(z1 - z0), seg)
-  g.rotateX(Math.PI / 2) // along z; r = end at z1 side... (top -> -z)
+  g.rotateX(Math.PI / 2)
   g.translate(x, y, (z0 + z1) / 2)
   return g
 }
+/** A turned part (barrel, cylinder, cap): [radius, z] pairs in increasing z, spun round the line (x, y). */
+function lathe(prof: [number, number][], y: number, x = 0, seg = 14): THREE.BufferGeometry {
+  const g = new THREE.LatheGeometry(prof.map(([r, z]) => new THREE.Vector2(Math.max(r, 1e-4), z)), seg)
+  g.rotateX(Math.PI / 2)
+  g.translate(x, y, 0)
+  return g
+}
+/**
+ * A bent rod (trigger guard, trigger, sling swivel): an arc of radius R through `arc` radians in the y/z
+ * plane (the gun's side view), centred at (y, z). At `start` 0 the arc begins at the back (+z) and runs down
+ * under the centre: `arc` PI is a U hanging down (a trigger guard); `sz` stretches it along the gun.
+ */
+function bend(R: number, r: number, arc: number, y: number, z: number, start = 0, x = 0, sz = 1): THREE.BufferGeometry {
+  const g = new THREE.TorusGeometry(R, r, 4, arc > 4 ? 10 : 12, arc)
+  // the torus arc starts on +x and turns toward +y; +x is turned to +z (behind) and the arc runs downward
+  g.rotateZ(Math.PI + start)
+  g.rotateY(Math.PI / 2)
+  g.scale(1, 1, sz)
+  g.translate(x, y, z)
+  return g
+}
+/**
+ * A hand grip (revolver butt, machine-gun pistol grip): stations [d, back, front, width] going d metres down
+ * the grip, raked back by `rake` radians from straight down, hung from (y, z).
+ */
+function gripLoft(st: [number, number, number, number][], y: number, z: number, rake: number): THREE.BufferGeometry {
+  const g = loft(st)
+  g.rotateX(Math.PI / 2 - rake)
+  g.translate(0, y, z)
+  return g
+}
 /** A tapered wooden profile: list of [z, top, bottom, width] stations, lofted into a solid. */
-function loft(st: [number, number, number, number][]): THREE.BufferGeometry {
+function loft(st: [number, number, number, number][], yOff = 0): THREE.BufferGeometry {
   const pos: number[] = []
   const idx: number[] = []
-  // 8 points round each station (chamfered rectangle)
+  // 12 points round each station (a rectangle with well-rounded corners, like shaped wood)
   const ring = (z: number, top: number, bot: number, w: number) => {
-    const c = Math.min(0.008, (top - bot) * 0.25, w * 0.25)
-    const hw = w / 2
-    return [
-      [-hw + c, top], [hw - c, top], [hw, top - c], [hw, bot + c], [hw - c, bot], [-hw + c, bot], [-hw, bot + c], [-hw, top - c],
-    ].map(([x, y]) => [x, y, z])
+    const hw = w / 2, hh = (top - bot) / 2, cy = (top + bot) / 2 + yOff
+    const c = Math.min(hw, hh) * 0.55
+    const pts: [number, number][] = []
+    const corners: [number, number, number][] = [[hw - c, hh - c, 0], [-hw + c, hh - c, Math.PI / 2], [-hw + c, -hh + c, Math.PI], [hw - c, -hh + c, Math.PI * 1.5]]
+    for (const [cx, cyy, a0] of corners) for (let k = 0; k < 3; k++) { const a = a0 + (k / 2) * (Math.PI / 2); pts.push([cx + Math.cos(a) * c, cyy + Math.sin(a) * c]) }
+    return pts.reverse().map(([x, y]) => [x, cy + y, z])
   }
+  const N = 12
   for (const s of st) for (const p of ring(...s)) pos.push(...p)
-  const N = 8
   for (let i = 0; i < st.length - 1; i++) for (let k = 0; k < N; k++) {
     const a = i * N + k, b = i * N + ((k + 1) % N), c = a + N, d = b + N
-    idx.push(a, c, b, b, c, d)
+    // stations run toward -z or +z: keep the faces pointing out either way
+    if (st[i + 1][0] < st[i][0]) idx.push(a, c, b, b, c, d)
+    else idx.push(a, b, c, b, d, c)
   }
-  // end caps
+  const flip = st[1][0] > st[0][0]
   for (const i of [0, st.length - 1]) for (let k = 1; k < N - 1; k++) {
     const o = i * N
-    if (i === 0) idx.push(o, o + k, o + k + 1)
-    else idx.push(o, o + k + 1, o + k)
+    if ((i === 0) === flip) idx.push(o, o + k + 1, o + k)
+    else idx.push(o, o + k, o + k + 1)
   }
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   g.setIndex(idx)
-  const ni = g.toNonIndexed()
-  ni.computeVertexNormals()
+  g.computeVertexNormals() // shared corners: smooth wood, not facets
   // grain runs along the gun
-  const p = ni.getAttribute('position')
+  const p = g.getAttribute('position')
   const uv = new Float32Array(p.count * 2)
   for (let i = 0; i < p.count; i++) { uv[i * 2] = p.getX(i) * 4 + p.getY(i) * 3; uv[i * 2 + 1] = p.getZ(i) * 1.2 }
-  ni.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  return ni
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  return g
 }
-const merge = (gs: THREE.BufferGeometry[]) => mergeGeometries(gs.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => { if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2)); return g }), false)!
+/** A leather sling: a flat strap through the given points (it hangs in the y/z plane, width across x). */
+function strap(pts: THREE.Vector3[], w = 0.026, t = 0.003): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(pts)
+  const n = 20
+  const pos: number[] = [], idx: number[] = []
+  const X = new THREE.Vector3(1, 0, 0), tan = new THREE.Vector3(), nrm = new THREE.Vector3()
+  for (let i = 0; i <= n; i++) {
+    const p = curve.getPoint(i / n)
+    curve.getTangent(i / n, tan)
+    nrm.crossVectors(tan, X).normalize().multiplyScalar(t / 2)
+    for (const [sx, sn] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) pos.push(p.x + sx * w / 2 + nrm.x * sn, p.y + nrm.y * sn, p.z + nrm.z * sn)
+  }
+  for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) {
+    const a = i * 4 + k, b = i * 4 + ((k + 1) % 4), c = a + 4, d = b + 4
+    idx.push(a, b, c, b, d, c)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((n + 1) * 8), 2))
+  return g
+}
+const merge = (gs: THREE.BufferGeometry[]) => mergeGeometries(gs.map((g) => (g.index ? g.toNonIndexed() : g)).map((g) => {
+  if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2))
+  if (!g.getAttribute('normal')) g.computeVertexNormals()
+  return g
+}), false)!
+/** Spun copies of a part round the line (x 0, y): flutes, ribs, chambers. */
+function around(n: number, y: number, make: () => THREE.BufferGeometry, a0 = 0): THREE.BufferGeometry[] {
+  return Array.from({ length: n }, (_, i) => { const g = make(); g.rotateZ(a0 + (i / n) * Math.PI * 2); g.translate(0, y, 0); return g })
+}
 
 export interface GunModel {
   root: THREE.Group
@@ -162,83 +281,107 @@ export interface GunModel {
   action?: THREE.Vector3
 }
 
+function finish(root: THREE.Group): void {
+  root.traverse((o) => { if (o instanceof THREE.Mesh) o.frustumCulled = false })
+}
+
 // ------------------------------------------------------------------ rifle
 function buildRifle(): GunModel {
   const M = gunMats()
   const root = new THREE.Group()
-  // wood: butt, wrist, fore-end, upper handguard
+  // wood: butt with a comb, a slim wrist for the hand, the fore-end running almost to the muzzle
   const stock = loft([
-    [0.46, 0.012, -0.115, 0.042],
-    [0.40, 0.018, -0.105, 0.044],
-    [0.20, 0.0, -0.05, 0.036],
-    [0.12, -0.006, -0.042, 0.03],
-    [0.06, -0.004, -0.048, 0.034],
-    [-0.12, -0.004, -0.045, 0.040],
-    [-0.40, -0.004, -0.036, 0.036],
-    [-0.52, -0.004, -0.03, 0.032],
+    [0.468, 0.016, -0.118, 0.040],
+    [0.44, 0.02, -0.114, 0.043],
+    [0.36, 0.022, -0.1, 0.044],
+    [0.26, 0.012, -0.078, 0.040],
+    [0.17, -0.002, -0.06, 0.031],
+    [0.1, -0.006, -0.064, 0.03],
+    [0.05, -0.004, -0.05, 0.036],
+    [-0.02, -0.002, -0.044, 0.04],
+    [-0.12, -0.002, -0.04, 0.04],
+    [-0.3, -0.002, -0.034, 0.036],
+    [-0.5, 0.0, -0.028, 0.03],
+    [-0.522, 0.0, -0.022, 0.026],
   ])
   const guard = loft([
-    [-0.11, 0.026, -0.004, 0.036],
-    [-0.30, 0.024, -0.004, 0.034],
-    [-0.52, 0.02, -0.004, 0.03],
+    [-0.115, 0.028, 0.0, 0.034],
+    [-0.3, 0.026, 0.0, 0.032],
+    [-0.51, 0.022, 0.0, 0.028],
   ])
   root.add(new THREE.Mesh(merge([stock, guard]), M.wood))
-  // steel: receiver, barrel, nose cap, magazine, trigger guard, butt plate, bands, sights
+  // blued steel
   const steel = merge([
-    tube(0.0155, 0.07, -0.11, 0.014, 0, 12), // receiver
-    bar(0.026, 0.012, 0.06, -0.1, 0.0), // receiver base
-    tube(0.0085, -0.5, -0.66, 0.012, 0, 10), // exposed barrel
-    bar(0.034, 0.03, -0.52, -0.57, 0.006), // nose cap
-    bar(0.02, 0.05, -0.02, -0.095, -0.062), // magazine box
-    bar(0.006, 0.004, 0.05, -0.02, -0.058), // trigger guard bottom
-    bar(0.006, 0.02, 0.05, 0.045, -0.05),
-    bar(0.006, 0.012, 0.0, 0.026, -0.052), // trigger
-    bar(0.046, 0.13, 0.462, 0.47, -0.05), // butt plate
-    bar(0.04, 0.038, -0.30, -0.315, 0.008), // band
-    // rear sight: a raised base and a U-notch leaf (the sight line runs through the notch at y 0.052)
-    bar(0.02, 0.016, -0.11, -0.14, 0.032),
+    // barrel: stepped taper out to a crowned muzzle
+    lathe([[0, -0.69], [0.0062, -0.69], [0.0078, -0.687], [0.0082, -0.68], [0.0085, -0.6], [0.0095, -0.5], [0.0112, -0.25], [0.0125, -0.12], [0.0125, -0.1], [0, -0.1]], 0.012, 0, 12),
+    // receiver: a round body with a ring at the front, tang running back over the wrist
+    lathe([[0, -0.118], [0.0165, -0.116], [0.0178, -0.11], [0.0178, -0.062], [0.0156, -0.056], [0.0156, 0.068], [0.012, 0.074], [0, 0.076]], 0.014, 0, 12),
+    bar(0.026, 0.012, 0.06, -0.1, 0.0),
+    bar(0.012, 0.004, 0.07, 0.165, 0.005),
+    // magazine box and floor plate
+    bar(0.022, 0.046, -0.02, -0.096, -0.06),
+    bar(0.026, 0.004, -0.014, -0.1, -0.084),
+    // trigger guard (a bent strap) and a curved trigger
+    bend(0.022, 0.0026, Math.PI, -0.048, 0.03, 0, 0, 1.25),
+    bend(0.016, 0.0022, 1.2, -0.046, 0.014, -0.6),
+    // butt plate, wrapping over the heel
+    bar(0.044, 0.138, 0.466, 0.474, -0.051),
+    bar(0.04, 0.004, 0.44, 0.474, 0.017),
+    // barrel bands with sling swivels
+    bar(0.043, 0.064, -0.3, -0.312, -0.003), bend(0.008, 0.0017, Math.PI * 2, -0.042, -0.306),
+    bar(0.037, 0.058, -0.43, -0.44, -0.001),
+    // nose cap, bayonet lug, cleaning rod
+    bar(0.034, 0.036, -0.515, -0.558, 0.006),
+    bar(0.006, 0.008, -0.53, -0.57, -0.017),
+    tube(0.0026, -0.52, -0.662, -0.011, 0, 6), lathe([[0, -0.668], [0.0038, -0.666], [0.0038, -0.658], [0, -0.656]], -0.011, 0, 8),
+    // rear sight: base, a folded ladder leaf, and the U-notch (sight line through it at y 0.052)
+    bar(0.022, 0.012, -0.115, -0.155, 0.031),
+    bar(0.016, 0.003, -0.128, -0.18, 0.0385),
+    bar(0.02, 0.004, -0.15, -0.158, 0.041),
     bar(0.0065, 0.012, -0.124, -0.128, 0.05, -0.0058),
     bar(0.0065, 0.012, -0.124, -0.128, 0.05, 0.0058),
     bar(0.018, 0.006, -0.124, -0.128, 0.042),
-    // front sight: a thin blade on a tall base, with protecting ears either side
+    // front sight: a thin blade on a ring, with protecting ears either side
     bar(0.0022, 0.02, -0.6, -0.606, 0.042),
     bar(0.0026, 0.032, -0.596, -0.61, 0.038, -0.009),
     bar(0.0026, 0.032, -0.596, -0.61, 0.038, 0.009),
-    bar(0.022, 0.016, -0.594, -0.612, 0.024),
+    lathe([[0, -0.613], [0.012, -0.612], [0.012, -0.594], [0, -0.593]], 0.012, 0, 12),
+    bar(0.022, 0.014, -0.594, -0.612, 0.025),
+    // butt swivel
+    bend(0.008, 0.0017, Math.PI * 2, -0.114, 0.36),
   ])
   root.add(new THREE.Mesh(steel, M.steel))
-  // the bolt: a body that slides back, with a handle that turns up
+  const bore = new THREE.Mesh(tube(0.0034, -0.6905, -0.689, 0.012, 0, 8), M.bore)
+  root.add(bore)
+  // the bolt: a body that slides back, with a handle that turns up (handle.children[1] is the knob)
   const bolt = new THREE.Group()
   bolt.position.set(0, 0.022, -0.02)
-  const boltBody = new THREE.Mesh(tube(0.0075, 0.1, -0.06, 0, 0, 8), M.worn)
+  const boltBody = new THREE.Mesh(merge([tube(0.0075, 0.1, -0.06, 0, 0, 10), bar(0.012, 0.012, 0.1, 0.12, 0.0), bar(0.004, 0.01, 0.112, 0.124, 0.008)]), M.worn)
   const handle = new THREE.Group()
   handle.position.set(0, 0, 0.07)
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.06, 6), M.worn)
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.0045, 0.06, 6), M.worn)
   arm.rotation.z = Math.PI / 2 + 0.25
   arm.position.set(0.03, -0.007, 0)
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.009, 10, 8), M.worn)
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.009, 10, 6), M.worn)
   knob.position.set(0.058, -0.015, 0)
   handle.add(arm, knob)
   bolt.add(boltBody, handle)
   root.add(bolt)
   // a charger clip of 5 rounds (shown in the hand during reload)
   const clip = new THREE.Group()
-  const round = new THREE.CylinderGeometry(0.0045, 0.006, 0.075, 6)
+  const round = lathe([[0, -0.0375], [0.006, -0.0375], [0.006, 0.012], [0.0045, 0.022], [0.0042, 0.028], [0.0032, 0.0375], [0, 0.039]], 0, 0, 8)
+  round.rotateX(-Math.PI / 2) // point up
   const rounds = merge(Array.from({ length: 5 }, (_, i) => { const g = round.clone(); g.translate(0, 0.0375, (i - 2) * 0.0115); return g }))
   clip.add(new THREE.Mesh(rounds, M.brass))
   clip.add(new THREE.Mesh(bar(0.012, 0.004, -0.03, 0.03, 0), M.steel))
   clip.visible = false
   root.add(clip)
-  // sling hanging under
-  const sling = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.004, 4, 24, Math.PI), M.sling)
-  sling.scale.set(0.06, 0.32, 1)
-  sling.rotation.set(0, Math.PI / 2, Math.PI)
-  sling.position.set(-0.024, -0.055, 0.06)
-  root.add(sling)
-  root.traverse((o) => { if (o instanceof THREE.Mesh) o.frustumCulled = false })
+  // a leather sling, front swivel to butt swivel, hanging slack
+  root.add(new THREE.Mesh(strap([new THREE.Vector3(0, -0.05, -0.306), new THREE.Vector3(0, -0.12, -0.16), new THREE.Vector3(0, -0.15, 0.06), new THREE.Vector3(0, -0.13, 0.28), new THREE.Vector3(0, -0.122, 0.36)]), M.sling))
+  finish(root)
   return {
     root, parts: { bolt, handle, clip },
-    muzzle: new THREE.Vector3(0, 0.012, -0.67), ejector: new THREE.Vector3(0.02, 0.03, -0.04),
+    muzzle: new THREE.Vector3(0, 0.012, -0.69), ejector: new THREE.Vector3(0.02, 0.03, -0.04),
     sightY: 0.052,
     gripR: new THREE.Vector3(0.0, -0.03, 0.1), gripL: new THREE.Vector3(-0.0, -0.03, -0.27),
     action: new THREE.Vector3(0.06, 0.004, 0.05),
@@ -253,35 +396,53 @@ function buildPistol(): GunModel {
   const top = new THREE.Group()
   top.position.set(0, -0.01, -0.035)
   const topG = merge([
-    tube(0.0075, -0.0, -0.13, 0.03, 0, 10), // barrel (relative to hinge)
-    bar(0.012, 0.012, 0.0, -0.13, 0.04), // rib on top
-    bar(0.003, 0.008, -0.12, -0.126, 0.05), // front sight
-    bar(0.018, 0.016, 0.06, 0.0, 0.034), // top strap
+    lathe([[0, -0.135], [0.0062, -0.135], [0.0074, -0.131], [0.0078, -0.02], [0.0098, -0.012], [0.0098, 0.0], [0, 0.0]], 0.03, 0, 14), // barrel
+    bar(0.007, 0.01, 0.0, -0.132, 0.039), // rib on top
+    bar(0.0025, 0.009, -0.118, -0.128, 0.0515), // front sight blade
+    bar(0.012, 0.016, -0.004, -0.05, 0.016), // hinge lug under the barrel
+    bar(0.016, 0.01, 0.062, 0.0, 0.042), // top strap
+    bar(0.024, 0.012, 0.062, 0.074, 0.04), // latch
+    bar(0.004, 0.006, 0.07, 0.074, 0.049, -0.004), bar(0.004, 0.006, 0.07, 0.074, 0.049, 0.004), // rear notch in the latch
   ])
   top.add(new THREE.Mesh(topG, M.steel))
-  const cyl = new THREE.Mesh(tube(0.019, 0.055, 0.01, 0.02, 0, 12), M.worn)
+  top.add(new THREE.Mesh(tube(0.0028, -0.1355, -0.134, 0.03, 0, 8), M.bore))
+  // the cylinder: fluted, six brass case heads showing at the back (it turns a sixth on each shot)
+  const cyl = new THREE.Group()
+  cyl.position.set(0, 0.02, 0)
+  cyl.add(new THREE.Mesh(lathe([[0, 0.012], [0.017, 0.012], [0.0192, 0.015], [0.0192, 0.053], [0.017, 0.056], [0, 0.056]], 0, 0, 18), M.worn))
+  cyl.add(new THREE.Mesh(merge(around(6, 0, () => bar(0.0045, 0.0025, 0.02, 0.046, 0.0188), Math.PI / 6)), M.dark))
+  cyl.add(new THREE.Mesh(merge(around(6, 0, () => lathe([[0, 0.0558], [0.0046, 0.0558], [0.0046, 0.0572], [0, 0.0572]], 0.0108, 0, 8))), M.brass))
   top.add(cyl)
   root.add(top)
   const frame = merge([
-    bar(0.02, 0.04, 0.045, -0.04, 0.0), // frame under cylinder
-    bar(0.016, 0.018, 0.06, 0.045, 0.01), // standing breech
-    bar(0.005, 0.004, 0.035, -0.005, -0.032), // trigger guard
-    bar(0.004, 0.016, 0.02, 0.026, -0.025), // trigger
-    bar(0.006, 0.012, 0.07, 0.058, 0.033), // hammer
-    bar(0.004, 0.006, 0.063, 0.055, 0.0445), // rear notch
+    bar(0.02, 0.036, 0.045, -0.04, 0.002), // frame under the cylinder
+    bar(0.018, 0.032, 0.066, 0.056, 0.02), // standing breech
+    bend(0.014, 0.0022, Math.PI, -0.026, 0.026, 0, 0, 1.2), // trigger guard
+    bend(0.012, 0.002, 1.2, -0.022, 0.016, -0.6), // trigger
+    bar(0.014, 0.012, 0.075, 0.062, 0.006), // frame top behind the cylinder
+    bar(0.019, 0.03, 0.04, 0.082, -0.008), // frame back to the grip
   ])
   root.add(new THREE.Mesh(frame, M.steel))
-  const grip = new THREE.Mesh(loft([
-    [0.065, 0.0, -0.02, 0.026],
-    [0.085, -0.03, -0.06, 0.03],
-    [0.1, -0.075, -0.095, 0.03],
-  ]), M.grip)
-  root.add(grip)
+  // hammer with a chequered spur
+  const hammer = new THREE.Group()
+  hammer.position.set(0, 0.01, 0.066)
+  hammer.add(new THREE.Mesh(merge([bar(0.006, 0.024, 0.0, 0.01, 0.006), bar(0.008, 0.006, 0.006, 0.02, 0.02)]), M.worn))
+  root.add(hammer)
+  // the grip: a bird's-head butt, dark chequered panels, a lanyard ring
+  const grip = gripLoft([
+    [0.0, 0.017, -0.016, 0.026],
+    [0.03, 0.019, -0.018, 0.031],
+    [0.07, 0.02, -0.016, 0.032],
+    [0.095, 0.017, -0.011, 0.028],
+    [0.106, 0.01, -0.005, 0.021],
+  ], -0.006, 0.07, 0.38)
+  root.add(new THREE.Mesh(grip, M.grip))
+  root.add(new THREE.Mesh(bend(0.007, 0.0015, Math.PI * 2, -0.104, 0.118), M.steel)) // lanyard ring
   const shells = new THREE.Group()
   root.add(shells)
-  root.traverse((o) => { if (o instanceof THREE.Mesh) o.frustumCulled = false })
+  finish(root)
   return {
-    root, parts: { top, cyl, shells },
+    root, parts: { top, cyl, shells, hammer },
     muzzle: new THREE.Vector3(0, 0.02, -0.17), ejector: new THREE.Vector3(0, 0.02, 0.03),
     sightY: 0.047,
     gripR: new THREE.Vector3(0, -0.045, 0.085), gripL: new THREE.Vector3(-0.01, -0.06, 0.075),
@@ -292,41 +453,153 @@ function buildPistol(): GunModel {
 function buildMg(): GunModel {
   const M = gunMats()
   const root = new THREE.Group()
-  const wood = loft([
-    [0.42, 0.0, -0.1, 0.04],
-    [0.3, 0.01, -0.07, 0.04],
-    [0.18, 0.005, -0.045, 0.034],
+  const wood = merge([
+    loft([[0.43, 0.004, -0.104, 0.04], [0.4, 0.01, -0.098, 0.042], [0.3, 0.012, -0.07, 0.04], [0.19, 0.006, -0.042, 0.034]]),
+    // a pistol grip, raked back
+    gripLoft([[0.0, 0.016, -0.016, 0.028], [0.05, 0.018, -0.017, 0.03], [0.085, 0.016, -0.013, 0.028], [0.092, 0.01, -0.008, 0.022]], -0.034, 0.122, 0.3),
   ])
-  root.add(new THREE.Mesh(merge([wood, loft([[0.12, -0.03, -0.1, 0.028], [0.09, -0.03, -0.11, 0.028]])]), M.wood))
+  root.add(new THREE.Mesh(wood, M.wood))
   const steel = merge([
-    bar(0.04, 0.05, 0.18, -0.12, 0.0), // receiver
-    tube(0.032, -0.12, -0.62, 0.0, 0, 14), // cooling jacket
-    tube(0.009, -0.62, -0.7, 0.0, 0, 8), // muzzle
-    bar(0.004, 0.02, -0.6, -0.606, 0.04), // front sight
-    bar(0.016, 0.012, 0.15, 0.13, 0.034, -0.007), bar(0.016, 0.012, 0.15, 0.13, 0.034, 0.007),
-    bar(0.006, 0.004, 0.11, 0.06, -0.05),
+    bar(0.04, 0.05, 0.19, -0.12, 0.0), // receiver
+    bar(0.034, 0.012, 0.15, -0.1, -0.03), // trigger housing
+    // the cooling jacket: a fat shroud with rings at each end and a tapered front
+    lathe([[0, -0.64], [0.012, -0.64], [0.03, -0.6], [0.034, -0.58], [0.034, -0.14], [0.036, -0.135], [0.036, -0.12], [0, -0.12]], 0.0, 0, 24),
+    lathe([[0, -0.57], [0.0362, -0.57], [0.0362, -0.555], [0, -0.555]], 0, 0, 24),
+    // muzzle with a cone flash hider
+    lathe([[0, -0.75], [0.016, -0.75], [0.011, -0.71], [0.0095, -0.7], [0.0095, -0.64], [0, -0.64]], 0.0, 0, 14),
+    bar(0.004, 0.02, -0.6, -0.606, 0.044), // front sight
+    bar(0.016, 0.012, 0.165, 0.145, 0.034, -0.007), bar(0.016, 0.012, 0.165, 0.145, 0.034, 0.007), // rear sight
+    bend(0.02, 0.0025, Math.PI, -0.04, 0.12, 0, 0, 1.2), // trigger guard
+    bend(0.014, 0.0022, 1.2, -0.042, 0.106, -0.6), // trigger
+    // gas cylinder under the jacket, bipod legs folded forward along it, a carrying handle on top
+    tube(0.008, -0.12, -0.55, -0.044, 0, 8),
+    tube(0.0045, -0.2, -0.56, -0.05, -0.018, 6), tube(0.0045, -0.2, -0.56, -0.05, 0.018, 6),
+    bar(0.05, 0.01, -0.18, -0.21, -0.042),
+    bend(0.03, 0.004, Math.PI, 0.036, -0.28, Math.PI, 0, 1.4),
+    // cocking handle on the right, butt plate
+    bar(0.02, 0.008, 0.03, 0.015, 0.006, 0.028),
+    bar(0.042, 0.112, 0.43, 0.438, -0.05),
   ])
-  root.add(new THREE.Mesh(steel, M.steel))
-  // flat pan magazine on top
-  const pan = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.028, 20), M.worn)
+  root.add(new THREE.Mesh(steel, M.dark))
+  // the fins of the cooling jacket, showing through cut-outs as ribs along it
+  root.add(new THREE.Mesh(merge(around(16, 0, () => bar(0.004, 0.004, -0.15, -0.55, 0.034))), M.dark))
+  root.add(new THREE.Mesh(tube(0.006, -0.7505, -0.749, 0, 0, 10), M.bore))
+  // flat pan magazine on top: ribbed, with a hub (turns a step each shot)
+  const pan = new THREE.Group()
   pan.position.set(0, 0.04, 0.0)
+  pan.add(new THREE.Mesh(merge([
+    new THREE.CylinderGeometry(0.11, 0.11, 0.026, 28),
+    ...Array.from({ length: 12 }, (_, i) => { const g = new THREE.BoxGeometry(0.09, 0.004, 0.008); g.translate(0.055, 0.014, 0); g.rotateY((i / 12) * Math.PI * 2); return g }),
+  ]), M.worn))
+  pan.add(new THREE.Mesh(merge([new THREE.CylinderGeometry(0.022, 0.026, 0.036, 14), new THREE.CylinderGeometry(0.105, 0.105, 0.004, 28).translate(0, -0.012, 0)]), M.dark))
   root.add(pan)
-  // cooling fins showing through the jacket ends
-  root.traverse((o) => { if (o instanceof THREE.Mesh) o.frustumCulled = false })
+  finish(root)
   return {
     root, parts: { pan },
-    muzzle: new THREE.Vector3(0, 0, -0.72), ejector: new THREE.Vector3(0.025, -0.01, 0.0),
+    muzzle: new THREE.Vector3(0, 0, -0.75), ejector: new THREE.Vector3(0.025, -0.01, 0.0),
     sightY: 0.04,
     gripR: new THREE.Vector3(0, -0.06, 0.1), gripL: new THREE.Vector3(-0.02, -0.035, -0.2),
   }
 }
 
-export function buildGun(id: GunId): GunModel {
-  return id === 'rifle' ? buildRifle() : id === 'pistol' ? buildPistol() : buildMg()
+// ------------------------------------------------------------------ trench shotgun
+/** One shotgun shell: red paper hull with a brass head (along +y, base at 0). */
+export function shellGeometry(): { hull: THREE.BufferGeometry; head: THREE.BufferGeometry } {
+  const hull = lathe([[0, 0.012], [0.0098, 0.012], [0.0098, 0.06], [0.006, 0.0625], [0, 0.063]], 0, 0, 10)
+  const head = lathe([[0, 0], [0.0108, 0], [0.0108, 0.0016], [0.01, 0.0018], [0.0101, 0.0125], [0, 0.0125]], 0, 0, 10)
+  for (const g of [hull, head]) g.rotateX(-Math.PI / 2)
+  return { hull, head }
 }
 
-/** A single brass case (for ejected shells). */
+function buildShotgun(): GunModel {
+  const M = gunMats()
+  const root = new THREE.Group()
+  // straight-wristed stock
+  const stock = loft([
+    [0.098, 0.022, -0.03, 0.033],
+    [0.15, 0.012, -0.044, 0.03],
+    [0.22, 0.01, -0.062, 0.033],
+    [0.31, 0.014, -0.088, 0.04],
+    [0.44, 0.016, -0.116, 0.042],
+    [0.456, 0.016, -0.118, 0.041],
+  ])
+  root.add(new THREE.Mesh(stock, M.wood))
+  const steel = merge([
+    // receiver: a tall box with a rounded top, ejection port on the right, loading port underneath
+    bar(0.034, 0.05, 0.1, -0.09, -0.004),
+    lathe([[0, -0.09], [0.017, -0.09], [0.017, 0.1], [0, 0.1]], 0.016, 0, 14),
+    bar(0.02, 0.006, 0.1, 0.18, 0.02), // tang over the wrist
+    // barrel and the magazine tube under it, with its cap
+    lathe([[0, -0.565], [0.0092, -0.565], [0.0105, -0.56], [0.0105, -0.12], [0.0118, -0.11], [0.0118, -0.09], [0, -0.09]], 0.016, 0, 16),
+    lathe([[0, -0.505], [0.0098, -0.505], [0.0098, -0.09], [0, -0.09]], -0.014, 0, 12),
+    lathe([[0, -0.53], [0.007, -0.53], [0.0105, -0.522], [0.0105, -0.5], [0, -0.5]], -0.014, 0, 12),
+    // the clamp joining barrel and tube, with a bayonet lug and a sling swivel
+    bar(0.024, 0.046, -0.49, -0.51, 0.001),
+    bar(0.006, 0.008, -0.51, -0.55, -0.026),
+    bend(0.008, 0.0017, Math.PI * 2, -0.034, -0.5),
+    // bead front sight on a stud
+    bar(0.006, 0.006, -0.548, -0.556, 0.03),
+    // trigger guard and trigger
+    bend(0.02, 0.0026, Math.PI, -0.032, 0.075, 0, 0, 1.2),
+    bend(0.014, 0.0022, 1.2, -0.034, 0.061, -0.6),
+    // butt plate, butt swivel
+    bar(0.042, 0.136, 0.456, 0.464, -0.051),
+    bend(0.008, 0.0017, Math.PI * 2, -0.114, 0.36),
+    // heat shield: a perforated half-tube over the barrel (slats with gaps, on two side rails)
+    ...Array.from({ length: 11 }, (_, i) => {
+      const g = new THREE.CylinderGeometry(0.0165, 0.0165, 0.02, 14, 1, true, -Math.PI / 2, Math.PI)
+      g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2)
+      g.translate(0, 0.016, -0.135 - i * 0.03)
+      return g
+    }),
+    bar(0.003, 0.004, -0.125, -0.455, 0.016, 0.0158), bar(0.003, 0.004, -0.125, -0.455, 0.016, -0.0158),
+  ])
+  root.add(new THREE.Mesh(steel, M.steel))
+  root.add(new THREE.Mesh(merge([
+    bar(0.002, 0.018, -0.05, 0.03, 0.012, 0.0172), // ejection port (dark opening)
+    bar(0.022, 0.002, -0.06, 0.04, -0.03), // loading port
+    bar(0.006, 0.002, -0.09, 0.1, 0.0335), // sighting groove
+  ]), M.bore))
+  root.add(new THREE.Mesh(tube(0.0075, -0.5655, -0.564, 0.016, 0, 10), M.bore))
+  root.add(new THREE.Mesh(lathe([[0, -0.554], [0.0026, -0.554], [0.0026, -0.548], [0, -0.548]], 0.0352, 0, 8), M.brass))
+  // the pump: a grooved wooden slide on the magazine tube, with its two action bars into the receiver
+  const pump = new THREE.Group()
+  pump.add(new THREE.Mesh(loft([[-0.16, 0.002, -0.03, 0.036], [-0.17, 0.006, -0.034, 0.04], [-0.31, 0.006, -0.034, 0.04], [-0.32, 0.002, -0.03, 0.036]]), M.wood))
+  pump.add(new THREE.Mesh(merge([
+    ...Array.from({ length: 9 }, (_, i) => bar(0.041, 0.0025, -0.18 - i * 0.015, -0.186 - i * 0.015, -0.031)),
+    ...[-1, 1].map((s) => bar(0.0025, 0.0025, -0.185 - 0, -0.305, -0.01, s * 0.0202)),
+  ]), M.grip))
+  pump.add(new THREE.Mesh(merge([bar(0.003, 0.006, -0.08, -0.17, -0.012, 0.014), bar(0.003, 0.006, -0.08, -0.17, -0.012, -0.014)]), M.worn))
+  root.add(pump)
+  // an exposed hammer at the back of the receiver
+  const hammer = new THREE.Group()
+  hammer.position.set(0, 0.02, 0.1)
+  hammer.add(new THREE.Mesh(merge([bar(0.006, 0.02, 0.0, 0.01, 0.006), bar(0.008, 0.006, 0.004, 0.02, 0.016)]), M.worn))
+  root.add(hammer)
+  // a shell in the hand while loading (stands base-up near the loading port)
+  const sg = shellGeometry()
+  const shell = new THREE.Group()
+  shell.add(new THREE.Mesh(sg.hull, M.hull), new THREE.Mesh(sg.head, M.brass))
+  shell.visible = false
+  root.add(shell)
+  root.add(new THREE.Mesh(strap([new THREE.Vector3(0, -0.042, -0.5), new THREE.Vector3(0, -0.1, -0.3), new THREE.Vector3(0, -0.15, 0.02), new THREE.Vector3(0, -0.13, 0.28), new THREE.Vector3(0, -0.122, 0.36)]), M.sling))
+  finish(root)
+  return {
+    root, parts: { pump, hammer, shell },
+    muzzle: new THREE.Vector3(0, 0.016, -0.57), ejector: new THREE.Vector3(0.02, 0.012, -0.01),
+    sightY: 0.0355,
+    gripR: new THREE.Vector3(0, -0.03, 0.15), gripL: new THREE.Vector3(0, -0.03, -0.24),
+    action: new THREE.Vector3(0, -0.03, -0.24),
+  }
+}
+
+export function buildGun(id: GunId): GunModel {
+  return id === 'rifle' ? buildRifle() : id === 'pistol' ? buildPistol() : id === 'shotgun' ? buildShotgun() : buildMg()
+}
+
+/** A single brass case (for ejected shells): bottle-necked for the rifle and machine gun. */
 export function caseGeometry(rifle: boolean): THREE.BufferGeometry {
-  const g = new THREE.CylinderGeometry(rifle ? 0.0045 : 0.0048, rifle ? 0.0062 : 0.0052, rifle ? 0.056 : 0.024, 6)
-  return g
+  return rifle
+    ? lathe([[0, -0.028], [0.0062, -0.028], [0.006, 0.012], [0.0045, 0.02], [0.0042, 0.028], [0, 0.028]], 0, 0, 8).rotateX(-Math.PI / 2)
+    : lathe([[0, -0.012], [0.0056, -0.012], [0.0056, -0.011], [0.005, -0.0105], [0.0048, 0.012], [0, 0.012]], 0, 0, 8).rotateX(-Math.PI / 2)
 }

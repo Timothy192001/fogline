@@ -21,6 +21,9 @@ import { JumpFeel } from './landing.ts'
 import { floorAt, ladderAt, type Ladder, type Walkable } from './collide.ts'
 import type { FpsPlayer } from './fps.ts'
 import { buildGun, type GunId, type GunModel } from '../game/guns.ts'
+import type { ViewModel } from '../game/viewmodel.ts'
+import { GunFx } from './gunfx.ts'
+import { KICK } from '../game/viewmodel.ts'
 import { dress } from '../game/gear.ts'
 
 export const TPS = {
@@ -135,6 +138,16 @@ export class ThirdPerson {
   /** Camera trail / bob / dip / shake (Sound chat's camfeel.ts) and jump / landing (landing.ts). */
   private feel = new CamFeel()
   private jump = new JumpFeel()
+  /** The gun's state (ammo, bolt, pump, reload hands): the view model runs it, the body copies it. */
+  gunState: ViewModel | null = null
+  private fx: GunFx | null = null
+  private seenShots = 0
+  private seenEjects = 0
+  // recoil springs for the body's gun: push back (m) and muzzle rise (rad)
+  private kz = 0
+  private kzv = 0
+  private kp = 0
+  private kpv = 0
 
   constructor(private scene: THREE.Scene, private world: Walkable, private player: FpsPlayer) {}
 
@@ -147,9 +160,11 @@ export class ThirdPerson {
     this.body = new Body(c)
     this.body.play('Idle_Loop')
     this.scene.add(c.root)
-    for (const id of ['rifle', 'pistol', 'mg'] as GunId[]) {
+    this.fx = new GunFx(this.scene)
+    for (const id of ['rifle', 'pistol', 'mg', 'shotgun'] as GunId[]) {
       const g = buildGun(id)
       if (g.parts.clip) g.parts.clip.visible = id !== 'rifle' // the rifle's stripper clip only shows while reloading
+      if (g.parts.shell) g.parts.shell.visible = false
       g.root.visible = id === 'rifle'
       g.root.traverse((o) => { o.castShadow = true })
       // the butt end (the gun points along -z, so the butt is its furthest +z), for shouldering
@@ -317,15 +332,19 @@ export class ThirdPerson {
       const gl = this.guns.get(this.gunId)
       if (gl) gl.root.visible = false
       for (const m of c.detail.high) m.visible = !m.userData.hidden
+      this.gunEvents(dt, cam) // cases still falling keep falling
       return
     }
     // arms on the gun (two-bone reach to hand targets): butt in the right shoulder when aiming or
     // shooting, low ready when walking, across the chest at a sprint, tipped up to reload
+    this.recoil(b, dt)
     this.holdGun(b, fwd, held, p.sprinting && speed > 3)
     // the head follows the camera's look
     const look = this.v2.copy(fwd).applyAxisAngle(UP, this.glance)
     b.aim('neck_01', 'Head', new THREE.Vector3(look.x * 0.35, 1, look.z * 0.35).normalize(), 0.5)
     this.placeGun(held.gun)
+    this.gunEvents(dt, cam)
+    this.turnHands(b)
     // fingers round the gun: the right hand round the stock with the index finger on the trigger
     const hands = handsOf(b)
     hands.set('grip', 'trigger')
@@ -443,28 +462,45 @@ export class ThirdPerson {
       // butt end in the pocket: the gun is posed first and the hands go to its grips, so the stock
       // can never poke out behind the back (it did when the hands sat closer than the gun's grip)
       along.copy(look).normalize()
-      const butt = this.hD.copy(sh).addScaledVector(R, -0.07).addScaledVector(UP, 0.02)
+      // a revolver is held out in both hands instead, the grip most of an arm's length along the look
+      const pistol = this.gunId === 'pistol'
+      const butt = pistol
+        ? this.hD.copy(sh).addScaledVector(along, this.armLen(b, 'r') * 0.86).addScaledVector(R, -0.1).addScaledVector(UP, -0.05)
+        : this.hD.copy(sh).addScaledVector(R, -0.07).addScaledVector(UP, 0.02)
       const g = this.guns.get(this.gunId)
       if (g) {
         g.root.quaternion.setFromRotationMatrix(this.hM.lookAt(_o, along, UP))
-        const local = this.hE.set(0, g.gripR.y, this.buttZ.get(this.gunId) ?? 0.4).applyQuaternion(g.root.quaternion)
-        g.root.position.copy(butt).sub(local)
+        // recoil: the muzzle climbs about the butt (the wrists for a revolver) and the gun is shoved back
+        g.root.quaternion.premultiply(_q.setFromAxisAngle(R, this.kp))
+        const local = (pistol ? this.hE.copy(g.gripR) : this.hE.set(0, g.gripR.y, this.buttZ.get(this.gunId) ?? 0.4)).applyQuaternion(g.root.quaternion)
+        g.root.position.copy(butt).sub(local).addScaledVector(along, -this.kz)
         g.root.updateMatrixWorld(true)
-        g.root.localToWorld(hr.copy(g.gripR))
-        g.root.localToWorld(hl.copy(g.gripL))
+        this.gunHands(g, hr, hl)
         // the fore-end can be past the left arm's reach: slide that hand back along the stock
         const ls = c.bones.get('upperarm_l')!.getWorldPosition(this.hE)
         const arm = this.armLen(b, 'l') * 0.97
         for (let i = 0; i < 8 && hl.distanceTo(ls) > arm && hl.distanceTo(hr) > 0.2; i++) hl.addScaledVector(along, -0.03)
         this.shouldered = this.gunId
       }
+    } else if (held.reloading && !sprint && this.guns.get(this.gunId)) {
+      // reloading: the gun tipped up in front of the chest, and the hands do what the view model's do
+      // (work the bolt, push clips or shells in, swap the pan)
+      const g = this.guns.get(this.gunId)!
+      along.copy(F).addScaledVector(UP, 0.32).addScaledVector(R, -0.12).normalize()
+      g.root.quaternion.setFromRotationMatrix(this.hM.lookAt(_o, along, UP))
+      g.root.quaternion.multiply(_q.setFromAxisAngle(this.hE.set(0, 0, 1), 0.35)) // rolled to show the action
+      const want = this.hD.copy(chest).addScaledVector(F, 0.24).addScaledVector(R, 0.1).addScaledVector(UP, -0.16)
+      g.root.position.copy(want).sub(this.hE.copy(g.gripR).applyQuaternion(g.root.quaternion))
+      g.root.updateMatrixWorld(true)
+      this.gunHands(g, hr, hl)
+      this.shouldered = this.gunId
     } else if (sprint) {
       // port arms: across the chest, muzzle up by the left shoulder
       along.copy(F).multiplyScalar(0.35).addScaledVector(UP, 0.75).addScaledVector(R, -0.55).normalize()
       hr.copy(chest).addScaledVector(F, 0.24).addScaledVector(R, 0.12).addScaledVector(UP, -0.2)
       hl.copy(hr).addScaledVector(along, 0.38)
     } else {
-      // low ready (or reloading: tipped up in front of the chest)
+      // low ready
       const tip = held.reloading ? 0.35 : -0.55
       along.copy(F).addScaledVector(UP, tip).addScaledVector(R, -0.12).normalize()
       hr.copy(chest).addScaledVector(F, 0.2).addScaledVector(R, 0.14).addScaledVector(UP, held.reloading ? -0.12 : -0.22)
@@ -473,6 +509,96 @@ export class ThirdPerson {
     reach(b, 'r', hr, this.hD.copy(UP).multiplyScalar(-1).addScaledVector(R, 0.7).addScaledVector(F, -0.3))
     reach(b, 'l', hl, this.hD.copy(UP).multiplyScalar(-1).addScaledVector(R, -0.7).addScaledVector(F, -0.2))
   }
+  /** The hands' places on a posed gun: the view model's (on the bolt, the pump, a clip) or the grips. */
+  private gunHands(g: GunModel, hr: THREE.Vector3, hl: THREE.Vector3): void {
+    const vm = this.gunState
+    const same = vm && vm.gun.id === this.gunId
+    g.root.localToWorld(hr.copy(same ? vm.gunHandR : g.gripR))
+    g.root.localToWorld(hl.copy(same && vm.gunHandLOn ? vm.gunHandL : g.gripL))
+    // the support hand's wrist sits below and left of the wood, so the fingers wrap up round it
+    if (this.gunId !== 'pistol') hl.addScaledVector(this.hE.set(-1, 0, 0).transformDirection(g.root.matrixWorld), 0.022).addScaledVector(this.hE.set(0, -1, 0).transformDirection(g.root.matrixWorld), 0.03)
+  }
+
+  /**
+   * Turn the hands to hold the gun the way people do (the arm IK only aims the forearm, so the palm used
+   * to face any way): the right palm against the left of the stock's wrist with the fingers down round
+   * it, the left palm up under the fore-end with the fingers forward and round its right side. A hand
+   * that's off its grip (on the bolt, fetching a clip) is left as the arm put it.
+   */
+  private turnHands(b: Body): void {
+    const g = this.guns.get(this.gunId)
+    if (!g) return
+    const vm = this.gunState
+    const same = vm && vm.gun.id === this.gunId
+    const X = this.hF.set(1, 0, 0).transformDirection(g.root.matrixWorld)
+    const Y = this.hS.set(0, 1, 0).transformDirection(g.root.matrixWorld)
+    const Fw = this.hC.set(0, 0, -1).transformDirection(g.root.matrixWorld)
+    if (!same || vm.gunHandR.distanceTo(g.gripR) < 0.01) {
+      const pistol = this.gunId === 'pistol'
+      turnHand(b, 'r', this.hA.copy(Y).multiplyScalar(-0.85).addScaledVector(Fw, pistol ? 0.25 : 0.45), this.hB.copy(X).negate())
+    }
+    if (!same || (vm.gunHandLOn && vm.gunHandL.distanceTo(g.gripL) < 0.1)) {
+      turnHand(b, 'l', this.hA.copy(X).multiplyScalar(0.85).addScaledVector(Y, 0.55).addScaledVector(Fw, 0.45), this.hB.copy(Y).addScaledVector(X, -0.35))
+    }
+  }
+
+  /** Recoil springs, kicked by each new shot; the shoulder rocks back with the rise. */
+  private recoil(b: Body, dt: number): void {
+    const vm = this.gunState
+    if (vm && vm.shots !== this.seenShots) {
+      // a little less than the first-person kick: the whole body takes it
+      const K = KICK[vm.gun.id], v = 0.85 + Math.random() * 0.3
+      for (let i = this.seenShots; i < vm.shots; i++) { this.kzv += K.back * 0.8 * v; this.kpv += K.rise * 0.75 * v }
+      this.seenShots = vm.shots
+    }
+    const c = 2 * 0.6 * Math.sqrt(220)
+    for (let i = 0; i < 2; i++) {
+      const h = dt / 2
+      this.kzv += (-220 * this.kz - c * this.kzv) * h; this.kz += this.kzv * h
+      this.kpv += (-220 * this.kp - c * this.kpv) * h; this.kp += this.kpv * h
+    }
+    if (Math.abs(this.kp) > 1e-4) {
+      const R = this.hR.set(Math.cos(this.bodyYaw), 0, -Math.sin(this.bodyYaw)).negate() // the body's right
+      b.twist('spine_03', R, this.kp * 0.35 + this.kz * 1.5)
+      b.twist('neck_01', R, -this.kp * 0.2) // the head stays on the sights
+    }
+  }
+
+  /** The gun's moving parts copy the view model's; flash and thrown cases for new shots. */
+  private gunEvents(dt: number, cam: THREE.Camera): void {
+    const vm = this.gunState, fx = this.fx
+    const g = this.guns.get(this.gunId)
+    if (!vm || !fx || !g) return
+    if (vm.gun.id === this.gunId) {
+      for (const [name, part] of Object.entries(vm.held.model.parts)) {
+        const to = g.parts[name]
+        if (!to) continue
+        to.position.copy(part.position); to.quaternion.copy(part.quaternion); to.visible = part.visible
+      }
+      g.root.updateMatrixWorld(true)
+    }
+    if (this.seenShotsFx !== vm.shots) {
+      if (this.seenShotsFx >= 0 && vm.gun.id === this.gunId) fx.fire(this.gunId, g.root.localToWorld(this.hD.copy(g.muzzle)), this.hE.set(0, 0, -1).transformDirection(g.root.matrixWorld))
+      this.seenShotsFx = vm.shots
+    }
+    if (this.seenEjects !== vm.ejects) {
+      const n = Math.min(6, vm.ejects - this.seenEjects)
+      for (let i = 0; i < n && vm.gun.id === this.gunId; i++) {
+        const at = g.root.localToWorld(this.hD.copy(g.ejector))
+        // out to the right and up, a little back, spinning
+        const right = this.hE.set(1, 0, 0).transformDirection(g.root.matrixWorld)
+        const vel = right.multiplyScalar(1.4 + Math.random() * 0.8)
+        vel.y += 1.3 + Math.random() * 0.8
+        vel.addScaledVector(this.hF.set(0, 0, 1).transformDirection(g.root.matrixWorld), 0.4 + Math.random() * 0.3)
+        if (vm.ejectKind === 'pistol') vel.set((Math.random() - 0.5) * 0.8, 0.3, (Math.random() - 0.5) * 0.8) // tipped out of the cylinder
+        fx.eject(vm.ejectKind, at, vel)
+      }
+      this.seenEjects = vm.ejects
+    }
+    fx.update(dt, cam, (x, z, y) => floorAt(this.world, x, z, y, 0.02))
+  }
+  private seenShotsFx = -1
+
   private hF = new THREE.Vector3()
   private hR = new THREE.Vector3()
   private hS = new THREE.Vector3()
@@ -545,12 +671,42 @@ export class ThirdPerson {
   }
 }
 
+const _q = new THREE.Quaternion()
 const _o = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Vector3(), _h = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3()
 
 /**
  * Two-bone reach: bend the arm on `side` so its hand lands on `target` (world), the elbow pointing
  * toward `pole`. The bone lengths are the model's own.
  */
+const _tf = new THREE.Vector3(), _tn = new THREE.Vector3(), _ta = new THREE.Vector3(), _tx = new THREE.Vector3(), _ty = new THREE.Vector3(), _tz = new THREE.Vector3()
+const _m0 = new THREE.Matrix4(), _m1 = new THREE.Matrix4(), _tq = new THREE.Quaternion(), _tw = new THREE.Quaternion()
+function basis(f: THREE.Vector3, n: THREE.Vector3, out: THREE.Matrix4): THREE.Matrix4 {
+  _tx.copy(f).normalize()
+  _ty.copy(n).addScaledVector(_tx, -n.dot(_tx)).normalize()
+  _tz.crossVectors(_tx, _ty)
+  return out.makeBasis(_tx, _ty, _tz)
+}
+/**
+ * Turn a hand about the wrist so its fingers point along `fingers` and its palm faces `palm` (world).
+ * Palm side: the side the fingers curl to (hands.ts: about index minus pinky knuckle).
+ */
+export function turnHand(b: Body, side: 'l' | 'r', fingers: THREE.Vector3, palm: THREE.Vector3): void {
+  const hand = b.bone(`hand_${side}`), mid = b.bone(`middle_01_${side}`), i1 = b.bone(`index_01_${side}`), p1 = b.bone(`pinky_01_${side}`)
+  if (!hand || !mid || !i1 || !p1 || !hand.parent) return
+  hand.updateMatrixWorld(true)
+  const h = hand.getWorldPosition(_s)
+  _tf.copy(mid.getWorldPosition(_e)).sub(h).normalize()
+  _ta.copy(i1.getWorldPosition(_e)).sub(p1.getWorldPosition(_h))
+  _tn.crossVectors(_ta, _tf).normalize()
+  // the turn from the hand's frame now to the wanted one
+  basis(_tf, _tn, _m0).transpose()
+  basis(fingers, palm, _m1).multiply(_m0)
+  _tq.setFromRotationMatrix(_m1)
+  hand.getWorldQuaternion(_tw).premultiply(_tq)
+  hand.quaternion.copy(hand.parent.getWorldQuaternion(_tq).invert().multiply(_tw))
+  hand.updateMatrixWorld(true)
+}
+
 export function reach(b: Body, side: 'l' | 'r', target: THREE.Vector3, pole: THREE.Vector3): void {
   const up = b.bone(`upperarm_${side}`), lo = b.bone(`lowerarm_${side}`), hand = b.bone(`hand_${side}`)
   if (!up || !lo || !hand) return
