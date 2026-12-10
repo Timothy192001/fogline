@@ -6,6 +6,7 @@ import { loadCharacter, updateDetail, type Character } from '../engine/character
 import { Body } from '../engine/body.ts'
 import { dress } from './gear.ts'
 import { rifleReady } from './poses.ts'
+import { poseHands } from '../engine/hands.ts'
 import { standGait, settleCorpse } from '../engine/gait.ts'
 import { HitReact } from './reactions.ts'
 import { buildGun } from './guns.ts'
@@ -101,6 +102,7 @@ class Soldier implements Defender {
       this.deadT += dt
       this.body.update(dt)
       settleCorpse(this.body, groundAt, dt) // Characters: slide off the fire step instead of lying in mid-air
+      poseHands(this.body, dt, this.camDist, 'limp') // Characters: slack hands
       return
     }
     // aim swings toward the wanted direction (not instantly)
@@ -123,6 +125,7 @@ class Soldier implements Defender {
     // head follows the aim
     this.body.aim('neck_01', 'Head', new THREE.Vector3(this.aimDir.x * 0.3, 1, this.aimDir.z * 0.3).normalize(), 0.5)
     this.react.update(dt, this.body, this.c.root, this.c.model, false)
+    poseHands(this.body, dt, this.camDist, this.reloading > 0 ? 'loose' : 'grip', 'trigger') // Characters: fingers round the rifle
     this.placeRifle()
   }
 

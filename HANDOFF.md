@@ -435,6 +435,14 @@ change to a line or two, says so in its commit message, and notes it in its sect
   rest on the ground below, eased so it slides. Works on the hip bone and restores it itself (the mixer stops
   writing it once a clamped death clip ends), so reused bodies carry nothing over. Hooked from squad.ts and
   zombie.ts (one call each, plus the imports).
+- **Hands (`src/engine/hands.ts`).** Every clip in the set clenches both fists, even walking. Like Elemental's
+  hand-pose.ts, each finger joint now takes a shape, eased between shapes: `relaxed` (soldiers at rest, outer
+  fingers curled more), `grip` (fore-end, ladder rung), `trigger` (firing hand round the stock, index finger out
+  on the trigger), `loose`, `fist`, `claw` (zombies: knuckles straight, end joints hooked, fingers twitching on
+  their own), `grab` (zombie swing: spread and hooked), `limp` (dead). Bend axes come from each model's bind
+  pose, so it fits every body; each person gets small per-joint differences. Past 15 m (`HANDS.range`) the
+  fingers are left alone. Player: third.ts (replaces gait.ts `grip`, still exported but unused). Squad and
+  zombies: one `poseHands(...)` line each in squad.ts (alive and dead) and zombie.ts, plus the import.
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).
 - Ladder and parapet sounds: soundscape.update takes `climbing` (game.ts passes player.climbing): a wooden knock per rung (every 0.314 m), a step off at the top. Zombies changing state to 'climb' (sandbag scrape) and then 'trench' (thud dropping in) are heard from zombie.state.

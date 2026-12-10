@@ -3,6 +3,7 @@
 // other one), lose a leg and it falls and crawls, a head shot always kills. Stage 6 adds the real
 // behaviour and waves.
 import * as THREE from 'three'
+import { poseHands } from '../engine/hands.ts'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
 import { walkGait, plantFeet, settleCorpse } from '../engine/gait.ts'
@@ -201,6 +202,7 @@ export class Zombie {
     // feet on the uneven mud (gait.ts); close ones only, where you can see the feet
     if (!this.crawling && this.camDist < FEET.range[FEET.tier()]) plantFeet(this.body, groundAt, this.pos.y, this.react.baseY, this.alive && !this.manual ? 1 : 0, dt)
     if (!this.alive && !this.crawling) settleCorpse(this.body, groundAt, dt) // Characters: dead over a drop tip down onto the ground
+    poseHands(this.body, dt, this.camDist, !this.alive ? 'limp' : this.swing > 0 ? 'grab' : 'claw') // Characters: clawing hands
   }
 
   /** Bullet test against every body part. */
