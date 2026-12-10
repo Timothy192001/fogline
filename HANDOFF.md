@@ -154,3 +154,24 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
 | Settings / pause / quality presets | settings.ts, flow.ts, perf.ts | partly | `settings.ts`, `menu.ts`, `perf.ts` |
 | Bot AI basics | brain.ts, sim.ts, squad.ts, bot-skill.ts | ideas only (samurai rules) | `steer.ts` |
 | Elements, bending, combos, cores, bases, Conquest, towers, classes, storm, legion | many | no | not copied |
+
+## Three chats working at once (after v1)
+Each chat owns its own files and only writes there. Shared files (`CREDITS.md`, `HANDOFF.md`) are edited only in
+that chat's own section below. Small commits; before every push: `git pull --rebase origin main`, then
+`npm run check && npm test && npm run build`, then `git push origin main`.
+
+| Chat | Owns (may edit) | Must not edit |
+|---|---|---|
+| Main | `src/game/map.ts`, `atmosphere.ts`, `game.ts`, `waves.ts`, `hud.ts`, `src/engine/` (except files below), `public/textures/` | sound + character files |
+| Sound | `src/engine/sfx.ts`, `src/engine/audio.ts`, `src/game/soundscape.ts`, `public/audio/` | everything else |
+| Characters | `recipes/`, `tools/forge/`, `public/models/`, `src/engine/character.ts` | everything else |
+
+If a chat needs a change in a file it doesn't own (for example a new sound trigger in `game.ts`), it keeps that
+change to a line or two, says so in its commit message, and notes it in its section below.
+
+### Main chat notes
+- (started) Real Poly Haven textures for mud, wood, sandbags.
+
+### Sound chat notes
+
+### Characters chat notes

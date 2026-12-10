@@ -21,3 +21,12 @@ gurgles, wind, rain, far shelling, footsteps and the music drone. No recordings,
 To use real recordings later: put CC0 files in `public/sounds/` and load them with `audio.loadFile(name, [url])`
 (same names as in `sfx.ts`); add each one to this file. (Freesound / Kenney / OpenGameArt were blocked from the
 build machine, so this wasn't possible yet.)
+
+## Textures & map (main chat)
+_Add one row per downloaded file: file, source URL, author, licence._
+
+## Real sound recordings (Sound chat)
+_Add one row per downloaded file: file, source URL, author, licence. CC0 only._
+
+## Characters (Characters chat)
+_Add one row per downloaded file: file, source URL, author, licence. CC0 only._
