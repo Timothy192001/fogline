@@ -14,10 +14,10 @@ import * as THREE from 'three'
 import { fitFov } from './orient.ts'
 import { loadCharacter, setDetail, type Character } from './character.ts'
 import { Body } from './body.ts'
-import { playStride, plantFeet } from './gait.ts'
+import { playStride, plantFeet, twoBone } from './gait.ts'
 import { CamFeel, easeAim } from './camfeel.ts'
 import { JumpFeel } from './landing.ts'
-import { floorAt, type Walkable } from './collide.ts'
+import { floorAt, ladderAt, type Ladder, type Walkable } from './collide.ts'
 import type { FpsPlayer } from './fps.ts'
 import { buildGun, type GunId, type GunModel } from '../game/guns.ts'
 import { dress } from '../game/gear.ts'
@@ -78,6 +78,10 @@ export const TPS = {
 
 const UP = new THREE.Vector3(0, 1, 0)
 
+/** The ladders' rungs as map.ts builds them: 7 rungs rising 2.2 m from 0.1 above the floor, leaning back
+ *  0.62 m; the first rung's line is 0.27 m in front of the ladder spot. Change both together. */
+const LADDER = { rungs: 7, base: 0.1, rise: 2.2, z0: -0.27, run: 0.62, standOff: 0.34 }
+
 export interface HeldState {
   aiming: boolean
   firing: boolean
@@ -121,6 +125,9 @@ export class ThirdPerson {
   private flinchV = 0
   private flinchAxis = new THREE.Vector3(1, 0, 0)
   private staggerT = 0
+  private climbK = 0
+  private rungs = { hl: 0, hr: 0, fl: 0, fr: 0, set: false, fresh: true }
+  private climbT = { hl: new THREE.Vector3(), hr: new THREE.Vector3(), fl: new THREE.Vector3(), fr: new THREE.Vector3() }
   /** Camera trail / bob / dip / shake (Sound chat's camfeel.ts) and jump / landing (landing.ts). */
   private feel = new CamFeel()
   private jump = new JumpFeel()
@@ -191,6 +198,8 @@ export class ThirdPerson {
     const c = this.c, b = this.body
     if (!c || !b) return
     c.root.position.copy(p.pos)
+    const lad = p.climbing ? ladderAt(this.world, p.pos.x, p.pos.z, p.pos.y) : null
+    if (!lad) { this.climbK = 0; this.rungs.set = false; this.rungs.fresh = true }
     const vx = p.move.vx, vz = p.move.vz
     const speed = p.move.grounded ? Math.hypot(vx, vz) : 0
     if (held.firing || held.reloading || held.aiming) this.aimHold = TPS.holdAim
@@ -199,6 +208,7 @@ export class ThirdPerson {
     // the model faces +z; the player looks along -z at yaw 0
     let want = faceAim ? p.yaw + Math.PI + (this.aimHold > 0 && speed < 1.5 ? TPS.stance : 0) : Math.atan2(vx, vz)
     if (!faceAim && speed < 0.3) want = this.bodyYaw
+    if (lad) want = 0 // face the ladder (the back wall is +z)
     let d = want - this.bodyYaw
     d = Math.atan2(Math.sin(d), Math.cos(d))
     // standing turns are slower and stepped (below), not a spin on the spot
@@ -280,6 +290,15 @@ export class ThirdPerson {
     const footW = p.move.grounded && !p.climbing ? 1 : 0
     plantFeet(b, (x, z) => floorAt(this.world, x, z, p.pos.y + 0.35, 0.04), p.pos.y, this.crouchY + j.sink, footW, dt)
 
+    if (lad) {
+      // on a ladder: hands and feet on the rungs, rifle slung (hidden), looking up the ladder
+      this.climb(b, lad, p.pos.y, dt)
+      b.aim('neck_01', 'Head', new THREE.Vector3(0, 1, 0.5).normalize(), 0.6)
+      const gl = this.guns.get(this.gunId)
+      if (gl) gl.root.visible = false
+      for (const m of c.detail.high) m.visible = !m.userData.hidden
+      return
+    }
     // arms on the gun (two-bone reach to hand targets): butt in the right shoulder when aiming or
     // shooting, low ready when walking, across the chest at a sprint, tipped up to reload
     this.holdGun(b, fwd, held, p.sprinting && speed > 3)
@@ -292,6 +311,51 @@ export class ThirdPerson {
     for (const m of c.detail.high) m.visible = !near && !m.userData.hidden
     const g = this.guns.get(this.gunId)
     if (g) g.root.visible = !near // and the gun with it, or it floats on its own
+  }
+
+  /**
+   * Climbing a ladder: the body stands off the rungs, each hand grips a rung near shoulder height and each
+   * foot stands on one near the feet; as the body rises a hand or foot that falls too low moves up two rungs
+   * (left and right take turns, so it reads as a climb). Rung spacing matches map.ts's ladders.
+   */
+  private climb(b: Body, lad: Ladder, y: number, dt: number): void {
+    const c = this.c!
+    const L = LADDER
+    const rungY = (k: number) => lad.bottom + L.base + ((k + 0.5) / L.rungs) * L.rise
+    const rungZ = (k: number) => lad.z + L.z0 + ((k + 0.5) / L.rungs) * L.run
+    const top = L.rungs - 1
+    // the body leans in, standing off the ladder at hip height
+    this.climbK = Math.min(1, this.climbK + dt * 6)
+    const hipK = THREE.MathUtils.clamp((y + 0.9 - lad.bottom - L.base) / L.rise, 0, 1)
+    c.root.position.set(lad.x, y, lad.z + L.z0 + hipK * L.run - L.standOff)
+    c.root.updateMatrixWorld(true)
+    if (this.climbK < 1 && !this.rungs.set) {
+      // first frame on: pick the rungs nearest the hands and feet, left and right one apart
+      const near = (want: number) => Math.round(((want - lad.bottom - L.base) / L.rise) * L.rungs - 0.5)
+      this.rungs.hl = THREE.MathUtils.clamp(near(y + 1.45), 0, top)
+      this.rungs.hr = THREE.MathUtils.clamp(this.rungs.hl - 1, 0, top)
+      this.rungs.fl = THREE.MathUtils.clamp(near(y + 0.15), 0, top)
+      this.rungs.fr = THREE.MathUtils.clamp(this.rungs.fl + 1, 0, top)
+      this.rungs.set = true
+    }
+    // a hand below its reach or a foot below the sole moves up two rungs
+    if (rungY(this.rungs.hl) < y + 1.2 && this.rungs.hl + 2 <= top) this.rungs.hl += 2
+    if (rungY(this.rungs.hr) < y + 1.2 && this.rungs.hr + 2 <= top) this.rungs.hr += 2
+    if (rungY(this.rungs.fl) < y - 0.02 && this.rungs.fl + 2 <= top) this.rungs.fl += 2
+    if (rungY(this.rungs.fr) < y - 0.02 && this.rungs.fr + 2 <= top) this.rungs.fr += 2
+    const ease = Math.min(1, dt * 14)
+    const want = (k: number, side: number, out: THREE.Vector3, lift: number) => out.set(lad.x + side, rungY(k) + lift, rungZ(k) - 0.03)
+    this.climbT.hl.lerp(want(this.rungs.hl, 0.17, this.v3, 0.02), this.rungs.fresh ? 1 : ease)
+    this.climbT.hr.lerp(want(this.rungs.hr, -0.17, this.v3, 0.02), this.rungs.fresh ? 1 : ease)
+    this.climbT.fl.lerp(want(this.rungs.fl, 0.12, this.v3, 0.08), this.rungs.fresh ? 1 : ease)
+    this.climbT.fr.lerp(want(this.rungs.fr, -0.12, this.v3, 0.08), this.rungs.fresh ? 1 : ease)
+    this.rungs.fresh = false
+    const fwdZ = new THREE.Vector3(0, 0, 1)
+    // knees bend out toward the ladder, elbows down and out
+    twoBone(b, 'thigh_l', 'calf_l', 'foot_l', this.climbT.fl, fwdZ)
+    twoBone(b, 'thigh_r', 'calf_r', 'foot_r', this.climbT.fr, fwdZ)
+    reach(b, 'l', this.climbT.hl, new THREE.Vector3(0.6, -1, -0.3))
+    reach(b, 'r', this.climbT.hr, new THREE.Vector3(-0.6, -1, -0.3))
   }
 
   /** A zombie's blow: set the flinch going away from where it came from; a heavy one staggers. */

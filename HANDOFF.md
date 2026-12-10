@@ -364,3 +364,7 @@ change to a line or two, says so in its commit message, and notes it in its sect
   `hitFrom`); `game.ts` passes the zombie's position (1 line in `this.me.hurt`). Every blow springs the spine and
   head away from where it came from (`TPS.flinch*`); a tank's blow (>= `staggerDmg` 25) also plays `Hit_Chest`
   for `staggerTime` while on the ground.
+- **Ladder climb (`third.ts` `climb`).** On a ladder the body faces it, stands off the rungs, hands grip rungs
+  near shoulder height and feet stand on rungs, each moving up two rungs when it falls too low (left and right
+  take turns); the rifle is hidden. Rung spacing is copied from `map.ts` (`LADDER` in third.ts: 7 rungs, 2.2 m
+  rise, 0.62 m lean): **if the main chat changes the ladders, change `LADDER` too.**
