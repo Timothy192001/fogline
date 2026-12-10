@@ -82,10 +82,24 @@ function capMesh(): THREE.Object3D {
 }
 
 function scarfMesh(colour: string): THREE.Mesh {
-  const g = new THREE.TorusGeometry(0.075, 0.03, 10, 28)
+  // a slimmer, flatter wool wrap; the recipe colour is pulled toward khaki-olive wool so it never reads as
+  // a black tube under the dark sky
+  const g = new THREE.TorusGeometry(0.074, 0.019, 8, 28)
   g.rotateX(Math.PI / 2)
-  g.scale(1.1, 1, 1.0)
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: new THREE.Color(colour), roughness: 1 }))
+  g.scale(1.1, 0.8, 1.0)
+  const c = new THREE.Color(colour).lerp(new THREE.Color(0x7a7152), 0.55)
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: c, roughness: 1 }))
+  return m
+}
+
+/** Thin leather chin strap hanging from the helmet's sides, under the chin (helmet-local metres). */
+function chinStrap(): THREE.Mesh {
+  const g = new THREE.TorusGeometry(0.088, 0.0035, 4, 18, Math.PI)
+  g.rotateZ(Math.PI) // arc hangs downward
+  g.scale(1, 1.05, 1)
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.7 }))
+  m.position.set(0, -0.055, 0.03)
+  m.rotation.x = -0.45 // bottom of the loop swings forward under the chin
   return m
 }
 
@@ -109,6 +123,7 @@ export function dress(c: Character, gear: Gear): THREE.Object3D[] {
     for (const m of all) if ((m.material as THREE.Material).name.includes('hair')) { m.visible = false; m.userData.hidden = true }
     const hp = head.getWorldPosition(new THREE.Vector3())
     const thing = gear.helmet ? new THREE.Mesh(helmetGeometry(), helmetMaterial()) : capMesh()
+    if (gear.helmet) thing.add(chinStrap())
     thing.traverse((o) => { o.castShadow = true })
     // crown just above the top of the skull, centred over the head, a touch forward
     const local = c.root.worldToLocal(hp.clone())
