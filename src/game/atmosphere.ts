@@ -143,6 +143,9 @@ function makeRain(count: number): THREE.LineSegments {
   return l
 }
 
+/** Flare light strength (candela). Lower = less glare on faces under the screen glow. */
+const FLARE_POWER = 420
+
 interface Flare { t: number; life: number; x: number; z: number; y: number; vy: number }
 
 export class Atmosphere {
@@ -231,7 +234,7 @@ export class Atmosphere {
       const lit = THREE.MathUtils.smoothstep(f.t, 0.8, 1.6) * (1 - THREE.MathUtils.smoothstep(f.t, f.life - 1.5, f.life))
       const flick = 0.85 + Math.sin(this.time * 31) * 0.08 + Math.sin(this.time * 17) * 0.07
       this.flareLight.position.set(f.x, f.y, f.z)
-      this.flareLight.intensity = lit * flick * 900
+      this.flareLight.intensity = lit * flick * FLARE_POWER
       const p = new THREE.Vector3(f.x, f.y, f.z)
       this.flareGlow.set(0, p, 3, 3, 0, 0, lit * flick)
       this.flareGlow.set(1, p, 40, 40, 0, 0, lit * 0.35)
@@ -242,7 +245,7 @@ export class Atmosphere {
 
   /** How bright the flare is right now (0..1), for the sky / fog colour. */
   get flareLevel(): number {
-    return this.flareLight.intensity / 900
+    return this.flareLight.intensity / FLARE_POWER
   }
 }
 
