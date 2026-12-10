@@ -470,3 +470,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
   - The wire is flat ribbons facing the trench in one mesh, about 29k triangles plus pickets/posts. It is not solid.
   - T.wire and the gaps (MapBuild.wire) are unchanged. Tree positions shifted because map rnd() draws differ.
   - Tuning in `WIRE`.
+- Pick-ups (pickups.ts):
+  - A Lewis gun lies on a box of drums by the left dugout. Taking it unlocks 'mg'; the wave-5 issue is gone, and waves 2 and 5 show a hint banner while it's still there.
+  - Four ammunition boxes along the trench give +20 rifle, +12 revolver, +47 LMG each, and refill after 120 s.
+  - Use key / TAKE button; the mounted guns win when both are in reach.
+  - game.ts hooks: field + new Pickups(scene, audio), the take on c.use, the prompt in mgPrompt, pickups.update, and the wave hint.
+  - Tuning in `PICKUPS`.

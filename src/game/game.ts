@@ -19,6 +19,7 @@ import { Soundscape } from './soundscape.ts'
 import { fitFov } from '../engine/orient.ts'
 import { Emplacements, HMG, type MountedGun } from './emplacement.ts'
 import { ThirdPerson } from '../engine/third.ts'
+import { Pickups } from './pickups.ts'
 import { Post } from '../engine/post.ts'
 import { FEET } from './reactions.ts'
 
@@ -47,6 +48,7 @@ export class Game {
   me!: Defender
   /** Mounted machine guns on the parapet (checklist 4.2.3). */
   mgs!: Emplacements
+  pickups!: Pickups
   private mountT = 0
   private lastMg: MountedGun | null = null
   hp = 100
@@ -137,6 +139,7 @@ export class Game {
     this.combat.vm.setEnv(st.scene.environment, st.sun.position.clone().normalize(), st.sun.color, st.sun.intensity, st.hemi.color, st.hemi.groundColor, st.hemi.intensity)
     this.combat.hud.more(this.ui)
     this.mgs = new Emplacements(st.scene)
+    this.pickups = new Pickups(st.scene, this.audio) // Sound chat: guns and ammo lying in the trench (pickups.ts)
     this.third = new ThirdPerson(st.scene, this.world, this.player)
     const loads: Promise<unknown>[] = []
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
@@ -162,7 +165,7 @@ export class Game {
         this.atmo.launchFlare(this.player.pos.x + (Math.random() - 0.5) * 30) // flare up as they come
         this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
         this.squad.say('wave')
-        if (e.n === 5) { this.combat.vm.unlock('mg'); this.combat.hud.banner(`Wave ${e.n}`, 'A big push — machine gun issued (swap to it)', 4) }
+        if (e.n === 2 || e.n === 5) { const h = this.pickups.hint(); if (h) this.combat.hud.banner(`Wave ${e.n}`, h, 4) } // the LMG is a pick-up now (pickups.ts)
       } else if (e.type === 'clear') {
         this.waveReport(e.n)
         const back = this.squad.reinforce(2)
@@ -264,9 +267,11 @@ export class Game {
       if (!this.player.sprinting) vm.trigger(c.firePressed, c.fire)
       const near = this.mgs.near(this.player.pos)
       if (near && c.use && !this.over) this.mount(near)
+      else if (c.use && !this.over) { const got = this.pickups.take(this.player.pos, vm); if (got) this.combat.hud.banner(got, '', 2) }
     }
     this.mgPrompt(live)
     this.mgs.update(dt)
+    this.pickups.update(dt)
     // steam hiss follows the gun you last used, as it heats and cools
     if (this.mgs.manned) this.lastMg = this.mgs.manned
     if (this.lastMg && this.sound) this.sound.hmgHeat(this.lastMg.heat)
@@ -345,8 +350,10 @@ export class Game {
       return
     }
     const near = live && !this.over ? this.mgs.near(this.player.pos) : null
-    hud.prompt(near ? (touch ? 'Tap MG to man the machine gun' : 'E  man the machine gun') : null)
-    this.input.showUse(!!near, 'MG')
+    // pick-ups (pickups.ts) when no mounted gun is in reach
+    const pk = !near && live && !this.over ? this.pickups.near(this.player.pos) : null
+    hud.prompt(near ? (touch ? 'Tap MG to man the machine gun' : 'E  man the machine gun') : pk ? (touch ? `Tap TAKE: ${pk.label}` : `E  take the ${pk.label}`) : null)
+    this.input.showUse(!!near || !!pk, near ? 'MG' : 'TAKE')
   }
 
   /** A zombie hit the player. */
