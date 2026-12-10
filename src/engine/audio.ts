@@ -28,8 +28,13 @@ const MAX_VOICES = 24
 /** Sounds that are another sound played differently (no files of their own): the heavy water-cooled MG is the light gun's recording, slower and deeper. */
 const ALIAS: Record<string, { of: string; rate: number; volume?: number }> = {
   hmg: { of: 'mg', rate: 0.84, volume: 1.1 },
+  // shotgun extras: an empty paper hull is duller and lower than a brass case; small clicks borrow
+  // the revolver hammer and the rifle clip
+  shotshell: { of: 'shell', rate: 0.72, volume: 0.75 },
+  cyl_click: { of: 'hammer', rate: 1.25, volume: 0.55 },
+  pan_click: { of: 'clip', rate: 1.4, volume: 0.45 },
 }
-const PER_SOUND: Record<string, number> = { rifle: 4, mg: 6, mg_far: 6, groan: 6, screech: 4, roar: 3, gurgle: 4, step: 4, step_wood: 4, shell: 3, wire: 3, boom: 3 }
+const PER_SOUND: Record<string, number> = { rifle: 4, mg: 6, mg_far: 6, groan: 6, screech: 4, roar: 3, gurgle: 4, step: 4, step_wood: 4, shell: 3, shotgun: 3, wire: 3, boom: 3 }
 
 interface Voice { name: string; src: AudioBufferSourceNode; g: GainNode; prio: number; t: number; len: number; loop: boolean }
 

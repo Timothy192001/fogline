@@ -318,6 +318,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
 - **Movement sounds:** landing thump + kit rattle when the player lands after 0.18 s+ in the air (louder and
   lower the longer the drop; planks add a wood knock), a scuff on take-off; bodies thud into the mud when a
   zombie or soldier falls, timed to the fall clip (`bodyfall`, 3D). All in `soundscape.ts`, no hooks. +27 KB.
+- **Shotgun sounds (for the Characters chat's shotgun):** `shotgun` (real Winchester Model 12 pump gun, 3 takes),
+  `pump_back` / `pump_fwd` (racking the slide), `shell_in` (one shell pushed into the tube), all recorded CC0.
+  `shotshell` (empty paper hull), `cyl_click` (revolver cylinder) and `pan_click` (Lewis pan) are `ALIAS` entries
+  in `audio.ts` (lower / quieter copies of `shell`, `hammer`, `clip`). Code-made stand-ins in `sfx.ts`. +100 KB.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
