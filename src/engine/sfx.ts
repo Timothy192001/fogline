@@ -398,6 +398,9 @@ export const RECORDED: Record<string, { n: number; gain?: number; wait?: number 
   fire: { n: 1 },
   flare_up: { n: 2 },
   flare_burn: { n: 1 },
+  // bodies hitting the mud, the player's landings (no code-made stand-ins)
+  bodyfall: { n: 4 },
+  land: { n: 4 },
   // last: the biggest file (0.44 MB). The music fades in slowly, so its heavy code-made stand-in waits 15 s
   music: { n: 1, wait: 15 },
 }

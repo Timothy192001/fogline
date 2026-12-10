@@ -280,6 +280,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
   deaths fall along the bullet (Death01 / Hit_Knockback backwards, turned up to 70 deg; face-down topple from
   behind). Squad men jolt when hit (`Soldier.hurt(dmg, from)`). Called last each frame, after gait/poses.
   Also fixed: pooled zombies kept their death clip mixed into the walk (`place()` now stops old clips).
+- **Movement sounds:** landing thump + kit rattle when the player lands after 0.18 s+ in the air (louder and
+  lower the longer the drop; planks add a wood knock), a scuff on take-off; bodies thud into the mud when a
+  zombie or soldier falls, timed to the fall clip (`bodyfall`, 3D). All in `soundscape.ts`, no hooks. +27 KB.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

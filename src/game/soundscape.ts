@@ -2,7 +2,8 @@
 // further along the front (far rifle shots and machine-gun bursts), the dead groaning
 // out in the fog (3D, so you can hear where they are), the barbed wire rattling as they snag on it, their snarls when they swing, grunts when shot
 // and cries when they die, your boots, and a low music drone that swells during a wave and settles in
-// the breaks. Also the crackle of the burning shell holes and the pop, whoosh and fizz of the flares.
+// the breaks. Also the crackle of the burning shell holes and the pop, whoosh and fizz of the flares,
+// the thump of your own landings and bodies hitting the mud.
 import * as THREE from 'three'
 import type { Audio } from '../engine/audio.ts'
 import type { MixGroup } from '../engine/mix.ts'
@@ -38,6 +39,11 @@ export class Soundscape {
   /** Far-off fighting along the front: next burst timer and the shots queued for it. */
   private battleT = 6
   private queued: { t: number; at: THREE.Vector3; mg: boolean; vol: number }[] = []
+  /** Bodies on their way down: the thud plays when they hit the mud (s left, who, heavy). */
+  private falls: { t: number; pos: THREE.Vector3; heavy: boolean }[] = []
+  /** Player: seconds in the air (for the landing thump). */
+  private airT = 0
+  private wasGrounded = true
   /** Game over: the beds stay quiet (a new game reloads the page). */
   private stopped = false
   /** The burning shell holes (set by the game); the big ones crackle. */
@@ -231,7 +237,13 @@ export class Soundscape {
           at.y += z.crawling ? 0.3 : 1.5
           this.audio.play(name, { at, ref: tank ? 6 : 3, volume: vol, group: 'voice', rate: (tank ? 0.75 : 0.9) + Math.random() * 0.2 })
         }
-        if (s.alive && !z.alive) voice('zdie', 0.9)
+        if (s.alive && !z.alive) {
+          voice('zdie', 0.9)
+          // the thud when the body reaches the ground: each fall takes its own time (reactions.ts)
+          const c = z.body.current
+          const t = z.crawling ? 0.15 : c === 'Hit_Knockback' ? 0.42 : c === 'Hit_Chest' ? 0.72 : 0.95
+          this.falls.push({ t, pos: z.pos, heavy: z.kind === 'tank' })
+        }
         else if (z.alive && z.swing > s.swing + 0.3) voice(tank ? 'roar' : 'zattack', 0.85)
         else if (z.alive && z.flinch > s.flinch + 0.5 && this.painT <= 0 && Math.random() < 0.6) {
           voice('zpain', 0.8)
@@ -248,13 +260,36 @@ export class Soundscape {
       if (!s) { this.manSeen.set(m, { alive: m.alive, hp: m.hp }); continue }
       const at = m.pos.clone()
       at.y += 1.4
-      if (s.alive && !m.alive) this.audio.play('sdie', { at, ref: 6, volume: 1, group: 'voice' })
+      if (s.alive && !m.alive) { this.audio.play('sdie', { at, ref: 6, volume: 1, group: 'voice' }); this.falls.push({ t: 0.95, pos: m.pos, heavy: false }) }
       else if (m.alive && m.hp < s.hp - 1 && this.hurtT <= 0 && Math.random() < 0.7) {
         this.audio.play('shurt', { at, ref: 5, volume: 0.9, group: 'voice' })
         this.hurtT = 0.4
       }
       s.alive = m.alive; s.hp = m.hp
     }
+
+    // bodies hitting the mud (where they are now: the knock-back moves them)
+    for (let i = this.falls.length - 1; i >= 0; i--) {
+      const f = this.falls[i]
+      f.t -= dt
+      if (f.t > 0) continue
+      this.falls.splice(i, 1)
+      const at = f.pos.clone()
+      at.y += 0.3
+      this.audio.play('bodyfall', { at, ref: f.heavy ? 5 : 3.5, volume: f.heavy ? 1 : 0.85, group: 'effects', rate: (f.heavy ? 0.75 : 0.9) + Math.random() * 0.2 })
+    }
+
+    // the player's own jumps and drops: a scuff pushing off, a thump and a rattle of kit landing
+    if (!o.grounded) this.airT += dt
+    if (o.grounded && !this.wasGrounded && this.airT > 0.18) {
+      const hard = Math.min(1, this.airT / 0.7)
+      this.audio.play('land', { volume: 0.55 + hard * 0.45, group: 'effects', rate: 1.05 - hard * 0.15 + Math.random() * 0.08 })
+      if (this.surface(o.cam.position) === 'step_wood') this.audio.play('step_wood', { volume: 0.5 + hard * 0.3, group: 'effects', rate: 0.9 })
+      this.lastStride = o.stride // no extra footstep on the same frame
+    }
+    if (!o.grounded && this.wasGrounded) this.audio.play(this.surface(o.cam.position), { volume: 0.45, group: 'effects', rate: 1.1 })
+    if (o.grounded) this.airT = 0
+    this.wasGrounded = o.grounded
 
     // footsteps: one per half stride while moving on the ground
     if (o.grounded && o.speed > 0.6) {

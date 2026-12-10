@@ -67,6 +67,10 @@ where in the original recording it was cut from.
 | `fire_1` (burning shell holes, loop) | fire.wav, 6.0–14.5 s | https://opengameart.org/content/fireplace-sound-loop | PagDev | CC0 |
 | `flare_up_1`, `flare_up_2` (flare launch) | 25-CC0-bang-sfx.zip: fw_01.ogg, fw_06.ogg | https://opengameart.org/content/25-cc0-bang-firework-sfx | rubberduck | CC0 |
 | `flare_burn_1` (flare fizz, loop) | woven from short snippets of fw_02.ogg, fw_03.ogg (rubberduck, above) and ignition.flac | https://opengameart.org/content/flare-ignition | qubodup (ignition.flac) | CC0 |
+| `land_1`..`3` (player landing; layered with mud and kit rattle, below) | Jump 1.wav, Jump 2.wav, Jump 3.wav | https://opengameart.org/content/jump-landing | Macro (sfx by Dan Knoflicek) | CC0 |
+| `land_4` | jumpland.wav | https://opengameart.org/content/jump-landing-sound | qubodup | CC0 |
+| kit rattle in `land_1`..`4` | equipmentclicks.wav (0.0, 1.0, 1.92, 3.68 s) | https://opengameart.org/content/equipment-clicks-ii | LFA | CC0 |
+| `bodyfall_1`..`4` (bodies hitting the mud; pitched down, layered with mud_05/06/09/10 from rubberduck's 25 CC0 mud SFX) | thwack-04, 06, 08, 01 | https://opengameart.org/content/thwack-sounds | AntumDeluge | CC0 |
 
 ## Characters (Characters chat)
 Photo-scanned surface detail baked into the uniform, webbing and boot textures at build time (build inputs in
