@@ -237,3 +237,8 @@ change to a line or two, says so in its commit message, and notes it in its sect
   All five are under their v1 triangle counts (crawler and thin: ~40k / 38k -> ~30k / 26k).
 - `src/engine/character.ts`: clothes' inside faces (seen through tears, collars, sleeves) are now shaded dark
   in the shader (one shared variant, no extra cost); before, they reflected the sky and showed as grey-white patches.
+- **Step 3 — real cloth / leather detail (done).** `kit.detail()` tiles Poly Haven CC0 photo-scans at their real
+  size into the baked textures: wool (caban) on the uniform, linen weave on the webbing, leather grain on boots and
+  leather kit, both as colour detail and as bump (added to the normal map). Boots are now glossier leather
+  (roughness 0.62) under the mud. Brace / belt shading fixed; braces run smoothly over the shoulders. No change to
+  triangles; low / far files are a little smaller than v1, full-detail files +1.5% in total.

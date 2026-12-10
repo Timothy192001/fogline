@@ -158,7 +158,7 @@ def outfit(im, p, R, H, clothes_name, ao_path=None):
             top = np.clip((h - 0.575) / 0.01, 0, 1)
             top = np.maximum(top, np.clip(S['arm'] * 2 - 0.6, 0, 1))
             tint = mix(tint, hex_rgb(t['shirt'])[None, None, :] * (0.92 + drift[..., None] * 0.16), top)
-        col = tint * np.clip(shade, 0.35, 1.5)[..., None] * wool((size, size), seed + 11)[..., None]
+        col = tint * np.clip(shade, 0.35, 1.5)[..., None] * (0.5 + 0.5 * wool((size, size), seed + 11))[..., None]
         # worn: lighter on high points (shoulders, elbows) via the shading's bright parts
         col = mix(col, col * 1.12 + 6, np.clip((shade - 1.05) * 2, 0, 1) * 0.5)
         # puttees: wrapped strips from just above the boot to below the knee
@@ -178,9 +178,13 @@ def outfit(im, p, R, H, clothes_name, ao_path=None):
         mud_h = 0.12 + 0.12 * t['mud']
         # tunic details and webbing (kit.py), with a contact shadow round the raised kit and a relief
         # map that mh_body adds to the garment's normal map
-        col, kh = kit.paint(col, S, H, t, seed)
+        col, kh, mats = kit.paint(col, S, H, t, seed)
         col = col * (1 - 0.5 * kit.cavity(kh, S['ps']))[..., None]
-        p['kit_relief'] = kit.relief(kh, S['ps'], S['cover'])
+        # real wool / webbing / leather texture (Poly Haven CC0) at true scale, colour + bump
+        col, nxy = kit.detail(col, mats, size, S['ps'], seed)
+        rel = kit.relief(kh, S['ps'], S['cover'])
+        rel[..., :2] += nxy
+        p['kit_relief'] = rel / np.linalg.norm(rel, axis=-1, keepdims=True)
     # mud: solid caked layer near the ground, splashes higher up, knee patches
     n1 = fbm((size, size), 40, seed + 31)
     n2 = fbm((size, size), 10, seed + 37)
@@ -190,6 +194,11 @@ def outfit(im, p, R, H, clothes_name, ao_path=None):
     mudw = np.clip(caked + splash + knee * 0.9, 0, 1)
     mudc = mix(np.broadcast_to(MUD, rgb.shape).copy(), np.broadcast_to(MUD_WET, rgb.shape).copy(), n2) * (0.85 + 0.3 * n1)[..., None]
     col = mix(col, mudc, np.clip(mudw, 0, 0.95))
+    if is_shoes:
+        leather = {'cloth': np.zeros((size, size), np.float32), 'leather': (1 - np.clip(mudw, 0, 1)).astype(np.float32)}
+        col, nxy = kit.detail(col, leather, size, S['ps'], seed, {'leather': (0.3, 0.4)})
+        rel = np.zeros((size, size, 3), np.float32); rel[..., 2] = 1; rel[..., :2] = nxy
+        p['kit_relief'] = rel / np.linalg.norm(rel, axis=-1, keepdims=True)
     keep = None
     if t['kind'] == 'zombie':
         col, keep = zombie_outfit(col, P, T, UV, h, m, t, size, seed, is_shoes)

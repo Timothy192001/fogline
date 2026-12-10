@@ -418,7 +418,8 @@ def build(skel_path, out):
         elif p['name'] == 'mh_outfit':
             im = p['image']
             alpha = im.mode in ('RGBA', 'LA') and np.asarray(im.convert('RGBA'))[..., 3].min() < 250
-            mat = {'name': 'mh_outfit', 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex(im, png=alpha, size=1024)}, 'metallicFactor': 0, 'roughnessFactor': 0.93}, 'doubleSided': True}
+            rough = 0.62 if 'shoe' in os.path.basename(p['dir']) else 0.93   # boots: polished leather under the mud
+            mat = {'name': 'mh_outfit', 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex(im, png=alpha, size=1024)}, 'metallicFactor': 0, 'roughnessFactor': rough}, 'doubleSided': True}
             nm = normal_png(p['dir'])
             if nm or p.get('kit_relief') is not None:   # folds, seams, weave (+ the painted kit's relief)
                 mat['normalTexture'] = {'index': tex(trench.combine_normals(nm, p.get('kit_relief')), size=1024)}

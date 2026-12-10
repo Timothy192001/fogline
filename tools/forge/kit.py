@@ -110,8 +110,8 @@ KIT_DEFAULT = {
     'rank': 0,                   # 0 none, 1 lance corporal, 2 corporal, 3 sergeant (chevrons)
     'kit_loss': 0.0,             # zombies: share of the kit torn off / missing (0..1)
 }
-WEB = '#7f7857'
-LEATHER = '#4f3725'
+WEB = '#7b7454'
+LEATHER = '#4a3624'
 BRASS = np.array([128, 104, 58], np.float32)
 
 
@@ -162,7 +162,9 @@ def surface(p, H, size):
     # smooth over neighbouring bands
     k = np.array([1, 2, 3, 2, 1], np.float32) / 9
     zc = np.convolve(np.pad(zc, 2, mode='edge'), k, 'valid'); R = np.convolve(np.pad(R, 2, mode='edge'), k, 'valid')
-    S['zc'] = zc[yb]; S['R'] = R[yb]
+    # linear between bands (a stepped centre would put stair-steps into anything drawn across it)
+    fy = np.clip(S['y'] / 0.02 - 0.5, 0, 199.999); b0 = fy.astype(int); fr = fy - b0
+    S['zc'] = zc[b0] * (1 - fr) + zc[b0 + 1] * fr; S['R'] = R[b0] * (1 - fr) + R[b0 + 1] * fr
     # u: arc length around the body from the front centre (+ = the model's +x side); ub: from the back centre
     S['front'] = S['z'] >= S['zc']
     S['u'] = np.arctan2(S['x'], S['z'] - S['zc']) * S['R']
@@ -185,9 +187,15 @@ def paint(col, S, H, t, seed):
     sx = np.clip(wid / 0.11, 0.8, 1.35)                 # wider bodies: kit spaced out a little
     rnd = lambda shape_seed: value_noise((size, size), 3, seed + shape_seed)
 
-    def lay(alpha, colour, hgt=0.0, rough=None):
+    mats = {'cloth': np.ones(col.shape[:2], np.float32), 'web': np.zeros(col.shape[:2], np.float32),
+            'leather': np.zeros(col.shape[:2], np.float32), 'brass': np.zeros(col.shape[:2], np.float32)}
+    cur = ['cloth']
+
+    def lay(alpha, colour, hgt=0.0, mat=None):
         nonlocal col, height
         a = np.clip(alpha, 0, 1)[..., None]
+        for key in mats: mats[key] *= 1 - a[..., 0]
+        mats[mat or cur[0]] += a[..., 0]
         c = colour if colour.ndim == 3 else np.broadcast_to(colour, col.shape)
         col = col * (1 - a) + c * a
         height = np.maximum(height, a[..., 0] * hgt) if np.ndim(hgt) == 0 else height * (1 - a[..., 0]) + hgt * a[..., 0]
@@ -205,7 +213,7 @@ def paint(col, S, H, t, seed):
         d = np.hypot(uu - cu, y - cy) - r
         a = fill(d, soft) * on
         hl = np.clip(1 - np.hypot(uu - cu + r * 0.3, y - cy - r * 0.3) / r, 0, 1) ** 2
-        lay(a, colour[None, None, :] * (0.75 + 0.6 * hl[..., None]), 0.004 + 0.003 * hl)
+        lay(a, colour[None, None, :] * (0.75 + 0.6 * hl[..., None]), 0.004 + 0.003 * hl, 'brass')
 
     # ---------------- tunic ----------------
     if k['tunic']:
@@ -254,12 +262,13 @@ def paint(col, S, H, t, seed):
     # ---------------- webbing ----------------
     kind = k['webbing']
     if kind != 'none':
+        cur[0] = 'leather' if kind == 'leather' else 'web'
         base = hex_rgb(k['web_colour'] or (LEATHER if kind == 'leather' else WEB))
         tex = (0.9 + 0.2 * value_noise((size, size), 1.5, seed + 81)) * (0.93 + 0.14 * value_noise((size, size), 30, seed + 83))
         if kind == 'web':  # woven: faint ribs
             tex = tex * (0.95 + 0.05 * np.sin((y / 0.0016) * math.pi))
         web = base[None, None, :] * tex[..., None]
-        edge_dark = lambda d, w: 1 - 0.35 * fill(np.abs(d) - (w - 0.0025), 0.002)     # darker strap edges
+        edge_dark = lambda d, w: 1 - 0.3 * fill((w - 0.0025) - np.abs(d), 0.002)     # darker strap edges
         yb = 0.597 * H; bw = 0.026
 
         def strap(d, w, on, hgt=0.003):
@@ -274,7 +283,10 @@ def paint(col, S, H, t, seed):
             for s in (-1, 1):
                 f_d = seg(u, y, (s * 0.098 * sx, yb + bw + 0.10), (s * 0.108 * sx, sh + 0.04))
                 b_d = seg(ub, y, (s * 0.108 * sx, sh + 0.04), (-s * 0.105 * sx, yb + bw))
-                d = np.where(front, f_d, b_d)
+                # front texels use the front run, back texels the back run; over the shoulder (where the
+                # body's front and back meet) whichever is nearer, so the strap passes over smoothly
+                dz = S['z'] - S['zc']
+                d = np.minimum(np.where(dz > -0.03, f_d, 9.0), np.where(dz < 0.03, b_d, 9.0))
                 strap(d, 0.02, torso)
         # belt + buckle
         if k['belt'] and has('belt'):
@@ -282,7 +294,7 @@ def paint(col, S, H, t, seed):
             strap(dbelt, bw, torso * (S['leg'] < 0.6), 0.004)
             bk = box(u, y, -0.033, 0.033, yb - bw - 0.004, yb + bw + 0.004, 0.003)
             a = fill(bk, soft) * torso * front
-            lay(a, BRASS[None, None, :] * (0.7 + 0.25 * rnd(85))[..., None], 0.006)
+            lay(a, BRASS[None, None, :] * (0.7 + 0.25 * rnd(85))[..., None], 0.006, 'brass')
             inner = fill(box(u, y, -0.022, 0.022, yb - bw + 0.006, yb + bw - 0.006, 0.002), soft) * a
             lay(inner, web * 0.85, 0.005)
             line(bk, 0.0007, 0.45, torso * front)
@@ -335,7 +347,7 @@ def paint(col, S, H, t, seed):
             uc = 0.56 * np.pi * S['R']                                   # three-fifths round to the back
             dd = np.hypot((side + uc) / 0.05, (y - (yb - bw - 0.075)) / 0.08) - 1
             a = fill(dd * 0.05, soft) * (S['arm'] < 0.3) * (S['x'] < 0)
-            lay(a, hex_rgb('#5e4d36')[None, None, :] * (0.8 + 0.3 * rnd(87))[..., None] * (0.85 + 0.2 * np.clip(-dd, 0, 1))[..., None], 0.02)
+            lay(a, hex_rgb('#5e4d36')[None, None, :] * (0.8 + 0.3 * rnd(87))[..., None] * (0.85 + 0.2 * np.clip(-dd, 0, 1))[..., None], 0.02, 'cloth')
             line(dd * 0.05, 0.0008, 0.55, (S['arm'] < 0.3) * (S['x'] < 0))
             for yy in (yb - bw - 0.04, yb - bw - 0.11):   # carrier straps round it
                 lay(fill(np.abs(y - yy) - 0.007, soft) * a, web * 0.8, 0.022)
@@ -344,11 +356,11 @@ def paint(col, S, H, t, seed):
             uc = 0.5 * np.pi * S['R']
             d = seg(side, y, (uc, yb - bw), (uc + 0.03, yb - 0.40))
             a = fill(d - 0.014, soft) * (S['arm'] < 0.3) * (S['x'] > 0)
-            lay(a, hex_rgb('#2c2119')[None, None, :] * (0.85 + 0.3 * rnd(89))[..., None], 0.012)
+            lay(a, hex_rgb('#2c2119')[None, None, :] * (0.85 + 0.3 * rnd(89))[..., None], 0.012, 'leather')
             line(d - 0.014, 0.0007, 0.5, (S['arm'] < 0.3) * (S['x'] > 0))
             fr = fill(box(side, y, uc - 0.02, uc + 0.02, yb - bw - 0.06, yb - bw, 0.004), soft) * (S['arm'] < 0.3) * (S['x'] > 0)
             lay(fr, web * 0.8, 0.014)      # the frog it hangs from
-    return col, height
+    return col, height, mats
 
 
 def value_noise(shape, scale, seed):
@@ -376,3 +388,48 @@ def cavity(height, ps):
     hm = Image.fromarray(np.clip(height / 0.05 * 255, 0, 255).astype(np.uint8))
     hb = np.asarray(hm.filter(ImageFilter.GaussianBlur(max(1.0, 0.006 / ps))), np.float32) / 255 * 0.05
     return np.clip((hb - height) / 0.006, 0, 1)
+
+
+# ---------- real CC0 surface detail (Poly Haven photo-scans, see CREDITS.md) ----------
+CC0 = __import__('os').path.join(__import__('os').path.dirname(__import__('os').path.abspath(__file__)), 'cc0')
+DETAIL = {   # name: (files, real width of one tile in metres)
+    'cloth': ('wool_caban', 0.274),
+    'web': ('webbing_rough_linen', 0.271),
+    'leather': ('leather_brown', 0.40),
+}
+_cache = {}
+
+
+def _load(name):
+    if name not in _cache:
+        f, tile = DETAIL[name]
+        d = np.asarray(Image.open(f'{CC0}/{f}_diff.jpg').convert('L'), np.float32)
+        d = d / d.mean()
+        n = np.asarray(Image.open(f'{CC0}/{f}_nor_gl.jpg').convert('RGB'), np.float32) / 127.5 - 1
+        _cache[name] = (d, n, tile)
+    return _cache[name]
+
+
+def tiled(name, size, ps, seed=0):
+    """The detail tile repeated over a size x size texture at its real scale (ps = metres per texel).
+    Returns (brightness factor ~1, normal xy)."""
+    d, n, tile = _load(name)
+    N = d.shape[0]
+    step = ps / (tile / N)
+    off = (seed * 37) % N
+    idx = ((np.arange(size) * step + off) % N).astype(int)
+    return d[idx[:, None], idx[None, :]], n[idx[:, None], idx[None, :], :2]
+
+
+def detail(col, mats, size, ps, seed, strength=None):
+    """Lay the photo detail over each material's area: colour (brightness only, keeps our colours) and
+    the normal (returned as an xy offset to add to the relief)."""
+    strength = strength or {'cloth': (0.55, 0.8), 'web': (0.45, 0.7), 'leather': (0.22, 0.3)}
+    nxy = np.zeros(col.shape[:2] + (2,), np.float32)
+    for name, (cs, ns) in strength.items():
+        w = mats.get(name)
+        if w is None or not w.any(): continue
+        d, n = tiled(name, size, ps, seed)
+        col = col * (1 + (d - 1) * cs * w)[..., None]
+        nxy += n * (ns * w)[..., None]
+    return col, nxy

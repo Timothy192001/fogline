@@ -62,4 +62,14 @@ where in the original recording it was cut from.
 | `shell_1`..`3` (brass cases landing) | item_coins_01, 02, 03.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | rubberduck | CC0 |
 
 ## Characters (Characters chat)
-_Add one row per downloaded file: file, source URL, author, licence. CC0 only._
+Photo-scanned surface detail baked into the uniform, webbing and boot textures at build time (build inputs in
+`tools/forge/cc0/`, resized to 1024 px; not shipped as separate files).
+
+| File | Source | Author | Licence |
+|---|---|---|---|
+| `wool_caban_diff.jpg`, `wool_caban_nor_gl.jpg` (tunic / trousers wool) | https://polyhaven.com/a/caban | colormass (photography), Rico Cilliers (processing) | CC0 |
+| `webbing_rough_linen_diff.jpg`, `webbing_rough_linen_nor_gl.jpg` (cotton webbing) | https://polyhaven.com/a/rough_linen | colormass (photography), Rico Cilliers (processing) | CC0 |
+| `leather_brown_diff.jpg`, `leather_brown_nor_gl.jpg` (boots, leather kit) | https://polyhaven.com/a/brown_leather | Rob Tuytel | CC0 |
+
+Tunic details, webbing, pouches, haversack, rank chevrons, puttees, zombie skin, wounds and lividity are painted
+by code (`tools/forge/kit.py`, `tools/forge/trench.py`): original.
