@@ -56,6 +56,11 @@ export class Audio {
    */
   enclosed = 0
   private walls: ConvolverNode | null = null
+  /**
+   * 0..1: how much cover stands between the player and a sound at this spot (the parapet when the player is
+   * down in the trench and the sound is out in the field). Set by the soundscape; muffles the sound.
+   */
+  occlusion: ((at: THREE.Vector3) => number) | null = null
   /** Sounds playing now, oldest first. */
   private voices: Voice[] = []
   /** Sounds whose real recording has arrived (the code-made one is no longer used). */
@@ -280,6 +285,18 @@ export class Audio {
     let tail: AudioNode = g
     src.connect(g)
     if (o.at) {
+      // air takes the top end off far sounds; cover (the parapet) muffles them more and turns them down a little
+      const occ = this.occlusion?.(o.at) ?? 0
+      const cutoff = Math.max(900, 20000 * Math.exp(-dist / 60)) * (1 - 0.75 * occ)
+      if (cutoff < 15000) {
+        const f = ctx.createBiquadFilter()
+        f.type = 'lowpass'
+        f.frequency.value = cutoff
+        f.Q.value = 0.5
+        tail.connect(f)
+        tail = f
+      }
+      g.gain.value *= 1 - 0.3 * occ
       const p = ctx.createPanner()
       // full 3D (HRTF) only near by: it is the costliest part on a phone and can't be heard far off
       p.panningModel = dist < 25 ? 'HRTF' : 'equalpower'
@@ -290,7 +307,7 @@ export class Audio {
       p.positionX.value = o.at.x
       p.positionY.value = o.at.y
       p.positionZ.value = o.at.z
-      g.connect(p)
+      tail.connect(p)
       tail = p
     }
     tail.connect(mix.input(o.group ?? 'effects'))

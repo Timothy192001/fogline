@@ -35,7 +35,10 @@ export class Soundscape {
   /** Game over: the beds stay quiet (a new game reloads the page). */
   private stopped = false
 
-  constructor(private audio: Audio) {}
+  constructor(private audio: Audio) {
+    // the parapet between the player (down in the trench) and anything out in the field
+    audio.occlusion = (at) => (inTrench(at.x, at.z) ? 0 : audio.enclosed)
+  }
 
   /** Silence the beds (game over). */
   stop(): void {

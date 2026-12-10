@@ -229,6 +229,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   skipped if it would be quietest. The player's own (flat) sounds always win; loops are never cut. 3D sounds
   too quiet to hear are not started; those over 25 m use cheap equal-power panning instead of HRTF.
   `audio.voiceCount` shows how many are playing.
+- **Round 4, step 2 (distance and cover):** 3D sounds lose treble with distance (low-pass 20 kHz x e^(-d/60),
+  not below 900 Hz; no filter node when it would be above 15 kHz). `audio.occlusion` (set by `soundscape.ts`:
+  sounds outside the trench while the player is boxed in) lowers that cut-off by up to 75% and the volume by
+  up to 30%: zombies and shells in no-man's-land sound dull from down in the trench, squad mates don't.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
