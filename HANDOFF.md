@@ -326,3 +326,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
   the upper body on with the speed you had a moment before, then back. Speeding up leans forward; slowing no
   longer leans back. Standing still (`idle()`): chest breathing on `spine_03`, a slow side-to-side weight shift,
   and after 3 s the head glances about. All tuning is in `TPS`.
+- **Shared movement feel (`src/engine/gait.ts`, new).** `playStride` (keeps the stride phase across walk / jog /
+  sprint), `strideFor(speed)` (clip + speed matched to the ground speed), `breathe`, `standGait` (squad: idle,
+  steps round while turning faster than 0.6 rad/s, breathing) and `walkGait` (zombies: the walk / jog stride
+  follows the real speed incl. wire and crowd slowing; runners use the jog clip at their pace instead of an
+  over-fast sprint, which slid their feet). Hooks: 2 lines in `squad.ts` (import + `standGait` after
+  `body.update`) and 2 in `zombie.ts` (import + `walkGait` before `body.update`). `third.ts` uses `playStride`.

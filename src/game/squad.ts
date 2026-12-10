@@ -6,6 +6,7 @@ import { loadCharacter, updateDetail, type Character } from '../engine/character
 import { Body } from '../engine/body.ts'
 import { dress } from './gear.ts'
 import { rifleReady } from './poses.ts'
+import { standGait } from '../engine/gait.ts'
 import { buildGun } from './guns.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { T } from './map.ts'
@@ -95,6 +96,7 @@ class Soldier implements Defender {
     this.skipDt += dt
     if (this.camDist > 35 && this.frameNo % 3 !== 0) { this.placeRifle(); return }
     this.body.update(this.skipDt)
+    standGait(this.body, this.c.root.rotation.y, this.skipDt)
     this.skipDt = 0
     const up = this.reloading > 0 ? 0.2 : 1
     const ad = this.reloading > 0 ? this.aimDir.clone().setY(-0.6).normalize() : this.aimDir

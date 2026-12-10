@@ -5,6 +5,7 @@
 import * as THREE from 'three'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
+import { walkGait } from '../engine/gait.ts'
 import { dress } from './gear.ts'
 import { shamble, crawl } from './poses.ts'
 import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs, type PartId } from './limbs.ts'
@@ -180,6 +181,7 @@ export class Zombie {
       this.c.model.position.set(0, k * 0.16, -k * 0.95)
       if (this.alive && this.swing <= 0 && this.body.current !== 'Idle_Loop') this.body.play('Idle_Loop', 0.2)
     }
+    if (this.alive && !this.manual && !this.crawling && this.swing <= 0) walkGait(this.body, Math.hypot(this.steerX, this.steerZ) * this.speed * this.slow)
     this.body.update(dt)
     holdSevered(this.c, this.limbs)
     const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }

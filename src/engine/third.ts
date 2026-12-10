@@ -14,6 +14,7 @@ import * as THREE from 'three'
 import { fitFov } from './orient.ts'
 import { loadCharacter, setDetail, type Character } from './character.ts'
 import { Body } from './body.ts'
+import { playStride } from './gait.ts'
 import { floorAt, type Walkable } from './collide.ts'
 import type { FpsPlayer } from './fps.ts'
 import { buildGun, type GunId, type GunModel } from '../game/guns.ts'
@@ -63,8 +64,7 @@ export const TPS = {
   stepTurn: 0.3,
 }
 
-/** Clips that share one stride clock: switching between them keeps the feet in step. */
-const LOCO = new Set(['Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'])
+
 
 const UP = new THREE.Vector3(0, 1, 0)
 
@@ -189,16 +189,16 @@ export class ThirdPerson {
     if (speed < 0.25) {
       if (Math.abs(d) > TPS.stepTurn || (this.stepping && Math.abs(d) > 0.08)) {
         this.stepping = true
-        this.playLoco(b, 'Walk_Loop', 0.2, 0.75)
+        playStride(b, 'Walk_Loop', 0.2, 0.75)
       } else {
         this.stepping = false
         b.play('Idle_Loop', 0.35)
       }
     } else {
       this.stepping = false
-      if (p.sprinting && speed > 4.2) this.playLoco(b, 'Sprint_Loop', 0.25, speed / TPS.sprintClip)
-      else if (speed > 2.4) this.playLoco(b, 'Jog_Fwd_Loop', 0.25, speed / TPS.jogClip)
-      else this.playLoco(b, 'Walk_Loop', 0.25, Math.max(0.6, speed / TPS.walkClip))
+      if (p.sprinting && speed > 4.2) playStride(b, 'Sprint_Loop', 0.25, speed / TPS.sprintClip)
+      else if (speed > 2.4) playStride(b, 'Jog_Fwd_Loop', 0.25, speed / TPS.jogClip)
+      else playStride(b, 'Walk_Loop', 0.25, Math.max(0.6, speed / TPS.walkClip))
     }
     // backing away while facing the aim: play the walk backwards
     if (faceAim && speed > 0.25) {
@@ -247,18 +247,6 @@ export class ThirdPerson {
     for (const m of c.detail.high) m.visible = !near && !m.userData.hidden
     const g = this.guns.get(this.gunId)
     if (g) g.root.visible = !near // and the gun with it, or it floats on its own
-  }
-
-  /** Cross-fade within the walk / jog / sprint family keeping the stride phase, so the feet don't skip. */
-  private playLoco(b: Body, clip: string, fade: number, speed: number): void {
-    const prev = b.current
-    const pa = prev !== clip && LOCO.has(prev) ? b.action(prev) : null
-    const phase = pa ? pa.time / pa.getClip().duration : -1
-    b.play(clip, fade, speed)
-    if (phase >= 0) {
-      const a = b.action(clip)
-      if (a) a.time = (((phase % 1) + 1) % 1) * a.getClip().duration
-    }
   }
 
   /**
