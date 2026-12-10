@@ -194,6 +194,8 @@ export class ThirdPerson {
     // hide the body when the camera is pushed right into it (backed against a wall)
     const near = cam.position.distanceTo(pivot) < 0.45
     for (const m of c.detail.high) m.visible = !near && !m.userData.hidden
+    const g = this.guns.get(this.gunId)
+    if (g) g.root.visible = !near // and the gun with it, or it floats on its own
   }
 
   /** Where the hands go for each way of holding the gun; then the arms reach for them. */
