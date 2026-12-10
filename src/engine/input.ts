@@ -25,6 +25,8 @@ export interface Controls {
   sprint: boolean
   swap: boolean
   pause: boolean
+  /** Man / leave a mounted machine gun (E, phone MG button, controller LB). Went down this frame. */
+  use: boolean
 }
 
 /** Radians of turn per mouse pixel (Elemental Bastions used 0.0026 for its orbit camera). */
@@ -33,7 +35,7 @@ const TOUCH_RAD = 0.0055
 
 export class Input {
   private keys = new Set<string>()
-  private edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false }
+  private edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false }
   private mouseFire = false
   private mouseAim = false
   private lx = 0
@@ -66,6 +68,7 @@ export class Input {
       this.keys.add(e.code)
       if (e.code === 'Space') this.edge.jump = true
       if (e.code === 'KeyR') this.edge.reload = true
+      if (e.code === 'KeyE' || e.code === 'KeyF') this.edge.use = true
       if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2') this.edge.swap = true
       if (e.code === 'KeyC' || e.code === 'ControlLeft') this.edge.crouch = true
       if (e.code === 'Escape' || e.code === 'KeyP') this.edge.pause = true
@@ -131,7 +134,7 @@ export class Input {
     let fire = this.mouseFire || this.touchFire || k.has('Mouse0')
     let aim = this.mouseAim || this.touchAim || k.has('Mouse2')
     const ed = this.edge
-    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch
+    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use
     let lookYaw = this.lx, lookPitch = this.ly
     // controller
     const pad = this.readPad()
@@ -154,6 +157,7 @@ export class Input {
       reload ||= pressed('reload')
       jump ||= pressed('jump')
       swap ||= pressed('swap')
+      use ||= pressed('use')
       pause ||= pressed('pause')
       crouchEdge ||= pressed('crouch')
       this.padPrev = down
@@ -162,17 +166,25 @@ export class Input {
     if (sprint && my > 0.3) this.crouchOn = false
     this.lx = 0
     this.ly = 0
-    this.edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false }
+    this.edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false }
     const sens = settings.sensitivity
     if (!this.enabled) {
-      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause }
+      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false }
     }
     return {
       moveX: mx, moveY: my,
       lookYaw: lookYaw * sens,
       lookPitch: lookPitch * sens * (settings.invertY ? -1 : 1),
-      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause,
+      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use,
     }
+  }
+
+  /** Phone: show the MG button (only while standing at a mounted gun, or manning one). */
+  showUse(on: boolean, label = 'MG'): void {
+    const b = this.ui.querySelector<HTMLElement>('[data-btn=use]')
+    if (!b) return
+    b.classList.toggle('show', on)
+    if (b.textContent !== label) b.textContent = label
   }
 
   /** Phone: aim is a toggle; the game turns it off on reload / sprint. */
@@ -251,7 +263,8 @@ export class Input {
       <button data-btn="jump" class="tb jump">⤒</button>
       <button data-btn="crouch" class="tb crouch">▾</button>
       <button data-btn="swap" class="tb swap">⇄</button>
-      <button data-btn="pause" class="tb pause">❚❚</button>`
+      <button data-btn="pause" class="tb pause">❚❚</button>
+      <button data-btn="use" class="tb use">MG</button>`
     this.ui.append(wrap)
     this.stickEl = wrap.querySelector('.stick')
     this.knobEl = wrap.querySelector('.knob')
@@ -271,5 +284,6 @@ export class Input {
     on('crouch', () => { this.edge.crouch = true })
     on('swap', () => { this.edge.swap = true })
     on('pause', () => { this.edge.pause = true })
+    on('use', () => { this.edge.use = true })
   }
 }

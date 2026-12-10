@@ -121,9 +121,11 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: n
   el.className = 'overlay title'
   const how = o.touch
     ? `<p><b>Left thumb</b> anywhere on the left (lower left when upright): move (push to the edge to run).<br><b>Right thumb</b>: drag to look.</p>
-       <p><b>FIRE</b> hold to shoot (drag on it to aim) · <b>AIM</b> raise the rifle and aim over the shoulder · <b>R</b> reload · <b>⇄</b> swap gun · <b>▾</b> crouch</p>`
+       <p><b>FIRE</b> hold to shoot (drag on it to aim) · <b>AIM</b> raise the rifle and aim over the shoulder · <b>R</b> reload · <b>⇄</b> swap gun · <b>▾</b> crouch</p>
+       <p><b>Machine guns</b> stand on the parapet either side of you: walk up to one and tap <b>MG</b> to man it (tap again to leave). Fire in bursts or it overheats.</p>`
     : `<p><b>WASD</b> move · <b>Mouse</b> look · <b>Shift</b> run · <b>C</b> crouch · <b>Space</b> jump</p>
-       <p><b>Left click</b> fire · <b>Right click</b> aim · <b>R</b> reload · <b>Q</b> swap gun · <b>Esc</b> pause</p>`
+       <p><b>Left click</b> fire · <b>Right click</b> aim · <b>R</b> reload · <b>Q</b> swap gun · <b>Esc</b> pause</p>
+       <p><b>Machine guns</b> stand on the parapet either side of you: walk up to one and press <b>E</b> to man it (E again to leave). Fire in bursts or it overheats.</p>`
   el.innerHTML = `
     <section class="panel menu">
       <h1>Fogline</h1>

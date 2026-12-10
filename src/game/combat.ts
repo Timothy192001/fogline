@@ -62,8 +62,13 @@ export class Combat {
     })
   }
 
+  /** Fire one round from a mounted machine gun (emplacement.ts): the bullet leaves along the view, the flash at `muzzle` (world). */
+  fireMounted(def: GunDef, muzzle: THREE.Vector3): void {
+    this.shoot(def, muzzle, true)
+  }
+
   /** Fire one bullet. */
-  private shoot(def: GunDef, muzzleCam: THREE.Vector3): void {
+  private shoot(def: GunDef, muzzleCam: THREE.Vector3, worldMuzzle = false): void {
     this.stats.shots++
     const cam = this.camera
     // gun sound with a long tail
@@ -73,7 +78,7 @@ export class Combat {
     this.player.kick(kick, (Math.random() - 0.5) * kick * 0.5)
     this.player.shake(def.id === 'rifle' ? 0.12 : 0.05)
     // world-space muzzle: smoke and a flash of light
-    const muzzle = this.muzzleAt ? this.muzzleAt(new THREE.Vector3()) : cam.localToWorld(muzzleCam.clone())
+    const muzzle = worldMuzzle ? muzzleCam.clone() : this.muzzleAt ? this.muzzleAt(new THREE.Vector3()) : cam.localToWorld(muzzleCam.clone())
     this.muzzleLight.position.copy(muzzle)
     this.muzzleLight.intensity = def.id === 'pistol' ? 25 : 45
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)

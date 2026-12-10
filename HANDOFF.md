@@ -85,8 +85,20 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   something new arrives (crawlers on wave 2, runners on wave 3, tanks every 5th). It fades after 9 s and goes when
   the next wave starts. Code: `waveReport()` in `game.ts`, `hud.report()` in `hud.ts`, `.report` in `style.css`.
 
+- **Mounted machine guns (main chat, checklist 4.2.3):** two heavy water-cooled guns on tripods sit on the parapet
+  either side of where you start (x = -8.8 and 8.8, between the riflemen). Walk up to one: "E  man the machine gun"
+  shows (phones: an MG button appears; controllers: LB). Manning it puts the view behind the sights; it swings 50°
+  each way, 9° up, 14° down. It never reloads but heats up: about 9 s of non-stop fire overheats it, the barrel
+  steams, and it won't fire until it cools to a third. E / LEAVE / jump steps off. Code: `src/game/emplacement.ts`
+  (model, heat, camera), `mount()` / `dismount()` / `mgPrompt()` in `game.ts`, `fireMounted()` in `combat.ts`, a
+  `use` control in `input.ts`, the heat bar in `hud.ts`. Small hook in the Characters chat's `third.ts`:
+  `setHidden()` hides your soldier while you're behind the gun. It fires the existing `mg` sound for now.
+- Game over now also shows limbs shot off.
+
 ### Things Tim can change easily
 - Wave size and break: `src/game/waves.ts` (`6 + 4 * n`, 14 s break; zombies appear 70–85 m out).
+- Mounted guns: `MG_TUNE` at the top of `src/game/emplacement.ts` (where they stand, arc, how fast they heat and
+  cool); damage and rate in `HMG` just below it.
 - Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m) and the `SQUAD` table at its top (fire every
   6–11 s, hit chance, head-shot share, body damage). Balance check (Dec 10, simulated games): a player who never
   fires is overrun at wave 4–5; a steady shot (60% hits, a third of them heads) holds 10+ waves.

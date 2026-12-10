@@ -17,6 +17,7 @@ import { Horde, type Defender } from './waves.ts'
 import { Squad } from './squad.ts'
 import { Soundscape } from './soundscape.ts'
 import { fitFov } from '../engine/orient.ts'
+import { Emplacements, HMG, type MountedGun } from './emplacement.ts'
 import { ThirdPerson } from '../engine/third.ts'
 import { Post } from '../engine/post.ts'
 import { FEET } from './reactions.ts'
@@ -44,6 +45,9 @@ export class Game {
   sound!: Soundscape
   /** The player as the zombies see them. */
   me!: Defender
+  /** Mounted machine guns on the parapet (checklist 4.2.3). */
+  mgs!: Emplacements
+  private mountT = 0
   hp = 100
   private lastHurt = -99
   /** Counts at the start of the current wave, for the between-waves report. */
@@ -131,6 +135,7 @@ export class Game {
     const st = this.stage
     this.combat.vm.setEnv(st.scene.environment, st.sun.position.clone().normalize(), st.sun.color, st.sun.intensity, st.hemi.color, st.hemi.groundColor, st.hemi.intensity)
     this.combat.hud.more(this.ui)
+    this.mgs = new Emplacements(st.scene)
     this.third = new ThirdPerson(st.scene, this.world, this.player)
     const loads: Promise<unknown>[] = []
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
@@ -231,7 +236,20 @@ export class Game {
     }
     const cb = this.combat
     const vm = cb.vm
-    if (live) {
+    const mg = this.mgs.manned
+    if (live && mg) {
+      // manning a machine gun: look swings the gun within its arc, the trigger fires, E (or jump) leaves
+      this.mountT += dt
+      mg.aimAt(mg.yaw - c.lookYaw, mg.pitch - c.lookPitch)
+      this.player.aiming = c.aim
+      mg.placeCamera(this.stage.camera, fitFov(c.aim ? HMG.adsFov : 55, this.stage.camera.aspect))
+      const rounds = mg.update(dt, c.fire)
+      const at = new THREE.Vector3()
+      for (let i = 0; i < rounds; i++) { cb.fireMounted(HMG, mg.muzzle(at)); mg.recoil() }
+      // a hot water jacket steams
+      if (mg.heat > 0.55 && Math.random() < dt * 10 * mg.heat) cb.puffs.burst(mg.jacket(at), new THREE.Vector3(0, 1, 0), { count: 1, speed: 0.5, spread: 0.6, size: [0.06, 0.45], life: 1.8, alpha: 0.14, color: 0xcfd3d2, drag: 1.5, grav: 0.7 })
+      if (c.use || c.jump) this.dismount()
+    } else if (live) {
       const m = cb.assist(dt, this.usingPad)
       c.lookYaw *= m
       c.lookPitch *= m
@@ -241,12 +259,17 @@ export class Game {
       if (c.swap) vm.swap()
       this.player.update(dt, c)
       if (!this.player.sprinting) vm.trigger(c.firePressed, c.fire)
+      const near = this.mgs.near(this.player.pos)
+      if (near && c.use && !this.over) this.mount(near)
     }
+    this.mgPrompt(live)
+    this.mgs.update(dt)
     vm.aiming = this.player.aiming
     vm.sprinting = this.player.sprinting
     vm.moving = Math.min(1, this.player.speed / 3)
     vm.stride = this.player.stride
-    if (this.third.on) this.third.update(dt, this.stage.camera, { aiming: this.player.aiming, firing: live && c.fire, reloading: vm.state === 'reload', gun: vm.gun.id }, vm.ads)
+    if (this.mgs.manned) this.mgs.manned.placeCamera(this.stage.camera, fitFov(this.player.aiming ? HMG.adsFov : 55, this.stage.camera.aspect))
+    else if (this.third.on) this.third.update(dt, this.stage.camera, { aiming: this.player.aiming, firing: live && c.fire, reloading: vm.state === 'reload', gun: vm.gun.id }, vm.ads)
     else this.player.applyCamera(this.stage.camera, fitFov(this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov, this.stage.camera.aspect))
     this.stage.follow(this.player.pos)
     this.atmo.update(dt, this.stage.camera)
@@ -276,9 +299,48 @@ export class Game {
     cb.update(dt)
     vm.update(dt, live ? c.lookYaw : 0, live ? c.lookPitch : 0, this.stage.camera)
     this.audio.setListener(this.stage.camera)
-    this.post.render(() => { this.stage.renderer.render(this.stage.scene, this.stage.camera); if (this.started && !this.third.on) vm.render(this.stage.renderer, this.stage.camera.aspect) }, dt)
+    this.post.render(() => { this.stage.renderer.render(this.stage.scene, this.stage.camera); if (this.started && !this.third.on && !this.mgs.manned) vm.render(this.stage.renderer, this.stage.camera.aspect) }, dt)
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
+  }
+
+  /** Step up to a machine gun and take hold of it. */
+  private mount(g: MountedGun): void {
+    this.mgs.manned = g
+    this.mountT = 0
+    this.player.pos.copy(g.seat)
+    this.player.move.vx = this.player.move.vz = 0
+    this.player.speed = 0
+    g.aimAt(this.player.yaw, this.player.pitch)
+    if (this.third.on) this.third.setHidden(true)
+    if (this.input.touch) this.input.setAim(false)
+  }
+
+  /** Let go of the machine gun and stand back on the fire step, looking where it pointed. */
+  private dismount(): void {
+    const g = this.mgs.manned
+    if (!g) return
+    this.mgs.manned = null
+    this.player.yaw = g.yaw
+    this.player.pitch = g.pitch
+    if (this.third.on) this.third.setHidden(false)
+    this.combat.hud.setHeat(null, false)
+    if (this.input.touch) this.input.setAim(false)
+  }
+
+  /** "E  man the machine gun" near one; the heat bar while on one; the phone's MG button. */
+  private mgPrompt(live: boolean): void {
+    const hud = this.combat.hud, touch = this.input.touch
+    const g = this.mgs.manned
+    if (g) {
+      hud.setHeat(g.heat, g.overheated)
+      hud.prompt(this.mountT < 4 ? (touch ? 'Tap LEAVE to step off the gun' : 'E  leave the gun') : null)
+      this.input.showUse(live, 'LEAVE')
+      return
+    }
+    const near = live && !this.over ? this.mgs.near(this.player.pos) : null
+    hud.prompt(near ? (touch ? 'Tap MG to man the machine gun' : 'E  man the machine gun') : null)
+    this.input.showUse(!!near, 'MG')
   }
 
   /** A zombie hit the player. */
@@ -312,6 +374,7 @@ export class Game {
   }
 
   private gameOver(): void {
+    this.dismount()
     this.over = true
     this.sound.stop()
     this.input.enabled = false

@@ -52,6 +52,8 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .tb.jump { right: max(122px, calc(env(safe-area-inset-right) + 96px)); bottom: 36px; }
 .tb.crouch { right: max(196px, calc(env(safe-area-inset-right) + 170px)); bottom: 30px; }
 .tb.swap { right: max(110px, calc(env(safe-area-inset-right) + 84px)); bottom: 200px; width: 46px; height: 46px; }
+.tb.use { display: none; left: 50%; transform: translateX(-50%); bottom: max(64px, calc(env(safe-area-inset-bottom) + 48px)); width: 64px; height: 40px; border-radius: 8px; font-size: 13px; }
+.tb.use.show { display: block; }
 .tb.pause { top: max(10px, env(safe-area-inset-top)); right: 50%; transform: translateX(50%); width: 44px; height: 34px; border-radius: 6px; font-size: 11px; }
 
 /* ---------- Stage 4: hit marker + ammo */
@@ -73,6 +75,16 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .ammo small { display: block; font-size: 11px; opacity: 0.75; letter-spacing: 0.06em; text-transform: uppercase; }
 #ui.touch-on .ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: max(8px, env(safe-area-inset-bottom)); text-align: center; }
 #ui.touch-on .ammo b { font-size: 22px; }
+.prompt { position: fixed; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); color: #efe6cc; font: 600 14px system-ui, sans-serif; text-shadow: 0 1px 3px #000; pointer-events: none; opacity: 0; transition: opacity 0.25s; white-space: nowrap; }
+.prompt.on { opacity: 1; }
+.heat { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); width: 170px; color: #e8e2d0; font: 600 12px system-ui, sans-serif; text-shadow: 0 1px 3px #000; text-align: right; pointer-events: none; display: none; }
+.heat.on { display: block; }
+.heat small { display: block; font-size: 11px; opacity: 0.75; letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px; }
+.heat .bar { height: 7px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.25); }
+.heat .bar i { display: block; height: 100%; width: 0; background: #c9c1a4; }
+.heat.hot .bar i { background: #d0583a; }
+.heat span { display: block; margin-top: 4px; min-height: 14px; color: #f0b090; }
+#ui.touch-on .heat { right: auto; left: 50%; transform: translateX(-50%); bottom: max(8px, env(safe-area-inset-bottom)); text-align: center; }
 .tip { position: fixed; left: 50%; top: 60%; transform: translateX(-50%); color: #f0e8d0; font: 600 14px system-ui, sans-serif; text-shadow: 0 1px 3px #000; pointer-events: none; }
 #ui.touch-on .hint { bottom: auto; top: 62px; }
 
@@ -117,6 +129,7 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 @media (orientation: portrait) and (pointer: coarse) {
   .touch .stick { left: 26%; top: 74%; }
   #ui.touch-on .ammo { left: auto; right: max(14px, env(safe-area-inset-right)); transform: none; bottom: auto; top: max(12px, env(safe-area-inset-top)); text-align: right; }
+  #ui.touch-on .heat { left: auto; right: max(14px, env(safe-area-inset-right)); transform: none; bottom: auto; top: max(12px, env(safe-area-inset-top)); text-align: right; }
   #ui.touch-on .callout { max-width: 70vw; top: max(92px, calc(env(safe-area-inset-top) + 80px)); }
   #ui.touch-on .hint { top: 40%; left: 8%; right: 8%; transform: none; text-align: center; }
   .tb.fire { bottom: max(96px, calc(env(safe-area-inset-bottom) + 80px)); }

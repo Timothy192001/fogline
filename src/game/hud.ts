@@ -24,6 +24,8 @@ export class Hud {
     this.spare = box.querySelector('span')!
   }
   private spare: HTMLElement
+  private promptEl: HTMLElement | null = null
+  private heatEl: HTMLElement | null = null
   private waveEl!: HTMLElement
   private bannerEl!: HTMLElement
   private hpEl!: HTMLElement
@@ -137,6 +139,37 @@ export class Hud {
     m.classList.remove('show', 'hit', 'kill', 'head')
     void m.offsetWidth // restart the animation
     m.classList.add('show', kind)
+  }
+
+  /** A short line under the crosshair ("E  man the machine gun"); null hides it. */
+  prompt(text: string | null): void {
+    if (!this.promptEl) {
+      this.promptEl = document.createElement('div')
+      this.promptEl.className = 'prompt'
+      this.tip.parentElement!.append(this.promptEl)
+    }
+    const t = text ?? ''
+    if (this.promptEl.textContent !== t) this.promptEl.textContent = t
+    this.promptEl.classList.toggle('on', !!text)
+  }
+
+  /** Manning a machine gun: the ammo corner shows the barrel heat instead (null = back to the rifle). */
+  setHeat(heat: number | null, over: boolean): void {
+    if (!this.heatEl) {
+      this.heatEl = document.createElement('div')
+      this.heatEl.className = 'heat'
+      this.heatEl.innerHTML = '<small>Heavy machine gun</small><div class="bar"><i></i></div><span></span>'
+      this.tip.parentElement!.append(this.heatEl)
+    }
+    const on = heat !== null
+    this.heatEl.classList.toggle('on', on)
+    this.ammo.parentElement!.style.visibility = on ? 'hidden' : ''
+    if (!on) { this.last = ''; return }
+    ;(this.heatEl.querySelector('i') as HTMLElement).style.width = `${Math.round(heat * 100)}%`
+    this.heatEl.classList.toggle('hot', heat > 0.7 || over)
+    const t = over ? 'Overheated: let it cool' : heat > 0.7 ? 'Barrel hot: short bursts' : ''
+    const sp = this.heatEl.querySelector('span') as HTMLElement
+    if (sp.textContent !== t) sp.textContent = t
   }
 
   setAmmo(name: string, ammo: number, spare: number, reloading: boolean, touch: boolean): void {
