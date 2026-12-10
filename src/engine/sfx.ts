@@ -390,6 +390,10 @@ export const RECORDED: Record<string, { n: number; gain?: number; wait?: number 
   step_wood: { n: 6 },
   wire: { n: 5 },
   shell: { n: 3, gain: 0.7 },
+  // the squad's voices: recordings only (a code-made voice would sound like a zombie), silent if missing
+  shout: { n: 10 },
+  sdie: { n: 6 },
+  shurt: { n: 6 },
   // last: the biggest file (0.44 MB). The music fades in slowly, so its heavy code-made stand-in waits 15 s
   music: { n: 1, wait: 15 },
 }

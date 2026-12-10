@@ -233,6 +233,11 @@ change to a line or two, says so in its commit message, and notes it in its sect
   not below 900 Hz; no filter node when it would be above 15 kHz). `audio.occlusion` (set by `soundscape.ts`:
   sounds outside the trench while the player is boxed in) lowers that cut-off by up to 75% and the volume by
   up to 30%: zombies and shells in no-man's-land sound dull from down in the trench, squad mates don't.
+- **Round 4, step 3 (squad voices):** each call-out comes with a shout (`shout`, 10 yells from 4 men) from the
+  soldier who says it; a soldier grunts when hit (`shurt`, 70%, at most every 0.4 s) and cries out when he
+  falls (`sdie`). Recordings only, no code-made stand-in (it would sound like a zombie). **Two lines changed in
+  `src/game/game.ts`** (Main chat's file): `onCallout` also calls `this.sound.shout(c.who)`, and
+  `this.sound.men = this.squad.men` (the soundscape watches their `alive` / `hp`). Total audio ~1.9 MB (148 files).
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

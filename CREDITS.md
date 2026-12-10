@@ -61,6 +61,9 @@ where in the original recording it was cut from.
 | `wire_4`, `wire_5` (pitched down) | keys_02, keys_03.ogg | https://opengameart.org/content/100-cc0-metal-and-wood-sfx | rubberduck | CC0 |
 | `shell_1`..`3` (brass cases landing) | item_coins_01, 02, 03.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | rubberduck | CC0 |
 | `music_1` (music: first 90 s made into a loop, mono) | lost.ogg ("Lost in a bad place", horror ambience loop) | https://opengameart.org/content/lost-in-a-bad-place-horror-ambience-loop | congusbongus | CC0 |
+| `shout_1`..`10` (squad call-outs), `shurt_1`..`4` (soldier hit) | yelling sounds.zip: 1yell4, 1yell10, 2yell2, 2yell10, 2yell3, 3yell5, 3yell11, 3yell8, yell6, yell3; 3grunt1, 2, 3, 5 | https://opengameart.org/content/male-gruntyelling-sounds | HaelDB (dual-licensed; used under CC0) | CC0 |
+| `sdie_1`..`4` (soldier falls), `shurt_5`, `shurt_6` | death pain grunts.wav (27.55, 31.48, 33.52, 44.91 s; 6.91, 29.83 s) | https://opengameart.org/content/grunts-male-death-and-pain | thebardofblasphemy | CC0 |
+| `sdie_5`, `sdie_6` | humanDeath1.wav, humanDeath2.wav | https://opengameart.org/content/zombie-skeleton-monster-voice-effects | ArcadeParty | CC0 |
 
 ## Characters (Characters chat)
 Photo-scanned surface detail baked into the uniform, webbing and boot textures at build time (build inputs in

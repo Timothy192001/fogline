@@ -11,6 +11,8 @@ import type { Zombie } from './zombie.ts'
 import { T, inTrench } from './map.ts'
 
 type Loop = { stop(): void; gain: GainNode } | null
+/** What the soundscape needs to know about each soldier on the fire step. */
+export interface SquadMan { readonly name: string; readonly alive: boolean; readonly hp: number; readonly pos: THREE.Vector3 }
 
 export class Soundscape {
   private wind: Loop = null
@@ -28,6 +30,10 @@ export class Soundscape {
   private recBed = new Set<string>()
   private seen = new WeakMap<Zombie, { alive: boolean; swing: number; flinch: number; wireT: number }>()
   private painT = 0
+  /** The squad (set by the game): their shouts with the call-outs, grunts when hit, cries when they fall. */
+  men: readonly SquadMan[] = []
+  private manSeen = new WeakMap<SquadMan, { alive: boolean; hp: number }>()
+  private hurtT = 0
   private wireT = 0
   /** Far-off fighting along the front: next burst timer and the shots queued for it. */
   private battleT = 6
@@ -47,6 +53,15 @@ export class Soundscape {
     this.wind = this.rain = this.music = null
     this.recBed.clear()
     this.stopped = true
+  }
+
+  /** A soldier shouts his call-out ("Here they come!", "Man down!") from where he stands. */
+  shout(who: string): void {
+    const m = this.men.find((s) => s.name === who && s.alive)
+    if (!m || this.stopped) return
+    const at = m.pos.clone()
+    at.y += 1.5
+    this.audio.play('shout', { at, ref: 8, volume: 1, group: 'voice', rate: 0.95 + Math.random() * 0.1 })
   }
 
   /** Keep a looping bed going: start it once its sound exists; swap in the recording (2 s cross-fade). */
@@ -186,6 +201,21 @@ export class Soundscape {
         }
       }
       s.alive = z.alive; s.swing = z.swing; s.flinch = z.flinch
+    }
+
+    // the squad: a grunt when a man is hit (now and then), a cry when he falls
+    this.hurtT -= dt
+    for (const m of this.men) {
+      const s = this.manSeen.get(m)
+      if (!s) { this.manSeen.set(m, { alive: m.alive, hp: m.hp }); continue }
+      const at = m.pos.clone()
+      at.y += 1.4
+      if (s.alive && !m.alive) this.audio.play('sdie', { at, ref: 6, volume: 1, group: 'voice' })
+      else if (m.alive && m.hp < s.hp - 1 && this.hurtT <= 0 && Math.random() < 0.7) {
+        this.audio.play('shurt', { at, ref: 5, volume: 0.9, group: 'voice' })
+        this.hurtT = 0.4
+      }
+      s.alive = m.alive; s.hp = m.hp
     }
 
     // footsteps: one per half stride while moving on the ground
