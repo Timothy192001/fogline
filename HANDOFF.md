@@ -1,4 +1,4 @@
-# FOGLINE — Handoff
+# Fogline v1 — Handoff
 
 Phone-first WW1 trench zombie defence (Vite + TypeScript + Three.js 0.170), built from the Elemental
 Bastions engine and the Character Forge kit. **Elemental Bastions is never modified** — Fogline only copies from it.
@@ -10,6 +10,7 @@ npm run dev        # http://localhost:47330 (phone on same Wi-Fi: http://<comput
 npm run check      # type-check
 npm test           # node tests
 npm run build      # static site in dist/ (upload dist/ to any host)
+npm run package    # builds and zips dist/ into fogline-web.zip for itch.io / CrazyGames
 ```
 Screenshots for checking: `npm run build && npx vite preview --port 47330` then `node tools/shots/shot.cjs <name> [phone] [js]`.
 
@@ -54,6 +55,34 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   gurgle), wind + rain beds, far shelling (near ones shake the view), footsteps, a dark music drone that swells in
   waves. Settings has Master / Effects / Voices / Music / Ambience sliders. Sounds are generated a few per frame
   after the first tap so phones don't stutter.
+
+- **Stage 9 — DONE. Fogline v1.** Title screen over a slow camera pan (Play / How to play / Settings / Credits,
+  best score). On top during play: ammo + gun name, health bar, wave number + zombies left, break countdown,
+  hit markers, red edge when hurt, wave banners, call-outs. Game over shows waves held, time, men standing,
+  kills, headshots and accuracy, and saves your best. Phones: Play goes full screen and asks for landscape; a
+  "turn your phone" note shows in portrait. Switching away from the tab pauses the game and the sound.
+  Speed pass: the 24 soldiers' rifles are drawn in one go, faraway people use simpler models (no faces/hair,
+  no shadows), sandbags no longer cast shadows. Phone view went from ~800k to ~300–450k triangles and
+  ~130–240 draw calls.
+
+### Publishing (Jarvis)
+- Netlify: build command `npm run build`, publish folder `dist`.
+- itch.io: `npm run package`, upload `fogline-web.zip` as an HTML game, tick "mobile friendly", landscape,
+  viewport 1280x720 (or "click to launch in fullscreen").
+- CrazyGames: same zip. Paths are relative (`base: './'`), so it works in a sub-folder or iframe.
+
+### Things Tim can change easily
+- Wave size and break: `src/game/waves.ts` (`5 + 3 * n`, 14 s break).
+- Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m, fire every 5–10 s).
+- Gun ammo / damage / reload: the `GUNS` table at the top of `src/game/guns.ts`.
+- Fog thickness: `src/game/game.ts` (`0.02 + gloom * 0.012`).
+
+### Known limits / next ideas
+- All sounds and most textures are made by code because polyhaven.com, kenney.nl, opengameart.org and
+  freesound.org were blocked from the build machine. If those sites are allowed later, real CC0 recordings and
+  mud/wood photos would lift the realism (add each one to CREDITS.md).
+- Headless test machine runs ~20 fps, so real phone fps still needs checking on a real phone (the Settings
+  graphics option Low turns off shadows and lowers the screen resolution if an older phone struggles).
 
 ### Waves (Stage 6)
 - Pooled zombies (13 made at the start, more added quietly as needed, never more than ~34); at most 14/18/24

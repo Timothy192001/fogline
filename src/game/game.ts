@@ -5,7 +5,7 @@ import { Input } from '../engine/input.ts'
 import { FpsPlayer, FPS } from '../engine/fps.ts'
 import { PerfGovernor } from '../engine/perf.ts'
 import { settings, onSettings } from '../engine/settings.ts'
-import { makePauseMenu, type PauseMenu } from '../engine/menu.ts'
+import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
 import { buildMap, T, type MapBuild } from './map.ts'
@@ -35,6 +35,8 @@ export class Game {
   private lastHurt = -99
   private time = 0
   over = false
+  /** Off while the title screen shows. */
+  started = false
   get zombies() { return this.horde ? this.horde.all : [] }
   private usingPad = false
   private pause!: PauseMenu
@@ -61,6 +63,36 @@ export class Game {
     this.hint.textContent = this.input.touch ? 'Left thumb: move · Right thumb: look' : 'Click to play · WASD move · Mouse look · Shift sprint · C crouch · Space jump · Esc pause · ladders: walk into them'
     ui.append(this.hint)
     this.pause = makePauseMenu(ui, () => { this.input.enabled = true }, () => location.reload())
+    const rot = document.createElement('div')
+    rot.className = 'rotate'
+    rot.textContent = 'Turn your phone sideways'
+    document.body.append(rot)
+    // leaving the tab / app: pause and quieten
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (this.started && !this.over && !this.pause.isOpen) { this.pause.open(); this.input.enabled = false }
+        void this.audio.ctx?.suspend()
+      } else void this.audio.ctx?.resume()
+    })
+  }
+
+  /** Leave the title screen and start the fight. */
+  private start(): void {
+    this.started = true
+    this.time = 0
+    this.lastHurt = -99
+    this.ui.classList.remove('menu-on')
+    this.input.showTouch(true)
+    this.audio.start()
+    this.player.yaw = 0
+    this.player.pitch = 0
+    if (this.input.touch) {
+      // phones: full screen, sideways (both may be refused; that's fine)
+      const de = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void }
+      try { void (de.requestFullscreen?.() ?? de.webkitRequestFullscreen?.())?.catch?.(() => {}) } catch { /* not allowed */ }
+      try { void (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape').catch(() => {}) } catch { /* not allowed */ }
+    }
+    setTimeout(() => { this.hint.style.display = 'none' }, 12000)
   }
 
   private fpsEl(on: boolean): void {
@@ -113,14 +145,19 @@ export class Game {
     this.squad.onCallout = (c) => this.combat.hud.callout(c.who, c.text)
     void this.squad.load().then(() => this.horde.defenders.push(...this.squad.men))
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
-    this.input.showTouch(true)
     this.fpsEl(settings.showFps)
+    this.stage.renderer.info.autoReset = false
+    this.ui.classList.add('menu-on')
+    const best = Number(localStorage.getItem('fogline.best') || 0)
+    if (new URLSearchParams(location.search).has('test')) this.start()
+    else makeMainMenu(this.ui, { onPlay: () => this.start(), best, touch: this.input.touch })
     this.stage.renderer.setAnimationLoop(() => this.frame())
   }
 
   private frame(): void {
     const dt = Math.min(this.clock.getDelta(), 1 / 20)
     const t0 = performance.now()
+    this.stage.renderer.info.reset()
     const c = this.input.read(dt)
     if (c.pause && !this.pause.isOpen) {
       this.pause.open()
@@ -133,7 +170,13 @@ export class Game {
     } else {
       this.hint.style.opacity = this.input.touch ? '0.7' : '0'
     }
-    const live = !this.pause.isOpen && this.input.locked
+    const live = this.started && !this.pause.isOpen && this.input.locked
+    if (!this.started) {
+      // title screen: look slowly along the line and out into the fog
+      this.player.yaw = 0.6 * Math.sin(this.time * 0.06) + 0.25
+      this.player.pitch = -0.02
+      this.squad.update(dt, this.stage.camera, [])
+    }
     const cb = this.combat
     const vm = cb.vm
     if (live) {
@@ -176,7 +219,7 @@ export class Game {
     vm.update(dt, live ? c.lookYaw : 0, live ? c.lookPitch : 0, this.stage.camera)
     this.audio.setListener(this.stage.camera)
     this.stage.renderer.render(this.stage.scene, this.stage.camera)
-    vm.render(this.stage.renderer, this.stage.camera.aspect)
+    if (this.started) vm.render(this.stage.renderer, this.stage.camera.aspect)
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
   }
@@ -199,9 +242,14 @@ export class Game {
     this.input.enabled = false
     this.input.releaseMouse()
     const s = this.combat.stats
+    const held = Math.max(0, this.horde.wave - 1)
+    if (held > Number(localStorage.getItem('fogline.best') || 0)) localStorage.setItem('fogline.best', String(held))
+    const mins = Math.floor(this.time / 60), secs = Math.floor(this.time % 60)
     const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0
     this.combat.hud.gameOver([
-      ['Waves held', String(Math.max(0, this.horde.wave - 1))],
+      ['Waves held', String(held)],
+      ['Time in the line', `${mins}:${String(secs).padStart(2, '0')}`],
+      ['Men still standing', `${this.squad.aliveCount} / ${this.squad.men.length}`],
       ['Zombies killed', String(s.kills)],
       ['Head shots', String(s.headshots)],
       ['Accuracy', `${acc}%`],

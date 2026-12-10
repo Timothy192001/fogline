@@ -369,7 +369,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
         im.setColorAt(i, c.setRGB(v, v * (0.93 + rnd() * 0.07), v * (0.85 + rnd() * 0.1)))
       })
       im.computeBoundingSphere()
-      im.castShadow = true
+      im.castShadow = false // thousands of bags: too costly to draw twice on phones
       im.receiveShadow = true
       im.name = 'sandbags'
       scene.add(im)

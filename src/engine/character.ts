@@ -61,7 +61,18 @@ export function setDetail(c: Character, level: Detail): void {
   if (level === 'low' && !c.detail.low.length) level = 'high'
   if (c.detail.level === level) return
   c.detail.level = level
-  const show = (m: THREE.SkinnedMesh, on: boolean) => { m.visible = on && !m.userData.hidden }
+  // small parts (eyes, brows, lashes; hair when far) are skipped when the character is small on screen:
+  // each is a separate draw call. Only the nearest level casts shadows.
+  const minor = (m: THREE.SkinnedMesh) => {
+    const n = (m.material as THREE.Material).name
+    return /eyes|brows|lashes/.test(n) ? 'face' : /hair/.test(n) ? 'hair' : ''
+  }
+  const show = (m: THREE.SkinnedMesh, on: boolean) => {
+    const k = minor(m)
+    const skip = (level !== 'high' && k === 'face') || (level === 'far' && k === 'hair')
+    m.visible = on && !m.userData.hidden && !skip
+    m.castShadow = level === 'high' && !k
+  }
   for (const m of c.detail.high) show(m, level === 'high')
   for (const m of c.detail.low) show(m, level === 'low')
   for (const m of c.detail.far) show(m, level === 'far')

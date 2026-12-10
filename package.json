@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 47330 --strictPort",
     "check": "tsc --noEmit",
-    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/engine/move.test.ts"
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/engine/move.test.ts",
+    "package": "vite build && cd dist && rm -f ../fogline-web.zip && zip -qr ../fogline-web.zip ."
   },
   "dependencies": {
     "three": "^0.170.0"

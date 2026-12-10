@@ -140,7 +140,7 @@ export class Zombie {
   update(dt: number, cam: THREE.Camera): void {
     this.time += dt
     this.camDist = this.pos.distanceTo(cam.position)
-    updateDetail(this.c, cam)
+    updateDetail(this.c, cam, 7, 24)
     const L = this.limbs.lost
     this.hitCooldown = Math.max(0, this.hitCooldown - dt)
     if (this.swing > 0) {

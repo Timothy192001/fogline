@@ -171,9 +171,6 @@ export class Horde {
       if (!z.c.root.visible) continue
       if (z.alive) this.think(z, dt, sep[si++], sep)
       z.update(dt, cam)
-      // shadows only near the camera (cheaper)
-      const sh = z.camDist < 25
-      if (z.c.detail.high[0] && z.c.detail.high[0].castShadow !== sh) for (const m of z.c.detail.high) m.castShadow = sh
       if (!z.alive) {
         if (this.tracked.delete(z)) { this.left--; this.onEvent?.({ type: 'kill', z }) }
         if (z.deadT > 1.2 && z.deadT - dt <= 1.2) this.gore.bloodPool(z.pos.x, z.pos.z)

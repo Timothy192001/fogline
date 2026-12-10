@@ -7,6 +7,7 @@ import { Body } from '../engine/body.ts'
 import { dress } from './gear.ts'
 import { rifleReady } from './poses.ts'
 import { buildGun } from './guns.ts'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { T } from './map.ts'
 import type { Zombie } from './zombie.ts'
 import type { Defender } from './waves.ts'
@@ -32,7 +33,8 @@ export interface Callout { who: string; text: string }
 
 class Soldier implements Defender {
   readonly body: Body
-  readonly rifle: THREE.Group
+  /** Where the rifle is (no meshes: all 24 rifles are drawn together by the squad). */
+  readonly rifle = new THREE.Object3D()
   hp = 100
   alive = true
   target: Zombie | null = null
@@ -53,8 +55,6 @@ class Soldier implements Defender {
     dress(c, c.meta.gear ?? {})
     this.body = new Body(c)
     this.body.play('Idle_Loop')
-    this.rifle = buildGun('rifle').root
-    this.rifle.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = false; o.frustumCulled = true } })
     c.root.position.copy(home)
     c.root.rotation.y = Math.PI // face no-man's-land (-z)
   }
@@ -67,7 +67,6 @@ class Soldier implements Defender {
     if (this.hp <= 0) {
       this.alive = false
       this.body.playOnce('Death01', 0.15, 1)
-      this.rifle.visible = false
     }
   }
 
@@ -78,7 +77,7 @@ class Soldier implements Defender {
 
   update(dt: number, cam: THREE.Camera): void {
     this.camDist = this.pos.distanceTo(cam.position)
-    updateDetail(this.c, cam)
+    updateDetail(this.c, cam, 3.5, 14)
     if (!this.alive) {
       this.deadT += dt
       this.body.update(dt)
@@ -119,6 +118,8 @@ class Soldier implements Defender {
     dir.normalize()
     this.rifle.position.copy(a).addScaledVector(dir, -0.08)
     this.rifle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir)
+    this.rifle.updateMatrix()
+    this.rifle.matrixWorld.copy(this.rifle.matrix)
   }
 
   setWant(dir: THREE.Vector3): void {
@@ -135,9 +136,35 @@ export class Squad {
   private v2 = new THREE.Vector3()
   private light = new THREE.PointLight(0xffb060, 0, 10, 1.6)
   private wireCalled = -99
+  /** All the rifles in two draws (wood, steel), placed per soldier each frame. */
+  private rifles: THREE.InstancedMesh[] = []
 
   constructor(private scene: THREE.Scene, private audio: Audio, private puffs: Puffs, private gore: Gore) {
     scene.add(this.light)
+  }
+
+  private makeRifles(n: number): void {
+    const model = buildGun('rifle')
+    model.parts.clip.visible = false
+    model.root.updateMatrixWorld(true)
+    const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>()
+    model.root.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh || !o.visible || !o.parent?.visible) return
+      const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrixWorld)
+      for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k)
+      if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2))
+      const mat = m.material as THREE.Material
+      if (!byMat.has(mat)) byMat.set(mat, [])
+      byMat.get(mat)!.push(g)
+    })
+    for (const [mat, gs] of byMat) {
+      const im = new THREE.InstancedMesh(mergeGeometries(gs, false)!, mat, n)
+      im.frustumCulled = false
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
+      this.scene.add(im)
+      this.rifles.push(im)
+    }
   }
 
   /** Load the line: 24 soldiers along the fire step, leaving a gap round the player at x = 0. */
@@ -154,9 +181,10 @@ export class Squad {
     await Promise.all(xs.map(async (x, i) => {
       const c = await loadCharacter(`./models/${MODELS[i % MODELS.length]}.json`, { lod: true })
       const s = new Soldier(c, NAMES[i % NAMES.length], new THREE.Vector3(x, T.step, STEP_Z))
-      this.scene.add(c.root, s.rifle)
+      this.scene.add(c.root)
       this.men.push(s)
     }))
+    this.makeRifles(this.men.length)
   }
 
   say(kind: keyof typeof LINES, who?: Soldier, n?: string): void {
@@ -190,6 +218,12 @@ export class Squad {
       }
       s.nextShot -= dt
       if (s.target && s.target.alive && s.nextShot <= 0) this.fire(s)
+    }
+    // rifles follow the hands (hidden for the dead)
+    const zero = new THREE.Matrix4().makeScale(0, 0, 0)
+    for (const im of this.rifles) {
+      this.men.forEach((s, i) => im.setMatrixAt(i, s.alive ? s.rifle.matrixWorld : zero))
+      im.instanceMatrix.needsUpdate = true
     }
     // shout when they reach the wire or get in
     for (const z of zombies) {
@@ -263,7 +297,6 @@ export class Squad {
       s.deadT = 0
       s.ammo = 10
       s.reloading = 0
-      s.rifle.visible = true
       s.reported = false
       s.c.root.position.copy(s.home)
       s.body.current = ''

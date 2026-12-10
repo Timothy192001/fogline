@@ -7,3 +7,4 @@ dist
 .env.*
 .netlify
 shots/
+fogline-web.zip

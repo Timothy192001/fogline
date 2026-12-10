@@ -113,3 +113,52 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
   })
   return api
 }
+
+/** The title screen: Play, How to play, Settings, Credits. */
+export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: number; touch: boolean }): { close(): void } {
+  const el = document.createElement('div')
+  el.className = 'overlay title'
+  const how = o.touch
+    ? `<p><b>Left thumb</b> anywhere on the left: move (push to the edge to run).<br><b>Right thumb</b>: drag to look.</p>
+       <p><b>FIRE</b> hold to shoot (drag on it to aim) · <b>AIM</b> look down the sights · <b>R</b> reload · <b>⇄</b> swap gun · <b>▾</b> crouch</p>`
+    : `<p><b>WASD</b> move · <b>Mouse</b> look · <b>Shift</b> run · <b>C</b> crouch · <b>Space</b> jump</p>
+       <p><b>Left click</b> fire · <b>Right click</b> aim · <b>R</b> reload · <b>Q</b> swap gun · <b>Esc</b> pause</p>`
+  el.innerHTML = `
+    <section class="panel menu">
+      <h1>Fogline</h1>
+      <p class="sub">1917. The line must hold. Something is coming out of the fog.</p>
+      <div class="main">
+        <button data-a="play" class="big">Play</button>
+        <button data-a="how">How to play</button>
+        <button data-a="settings">Settings</button>
+        <button data-a="credits">Credits</button>
+      </div>
+      <div class="page how" hidden>${how}
+        <p>Stand on the fire step to see over the sandbags; crouch to duck. Ladders: walk into them.
+        Head shots kill outright; shoot limbs off to slow them. Hold until the wave breaks.</p></div>
+      <div class="page settings" hidden></div>
+      <div class="page credits" hidden>
+        <p>Made for Tim. Code, guns, trench, weather and every sound made for Fogline.</p>
+        <p>Bodies, faces and clothes: MakeHuman / MPFB (CC0). Animations: Quaternius Universal Animation Library (CC0).
+        Some textures and rocks: Poly Haven (CC0). Full list in CREDITS.md.</p></div>
+      <button data-a="back" class="back" hidden>Back</button>
+      ${o.best > 0 ? `<p class="best">Best: held ${o.best} wave${o.best === 1 ? '' : 's'}</p>` : ''}
+    </section>`
+  root.append(el)
+  const main = el.querySelector<HTMLElement>('.main')!
+  const back = el.querySelector<HTMLElement>('.back')!
+  const pages = [...el.querySelectorAll<HTMLElement>('.page')]
+  const show = (name: string | null) => {
+    main.hidden = !!name
+    back.hidden = !name
+    for (const p of pages) p.hidden = !p.classList.contains(name ?? '-')
+    if (name === 'settings') buildSettings(el.querySelector<HTMLElement>('.page.settings')!)
+  }
+  el.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
+    if (a === 'play') { el.remove(); o.onPlay() }
+    if (a === 'how' || a === 'settings' || a === 'credits') show(a)
+    if (a === 'back') show(null)
+  })
+  return { close: () => el.remove() }
+}
