@@ -10,6 +10,7 @@ import type { MixGroup } from '../engine/mix.ts'
 import { settings } from '../engine/settings.ts'
 import type { Zombie } from './zombie.ts'
 import { T, inTrench } from './map.ts'
+import { FX } from '../engine/gunfx.ts'
 
 type Loop = { stop(): void; gain: GainNode } | null
 /** What the soundscape needs to know about each soldier on the fire step. */
@@ -66,6 +67,12 @@ export class Soundscape {
   constructor(private audio: Audio) {
     // the parapet between the player (down in the trench) and anything out in the field
     audio.occlusion = (at) => (inTrench(at.x, at.z) ? 0 : audio.enclosed)
+    // third person: an empty case clinks where it first strikes the duckboards (the recording carries its own
+    // little bounces, so later, slower bounces stay quiet)
+    FX.land = (at, kind, speed) => {
+      if (speed < 2.5) return
+      this.audio.play(kind === 'shell' ? 'shotshell' : 'shell', { at: at.clone(), volume: Math.min(1, speed / 3.5) * 0.55, ref: 2, rate: kind === 'pistol' ? 1.15 : 0.95 + Math.random() * 0.1 })
+    }
   }
 
   /** Silence the beds (game over). */

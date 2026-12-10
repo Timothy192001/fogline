@@ -337,8 +337,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   with nothing flying they cost 0 triangles (was ~23k).
 - **Shotgun pick-up:** the trench shotgun lies along an open box of red cartridges by the right dugout
   (`T.dugouts[2] + 1.7`); TAKE racks the pump (`pump_back`/`pump_fwd`) and unlocks it, then the box gives ammo
-  (`PICKUPS.box.shotgun` 8 shells, plus the others). `hint()` names the Lewis gun first, then the shotgun.
+  (`PICKUPS.box.shotgun` 12 shells, plus the others). `hint()` names the Lewis gun first, then the shotgun.
   Merged pick-ups now take a textured material's average colour (blued steel stays dark), 3 meshes.
+- **Case clinks (third person):** `FX.land` in `gunfx.ts` (Characters' file, 2-line hook) is set by `soundscape.ts`:
+  a case's first strike on the floor plays `shell` (brass) or `shotshell` (paper hull) where it lands.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

@@ -15,6 +15,8 @@ export const FX = {
   /** Bounce: how much speed a case keeps off the ground, up and along. */
   bounce: 0.32,
   slide: 0.45,
+  /** Called when a case strikes the ground (Sound chat hook: soundscape.ts plays the clink). */
+  land: null as null | ((at: THREE.Vector3, kind: CaseKind, speed: number) => void),
 }
 
 interface Brass { o: THREE.Object3D; kind: CaseKind; v: THREE.Vector3; w: THREE.Vector3; age: number; rest: boolean; r: number }
@@ -110,6 +112,7 @@ export class GunFx {
       const g = floor(p.x, p.z, p.y + 0.3)
       if (p.y < g + b.r && b.v.y < 0) {
         p.y = g + b.r
+        if (b.v.y < -0.6) FX.land?.(p, b.kind, -b.v.y)
         b.v.y = -b.v.y * FX.bounce
         b.v.x *= FX.slide; b.v.z *= FX.slide
         b.w.multiplyScalar(0.5)

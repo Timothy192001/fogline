@@ -13,7 +13,7 @@ export const PICKUPS = {
   /** How close (m, along the ground) you must be to take something. */
   reach: 1.35,
   /** What one ammo box gives (rounds of spare ammunition per gun), and how long before it is refilled (s). */
-  box: { rifle: 20, pistol: 12, mg: 47, shotgun: 8 } as Record<GunId, number>,
+  box: { rifle: 20, pistol: 12, mg: 47, shotgun: 12 } as Record<GunId, number>,
   refill: 120,
 }
 
