@@ -196,8 +196,8 @@ that chat's own section below. Small commits; before every push: `git pull --reb
 | Chat | Owns (may edit) | Must not edit |
 |---|---|---|
 | Main | `src/game/map.ts`, `atmosphere.ts`, `game.ts`, `waves.ts`, `hud.ts`, `combat.ts`, `gear.ts`, `src/engine/sky.ts`, `stage.ts`, `perf.ts` and the rest of `src/engine/` not listed below, `public/textures/` | sound + character files |
-| Sound | `src/engine/sfx.ts`, `src/engine/audio.ts`, `src/game/soundscape.ts`, `public/audio/` | everything else |
-| Characters | `recipes/`, `tools/forge/`, `public/models/`, `src/engine/character.ts`, `src/engine/fps.ts`, `src/game/viewmodel.ts`, and new third-person / animator / camera files | everything else |
+| Sound | `src/engine/sfx.ts`, `src/engine/audio.ts`, `src/game/soundscape.ts`, `public/audio/`, `src/game/gore.ts`, `src/game/limbs.ts`, new `src/game/pickups.ts`, the barbed-wire section of `map.ts` | everything else |
+| Characters | `recipes/`, `tools/forge/`, `public/models/`, `src/engine/character.ts`, `src/engine/fps.ts`, `src/game/viewmodel.ts`, `src/game/guns.ts` (gun models and numbers, from today), and new third-person / animator / camera files | everything else |
 
 Direction change (Tim, via the Characters chat): third-person over-the-shoulder view, with characters and movement
 taken from Elemental Bastions (copied, never edited). The Main chat matches the map and lighting to the reference
