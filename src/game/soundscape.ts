@@ -24,6 +24,11 @@ export class Soundscape {
   private lastStride = 0
   /** Ladder: the rung last touched (rungs every 0.314 m, as map.ts builds them), or NaN off a ladder. */
   private rung = NaN
+  /** The player's health last frame, and the timers for the heart and breath when badly hurt. */
+  private hp = 100
+  private heartT = 0
+  private breathT = 0
+  private gruntT = 0
   private musicLevel = 0
   /** The code-made drone fading out while the recorded music fades in (0..1 progress). */
   private musicOld: Loop = null
@@ -134,7 +139,7 @@ export class Soundscape {
     return p.z < T.stepEdge || (p.z > -0.32 && p.z < 0.78) ? 'step_wood' : 'step'
   }
 
-  update(dt: number, o: { zombies: Zombie[]; stride: number; speed: number; grounded: boolean; climbing?: boolean; inWave: boolean; cam: THREE.Camera; onBoom?: (k: number) => void }): void {
+  update(dt: number, o: { zombies: Zombie[]; stride: number; speed: number; grounded: boolean; climbing?: boolean; hp?: number; inWave: boolean; cam: THREE.Camera; onBoom?: (k: number) => void }): void {
     const ctx = this.audio.ctx
     if (!ctx || ctx.state !== 'running' || this.stopped) return
     // the beds start as soon as their sound is ready, and cross-fade to the recording when it arrives
@@ -299,6 +304,28 @@ export class Soundscape {
     if (!o.grounded && this.wasGrounded) this.audio.play(this.surface(o.cam.position), { volume: 0.45, group: 'effects', rate: 1.1 })
     if (o.grounded) this.airT = 0
     this.wasGrounded = o.grounded
+
+    // the player hurt: a grunt when a blow lands; badly hurt, the heart pounds and the breath comes hard
+    if (o.hp !== undefined) {
+      this.gruntT -= dt
+      if (o.hp < this.hp - 1 && o.hp > 0 && this.gruntT <= 0) {
+        this.audio.play('shurt', { volume: 0.75, group: 'voice', rate: 0.9 + Math.random() * 0.08 })
+        this.gruntT = 0.6
+      }
+      this.hp = o.hp
+      const bad = Math.min(1, Math.max(0, (40 - o.hp) / 32)) // 0 at 40 hp, 1 at 8 hp and below
+      this.heartT -= dt
+      if (bad > 0 && o.hp > 0 && this.heartT <= 0) {
+        this.audio.play('heartbeat', { volume: 0.35 + bad * 0.55, group: 'effects' })
+        this.heartT = 1.0 - bad * 0.45 // 60 -> 109 beats a minute
+      }
+      this.breathT -= dt
+      const winded = Math.min(1, Math.max(0, (55 - o.hp) / 40))
+      if (winded > 0 && o.hp > 0 && this.breathT <= 0) {
+        this.audio.play('breath', { volume: 0.2 + winded * 0.35, group: 'effects', rate: 0.95 + winded * 0.15 })
+        this.breathT = 2.1 - winded * 0.5 + Math.random() * 0.3
+      }
+    }
 
     // ladders: a boot or hand on each wooden rung going up, a scrape stepping off at the top
     if (o.climbing) {

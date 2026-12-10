@@ -159,6 +159,44 @@ function thud(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** The player's own heart when badly hurt: lub-dub, deep with a bit of 110 Hz so phone speakers carry it. */
+function heartbeat(ctx: BaseAudioContext): AudioBuffer {
+  return buf(ctx, 0.75, (d, sr) => {
+    const beat = (at: number, k: number) => {
+      const n = noise(Math.floor(sr * 0.2), 77 + k)
+      lowpass(n, sr, 160)
+      let ph = 0
+      for (let i = 0; i < n.length; i++) {
+        const t = i / sr, f = 62 - 22 * Math.min(1, t / 0.1)
+        ph += (2 * Math.PI * f) / sr
+        const env = Math.min(1, t / 0.008) * Math.exp(-t / 0.055)
+        n[i] = (Math.sin(ph) + 0.35 * Math.sin(ph * 1.9) + n[i] * 2) * env * k
+      }
+      mixInto(d, n, Math.floor(at * sr), 1)
+    }
+    beat(0, 1)
+    beat(0.27, 0.7)
+  })
+}
+
+/** Heavy breathing when hurt: a ragged in-breath and a longer, darker out-breath. */
+function breath(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 1.7, (d, sr) => {
+    const inn = noise(Math.floor(sr * 0.55), seed + 90), out = noise(Math.floor(sr * 0.8), seed + 95)
+    highpass(inn, sr, 700); lowpass(inn, sr, 3200)
+    highpass(out, sr, 250); lowpass(out, sr, 1300)
+    const shape = (n: Float32Array, rough: number) => {
+      for (let i = 0; i < n.length; i++) {
+        const u = i / n.length
+        n[i] *= Math.sin(Math.PI * Math.min(1, u * 1.4)) ** 1.5 * (1 + rough * Math.sin(i / sr * 2 * Math.PI * (9 + seed)))
+      }
+    }
+    shape(inn, 0.4); shape(out, 0.25)
+    mixInto(d, inn, 0, 0.7)
+    mixInto(d, out, Math.floor(sr * (0.7 + seed * 0.05)), 1)
+  })
+}
+
 /** Bullet into planks / crates: a hollow knock with a splintery edge. */
 function wood(ctx: BaseAudioContext, seed: number): AudioBuffer {
   return buf(ctx, 0.22, (d, sr) => {
@@ -350,6 +388,8 @@ export const SFX: Record<string, Maker> = {
   thud: (c) => variants(3, (s) => thud(c, s)),
   thud_wood: (c) => variants(3, (s) => wood(c, s)),
   wire: (c) => variants(3, (s) => rattle(c, s)),
+  heartbeat: (c) => [heartbeat(c)],
+  breath: (c) => variants(3, (s) => breath(c, s)),
 }
 
 /**

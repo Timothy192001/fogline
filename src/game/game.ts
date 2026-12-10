@@ -262,7 +262,7 @@ export class Game {
     this.atmo.thickness = 1 + this.horde.gloom * 0.8
     this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {
-      zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded, climbing: this.player.climbing,
+      zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded, climbing: this.player.climbing, hp: this.hp,
       inWave: !this.horde.inBreak, cam: this.stage.camera, onBoom: (k) => this.player.shake(k),
     })
     cb.update(dt)
