@@ -166,8 +166,21 @@ export class ThirdPerson {
     return g.root.localToWorld(out.copy(g.muzzle))
   }
 
+  /**
+   * On a mounted gun (emplacement.ts owns that view): hide the body and the held gun, and leave the camera
+   * alone, so the caller places it behind the sights. update() does nothing while this is on.
+   */
+  setMounted(on: boolean): void {
+    if (on === this.mounted) return
+    this.mounted = on
+    if (this.c) this.c.root.visible = !on
+    for (const [id, g] of this.guns) g.root.visible = !on && id === this.gunId
+  }
+  private mounted = false
+
   /** Place the body, the gun and the camera. Call instead of player.applyCamera. */
   update(dt: number, cam: THREE.PerspectiveCamera, held: HeldState, adsK: number): void {
+    if (this.mounted) return
     const p = this.player
     // ----- camera -----
     this.aimK += ((held.aiming ? 1 : 0) - this.aimK) * Math.min(1, dt * 10)
