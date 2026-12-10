@@ -7,6 +7,7 @@ import { Body } from '../engine/body.ts'
 import { dress } from './gear.ts'
 import { rifleReady } from './poses.ts'
 import { standGait } from '../engine/gait.ts'
+import { HitReact } from './reactions.ts'
 import { buildGun } from './guns.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { T } from './map.ts'
@@ -51,6 +52,8 @@ class Soldier implements Defender {
   private skipDt = 0
   camDist = 0
   reported = false
+  /** Jolt when a zombie lands a blow (reactions.ts, Sound chat). */
+  readonly react = new HitReact()
 
   constructor(readonly c: Character, readonly name: string, readonly home: THREE.Vector3) {
     dress(c, c.meta.gear ?? {})
@@ -62,9 +65,10 @@ class Soldier implements Defender {
 
   get pos(): THREE.Vector3 { return this.c.root.position }
 
-  hurt(dmg: number): void {
+  hurt(dmg: number, from?: THREE.Vector3): void {
     if (!this.alive) return
     this.hp -= dmg
+    if (from) this.react.hit(new THREE.Vector3(this.pos.x - from.x, 0, this.pos.z - from.z), dmg * 12, 'torso', 1.1)
     if (this.hp <= 0) {
       this.alive = false
       this.body.playOnce('Death01', 0.15, 1)
@@ -103,7 +107,7 @@ class Soldier implements Defender {
     rifleReady(this.body, ad, up)
     // head follows the aim
     this.body.aim('neck_01', 'Head', new THREE.Vector3(this.aimDir.x * 0.3, 1, this.aimDir.z * 0.3).normalize(), 0.5)
-    this.c.model.updateMatrixWorld(true)
+    this.react.update(dt, this.body, this.c.root, this.c.model, false)
     this.placeRifle()
   }
 

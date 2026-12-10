@@ -11,6 +11,7 @@ import { shamble, crawl } from './poses.ts'
 import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs, type PartId } from './limbs.ts'
 import { settings } from '../engine/settings.ts'
 import { groundAt } from './map.ts'
+import { HitReact } from './reactions.ts'
 
 export interface Hit {
   part: PartId
@@ -79,6 +80,8 @@ export class Zombie {
   /** Hit flinch (0..1) to jolt the body when shot. */
   flinch = 0
   private flinchDir = new THREE.Vector3()
+  /** Stagger, knock-back and directional death falls (reactions.ts, Sound chat). */
+  readonly react = new HitReact()
 
   constructor(readonly c: Character, readonly kind: ZombieKind) {
     dress(c, c.meta.gear ?? {})
@@ -120,6 +123,8 @@ export class Zombie {
     this.limbHp = { upperarm_l: arm, upperarm_r: arm, forearm_l: arm * 0.8, forearm_r: arm * 0.8, thigh_l: leg, thigh_r: leg, shin_l: leg * 0.8, shin_r: leg * 0.8 }
     this.setCrawl(this.kind === 'crawler')
     this.fallT = 1
+    this.react.reset(this.c.model)
+    this.body.mixer.stopAllAction() // a reused zombie's death clip must not stay mixed into its walk
     this.body.current = ''
     this.loco()
     this.c.root.visible = true
@@ -153,7 +158,7 @@ export class Zombie {
       const legs = (L.has('thigh_l') || L.has('shin_l') ? 0 : 1) + (L.has('thigh_r') || L.has('shin_r') ? 0 : 1)
       let sp = this.crawling ? (this.kind === 'crawler' ? 0.95 : 0.55) * (legs === 0 ? 0.8 : 1) : this.speed
       if (this.swing > 0) sp *= 0.15
-      sp *= this.slow
+      sp *= this.slow * this.react.slow
       // crawlers pull in surges
       const surge = this.crawling ? 0.45 + 0.55 * Math.max(0, Math.sin(this.time * 2.2 + this.seed * 6)) : 1
       this.pos.x += this.steerX * sp * surge * dt
@@ -192,6 +197,7 @@ export class Zombie {
       this.flinch = Math.max(0, this.flinch - dt * 5)
       this.body.twist('spine_02', this.flinchDir, this.flinch * 0.35)
     }
+    this.react.update(dt, this.body, this.c.root, this.c.model, !this.manual, !this.crawling)
   }
 
   /** Bullet test against every body part. */
@@ -252,6 +258,7 @@ export class Zombie {
     }
     this.flinch = 1
     this.flinchDir.set(dir.z, 0, -dir.x).normalize()
+    this.react.hit(dir, amount, part, this.kind === 'tank' ? 2.5 : this.kind === 'runner' ? 0.85 : 1)
     if (part === 'head') {
       if (headPops && settings.gore === 'full') severed.push(...sever(this.c, this.limbs, 'head'))
       this.die()
@@ -282,7 +289,7 @@ export class Zombie {
   die(): void {
     this.alive = false
     this.deadT = 0
-    if (!this.crawling) this.body.playOnce('Death01', 0.1, 0.9 + Math.random() * 0.3)
+    if (!this.crawling) this.react.fall(this.body, this.heading)
   }
 
   /** Corpses sink into the mud after a while (so the field doesn't fill up). Returns true when gone. */
