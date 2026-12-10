@@ -1,0 +1,17 @@
+{
+  "name": "Private Lin",
+  "id": "soldier_6",
+  "model": "soldier_6.glb",
+  "lod": "soldier_6.lod.glb",
+  "far": "soldier_6.far.glb",
+  "animations": "animations.glb",
+  "height": 1.564,
+  "builtHeight": 1.564,
+  "rig": "makehuman",
+  "hipScale": 0.8910578675640617,
+  "kind": "soldier",
+  "gear": {
+    "helmet": true,
+    "scarf": "#5a5248"
+  }
+}

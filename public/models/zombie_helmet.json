@@ -1,0 +1,18 @@
+{
+  "name": "Helmeted dead",
+  "id": "zombie_helmet",
+  "model": "zombie_helmet.glb",
+  "lod": "zombie_helmet.lod.glb",
+  "far": "zombie_helmet.far.glb",
+  "animations": "animations.glb",
+  "height": 1.723,
+  "builtHeight": 1.723,
+  "rig": "makehuman",
+  "hipScale": 0.9963703099666171,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler",
+    "helmet": true,
+    "armoured": true
+  }
+}

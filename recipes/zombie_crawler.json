@@ -1,0 +1,36 @@
+{
+ "name": "Crawler",
+ "id": "zombie_crawler",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.5,
+  "muscle": 0.4,
+  "weight": 0.35,
+  "height": 0.5,
+  "proportions": 0.5,
+  "skin": "middleage_african_male",
+  "hair": "short01",
+  "hair_color": "#141010",
+  "top": "male_casualsuit01"
+ },
+ "trench": {
+  "kind": "zombie",
+  "uniform": "#55503a",
+  "mud": 0.85,
+  "grime": 0.6,
+  "decay": 0.9,
+  "tears": 0.55,
+  "wounds": 9,
+  "blood": 0.9,
+  "skin": "#6f7564",
+  "seed": 23
+ },
+ "gear": {
+  "type": "crawler"
+ }
+}

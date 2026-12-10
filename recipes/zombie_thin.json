@@ -1,0 +1,35 @@
+{
+ "name": "Thin dead",
+ "id": "zombie_thin",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.4,
+  "muscle": 0.25,
+  "weight": 0.12,
+  "height": 0.6,
+  "proportions": 0.4,
+  "skin": "young_caucasian_male",
+  "hair": "short04",
+  "hair_color": "#2b2520",
+  "top": "male_casualsuit01"
+ },
+ "trench": {
+  "kind": "zombie",
+  "uniform": "#55503a",
+  "mud": 0.85,
+  "grime": 0.6,
+  "decay": 0.8,
+  "tears": 0.4,
+  "wounds": 7,
+  "blood": 0.6,
+  "seed": 21
+ },
+ "gear": {
+  "type": "shambler"
+ }
+}

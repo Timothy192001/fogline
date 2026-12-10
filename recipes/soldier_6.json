@@ -1,0 +1,33 @@
+{
+ "name": "Private Lin",
+ "id": "soldier_6",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow002",
+  "shoes": "shoes03",
+  "age": 0.36,
+  "muscle": 0.58,
+  "weight": 0.42,
+  "height": 0.48,
+  "proportions": 0.6,
+  "skin": "young_asian_male",
+  "hair": "short02",
+  "hair_color": "#151110",
+  "top": "male_casualsuit02"
+ },
+ "trench": {
+  "kind": "soldier",
+  "uniform": "#5f5a3c",
+  "mud": 0.7,
+  "grime": 0.4,
+  "stubble": 0.0,
+  "seed": 16
+ },
+ "gear": {
+  "helmet": true,
+  "scarf": "#5a5248"
+ }
+}

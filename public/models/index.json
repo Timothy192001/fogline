@@ -1,0 +1,57 @@
+[
+  {
+    "id": "soldier_1",
+    "name": "Private Hale",
+    "kind": "soldier"
+  },
+  {
+    "id": "soldier_2",
+    "name": "Corporal Mercer",
+    "kind": "soldier"
+  },
+  {
+    "id": "soldier_3",
+    "name": "Private Okafor",
+    "kind": "soldier"
+  },
+  {
+    "id": "soldier_4",
+    "name": "Lance Corporal Byrne",
+    "kind": "soldier"
+  },
+  {
+    "id": "soldier_5",
+    "name": "Sergeant Novak",
+    "kind": "soldier"
+  },
+  {
+    "id": "soldier_6",
+    "name": "Private Lin",
+    "kind": "soldier"
+  },
+  {
+    "id": "zombie_crawler",
+    "name": "Crawler",
+    "kind": "zombie"
+  },
+  {
+    "id": "zombie_heavy",
+    "name": "Heavy dead",
+    "kind": "zombie"
+  },
+  {
+    "id": "zombie_helmet",
+    "name": "Helmeted dead",
+    "kind": "zombie"
+  },
+  {
+    "id": "zombie_runner",
+    "name": "Runner",
+    "kind": "zombie"
+  },
+  {
+    "id": "zombie_thin",
+    "name": "Thin dead",
+    "kind": "zombie"
+  }
+]

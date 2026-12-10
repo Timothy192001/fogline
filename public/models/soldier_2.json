@@ -1,0 +1,17 @@
+{
+  "name": "Corporal Mercer",
+  "id": "soldier_2",
+  "model": "soldier_2.glb",
+  "lod": "soldier_2.lod.glb",
+  "far": "soldier_2.far.glb",
+  "animations": "animations.glb",
+  "height": 1.83,
+  "builtHeight": 1.83,
+  "rig": "makehuman",
+  "hipScale": 1.0691847536758115,
+  "kind": "soldier",
+  "gear": {
+    "helmet": true,
+    "scarf": "#4a443a"
+  }
+}

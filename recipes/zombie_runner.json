@@ -1,0 +1,36 @@
+{
+ "name": "Runner",
+ "id": "zombie_runner",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.32,
+  "muscle": 0.6,
+  "weight": 0.3,
+  "height": 0.6,
+  "proportions": 0.6,
+  "skin": "young_caucasian_male2",
+  "hair": "short03",
+  "hair_color": "#3d2a1a",
+  "top": "male_casualsuit04"
+ },
+ "trench": {
+  "kind": "zombie",
+  "uniform": "#55503a",
+  "mud": 0.85,
+  "grime": 0.6,
+  "decay": 0.55,
+  "tears": 0.35,
+  "wounds": 5,
+  "blood": 0.8,
+  "skin": "#858a76",
+  "seed": 24
+ },
+ "gear": {
+  "type": "runner"
+ }
+}

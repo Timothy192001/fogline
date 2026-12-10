@@ -1,0 +1,16 @@
+{
+  "name": "Lance Corporal Byrne",
+  "id": "soldier_4",
+  "model": "soldier_4.glb",
+  "lod": "soldier_4.lod.glb",
+  "far": "soldier_4.far.glb",
+  "animations": "animations.glb",
+  "height": 1.681,
+  "builtHeight": 1.681,
+  "rig": "makehuman",
+  "hipScale": 0.9678206716270182,
+  "kind": "soldier",
+  "gear": {
+    "helmet": true
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "Thin dead",
+  "id": "zombie_thin",
+  "model": "zombie_thin.glb",
+  "lod": "zombie_thin.lod.glb",
+  "far": "zombie_thin.far.glb",
+  "animations": "animations.glb",
+  "height": 1.722,
+  "builtHeight": 1.722,
+  "rig": "makehuman",
+  "hipScale": 0.9903830313047802,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  }
+}

@@ -58,6 +58,16 @@ export function createStage(canvas: HTMLCanvasElement, time: TimeOfDay = 'foglin
 
   const sky = makeSkyDome(look)
   scene.add(sky)
+  // sky-made environment light (reflections on steel and wet mud, soft fill in the shade)
+  {
+    const envScene = new THREE.Scene()
+    const envSky = makeSkyDome(look)
+    envScene.add(envSky)
+    const pm = new THREE.PMREMGenerator(renderer)
+    scene.environment = pm.fromScene(envScene, 0.04).texture
+    scene.environmentIntensity = look.envIntensity
+    pm.dispose()
+  }
 
   const follow = (p: THREE.Vector3) => {
     // snap to a 1 m grid so the shadow edges don't crawl as you walk

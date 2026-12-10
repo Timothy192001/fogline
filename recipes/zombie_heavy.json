@@ -1,0 +1,36 @@
+{
+ "name": "Heavy dead",
+ "id": "zombie_heavy",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.6,
+  "muscle": 0.5,
+  "weight": 0.92,
+  "height": 0.55,
+  "proportions": 0.45,
+  "skin": "middleage_caucasian_male",
+  "hair": "short02",
+  "hair_color": "#3a3028",
+  "top": "male_casualsuit05"
+ },
+ "trench": {
+  "kind": "zombie",
+  "uniform": "#55503a",
+  "mud": 0.85,
+  "grime": 0.6,
+  "decay": 0.65,
+  "tears": 0.3,
+  "wounds": 5,
+  "blood": 0.7,
+  "skin": "#7a806a",
+  "seed": 22
+ },
+ "gear": {
+  "type": "tank"
+ }
+}

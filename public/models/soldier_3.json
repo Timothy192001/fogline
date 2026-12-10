@@ -1,0 +1,17 @@
+{
+  "name": "Private Okafor",
+  "id": "soldier_3",
+  "model": "soldier_3.glb",
+  "lod": "soldier_3.lod.glb",
+  "far": "soldier_3.far.glb",
+  "animations": "animations.glb",
+  "height": 1.718,
+  "builtHeight": 1.718,
+  "rig": "makehuman",
+  "hipScale": 0.996032913531288,
+  "kind": "soldier",
+  "gear": {
+    "helmet": false,
+    "cap": true
+  }
+}

@@ -5,7 +5,9 @@ const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const ui = document.querySelector<HTMLElement>('#ui')!
 const boot = document.querySelector<HTMLElement>('#boot')!
 
-try {
+if (new URLSearchParams(location.search).has('lineup')) {
+  void import('./game/lineup.ts').then((m) => m.runLineup(canvas, ui)).then(() => { boot.hidden = true })
+} else try {
   const game = new Game(canvas, ui)
   ;(window as unknown as { fogline: Game }).fogline = game
   game.init()

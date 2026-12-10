@@ -1,0 +1,33 @@
+{
+ "name": "Lance Corporal Byrne",
+ "id": "soldier_4",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow003",
+  "shoes": "shoes03",
+  "age": 0.46,
+  "muscle": 0.74,
+  "weight": 0.5,
+  "height": 0.5,
+  "proportions": 0.6,
+  "skin": "young_caucasian_male2",
+  "hair": "short03",
+  "hair_color": "#6b4a2c",
+  "top": "male_casualsuit04"
+ },
+ "trench": {
+  "kind": "soldier",
+  "uniform": "#5e5838",
+  "mud": 0.65,
+  "grime": 0.55,
+  "stubble": 0.4,
+  "sleeves_rolled": true,
+  "seed": 14
+ },
+ "gear": {
+  "helmet": true
+ }
+}

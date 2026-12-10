@@ -1,0 +1,131 @@
+// Kit worn on top of the body, made in code (original shapes, no outside models):
+// a steel helmet with a wide brim, a soft field cap, a wool scarf. Fixed to the head / neck bones.
+import * as THREE from 'three'
+import type { Character } from '../engine/character.ts'
+
+export interface Gear {
+  helmet?: boolean
+  cap?: boolean
+  scarf?: string
+  armoured?: boolean
+}
+
+let helmetGeo: THREE.BufferGeometry | null = null
+let helmetMat: THREE.MeshStandardMaterial | null = null
+
+/** A shallow steel bowl with a wide flat brim and a rolled edge (generic WW1-era shape). */
+function helmetGeometry(): THREE.BufferGeometry {
+  if (helmetGeo) return helmetGeo
+  // profile from the crown (x = 0) out to the brim edge, y up; metres
+  const pts: THREE.Vector2[] = []
+  const crownR = 0.104, crownH = 0.088
+  for (let i = 0; i <= 12; i++) {
+    const a = (i / 12) * (Math.PI / 2)
+    // a fuller dome than a half-ellipse: flatter top, steeper sides
+    pts.push(new THREE.Vector2(Math.pow(Math.sin(a), 0.8) * crownR, Math.pow(Math.cos(a), 1.25) * crownH))
+  }
+  pts.push(new THREE.Vector2(crownR + 0.006, -0.006))
+  pts.push(new THREE.Vector2(crownR + 0.036, -0.02)) // brim slopes down
+  pts.push(new THREE.Vector2(crownR + 0.043, -0.027)) // rolled rim
+  pts.push(new THREE.Vector2(crownR + 0.04, -0.032))
+  pts.push(new THREE.Vector2(crownR + 0.032, -0.027))
+  pts.push(new THREE.Vector2(crownR + 0.004, -0.013)) // underside back to the bowl
+  pts.push(new THREE.Vector2(crownR - 0.006, -0.006))
+  const g = new THREE.LatheGeometry(pts, 40)
+  // slightly oval (longer front to back), like the real thing
+  g.scale(1.0, 1.0, 1.1)
+  g.computeVertexNormals()
+  helmetGeo = g
+  return g
+}
+
+function helmetMaterial(): THREE.MeshStandardMaterial {
+  if (helmetMat) return helmetMat
+  // painted steel: matt khaki-green paint, worn to metal at the rim (a canvas texture for the wear)
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const x = c.getContext('2d')!
+  x.fillStyle = '#6a6c4c'
+  x.fillRect(0, 0, 256, 256)
+  for (let i = 0; i < 1400; i++) {
+    const v = Math.random()
+    x.fillStyle = v > 0.92 ? 'rgba(120,112,95,0.5)' : v > 0.6 ? 'rgba(40,36,26,0.25)' : 'rgba(95,100,72,0.2)'
+    const r = Math.random() * 3 + 0.5
+    x.beginPath(); x.arc(Math.random() * 256, Math.random() * 256, r, 0, 7); x.fill()
+  }
+  // mud smears
+  for (let i = 0; i < 30; i++) {
+    x.fillStyle = `rgba(58,47,36,${0.2 + Math.random() * 0.3})`
+    x.beginPath(); x.ellipse(Math.random() * 256, 150 + Math.random() * 106, 10 + Math.random() * 25, 4 + Math.random() * 8, Math.random(), 0, 7); x.fill()
+  }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  helmetMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.68, metalness: 0.15, side: THREE.DoubleSide })
+  return helmetMat
+}
+
+function capMesh(): THREE.Object3D {
+  const g = new THREE.Group()
+  const wool = new THREE.MeshStandardMaterial({ color: 0x4f4a33, roughness: 0.95 })
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.1, 0.07, 24, 1), wool)
+  crown.scale.z = 1.12
+  crown.position.y = 0.01
+  const top = new THREE.Mesh(new THREE.SphereGeometry(0.113, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), wool)
+  top.scale.set(1.04, 0.35, 1.16)
+  top.position.y = 0.045
+  const peak = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.006, 20, 1, false, -Math.PI / 2.6, Math.PI / 1.3),
+    new THREE.MeshStandardMaterial({ color: 0x2a2219, roughness: 0.6 }))
+  peak.position.set(0, -0.02, 0.06)
+  peak.rotation.x = 0.18
+  g.add(crown, top, peak)
+  return g
+}
+
+function scarfMesh(colour: string): THREE.Mesh {
+  const g = new THREE.TorusGeometry(0.075, 0.03, 10, 28)
+  g.rotateX(Math.PI / 2)
+  g.scale(1.1, 1, 1.0)
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: new THREE.Color(colour), roughness: 1 }))
+  return m
+}
+
+/** Put the character's kit on (call right after loading, before any animation plays). */
+export function dress(c: Character, gear: Gear): THREE.Object3D[] {
+  const out: THREE.Object3D[] = []
+  c.model.updateMatrixWorld(true)
+  const head = c.bones.get('Head')
+  const neck = c.bones.get('neck_01')
+  if (head && (gear.helmet || gear.cap)) {
+    // top of the skull: the skin mesh's highest point (in the bind pose, before any animation)
+    let top = (c.meta.builtHeight ?? c.meta.height) * c.model.scale.y
+    const all = [...c.detail.high, ...c.detail.low, ...c.detail.far]
+    const skinMesh = c.detail.high.find((m) => (m.material as THREE.Material).name === 'mh_skin')
+    if (skinMesh) {
+      skinMesh.computeBoundingBox()
+      const bb = skinMesh.boundingBox!.clone().applyMatrix4(skinMesh.matrixWorld)
+      top = c.root.worldToLocal(new THREE.Vector3(0, bb.max.y, 0)).y
+    }
+    // short hair is hidden under the helmet / cap (it would poke through)
+    for (const m of all) if ((m.material as THREE.Material).name.includes('hair')) { m.visible = false; m.userData.hidden = true }
+    const hp = head.getWorldPosition(new THREE.Vector3())
+    const thing = gear.helmet ? new THREE.Mesh(helmetGeometry(), helmetMaterial()) : capMesh()
+    thing.traverse((o) => { o.castShadow = true })
+    // crown just above the top of the skull, centred over the head, a touch forward
+    const local = c.root.worldToLocal(hp.clone())
+    thing.position.set(local.x, top - (gear.helmet ? 0.072 : 0.06), local.z + 0.006)
+    thing.rotation.x = gear.helmet ? -0.06 : -0.1
+    c.root.add(thing)
+    head.attach(thing)
+    out.push(thing)
+  }
+  if (neck && gear.scarf) {
+    const s = scarfMesh(gear.scarf)
+    const np = c.root.worldToLocal(neck.getWorldPosition(new THREE.Vector3()))
+    s.position.set(np.x, np.y + 0.02, np.z + 0.005)
+    s.castShadow = true
+    c.root.add(s)
+    neck.attach(s)
+    out.push(s)
+  }
+  return out
+}

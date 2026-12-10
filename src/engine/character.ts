@@ -24,8 +24,12 @@ export interface CharacterMeta {
   /** 'makehuman': the model keeps its own bone lengths (play only rotations, hips scaled by hipScale). */
   rig?: 'makehuman'
   hipScale?: number
-  /** Simplified copy for far-away characters (same skeleton), relative to this file. */
+  /** Simplified copies for mid / far distance (same skeleton), relative to this file. */
   lod?: string
+  far?: string
+  /** Fogline: soldier or zombie, and worn kit (helmet, cap, scarf). */
+  kind?: 'soldier' | 'zombie'
+  gear?: Record<string, any>
   builtHeight?: number
   recipe?: Record<string, any>
 }
@@ -45,25 +49,30 @@ export interface Character {
   material: THREE.MeshStandardMaterial | null
   /** Bones by name (pelvis, spine_01..03, neck_01, Head, upperarm_l, lowerarm_l, hand_l, thigh_l, calf_l, foot_l, ... _r). */
   bones: Map<string, THREE.Bone>
-  /** Full and simplified meshes (the simplified ones only if loaded with { lod: true }). */
-  detail: { high: THREE.SkinnedMesh[]; low: THREE.SkinnedMesh[]; level: 'high' | 'low' }
+  /** Full, simplified and very simple meshes (the last two only if loaded with { lod: true }). */
+  detail: { high: THREE.SkinnedMesh[]; low: THREE.SkinnedMesh[]; far: THREE.SkinnedMesh[]; level: Detail }
 }
 
-/** Show the full or the simplified meshes (both are driven by the same skeleton). */
-export function setDetail(c: Character, level: 'high' | 'low'): void {
-  if (!c.detail.low.length) level = 'high'
+export type Detail = 'high' | 'low' | 'far'
+
+/** Show one of the three detail levels (all driven by the same skeleton). */
+export function setDetail(c: Character, level: Detail): void {
+  if (level === 'far' && !c.detail.far.length) level = 'low'
+  if (level === 'low' && !c.detail.low.length) level = 'high'
   if (c.detail.level === level) return
   c.detail.level = level
-  for (const m of c.detail.high) m.visible = level === 'high'
-  for (const m of c.detail.low) m.visible = level === 'low'
+  const show = (m: THREE.SkinnedMesh, on: boolean) => { m.visible = on && !m.userData.hidden }
+  for (const m of c.detail.high) show(m, level === 'high')
+  for (const m of c.detail.low) show(m, level === 'low')
+  for (const m of c.detail.far) show(m, level === 'far')
 }
 
-/** Pick the detail level from the distance to the camera (switch at `far` metres, with a little slack). */
-export function updateDetail(c: Character, camera: THREE.Camera, far = 22): void {
-  if (!c.detail.low.length) return
+/** Pick the detail level from the distance to the camera (with a little slack so it doesn't flicker). */
+export function updateDetail(c: Character, camera: THREE.Camera, near = 14, far = 40): void {
   const d = c.root.getWorldPosition(_p).distanceTo(camera.getWorldPosition(_q))
-  if (c.detail.level === 'high' && d > far * 1.08) setDetail(c, 'low')
-  else if (c.detail.level === 'low' && d < far * 0.92) setDetail(c, 'high')
+  const cur = c.detail.level
+  const want: Detail = d > far * (cur === 'far' ? 0.92 : 1.08) ? 'far' : d > near * (cur === 'high' ? 1.08 : 0.92) ? 'low' : 'high'
+  setDetail(c, want)
 }
 const _p = new THREE.Vector3()
 const _q = new THREE.Vector3()
@@ -153,26 +162,27 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
   })
   const high: THREE.SkinnedMesh[] = []
   inner.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) high.push(o as THREE.SkinnedMesh) })
-  // far-away version: its meshes are bound to this character's own skeleton, hidden until needed
-  const low: THREE.SkinnedMesh[] = []
-  if (opts.lod && meta.lod && high.length) {
-    let lodUrl = new URL(meta.lod, base).href
-    if (opts.reload) lodUrl += `?v=${Date.now()}`
-    const lg = await loadGltf(lodUrl).catch(() => null)
+  // simpler versions: their meshes are bound to this character's own skeleton, hidden until needed
+  const extra = async (file: string | undefined, tag: string): Promise<THREE.SkinnedMesh[]> => {
+    const out: THREE.SkinnedMesh[] = []
+    if (!opts.lod || !file || !high.length) return out
+    const lg = await loadGltf(new URL(file, base).href).catch(() => null)
     const skeleton = high[0].skeleton
     lg?.scene.traverse((o) => {
       const s = o as THREE.SkinnedMesh
       if (!s.isSkinnedMesh) return
       const m = new THREE.SkinnedMesh(s.geometry, (s.material as THREE.Material).clone())
-      m.name = s.name + '_lod'
-      m.castShadow = true
+      m.name = s.name + tag
+      m.castShadow = tag === '_lod'
       m.frustumCulled = false
       m.visible = false
       high[0].parent!.add(m)
       m.bind(skeleton, high[0].bindMatrix)
-      low.push(m)
+      out.push(m)
     })
+    return out
   }
+  const [low, far] = await Promise.all([extra(meta.lod, '_lod'), extra(meta.far, '_far')])
   const root = new THREE.Group()
   root.name = meta.id
   root.add(inner)
@@ -180,5 +190,5 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
   const clips = new Map(list.map((c) => [c.name, c] as const))
   const bones = new Map<string, THREE.Bone>()
   inner.traverse((o) => { if ((o as THREE.Bone).isBone) bones.set(o.name, o as THREE.Bone) })
-  return { root, model: inner, clips, meta, material, bones, detail: { high, low, level: 'high' } }
+  return { root, model: inner, clips, meta, material, bones, detail: { high, low, far, level: 'high' } }
 }

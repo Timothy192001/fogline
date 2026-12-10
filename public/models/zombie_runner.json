@@ -1,0 +1,16 @@
+{
+  "name": "Runner",
+  "id": "zombie_runner",
+  "model": "zombie_runner.glb",
+  "lod": "zombie_runner.lod.glb",
+  "far": "zombie_runner.far.glb",
+  "animations": "animations.glb",
+  "height": 1.615,
+  "builtHeight": 1.615,
+  "rig": "makehuman",
+  "hipScale": 0.9266021617428356,
+  "kind": "zombie",
+  "gear": {
+    "type": "runner"
+  }
+}

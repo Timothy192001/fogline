@@ -1,0 +1,32 @@
+{
+ "name": "Private Hale",
+ "id": "soldier_1",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow002",
+  "shoes": "shoes03",
+  "age": 0.42,
+  "muscle": 0.62,
+  "weight": 0.48,
+  "height": 0.56,
+  "proportions": 0.62,
+  "skin": "young_caucasian_male",
+  "hair": "short02",
+  "hair_color": "#2a2018",
+  "top": "male_casualsuit01"
+ },
+ "trench": {
+  "kind": "soldier",
+  "uniform": "#5c5638",
+  "mud": 0.6,
+  "grime": 0.35,
+  "stubble": 0.15,
+  "seed": 11
+ },
+ "gear": {
+  "helmet": true
+ }
+}

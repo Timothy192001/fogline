@@ -1,0 +1,16 @@
+{
+  "name": "Heavy dead",
+  "id": "zombie_heavy",
+  "model": "zombie_heavy.glb",
+  "lod": "zombie_heavy.lod.glb",
+  "far": "zombie_heavy.far.glb",
+  "animations": "animations.glb",
+  "height": 1.777,
+  "builtHeight": 1.777,
+  "rig": "makehuman",
+  "hipScale": 1.0308785773074054,
+  "kind": "zombie",
+  "gear": {
+    "type": "tank"
+  }
+}

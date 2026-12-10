@@ -1,0 +1,16 @@
+{
+  "name": "Sergeant Novak",
+  "id": "soldier_5",
+  "model": "soldier_5.glb",
+  "lod": "soldier_5.lod.glb",
+  "far": "soldier_5.far.glb",
+  "animations": "animations.glb",
+  "height": 1.802,
+  "builtHeight": 1.802,
+  "rig": "makehuman",
+  "hipScale": 1.0526334135668263,
+  "kind": "soldier",
+  "gear": {
+    "helmet": true
+  }
+}
