@@ -188,6 +188,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   field is lit now and then and you can pick out targets in the dark (`busy` in `atmosphere.ts`).
 - Keep for the Sound chat: `Fires.spots`, `Atmosphere.onFlare` and `flareLight` drive the fire crackle and flare
   pop/fizz (the fizz is scaled for `FLARE_POWER` around 420).
+- Loading: the title screen's Play button reads "Getting the line ready… N%" and only works once your soldier, the
+  zombies and the squad have loaded (`loads` in `game.ts`). Progress is megabytes downloaded against the last full
+  load on that device (first visit: ~19 MB). On a phone-speed connection (8 Mbit/s) that is about 24 s; the models
+  (18 MB) are most of it.
 
 ### Sound chat notes
 - **How recordings work:** `src/engine/sfx.ts` `RECORDED` lists each recorded sound and how many variants it has

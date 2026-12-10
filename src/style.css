@@ -7,6 +7,8 @@ html, body { margin: 0; height: 100%; background: #111; overflow: hidden; color:
 #ui { position: fixed; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
 #boot { position: fixed; inset: 0; display: grid; place-items: center; background: #111; letter-spacing: 0.2em; color: var(--dim); }
+/* title Play button while loading: greyed, with a thin progress line along its bottom edge */
+.title button.big:disabled { opacity: 0.75; cursor: default; font-size: 0.85em; letter-spacing: 0.06em; background-image: linear-gradient(90deg, rgba(207,200,180,0.55) calc(var(--p, 0) * 100%), transparent 0); background-size: 100% 2px; background-repeat: no-repeat; background-position: bottom left; }
 
 /* crosshair + hint */
 .cross { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%); pointer-events: none !important; }

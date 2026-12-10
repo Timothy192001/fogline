@@ -20,6 +20,11 @@ import { fitFov } from '../engine/orient.ts'
 import { ThirdPerson } from '../engine/third.ts'
 import { Post } from '../engine/post.ts'
 
+/** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
+const LOAD_ITEMS = 420
+/** ...and how many bytes of models and textures (about 19 MB). */
+const LOAD_BYTES = 19e6
+
 export class Game {
   readonly stage: Stage
   readonly input: Input
@@ -123,7 +128,8 @@ export class Game {
     this.combat.vm.setEnv(st.scene.environment, st.sun.position.clone().normalize(), st.sun.color, st.sun.intensity, st.hemi.color, st.hemi.groundColor, st.hemi.intensity)
     this.combat.hud.more(this.ui)
     this.third = new ThirdPerson(st.scene, this.world, this.player)
-    if (this.third.on) { void this.third.load(); this.combat.muzzleAt = (o) => this.third.muzzle(o) }
+    const loads: Promise<unknown>[] = []
+    if (this.third.on) { loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o) }
     this.horde = new Horde(st.scene, this.combat.gore)
     this.horde.maxAlive = this.perf.tier === 'low' ? 14 : this.perf.tier === 'medium' ? 18 : 24
     this.combat.zombies = this.horde.all
@@ -148,20 +154,45 @@ export class Game {
         this.combat.vm.resupply()
       }
     }
-    void this.horde.preload()
+    loads.push(this.horde.preload())
     this.sound = new Soundscape(this.audio)
     this.squad = new Squad(st.scene, this.audio, this.combat.puffs, this.combat.gore)
     this.squad.onCallout = (c) => { this.combat.hud.callout(c.who, c.text); this.sound.shout(c.who) }
     this.sound.men = this.squad.men
     this.sound.fires = this.fires.spots; this.sound.flare = this.atmo.flareLight; this.atmo.onFlare = (x, z, y) => this.sound.flareUp(x, z, y)
-    void this.squad.load().then(() => this.horde.defenders.push(...this.squad.men))
+    loads.push(this.squad.load().then(() => this.horde.defenders.push(...this.squad.men)))
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.fpsEl(settings.showFps)
     this.stage.renderer.info.autoReset = false
     this.ui.classList.add('menu-on')
     const best = Number(localStorage.getItem('fogline.best') || 0)
     if (new URLSearchParams(location.search).has('test')) this.start()
-    else makeMainMenu(this.ui, { onPlay: () => this.start(), best, touch: this.input.touch })
+    else {
+      // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
+      // difference between starting a game and standing alone in an empty trench
+      const menu = makeMainMenu(this.ui, { onPlay: () => this.start(), best, touch: this.input.touch })
+      const lm = THREE.DefaultLoadingManager
+      // Progress by megabytes downloaded (models are a few big files), measured against what a full load
+      // took last time on this device (first visit: a typical size). Falls back to counting files where the
+      // browser won't report sizes (some hosts).
+      const expectBytes = Number(localStorage.getItem('fogline.loadBytes')) || LOAD_BYTES
+      const expectItems = Number(localStorage.getItem('fogline.loadItems')) || LOAD_ITEMS
+      let bytes = 0, items = 0, seen = 0
+      const report = () => menu.progress(Math.max(bytes / expectBytes, items))
+      const po = 'PerformanceObserver' in window ? new PerformanceObserver((list) => {
+        for (const e of list.getEntries() as PerformanceResourceTiming[]) if (/\/(models|textures)\//.test(e.name)) bytes += e.encodedBodySize || 0
+        report()
+      }) : null
+      po?.observe({ type: 'resource', buffered: true })
+      lm.onProgress = (_url, done, total) => { seen = Math.max(seen, total); items = done / Math.max(total, expectItems); report() }
+      void Promise.allSettled(loads).then(() => {
+        menu.ready()
+        lm.onProgress = () => {}
+        po?.disconnect()
+        if (seen > 20) localStorage.setItem('fogline.loadItems', String(seen))
+        if (bytes > 1e6) localStorage.setItem('fogline.loadBytes', String(bytes))
+      })
+    }
     this.stage.renderer.setAnimationLoop(() => this.frame())
   }
 

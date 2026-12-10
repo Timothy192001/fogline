@@ -115,12 +115,13 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
 }
 
 /** The title screen: Play, How to play, Settings, Credits. */
-export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: number; touch: boolean }): { close(): void } {
+/** The title screen. Play stays greyed out with a progress readout until `ready()` is called. */
+export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: number; touch: boolean }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
     ? `<p><b>Left thumb</b> anywhere on the left (lower left when upright): move (push to the edge to run).<br><b>Right thumb</b>: drag to look.</p>
-       <p><b>FIRE</b> hold to shoot (drag on it to aim) · <b>AIM</b> look down the sights · <b>R</b> reload · <b>⇄</b> swap gun · <b>▾</b> crouch</p>`
+       <p><b>FIRE</b> hold to shoot (drag on it to aim) · <b>AIM</b> raise the rifle and aim over the shoulder · <b>R</b> reload · <b>⇄</b> swap gun · <b>▾</b> crouch</p>`
     : `<p><b>WASD</b> move · <b>Mouse</b> look · <b>Shift</b> run · <b>C</b> crouch · <b>Space</b> jump</p>
        <p><b>Left click</b> fire · <b>Right click</b> aim · <b>R</b> reload · <b>Q</b> swap gun · <b>Esc</b> pause</p>`
   el.innerHTML = `
@@ -128,7 +129,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: n
       <h1>Fogline</h1>
       <p class="sub">1917. The line must hold. Something is coming out of the fog.</p>
       <div class="main">
-        <button data-a="play" class="big">Play</button>
+        <button data-a="play" class="big" disabled>Getting the line ready… 0%</button>
         <button data-a="how">How to play</button>
         <button data-a="settings">Settings</button>
         <button data-a="credits">Credits</button>
@@ -156,9 +157,20 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: n
   }
   el.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
-    if (a === 'play') { el.remove(); o.onPlay() }
+    if (a === 'play' && !play.disabled) { el.remove(); o.onPlay() }
     if (a === 'how' || a === 'settings' || a === 'credits') show(a)
     if (a === 'back') show(null)
   })
-  return { close: () => el.remove() }
+  const play = el.querySelector<HTMLButtonElement>('[data-a=play]')!
+  let shown = 0
+  return {
+    close: () => el.remove(),
+    progress: (f) => {
+      if (!play.disabled) return
+      shown = Math.max(shown, Math.min(0.99, f)) // never goes backwards when more files are found
+      play.textContent = `Getting the line ready… ${Math.round(shown * 100)}%`
+      play.style.setProperty('--p', String(shown))
+    },
+    ready: () => { play.disabled = false; play.textContent = 'Play'; play.style.removeProperty('--p') },
+  }
 }
