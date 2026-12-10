@@ -1,0 +1,68 @@
+// Player settings, saved on the device (localStorage). New for Fogline; the shape follows
+// Elemental Bastions' settings (quality presets, volumes, look sensitivity) minus everything samurai.
+
+export type Quality = 'auto' | 'low' | 'medium' | 'high'
+export type Gore = 'full' | 'reduced' | 'off'
+
+export interface Settings {
+  quality: Quality
+  gore: Gore
+  /** Look speed multiplier (mouse, finger drag, right stick). */
+  sensitivity: number
+  /** Light pull toward zombies while aiming (phones / controllers). */
+  aimAssist: boolean
+  invertY: boolean
+  rain: boolean
+  showFps: boolean
+  masterVolume: number
+  sfxVolume: number
+  voiceVolume: number
+  musicVolume: number
+  ambienceVolume: number
+}
+
+export const DEFAULTS: Settings = {
+  quality: 'auto',
+  gore: 'full',
+  sensitivity: 1,
+  aimAssist: true,
+  invertY: false,
+  rain: true,
+  showFps: false,
+  masterVolume: 0.9,
+  sfxVolume: 1,
+  voiceVolume: 1,
+  musicVolume: 0.6,
+  ambienceVolume: 0.8,
+}
+
+const KEY = 'fogline.settings.v1'
+type Listener = (s: Settings) => void
+const listeners: Listener[] = []
+
+function load(): Settings {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null
+    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) }
+  } catch {
+    /* private mode or bad JSON: use defaults */
+  }
+  return { ...DEFAULTS }
+}
+
+export const settings: Settings = load()
+
+/** Change some settings, save them and tell everyone listening. */
+export function updateSettings(patch: Partial<Settings>): void {
+  Object.assign(settings, patch)
+  try {
+    localStorage.setItem(KEY, JSON.stringify(settings))
+  } catch {
+    /* ignore */
+  }
+  for (const l of listeners) l(settings)
+}
+
+export function onSettings(l: Listener): void {
+  listeners.push(l)
+}

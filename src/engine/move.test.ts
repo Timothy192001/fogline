@@ -1,0 +1,545 @@
+// Tests copied unchanged from Elemental Bastions.
+import assert from 'node:assert/strict'
+import {
+  FLIGHT,
+  MOVE,
+  flightLeft,
+  type MoveIntent,
+  type MoveState,
+  isDashing,
+  isDodging,
+  isInvulnerable,
+  launchUp,
+  leaveGround,
+  makeMoveState,
+  resetMove,
+  stepMove,
+} from './move.ts'
+
+const DT = 1 / 60
+
+function intent(over: Partial<MoveIntent> = {}): MoveIntent {
+  return { wantX: 0, wantZ: 0, jump: false, dodge: false, faceX: 0, faceZ: 1, ...over }
+}
+
+// Press Jump once; a ground jump crouches for MOVE.jumpCrouch first, so step through the crouch.
+function press(s: MoveState, dt = DT): void {
+  stepMove(s, intent({ jump: true }), dt)
+  for (let i = 0; i < 20 && s.crouchT >= 0; i++) stepMove(s, intent(), dt)
+}
+
+// Run until grounded again (or a time limit), returning the highest point and the airtime.
+function flight(s: MoveState, dt = DT, extra?: (t: number) => Partial<MoveIntent>): { peak: number; time: number } {
+  let peak = s.y
+  let t = 0
+  while (!s.grounded && t < 5) {
+    stepMove(s, intent(extra ? extra(t) : {}), dt)
+    t += dt
+    peak = Math.max(peak, s.y)
+  }
+  return { peak, time: t }
+}
+
+// --- Jump ---
+{
+  const s = makeMoveState()
+  press(s, DT)
+  assert.ok(s.jumped, 'jump fires from the ground')
+  assert.ok(!s.grounded && s.vy > 0, 'leaves the ground going up')
+  const { peak, time } = flight(s)
+  assert.ok(peak > 1.1 && peak < 1.5, `jump height ~1.3 m (got ${peak.toFixed(2)})`)
+  assert.ok(time > 0.45 && time < 0.75, `airtime feels snappy (got ${time.toFixed(2)})`)
+  assert.ok(s.grounded && s.y === 0 && s.vy === 0, 'lands back on the ground')
+}
+
+// Jump height barely depends on frame rate.
+{
+  const peaks = [1 / 30, 1 / 60, 1 / 144].map((dt) => {
+    const s = makeMoveState()
+    press(s, dt)
+    return flight(s, dt).peak
+  })
+  assert.ok(Math.max(...peaks) - Math.min(...peaks) < 0.12, `frame-rate independent jump (${peaks.map((p) => p.toFixed(2))})`)
+}
+
+// Holding the button is not a new press: no jump without the edge.
+{
+  const s = makeMoveState()
+  for (let i = 0; i < 30; i++) stepMove(s, intent(), DT)
+  assert.ok(s.grounded && s.y === 0, 'no input, no jump')
+}
+
+// --- Double jump ---
+{
+  const s = makeMoveState()
+  press(s, DT)
+  for (let i = 0; i < 15; i++) stepMove(s, intent(), DT)
+  const before = s.y
+  press(s, DT)
+  assert.ok(s.doubleJumped && !s.jumped, 'second press in the air is a double jump')
+  const { peak } = flight(s)
+  assert.ok(peak > before + 0.7, 'double jump gains real height')
+  assert.ok(s.landed || s.grounded, 'lands')
+}
+
+// Only one air jump.
+{
+  const s = makeMoveState()
+  press(s, DT)
+  for (let i = 0; i < 10; i++) stepMove(s, intent(), DT)
+  press(s, DT)
+  assert.ok(s.doubleJumped)
+  for (let i = 0; i < 20; i++) stepMove(s, intent(), DT)
+  const vy = s.vy
+  press(s, DT)
+  assert.ok(!s.doubleJumped && !s.jumped && s.vy < vy, 'third press does nothing')
+  flight(s)
+  press(s, DT)
+  assert.ok(s.jumped, 'landing restores the jumps')
+}
+
+// --- Landing weight ---
+{
+  const s = makeMoveState()
+  press(s, DT)
+  let landedImpact = -1
+  flight(s, DT)
+  landedImpact = s.landImpact
+  const light = landedImpact
+
+  const h = makeMoveState()
+  press(h, DT)
+  for (let i = 0; i < 18; i++) stepMove(h, intent(), DT)
+  press(h, DT)
+  flight(h)
+  assert.ok(h.landImpact > light, 'a double-jump landing hits harder than a single jump')
+  assert.equal(h.landImpact, 1, 'falling from a double jump is a heavy landing')
+  // Heavy landing slows you for a moment.
+  const v = intent({ wantX: 7 })
+  stepMove(h, v, DT)
+  assert.ok(h.vx < 7 * 0.5, 'heavy landing slows the run')
+  for (let i = 0; i < 40; i++) stepMove(h, v, DT)
+  assert.ok(Math.abs(h.vx - 7) < 1e-6, 'full speed again after recovery')
+}
+
+// --- Jump buffer and coyote time ---
+{
+  // Press just before touching down: jumps again on landing.
+  const s = makeMoveState()
+  press(s, DT)
+  while (!(s.vy < 0 && s.y < 0.15)) stepMove(s, intent(), DT)
+  press(s, DT) // still in the air; uses the double jump
+  assert.ok(s.doubleJumped, 'press near the ground in the air is still a double jump')
+
+  const b = makeMoveState()
+  press(b, DT)
+  for (let i = 0; i < 12; i++) stepMove(b, intent(), DT)
+  press(b, DT) // double jump
+  while (!(b.vy < 0 && b.y < 0.2)) stepMove(b, intent(), DT)
+  press(b, DT) // no jumps left, gets buffered
+  assert.ok(!b.doubleJumped, 'no third jump in the air')
+  let rejumped = b.jumped // may land and fire on this same tick
+  assert.ok(rejumped || !b.grounded, 'if it landed this tick, the buffered jump fired')
+  for (let i = 0; i < 6 && !rejumped; i++) {
+    stepMove(b, intent(), DT)
+    rejumped = b.jumped
+  }
+  assert.ok(rejumped, 'buffered press fires on touchdown')
+
+  const late = makeMoveState()
+  late.bufferT = 0
+  press(late, DT)
+  flight(late)
+  for (let i = 0; i < 20; i++) stepMove(late, intent(), DT)
+  assert.ok(late.grounded, 'an old press is not remembered')
+}
+{
+  const s = makeMoveState()
+  leaveGround(s, 0.5)
+  stepMove(s, intent(), DT)
+  press(s, DT)
+  assert.ok(s.jumped && !s.doubleJumped, 'coyote time: just off a ledge is still a ground jump')
+  assert.equal(s.airJumpsUsed, 0, 'double jump still available after a coyote jump')
+}
+
+// --- Air control ---
+{
+  const s = makeMoveState()
+  press(s, DT)
+  stepMove(s, intent({ wantX: 7 }), DT)
+  assert.ok(s.vx > 0 && s.vx < 1, 'turning in the air is gradual')
+  const g = makeMoveState()
+  for (let i = 0; i < 3; i++) stepMove(g, intent({ wantX: 7 }), DT)
+  assert.ok(g.vx > 1.4, 'on the ground it responds much faster than in the air')
+  for (let i = 0; i < 9; i++) stepMove(g, intent({ wantX: 7 }), DT)
+  assert.ok(g.vx > 5.5 && g.vx < 7, `builds up to a run like a person, not instantly (got ${g.vx.toFixed(2)})`)
+  for (let i = 0; i < 8; i++) stepMove(g, intent({ wantX: 7 }), DT)
+  assert.equal(g.vx, 7, 'reaches the wanted speed in about a quarter second')
+  // Stopping and cutting are quicker than starting.
+  let stopT = 0
+  while (g.vx > 0 && stopT < 1) {
+    stepMove(g, intent(), DT)
+    stopT += DT
+  }
+  assert.ok(stopT > 0.1 && stopT < 0.2, `stops in a few steps (${stopT.toFixed(2)} s)`)
+  const c = makeMoveState()
+  for (let i = 0; i < 30; i++) stepMove(c, intent({ wantX: 7 }), DT)
+  for (let i = 0; i < 6; i++) stepMove(c, intent({ wantZ: 7 }), DT)
+  assert.ok(c.vz > 2 && c.vx < 6, 'cutting to the side redirects quickly')
+}
+
+// --- Dodge roll ---
+function rollDistance(dt: number, over: Partial<MoveIntent>): { x: number; z: number; s: MoveState } {
+  const s = makeMoveState()
+  let x = 0
+  let z = 0
+  stepMove(s, intent({ dodge: true, ...over }), dt)
+  x += s.vx * dt
+  z += s.vz * dt
+  while (isDodging(s)) {
+    stepMove(s, intent(over), dt)
+    x += s.vx * dt
+    z += s.vz * dt
+  }
+  return { x, z, s }
+}
+{
+  const { x, z } = rollDistance(DT, { wantX: 7 })
+  assert.ok(Math.abs(x - MOVE.dodgeDistance) < 0.25, `roll covers ~${MOVE.dodgeDistance} m (got ${x.toFixed(2)})`)
+  assert.ok(Math.abs(z) < 1e-9, 'roll goes the way the stick points')
+  // Fast out of the start, slow at the finish.
+  const r = makeMoveState()
+  stepMove(r, intent({ dodge: true, wantX: 7 }), DT)
+  const first = r.vx
+  let last = first
+  while (isDodging(r)) {
+    last = r.vx
+    stepMove(r, intent({ wantX: 7 }), DT)
+  }
+  assert.ok(first > last * 2, 'roll bursts out and eases to a stop')
+  const slow = rollDistance(1 / 20, { wantX: 7 }).x
+  const fast = rollDistance(1 / 144, { wantX: 7 }).x
+  assert.ok(Math.abs(slow - fast) < 0.35, 'roll distance does not depend on frame rate')
+}
+{
+  const { z } = rollDistance(DT, { faceX: 0, faceZ: 1 })
+  assert.ok(z < -3, 'stick centred: backstep away from facing')
+}
+{
+  const s = makeMoveState()
+  stepMove(s, intent({ dodge: true, wantX: 7 }), DT)
+  assert.ok(s.dodged && isDodging(s), 'dodge starts')
+  assert.ok(isInvulnerable(s), 'invulnerable early in the roll')
+  stepMove(s, intent({ dodge: true, wantX: 7 }), DT)
+  assert.ok(!s.dodged, 'pressing again mid-roll does not restart it')
+  while (isDodging(s)) {
+    if (s.dodgeT > MOVE.dodgeITo) assert.ok(!isInvulnerable(s), 'vulnerable at the end of the roll')
+    stepMove(s, intent({ wantX: 7 }), DT)
+  }
+  stepMove(s, intent({ dodge: true, wantX: 7 }), DT)
+  assert.ok(!s.dodged, 'cooldown blocks an instant second roll')
+  for (let i = 0; i < 40; i++) stepMove(s, intent({ wantX: 7 }), DT)
+  stepMove(s, intent({ dodge: true, wantX: 7 }), DT)
+  assert.ok(s.dodged, 'can roll again after the cooldown')
+}
+{
+  // Jump early in a roll is ignored; late in a roll it cancels into a jump.
+  const s = makeMoveState()
+  stepMove(s, intent({ dodge: true, wantX: 7 }), DT)
+  stepMove(s, intent({ jump: true, wantX: 7 }), DT)
+  assert.ok(!s.jumped && s.grounded, 'no jump at the start of a roll')
+  while (s.dodgeT < MOVE.dodgeJumpCancel) stepMove(s, intent({ wantX: 7 }), DT)
+  // The early press was remembered only briefly; press again now.
+  stepMove(s, intent({ jump: true, wantX: 7 }), DT)
+  assert.ok(s.jumped && !isDodging(s), 'late in a roll, jump cancels it')
+  assert.ok(s.vx > 0, 'keeps forward momentum out of the cancel')
+}
+
+// --- Air dash ---
+{
+  const s = makeMoveState()
+  press(s, DT)
+  for (let i = 0; i < 8; i++) stepMove(s, intent(), DT)
+  const y = s.y
+  stepMove(s, intent({ dodge: true, wantZ: 7 }), DT)
+  assert.ok(s.dodged && s.dodgeAir, 'dodge in the air is an air dash')
+  let z = s.vz * DT
+  while (isDodging(s)) {
+    stepMove(s, intent({ wantZ: 7 }), DT)
+    z += s.vz * DT
+    assert.ok(Math.abs(s.y - y) < 1e-9 || !isDodging(s), 'height holds during the dash')
+  }
+  assert.ok(Math.abs(z - MOVE.airDashDistance) < 0.4, `air dash ~${MOVE.airDashDistance} m (got ${z.toFixed(2)})`)
+  assert.ok(!s.grounded, 'still in the air after the dash')
+  s.dodgeCd = 0 // even with the cooldown over...
+  stepMove(s, intent({ dodge: true, wantZ: 7 }), DT)
+  assert.ok(!s.dodged && !isDodging(s), 'only one air dash per jump')
+  flight(s)
+  assert.ok(s.grounded && !s.airDashUsed, 'landing gives the air dash back')
+}
+
+// --- Launch (Air finisher) ---
+{
+  const s = makeMoveState()
+  launchUp(s, 7.5)
+  assert.ok(!s.grounded && s.vy === 7.5, 'launch throws you up')
+  while (s.vy > 0) stepMove(s, intent(), DT)
+  press(s, DT)
+  assert.ok(s.doubleJumped, 'double jump still available at the top of a launch')
+  const { peak } = flight(s)
+  assert.ok(peak > 1.5, 'launch then double jump goes high')
+}
+
+// --- Reset ---
+{
+  const s = makeMoveState()
+  stepMove(s, intent({ jump: true, wantX: 5 }), DT)
+  resetMove(s)
+  assert.deepEqual(s, makeMoveState(), 'reset returns to standing')
+}
+
+// --- Bend-flight ---
+// Jump, hold, and fly with the given element; returns the state after `secs` of holding.
+function fly(el: keyof typeof FLIGHT, secs: number, want = { wantX: 0, wantZ: 0 }): { s: MoveState; peak: number } {
+  const s = makeMoveState()
+  const f = FLIGHT[el]
+  stepMove(s, intent({ jump: true, jumpHeld: true, flight: f, ...want }), DT)
+  let peak = 0
+  for (let t = 0; t < secs; t += DT) {
+    stepMove(s, intent({ jumpHeld: true, flight: f, ...want }), DT)
+    peak = Math.max(peak, s.y)
+  }
+  return { s, peak }
+}
+
+{
+  // A tap is still a normal jump: no flight without holding.
+  const s = makeMoveState()
+  stepMove(s, intent({ jump: true, jumpHeld: true, flight: FLIGHT.fire }), DT)
+  const { peak } = flight(s, DT, () => ({ flight: FLIGHT.fire }))
+  assert.ok(peak < 1.5, 'tap jump does not fly')
+  // No flight profile (bots): holding does nothing extra.
+  const b = makeMoveState()
+  stepMove(b, intent({ jump: true, jumpHeld: true }), DT)
+  for (let i = 0; i < 60; i++) stepMove(b, intent({ jumpHeld: true }), DT)
+  assert.ok(!b.flying, 'no profile, no flight')
+}
+
+{
+  const { s, peak } = fly('fire', 1.6)
+  assert.ok(s.flying, 'fire is still flying after 1.6 s')
+  assert.ok(peak > 5 && peak < 7.5, `fire jets climb toward ~7 m (got ${peak.toFixed(2)})`)
+  const { s: s2 } = fly('fire', 3)
+  assert.ok(!s2.flying && s2.flightMeter < 0.1, 'fire fuel runs out (~2.2 s)')
+}
+
+{
+  const { s, peak } = fly('air', 2.5, { wantX: 0, wantZ: 6 })
+  assert.ok(s.flying, 'air glide lasts')
+  assert.ok(peak > 2 && peak < 4.5, `glide rides an updraft but does not keep climbing (got ${peak.toFixed(2)})`)
+  assert.ok(s.vz > 11, `glide is fast (got ${s.vz.toFixed(1)})`)
+  assert.ok(s.vy < 0 && s.vy > -2, `glide sinks slowly (vy ${s.vy.toFixed(2)})`)
+}
+
+{
+  const { s } = fly('water', 2.4)
+  assert.ok(s.flying && Math.abs(s.y - FLIGHT.water.ceiling) < 0.6, `water spout hovers near ${FLIGHT.water.ceiling} m (got ${s.y.toFixed(2)})`)
+  const { s: e } = fly('earth', 2.2, { wantX: 6, wantZ: 0 })
+  assert.ok(e.flying && Math.abs(e.y - FLIGHT.earth.ceiling) < 0.5, `earth surfs low (got ${e.y.toFixed(2)})`)
+  assert.ok(e.vx > 9, 'earth surf is quick')
+}
+
+{
+  // Letting go drops you; landing refills the meter over time; a press with no double jump left re-flies.
+  const { s } = fly('water', 1)
+  const used = s.flightMeter
+  stepMove(s, intent({ flight: FLIGHT.water }), DT)
+  assert.ok(!s.flying && s.flightEnded, 'release ends flight')
+  flight(s, DT, () => ({ flight: FLIGHT.water }))
+  assert.ok(s.grounded, 'falls back to the ground')
+  for (let i = 0; i < 30; i++) stepMove(s, intent({ flight: FLIGHT.water }), DT)
+  assert.ok(s.flightMeter > used, 'meter refills on the ground')
+  for (let i = 0; i < 240; i++) stepMove(s, intent({ flight: FLIGHT.water }), DT)
+  assert.equal(s.flightMeter, 1, 'meter refills fully')
+  assert.ok(Math.abs(flightLeft(s, FLIGHT.water) - FLIGHT.water.duration) < 1e-9, 'flightLeft in seconds')
+
+  // Jump, double jump, then a third press flies straight away.
+  const t = makeMoveState()
+  const f = FLIGHT.air
+  stepMove(t, intent({ jump: true, jumpHeld: true, flight: f }), DT)
+  while (t.crouchT >= 0) stepMove(t, intent({ flight: f }), DT)
+  stepMove(t, intent({ flight: f }), DT)
+  stepMove(t, intent({ jump: true, jumpHeld: true, flight: f }), DT)
+  assert.ok(t.doubleJumped && !t.flying, 'second press is the double jump')
+  stepMove(t, intent({ flight: f }), DT)
+  stepMove(t, intent({ jump: true, jumpHeld: true, flight: f }), DT)
+  assert.ok(t.flying && t.flightStarted, 'third press flies')
+  // A dodge in flight ends it (air dash).
+  stepMove(t, intent({ dodge: true, jumpHeld: true, flight: f, wantX: 5 }), DT)
+  assert.ok(!t.flying && t.dodged, 'air dash cancels flight')
+}
+
+// --- Crouch before a ground jump (MASTER_PLAN 2.4) ---
+{
+  const s = makeMoveState()
+  stepMove(s, intent({ jump: true }), DT)
+  assert.ok(s.crouched && s.grounded && !s.jumped, 'a ground jump starts with a crouch')
+  let t = DT
+  while (!s.jumped && t < 1) {
+    stepMove(s, intent(), DT)
+    t += DT
+    if (!s.jumped) assert.ok(s.grounded && s.y === 0, 'still on the ground while crouching')
+  }
+  assert.ok(Math.abs(t - DT - MOVE.jumpCrouch) < DT + 1e-9, `pushes off after ${MOVE.jumpCrouch} s (got ${(t - DT).toFixed(3)})`)
+  // a dodge during the crouch wins
+  const d = makeMoveState()
+  stepMove(d, intent({ jump: true }), DT)
+  stepMove(d, intent({ dodge: true, wantX: 7 }), DT)
+  for (let i = 0; i < 10; i++) stepMove(d, intent({ wantX: 7 }), DT)
+  assert.ok(d.grounded && isDodging(d), 'dodge cancels the crouch')
+  // coyote jumps push off at once
+  const c = makeMoveState()
+  leaveGround(c, 0.5)
+  stepMove(c, intent(), DT)
+  stepMove(c, intent({ jump: true }), DT)
+  assert.ok(c.jumped && !c.crouched)
+}
+
+// --- Landing roll from a big fall ---
+{
+  const s = makeMoveState()
+  leaveGround(s, 6)
+  s.coyoteT = 0
+  s.vx = 6
+  for (let i = 0; i < 300 && !s.landed; i++) stepMove(s, intent({ wantX: 6 }), DT)
+  assert.ok(s.landed && s.landRolled && isDodging(s), 'a big fall while running rolls')
+  assert.ok(!isInvulnerable(s), 'a landing roll is not a dodge: no invulnerability')
+  assert.ok(s.dodgeDirX > 0.99, 'rolls the way it was going')
+  const x0 = s.vx
+  while (isDodging(s)) stepMove(s, intent({ wantX: 6 }), DT)
+  assert.ok(x0 > 0, 'keeps moving forward')
+  // the same fall standing still is a hard landing, no roll
+  const h = makeMoveState()
+  leaveGround(h, 6)
+  h.coyoteT = 0
+  for (let i = 0; i < 300 && !h.landed; i++) stepMove(h, intent(), DT)
+  assert.ok(h.landed && !h.landRolled && h.landImpact === 1 && !isDodging(h))
+  // a double-jump landing (about 2.2 m) never rolls
+  const j = makeMoveState()
+  press(j)
+  for (let i = 0; i < 15; i++) stepMove(j, intent({ wantX: 7 }), DT)
+  stepMove(j, intent({ jump: true, wantX: 7 }), DT)
+  while (!j.landed) stepMove(j, intent({ wantX: 7 }), DT)
+  assert.ok(!j.landRolled, 'a double jump lands on its feet')
+}
+
+// --- Tap = sidestep, hold = roll (MASTER_PLAN 2.5) ---
+{
+  const travel = (held: (t: number) => boolean, vx0 = 0) => {
+    const s = makeMoveState()
+    s.vx = vx0
+    let t = 0
+    let x = 0
+    stepMove(s, intent({ dodge: true, wantX: vx0 || 1, dodgeHeld: held(0) }), DT)
+    x += s.vx * DT
+    let maxDv = 0
+    let prev = s.vx
+    let rolled = 0
+    while (isDodging(s) && t < 1) {
+      t += DT
+      stepMove(s, intent({ wantX: vx0, dodgeHeld: held(t) }), DT)
+      x += s.vx * DT
+      if (s.dodgeRolled) rolled++
+      if (isDodging(s)) maxDv = Math.max(maxDv, Math.abs(s.vx - prev))
+      prev = s.vx
+    }
+    return { s, t, x, rolled, maxDv }
+  }
+  const tap = travel((t) => t < 0.04)
+  assert.ok(!tap.s.dodgeRoll && tap.rolled === 0, 'a tap stays a sidestep')
+  assert.ok(Math.abs(tap.t - MOVE.stepTime) < 2 * DT, `the sidestep is short (${tap.t.toFixed(2)} s)`)
+  assert.ok(Math.abs(tap.x - MOVE.stepDistance) < 0.35, `and covers about ${MOVE.stepDistance} m (${tap.x.toFixed(2)})`)
+  const hold = travel(() => true)
+  assert.ok(hold.s.dodgeRoll && hold.rolled === 1, 'holding turns it into the roll')
+  assert.ok(Math.abs(hold.t - MOVE.dodgeTime) < 2 * DT, `full roll time (${hold.t.toFixed(2)} s)`)
+  assert.ok(hold.x > MOVE.dodgeDistance - 1.0, `nearly the full roll distance (${hold.x.toFixed(2)})`)
+  assert.ok(hold.maxDv < 4, `no jolt when the sidestep becomes a roll (${hold.maxDv.toFixed(2)} m/s)`)
+  // invulnerable through the whole sidestep, as for the roll's start
+  const s = makeMoveState()
+  stepMove(s, intent({ dodge: true, wantX: 1, dodgeHeld: false }), DT)
+  while (isDodging(s)) {
+    assert.ok(isInvulnerable(s), 'sidestep keeps the invulnerable window')
+    stepMove(s, intent({ dodgeHeld: false }), DT)
+  }
+  // at a sprint a dodge is always the roll
+  const sprint = makeMoveState()
+  sprint.vx = 9
+  stepMove(sprint, intent({ dodge: true, wantX: 9, dodgeHeld: false }), DT)
+  assert.ok(sprint.dodgeRoll)
+}
+
+// --- Bending dash (MASTER_PLAN 8.1) ---
+{
+  // Run a dash to its end; returns the distance along +z and the time.
+  const dash = (back: boolean, dt = DT) => {
+    const s = makeMoveState()
+    stepMove(s, intent({ dash: true, dashBack: back, faceX: 0, faceZ: 1 }), dt)
+    assert.ok(s.dashed && isDashing(s), 'the press starts the dash')
+    let z = s.vz * dt
+    let t = dt
+    while (isDashing(s) && t < 2) {
+      stepMove(s, intent(), dt)
+      z += s.vz * dt
+      t += dt
+    }
+    return { s, z, t }
+  }
+  const fwd = dash(false)
+  assert.ok(Math.abs(fwd.t - MOVE.dashTime) < 2 * DT, `dash time (${fwd.t.toFixed(2)})`)
+  assert.ok(Math.abs(fwd.z - MOVE.dashDistance) < 0.4, `forward dash covers its distance (${fwd.z.toFixed(2)})`)
+  const back = dash(true)
+  assert.ok(Math.abs(back.z + MOVE.dashBackDistance) < 0.4, `backward dash goes the other way (${back.z.toFixed(2)})`)
+  assert.ok(back.s.dashEnded || !isDashing(back.s))
+  // the same distance at 30 and 120 frames a second
+  for (const dt of [1 / 30, 1 / 120]) assert.ok(Math.abs(dash(false, dt).z - fwd.z) < 0.35, `frame-rate independent at ${dt}`)
+  // glides out (keeps some speed), then the cool-down stops a second dash at once
+  const s = fwd.s
+  assert.ok(Math.hypot(s.vx, s.vz) > 3, 'keeps some speed after the dash')
+  stepMove(s, intent({ dash: true }), DT)
+  assert.ok(!isDashing(s), 'cool-down blocks an instant second dash')
+  for (let i = 0; i < 40; i++) stepMove(s, intent(), DT)
+  stepMove(s, intent({ dash: true }), DT)
+  assert.ok(isDashing(s), 'dash again after the cool-down')
+  // in the air: holds the height, once per time in the air
+  const air = makeMoveState()
+  press(air)
+  for (let i = 0; i < 10; i++) stepMove(air, intent(), DT)
+  const y0 = air.y
+  stepMove(air, intent({ dash: true }), DT)
+  assert.ok(isDashing(air), 'air dash starts')
+  while (isDashing(air)) stepMove(air, intent(), DT)
+  assert.ok(Math.abs(air.y - y0) < 0.05, `height held through the air dash (${(air.y - y0).toFixed(3)})`)
+  for (let i = 0; i < 40; i++) stepMove(air, intent(), DT)
+  if (!air.grounded) {
+    stepMove(air, intent({ dash: true }), DT)
+    assert.ok(!isDashing(air), 'only one dash per time in the air')
+  }
+  // no dash during a dodge; no dodge during a dash
+  const d = makeMoveState()
+  stepMove(d, intent({ dodge: true, wantX: 1 }), DT)
+  stepMove(d, intent({ dash: true }), DT)
+  assert.ok(!isDashing(d), 'no dash while dodging')
+  const e = makeMoveState()
+  stepMove(e, intent({ dash: true }), DT)
+  stepMove(e, intent({ dodge: true, wantX: 1 }), DT)
+  assert.ok(!isDodging(e), 'no dodge while dashing')
+  // a jump late in the dash ends it and keeps the speed
+  const j = makeMoveState()
+  stepMove(j, intent({ dash: true }), DT)
+  while (j.dashT < MOVE.dashJumpCancel) stepMove(j, intent(), DT)
+  stepMove(j, intent({ jump: true }), DT)
+  for (let i = 0; i < 10; i++) stepMove(j, intent(), DT)
+  assert.ok(!isDashing(j) && !j.grounded && Math.hypot(j.vx, j.vz) > 4, 'dash-jump carries the speed')
+}
+
+console.log('move tests passed')

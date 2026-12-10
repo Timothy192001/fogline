@@ -1,0 +1,53 @@
+:root { --ink: #e9e4d6; --dim: rgba(233, 228, 214, 0.6); --panel: rgba(18, 19, 18, 0.88); --accent: #b9a56a; }
+[hidden] { display: none !important; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #111; overflow: hidden; color: var(--ink);
+  font: 15px/1.35 "Helvetica Neue", Arial, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
+#view { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui > * { pointer-events: auto; }
+#boot { position: fixed; inset: 0; display: grid; place-items: center; background: #111; letter-spacing: 0.2em; color: var(--dim); }
+
+/* crosshair + hint */
+.cross { position: fixed; left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%); pointer-events: none !important; }
+.cross::before, .cross::after { content: ""; position: absolute; background: rgba(240, 236, 225, 0.75); }
+.cross::before { left: 8px; top: 0; width: 2px; height: 18px; clip-path: polygon(0 0,100% 0,100% 35%,0 35%,0 65%,100% 65%,100% 100%,0 100%); }
+.cross::after { top: 8px; left: 0; height: 2px; width: 18px; clip-path: polygon(0 0,35% 0,35% 100%,0 100%,0 0,65% 0,100% 0,100% 100%,65% 100%); }
+.hint { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  font-size: 13px; color: var(--dim); text-align: center; pointer-events: none !important; text-shadow: 0 1px 2px #000; }
+
+/* overlays */
+.overlay { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, 0.55); z-index: 30; }
+.overlay[hidden] { display: none; }
+.panel { background: var(--panel); border: 1px solid rgba(185, 165, 106, 0.25); padding: 18px 22px; min-width: min(420px, 92vw);
+  max-height: 92vh; overflow: auto; border-radius: 4px; }
+.panel h2 { margin: 0 0 12px; font-weight: 600; letter-spacing: 0.25em; text-transform: uppercase; font-size: 16px; color: var(--accent); }
+.panel .main { display: grid; gap: 8px; }
+button { font: inherit; color: var(--ink); background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 9px 14px; border-radius: 3px; cursor: pointer; }
+button:hover { background: rgba(255, 255, 255, 0.12); }
+button.big { padding: 12px; font-size: 17px; letter-spacing: 0.1em; }
+button.on { background: rgba(185, 165, 106, 0.35); border-color: var(--accent); }
+.back { margin-top: 10px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
+.set-row span { color: var(--dim); }
+.seg { display: flex; gap: 3px; }
+.seg button { padding: 6px 9px; font-size: 13px; }
+input[type=range] { width: 46%; accent-color: var(--accent); }
+
+/* phone controls */
+.touch { display: none; position: fixed; inset: 0; pointer-events: none; }
+#ui.touch-on .touch { display: block; }
+.touch .stick { position: fixed; left: 18%; top: 70%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.12); opacity: 0.35; pointer-events: none; }
+.touch .knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(255,255,255,0.35); }
+.tb { position: fixed; pointer-events: auto; border-radius: 50%; width: 58px; height: 58px; padding: 0; font-size: 13px; font-weight: 700;
+  background: rgba(20, 20, 20, 0.35); border: 2px solid rgba(255,255,255,0.3); color: rgba(255,255,255,0.85); touch-action: none; }
+.tb.down { background: rgba(255,255,255,0.25); }
+.tb.fire { width: 84px; height: 84px; right: max(28px, env(safe-area-inset-right)); bottom: 70px; font-size: 15px; }
+.tb.aim { right: max(130px, calc(env(safe-area-inset-right) + 104px)); bottom: 120px; }
+.tb.reload { right: max(36px, env(safe-area-inset-right)); bottom: 172px; }
+.tb.jump { right: max(122px, calc(env(safe-area-inset-right) + 96px)); bottom: 36px; }
+.tb.crouch { right: max(196px, calc(env(safe-area-inset-right) + 170px)); bottom: 30px; }
+.tb.swap { right: max(110px, calc(env(safe-area-inset-right) + 84px)); bottom: 200px; width: 46px; height: 46px; }
+.tb.pause { top: max(10px, env(safe-area-inset-top)); right: 50%; transform: translateX(50%); width: 44px; height: 34px; border-radius: 6px; font-size: 11px; }
