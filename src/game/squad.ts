@@ -299,7 +299,7 @@ export class Squad {
     const dmg = part === 'head' ? 999 : part === 'torso' || part === 'pelvis' ? SQUAD.body : 60
     const hit = z.damage(part, dmg, dir)
     const pt = z.chest(new THREE.Vector3())
-    this.gore.hit(pt, dir, part === 'head')
+    this.gore.hit(pt, dir, part === 'head', part === 'torso' && z.camDist < 20 ? z.c : undefined) // wound mark on near bodies (gore.ts)
     if (hit.severed.length) {
       const first = hit.severed[0]
       this.gore.sever(first, pt, dir, z.stump(first))

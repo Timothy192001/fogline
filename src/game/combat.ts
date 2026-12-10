@@ -98,7 +98,7 @@ export class Combat {
       const hit = z.damage(res.part, dmg, dir, def.id !== 'pistol')
       const out = hit.result
       r.zombie = z; r.part = res.part; r.result = out
-      this.gore.hit(res.point, dir, res.part === 'head')
+      this.gore.hit(res.point, dir, res.part === 'head', z.c) // z.c: wound mark on the body (gore.ts)
       if (hit.severed.length) {
         const first = hit.severed[0]
         const bone = z.c.bones.get(PART[first].sever!)

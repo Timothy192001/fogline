@@ -421,3 +421,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
 - Wave report card: game.waveReport calls `sound.paper(3)` (1 line), so a paper rustle (code-made sfx `paper`) plays as hud.report shows the card 3 s later. If hud.report's wait changes, change that 3 with it.
 - Game over sound: Soundscape.stop() (called by gameOver) now fades the beds, music and fires over 3 s instead of cutting them, and plays the player's bodyfall, an ear ring (code-made `ring`) and three slowing heartbeats. A second stop() does nothing.
 - Zombie footsteps: zombies within 14 m (not climbing) step in the mud or on the planks every 0.45–0.9 m walked, depending on kind (tanks heavy, crawlers a quiet scrape). The per-sound cap for step/step_wood is now 4 (audio.ts).
+- Gore (gore.ts, limbs.ts; handed over by the Main chat). Blood flies as instanced droplets (pool 360) that splash where they land (ground splats, pool 140). There's a thin dark mist (Puffs).
+  - Wound marks (pool 64; 32 on medium, 16 on low) stick to the nearest bone, show a hole with blood running down, and are hidden again by restoreLimbs.
+  - Lost limbs fly off as the zombie's own mesh: limbs.ts `cutPiece` cuts each part out of the skinned meshes once per model in the bind pose and stores it on the stump cap (`cap.userData.piece/bone`). The flying piece is posed like the bone at the cut and keeps the zombie's own material.
+  - Rifle/MG headshots: 70% burst the head (skull shards + flesh, instanced pools of 48 each, plus a heavy spray), otherwise the head flies off whole. The neck pumps in beats for 2.8 s.
+  - Tuning is in `GORE`; counts scale with the perf tier (FEET.tier).
+  - Hooks: combat.ts and squad.ts pass the body to gore.hit (`z.c`; squad only for near torso hits).
