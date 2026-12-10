@@ -121,6 +121,25 @@ export class Audio {
     if (this.ctx) void this.loadFiles()
   }
 
+  /** Downloads of the recordings, by URL (started by prefetch() on the title screen, or at the first tap). */
+  private fetched = new Map<string, Promise<ArrayBuffer | null>>()
+  private fetchAll(): void {
+    for (const [, urls] of this.files) for (const u of urls) {
+      if (!this.fetched.has(u)) this.fetched.set(u, fetch(u).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null))
+    }
+  }
+
+  /**
+   * Start downloading every recording now (no tap needed: only decoding needs the AudioContext). Resolves
+   * when they have all arrived or failed, except the sounds named in `skip` (e.g. the music, which can
+   * keep coming in after Play). Never rejects.
+   */
+  prefetch(skip: string[] = []): Promise<void> {
+    this.fetchAll()
+    const wait = this.files.filter(([n]) => !skip.includes(n)).flatMap(([, urls]) => urls.map((u) => this.fetched.get(u)))
+    return Promise.all(wait).then(() => undefined)
+  }
+
   /** Fetch and decode the recordings, one sound (all its variants) at a time, with a breather between. */
   private loading = false
   private async loadFiles(): Promise<void> {
@@ -129,15 +148,14 @@ export class Audio {
     this.loading = true
     // downloads all start now (the browser queues them; no work for the phone's main thread), decoding
     // goes one sound at a time in the listed order
-    const fetched = new Map<string, Promise<ArrayBuffer | null>>()
-    for (const [, urls] of this.files) for (const u of urls) {
-      fetched.set(u, fetch(u).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null))
-    }
+    this.fetchAll()
+    const fetched = this.fetched
     while (this.files.length) {
       const [name, urls] = this.files.shift()!
       const got = await Promise.all(urls.map(async (u) => {
         try {
           const data = await (fetched.get(u) ?? Promise.resolve(null))
+          fetched.delete(u) // decoding takes the bytes; don't keep them around
           if (!data) return null
           // callback form too: older iPhones don't return a promise from decodeAudioData
           const b = await new Promise<AudioBuffer>((res, rej) => {

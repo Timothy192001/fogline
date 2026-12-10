@@ -23,8 +23,8 @@ import { FEET } from './reactions.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
-/** ...and how many bytes of models and textures (about 19 MB). */
-const LOAD_BYTES = 19e6
+/** ...and how many bytes of models, textures and sound recordings (about 19 + 2.1 MB). */
+const LOAD_BYTES = 21.1e6
 
 export class Game {
   readonly stage: Stage
@@ -131,6 +131,7 @@ export class Game {
     this.combat.hud.more(this.ui)
     this.third = new ThirdPerson(st.scene, this.world, this.player)
     const loads: Promise<unknown>[] = []
+    loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
     if (this.third.on) { loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o) }
     this.horde = new Horde(st.scene, this.combat.gore)
     this.horde.maxAlive = this.perf.tier === 'low' ? 14 : this.perf.tier === 'medium' ? 18 : 24
@@ -182,7 +183,7 @@ export class Game {
       let bytes = 0, items = 0, seen = 0
       const report = () => menu.progress(Math.max(bytes / expectBytes, items))
       const po = 'PerformanceObserver' in window ? new PerformanceObserver((list) => {
-        for (const e of list.getEntries() as PerformanceResourceTiming[]) if (/\/(models|textures)\//.test(e.name)) bytes += e.encodedBodySize || 0
+        for (const e of list.getEntries() as PerformanceResourceTiming[]) if (/\/(models|textures|audio)\//.test(e.name)) bytes += e.encodedBodySize || 0
         report()
       }) : null
       po?.observe({ type: 'resource', buffered: true })
