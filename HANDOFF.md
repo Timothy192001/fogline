@@ -291,3 +291,15 @@ change to a line or two, says so in its commit message, and notes it in its sect
   hands and faces are not affected. No triangle change.
 - Note from the main chat: `gear.ts` now pulls recipe scarf colours 55% toward khaki-olive wool, so a scarf comes
   out greener / lighter than its hex in the recipe. The helmet now has a chin strap (also in `gear.ts`).
+- **Third-person view (Tim, 10 Dec: "third person ... like the elemental game").** On by default; add `?fp` to
+  the address for the old first-person view. `src/engine/third.ts` (new): the player's own soldier
+  (`soldier_1`) with an over-the-shoulder camera like Elemental's (2.15 m back, 0.58 m right, closer and narrower
+  when aiming), which lifts over the parapet in narrow trench spots instead of pushing into the player's head.
+  The body faces where you move, turns to the aim when aiming / firing / standing still, plays the walk / jog /
+  sprint clips at the real speed (walk played backwards when backing up), leans into speed and turns, sinks when
+  crouched. Arms hold the rifle by two-bone IK (shouldered when aiming, port arms when sprinting, low ready
+  otherwise); the gun sits in the right hand pointing to the left. Shots come from the gun's muzzle
+  (`combat.muzzleAt`). Hooks in the main chat's files: `game.ts` (create / update `third`, skip the first-person
+  gun when on) and `combat.ts` (`muzzleAt`, 2 lines).
+- Test note: the player spawns on the narrow fire step, wedged against the front wall, so a test that holds W
+  along the trench does not move; put the player on the floor first (`pos.z = 0.2`, `pos.y = -1.66`).

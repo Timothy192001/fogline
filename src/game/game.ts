@@ -17,6 +17,7 @@ import { Horde, type Defender } from './waves.ts'
 import { Squad } from './squad.ts'
 import { Soundscape } from './soundscape.ts'
 import { fitFov } from '../engine/orient.ts'
+import { ThirdPerson } from '../engine/third.ts'
 
 export class Game {
   readonly stage: Stage
@@ -24,6 +25,7 @@ export class Game {
   readonly audio = new Audio()
   readonly perf: PerfGovernor
   player!: FpsPlayer
+  third!: ThirdPerson
   world!: Walkable
   map!: MapBuild
   atmo!: Atmosphere
@@ -116,6 +118,8 @@ export class Game {
     const st = this.stage
     this.combat.vm.setEnv(st.scene.environment, st.sun.position.clone().normalize(), st.sun.color, st.sun.intensity, st.hemi.color, st.hemi.groundColor, st.hemi.intensity)
     this.combat.hud.more(this.ui)
+    this.third = new ThirdPerson(st.scene, this.world, this.player)
+    if (this.third.on) { void this.third.load(); this.combat.muzzleAt = (o) => this.third.muzzle(o) }
     this.horde = new Horde(st.scene, this.combat.gore)
     this.horde.maxAlive = this.perf.tier === 'low' ? 14 : this.perf.tier === 'medium' ? 18 : 24
     this.combat.zombies = this.horde.all
@@ -195,7 +199,8 @@ export class Game {
     vm.sprinting = this.player.sprinting
     vm.moving = Math.min(1, this.player.speed / 3)
     vm.stride = this.player.stride
-    this.player.applyCamera(this.stage.camera, fitFov(this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov, this.stage.camera.aspect))
+    if (this.third.on) this.third.update(dt, this.stage.camera, { aiming: this.player.aiming, firing: live && c.fire, reloading: vm.state === 'reload', gun: vm.gun.id }, vm.ads)
+    else this.player.applyCamera(this.stage.camera, fitFov(this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov, this.stage.camera.aspect))
     this.stage.follow(this.player.pos)
     this.atmo.update(dt, this.stage.camera)
     this.fires.update(dt, this.stage.camera)
@@ -221,7 +226,7 @@ export class Game {
     vm.update(dt, live ? c.lookYaw : 0, live ? c.lookPitch : 0, this.stage.camera)
     this.audio.setListener(this.stage.camera)
     this.stage.renderer.render(this.stage.scene, this.stage.camera)
-    if (this.started) vm.render(this.stage.renderer, this.stage.camera.aspect)
+    if (this.started && !this.third.on) vm.render(this.stage.renderer, this.stage.camera.aspect)
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
   }
