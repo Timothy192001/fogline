@@ -25,7 +25,7 @@ export interface PlayOpts {
 /** Most sounds playing at once (phones crackle and stutter past a few dozen 3D voices). */
 const MAX_VOICES = 24
 /** Most copies of one sound at once; a new one replaces the oldest (default 5). */
-const PER_SOUND: Record<string, number> = { rifle: 4, mg: 6, mg_far: 6, groan: 6, screech: 4, roar: 3, gurgle: 4, step: 2, step_wood: 2, shell: 3, wire: 3, boom: 3 }
+const PER_SOUND: Record<string, number> = { rifle: 4, mg: 6, mg_far: 6, groan: 6, screech: 4, roar: 3, gurgle: 4, step: 4, step_wood: 4, shell: 3, wire: 3, boom: 3 }
 
 interface Voice { name: string; src: AudioBufferSourceNode; g: GainNode; prio: number; t: number; len: number; loop: boolean }
 

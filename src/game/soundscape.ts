@@ -39,7 +39,7 @@ export class Soundscape {
   /** Last frame's state of each zombie, to notice a death, a new swing or a fresh hit. */
   /** Beds already playing their real recording. */
   private recBed = new Set<string>()
-  private seen = new WeakMap<Zombie, { alive: boolean; swing: number; flinch: number; wireT: number; state: Zombie["state"] }>()
+  private seen = new WeakMap<Zombie, { alive: boolean; swing: number; flinch: number; wireT: number; state: Zombie["state"]; x: number; z: number; walked: number }>()
   private painT = 0
   /** The squad (set by the game): their shouts with the call-outs, grunts when hit, cries when they fall. */
   men: readonly SquadMan[] = []
@@ -255,7 +255,22 @@ export class Soundscape {
     this.wireT -= dt
     for (const z of o.zombies) {
       const s = this.seen.get(z)
-      if (!s) { this.seen.set(z, { alive: z.alive, swing: z.swing, flinch: z.flinch, wireT: Math.random(), state: z.state }); continue }
+      if (!s) { this.seen.set(z, { alive: z.alive, swing: z.swing, flinch: z.flinch, wireT: Math.random(), state: z.state, x: z.pos.x, z: z.pos.z, walked: Math.random() }); continue }
+      // feet: close ones squelch and drag (tanks thud, crawlers scrape on their knees). A pooled zombie
+      // jumping to its spawn point moves far in one frame: that is not a step.
+      const moved = Math.hypot(z.pos.x - s.x, z.pos.z - s.z)
+      s.x = z.pos.x; s.z = z.pos.z
+      if (z.alive && !z.manual && moved < 1 && z.camDist < 14) {
+        s.walked += moved
+        const stride = z.crawling ? 0.45 : z.kind === 'tank' ? 0.85 : z.kind === 'runner' ? 0.9 : 0.6
+        if (s.walked > stride) {
+          s.walked = 0
+          const at = z.pos.clone()
+          at.y += 0.05
+          const heavy = z.kind === 'tank'
+          this.audio.play(this.surface(z.pos), { at, ref: heavy ? 3 : 1.8, volume: z.crawling ? 0.35 : heavy ? 0.9 : 0.55, group: 'effects', rate: (z.crawling ? 0.7 : heavy ? 0.72 : 0.85) + Math.random() * 0.12 })
+        }
+      } else s.walked = 0
       // over the parapet: clawing up the sandbags, then the drop onto the fire step
       if (z.alive && z.state !== s.state) {
         const at = z.pos.clone()
