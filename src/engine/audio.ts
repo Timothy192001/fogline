@@ -20,6 +20,8 @@ export interface PlayOpts {
   ref?: number
 }
 
+const FIRST = ['rifle', 'pistol', 'hit', 'kill', 'headshot', 'bolt_up', 'bolt_back', 'bolt_fwd', 'bolt_down', 'flesh', 'thud', 'dry']
+
 export class Audio {
   ctx: AudioContext | null = null
   mixer: Mixer | null = null
@@ -46,7 +48,18 @@ export class Audio {
     this.ctx = new Ctx({ latencyHint: 'interactive' })
     this.mixer = new Mixer(this.ctx)
     this.levels()
-    for (const [name, make] of this.makers) if (!this.bank.has(name)) this.bank.set(name, make(this.ctx))
+    // make the code-made sounds a few at a time (all at once would stutter the first tap on a phone);
+    // gun and hit sounds first
+    const ctx = this.ctx
+    const todo = [...this.makers].filter(([n]) => !this.bank.has(n))
+    todo.sort((a, b) => (FIRST.includes(b[0]) ? 1 : 0) - (FIRST.includes(a[0]) ? 1 : 0))
+    const next = () => {
+      const job = todo.shift()
+      if (!job) return
+      if (!this.bank.has(job[0])) this.bank.set(job[0], job[1](ctx))
+      setTimeout(next, 16)
+    }
+    next()
   }
 
   private levels(): void {

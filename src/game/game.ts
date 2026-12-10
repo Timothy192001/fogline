@@ -14,6 +14,7 @@ import { defineAll } from '../engine/sfx.ts'
 import { Combat } from './combat.ts'
 import { Horde, type Defender } from './waves.ts'
 import { Squad } from './squad.ts'
+import { Soundscape } from './soundscape.ts'
 
 export class Game {
   readonly stage: Stage
@@ -27,6 +28,7 @@ export class Game {
   combat!: Combat
   horde!: Horde
   squad!: Squad
+  sound!: Soundscape
   /** The player as the zombies see them. */
   me!: Defender
   hp = 100
@@ -106,6 +108,7 @@ export class Game {
       }
     }
     void this.horde.preload()
+    this.sound = new Soundscape(this.audio)
     this.squad = new Squad(st.scene, this.audio, this.combat.puffs, this.combat.gore)
     this.squad.onCallout = (c) => this.combat.hud.callout(c.who, c.text)
     void this.squad.load().then(() => this.horde.defenders.push(...this.squad.men))
@@ -165,6 +168,10 @@ export class Game {
     // the fog creeps in as the waves go on
     ;(this.stage.scene.fog as THREE.FogExp2).density = 0.02 + this.horde.gloom * 0.012
     this.atmo.thickness = 1 + this.horde.gloom * 0.8
+    this.sound.update(dt, {
+      zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded,
+      inWave: !this.horde.inBreak, cam: this.stage.camera, onBoom: (k) => this.player.shake(k),
+    })
     cb.update(dt)
     vm.update(dt, live ? c.lookYaw : 0, live ? c.lookPitch : 0, this.stage.camera)
     this.audio.setListener(this.stage.camera)
@@ -188,6 +195,7 @@ export class Game {
 
   private gameOver(): void {
     this.over = true
+    this.sound.stop()
     this.input.enabled = false
     this.input.releaseMouse()
     const s = this.combat.stats

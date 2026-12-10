@@ -49,6 +49,12 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   They're on the wire!", "Man down!", "Big one coming!"). Two dead men are replaced after each wave.
 - Cheaper far away: soldiers over 30 m think every 0.4 s instead of 0.15 s and animate every 3rd frame.
 
+- **Stage 8 — DONE.** Sound (`src/engine/sfx.ts` + `src/game/soundscape.ts`). All made by code (sound sites were
+  blocked from this machine): guns, bolts, hits, 3D zombie voices (groan, runner screech, tank roar, crawler
+  gurgle), wind + rain beds, far shelling (near ones shake the view), footsteps, a dark music drone that swells in
+  waves. Settings has Master / Effects / Voices / Music / Ambience sliders. Sounds are generated a few per frame
+  after the first tap so phones don't stutter.
+
 ### Waves (Stage 6)
 - Pooled zombies (13 made at the start, more added quietly as needed, never more than ~34); at most 14/18/24
   alive at once on Low/Medium/High. Far zombies (>45 m) animate every 3rd frame; only zombies within 25 m cast

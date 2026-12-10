@@ -157,6 +157,137 @@ function thud(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** Make a buffer loop without a click: fade the tail over the head. */
+function loopify(d: Float32Array, sr: number, fade = 0.4): void {
+  const n = Math.floor(sr * fade)
+  for (let i = 0; i < n; i++) {
+    const k = i / n
+    d[i] = d[i] * k + d[d.length - n + i] * (1 - k)
+  }
+  // the tail is now duplicated at the head: shorten by moving the end in (callers ignore the last n)
+}
+
+/**
+ * A dead throat: a low buzzing pulse (the voice) through two moving resonances (the mouth), wobbling
+ * pitch, breath noise and a rattle. pitch Hz, dur s, rasp 0..1.
+ */
+function voice(ctx: BaseAudioContext, seed: number, pitch: number, dur: number, rasp: number, rise = 0): AudioBuffer {
+  return buf(ctx, dur, (d, sr) => {
+    const n = d.length
+    const nz = noise(n, seed)
+    let ph = 0
+    // two-pole resonators (formants)
+    const res = (f: number, q: number) => {
+      const w = (2 * Math.PI * f) / sr, r = Math.exp(-w / (2 * q))
+      return { a1: 2 * r * Math.cos(w), a2: -r * r, y1: 0, y2: 0 }
+    }
+    const f1 = res(420 + (seed % 3) * 60, 4), f2 = res(980 + (seed % 4) * 90, 6)
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, u = t / dur
+      const env = Math.min(1, t / 0.12) * Math.pow(1 - u, 0.6) * (0.8 + 0.2 * Math.sin(t * 9 + seed))
+      const f = pitch * (1 + rise * u) * (1 + 0.05 * Math.sin(t * 5.3 + seed) + 0.04 * Math.sin(t * 13.1)) * (1 + (Math.random() - 0.5) * 0.03 * rasp)
+      ph += f / sr
+      ph -= Math.floor(ph)
+      // buzzy pulse + rattle (amplitude flutter)
+      let x = (ph < 0.18 ? 1 : -0.22) * (1 - rasp * 0.5 + rasp * 0.5 * Math.sin(t * 2 * Math.PI * 31))
+      x += nz[i] * (0.25 + rasp * 0.5)
+      // mouth: formants drift slowly
+      const y1 = f1.a1 * f1.y1 + f1.a2 * f1.y2 + x * 0.12
+      f1.y2 = f1.y1; f1.y1 = y1
+      const y2 = f2.a1 * f2.y1 + f2.a2 * f2.y2 + x * 0.08
+      f2.y2 = f2.y1; f2.y1 = y2
+      d[i] = (y1 + y2 * 0.7 + x * 0.05) * env
+    }
+    lowpass(d, sr, 2600)
+  })
+}
+
+/** Soft looping bed: low wind, gusting. */
+function wind(ctx: BaseAudioContext): AudioBuffer {
+  return buf(ctx, 10, (d, sr) => {
+    const n = noise(d.length, 3)
+    lowpass(n, sr, 380)
+    lowpass(n, sr, 500)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = n[i] * (0.55 + 0.3 * Math.sin(t * 0.63) + 0.15 * Math.sin(t * 1.7 + 1))
+    }
+    loopify(d, sr, 1)
+  }, true)
+}
+
+/** Rain: fine hiss plus random drops on mud and helmets. */
+function rain(ctx: BaseAudioContext): AudioBuffer {
+  return buf(ctx, 8, (d, sr) => {
+    const n = noise(d.length, 5)
+    highpass(n, sr, 1200)
+    lowpass(n, sr, 7000)
+    for (let i = 0; i < d.length; i++) d[i] = n[i] * 0.25
+    for (let k = 0; k < 900; k++) {
+      const at = Math.floor(Math.random() * d.length), f = 1800 + Math.random() * 3000, g = Math.random() * 0.4
+      for (let i = 0; i < sr * 0.01 && at + i < d.length; i++) d[at + i] += Math.sin(2 * Math.PI * f * i / sr) * Math.exp(-i / (sr * 0.002)) * g
+    }
+    loopify(d, sr, 0.8)
+  }, true)
+}
+
+/** A far-off shell: a deep thump that rolls around the valley. */
+function boom(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 4, (d, sr) => {
+    const n = noise(d.length, seed)
+    lowpass(n, sr, 160)
+    lowpass(n, sr, 200)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = n[i] * (1 - Math.exp(-t / 0.03)) * Math.exp(-t / 0.9) * (1 + 0.5 * Math.sin(t * 3 + seed)) + Math.sin(2 * Math.PI * 38 * t) * Math.exp(-t / 0.4) * 0.3
+    }
+  }, true)
+}
+
+/** Boots on boards / mud. */
+function step(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.18, (d, sr) => {
+    const n = noise(d.length, seed)
+    lowpass(n, sr, 700 + (seed % 3) * 250)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = n[i] * Math.exp(-t / 0.03) + Math.sin(2 * Math.PI * (110 + seed * 9) * t) * Math.exp(-t / 0.025) * 0.5
+    }
+  })
+}
+
+/** Music: a slow dark pad, detuned low strings moving between minor chords. Loops. */
+function pad(ctx: BaseAudioContext): AudioBuffer {
+  const sec = 32
+  return buf(ctx, sec, (d, sr) => {
+    // chords (Hz of roots): D minor, B-flat, G minor, A (lifts back)
+    const chords = [[73.4, 87.3, 110], [58.3, 73.4, 87.3], [49, 58.3, 73.4], [55, 69.3, 82.4]]
+    const per = sec / chords.length
+    const phases = new Float64Array(12)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      const c = Math.floor(t / per) % chords.length
+      const nx = (c + 1) % chords.length
+      const fade = THREE_smooth(((t % per) - (per - 2)) / 2)
+      let x = 0
+      for (let k = 0; k < 3; k++) {
+        const f = chords[c][k] * (1 - fade) + chords[nx][k] * fade
+        for (let det = 0; det < 2; det++) {
+          const idx = k * 2 + det
+          phases[idx] += (f * (det ? 1.004 : 0.997) * 2) / sr
+          phases[idx] -= Math.floor(phases[idx])
+          x += (phases[idx] * 2 - 1) * 0.12 // saw
+        }
+      }
+      d[i] = x * (0.7 + 0.3 * Math.sin(t * 0.4))
+    }
+    lowpass(d, sr, 600)
+    lowpass(d, sr, 900)
+    loopify(d, sr, 1.5)
+  }, true)
+}
+function THREE_smooth(x: number): number { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k) }
+
 const variants = (k: number, f: (seed: number) => AudioBuffer): AudioBuffer[] => Array.from({ length: k }, (_, i) => f(i + 1))
 
 export const SFX: Record<string, Maker> = {
@@ -177,6 +308,15 @@ export const SFX: Record<string, Maker> = {
   kill: (c) => [tick(c, 1500, 0.09, 0.8)],
   headshot: (c) => [tick(c, 3100, 0.12, 1.0)],
   flesh: (c) => variants(3, (s) => flesh(c, s)),
+  groan: (c) => variants(5, (s) => voice(c, s, 78 + s * 9, 1.4 + (s % 3) * 0.4, 0.5, -0.15)),
+  screech: (c) => variants(3, (s) => voice(c, s + 7, 190 + s * 25, 0.9, 0.9, 0.35)),
+  roar: (c) => variants(2, (s) => voice(c, s + 13, 55 + s * 6, 2.2, 0.75, -0.2)),
+  gurgle: (c) => variants(3, (s) => voice(c, s + 17, 95 + s * 8, 1.0, 1.0, 0.1)),
+  wind: (c) => [wind(c)],
+  rain: (c) => [rain(c)],
+  boom: (c) => variants(3, (s) => boom(c, s)),
+  step: (c) => variants(4, (s) => step(c, s)),
+  music: (c) => [pad(c)],
   thud: (c) => variants(3, (s) => thud(c, s)),
 }
 
