@@ -303,3 +303,6 @@ change to a line or two, says so in its commit message, and notes it in its sect
   gun when on) and `combat.ts` (`muzzleAt`, 2 lines).
 - Test note: the player spawns on the narrow fire step, wedged against the front wall, so a test that holds W
   along the trench does not move; put the player on the floor first (`pos.z = 0.2`, `pos.y = -1.66`).
+- **Paler zombies for the night look** (main chat's request). Zombie skin colours in the recipes raised ~12-25%
+  (seen skin now ~125-140 of 255 instead of ~100-127), uniforms mid-tone (`#71-7b`), mud 0.7 / grime 0.5, and
+  the body-mud darkening in `trench.zombie_skin` softened (×0.74 instead of ×0.55). No triangle change.

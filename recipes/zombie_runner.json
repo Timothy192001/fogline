@@ -20,14 +20,14 @@
  },
  "trench": {
   "kind": "zombie",
-  "uniform": "#5d5237",
-  "mud": 0.85,
-  "grime": 0.6,
+  "uniform": "#7b6e4c",
+  "mud": 0.7,
+  "grime": 0.5,
   "decay": 0.4,
   "tears": 0.3,
   "wounds": 6,
   "blood": 1.0,
-  "skin": "#9d9581",
+  "skin": "#beb8a1",
   "seed": 24,
   "livor": 0.35,
   "tunic": false,
@@ -38,7 +38,7 @@
   "bottle": false,
   "bayonet": false,
   "hair_loss": 0.25,
-  "shirt": "#6e695c"
+  "shirt": "#807a6b"
  },
  "gear": {
   "type": "runner"

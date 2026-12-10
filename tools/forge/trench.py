@@ -323,7 +323,7 @@ def zombie_skin(rgb, t, seed, size, cover, pos, h, eye_d, mouthm, handm, head_y,
     # hands: dirty nails and knuckles, grazed
     rgb = mix(rgb, rgb * 0.5 + MUD * 0.2, np.clip(handm * (nf - 0.3) * 2, 0, 1) * 0.7)
     # the body (not the face) is filthier and darker: it's been in the mud for months
-    rgb = mix(rgb, rgb * 0.55 + MUD * 0.16, body * np.clip((0.84 - h) / 0.04, 0, 1) * (0.7 + 0.3 * n))
+    rgb = mix(rgb, rgb * 0.74 + MUD * 0.1, body * np.clip((0.84 - h) / 0.04, 0, 1) * (0.7 + 0.3 * n))
     # skin that was under the uniform (seen only through the tears): in the shadow of the cloth, filthy,
     # soaked in old blood. Without this it is lit like open skin and reads as a pale sticker on the chest.
     if underm is not None:

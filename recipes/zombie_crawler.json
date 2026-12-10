@@ -20,14 +20,14 @@
  },
  "trench": {
   "kind": "zombie",
-  "uniform": "#544a33",
-  "mud": 0.85,
-  "grime": 0.6,
+  "uniform": "#77694a",
+  "mud": 0.7,
+  "grime": 0.5,
   "decay": 1.0,
   "tears": 0.6,
   "wounds": 9,
   "blood": 0.8,
-  "skin": "#6f6b56",
+  "skin": "#9b9880",
   "seed": 23,
   "livor": 0.8,
   "kit_loss": 0.7
