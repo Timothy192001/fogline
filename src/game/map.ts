@@ -117,7 +117,7 @@ function mats() {
   // Photo textures from Poly Haven (CC0): weathered_planks (2 m, boards turned to lie flat), brown_mud_02,
   // bark_brown_02. The older code-made textures (tools/textures.py) are kept for burlap and the plain wood.
   const planks = new THREE.MeshStandardMaterial({ map: tex('./textures/ph_planks_col.jpg', [0.5, 0.5], true, Math.PI / 2), normalMap: tex('./textures/ph_planks_nor.jpg', [0.5, 0.5], false, Math.PI / 2), roughness: 0.92, color: 0xc8beb0 })
-  const burlap = new THREE.MeshStandardMaterial({ map: tex('./textures/burlap_col.jpg', [1, 1]), normalMap: tex('./textures/burlap_nor.jpg', [1, 1], false), roughness: 1, color: 0x9a8c74, envMapIntensity: 0.5 })
+  const burlap = new THREE.MeshStandardMaterial({ map: tex('./textures/burlap_col.jpg', [1, 1]), normalMap: tex('./textures/burlap_nor.jpg', [1, 1], false), roughness: 1, color: 0xa89a80, envMapIntensity: 0.5, vertexColors: true })
   const mud = new THREE.MeshStandardMaterial({
     map: tex('./textures/ph_mud_col.jpg', [2, 2]),
     normalMap: tex('./textures/ph_mud_nor.jpg', [2, 2], false),
@@ -161,21 +161,41 @@ function boxAt(w: number, h: number, d: number, x: number, y: number, z: number,
   return worldUV(g, scale)
 }
 
-/** A plump sandbag: a subdivided box pushed out in the middle and squashed. */
+/** A plump sandbag: a subdivided box pushed out in the middle, squashed, with one end tied off.
+ *  Vertex colours darken the damp underside and the gathered ends so it reads as a filled sack. */
 function sandbagGeometry(): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(0.62, 0.16, 0.34, 4, 2, 2)
+  const g = new THREE.BoxGeometry(0.62, 0.16, 0.34, 5, 2, 2)
   const p = g.getAttribute('position') as THREE.BufferAttribute
+  const col = new Float32Array(p.count * 3)
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
     const bx = 1 - (x / 0.31) ** 2, bz = 1 - (z / 0.17) ** 2
     const puff = Math.max(0, bx) * Math.max(0, bz)
-    p.setY(i, y * (0.7 + 0.5 * puff))
+    let ny = y * (0.7 + 0.5 * puff)
+    if (y < 0) ny *= 0.8 // flat bottom: the bag sits on the one below
     // pinch top and bottom edges in so the bag reads round, not boxy
     const edge = Math.abs(y) > 0.07 ? 0.86 : 1.04
-    p.setX(i, x * (1 - 0.08 * (1 - bz)) * (Math.abs(x) > 0.3 ? edge : 1))
-    p.setZ(i, z * (1 - 0.12 * (1 - bx)) * edge)
+    let nx = x * (1 - 0.08 * (1 - bz)) * (Math.abs(x) > 0.3 ? edge : 1)
+    let nz = z * (1 - 0.12 * (1 - bx)) * edge
+    // tied end (+x): gathered into a short neck
+    if (x > 0.28) { nz *= 0.55; ny *= 0.6; nx += 0.015 }
+    p.setXYZ(i, nx, ny, nz)
+    const damp = 0.72 + 0.28 * Math.min(1, Math.max(0, (y + 0.08) / 0.16))
+    const seam = Math.abs(x) > 0.27 ? 0.82 : 1
+    const v = damp * seam
+    col[i * 3] = v; col[i * 3 + 1] = v * 0.97; col[i * 3 + 2] = v * 0.94
   }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3))
   g.computeVertexNormals()
+  return worldUV(g, 4)
+}
+
+/** Far-away sandbag: a plain squashed box (12 triangles), same size and colour attribute. */
+function sandbagFarGeometry(): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(0.6, 0.13, 0.3)
+  const n = g.getAttribute('position').count
+  const col = new Float32Array(n * 3).fill(0.85)
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3))
   return worldUV(g, 4)
 }
 
@@ -363,20 +383,36 @@ export function buildMap(scene: THREE.Scene): MapBuild {
       if (!chunks.has(k)) chunks.set(k, [])
       chunks.get(k)!.push(m)
     }
-    for (const list of chunks.values()) {
-      const im = new THREE.InstancedMesh(geo, M.burlap, list.length)
+    // Each chunk is a LOD: rounded bags up close, plain boxes past 24 m (Three.js swaps them every frame).
+    const farGeo = sandbagFarGeometry()
+    const off = new THREE.Matrix4()
+    for (const [k, list] of chunks) {
+      const lod = new THREE.LOD()
+      lod.position.set(k * 20 + 10, 0, 0)
+      lod.name = 'sandbags'
+      off.makeTranslation(-lod.position.x, 0, 0)
+      const near = new THREE.InstancedMesh(geo, M.burlap, list.length)
+      const far = new THREE.InstancedMesh(farGeo, M.burlap, list.length)
       const c = new THREE.Color()
       list.forEach((m, i) => {
-        im.setMatrixAt(i, m)
+        const local = off.clone().multiply(m)
+        near.setMatrixAt(i, local)
+        far.setMatrixAt(i, local)
         const v = 0.62 + rnd() * 0.45
-        im.setColorAt(i, c.setRGB(v, v * (0.93 + rnd() * 0.07), v * (0.85 + rnd() * 0.1)))
+        c.setRGB(v, v * (0.93 + rnd() * 0.07), v * (0.85 + rnd() * 0.1))
+        near.setColorAt(i, c)
+        far.setColorAt(i, c)
       })
-      im.computeBoundingSphere()
-      im.castShadow = false // thousands of bags: too costly to draw twice on phones
-      im.receiveShadow = true
-      im.name = 'sandbags'
-      scene.add(im)
-      solids.push(im)
+      for (const im of [near, far]) {
+        im.computeBoundingSphere()
+        im.castShadow = false // thousands of bags: too costly to draw twice on phones
+        im.receiveShadow = true
+        im.name = 'sandbags'
+      }
+      lod.addLevel(near, 0)
+      lod.addLevel(far, 24)
+      scene.add(lod)
+      solids.push(near) // bullets test the detailed bags (raycasts ignore which level is showing)
     }
   }
 

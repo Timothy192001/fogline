@@ -172,6 +172,8 @@ change to a line or two, says so in its commit message, and notes it in its sect
 ### Main chat notes
 - Trench walls, mud and dead trees now use real Poly Haven photo textures (`public/textures/ph_*`, about 0.8 MB
   total). Sandbags keep the code-made burlap (Poly Haven has no sacking).
+- Sandbags: rounder, flat-bottomed, one tied end, darker damp undersides. Bags more than ~24 m away swap to
+  plain 12-triangle boxes automatically (`THREE.LOD` per 20 m chunk), so the view got lighter, not heavier.
 
 ### Sound chat notes
 - **How recordings work:** `src/engine/sfx.ts` `RECORDED` lists each recorded sound and how many variants it has
