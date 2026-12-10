@@ -11,6 +11,14 @@ import * as THREE from 'three'
 import type { Body } from '../engine/body.ts'
 
 /** Tuning, all in one place. */
+/** How close (m) a zombie must be for its feet to be planted on the ground (gait.ts IK), by quality tier:
+ *  the IK roughly doubles a near zombie's update cost, so medium phones do it only up close, low not at all.
+ *  game.ts points `tier` at the perf governor. */
+export const FEET = {
+  range: { high: 25, medium: 14, low: 0 } as Record<'high' | 'medium' | 'low', number>,
+  tier: (): 'high' | 'medium' | 'low' => 'high',
+}
+
 export const REACT = {
   /** Damage that counts as a full-strength hit (a rifle round in the chest is 110). */
   full: 110,

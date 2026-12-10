@@ -19,6 +19,7 @@ import { Soundscape } from './soundscape.ts'
 import { fitFov } from '../engine/orient.ts'
 import { ThirdPerson } from '../engine/third.ts'
 import { Post } from '../engine/post.ts'
+import { FEET } from './reactions.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -63,6 +64,7 @@ export class Game {
     this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t) } })
     this.perf.setMode(settings.quality)
     this.post = new Post(this.stage.renderer, () => this.perf.tier)
+    FEET.tier = () => this.perf.tier // zombie foot planting range follows quality (reactions.ts)
     onSettings((s) => {
       this.perf.setMode(s.quality)
       this.fpsEl(s.showFps)

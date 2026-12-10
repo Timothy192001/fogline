@@ -11,7 +11,7 @@ import { shamble, crawl } from './poses.ts'
 import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs, type PartId } from './limbs.ts'
 import { settings } from '../engine/settings.ts'
 import { groundAt } from './map.ts'
-import { HitReact } from './reactions.ts'
+import { HitReact, FEET } from './reactions.ts'
 
 export interface Hit {
   part: PartId
@@ -199,7 +199,7 @@ export class Zombie {
     }
     this.react.update(dt, this.body, this.c.root, this.c.model, !this.manual, !this.crawling)
     // feet on the uneven mud (gait.ts); close ones only, where you can see the feet
-    if (!this.crawling && this.camDist < 25) plantFeet(this.body, groundAt, this.pos.y, this.react.baseY, this.alive && !this.manual ? 1 : 0, dt)
+    if (!this.crawling && this.camDist < FEET.range[FEET.tier()]) plantFeet(this.body, groundAt, this.pos.y, this.react.baseY, this.alive && !this.manual ? 1 : 0, dt)
   }
 
   /** Bullet test against every body part. */
