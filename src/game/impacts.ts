@@ -121,6 +121,8 @@ export class Impacts {
       this.bits.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), rot: new THREE.Euler(), w: new THREE.Vector3(), s: new THREE.Vector3(), t: 0, rest: true, live: false })
     }
     for (let k = 0; k < IMPACTS.sparks; k++) this.sp.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 1, life: 0 })
+    // idle instances still cost triangles: draw only up to the highest one in use
+    this.holes.count = this.debris.count = this.sparks.count = 0
   }
 
   /** A bullet struck `what` (a map mesh name) at `point`, surface facing `normal`, flying along `dir`. */
@@ -135,6 +137,7 @@ export class Impacts {
     this.v.copy(point).addScaledVector(normal, 0.003)
     this.m4.compose(this.v, this.q, this.s.set(size, size, 1))
     this.holes.setMatrixAt(this.hi, this.m4)
+    this.holes.count = Math.max(this.holes.count, this.hi + 1)
     // freshly torn timber shows pale; earth shows dark and wet; iron a bright scrape
     const tint = kind === 'wood' ? 0xc9ab80 : kind === 'metal' ? 0x9a948a : what === 'sandbags' ? 0x6b5a40 : 0x2c2219
     this.holes.setColorAt(this.hi, this.col.set(tint).multiplyScalar(0.85 + Math.random() * 0.3))
@@ -187,12 +190,13 @@ export class Impacts {
   update(dt: number): void {
     this.left = Math.min(IMPACTS.budget, this.left + IMPACTS.budget * dt)
     // debris: fly, tumble, land on the trench floor or ground, lie a while
-    let moved = false
+    let moved = false, top = -1
     for (let k = 0; k < this.bits.length; k++) {
       const b = this.bits[k]
       if (!b.live) continue
       b.t += dt
       if (b.t > IMPACTS.linger) { b.live = false; this.debris.setMatrixAt(k, this.zero); moved = true; continue }
+      top = k
       if (b.rest) continue
       moved = true
       b.v.y -= 9.8 * dt
@@ -210,15 +214,17 @@ export class Impacts {
       this.q.setFromEuler(b.rot)
       this.debris.setMatrixAt(k, this.m4.compose(b.p, this.q, b.s))
     }
+    this.debris.count = top + 1
     if (moved) this.debris.instanceMatrix.needsUpdate = true
     // sparks: fast streaks that fall and die
-    let lit = false
+    let lit = false, stop = -1
     for (let k = 0; k < this.sp.length; k++) {
       const s = this.sp[k]
       if (s.t >= s.life) continue
       s.t += dt
       lit = true
       if (s.t >= s.life) { this.sparks.setMatrixAt(k, this.zero); continue }
+      stop = k
       s.v.y -= 9.8 * dt
       s.p.addScaledVector(s.v, dt)
       const sp = s.v.length()
@@ -226,6 +232,7 @@ export class Impacts {
       const fade = 1 - s.t / s.life
       this.sparks.setMatrixAt(k, this.m4.compose(s.p, this.q, this.s.set(0.004 * fade + 0.0015, 0.004 * fade + 0.0015, sp * 0.012)))
     }
+    this.sparks.count = stop + 1
     if (lit) this.sparks.instanceMatrix.needsUpdate = true
   }
 }

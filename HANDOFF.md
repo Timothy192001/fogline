@@ -332,6 +332,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
   with a code-made `ping` and, about half the time, a `ricochet` whine. What a surface is made of comes from
   the map mesh name (`material()`, same soft list as combat.ts). Debris is rationed at 30 pieces/s (mounted guns, shotgun pellets); low tier 0.4x. 3 instanced meshes = 3 draw calls; update ~0.03 ms. Hook: 5 lines in
   `combat.ts` (import, field, constructor, `impacts.hit` in the world-hit branch, `impacts.update`). Tuning in `IMPACTS`.
+- **Idle pools draw nothing:** gore drops/chunks/splats, impacts holes/debris/sparks and the smoke puffs set
+  `mesh.count` to the highest instance in use each update (persistent marks: the highest slot used so far), so
+  with nothing flying they cost 0 triangles (was ~23k).
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

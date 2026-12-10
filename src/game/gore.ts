@@ -130,6 +130,7 @@ class Splats {
     this.mesh.frustumCulled = false
     this.mesh.receiveShadow = true
     for (let k = 0; k < size; k++) { this.mesh.setMatrixAt(k, this.m4.makeScale(0, 0, 0)); this.mesh.setColorAt(k, this.col.set(GORE.splat)) }
+    this.mesh.count = 0 // only the slots used so far are drawn
     scene.add(this.mesh)
   }
   add(x: number, z: number, r: number, stretch = 1, yaw = Math.random() * 6.28): void {
@@ -143,6 +144,7 @@ class Splats {
     this.mesh.setColorAt(this.i, this.col.set(GORE.splat).multiplyScalar(0.75 + Math.random() * 0.5))
     this.mesh.instanceMatrix.needsUpdate = true
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
+    this.mesh.count = Math.max(this.mesh.count, this.i + 1)
     this.i = (this.i + 1) % this.size
   }
 }
@@ -172,6 +174,7 @@ class Drops {
     this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3)
     this.r = new Float32Array(n); this.t = new Float32Array(n); this.live = new Uint8Array(n)
     for (let k = 0; k < n; k++) this.mesh.setMatrixAt(k, this.m4.makeScale(0, 0, 0))
+    this.mesh.count = 0 // drawn up to the highest drop in flight (none: nothing drawn)
     scene.add(this.mesh)
   }
   /** Throw `count` drops from `at` along `dir` (speed range m/s, spread 0..1, size range m). */
@@ -191,7 +194,7 @@ class Drops {
   }
   update(dt: number): void {
     const n = this.n
-    let any = false
+    let any = false, top = -1
     this.splashes = 0
     for (let k = 0; k < n; k++) {
       if (!this.live[k]) continue
@@ -221,7 +224,9 @@ class Drops {
       this.s.set(this.r[k], this.r[k], this.r[k] * (1 + Math.min(4, sp * 0.35)))
       this.m4.compose(this.b.set(this.p[i], this.p[i + 1], this.p[i + 2]), this.q, this.s)
       this.mesh.setMatrixAt(k, this.m4)
+      top = k
     }
+    this.mesh.count = top + 1
     if (any) this.mesh.instanceMatrix.needsUpdate = true
   }
 }
@@ -243,6 +248,7 @@ class Chunks {
       this.mesh.setColorAt(k, this.col.set(0xffffff))
       this.items.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), rot: new THREE.Euler(), w: new THREE.Vector3(), s: new THREE.Vector3(), t: 0, rest: false, live: false })
     }
+    this.mesh.count = 0 // drawn up to the highest live chunk
     scene.add(this.mesh)
   }
   throw(at: THREE.Vector3, dir: THREE.Vector3, count: number, speed: [number, number], size: [number, number], tint: () => number): void {
@@ -263,11 +269,12 @@ class Chunks {
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
   }
   update(dt: number): void {
-    let any = false
+    let any = false, top = -1
     this.items.forEach((it, k) => {
       if (!it.live) return
       it.t += dt
       if (it.t > 40) { it.live = false; this.mesh.setMatrixAt(k, this.m4.makeScale(0, 0, 0)); any = true; return }
+      top = k
       if (it.rest) return
       any = true
       it.v.y -= 9.8 * dt
@@ -285,6 +292,7 @@ class Chunks {
       this.q.setFromEuler(it.rot)
       this.mesh.setMatrixAt(k, this.m4.compose(it.p, this.q, it.s))
     })
+    this.mesh.count = top + 1
     if (any) this.mesh.instanceMatrix.needsUpdate = true
   }
 }
