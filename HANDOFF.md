@@ -259,3 +259,5 @@ change to a line or two, says so in its commit message, and notes it in its sect
   and painted as a dark, bloodied cavity in the cloth's shadow (`trench.zombie_skin`). Before, it was lit like
   open skin and showed as a bright white patch (worst on the tank's chest and the runner's leg). Bare arms,
   hands and faces are not affected. No triangle change.
+- Note from the main chat: `gear.ts` now pulls recipe scarf colours 55% toward khaki-olive wool, so a scarf comes
+  out greener / lighter than its hex in the recipe. The helmet now has a chin strap (also in `gear.ts`).
