@@ -192,6 +192,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   about half the far shelling was placed past the 160 m cut-off and never played (now 70-145 m away); the
   wind bed could stay silent for the whole game if it wasn't ready at the first frame (beds now start when
   ready and cross-fade to the recording when it arrives); beds stay quiet after game over. ~0.37 MB.
+- **Step 4 done:** bullet hits: wet splats on zombies (`flesh`), mud thuds (`thud`: ground, trench floor,
+  sandbags, tents), wood knocks/cracks (`thud_wood`, new: plank walls, posts, crates, dugout frames, trees).
+  **One line changed in `src/game/combat.ts`** (Main chat's file): the world-hit sound picks `thud` or `thud_wood`
+  from the surface name.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

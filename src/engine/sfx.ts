@@ -159,6 +159,18 @@ function thud(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** Bullet into planks / crates: a hollow knock with a splintery edge. */
+function wood(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.22, (d, sr) => {
+    const n = noise(d.length, seed + 40)
+    highpass(n, sr, 900)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, f = 330 + seed * 45
+      d[i] = n[i] * Math.exp(-t / 0.012) * 0.8 + (Math.sin(2 * Math.PI * f * t) + 0.5 * Math.sin(2 * Math.PI * f * 2.7 * t)) * Math.exp(-t / 0.035) * 0.7
+    }
+  })
+}
+
 /** Make a buffer loop without a click: fade the tail over the head. */
 function loopify(d: Float32Array, sr: number, fade = 0.4): void {
   const n = Math.floor(sr * fade)
@@ -323,6 +335,7 @@ export const SFX: Record<string, Maker> = {
   step: (c) => variants(4, (s) => step(c, s)),
   music: (c) => [pad(c)],
   thud: (c) => variants(3, (s) => thud(c, s)),
+  thud_wood: (c) => variants(3, (s) => wood(c, s)),
 }
 
 /**
@@ -355,6 +368,9 @@ export const RECORDED: Record<string, { n: number; gain?: number }> = {
   boom: { n: 5 },
   rain: { n: 1 },
   wind: { n: 1 },
+  flesh: { n: 5 },
+  thud: { n: 6 },
+  thud_wood: { n: 6 },
 }
 
 /** Loop points (s) for recorded loops, per file: [loopStart, loopEnd] (the files carry a little wrap-around). */

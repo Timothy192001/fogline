@@ -48,6 +48,11 @@ where in the original recording it was cut from.
 | `boom_2` | explosion_somewhere_far.mp3 | https://opengameart.org/content/explosion-somewhere-far | pauliuw | CC0 |
 | `boom_3`, `boom_4` (muffled) | cannon_fire_1.ogg, cannon_hit_wall_1.ogg | https://opengameart.org/content/battle-at-sea | Thimras | CC0 |
 | `boom_5` (thunder roll, muffled, used as far artillery) | rain-thunder.ogg (from 21.3 s) | https://opengameart.org/content/rain-long-thunder | WuxiaScrub | CC0 |
+| `flesh_1`..`5` (trimmed to the hit) | impactsplat01, 03, 06, 02, 07 | https://opengameart.org/content/8-wet-squish-slurp-impacts | Johannes Pinter's Independent.nu ljudbank (posted by qubodup) | CC0 |
+| `thud_wood_3`..`5` (trimmed) | wood_impact: crack03, impactwood13, impactwood12 | https://opengameart.org/content/35-wooden-crackshitsdestructions | Independent.nu ljudbank (posted by qubodup) | CC0 |
+| `thud_wood_1`, `thud_wood_2` | bfh1_wood_hit_01.ogg, bfh1_wood_hit_03.ogg | https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx | rubberduck | CC0 |
+| `thud_wood_6` | wood01.ogg | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud | TinyWorlds | CC0 |
+| `thud_1`..`6` (bullet into mud, sandbags, trench floor) | mud_05, 06, 08, 12, 22, 24.ogg | https://opengameart.org/content/25-cc0-mud-sfx | rubberduck | CC0 |
 
 ## Characters (Characters chat)
 _Add one row per downloaded file: file, source URL, author, licence. CC0 only._

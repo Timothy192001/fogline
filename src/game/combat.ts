@@ -116,7 +116,7 @@ export class Combat {
       const soft = res.what === 'ground'
       this.puffs.burst(res.point, n, { count: 5, speed: soft ? 3 : 2, spread: 0.45, size: [0.06, 0.55], life: 1.1, alpha: 0.55, color: soft ? 0x4a3d30 : 0x6b5c45, drag: 3, grav: -3 })
       this.puffs.burst(res.point, n, { count: 2, speed: 0.6, spread: 0.8, size: [0.2, 0.9], life: 2, alpha: 0.2, color: 0x6a6258, drag: 1, grav: 0.2 })
-      this.audio.play('thud', { at: res.point, volume: 0.7, ref: 3 })
+      this.audio.play(soft || /sandbags|floor|tents/.test(res.what ?? '') ? 'thud' : 'thud_wood', { at: res.point, volume: 0.7, ref: 3 })
     }
     this.onShot?.(r, dir, def)
   }
