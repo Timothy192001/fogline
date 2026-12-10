@@ -15,6 +15,8 @@ import { fitFov } from './orient.ts'
 import { loadCharacter, setDetail, type Character } from './character.ts'
 import { Body } from './body.ts'
 import { playStride, plantFeet } from './gait.ts'
+import { CamFeel, easeAim } from './camfeel.ts'
+import { JumpFeel } from './landing.ts'
 import { floorAt, type Walkable } from './collide.ts'
 import type { FpsPlayer } from './fps.ts'
 import { buildGun, type GunId, type GunModel } from '../game/guns.ts'
@@ -106,6 +108,9 @@ export class ThirdPerson {
   private glanceT = 0
   private stepping = false
   private crouchY = 0
+  /** Camera trail / bob / dip / shake (Sound chat's camfeel.ts) and jump / landing (landing.ts). */
+  private feel = new CamFeel()
+  private jump = new JumpFeel()
 
   constructor(private scene: THREE.Scene, private world: Walkable, private player: FpsPlayer) {}
 
@@ -140,11 +145,13 @@ export class ThirdPerson {
     const p = this.player
     // ----- camera -----
     this.aimK += ((held.aiming ? 1 : 0) - this.aimK) * Math.min(1, dt * 10)
-    const k = Math.max(this.aimK, adsK * 0.8)
+    const k = easeAim(Math.max(this.aimK, adsK * 0.8))
     const fov = THREE.MathUtils.lerp(TPS.fov, TPS.aimFov, k)
     p.applyCamera(cam, fitFov(fov, cam.aspect)) // rotation with recoil and shake; position is replaced below
     const pivot = this.v.copy(p.pos)
     pivot.y += p.eyeHeight - TPS.drop
+    // trail behind a run, stride bob, landing dip, shake: added before the wall test so it can't end in a wall
+    pivot.add(this.feel.update(dt, { vx: p.move.vx, vz: p.move.vz, grounded: p.move.grounded, stride: p.stride, aimK: k, landDip: p.landDip, trauma: p.trauma }))
     const fwd = this.v2.set(0, 0, -1).applyQuaternion(cam.quaternion)
     const right = new THREE.Vector3(Math.cos(p.yaw), 0, -Math.sin(p.yaw))
     const dist = THREE.MathUtils.lerp(TPS.dist, TPS.aimDist, k)
@@ -187,7 +194,13 @@ export class ThirdPerson {
     c.root.rotation.y = this.bodyYaw
 
     // locomotion clip matched to the speed (no sliding feet)
-    if (speed < 0.25) {
+    // jumping, falling and landing own the body while they play (landing.ts)
+    const j = this.jump.update(dt, { grounded: p.move.grounded, jumped: p.move.jumped, landed: p.move.landed, landImpact: p.move.landImpact, speed })
+    if (j.clip) {
+      this.stepping = false
+      if (j.once) b.playOnce(j.clip, j.fade, j.speed)
+      else b.play(j.clip, j.fade, j.speed)
+    } else if (speed < 0.25) {
       if (Math.abs(d) > TPS.stepTurn || (this.stepping && Math.abs(d) > 0.08)) {
         this.stepping = true
         playStride(b, 'Walk_Loop', 0.2, 0.75)
@@ -202,7 +215,7 @@ export class ThirdPerson {
       else playStride(b, 'Walk_Loop', 0.25, Math.max(0.6, speed / TPS.walkClip))
     }
     // backing away while facing the aim: play the walk backwards
-    if (faceAim && speed > 0.25) {
+    if (faceAim && speed > 0.25 && !j.clip) {
       const fx = Math.sin(this.bodyYaw), fz = Math.cos(this.bodyYaw)
       const along = (vx * fx + vz * fz) / speed
       const a = b.action(b.current)
@@ -229,14 +242,14 @@ export class ThirdPerson {
     const wantRoll = THREE.MathUtils.clamp(-turn * speed * 0.02, -0.14, 0.14)
     this.lean.x += (wantPitch - this.lean.x) * Math.min(1, dt * 6)
     this.lean.y += (wantRoll - this.lean.y) * Math.min(1, dt * 6)
-    c.model.rotation.x = this.lean.x + THREE.MathUtils.clamp(this.settle, -0.08, 0.14)
+    c.model.rotation.x = this.lean.x + THREE.MathUtils.clamp(this.settle, -0.08, 0.14) + j.pitch
     c.model.rotation.z = this.lean.y + this.idleK * Math.sin((this.clock * Math.PI * 2) / TPS.shift) * 0.018
     c.model.position.x = this.idleK * Math.sin((this.clock * Math.PI * 2) / TPS.shift) * TPS.shiftAmp
     // crouch: sink the body a little (no crouch clip in the set)
     this.crouchY += ((p.crouching ? -0.32 : 0) - this.crouchY) * Math.min(1, dt * 10)
     // feet on the ground under each one (fire step edge, duckboards, mud), hips dropping to let one reach
     const footW = p.move.grounded && !p.climbing ? 1 : 0
-    plantFeet(b, (x, z) => floorAt(this.world, x, z, p.pos.y + 0.35, 0.04), p.pos.y, this.crouchY, footW, dt)
+    plantFeet(b, (x, z) => floorAt(this.world, x, z, p.pos.y + 0.35, 0.04), p.pos.y, this.crouchY + j.sink, footW, dt)
 
     // arms on the gun (two-bone reach to hand targets): butt in the right shoulder when aiming or
     // shooting, low ready when walking, across the chest at a sprint, tipped up to reload

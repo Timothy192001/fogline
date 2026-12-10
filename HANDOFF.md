@@ -345,3 +345,7 @@ change to a line or two, says so in its commit message, and notes it in its sect
   can't reach; a bigger drop or rise counts as a ledge / wall and that foot stays level. Crouch now bends the knees
   with the feet on the floor (before, the whole body sank 0.32 m and the feet went into the boards). Off in the
   air and on ladders. Player only for now (`third.ts`); squad / zombies can use it the same way.
+- **Hooked the Sound chat's 2.4 / 2.8 into `third.ts`:** `CamFeel` (camera trails behind a run, stride bob,
+  landing dip, shake; added to the pivot before the wall test) and `JumpFeel` (Jump_Start / Jump_Loop / Jump_Land
+  own the body while they play; landing sink goes into `plantFeet`'s base height, tip into the lean). Aim blend uses
+  `easeAim`. `fps.ts`: `trauma` and `landDip` are now public (read by the camera).

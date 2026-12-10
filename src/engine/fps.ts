@@ -35,10 +35,12 @@ export class FpsPlayer {
   /** Camera offsets added by weapons / hits (radians), decaying back to 0. */
   private recoilPitch = 0
   private recoilYaw = 0
-  private trauma = 0
+  /** Shake level 0..1 (read by the third-person camera). */
+  trauma = 0
   private bobT = 0
   private eyeH = FPS.eye
-  private landDip = 0
+  /** Landing dip (m), read by the third-person camera. */
+  landDip = 0
   private shakeT = 0
   /** Distance walked (for footstep sounds). */
   stride = 0
