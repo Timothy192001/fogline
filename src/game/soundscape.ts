@@ -1,6 +1,7 @@
 // Everything you hear that isn't a gun: wind and rain beds, shells landing far off, the dead groaning
-// out in the fog (3D, so you can hear where they are), your boots, and a low music drone that swells
-// during a wave and settles in the breaks.
+// out in the fog (3D, so you can hear where they are), their snarls when they swing, grunts when shot
+// and cries when they die, your boots, and a low music drone that swells during a wave and settles in
+// the breaks.
 import * as THREE from 'three'
 import type { Audio } from '../engine/audio.ts'
 import { settings } from '../engine/settings.ts'
@@ -17,6 +18,9 @@ export class Soundscape {
   private groanT = 1
   private lastStride = 0
   private musicLevel = 0
+  /** Last frame's state of each zombie, to notice a death, a new swing or a fresh hit. */
+  private seen = new WeakMap<Zombie, { alive: boolean; swing: number; flinch: number }>()
+  private painT = 0
 
   constructor(private audio: Audio) {}
 
@@ -64,6 +68,28 @@ export class Soundscape {
         at.y += z.crawling ? 0.3 : 1.5
         this.audio.play(name, { at, ref: z.kind === 'tank' ? 6 : 3, volume: 0.8, group: 'voice', rate: 0.9 + Math.random() * 0.2 })
       }
+    }
+
+    // the moment a zombie dies, starts a swing, or is shot (grunts at most every 0.2 s, not every hit)
+    this.painT -= dt
+    for (const z of o.zombies) {
+      const s = this.seen.get(z)
+      if (!s) { this.seen.set(z, { alive: z.alive, swing: z.swing, flinch: z.flinch }); continue }
+      if (z.camDist < 80) {
+        const tank = z.kind === 'tank'
+        const voice = (name: string, vol: number) => {
+          const at = z.pos.clone()
+          at.y += z.crawling ? 0.3 : 1.5
+          this.audio.play(name, { at, ref: tank ? 6 : 3, volume: vol, group: 'voice', rate: (tank ? 0.75 : 0.9) + Math.random() * 0.2 })
+        }
+        if (s.alive && !z.alive) voice('zdie', 0.9)
+        else if (z.alive && z.swing > s.swing + 0.3) voice(tank ? 'roar' : 'zattack', 0.85)
+        else if (z.alive && z.flinch > s.flinch + 0.5 && this.painT <= 0 && Math.random() < 0.6) {
+          voice('zpain', 0.8)
+          this.painT = 0.2
+        }
+      }
+      s.alive = z.alive; s.swing = z.swing; s.flinch = z.flinch
     }
 
     // footsteps: one per half stride while moving on the ground

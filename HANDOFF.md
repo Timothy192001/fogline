@@ -184,6 +184,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   opengameart.org (CC0 filter, licence checked on each page).
 - **Step 1 done:** real rifle (Springfield 1917, Mosin-Nagant, Arisaka), revolver (.38) and machine-gun shots,
   distant squad rifles, bolt / clip / hammer / revolver clicks. ~0.37 MB.
+- **Step 2 done:** real zombie voices: groans (shamblers, 9), screeches (runners, 7), roars (tanks, 4, pitched
+  down), gurgles (crawlers, 6). New, all from `soundscape.ts` with no changes elsewhere: a death cry (`zdie`) when
+  a zombie dies, an attack snarl (`zattack`, tanks roar) when one starts a swing, a pain grunt (`zpain`, 60% of
+  hits, at most every 0.2 s) when one is shot. ~0.35 MB.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

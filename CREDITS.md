@@ -34,6 +34,14 @@ where in the original recording it was cut from.
 | `rifle_1`..`rifle_5` (close shot + distant echo layered), `rifle_far_1`..`5`, `mg_1`..`4` | `Prepared SFX Library`: 1917/B_24P.wav (1.30 s, 6.73 s), 1917/B_16P.wav (0.60 s, 5.97 s), Mosin Nagant/M_21P.wav (1.03, 5.02, 9.15, 14.13 s), Mosin Nagant/M_26P.wav (1.13, 6.10, 10.74 s), Arisaka/E_25P.wav (0.52, 4.03 s), Arisaka/E_18P.wav (0.38, 4.48 s) | https://opengameart.org/content/the-free-firearm-sound-library | Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney (The Free Firearm Sound Library; posted by bart) | CC0 |
 | `pistol_1`..`pistol_3` | same library: Smith & Wesson 642/V_27P.wav (0.80, 6.21 s), V_22P.wav (0.67, 5.50 s) | https://opengameart.org/content/the-free-firearm-sound-library | Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney | CC0 |
 | `bolt_up_1/2`, `bolt_back_1/2`, `bolt_fwd_1/2`, `bolt_down_1/2`, `hammer_1/2`, `dry_1`, `clip_1/2`, `revolver_open_1`, `revolver_close_1` | equipment_clicks3.wav (a real bolt-action rifle being worked) at 0.21, 22.02, 7.23, 20.85, 22.54, 3.28, 1.49, 9.66, 4.34, 7.99, 6.43, 2.18, 3.73, 18.08, 19.11 s | https://opengameart.org/content/equipment-clicks-iii | LFA (www.lfa.com) | CC0 |
+| `groan_1`..`4` (zombie-16, -17, -18, -21.wav), `screech_5` (zombie-10.wav), `gurgle_6` (zombie-15.wav), `zpain_1`..`6` (zombie-2, -3, -5, -7, -14, -22.wav), `zdie_4`, `zdie_5` (zombie-20, -12.wav) | Zombies Sound Pack, zombies.zip | https://opengameart.org/content/zombies-sound-pack | artisticdude (made for Summoning Wars) | CC0 |
+| `groan_5`, `groan_6` | undead-moans.zip: undead-1.ogg, undead-3.ogg | https://opengameart.org/content/undead-moans | AntumDeluge | CC0 |
+| `groan_7`, `groan_8` | darsycho__zombie-moans.ogg (0.19 s, 3.62 s) | https://opengameart.org/content/zombie-moans | Darsycho | CC0 |
+| `groan_9`, `screech_3`, `screech_4` | zombiemoans_-_wav.zip: ZombieMoan3, ZombieMoan1, ZombieMoan2 | https://opengameart.org/content/zombie-moans-01-by-emopreben | EmoPreben | CC0 |
+| `screech_1`, `screech_2` | zombienoises.zip: zombienoise1.ogg, zombienoise2.ogg | https://opengameart.org/content/zombie-noises-and-moans | ianzazz | CC0 |
+| `screech_6` (zombieDeath2), `zattack_1`..`6` (zombieYell1, 2, 3, 4, 8, 9), `zdie_1`..`3` (zombieDeath1, 3, 4) | Voice Effects Zombie-Skeleton-Monster Human Male.zip | https://opengameart.org/content/zombie-skeleton-monster-voice-effects | ArcadeParty | CC0 |
+| `screech_7`, `gurgle_1`..`5` | hungry-ghoul.ogg (18.33, 5.35, 21.77, 23.28, 24.89, 26.46 s) | https://opengameart.org/content/hungry-ghoul | Darsycho | CC0 |
+| `roar_1`..`4` (pitched down 20%) | monsters-snarls-3.ogg (12.05 s), monster-snarl-attack.ogg (4.92 s, 9.69 s), monster-snarls.ogg (0.13 s) | https://opengameart.org/content/monster-snarls | Darsycho | CC0 |
 
 ## Characters (Characters chat)
 _Add one row per downloaded file: file, source URL, author, licence. CC0 only._

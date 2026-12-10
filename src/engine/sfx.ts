@@ -314,6 +314,9 @@ export const SFX: Record<string, Maker> = {
   screech: (c) => variants(3, (s) => voice(c, s + 7, 190 + s * 25, 0.9, 0.9, 0.35)),
   roar: (c) => variants(2, (s) => voice(c, s + 13, 55 + s * 6, 2.2, 0.75, -0.2)),
   gurgle: (c) => variants(3, (s) => voice(c, s + 17, 95 + s * 8, 1.0, 1.0, 0.1)),
+  zpain: (c) => variants(3, (s) => voice(c, s + 21, 130 + s * 12, 0.4, 0.8, 0.15)),
+  zattack: (c) => variants(3, (s) => voice(c, s + 25, 150 + s * 15, 0.5, 0.9, 0.25)),
+  zdie: (c) => variants(3, (s) => voice(c, s + 29, 105 + s * 10, 0.8, 0.7, -0.45)),
   wind: (c) => [wind(c)],
   rain: (c) => [rain(c)],
   boom: (c) => variants(3, (s) => boom(c, s)),
@@ -342,6 +345,13 @@ export const RECORDED: Record<string, { n: number; gain?: number }> = {
   dry: { n: 1 },
   revolver_open: { n: 1 },
   revolver_close: { n: 1 },
+  groan: { n: 9 },
+  screech: { n: 7 },
+  roar: { n: 4 },
+  gurgle: { n: 6 },
+  zpain: { n: 6 },
+  zattack: { n: 6 },
+  zdie: { n: 5 },
 }
 
 /** Loop points (s) for recorded loops, per file: [loopStart, loopEnd] (the files carry a little wrap-around). */
