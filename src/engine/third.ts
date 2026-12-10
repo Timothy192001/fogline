@@ -47,7 +47,24 @@ export const TPS = {
   lifts: [0, 0.45, 0.9],
   /** While aiming, the body turns this far (radians) from the aim, left shoulder forward, like a rifleman. */
   stance: 0.45,
+  /** Stop settle (Elemental's SETTLE): the upper body tips on with the momentum and springs back. */
+  settleKick: 0.035, // radians of forward swing per m/s of running speed just before the stop
+  settleStiff: 70,
+  settleDamp: 7,
+  /** Standing still: breath period (s) and chest swing, weight-shift period (s) and hip sway (m). */
+  breath: 4.2,
+  breathAmp: 0.022,
+  shift: 7.5,
+  shiftAmp: 0.022,
+  /** Seconds standing before glancing about, and the largest glance (radians). */
+  glanceAfter: 3,
+  glanceMax: 0.55,
+  /** Standing turn: steps in place (slow walk clip) while the body is this far (radians) from its target. */
+  stepTurn: 0.3,
 }
+
+/** Clips that share one stride clock: switching between them keeps the feet in step. */
+const LOCO = new Set(['Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'])
 
 const UP = new THREE.Vector3(0, 1, 0)
 
@@ -77,6 +94,17 @@ export class ThirdPerson {
   private aim = new THREE.Vector3()
   private v3 = new THREE.Vector3()
   private lift = 0
+  private settle = 0
+  private settleV = 0
+  private lastSpeed = 0
+  private runSpeed = 0
+  private idleK = 0
+  private idleT = 0
+  private clock = 0
+  private glance = 0
+  private glanceWant = 0
+  private glanceT = 0
+  private stepping = false
 
   constructor(private scene: THREE.Scene, private world: Walkable, private player: FpsPlayer) {}
 
@@ -152,14 +180,26 @@ export class ThirdPerson {
     if (!faceAim && speed < 0.3) want = this.bodyYaw
     let d = want - this.bodyYaw
     d = Math.atan2(Math.sin(d), Math.cos(d))
-    this.bodyYaw += d * Math.min(1, dt * TPS.turn)
+    // standing turns are slower and stepped (below), not a spin on the spot
+    const standTurn = speed < 0.25 && Math.abs(d) > 0.05
+    this.bodyYaw += d * Math.min(1, dt * TPS.turn * (standTurn && this.aimHold <= 0 ? 0.55 : 1))
     c.root.rotation.y = this.bodyYaw
 
     // locomotion clip matched to the speed (no sliding feet)
-    if (speed < 0.25) b.play('Idle_Loop', 0.3)
-    else if (p.sprinting && speed > 4.2) b.play('Sprint_Loop', 0.25, speed / TPS.sprintClip)
-    else if (speed > 2.4) b.play('Jog_Fwd_Loop', 0.25, speed / TPS.jogClip)
-    else b.play('Walk_Loop', 0.25, Math.max(0.6, speed / TPS.walkClip))
+    if (speed < 0.25) {
+      if (Math.abs(d) > TPS.stepTurn || (this.stepping && Math.abs(d) > 0.08)) {
+        this.stepping = true
+        this.playLoco(b, 'Walk_Loop', 0.2, 0.75)
+      } else {
+        this.stepping = false
+        b.play('Idle_Loop', 0.35)
+      }
+    } else {
+      this.stepping = false
+      if (p.sprinting && speed > 4.2) this.playLoco(b, 'Sprint_Loop', 0.25, speed / TPS.sprintClip)
+      else if (speed > 2.4) this.playLoco(b, 'Jog_Fwd_Loop', 0.25, speed / TPS.jogClip)
+      else this.playLoco(b, 'Walk_Loop', 0.25, Math.max(0.6, speed / TPS.walkClip))
+    }
     // backing away while facing the aim: play the walk backwards
     if (faceAim && speed > 0.25) {
       const fx = Math.sin(this.bodyYaw), fz = Math.cos(this.bodyYaw)
@@ -168,6 +208,7 @@ export class ThirdPerson {
       if (a) a.timeScale = Math.abs(a.timeScale) * (along < -0.3 ? -1 : 1)
     }
     b.update(dt)
+    this.idle(dt, speed, held)
 
     // lean into speed changes and turns (Elemental's controller lean), on the model under the root
     const acc = (Math.hypot(vx, vz) - this.lastV.length()) / Math.max(dt, 1e-3)
@@ -175,12 +216,21 @@ export class ThirdPerson {
     turn = Math.atan2(Math.sin(turn), Math.cos(turn)) / Math.max(dt, 1e-3)
     this.lastV.set(vx, vz)
     this.lastYaw = this.bodyYaw
-    const wantPitch = THREE.MathUtils.clamp(acc * 0.012 + speed * 0.012, -0.12, 0.16)
+    // the stop: a quick stop from a run swings the upper body on, then it springs back (one overshoot)
+    // (the speed a moment ago: by the time the feet stop, the body has already slowed)
+    if (speed < 0.25 && this.lastSpeed >= 0.25 && this.runSpeed > 1.2) this.settleV += this.runSpeed * TPS.settleKick * Math.sqrt(TPS.settleStiff)
+    this.lastSpeed = speed
+    this.runSpeed = Math.max(speed, this.runSpeed - dt * 2.5)
+    this.settleV += (-TPS.settleStiff * this.settle - TPS.settleDamp * this.settleV) * dt
+    this.settle += this.settleV * dt
+    // speeding up leans into it; slowing down is the settle's job (leaning back looked like a skid)
+    const wantPitch = THREE.MathUtils.clamp(Math.max(0, acc) * 0.012 + speed * 0.012, -0.12, 0.16)
     const wantRoll = THREE.MathUtils.clamp(-turn * speed * 0.02, -0.14, 0.14)
     this.lean.x += (wantPitch - this.lean.x) * Math.min(1, dt * 6)
     this.lean.y += (wantRoll - this.lean.y) * Math.min(1, dt * 6)
-    c.model.rotation.x = this.lean.x
-    c.model.rotation.z = this.lean.y
+    c.model.rotation.x = this.lean.x + THREE.MathUtils.clamp(this.settle, -0.08, 0.14)
+    c.model.rotation.z = this.lean.y + this.idleK * Math.sin((this.clock * Math.PI * 2) / TPS.shift) * 0.018
+    c.model.position.x = this.idleK * Math.sin((this.clock * Math.PI * 2) / TPS.shift) * TPS.shiftAmp
     // crouch: sink the body a little (no crouch clip in the set)
     c.model.position.y += ((p.crouching ? -0.32 : 0) - c.model.position.y) * Math.min(1, dt * 10)
     c.model.updateMatrixWorld(true)
@@ -189,13 +239,54 @@ export class ThirdPerson {
     // shooting, low ready when walking, across the chest at a sprint, tipped up to reload
     this.holdGun(b, fwd, held, p.sprinting && speed > 3)
     // the head follows the camera's look
-    b.aim('neck_01', 'Head', new THREE.Vector3(fwd.x * 0.35, 1, fwd.z * 0.35).normalize(), 0.5)
+    const look = this.v2.copy(fwd).applyAxisAngle(UP, this.glance)
+    b.aim('neck_01', 'Head', new THREE.Vector3(look.x * 0.35, 1, look.z * 0.35).normalize(), 0.5)
     this.placeGun(held.gun)
     // hide the body when the camera is pushed right into it (backed against a wall)
     const near = cam.position.distanceTo(pivot) < 0.45
     for (const m of c.detail.high) m.visible = !near && !m.userData.hidden
     const g = this.guns.get(this.gunId)
     if (g) g.root.visible = !near // and the gun with it, or it floats on its own
+  }
+
+  /** Cross-fade within the walk / jog / sprint family keeping the stride phase, so the feet don't skip. */
+  private playLoco(b: Body, clip: string, fade: number, speed: number): void {
+    const prev = b.current
+    const pa = prev !== clip && LOCO.has(prev) ? b.action(prev) : null
+    const phase = pa ? pa.time / pa.getClip().duration : -1
+    b.play(clip, fade, speed)
+    if (phase >= 0) {
+      const a = b.action(clip)
+      if (a) a.time = (((phase % 1) + 1) % 1) * a.getClip().duration
+    }
+  }
+
+  /**
+   * Standing still (Elemental's idle): breathing in the chest, a slow weight shift side to side (applied
+   * with the lean), and after a few seconds the head glances about. Off while moving, aiming or firing.
+   */
+  private idle(dt: number, speed: number, held: HeldState): void {
+    const b = this.body
+    if (!b) return
+    this.clock += dt
+    const calm = speed < 0.25 && !this.stepping && !held.aiming && !held.firing
+    this.idleK += ((calm ? 1 : 0) - this.idleK) * Math.min(1, dt * (calm ? 1.5 : 6))
+    this.idleT = calm ? this.idleT + dt : 0
+    // breathing: the chest rises and the upper spine lifts a little on each breath (also while aiming, smaller)
+    const breath = Math.sin((this.clock * Math.PI * 2) / TPS.breath)
+    const spine = b.bone('spine_03')
+    if (spine) {
+      spine.rotation.x -= breath * TPS.breathAmp * (0.35 + 0.65 * this.idleK)
+      spine.updateMatrixWorld(true)
+    }
+    // glances: now and then look somewhere else, then back
+    this.glanceT -= dt
+    if (this.idleT > TPS.glanceAfter && this.glanceT <= 0) {
+      this.glanceWant = this.glanceWant !== 0 ? 0 : (Math.random() * 2 - 1) * TPS.glanceMax
+      this.glanceT = this.glanceWant !== 0 ? 1.2 + Math.random() * 1.5 : 2.5 + Math.random() * 3
+    }
+    if (this.idleT <= 0) this.glanceWant = 0
+    this.glance += (this.glanceWant - this.glance) * Math.min(1, dt * 3)
   }
 
   /** Where the hands go for each way of holding the gun; then the arms reach for them. */

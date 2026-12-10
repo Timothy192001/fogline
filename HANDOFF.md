@@ -314,3 +314,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
 - **Paler zombies for the night look** (main chat's request). Zombie skin colours in the recipes raised ~12-25%
   (seen skin now ~125-140 of 255 instead of ~100-127), uniforms mid-tone (`#71-7b`), mud 0.7 / grime 0.5, and
   the body-mud darkening in `trench.zombie_skin` softened (×0.74 instead of ×0.55). No triangle change.
+- **Movement feel (Elemental's locomotion steps 2.1–2.3, in `third.ts`).** Walk / jog / sprint switches keep the
+  stride phase (`playLoco`), so the feet don't skip. Standing turns step in place (slow walk clip while the body
+  is more than `TPS.stepTurn` from its target) instead of spinning on the spot. Stops: a spring (`settle*`) tips
+  the upper body on with the speed you had a moment before, then back. Speeding up leans forward; slowing no
+  longer leans back. Standing still (`idle()`): chest breathing on `spine_03`, a slow side-to-side weight shift,
+  and after 3 s the head glances about. All tuning is in `TPS`.
