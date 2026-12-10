@@ -6,11 +6,18 @@
 import * as THREE from 'three'
 import { groundAt } from './map.ts'
 import type { Audio } from '../engine/audio.ts'
+import { FEET } from './reactions.ts'
 
 /** Tuning. */
 export const IMPACTS = {
   /** Bullet holes kept at once (the oldest is reused). */
-  holes: 140,
+  holes: 96,
+  /** On the low tier only this many holes are kept, and debris/sparks per hit are scaled by `lowK`. */
+  holesLow: 40,
+  lowK: 0.4,
+  /** Debris pieces that may be thrown per second (mounted guns land ~10 rounds/s, a shotgun 8 pellets at
+   *  once): a budget that refills at this rate, up to the same amount. */
+  budget: 30,
   /** Size of a hole mark (m): timber, earth/sandbags, iron. */
   holeSize: { wood: 0.055, soft: 0.13, metal: 0.035 } as Record<Kind, number>,
   /** Debris pieces in flight or lying about, and per hit. */
@@ -27,8 +34,10 @@ type Kind = 'wood' | 'soft' | 'metal' | 'water'
 /** What a mesh name (map.ts) is made of. */
 export function material(what: string): Kind {
   if (/water/.test(what)) return 'water'
+  // same split as combat.ts's hit sound: ground, the mud floor, sandbags and tents are soft
+  if (what === 'ground' || /sandbags|floor|tents/.test(what)) return 'soft'
   if (/iron|pickets|lantern/.test(what)) return 'metal'
-  if (/revetment|posts|duck|frames|ladders|crates|trees|trench-floor/.test(what)) return 'wood'
+  if (/revetment|posts|duck|frames|ladders|crates|trees/.test(what)) return 'wood'
   return 'soft'
 }
 
@@ -85,6 +94,9 @@ export class Impacts {
   private col = new THREE.Color()
   private zero = new THREE.Matrix4().makeScale(0, 0, 0)
   private z = new THREE.Vector3(0, 0, 1)
+  private left = IMPACTS.budget
+  /** Detail tier (game.ts sets perf.tier through FEET.tier; read each hit). */
+  tier: () => 'high' | 'medium' | 'low' = () => FEET.tier()
 
   constructor(scene: THREE.Scene, private audio: Audio) {
     const holeMat = new THREE.MeshStandardMaterial({
@@ -128,9 +140,12 @@ export class Impacts {
     this.holes.setColorAt(this.hi, this.col.set(tint).multiplyScalar(0.85 + Math.random() * 0.3))
     this.holes.instanceMatrix.needsUpdate = true
     if (this.holes.instanceColor) this.holes.instanceColor.needsUpdate = true
-    this.hi = (this.hi + 1) % IMPACTS.holes
+    const low = this.tier() === 'low'
+    this.hi = (this.hi + 1) % (low ? IMPACTS.holesLow : IMPACTS.holes)
     // ---- debris, thrown back out of the hole (mostly along the surface normal, a little along the bullet)
-    const n = IMPACTS.perHit[kind]
+    // when many rounds land at once (mounted gun, shotgun pellets) the budget thins the debris out
+    const n = Math.min(Math.floor(this.left), Math.round(IMPACTS.perHit[kind] * (low ? IMPACTS.lowK : 1)))
+    this.left -= n
     for (let c = 0; c < n; c++) {
       const b = this.bits[this.di]
       const sp = kind === 'wood' ? 2 + Math.random() * 3 : 1.5 + Math.random() * 2.5
@@ -154,7 +169,7 @@ export class Impacts {
     if (n && this.debris.instanceColor) this.debris.instanceColor.needsUpdate = true
     // ---- iron: sparks, a ping, sometimes a ricochet whining away
     if (kind === 'metal') {
-      const k = 4 + Math.floor(Math.random() * 5)
+      const k = Math.max(1, Math.round((4 + Math.floor(Math.random() * 5)) * (low ? IMPACTS.lowK : 1) * Math.min(1, this.left / 8 + 0.3)))
       // the bullet glances off: reflect it about the surface
       const out = dir.clone().addScaledVector(normal, -2 * dir.dot(normal)).normalize()
       for (let c = 0; c < k; c++) {
@@ -170,6 +185,7 @@ export class Impacts {
   }
 
   update(dt: number): void {
+    this.left = Math.min(IMPACTS.budget, this.left + IMPACTS.budget * dt)
     // debris: fly, tumble, land on the trench floor or ground, lie a while
     let moved = false
     for (let k = 0; k < this.bits.length; k++) {

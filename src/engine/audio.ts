@@ -34,7 +34,7 @@ const ALIAS: Record<string, { of: string; rate: number; volume?: number }> = {
   cyl_click: { of: 'hammer', rate: 1.25, volume: 0.55 },
   pan_click: { of: 'clip', rate: 1.4, volume: 0.45 },
 }
-const PER_SOUND: Record<string, number> = { rifle: 4, mg: 6, mg_far: 6, groan: 6, screech: 4, roar: 3, gurgle: 4, step: 4, step_wood: 4, shell: 3, shotgun: 3, wire: 3, boom: 3 }
+const PER_SOUND: Record<string, number> = { rifle: 4, mg: 6, mg_far: 6, groan: 6, screech: 4, roar: 3, gurgle: 4, step: 4, step_wood: 4, shell: 3, shotgun: 3, ping: 3, ricochet: 2, wire: 3, boom: 3 }
 
 interface Voice { name: string; src: AudioBufferSourceNode; g: GainNode; prio: number; t: number; len: number; loop: boolean }
 

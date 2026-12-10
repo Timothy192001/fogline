@@ -327,10 +327,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   box, contents), and only the box casts a shadow. `bake()` in `pickups.ts` merges a group into one mesh; colour,
   roughness and metalness ride along as vertex data under one shared material. Lewis pick-up 26 -> 4 draw calls.
 - **Bullet impacts on the world (`src/game/impacts.ts`, Sound chat):** holes that stay (pale splintered holes in
-  timber, dark little craters in earth and sandbags; 140 kept, oldest reused), debris thrown out of the hole
+  timber, dark little craters in earth, the mud floor and sandbags; 96 kept, 40 on low, oldest reused), debris thrown out of the hole
   (wood splinters, clods, sand) that lands on the floor and lies 25 s, and sparks off iron (pickets, iron sheet)
   with a code-made `ping` and, about half the time, a `ricochet` whine. What a surface is made of comes from
-  the map mesh name (`material()`). 3 instanced meshes = 3 draw calls; update ~0.03 ms. Hook: 5 lines in
+  the map mesh name (`material()`, same soft list as combat.ts). Debris is rationed at 30 pieces/s (mounted guns, shotgun pellets); low tier 0.4x. 3 instanced meshes = 3 draw calls; update ~0.03 ms. Hook: 5 lines in
   `combat.ts` (import, field, constructor, `impacts.hit` in the world-hit branch, `impacts.update`). Tuning in `IMPACTS`.
 
 ### Characters chat notes
