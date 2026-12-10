@@ -163,6 +163,8 @@ export class Atmosphere {
   rainOn = true
   /** During a wave the line sends flares up much more often, so you can find targets in the dark. */
   busy = false
+  /** Called when a flare goes up (x, z, ground height there). */
+  onFlare?: (x: number, z: number, y: number) => void
 
   constructor(private scene: THREE.Scene, lanterns: THREE.Vector3[]) {
     const fogTex = softTexture(7)
@@ -204,6 +206,7 @@ export class Atmosphere {
     const fx = x ?? -50 + Math.random() * 100
     const fz = -30 - Math.random() * 40
     this.flare = { t: 0, life: 9 + Math.random() * 4, x: fx, z: fz, y: outsideHeight(fx, fz) + 1, vy: 26 }
+    this.onFlare?.(fx, fz, outsideHeight(fx, fz)) // sound: the pop and whoosh (soundscape.ts)
   }
 
   update(dt: number, cam: THREE.Camera): void {

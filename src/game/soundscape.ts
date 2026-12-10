@@ -2,7 +2,7 @@
 // further along the front (far rifle shots and machine-gun bursts), the dead groaning
 // out in the fog (3D, so you can hear where they are), the barbed wire rattling as they snag on it, their snarls when they swing, grunts when shot
 // and cries when they die, your boots, and a low music drone that swells during a wave and settles in
-// the breaks.
+// the breaks. Also the crackle of the burning shell holes and the pop, whoosh and fizz of the flares.
 import * as THREE from 'three'
 import type { Audio } from '../engine/audio.ts'
 import type { MixGroup } from '../engine/mix.ts'
@@ -40,6 +40,12 @@ export class Soundscape {
   private queued: { t: number; at: THREE.Vector3; mg: boolean; vol: number }[] = []
   /** Game over: the beds stay quiet (a new game reloads the page). */
   private stopped = false
+  /** The burning shell holes (set by the game); the big ones crackle. */
+  fires: readonly { p: THREE.Vector3; size: number; lit: boolean }[] = []
+  private fireLoops: Loop[] = []
+  /** The flare's light (set by the game): the fizz follows its brightness. */
+  flare: THREE.PointLight | null = null
+  private flareFizz: Loop = null
 
   constructor(private audio: Audio) {
     // the parapet between the player (down in the trench) and anything out in the field
@@ -49,7 +55,10 @@ export class Soundscape {
   /** Silence the beds (game over). */
   stop(): void {
     this.wind?.stop(); this.rain?.stop(); this.music?.stop(); this.musicOld?.stop()
-    this.musicOld = null
+    for (const l of this.fireLoops) l?.stop()
+    this.flareFizz?.stop()
+    this.fireLoops = []
+    this.flareFizz = this.musicOld = null
     this.wind = this.rain = this.music = null
     this.recBed.clear()
     this.stopped = true
@@ -62,6 +71,34 @@ export class Soundscape {
     const at = m.pos.clone()
     at.y += 1.5
     this.audio.play('shout', { at, ref: 8, volume: 1, group: 'voice', rate: 0.95 + Math.random() * 0.1 })
+  }
+
+  /** A flare goes up from (x, z) out in front: the pop of the pistol and the whoosh of it climbing. */
+  flareUp(x: number, z: number, groundY = 0): void {
+    if (this.stopped) return
+    this.audio.play('flare_up', { at: new THREE.Vector3(x, groundY + 1, z), ref: 14, volume: 1, group: 'ambience', rate: 0.9 + Math.random() * 0.15 })
+  }
+
+  /** The big fires crackle (3D loops, each at its own speed so they never tick in step); the flare fizzes while lit. */
+  private burning(): void {
+    if (!this.fireLoops.length && this.audio.recorded.has('fire')) {
+      let k = 0
+      for (const f of this.fires) {
+        if (!f.lit) continue
+        const at = f.p.clone()
+        at.y += 0.8
+        this.fireLoops.push(this.audio.play('fire', { at, loop: true, ref: 3.5 * f.size, volume: 0.9, group: 'ambience', rate: 0.88 + 0.09 * (k++ % 3) + Math.random() * 0.04 }))
+      }
+    }
+    const lit = this.flare && this.flare.intensity > 0 ? this.flare : null
+    if (lit && !this.flareFizz && this.audio.recorded.has('flare_burn')) {
+      this.flareFizz = this.audio.play('flare_burn', { at: lit.position.clone(), loop: true, ref: 10, volume: 0, group: 'ambience', rate: 0.95 + Math.random() * 0.1 })
+    }
+    if (this.flareFizz) {
+      // follows the flare's brightness (the light's top level is about 420 with a little flicker)
+      this.flareFizz.gain.gain.value = lit ? Math.min(1, lit.intensity / 300) * 0.8 : 0
+      if (!lit) { this.flareFizz.stop(); this.flareFizz = null }
+    }
   }
 
   /** Keep a looping bed going: start it once its sound exists; swap in the recording (2 s cross-fade). */
@@ -104,6 +141,7 @@ export class Soundscape {
         if (musicRec) this.recBed.add('music')
       }
     }
+    this.burning()
     // rain bed follows the setting
     if (settings.rain) this.rain = this.bed(this.rain, 'rain', 'ambience', 0.35)
     if (!settings.rain && this.rain) { this.rain.stop(); this.rain = null; this.recBed.delete('rain') }

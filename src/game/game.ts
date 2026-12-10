@@ -153,6 +153,7 @@ export class Game {
     this.squad = new Squad(st.scene, this.audio, this.combat.puffs, this.combat.gore)
     this.squad.onCallout = (c) => { this.combat.hud.callout(c.who, c.text); this.sound.shout(c.who) }
     this.sound.men = this.squad.men
+    this.sound.fires = this.fires.spots; this.sound.flare = this.atmo.flareLight; this.atmo.onFlare = (x, z, y) => this.sound.flareUp(x, z, y)
     void this.squad.load().then(() => this.horde.defenders.push(...this.squad.men))
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.fpsEl(settings.showFps)

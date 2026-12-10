@@ -261,6 +261,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
   quarter size, high = half size (+ MSAA on desktop). Numbers in `POST` (also `fogline.post.tune` in the console).
   `game.ts` wraps the two draw lines in `post.render(() => ...)`: **new things drawn each frame go inside that
   callback.**
+- **Fires and flares have sound:** the 3 big burning shell holes crackle (3D loops, `fire`), a flare going up
+  pops and whooshes (`flare_up`), and fizzes while it burns (`flare_burn`, volume follows the flare light). Hooks
+  in Main's files: `fires.ts` `get spots()`, `atmosphere.ts` `onFlare` callback (called in `launchFlare`), and one
+  line in `game.ts` connecting them. +90 KB.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

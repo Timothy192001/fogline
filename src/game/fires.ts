@@ -167,6 +167,9 @@ export class Fires {
     }
   }
 
+  /** Where the fires are (read-only; soundscape.ts gives the big ones a crackle). */
+  get spots(): readonly { p: THREE.Vector3; size: number; lit: boolean }[] { return this.fires }
+
   /** Low quality: big-fire lights off (glows stay). Changing it rebuilds shaders once. */
   setTier(t: ConcreteTier): void {
     const on = t !== 'low'

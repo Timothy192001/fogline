@@ -394,6 +394,10 @@ export const RECORDED: Record<string, { n: number; gain?: number; wait?: number 
   shout: { n: 10 },
   sdie: { n: 6 },
   shurt: { n: 6 },
+  // the burning shell holes and the flares (no code-made stand-ins: silent until the file arrives)
+  fire: { n: 1 },
+  flare_up: { n: 2 },
+  flare_burn: { n: 1 },
   // last: the biggest file (0.44 MB). The music fades in slowly, so its heavy code-made stand-in waits 15 s
   music: { n: 1, wait: 15 },
 }
@@ -403,6 +407,8 @@ export const LOOPS: Record<string, [number, number]> = {
   wind_1: [0.25, 24.25],
   rain_1: [0.25, 20.25],
   music_1: [0.25, 90.25],
+  fire_1: [0.25, 8.25],
+  flare_burn_1: [0.25, 4.25],
 }
 
 type Bank = {
