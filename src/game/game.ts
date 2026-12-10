@@ -48,6 +48,7 @@ export class Game {
   /** Mounted machine guns on the parapet (checklist 4.2.3). */
   mgs!: Emplacements
   private mountT = 0
+  private lastMg: MountedGun | null = null
   hp = 100
   private lastHurt = -99
   /** Counts at the start of the current wave, for the between-waves report. */
@@ -245,7 +246,9 @@ export class Game {
       mg.placeCamera(this.stage.camera, fitFov(c.aim ? HMG.adsFov : 55, this.stage.camera.aspect))
       const rounds = mg.update(dt, c.fire)
       const at = new THREE.Vector3()
-      for (let i = 0; i < rounds; i++) { cb.fireMounted(HMG, mg.muzzle(at)); mg.recoil() }
+      const wasHot = mg.overheated
+      for (let i = 0; i < rounds; i++) { cb.fireMounted(HMG, mg.muzzle(at)); this.sound.hmg(at); mg.recoil() }
+      if (mg.overheated && !wasHot) this.sound.hmgJam()
       // a hot water jacket steams
       if (mg.heat > 0.55 && Math.random() < dt * 10 * mg.heat) cb.puffs.burst(mg.jacket(at), new THREE.Vector3(0, 1, 0), { count: 1, speed: 0.5, spread: 0.6, size: [0.06, 0.45], life: 1.8, alpha: 0.14, color: 0xcfd3d2, drag: 1.5, grav: 0.7 })
       if (c.use || c.jump) this.dismount()
@@ -264,6 +267,9 @@ export class Game {
     }
     this.mgPrompt(live)
     this.mgs.update(dt)
+    // steam hiss follows the gun you last used, as it heats and cools
+    if (this.mgs.manned) this.lastMg = this.mgs.manned
+    if (this.lastMg && this.sound) this.sound.hmgHeat(this.lastMg.heat)
     vm.aiming = this.player.aiming
     vm.sprinting = this.player.sprinting
     vm.moving = Math.min(1, this.player.speed / 3)

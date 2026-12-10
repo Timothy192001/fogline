@@ -92,7 +92,7 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   steams, and it won't fire until it cools to a third. E / LEAVE / jump steps off. Code: `src/game/emplacement.ts`
   (model, heat, camera), `mount()` / `dismount()` / `mgPrompt()` in `game.ts`, `fireMounted()` in `combat.ts`, a
   `use` control in `input.ts`, the heat bar in `hud.ts`. The Characters chat's `third.setMounted()` hides your
-  soldier while you're behind the gun. It fires the existing `mg` sound for now.
+  soldier while you're behind the gun. Sound (Sound chat): `sound.hmg()` per round, `hmgHeat()` steam hiss, `hmgJam()` when it seizes.
 - Game over now also shows limbs shot off.
 
 ### Things Tim can change easily
