@@ -355,10 +355,10 @@ export const SFX: Record<string, Maker> = {
 /**
  * Real recordings in public/audio/: name -> number of variants (files name_1.mp3 .. name_n.mp3), in the
  * order they download after the first tap (guns first). `gain` trims a recording against the code-made
- * level. A name ending in `_far` is used automatically for a 3D sound more than 12 m away.
+ * level; `wait` (s) is how long the code-made stand-in waits for it (default 4). A name ending in `_far` is used automatically for a 3D sound more than 12 m away.
  * All mono MP3 (plays on every phone, old iPhones included). Sources: CREDITS.md, "Real sound recordings".
  */
-export const RECORDED: Record<string, { n: number; gain?: number }> = {
+export const RECORDED: Record<string, { n: number; gain?: number; wait?: number }> = {
   rifle: { n: 5 },
   rifle_far: { n: 5 },
   pistol: { n: 3 },
@@ -390,12 +390,15 @@ export const RECORDED: Record<string, { n: number; gain?: number }> = {
   step_wood: { n: 6, gain: 0.8 },
   wire: { n: 5 },
   shell: { n: 3, gain: 0.7 },
+  // last: the biggest file (0.44 MB). The music fades in slowly, so its heavy code-made stand-in waits 15 s
+  music: { n: 1, wait: 15 },
 }
 
 /** Loop points (s) for recorded loops, per file: [loopStart, loopEnd] (the files carry a little wrap-around). */
 export const LOOPS: Record<string, [number, number]> = {
   wind_1: [0.25, 24.25],
   rain_1: [0.25, 20.25],
+  music_1: [0.25, 90.25],
 }
 
 type Bank = {

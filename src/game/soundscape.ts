@@ -20,6 +20,9 @@ export class Soundscape {
   private groanT = 1
   private lastStride = 0
   private musicLevel = 0
+  /** The code-made drone fading out while the recorded music fades in (0..1 progress). */
+  private musicOld: Loop = null
+  private musicX = 1
   /** Last frame's state of each zombie, to notice a death, a new swing or a fresh hit. */
   /** Beds already playing their real recording. */
   private recBed = new Set<string>()
@@ -36,7 +39,8 @@ export class Soundscape {
 
   /** Silence the beds (game over). */
   stop(): void {
-    this.wind?.stop(); this.rain?.stop(); this.music?.stop()
+    this.wind?.stop(); this.rain?.stop(); this.music?.stop(); this.musicOld?.stop()
+    this.musicOld = null
     this.wind = this.rain = this.music = null
     this.recBed.clear()
     this.stopped = true
@@ -72,13 +76,27 @@ export class Soundscape {
     if (!ctx || ctx.state !== 'running' || this.stopped) return
     // the beds start as soon as their sound is ready, and cross-fade to the recording when it arrives
     this.wind = this.bed(this.wind, 'wind', 'ambience', 0.55)
-    if (!this.music) this.music = this.audio.play('music', { loop: true, group: 'music', volume: 0 })
+    // music: starts once ready; when the recording arrives it takes over over 3 s
+    const musicRec = this.audio.recorded.has('music')
+    if (!this.music || (musicRec && !this.recBed.has('music'))) {
+      const h = this.audio.play('music', { loop: true, group: 'music', volume: 0 })
+      if (h) {
+        if (this.music) { this.musicOld?.stop(); this.musicOld = this.music; this.musicX = 0 }
+        this.music = h
+        if (musicRec) this.recBed.add('music')
+      }
+    }
     // rain bed follows the setting
     if (settings.rain) this.rain = this.bed(this.rain, 'rain', 'ambience', 0.35)
     if (!settings.rain && this.rain) { this.rain.stop(); this.rain = null; this.recBed.delete('rain') }
     // music: up in a wave, down in the breaks
     this.musicLevel += ((o.inWave ? 0.55 : 0.18) - this.musicLevel) * Math.min(1, dt * 0.3)
-    if (this.music) this.music.gain.gain.value = this.musicLevel
+    this.musicX = Math.min(1, this.musicX + dt / 3)
+    if (this.music) this.music.gain.gain.value = this.musicLevel * this.musicX
+    if (this.musicOld) {
+      this.musicOld.gain.gain.value = this.musicLevel * (1 - this.musicX)
+      if (this.musicX >= 1) { this.musicOld.stop(); this.musicOld = null }
+    }
 
     // far shelling now and then (and a little shake when it's nearer)
     this.boomT -= dt

@@ -39,6 +39,8 @@ export class Audio {
   /** Volume trim for a recorded sound (matches it to the code-made level); set once it has arrived. */
   private trim = new Map<string, number>()
   private wantTrim = new Map<string, number>()
+  /** How long (ms) a code-made stand-in waits for its recording (default 4 s). */
+  private waitMs = new Map<string, number>()
   private t0 = 0
   /** Sounds whose real recording has arrived (the code-made one is no longer used). */
   readonly recorded = new Set<string>()
@@ -69,7 +71,7 @@ export class Audio {
     const ctx = this.ctx
     const todo = [...this.makers].filter(([n]) => !this.bank.has(n))
     todo.sort((a, b) => (FIRST.includes(b[0]) ? 1 : 0) - (FIRST.includes(a[0]) ? 1 : 0))
-    const waiting = (n: string) => this.pending.has(n) && performance.now() - this.t0 < 4000
+    const waiting = (n: string) => this.pending.has(n) && performance.now() - this.t0 < (this.waitMs.get(n) ?? 4000)
     const next = () => {
       const i = todo.findIndex(([n]) => !waiting(n))
       if (i < 0) {
@@ -85,13 +87,14 @@ export class Audio {
   }
 
   /** List the recordings that replace code-made sounds (see sfx.ts RECORDED). Call before the first tap. */
-  useFiles(files: Record<string, { n: number; gain?: number }>, loops: Record<string, [number, number]> = {}): void {
+  useFiles(files: Record<string, { n: number; gain?: number; wait?: number }>, loops: Record<string, [number, number]> = {}): void {
     const base = import.meta.env?.BASE_URL ?? './'
     for (const [name, f] of Object.entries(files)) {
       const urls = Array.from({ length: f.n }, (_, i) => `${base}audio/${name}_${i + 1}.mp3`)
       this.files.push([name, urls])
       this.pending.add(name)
       if (f.gain !== undefined) this.wantTrim.set(name, f.gain)
+      if (f.wait !== undefined) this.waitMs.set(name, f.wait * 1000)
     }
     for (const [k, v] of Object.entries(loops)) this.loopPoints.set(k, v)
     if (this.ctx) void this.loadFiles()

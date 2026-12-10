@@ -15,7 +15,7 @@ Everything in Fogline is original or from free CC0 (public domain) sources.
 ## Sound
 Fogline's sounds start as code-made stand-ins (`src/engine/sfx.ts`). Real CC0 recordings in `public/audio/`
 (listed below) replace them after the first tap; if a file can't load, the code-made sound plays instead.
-Still made by code: hit-marker ticks and the music drone.
+Still made by code: the hit-marker ticks (the code-made music drone is now only a fallback).
 
 ## Textures & map (main chat)
 | File | Source | Author | Licence |
@@ -60,6 +60,7 @@ where in the original recording it was cut from.
 | `wire_1`..`3` (barbed wire rattle, pitched down) | chain_01, 02, 03.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | rubberduck | CC0 |
 | `wire_4`, `wire_5` (pitched down) | keys_02, keys_03.ogg | https://opengameart.org/content/100-cc0-metal-and-wood-sfx | rubberduck | CC0 |
 | `shell_1`..`3` (brass cases landing) | item_coins_01, 02, 03.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | rubberduck | CC0 |
+| `music_1` (music: first 90 s made into a loop, mono) | lost.ogg ("Lost in a bad place", horror ambience loop) | https://opengameart.org/content/lost-in-a-bad-place-horror-ambience-loop | congusbongus | CC0 |
 
 ## Characters (Characters chat)
 Photo-scanned surface detail baked into the uniform, webbing and boot textures at build time (build inputs in

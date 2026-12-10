@@ -209,7 +209,11 @@ change to a line or two, says so in its commit message, and notes it in its sect
   `rifle_far` and new `mg_far` (picked automatically by distance).
 - **Round 2, step 3:** barbed wire rattles when a zombie snags on it (`wire`: zombies still advancing with
   `slow` between 0 and 1; each rattles every 0.5-1.1 s, at most 4 a second overall); recorded brass cases
-  (`shell`). Still code-made: hit-marker ticks and the music drone. Total audio now ~1.4 MB (125 files).
+  (`shell`).
+- **Round 3, step 1 (music):** recorded dark string-pad loop ("Lost in a bad place", congusbongus, CC0), 90 s,
+  0.44 MB, downloads last; the heavy code-made drone waits up to 15 s for it (`wait` in `RECORDED`) and is only
+  made if the file fails or is slow; 3 s cross-fade if the drone was already playing. Same Music slider and
+  wave swell. Still code-made: hit-marker ticks. Total audio now ~1.8 MB (126 files).
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
