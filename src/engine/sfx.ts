@@ -350,6 +350,7 @@ export const RECORDED: Record<string, { n: number; gain?: number }> = {
   rifle_far: { n: 5 },
   pistol: { n: 3 },
   mg: { n: 4, gain: 0.8 },
+  mg_far: { n: 4 },
   bolt_up: { n: 2 },
   bolt_back: { n: 2 },
   bolt_fwd: { n: 2 },

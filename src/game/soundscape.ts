@@ -1,4 +1,5 @@
-// Everything you hear that isn't a gun: wind and rain beds, shells landing far off, the dead groaning
+// Everything you hear that isn't your gun: wind and rain beds, shells landing far off, the war going on
+// further along the front (far rifle shots and machine-gun bursts), the dead groaning
 // out in the fog (3D, so you can hear where they are), their snarls when they swing, grunts when shot
 // and cries when they die, your boots, and a low music drone that swells during a wave and settles in
 // the breaks.
@@ -24,6 +25,9 @@ export class Soundscape {
   private recBed = new Set<string>()
   private seen = new WeakMap<Zombie, { alive: boolean; swing: number; flinch: number }>()
   private painT = 0
+  /** Far-off fighting along the front: next burst timer and the shots queued for it. */
+  private battleT = 6
+  private queued: { t: number; at: THREE.Vector3; mg: boolean; vol: number }[] = []
   /** Game over: the beds stay quiet (a new game reloads the page). */
   private stopped = false
 
@@ -85,6 +89,30 @@ export class Soundscape {
       const at = new THREE.Vector3(Math.cos(a) * d, 0, -Math.sin(a) * d).add(o.cam.position)
       this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5 })
       if (near > 0.7) o.onBoom?.((near - 0.7) * 0.4)
+    }
+
+    // the rest of the front: a few rifle shots or a machine-gun burst far off to the front or sides
+    this.battleT -= dt * (o.inWave ? 1.4 : 1)
+    if (this.battleT <= 0) {
+      this.battleT = 5 + Math.random() * 10
+      const side = Math.random() < 0.5 ? 0 : Math.PI
+      const a = side + (side ? -1 : 1) * Math.random() * 0.7, d = 110 + Math.random() * 40
+      const at = new THREE.Vector3(Math.cos(a) * d, 0, -Math.sin(a) * d).add(o.cam.position)
+      const mg = Math.random() < 0.4
+      const n = mg ? 5 + ((Math.random() * 8) | 0) : 1 + ((Math.random() * 3) | 0)
+      let t = 0
+      for (let i = 0; i < n; i++) {
+        this.queued.push({ t, at: at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 8, 0, (Math.random() - 0.5) * 8)), mg, vol: 0.6 + Math.random() * 0.4 })
+        t += mg ? 0.1 + Math.random() * 0.04 : 0.3 + Math.random() * 1.2
+      }
+    }
+    for (let i = this.queued.length - 1; i >= 0; i--) {
+      const q = this.queued[i]
+      q.t -= dt
+      if (q.t > 0) continue
+      this.queued.splice(i, 1)
+      // 'rifle' / 'mg' this far away play their distant recordings (rifle_far / mg_far)
+      this.audio.play(q.mg ? 'mg' : 'rifle', { at: q.at, ref: 25, volume: q.vol, group: 'ambience', reverb: 0.4 })
     }
 
     // the dead groan: a few at a time, nearer ones more often

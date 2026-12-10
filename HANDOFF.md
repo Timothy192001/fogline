@@ -204,6 +204,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
 - **Round 2, step 1:** footsteps follow the surface: wooden `step_wood` on the fire step and duckboards, mud
   `step` on the trench-floor water strip and outside. `soundscape.ts` reads `T` / `inTrench` from `map.ts`
   (import only, map.ts unchanged).
+- **Round 2, step 2:** the rest of the front: every 5-15 s (faster in a wave) a few far rifle shots or a 5-12
+  round machine-gun burst 110-150 m away to the front/sides (`soundscape.ts`, Ambience slider). Uses
+  `rifle_far` and new `mg_far` (picked automatically by distance).
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
