@@ -64,13 +64,12 @@ function box(w: number, h: number, d: number, x: number, y: number, z: number): 
   return new THREE.BoxGeometry(w, h, d).translate(x, y, z)
 }
 
-/** A strut from a to b (tripod legs). */
-function strut(a: THREE.Vector3, b: THREE.Vector3, r: number, m: THREE.Material): THREE.Mesh {
+/** A strut from a to b (tripod legs), as geometry already in place. */
+function strut(a: THREE.Vector3, b: THREE.Vector3, r: number): THREE.BufferGeometry {
   const len = a.distanceTo(b)
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.8, len, 8), m)
-  mesh.position.copy(a).add(b).multiplyScalar(0.5)
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())
-  return mesh
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize())
+  const mid = a.clone().add(b).multiplyScalar(0.5)
+  return new THREE.CylinderGeometry(r, r * 0.8, len, 8).applyMatrix4(new THREE.Matrix4().compose(mid, q, new THREE.Vector3(1, 1, 1)))
 }
 
 export class MountedGun {
@@ -136,38 +135,28 @@ export class MountedGun {
       this.elev.add(mesh)
     }
     // ammunition box hanging on the right with a cloth belt running into the gun
-    const ammo = new THREE.Mesh(box(0.08, 0.13, 0.22, 0.15, -0.13, 0.1), m.box)
-    ammo.castShadow = true
-    this.swing.add(ammo)
-    const belt = new THREE.Mesh(box(0.09, 0.006, 0.045, 0.1, -0.04, 0.1), m.box)
-    belt.rotation.z = -0.5
-    this.swing.add(belt)
+    // (box + belt as one mesh)
+    const beltG = new THREE.BoxGeometry(0.09, 0.006, 0.045).rotateZ(-0.5).translate(0.1, -0.04, 0.1)
+    this.swing.add(new THREE.Mesh(mergeGeometries([box(0.08, 0.13, 0.22, 0.15, -0.13, 0.1), beltG]), m.box))
     // muzzle flash: two crossed quads, hidden between shots
-    const fg = new THREE.PlaneGeometry(0.22, 0.5)
-    fg.rotateX(Math.PI / 2)
-    this.flash = new THREE.Mesh(fg, m.flash)
-    const f2 = new THREE.Mesh(fg, m.flash)
-    f2.rotation.z = Math.PI / 2
-    this.flash.add(f2)
+    const fg = new THREE.PlaneGeometry(0.22, 0.5).rotateX(Math.PI / 2)
+    this.flash = new THREE.Mesh(mergeGeometries([fg, fg.clone().rotateZ(Math.PI / 2)]), m.flash)
     this.flash.position.set(0, 0, -1.04)
     this.flash.visible = false
     this.elev.add(this.flash)
 
     // ---- tripod: head under the body, two legs back to the sandbags, one forward
-    const head = new THREE.Mesh(tube(0.035, 0.02, -0.06, 12), m.steel)
-    head.position.y = -0.085
-    this.swing.add(head)
+    this.swing.add(new THREE.Mesh(tube(0.035, 0.02, -0.06, 12).translate(0, -0.085, 0), m.steel))
     const top = new THREE.Vector3(0, -0.09, 0)
-    for (const foot of [new THREE.Vector3(0, -0.2, -0.5), new THREE.Vector3(-0.32, -0.2, 0.22), new THREE.Vector3(0.32, -0.2, 0.22)]) {
-      const leg = strut(top, foot, 0.016, m.steel)
-      leg.castShadow = true
-      this.root.add(leg)
-    }
+    const legs = [new THREE.Vector3(0, -0.2, -0.5), new THREE.Vector3(-0.32, -0.2, 0.22), new THREE.Vector3(0.32, -0.2, 0.22)].map((foot) => strut(top, foot, 0.016))
+    const legMesh = new THREE.Mesh(mergeGeometries(legs), m.steel)
+    legMesh.castShadow = true
+    this.root.add(legMesh)
     // a spare ammunition crate on the fire step beside the gunner
     const crate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.26), m.wood)
     crate.position.set(x + 0.62, T.step + 0.11, T.front + 0.2)
     crate.rotation.y = 0.2
-    crate.castShadow = crate.receiveShadow = true
+    crate.receiveShadow = true
     scene.add(crate)
     this.aimAt(0, 0)
   }
