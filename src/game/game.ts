@@ -18,12 +18,14 @@ import { Squad } from './squad.ts'
 import { Soundscape } from './soundscape.ts'
 import { fitFov } from '../engine/orient.ts'
 import { ThirdPerson } from '../engine/third.ts'
+import { Post } from '../engine/post.ts'
 
 export class Game {
   readonly stage: Stage
   readonly input: Input
   readonly audio = new Audio()
   readonly perf: PerfGovernor
+  readonly post: Post
   player!: FpsPlayer
   third!: ThirdPerson
   world!: Walkable
@@ -55,6 +57,7 @@ export class Game {
     this.input = new Input(canvas, ui)
     this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t) } })
     this.perf.setMode(settings.quality)
+    this.post = new Post(this.stage.renderer, () => this.perf.tier)
     onSettings((s) => {
       this.perf.setMode(s.quality)
       this.fpsEl(s.showFps)
@@ -228,8 +231,7 @@ export class Game {
     cb.update(dt)
     vm.update(dt, live ? c.lookYaw : 0, live ? c.lookPitch : 0, this.stage.camera)
     this.audio.setListener(this.stage.camera)
-    this.stage.renderer.render(this.stage.scene, this.stage.camera)
-    if (this.started && !this.third.on) vm.render(this.stage.renderer, this.stage.camera.aspect)
+    this.post.render(() => { this.stage.renderer.render(this.stage.scene, this.stage.camera); if (this.started && !this.third.on) vm.render(this.stage.renderer, this.stage.camera.aspect) }, dt)
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
   }
