@@ -1,0 +1,288 @@
+// The other 24 soldiers on the line. Each stands on the fire step with a rifle, picks a zombie in
+// front of them, aims (not perfectly), fires, works the bolt, reloads, shouts the odd call-out, and
+// can be pulled down and killed. Far from the camera they think less often to save the phone's CPU.
+import * as THREE from 'three'
+import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
+import { Body } from '../engine/body.ts'
+import { dress } from './gear.ts'
+import { rifleReady } from './poses.ts'
+import { buildGun } from './guns.ts'
+import { T } from './map.ts'
+import type { Zombie } from './zombie.ts'
+import type { Defender } from './waves.ts'
+import type { PartId } from './limbs.ts'
+import type { Audio } from '../engine/audio.ts'
+import type { Puffs } from './effects.ts'
+import type { Gore } from './gore.ts'
+
+const MODELS = ['soldier_1', 'soldier_2', 'soldier_3', 'soldier_4', 'soldier_5', 'soldier_6']
+const NAMES = ['Hale', 'Mercer', 'Okafor', 'Byrne', 'Novak', 'Lin', 'Ashdown', 'Pryce', 'Doyle', 'Tanner', 'Weir', 'Clegg', 'Fenn', 'Marsh', 'Rudd', 'Kemp', 'Lowe', 'Vance', 'Gibbs', 'Holt', 'Sykes', 'Bell', 'Crane', 'Dunn']
+const STEP_Z = (T.front + T.stepEdge) / 2 + 0.05
+
+const LINES = {
+  wave: ['Here they come!', 'Stand to! Stand to!', 'Movement in the fog!', 'Fix your eyes front, lads!'],
+  wire: ["They're on the wire!", 'At the wire!', 'Wire — they’re through the first belt!'],
+  tank: ['Big one coming!', "That one's huge — pour it on!", 'Brute in the fog!'],
+  reload: ['Reloading!', 'Changing clips!', 'Cover me, reloading!'],
+  down: ['Man down!', "They've got {n}!", '{n}’s down!'],
+  close: ["They're in the trench!", 'In the trench! On your left!', 'Bayonets — they’re in!'],
+}
+
+export interface Callout { who: string; text: string }
+
+class Soldier implements Defender {
+  readonly body: Body
+  readonly rifle: THREE.Group
+  hp = 100
+  alive = true
+  target: Zombie | null = null
+  private aimDir = new THREE.Vector3(0, 0, -1)
+  private wantDir = new THREE.Vector3(0, 0, -1)
+  ammo = 10
+  nextShot = 2 + Math.random() * 4
+  reloading = 0
+  thinkT = Math.random() * 0.3
+  readonly skill = 0.75 + Math.random() * 0.5
+  deadT = 0
+  private frameNo = Math.floor(Math.random() * 3)
+  private skipDt = 0
+  camDist = 0
+  reported = false
+
+  constructor(readonly c: Character, readonly name: string, readonly home: THREE.Vector3) {
+    dress(c, c.meta.gear ?? {})
+    this.body = new Body(c)
+    this.body.play('Idle_Loop')
+    this.rifle = buildGun('rifle').root
+    this.rifle.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = false; o.frustumCulled = true } })
+    c.root.position.copy(home)
+    c.root.rotation.y = Math.PI // face no-man's-land (-z)
+  }
+
+  get pos(): THREE.Vector3 { return this.c.root.position }
+
+  hurt(dmg: number): void {
+    if (!this.alive) return
+    this.hp -= dmg
+    if (this.hp <= 0) {
+      this.alive = false
+      this.body.playOnce('Death01', 0.15, 1)
+      this.rifle.visible = false
+    }
+  }
+
+  /** Muzzle point (world). */
+  muzzle(out: THREE.Vector3): THREE.Vector3 {
+    return this.rifle.localToWorld(out.set(0, 0.012, -0.68))
+  }
+
+  update(dt: number, cam: THREE.Camera): void {
+    this.camDist = this.pos.distanceTo(cam.position)
+    updateDetail(this.c, cam)
+    if (!this.alive) {
+      this.deadT += dt
+      this.body.update(dt)
+      return
+    }
+    // aim swings toward the wanted direction (not instantly)
+    this.aimDir.lerp(this.wantDir, Math.min(1, dt * 3 * this.skill)).normalize()
+    // turn the body (model faces +z) to the aim, flattened
+    const yaw = Math.atan2(this.aimDir.x, this.aimDir.z)
+    let d = yaw - this.c.root.rotation.y
+    d = Math.atan2(Math.sin(d), Math.cos(d))
+    this.c.root.rotation.y += d * Math.min(1, dt * 4)
+    // far away: animate every third frame
+    this.frameNo++
+    this.skipDt += dt
+    if (this.camDist > 35 && this.frameNo % 3 !== 0) { this.placeRifle(); return }
+    this.body.update(this.skipDt)
+    this.skipDt = 0
+    const up = this.reloading > 0 ? 0.2 : 1
+    const ad = this.reloading > 0 ? this.aimDir.clone().setY(-0.6).normalize() : this.aimDir
+    rifleReady(this.body, ad, up)
+    // head follows the aim
+    this.body.aim('neck_01', 'Head', new THREE.Vector3(this.aimDir.x * 0.3, 1, this.aimDir.z * 0.3).normalize(), 0.5)
+    this.c.model.updateMatrixWorld(true)
+    this.placeRifle()
+  }
+
+  /** The rifle sits in the right hand and points along the aim (or down while reloading). */
+  private placeRifle(): void {
+    const hand = this.c.bones.get('hand_r')
+    const handL = this.c.bones.get('hand_l')
+    if (!hand || !handL) return
+    const a = hand.getWorldPosition(new THREE.Vector3())
+    const b = handL.getWorldPosition(new THREE.Vector3())
+    // rifle runs from the right hand through the left hand
+    const dir = b.clone().sub(a)
+    if (dir.lengthSq() < 1e-4) dir.copy(this.aimDir)
+    dir.normalize()
+    this.rifle.position.copy(a).addScaledVector(dir, -0.08)
+    this.rifle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir)
+  }
+
+  setWant(dir: THREE.Vector3): void {
+    this.wantDir.copy(dir).normalize()
+  }
+}
+
+export class Squad {
+  readonly men: Soldier[] = []
+  onCallout: ((c: Callout) => void) | null = null
+  private lastCall = -99
+  private time = 0
+  private v = new THREE.Vector3()
+  private v2 = new THREE.Vector3()
+  private light = new THREE.PointLight(0xffb060, 0, 10, 1.6)
+  private wireCalled = -99
+
+  constructor(private scene: THREE.Scene, private audio: Audio, private puffs: Puffs, private gore: Gore) {
+    scene.add(this.light)
+  }
+
+  /** Load the line: 24 soldiers along the fire step, leaving a gap round the player at x = 0. */
+  async load(count = 24): Promise<void> {
+    const xs: number[] = []
+    // a little more crowded near the middle, gaps by the ladders
+    for (let i = 0; i < count; i++) {
+      const side = i % 2 === 0 ? 1 : -1
+      const k = Math.floor(i / 2)
+      let x = side * (2.2 + k * 4.4 + (Math.random() - 0.5) * 1.2)
+      for (const lx of T.ladders) if (Math.abs(x - lx) < 0.8) x += 1.2
+      xs.push(THREE.MathUtils.clamp(x, T.x0 + 1, T.x1 - 1))
+    }
+    await Promise.all(xs.map(async (x, i) => {
+      const c = await loadCharacter(`./models/${MODELS[i % MODELS.length]}.json`, { lod: true })
+      const s = new Soldier(c, NAMES[i % NAMES.length], new THREE.Vector3(x, T.step, STEP_Z))
+      this.scene.add(c.root, s.rifle)
+      this.men.push(s)
+    }))
+  }
+
+  say(kind: keyof typeof LINES, who?: Soldier, n?: string): void {
+    if (this.time - this.lastCall < 3.5) return
+    const alive = this.men.filter((m) => m.alive)
+    const s = who ?? alive[(Math.random() * alive.length) | 0]
+    if (!s) return
+    const list = LINES[kind]
+    const text = list[(Math.random() * list.length) | 0].replace('{n}', n ?? 'him')
+    this.lastCall = this.time
+    this.onCallout?.({ who: s.name, text })
+  }
+
+  update(dt: number, cam: THREE.Camera, zombies: Zombie[]): void {
+    this.time += dt
+    this.light.intensity = Math.max(0, this.light.intensity - dt * 600)
+    for (const s of this.men) {
+      s.update(dt, cam)
+      if (!s.alive) continue
+      // thinking: far soldiers less often
+      s.thinkT -= dt
+      if (s.thinkT <= 0) {
+        s.thinkT = s.camDist > 30 ? 0.4 : 0.15
+        this.choose(s, zombies)
+      }
+      // reloading
+      if (s.reloading > 0) {
+        s.reloading -= dt
+        if (s.reloading <= 0) s.ammo = 10
+        continue
+      }
+      s.nextShot -= dt
+      if (s.target && s.target.alive && s.nextShot <= 0) this.fire(s)
+    }
+    // shout when they reach the wire or get in
+    for (const z of zombies) {
+      if (!z.alive) continue
+      if (z.state === 'advance' && Math.abs(z.pos.z - T.wire[2]) < 0.6 && this.time - this.wireCalled > 25) { this.wireCalled = this.time; this.say('wire') }
+      if (z.state === 'trench' && Math.random() < dt * 0.05) this.say('close')
+    }
+  }
+
+  /** Pick a zombie: closest in front, within ~25 m to the side, inside the fog's reach. */
+  private choose(s: Soldier, zombies: Zombie[]): void {
+    let best: Zombie | null = null, bestScore = Infinity
+    for (const z of zombies) {
+      if (!z.alive) continue
+      const dx = z.pos.x - s.pos.x, dz = z.pos.z - s.pos.z
+      const d = Math.hypot(dx, dz)
+      if (d > 38 || Math.abs(dx) > 22 + d * 0.3) continue
+      // in the trench and close counts first
+      const score = d + (z.state === 'trench' ? -20 : 0) + (z.kind === 'tank' ? -6 : 0) + (z === s.target ? -3 : 0)
+      if (score < bestScore) { bestScore = score; best = z }
+    }
+    if (best !== s.target && best?.kind === 'tank' && Math.random() < 0.3) this.say('tank', s)
+    s.target = best
+    if (best) {
+      best.chest(this.v)
+      this.v2.copy(s.pos)
+      this.v2.y += 1.45
+      s.setWant(this.v.sub(this.v2))
+    } else s.setWant(this.v.set(0, -0.05, -1))
+  }
+
+  private fire(s: Soldier): void {
+    const z = s.target!
+    s.ammo--
+    s.nextShot = 5 + Math.random() * 5
+    if (s.ammo <= 0) {
+      s.reloading = 3.4
+      if (Math.random() < 0.25) this.say('reload', s)
+    }
+    const m = s.muzzle(this.v)
+    // sound (3D) and a puff of smoke; a flash of light when near the camera
+    this.audio.play('rifle', { at: m, volume: 0.75, ref: 6, reverb: 0.25 })
+    const fwd = this.v2.set(0, 0, -1).applyQuaternion(s.rifle.quaternion)
+    this.puffs.burst(m, fwd, { count: 3, speed: 1.8, spread: 0.35, size: [0.1, 0.8], life: 1.8, alpha: 0.18, color: 0x6a6964, drag: 2.5, grav: 0.25 })
+    if (s.camDist < 14) { this.light.position.copy(m); this.light.intensity = 30 }
+    // did it hit? better close up, worse in fog, better if they've been aiming at this one a while
+    const d = s.pos.distanceTo(z.pos)
+    const p = THREE.MathUtils.clamp((0.55 - d / 100) * s.skill * (z.crawling ? 0.6 : 1), 0.1, 0.75)
+    if (Math.random() > p) return
+    const r = Math.random()
+    const part: PartId = r < 0.1 ? 'head' : r < 0.65 ? 'torso' : r < 0.75 ? 'pelvis' : (['upperarm_l', 'upperarm_r', 'thigh_l', 'thigh_r', 'forearm_l', 'shin_r'] as PartId[])[(Math.random() * 6) | 0]
+    const dir = z.pos.clone().sub(s.pos).setY(0).normalize()
+    const dmg = part === 'head' ? 999 : part === 'torso' || part === 'pelvis' ? 110 : 70
+    const hit = z.damage(part, dmg, dir)
+    const pt = z.chest(new THREE.Vector3())
+    this.gore.hit(pt, dir, part === 'head')
+    if (hit.severed.length) {
+      const first = hit.severed[0]
+      this.gore.sever(first, pt, dir, z.stump(first))
+    }
+  }
+
+  /** Between waves: the dead are carried off and up to `n` fresh men come up the line. */
+  reinforce(n: number): string[] {
+    const back: string[] = []
+    for (const s of this.men) {
+      if (s.alive || n <= 0) continue
+      n--
+      s.alive = true
+      s.hp = 100
+      s.deadT = 0
+      s.ammo = 10
+      s.reloading = 0
+      s.rifle.visible = true
+      s.reported = false
+      s.c.root.position.copy(s.home)
+      s.body.current = ''
+      s.body.mixer.stopAllAction()
+      s.body.play('Idle_Loop')
+      back.push(s.name)
+    }
+    return back
+  }
+
+  /** Report deaths for call-outs (call each frame after update). */
+  checkLosses(): void {
+    for (const s of this.men) {
+      if (s.alive || s.reported) continue
+      s.reported = true
+      this.lastCall = -99 // always shout this one
+      this.say('down', undefined, s.name)
+    }
+  }
+
+  get aliveCount(): number { return this.men.filter((m) => m.alive).length }
+}

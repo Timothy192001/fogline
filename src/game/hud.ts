@@ -47,6 +47,20 @@ export class Hud {
     ui.append(this.hurtEl, this.waveEl, this.bannerEl, this.hpEl)
   }
 
+  private callEl: HTMLElement | null = null
+  private callT = 0
+  /** A soldier shouts something: shown bottom-left for a few seconds. */
+  callout(who: string, text: string): void {
+    if (!this.callEl) {
+      this.callEl = document.createElement('div')
+      this.callEl.className = 'callout'
+      this.hpEl.parentElement!.append(this.callEl)
+    }
+    this.callEl.innerHTML = `<b>${who}:</b> ${text}`
+    this.callEl.classList.add('on')
+    this.callT = 3.2
+  }
+
   setWave(n: number, left: number, breakIn: number | null): void {
     const txt = n === 0 ? (breakIn !== null ? `Stand to… ${Math.ceil(breakIn)}` : '') : breakIn !== null ? `Wave ${n} cleared · next in ${Math.ceil(breakIn)}` : `Wave ${n} · ${left} left`
     if (this.waveEl.textContent !== txt) this.waveEl.textContent = txt
@@ -71,6 +85,10 @@ export class Hud {
     if (this.bannerT > 0) {
       this.bannerT -= dt
       if (this.bannerT <= 0) this.bannerEl.classList.remove('on')
+    }
+    if (this.callT > 0) {
+      this.callT -= dt
+      if (this.callT <= 0) this.callEl?.classList.remove('on')
     }
     this.hurtK = Math.max(0, this.hurtK - dt * 1.6)
     // red edges: a flash when hit, and a steady glow when badly hurt

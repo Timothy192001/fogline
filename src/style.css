@@ -89,3 +89,7 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .panel.over table { margin: 10px auto 16px; border-collapse: collapse; }
 .panel.over td { padding: 3px 12px; }
 .panel.over td:last-child { text-align: right; font-weight: 700; }
+.callout { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(40px, calc(env(safe-area-inset-bottom) + 22px)); max-width: 46vw; color: #eee5c8; font: 500 14px system-ui, sans-serif; text-shadow: 0 1px 3px #000; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
+.callout.on { opacity: 1; }
+.callout b { color: #c9b98a; }
+#ui.touch-on .callout { bottom: auto; top: max(56px, env(safe-area-inset-top)); }

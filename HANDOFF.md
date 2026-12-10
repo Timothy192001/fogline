@@ -42,6 +42,13 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   break between waves, ammo topped up, the fog gets thicker. Player health 100, comes back slowly after 5 s
   out of reach; red screen edge when hurt; "Overrun" game-over panel with your stats.
 
+- **Stage 7 — DONE.** 24 soldiers along the fire step (`src/game/squad.ts`), the 6 Stage 2 soldiers repeated
+  with names. Each picks a zombie within ~38 m in front of them (ones in the trench and tanks first), swings
+  their aim onto it (each man a different skill), fires every 5–10 s with a miss chance that grows with distance,
+  reloads after 10 rounds, and can be killed by zombies that get in. Call-outs at the bottom-left ("Okafor:
+  They're on the wire!", "Man down!", "Big one coming!"). Two dead men are replaced after each wave.
+- Cheaper far away: soldiers over 30 m think every 0.4 s instead of 0.15 s and animate every 3rd frame.
+
 ### Waves (Stage 6)
 - Pooled zombies (13 made at the start, more added quietly as needed, never more than ~34); at most 14/18/24
   alive at once on Low/Medium/High. Far zombies (>45 m) animate every 3rd frame; only zombies within 25 m cast

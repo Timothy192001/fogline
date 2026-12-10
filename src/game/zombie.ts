@@ -150,7 +150,7 @@ export class Zombie {
     if (this.alive && !this.manual) {
       // walk (or crawl) where the horde steers it (model faces +z; heading turns it)
       const legs = (L.has('thigh_l') || L.has('shin_l') ? 0 : 1) + (L.has('thigh_r') || L.has('shin_r') ? 0 : 1)
-      let sp = this.crawling ? 0.3 * (legs === 0 ? 0.8 : 1) : this.speed
+      let sp = this.crawling ? (this.kind === 'crawler' ? 0.95 : 0.55) * (legs === 0 ? 0.8 : 1) : this.speed
       if (this.swing > 0) sp *= 0.15
       sp *= this.slow
       // crawlers pull in surges

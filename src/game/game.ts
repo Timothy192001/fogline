@@ -13,6 +13,7 @@ import { Atmosphere } from './atmosphere.ts'
 import { defineAll } from '../engine/sfx.ts'
 import { Combat } from './combat.ts'
 import { Horde, type Defender } from './waves.ts'
+import { Squad } from './squad.ts'
 
 export class Game {
   readonly stage: Stage
@@ -25,6 +26,7 @@ export class Game {
   atmo!: Atmosphere
   combat!: Combat
   horde!: Horde
+  squad!: Squad
   /** The player as the zombies see them. */
   me!: Defender
   hp = 100
@@ -95,13 +97,18 @@ export class Game {
     this.horde.onEvent = (e) => {
       if (e.type === 'wave') {
         this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
+        this.squad.say('wave')
         if (e.n === 5) { this.combat.vm.unlock('mg'); this.combat.hud.banner(`Wave ${e.n}`, 'A big push — machine gun issued (swap to it)', 4) }
       } else if (e.type === 'clear') {
-        this.combat.hud.banner(`Wave ${e.n} held`, 'Ammunition coming down the line', 3)
+        const back = this.squad.reinforce(2)
+        this.combat.hud.banner(`Wave ${e.n} held`, back.length ? `Ammunition and ${back.length === 1 ? 'a fresh man' : 'fresh men'} coming down the line` : 'Ammunition coming down the line', 3)
         this.combat.vm.resupply()
       }
     }
     void this.horde.preload()
+    this.squad = new Squad(st.scene, this.audio, this.combat.puffs, this.combat.gore)
+    this.squad.onCallout = (c) => this.combat.hud.callout(c.who, c.text)
+    void this.squad.load().then(() => this.horde.defenders.push(...this.squad.men))
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.input.showTouch(true)
     this.fpsEl(settings.showFps)
@@ -144,7 +151,11 @@ export class Game {
     this.player.applyCamera(this.stage.camera, this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov)
     this.stage.follow(this.player.pos)
     this.atmo.update(dt, this.stage.camera)
-    if (live && !this.over) this.horde.update(dt, this.stage.camera)
+    if (live && !this.over) {
+      this.horde.update(dt, this.stage.camera)
+      this.squad.update(dt, this.stage.camera, this.horde.all)
+      this.squad.checkLosses()
+    }
     this.time += dt
     // health comes back slowly after a few seconds out of reach
     if (!this.over && this.time - this.lastHurt > 5) this.hp = Math.min(100, this.hp + dt * 4)
