@@ -149,7 +149,7 @@ export class HitReact {
     }
     if (Math.abs(this.spinA) > 1e-4) body.twist('spine_03', UP, this.spinA)
     if (!ownModel) return
-    model.position.y = Math.min(0, this.dip) + (this.toppleT >= 0 ? this.toppleK * 0.16 : 0)
+    model.position.y = this.baseY
     // death turn and topple
     this.turn += (this.turnWant - this.turn) * Math.min(1, dt / R.turnTime * 3)
     model.rotation.order = 'YXZ'
@@ -159,6 +159,11 @@ export class HitReact {
       model.rotation.x = this.toppleK * 1.45
     }
     model.updateMatrixWorld(true)
+  }
+
+  /** The model's height from the reactions (leg-hit dip, topple lift): pass to gait.ts plantFeet as baseY. */
+  get baseY(): number {
+    return Math.min(0, this.dip) + (this.toppleT >= 0 ? this.toppleK * 0.16 : 0)
   }
 
   /** Forward-fall progress 0..1, accelerating like a falling body. */
