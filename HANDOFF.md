@@ -371,5 +371,7 @@ change to a line or two, says so in its commit message, and notes it in its sect
   near shoulder height and feet stand on rungs, each moving up two rungs when it falls too low (left and right
   take turns); the rifle is hidden. Rung spacing is copied from `map.ts` (`LADDER` in third.ts: 7 rungs, 2.2 m
   rise, 0.62 m lean): **if the main chat changes the ladders, change `LADDER` too.**
+- **Hand grip (`gait.ts` `grip`).** Fingers curl round the rifle (right index finger rests on the trigger, a
+  little straighter); on a ladder both hands close round the rungs. Squad men can use `grip(body, 'l'|'r')` too.
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).

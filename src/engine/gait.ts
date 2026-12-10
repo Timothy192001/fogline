@@ -177,3 +177,24 @@ export function plantFeet(b: Body, ground: (x: number, z: number) => number, roo
   if (Math.abs(tl.y - (_fl.y + drop)) > FEET.minOff) twoBone(b, 'thigh_l', 'calf_l', 'foot_l', tl, _pole)
   if (Math.abs(tr.y - (_fr.y + drop)) > FEET.minOff) twoBone(b, 'thigh_r', 'calf_r', 'foot_r', tr, _pole)
 }
+
+const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const
+const _a = new THREE.Vector3(), _b = new THREE.Vector3()
+/** Curl per joint (radians at amount 1), knuckle to tip. */
+export const GRIP = { curl: [0.95, 1.15, 0.75], thumb: [0.25, 0.45, 0.35], trigger: 0.55, sign: { l: 1, r: 1 } }
+
+/**
+ * Close a hand round a grip (a rifle's stock or fore-end, a ladder rung): each finger joint turns about the
+ * line across the knuckles. `trigger` leaves the right index finger straighter (along the trigger guard).
+ */
+export function grip(b: Body, side: 'l' | 'r', amount = 1, trigger = false): void {
+  const i1 = b.bone(`index_01_${side}`), p1 = b.bone(`pinky_01_${side}`)
+  if (!i1 || !p1 || amount <= 0) return
+  // across the knuckles, pinky to index (the same way for every finger of this hand)
+  const axis = i1.getWorldPosition(_a).sub(p1.getWorldPosition(_b)).normalize().multiplyScalar(GRIP.sign[side])
+  for (const f of FINGERS) {
+    const k = f === 'index' && trigger ? GRIP.trigger : 1
+    for (let j = 0; j < 3; j++) b.twist(`${f}_0${j + 1}_${side}`, axis, GRIP.curl[j] * amount * k)
+  }
+  for (let j = 0; j < 3; j++) b.twist(`thumb_0${j + 1}_${side}`, axis, GRIP.thumb[j] * amount)
+}

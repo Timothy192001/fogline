@@ -14,7 +14,7 @@ import * as THREE from 'three'
 import { fitFov } from './orient.ts'
 import { loadCharacter, setDetail, type Character } from './character.ts'
 import { Body } from './body.ts'
-import { playStride, plantFeet, twoBone } from './gait.ts'
+import { grip, playStride, plantFeet, twoBone } from './gait.ts'
 import { CamFeel, easeAim } from './camfeel.ts'
 import { JumpFeel } from './landing.ts'
 import { floorAt, ladderAt, type Ladder, type Walkable } from './collide.ts'
@@ -306,6 +306,8 @@ export class ThirdPerson {
     const look = this.v2.copy(fwd).applyAxisAngle(UP, this.glance)
     b.aim('neck_01', 'Head', new THREE.Vector3(look.x * 0.35, 1, look.z * 0.35).normalize(), 0.5)
     this.placeGun(held.gun)
+    grip(b, 'r', 1, true)
+    grip(b, 'l', 1)
     // hide the body when the camera is pushed right into it (backed against a wall)
     const near = cam.position.distanceTo(pivot) < 0.45
     for (const m of c.detail.high) m.visible = !near && !m.userData.hidden
@@ -356,6 +358,8 @@ export class ThirdPerson {
     twoBone(b, 'thigh_r', 'calf_r', 'foot_r', this.climbT.fr, fwdZ)
     reach(b, 'l', this.climbT.hl, new THREE.Vector3(0.6, -1, -0.3))
     reach(b, 'r', this.climbT.hr, new THREE.Vector3(-0.6, -1, -0.3))
+    grip(b, 'l', 0.9)
+    grip(b, 'r', 0.9)
   }
 
   /** A zombie's blow: set the flinch going away from where it came from; a heavy one staggers. */
