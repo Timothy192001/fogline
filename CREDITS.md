@@ -13,13 +13,9 @@ Everything in Fogline is original or from free CC0 (public domain) sources.
 | Mesh compression | meshoptimizer (Arseny Kapoulkine) | MIT (build tool only) |
 
 ## Sound
-Every sound in Fogline is made by code when the game starts (`src/engine/sfx.ts`): gunshots with echo, bolt
-and revolver clicks, clips, cases, hit ticks, bullet thuds, flesh hits, zombie groans / screeches / roars /
-gurgles, wind, rain, far shelling, footsteps and the music drone. No recordings, so nothing to credit or license.
-
-To use real recordings later: put CC0 files in `public/sounds/` and load them with `audio.loadFile(name, [url])`
-(same names as in `sfx.ts`); add each one to this file. (Freesound / Kenney / OpenGameArt were blocked from the
-build machine, so this wasn't possible yet.)
+Fogline's sounds start as code-made stand-ins (`src/engine/sfx.ts`). Real CC0 recordings in `public/audio/`
+(listed below) replace them after the first tap; if a file can't load, the code-made sound plays instead.
+Still made by code: hit-marker ticks, brass cases, and the music drone.
 
 ## Textures & map (main chat)
 | File | Source | Author | Licence |
@@ -30,7 +26,14 @@ build machine, so this wasn't possible yet.)
 (Resized and toned down for phones.)
 
 ## Real sound recordings (Sound chat)
-_Add one row per downloaded file: file, source URL, author, licence. CC0 only._
+All CC0 (public domain). Each file was cut, made mono, levelled and saved as MP3 for Fogline; the times say
+where in the original recording it was cut from.
+
+| File(s) in `public/audio/` | Cut from | Source URL | Author | Licence |
+|---|---|---|---|---|
+| `rifle_1`..`rifle_5` (close shot + distant echo layered), `rifle_far_1`..`5`, `mg_1`..`4` | `Prepared SFX Library`: 1917/B_24P.wav (1.30 s, 6.73 s), 1917/B_16P.wav (0.60 s, 5.97 s), Mosin Nagant/M_21P.wav (1.03, 5.02, 9.15, 14.13 s), Mosin Nagant/M_26P.wav (1.13, 6.10, 10.74 s), Arisaka/E_25P.wav (0.52, 4.03 s), Arisaka/E_18P.wav (0.38, 4.48 s) | https://opengameart.org/content/the-free-firearm-sound-library | Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney (The Free Firearm Sound Library; posted by bart) | CC0 |
+| `pistol_1`..`pistol_3` | same library: Smith & Wesson 642/V_27P.wav (0.80, 6.21 s), V_22P.wav (0.67, 5.50 s) | https://opengameart.org/content/the-free-firearm-sound-library | Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney | CC0 |
+| `bolt_up_1/2`, `bolt_back_1/2`, `bolt_fwd_1/2`, `bolt_down_1/2`, `hammer_1/2`, `dry_1`, `clip_1/2`, `revolver_open_1`, `revolver_close_1` | equipment_clicks3.wav (a real bolt-action rifle being worked) at 0.21, 22.02, 7.23, 20.85, 22.54, 3.28, 1.49, 9.66, 4.34, 7.99, 6.43, 2.18, 3.73, 18.08, 19.11 s | https://opengameart.org/content/equipment-clicks-iii | LFA (www.lfa.com) | CC0 |
 
 ## Characters (Characters chat)
 _Add one row per downloaded file: file, source URL, author, licence. CC0 only._

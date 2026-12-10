@@ -1,5 +1,7 @@
-// Sounds made by code (no files needed). They stand in until real CC0 recordings are dropped into
-// public/sounds/ (see CREDITS.md); each maker returns a few variants so repeats don't sound identical.
+// Sounds made by code (no files needed), plus the list of real CC0 recordings in public/audio/ that
+// replace them once downloaded (see RECORDED below and CREDITS.md). The code-made ones stay as the
+// fallback: if a file is missing or can't be decoded, the game simply keeps the code-made sound.
+// Each maker returns a few variants so repeats don't sound identical.
 //
 // Everything here is plain sample maths: noise and sine waves shaped by envelopes and simple filters.
 
@@ -320,7 +322,38 @@ export const SFX: Record<string, Maker> = {
   thud: (c) => variants(3, (s) => thud(c, s)),
 }
 
-/** Register every code-made sound with the audio manager. */
-export function defineAll(audio: { define(name: string, make: Maker): void }): void {
+/**
+ * Real recordings in public/audio/: name -> number of variants (files name_1.mp3 .. name_n.mp3), in the
+ * order they download after the first tap (guns first). `gain` trims a recording against the code-made
+ * level. A name ending in `_far` is used automatically for a 3D sound more than 12 m away.
+ * All mono MP3 (plays on every phone, old iPhones included). Sources: CREDITS.md, "Real sound recordings".
+ */
+export const RECORDED: Record<string, { n: number; gain?: number }> = {
+  rifle: { n: 5 },
+  rifle_far: { n: 5 },
+  pistol: { n: 3 },
+  mg: { n: 4, gain: 0.8 },
+  bolt_up: { n: 2 },
+  bolt_back: { n: 2 },
+  bolt_fwd: { n: 2 },
+  bolt_down: { n: 2 },
+  clip: { n: 2 },
+  hammer: { n: 2 },
+  dry: { n: 1 },
+  revolver_open: { n: 1 },
+  revolver_close: { n: 1 },
+}
+
+/** Loop points (s) for recorded loops, per file: [loopStart, loopEnd] (the files carry a little wrap-around). */
+export const LOOPS: Record<string, [number, number]> = {}
+
+type Bank = {
+  define(name: string, make: Maker): void
+  useFiles?(files: typeof RECORDED, loops: typeof LOOPS): void
+}
+
+/** Register every code-made sound with the audio manager, and the recordings that replace them. */
+export function defineAll(audio: Bank): void {
   for (const [name, make] of Object.entries(SFX)) audio.define(name, make)
+  audio.useFiles?.(RECORDED, LOOPS)
 }

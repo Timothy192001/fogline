@@ -1,6 +1,8 @@
 // Audio manager: Elemental Bastions' mixer (mix.ts / mixer.ts: groups, ducking, limiter, a short room
-// tail) plus 3D positional sounds and a small sound bank. Sounds are loaded from files when present
-// (public/sounds/*.ogg|mp3, CC0, listed in CREDITS.md) or made by code (sfx.ts) as a stand-in.
+// tail) plus 3D positional sounds and a small sound bank. Every sound is first made by code (sfx.ts);
+// real CC0 recordings (public/audio/*.mp3, listed in sfx.ts RECORDED and CREDITS.md) are downloaded
+// after the first tap, decoded one sound at a time, and replace the code-made ones as they arrive.
+// If a file can't be fetched or decoded, the code-made sound is kept.
 import * as THREE from 'three'
 import { Mixer } from './mixer.ts'
 import type { MixGroup } from './mix.ts'
@@ -28,6 +30,16 @@ export class Audio {
   private bank = new Map<string, AudioBuffer[]>()
   private makers = new Map<string, (ctx: BaseAudioContext) => AudioBuffer[]>()
   private listenerPos = new THREE.Vector3()
+  /** Recordings to fetch after the first tap: [name, urls]. */
+  private files: [string, string[]][] = []
+  /** Names whose recording is still on its way (their code-made stand-in waits a few seconds). */
+  private pending = new Set<string>()
+  private loopPoints = new Map<string, [number, number]>()
+  private loopAt = new WeakMap<AudioBuffer, [number, number]>()
+  /** Volume trim for a recorded sound (matches it to the code-made level); set once it has arrived. */
+  private trim = new Map<string, number>()
+  private wantTrim = new Map<string, number>()
+  private t0 = 0
 
   constructor() {
     const unlock = () => {
@@ -48,18 +60,81 @@ export class Audio {
     this.ctx = new Ctx({ latencyHint: 'interactive' })
     this.mixer = new Mixer(this.ctx)
     this.levels()
+    this.t0 = performance.now()
     // make the code-made sounds a few at a time (all at once would stutter the first tap on a phone);
-    // gun and hit sounds first
+    // gun and hit sounds first. A sound with a recording on its way waits up to 4 s for it (saves the
+    // phone the work); if the file fails or is slow, the code-made one is made as a stand-in.
     const ctx = this.ctx
     const todo = [...this.makers].filter(([n]) => !this.bank.has(n))
     todo.sort((a, b) => (FIRST.includes(b[0]) ? 1 : 0) - (FIRST.includes(a[0]) ? 1 : 0))
+    const waiting = (n: string) => this.pending.has(n) && performance.now() - this.t0 < 4000
     const next = () => {
-      const job = todo.shift()
-      if (!job) return
-      if (!this.bank.has(job[0])) this.bank.set(job[0], job[1](ctx))
+      const i = todo.findIndex(([n]) => !waiting(n))
+      if (i < 0) {
+        if (todo.length) setTimeout(next, 250)
+        return
+      }
+      const [name, make] = todo.splice(i, 1)[0]
+      if (!this.bank.has(name)) this.bank.set(name, make(ctx))
       setTimeout(next, 16)
     }
     next()
+    void this.loadFiles()
+  }
+
+  /** List the recordings that replace code-made sounds (see sfx.ts RECORDED). Call before the first tap. */
+  useFiles(files: Record<string, { n: number; gain?: number }>, loops: Record<string, [number, number]> = {}): void {
+    const base = import.meta.env?.BASE_URL ?? './'
+    for (const [name, f] of Object.entries(files)) {
+      const urls = Array.from({ length: f.n }, (_, i) => `${base}audio/${name}_${i + 1}.mp3`)
+      this.files.push([name, urls])
+      this.pending.add(name)
+      if (f.gain !== undefined) this.wantTrim.set(name, f.gain)
+    }
+    for (const [k, v] of Object.entries(loops)) this.loopPoints.set(k, v)
+    if (this.ctx) void this.loadFiles()
+  }
+
+  /** Fetch and decode the recordings, one sound (all its variants) at a time, with a breather between. */
+  private loading = false
+  private async loadFiles(): Promise<void> {
+    const ctx = this.ctx
+    if (!ctx || this.loading) return
+    this.loading = true
+    // downloads all start now (the browser queues them; no work for the phone's main thread), decoding
+    // goes one sound at a time in the listed order
+    const fetched = new Map<string, Promise<ArrayBuffer | null>>()
+    for (const [, urls] of this.files) for (const u of urls) {
+      fetched.set(u, fetch(u).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null))
+    }
+    while (this.files.length) {
+      const [name, urls] = this.files.shift()!
+      const got = await Promise.all(urls.map(async (u) => {
+        try {
+          const data = await (fetched.get(u) ?? Promise.resolve(null))
+          if (!data) return null
+          // callback form too: older iPhones don't return a promise from decodeAudioData
+          const b = await new Promise<AudioBuffer>((res, rej) => {
+            const p = ctx.decodeAudioData(data, res, rej) as Promise<AudioBuffer> | undefined
+            p?.then(res, rej)
+          })
+          const lp = this.loopPoints.get(u.slice(u.lastIndexOf('/') + 1, -4))
+          if (lp) this.loopAt.set(b, lp)
+          return b
+        } catch {
+          return null
+        }
+      }))
+      const ok = got.filter((b): b is AudioBuffer => !!b)
+      if (ok.length) {
+        this.bank.set(name, ok)
+        const t = this.wantTrim.get(name)
+        if (t !== undefined) this.trim.set(name, t)
+      }
+      this.pending.delete(name)
+      await new Promise((r) => setTimeout(r, 30))
+    }
+    this.loading = false
   }
 
   private levels(): void {
@@ -115,16 +190,25 @@ export class Audio {
   play(name: string, o: PlayOpts = {}): { stop(): void; gain: GainNode } | null {
     const ctx = this.ctx, mix = this.mixer
     if (!ctx || !mix || ctx.state !== 'running') return null
-    const list = this.bank.get(name)
-    if (!list?.length) return null
+    let list = this.bank.get(name)
+    const dist = o.at ? o.at.distanceTo(this.listenerPos) : 0
     // skip far-away quiet sounds entirely
-    if (o.at && o.at.distanceTo(this.listenerPos) > 160) return null
+    if (dist > 160) return null
+    // a distant recording (name_far) for 3D sounds more than 12 m away, when there is one
+    let trim = this.trim.get(name) ?? 1
+    if (dist > 12 && this.bank.has(name + '_far')) {
+      list = this.bank.get(name + '_far')
+      trim = this.trim.get(name + '_far') ?? 1
+    }
+    if (!list?.length) return null
     const src = ctx.createBufferSource()
     src.buffer = list[(Math.random() * list.length) | 0]
     src.playbackRate.value = (o.rate ?? 1) * (0.96 + Math.random() * 0.08)
     src.loop = !!o.loop
+    const lp = o.loop ? this.loopAt.get(src.buffer) : undefined
+    if (lp) { src.loopStart = lp[0]; src.loopEnd = lp[1] }
     const g = ctx.createGain()
-    g.gain.value = o.volume ?? 1
+    g.gain.value = (o.volume ?? 1) * trim
     let tail: AudioNode = g
     src.connect(g)
     if (o.at) {
@@ -147,7 +231,7 @@ export class Audio {
       tail.connect(s)
       s.connect(mix.reverbInput())
     }
-    src.start()
+    src.start(0, lp ? lp[0] : 0)
     return { stop: () => { try { src.stop() } catch { /* already stopped */ } }, gain: g }
   }
 }

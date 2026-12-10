@@ -174,5 +174,15 @@ change to a line or two, says so in its commit message, and notes it in its sect
   total). Sandbags keep the code-made burlap (Poly Haven has no sacking).
 
 ### Sound chat notes
+- **How recordings work:** `src/engine/sfx.ts` `RECORDED` lists each recorded sound and how many variants it has
+  (`public/audio/<name>_<n>.mp3`, mono MP3). `audio.ts` starts all downloads after the first tap and decodes one
+  sound at a time; each recording replaces the code-made sound of the same name as it arrives. A sound with a
+  recording on the way waits up to 4 s before its code-made stand-in is made; a file that fails keeps the
+  code-made one. `<name>_far` is used automatically for 3D sounds more than 12 m away (squad rifles). `gain` in
+  `RECORDED` trims a recording's volume. Sliders unchanged (same mixer groups).
+- freesound.org refuses this build machine (403 on search and sound pages), so everything so far is from
+  opengameart.org (CC0 filter, licence checked on each page).
+- **Step 1 done:** real rifle (Springfield 1917, Mosin-Nagant, Arisaka), revolver (.38) and machine-gun shots,
+  distant squad rifles, bolt / clip / hammer / revolver clicks. ~0.37 MB.
 
 ### Characters chat notes
