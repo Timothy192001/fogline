@@ -15,7 +15,7 @@ Everything in Fogline is original or from free CC0 (public domain) sources.
 ## Sound
 Fogline's sounds start as code-made stand-ins (`src/engine/sfx.ts`). Real CC0 recordings in `public/audio/`
 (listed below) replace them after the first tap; if a file can't load, the code-made sound plays instead.
-Still made by code: hit-marker ticks, brass cases, and the music drone.
+Still made by code: hit-marker ticks and the music drone.
 
 ## Textures & map (main chat)
 | File | Source | Author | Licence |
@@ -57,6 +57,9 @@ where in the original recording it was cut from.
 | `step_1`..`7` (footsteps in mud) | mud_02, 03, 04, 09, 13, 15, 19.ogg | https://opengameart.org/content/25-cc0-mud-sfx | rubberduck | CC0 |
 | `step_8` | mud02.ogg | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud | TinyWorlds | CC0 |
 | `step_wood_1`..`6` (boots on duckboards: a wood step with a quiet mud squelch layered under it) | wood01/02/03.ogg + mud_02, 03, 04, 13, 15, 19.ogg | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud and https://opengameart.org/content/25-cc0-mud-sfx | TinyWorlds; rubberduck | CC0 |
+| `wire_1`..`3` (barbed wire rattle, pitched down) | chain_01, 02, 03.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | rubberduck | CC0 |
+| `wire_4`, `wire_5` (pitched down) | keys_02, keys_03.ogg | https://opengameart.org/content/100-cc0-metal-and-wood-sfx | rubberduck | CC0 |
+| `shell_1`..`3` (brass cases landing) | item_coins_01, 02, 03.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | rubberduck | CC0 |
 
 ## Characters (Characters chat)
 _Add one row per downloaded file: file, source URL, author, licence. CC0 only._

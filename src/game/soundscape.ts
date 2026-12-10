@@ -1,6 +1,6 @@
 // Everything you hear that isn't your gun: wind and rain beds, shells landing far off, the war going on
 // further along the front (far rifle shots and machine-gun bursts), the dead groaning
-// out in the fog (3D, so you can hear where they are), their snarls when they swing, grunts when shot
+// out in the fog (3D, so you can hear where they are), the barbed wire rattling as they snag on it, their snarls when they swing, grunts when shot
 // and cries when they die, your boots, and a low music drone that swells during a wave and settles in
 // the breaks.
 import * as THREE from 'three'
@@ -23,8 +23,9 @@ export class Soundscape {
   /** Last frame's state of each zombie, to notice a death, a new swing or a fresh hit. */
   /** Beds already playing their real recording. */
   private recBed = new Set<string>()
-  private seen = new WeakMap<Zombie, { alive: boolean; swing: number; flinch: number }>()
+  private seen = new WeakMap<Zombie, { alive: boolean; swing: number; flinch: number; wireT: number }>()
   private painT = 0
+  private wireT = 0
   /** Far-off fighting along the front: next burst timer and the shots queued for it. */
   private battleT = 6
   private queued: { t: number; at: THREE.Vector3; mg: boolean; vol: number }[] = []
@@ -131,9 +132,19 @@ export class Soundscape {
 
     // the moment a zombie dies, starts a swing, or is shot (grunts at most every 0.2 s, not every hit)
     this.painT -= dt
+    this.wireT -= dt
     for (const z of o.zombies) {
       const s = this.seen.get(z)
-      if (!s) { this.seen.set(z, { alive: z.alive, swing: z.swing, flinch: z.flinch }); continue }
+      if (!s) { this.seen.set(z, { alive: z.alive, swing: z.swing, flinch: z.flinch, wireT: Math.random() }); continue }
+      // snagged on the wire (still out in the field and slowed): the wire shakes now and then
+      s.wireT -= dt
+      if (z.alive && z.state === 'advance' && z.slow > 0 && z.slow < 1 && s.wireT <= 0 && this.wireT <= 0 && z.camDist < 60) {
+        s.wireT = 0.5 + Math.random() * 0.6
+        this.wireT = 0.25
+        const at = z.pos.clone()
+        at.y += 0.8
+        this.audio.play('wire', { at, ref: 4, volume: 0.7, group: 'effects', rate: 0.85 + Math.random() * 0.3 })
+      }
       if (z.camDist < 80) {
         const tank = z.kind === 'tank'
         const voice = (name: string, vol: number) => {

@@ -171,6 +171,18 @@ function wood(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** Barbed wire shaken on its pickets: a tangle of small metal ticks. */
+function rattle(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.45, (d, sr) => {
+    const r = noise(60, seed + 50)
+    for (let k = 0; k < 30; k++) {
+      const at = Math.floor(((r[k] + 1) / 2) * 0.35 * sr), f = 2800 + ((r[k + 30] + 1) / 2) * 3500
+      const g = 0.3 + 0.7 * (1 - at / (0.35 * sr))
+      for (let i = 0; i < sr * 0.02 && at + i < d.length; i++) d[at + i] += Math.sin(2 * Math.PI * f * i / sr) * Math.exp(-i / (sr * 0.004)) * g
+    }
+  })
+}
+
 /** Make a buffer loop without a click: fade the tail over the head. */
 function loopify(d: Float32Array, sr: number, fade = 0.4): void {
   const n = Math.floor(sr * fade)
@@ -337,6 +349,7 @@ export const SFX: Record<string, Maker> = {
   music: (c) => [pad(c)],
   thud: (c) => variants(3, (s) => thud(c, s)),
   thud_wood: (c) => variants(3, (s) => wood(c, s)),
+  wire: (c) => variants(3, (s) => rattle(c, s)),
 }
 
 /**
@@ -375,6 +388,8 @@ export const RECORDED: Record<string, { n: number; gain?: number }> = {
   thud_wood: { n: 6 },
   step: { n: 8, gain: 0.8 },
   step_wood: { n: 6, gain: 0.8 },
+  wire: { n: 5 },
+  shell: { n: 3, gain: 0.7 },
 }
 
 /** Loop points (s) for recorded loops, per file: [loopStart, loopEnd] (the files carry a little wrap-around). */

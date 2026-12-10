@@ -207,6 +207,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
 - **Round 2, step 2:** the rest of the front: every 5-15 s (faster in a wave) a few far rifle shots or a 5-12
   round machine-gun burst 110-150 m away to the front/sides (`soundscape.ts`, Ambience slider). Uses
   `rifle_far` and new `mg_far` (picked automatically by distance).
+- **Round 2, step 3:** barbed wire rattles when a zombie snags on it (`wire`: zombies still advancing with
+  `slow` between 0 and 1; each rattles every 0.5-1.1 s, at most 4 a second overall); recorded brass cases
+  (`shell`). Still code-made: hit-marker ticks and the music drone. Total audio now ~1.4 MB (125 files).
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
