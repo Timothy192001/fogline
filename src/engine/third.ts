@@ -569,6 +569,7 @@ export class ThirdPerson {
     const vm = this.gunState, fx = this.fx
     const g = this.guns.get(this.gunId)
     if (!vm || !fx || !g) return
+    vm.ejectSound = false // gunfx.ts's landing clink instead (Sound chat)
     if (vm.gun.id === this.gunId) {
       for (const [name, part] of Object.entries(vm.held.model.parts)) {
         const to = g.parts[name]

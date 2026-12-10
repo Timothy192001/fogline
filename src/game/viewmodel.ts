@@ -205,6 +205,8 @@ export class ViewModel {
   shots = 0
   ejects = 0
   ejectKind: CaseKind = 'rifle'
+  /** The case sound as it's thrown (first person); off in third person, where the case clinks when it lands. */
+  ejectSound = true
   /** This frame's hand places in the held gun's space, and whether the left hand is on the gun. */
   readonly gunHandR = new THREE.Vector3()
   readonly gunHandL = new THREE.Vector3()
@@ -399,7 +401,7 @@ export class ViewModel {
     this.cases.push({ m, v, w: new THREE.Vector3(Math.random() * 20, Math.random() * 20, Math.random() * 20), t: 0 })
     this.ejects++
     this.ejectKind = kind
-    this.ev.sound(kind === 'shell' ? 'shotshell' : 'shell', 0.5)
+    if (this.ejectSound) this.ev.sound(kind === 'shell' ? 'shotshell' : 'shell', 0.5)
   }
 
   // ---------------------------------------------------------------- per frame
