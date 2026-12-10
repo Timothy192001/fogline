@@ -1,0 +1,577 @@
+// The Fogline map: one long straight trench running left-right (along x), safe supply ground behind
+// it (+z), no-man's-land in front (-z) fading into fog. Everything is built in code from a few
+// generated textures (tools/textures.py), with repeated pieces drawn as instances (one draw call each)
+// and static pieces merged by material.
+import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import type { Walkable, Box, Ladder } from '../engine/collide.ts'
+
+/** Trench layout (metres). The player looks toward -z (no-man's-land) at yaw 0. */
+export const T = {
+  x0: -60, x1: 60,
+  front: -1.0, // front wall (enemy side)
+  back: 1.0, // back wall
+  floor: -1.75,
+  duck: -1.66, // top of the duckboards
+  step: -0.98, // fire step top (eye ends ~20 cm above the sandbags)
+  stepEdge: -0.45, // back edge of the fire step
+  parapet: 0.42, // top of the front sandbags
+  ladders: [-45, -15, 15, 45],
+  dugouts: [-30, 0, 30],
+  wire: [-7, -13, -22], // barbed wire lines (z)
+  spawnZ: -95, // zombies appear in the fog this far out
+}
+
+// ---------------------------------------------------------------- ground shape
+interface Crater { x: number; z: number; r: number; d: number }
+const craters: Crater[] = []
+const cell = new Map<string, Crater[]>()
+{
+  const r = mulberry(91)
+  for (let i = 0; i < 140; i++) {
+    const z = -5 - Math.pow(r(), 0.8) * 125
+    const c = { x: -80 + r() * 160, z, r: 1.6 + r() * (z < -15 ? 4.5 : 2), d: 0.4 + r() * 1.0 }
+    craters.push(c)
+  }
+  // a couple behind the lines too (shelling), small
+  for (let i = 0; i < 10; i++) craters.push({ x: -60 + r() * 120, z: 6 + r() * 30, r: 1.2 + r() * 1.5, d: 0.3 + r() * 0.4 })
+  for (const c of craters) {
+    const k = Math.ceil(c.r * 1.5 / 8)
+    const cx = Math.floor(c.x / 8), cz = Math.floor(c.z / 8)
+    for (let i = -k; i <= k; i++) for (let j = -k; j <= k; j++) {
+      const key = `${cx + i},${cz + j}`
+      let l = cell.get(key)
+      if (!l) cell.set(key, (l = []))
+      l.push(c)
+    }
+  }
+}
+
+function mulberry(seed: number): () => number {
+  let a = seed >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0
+    let t = a
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function hash2(x: number, z: number): number {
+  const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453
+  return s - Math.floor(s)
+}
+function vnoise(x: number, z: number): number {
+  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz
+  const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz)
+  const a = hash2(ix, iz), b = hash2(ix + 1, iz), c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1)
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+}
+
+/** Height of the open ground (outside the trench cut). */
+export function outsideHeight(x: number, z: number): number {
+  // spoil heaped along both lips of the trench; the lip itself is kept level with the wall tops
+  const dz = z < 0 ? T.front - z : z - T.back
+  const away = THREE.MathUtils.smoothstep(dz, 0.2, 2.5)
+  let y = ((vnoise(x * 0.08, z * 0.08) - 0.5) * 0.7 + (vnoise(x * 0.3, z * 0.3) - 0.5) * 0.15) * away
+  y += 0.3 * Math.exp(-(((dz - 2.4) / 1.2) ** 2))
+  // flatter behind the lines
+  if (z > 0) y *= 0.6
+  const l = cell.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`)
+  if (l) for (const c of l) {
+    const d = Math.hypot(x - c.x, z - c.z) / c.r
+    if (d < 1) y -= c.d * (1 - d * d)
+    else if (d < 1.6) y += c.d * 0.28 * Math.exp(-(((d - 1.08) / 0.18) ** 2))
+  }
+  return y
+}
+
+/** Ground height anywhere (inside the trench: floor, duckboards or fire step). */
+export function groundAt(x: number, z: number): number {
+  if (x > T.x0 && x < T.x1 && z > T.front && z < T.back) {
+    if (z < T.stepEdge) return T.step
+    if (z > -0.32 && z < 0.78) return T.duck
+    return T.floor
+  }
+  return outsideHeight(x, z)
+}
+
+/** Is this point down inside the trench? */
+export function inTrench(x: number, z: number): boolean {
+  return x > T.x0 && x < T.x1 && z > T.front && z < T.back
+}
+
+// ---------------------------------------------------------------- materials
+function tex(url: string, rep: [number, number], srgb = true): THREE.Texture {
+  const t = new THREE.TextureLoader().load(url)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(...rep)
+  t.anisotropy = 4
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+function mats() {
+  const planks = new THREE.MeshStandardMaterial({ map: tex('./textures/planks_col.jpg', [1, 1]), normalMap: tex('./textures/planks_nor.jpg', [1, 1], false), roughness: 0.92 })
+  const burlap = new THREE.MeshStandardMaterial({ map: tex('./textures/burlap_col.jpg', [1, 1]), normalMap: tex('./textures/burlap_nor.jpg', [1, 1], false), roughness: 1, color: 0x9a8c74, envMapIntensity: 0.5 })
+  const mud = new THREE.MeshStandardMaterial({
+    map: tex('./textures/mud_col.jpg', [1, 1]),
+    normalMap: tex('./textures/mud_nor.jpg', [1, 1], false),
+    roughness: 0.95,
+    vertexColors: true,
+    envMapIntensity: 0.35,
+  })
+  mud.normalScale.set(1.2, 1.2)
+  const bark = new THREE.MeshStandardMaterial({ map: tex('./textures/bark_col.jpg', [1, 1]), normalMap: tex('./textures/bark_nor.jpg', [1, 1], false), roughness: 0.95 })
+  const wood = new THREE.MeshStandardMaterial({ map: tex('./textures/planks_col.jpg', [1, 1]), roughness: 0.9, color: 0xb8a890 })
+  const water = new THREE.MeshStandardMaterial({ color: 0x1d1c18, roughness: 0.04, metalness: 0.0, envMapIntensity: 1.6 })
+  const iron = new THREE.MeshStandardMaterial({ color: 0x3a342e, roughness: 0.75, metalness: 0.4 })
+  const dark = new THREE.MeshBasicMaterial({ color: 0x050403 })
+  const canvas = new THREE.MeshStandardMaterial({ color: 0x4e4a3a, roughness: 0.95, side: THREE.DoubleSide })
+  return { planks, burlap, mud, bark, wood, water, iron, dark, canvas }
+}
+
+// ---------------------------------------------------------------- geometry helpers
+/** UVs in metres (world-scale texture mapping) on a box's faces, for tiling textures. */
+function worldUV(g: THREE.BufferGeometry, scale = 1): THREE.BufferGeometry {
+  g = g.index ? g.toNonIndexed() : g
+  const p = g.getAttribute('position') as THREE.BufferAttribute
+  const n = g.getAttribute('normal') as THREE.BufferAttribute
+  const uv = new Float32Array(p.count * 2)
+  for (let i = 0; i < p.count; i++) {
+    const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i))
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+    let u, v
+    if (ay > 0.7) { u = x; v = z } else if (ax > 0.7) { u = z; v = y } else { u = x; v = y }
+    uv[i * 2] = u * scale
+    uv[i * 2 + 1] = v * scale
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  return g
+}
+
+function boxAt(w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, scale = 1): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d)
+  if (ry) g.rotateY(ry)
+  g.translate(x, y, z)
+  return worldUV(g, scale)
+}
+
+/** A plump sandbag: a subdivided box pushed out in the middle and squashed. */
+function sandbagGeometry(): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(0.62, 0.16, 0.34, 4, 2, 2)
+  const p = g.getAttribute('position') as THREE.BufferAttribute
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+    const bx = 1 - (x / 0.31) ** 2, bz = 1 - (z / 0.17) ** 2
+    const puff = Math.max(0, bx) * Math.max(0, bz)
+    p.setY(i, y * (0.7 + 0.5 * puff))
+    // pinch top and bottom edges in so the bag reads round, not boxy
+    const edge = Math.abs(y) > 0.07 ? 0.86 : 1.04
+    p.setX(i, x * (1 - 0.08 * (1 - bz)) * (Math.abs(x) > 0.3 ? edge : 1))
+    p.setZ(i, z * (1 - 0.12 * (1 - bx)) * edge)
+  }
+  g.computeVertexNormals()
+  return worldUV(g, 4)
+}
+
+// ---------------------------------------------------------------- building
+export interface MapBuild {
+  walk: Walkable
+  /** Static meshes the shooter's bullets should hit (walls, sandbags, ground). */
+  solids: THREE.Object3D[]
+  /** Positions of the lanterns (for glow sprites / light). */
+  lanterns: THREE.Vector3[]
+  /** Barbed-wire segments (for slowing zombies): z line, and gaps where there's no wire. */
+  wire: { z: number; gaps: [number, number][] }[]
+}
+
+export function buildMap(scene: THREE.Scene): MapBuild {
+  const M = mats()
+  const solids: THREE.Object3D[] = []
+  const boxes: Box[] = []
+  const ladders: Ladder[] = []
+  const lanterns: THREE.Vector3[] = []
+  const add = (geos: THREE.BufferGeometry[], mat: THREE.Material, name: string, shadow = true, solid = true) => {
+    if (!geos.length) return null
+    const g = mergeGeometries(geos.map((x) => (x.index ? x.toNonIndexed() : x)), false)!
+    const m = new THREE.Mesh(g, mat)
+    m.name = name
+    m.castShadow = shadow
+    m.receiveShadow = true
+    scene.add(m)
+    if (solid) solids.push(m)
+    return m
+  }
+  const rnd = mulberry(5)
+
+  // ---------- open ground (front strip and back strip), vertex rows packed close near the trench
+  const groundGeo = (zFrom: number, zTo: number): THREE.BufferGeometry => {
+    const xs: number[] = []
+    for (let x = -200; x <= 200; x += Math.abs(x) < 80 ? 1 : 4) xs.push(x)
+    const zs: number[] = []
+    const dir = Math.sign(zTo - zFrom)
+    let z = zFrom, step = 0.35
+    while ((zTo - z) * dir > 0) { zs.push(z); z += step * dir; step = Math.min(Math.abs(z) > 90 ? 8 : 3, step * 1.045) }
+    zs.push(zTo)
+    const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = []
+    for (let j = 0; j < zs.length; j++) for (let i = 0; i < xs.length; i++) {
+      const x = xs[i], zz = zs[j]
+      // edge row sits exactly on the trench lip
+      const y = outsideHeight(x, zz)
+      pos.push(x, y, zz)
+      uv.push(x / 3, zz / 3)
+      // darker and wetter in hollows
+      const wet = THREE.MathUtils.clamp(-y * 0.8, 0, 0.6)
+      const g = 0.7 - wet * 0.45 + (vnoise(x * 0.2, zz * 0.2) - 0.5) * 0.25
+      col.push(g, g * 0.98, g * 0.95)
+    }
+    const W = xs.length
+    for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < W - 1; i++) {
+      const a = j * W + i, b = a + 1, c = a + W, d = c + 1
+      if (dir < 0) idx.push(a, b, c, b, d, c)
+      else idx.push(a, c, b, b, c, d)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    g.setIndex(idx)
+    g.computeVertexNormals()
+    return g
+  }
+  const front = new THREE.Mesh(groundGeo(T.front, -230), M.mud)
+  const back = new THREE.Mesh(groundGeo(T.back, 160), M.mud)
+  for (const g of [front, back]) { g.receiveShadow = true; g.name = 'ground'; scene.add(g); solids.push(g) }
+  // ground beyond the trench ends (the trench stops at x0 / x1): fill the cut with a strip
+  for (const ex of [T.x0 - 15, T.x1 + 15]) {
+    const g = new THREE.PlaneGeometry(30, T.back - T.front + 0.2)
+    g.rotateX(-Math.PI / 2)
+    g.translate(ex, outsideHeight(ex, 0) - 0.05, 0)
+    const m = new THREE.Mesh(worldUV(g, 1 / 3), M.mud)
+    m.receiveShadow = true
+    scene.add(m)
+  }
+  // trench floor (mud under the duckboards)
+  {
+    const g = new THREE.PlaneGeometry(T.x1 - T.x0, T.back - T.stepEdge)
+    g.rotateX(-Math.PI / 2)
+    g.translate(0, T.floor, (T.back + T.stepEdge) / 2)
+    const m = add([worldUV(g, 1 / 3)], M.mud, 'trench-floor', false)!
+    const c = new Float32Array((m.geometry.getAttribute('position').count) * 3).fill(0.6)
+    m.geometry.setAttribute('color', new THREE.BufferAttribute(c, 3))
+  }
+  // standing water along the trench floor, seen between the duckboard slats
+  {
+    const g = new THREE.PlaneGeometry(T.x1 - T.x0, T.back - T.stepEdge - 0.05)
+    g.rotateX(-Math.PI / 2)
+    g.translate(0, T.floor + 0.035, (T.back + T.stepEdge) / 2)
+    const m = new THREE.Mesh(g, M.water)
+    m.receiveShadow = true
+    scene.add(m)
+  }
+
+  // ---------- revetment: plank walls, fire step, posts
+  const wall: THREE.BufferGeometry[] = []
+  const L = T.x1 - T.x0
+  const plankScale = 1 / 1.2 // texture holds 6 boards over 1.2 m
+  // front wall: below the fire step (step face) and above it
+  wall.push(boxAt(L, -T.step + 0.02, 0.06, 0, (T.step + 0.02) / 2, T.front - 0.03, 0, plankScale))
+  wall.push(boxAt(L, T.step - T.floor, 0.06, 0, (T.step + T.floor) / 2, T.stepEdge + 0.03, 0, plankScale))
+  wall.push(boxAt(L, 0.05, T.stepEdge - T.front, 0, T.step - 0.025, (T.front + T.stepEdge) / 2, 0, plankScale)) // step top
+  // back wall
+  wall.push(boxAt(L, -T.floor + 0.02, 0.06, 0, T.floor / 2 + 0.01, T.back + 0.03, 0, plankScale))
+  // end walls
+  for (const ex of [T.x0, T.x1]) wall.push(boxAt(0.06, -T.floor + 0.3, T.back - T.front, ex + (ex < 0 ? -0.03 : 0.03), T.floor / 2 + 0.15, 0, 0, plankScale))
+  add(wall, M.planks, 'revetment')
+  // uprights holding the boards, every 2 m on both walls
+  const posts: THREE.BufferGeometry[] = []
+  for (let x = T.x0 + 1; x < T.x1; x += 2) {
+    posts.push(boxAt(0.12, 2.1, 0.1, x, -0.75, T.front + 0.02, 0, 1))
+    posts.push(boxAt(0.12, 2.0, 0.1, x + 1, -0.8, T.back - 0.02, 0, 1))
+  }
+  add(posts, M.wood, 'posts')
+
+  // ---------- duckboards: two runners and many slats (instanced)
+  {
+    const runners: THREE.BufferGeometry[] = []
+    for (const z of [-0.2, 0.66]) runners.push(boxAt(L, 0.06, 0.07, 0, T.duck - 0.075, z, 0, 1))
+    add(runners, M.wood, 'duck-runners', false)
+    const slat = worldUV(new THREE.BoxGeometry(0.09, 0.035, 1.08), 1)
+    const n = Math.floor(L / 0.15)
+    const im = new THREE.InstancedMesh(slat, M.wood, n)
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3()
+    for (let i = 0; i < n; i++) {
+      p.set(T.x0 + 0.1 + i * 0.15 + (rnd() - 0.5) * 0.015, T.duck - 0.018 + (rnd() - 0.5) * 0.008, 0.23 + (rnd() - 0.5) * 0.03)
+      q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.03, (rnd() - 0.5) * 0.06, (rnd() - 0.5) * 0.03))
+      s.set(1, 1, 0.95 + rnd() * 0.1)
+      im.setMatrixAt(i, m4.compose(p, q, s))
+    }
+    im.receiveShadow = true
+    im.castShadow = false
+    scene.add(im)
+  }
+
+  // ---------- sandbags: parapet (front, 3 layers) and parados (back, 2 layers), instanced
+  {
+    const geo = sandbagGeometry()
+    const mats4: THREE.Matrix4[] = []
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3()
+    const lay = (zc: number, layers: number, rows: number, dirOut: number) => {
+      for (let l = 0; l < layers; l++) {
+        for (let r = 0; r < rows - l; r++) {
+          const z = zc + dirOut * (r * 0.3 + l * 0.15)
+          for (let x = T.x0 - 0.3 + (l % 2) * 0.3; x < T.x1 + 0.3; x += 0.6) {
+            const y = Math.max(0, outsideHeight(x, z) * 0.5) + 0.06 + l * 0.13
+            p.set(x + (rnd() - 0.5) * 0.06, y, z + (rnd() - 0.5) * 0.05)
+            q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.12, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.12))
+            s.set(0.95 + rnd() * 0.12, 0.9 + rnd() * 0.25, 0.95 + rnd() * 0.1)
+            mats4.push(m4.compose(p, q, s).clone())
+          }
+        }
+      }
+    }
+    lay(T.front - 0.2, 3, 3, -1)
+    lay(T.back + 0.22, 2, 3, 1)
+    // sandbag walls round the dugout doors and a few piles in the supply area
+    for (const dx of T.dugouts) for (let l = 0; l < 4; l++) for (const side of [-1, 1]) {
+      p.set(dx + side * 1.05, T.floor + 0.08 + l * 0.15, T.back - 0.25)
+      q.setFromEuler(new THREE.Euler(0, Math.PI / 2 + (rnd() - 0.5) * 0.2, 0))
+      s.set(1, 1, 1)
+      mats4.push(m4.compose(p, q, s).clone())
+    }
+    for (let k = 0; k < 14; k++) {
+      const cx = -50 + rnd() * 100, cz = 4 + rnd() * 18
+      for (let l = 0; l < 3; l++) for (let i = 0; i < 4 - l; i++) {
+        p.set(cx + (i - (3 - l) / 2) * 0.6, outsideHeight(cx, cz) + 0.08 + l * 0.14, cz)
+        q.setFromEuler(new THREE.Euler(0, (rnd() - 0.5) * 0.3, 0))
+        s.set(1, 1, 1)
+        mats4.push(m4.compose(p, q, s).clone())
+      }
+      boxes.push({ minX: cx - 1.3, maxX: cx + 1.3, minZ: cz - 0.25, maxZ: cz + 0.25, top: outsideHeight(cx, cz) + 0.45 })
+    }
+    // split into 20 m chunks so the parts behind the camera are skipped (frustum culling)
+    const chunks = new Map<number, THREE.Matrix4[]>()
+    const pos = new THREE.Vector3()
+    for (const m of mats4) {
+      pos.setFromMatrixPosition(m)
+      const k = Math.floor(pos.x / 20)
+      if (!chunks.has(k)) chunks.set(k, [])
+      chunks.get(k)!.push(m)
+    }
+    for (const list of chunks.values()) {
+      const im = new THREE.InstancedMesh(geo, M.burlap, list.length)
+      const c = new THREE.Color()
+      list.forEach((m, i) => {
+        im.setMatrixAt(i, m)
+        const v = 0.62 + rnd() * 0.45
+        im.setColorAt(i, c.setRGB(v, v * (0.93 + rnd() * 0.07), v * (0.85 + rnd() * 0.1)))
+      })
+      im.computeBoundingSphere()
+      im.castShadow = true
+      im.receiveShadow = true
+      im.name = 'sandbags'
+      scene.add(im)
+      solids.push(im)
+    }
+  }
+
+  // ---------- ladders on the back wall, up to the supply area
+  {
+    const g: THREE.BufferGeometry[] = []
+    for (const lx of T.ladders) {
+      const lean = 0.28
+      for (const side of [-0.22, 0.22]) {
+        const rail = new THREE.BoxGeometry(0.06, 2.4, 0.06)
+        rail.rotateX(-lean)
+        rail.translate(lx + side, T.floor + 1.15, T.back - 0.35)
+        g.push(worldUV(rail, 1))
+      }
+      for (let k = 0; k < 7; k++) {
+        const t = (k + 0.5) / 7
+        const rung = new THREE.BoxGeometry(0.44, 0.035, 0.05)
+        rung.translate(lx, T.floor + 0.1 + t * 2.2, T.back - 0.67 + t * 0.62)
+        g.push(worldUV(rung, 1))
+      }
+      ladders.push({ x: lx, z: T.back - 0.4, r: 0.55, bottom: T.floor, top: outsideHeight(lx, T.back + 0.9), exitX: lx, exitZ: T.back + 0.9 })
+    }
+    add(g, M.wood, 'ladders')
+  }
+
+  // ---------- dugout entrances: timber frame and a dark way in, in the back wall
+  {
+    const frame: THREE.BufferGeometry[] = []
+    const holes: THREE.BufferGeometry[] = []
+    for (const dx of T.dugouts) {
+      for (const side of [-0.5, 0.5]) frame.push(boxAt(0.16, 1.7, 0.16, dx + side, T.floor + 0.85, T.back - 0.06, 0, 1))
+      frame.push(boxAt(1.3, 0.18, 0.2, dx, T.floor + 1.75, T.back - 0.06, 0, 1))
+      const hole = new THREE.PlaneGeometry(0.86, 1.62)
+      hole.rotateY(Math.PI)
+      hole.translate(dx, T.floor + 0.81, T.back - 0.02)
+      holes.push(hole)
+      // a few steps going down into the dark
+      for (let k = 0; k < 3; k++) frame.push(boxAt(0.84, 0.05, 0.22, dx, T.floor + 0.02 - k * 0.0, T.back - 0.15, 0, 1))
+    }
+    add(frame, M.wood, 'dugout-frames')
+    add(holes, M.dark, 'dugout-holes', false, false)
+  }
+
+  // ---------- props in the trench: ammo crates in niches by the back wall, lanterns, sandbag piles
+  {
+    const crates: THREE.BufferGeometry[] = []
+    const iron: THREE.BufferGeometry[] = []
+    const lamp: THREE.BufferGeometry[] = []
+    for (let x = T.x0 + 4; x < T.x1 - 3; x += 7 + rnd() * 6) {
+      if (T.ladders.some((l) => Math.abs(l - x) < 1.6) || T.dugouts.some((d) => Math.abs(d - x) < 1.8)) continue
+      const n = 1 + Math.floor(rnd() * 3)
+      for (let k = 0; k < n; k++) {
+        const w = 0.6, h = 0.34, d = 0.38
+        const cx = x + (k % 2) * 0.62, cy = T.duck + h / 2 + Math.floor(k / 2) * h
+        crates.push(boxAt(w, h, d, cx, cy, T.back - 0.25, (rnd() - 0.5) * 0.1, 1.6))
+        iron.push(boxAt(w + 0.01, 0.03, d + 0.01, cx, cy + 0.08, T.back - 0.25, 0, 1))
+      }
+      boxes.push({ minX: x - 0.35, maxX: x + 0.35 + (n > 1 ? 0.62 : 0), minZ: T.back - 0.45, maxZ: T.back, top: T.duck + 0.34 * Math.ceil(n / 2) })
+    }
+    // lanterns hung on the back-wall uprights every ~9 m
+    for (let x = T.x0 + 5; x < T.x1; x += 9) {
+      const p = new THREE.Vector3(x, T.floor + 1.55, T.back - 0.14)
+      lanterns.push(p)
+      lamp.push(boxAt(0.12, 0.16, 0.12, p.x, p.y, p.z, 0, 4))
+      iron.push(boxAt(0.14, 0.02, 0.14, p.x, p.y + 0.09, p.z, 0, 1))
+      iron.push(boxAt(0.02, 0.12, 0.02, p.x, p.y + 0.16, p.z + 0.04, 0, 1))
+    }
+    add(crates, M.wood, 'crates')
+    add(iron, M.iron, 'iron', true, false)
+    const glass = new THREE.MeshStandardMaterial({ color: 0x2a2014, emissive: 0xff9030, emissiveIntensity: 1.1, roughness: 0.3 })
+    add(lamp, glass, 'lantern-glass', false, false)
+  }
+
+  // ---------- supply area behind the lines: crate stacks, tents, duckboard paths
+  {
+    const crates: THREE.BufferGeometry[] = []
+    const tents: THREE.BufferGeometry[] = []
+    for (let k = 0; k < 18; k++) {
+      const cx = -55 + rnd() * 110, cz = 5 + rnd() * 25
+      if (T.ladders.some((l) => Math.abs(l - cx) < 3) && cz < 8) continue
+      const y0 = outsideHeight(cx, cz)
+      const n = 2 + Math.floor(rnd() * 5)
+      for (let i = 0; i < n; i++) crates.push(boxAt(0.8, 0.5, 0.55, cx + (i % 3) * 0.82, y0 + 0.25 + Math.floor(i / 3) * 0.5, cz, (rnd() - 0.5) * 0.15, 1.6))
+      boxes.push({ minX: cx - 0.45, maxX: cx + 2.1, minZ: cz - 0.35, maxZ: cz + 0.35, top: y0 + 0.5 * Math.ceil(n / 3) })
+    }
+    for (let k = 0; k < 6; k++) {
+      const cx = -48 + k * 19 + rnd() * 5, cz = 22 + rnd() * 10
+      const y0 = outsideHeight(cx, cz)
+      // ridge tent: a triangular prism (open-ended cylinder with 3 sides) lying along x, plus end flaps
+      const g = new THREE.CylinderGeometry(1.5, 1.5, 4.2, 3, 1, false)
+      g.rotateZ(Math.PI / 2)
+      g.rotateX(-Math.PI / 2) // apex up
+      g.scale(1, 1.15, 1)
+      g.translate(cx, y0 + 0.82, cz)
+      tents.push(worldUV(g, 1))
+      // guy-rope poles
+      for (const sx of [-2.2, 2.2]) crates.push(boxAt(0.06, 2.3, 0.06, cx + sx, y0 + 1.1, cz, 0, 1))
+      boxes.push({ minX: cx - 2.2, maxX: cx + 2.2, minZ: cz - 1.6, maxZ: cz + 1.6, top: y0 + 3 })
+    }
+    add(crates, M.wood, 'supply-crates')
+    add(tents, M.canvas, 'tents')
+  }
+
+  // ---------- no-man's-land: wire, pickets, dead trees, puddles in craters, debris
+  const wire: MapBuild['wire'] = []
+  {
+    const pickets: THREE.BufferGeometry[] = []
+    const pts: number[] = []
+    for (const wz of T.wire) {
+      const gaps: [number, number][] = []
+      // two or three gaps in each line (where zombies come through faster)
+      for (let g = 0; g < 2 + Math.floor(rnd() * 2); g++) { const gx = -50 + rnd() * 100; gaps.push([gx - 1.5, gx + 1.5]) }
+      wire.push({ z: wz, gaps })
+      const inGap = (x: number) => gaps.some(([a, b]) => x > a && x < b)
+      let prev: THREE.Vector3[] | null = null
+      for (let x = -70; x <= 70; x += 2.6) {
+        const z = wz + (rnd() - 0.5) * 0.6
+        if (inGap(x)) { prev = null; continue }
+        const y0 = outsideHeight(x, z)
+        const h = 1.1 + rnd() * 0.3
+        const tilt = (rnd() - 0.5) * 0.3
+        const pk = new THREE.BoxGeometry(0.05, h, 0.05)
+        pk.rotateZ(tilt)
+        pk.translate(x, y0 + h / 2 - 0.1, z)
+        pickets.push(worldUV(pk, 1))
+        const top = [0.25, 0.55, 0.85, h - 0.15].map((yy) => new THREE.Vector3(x + Math.sin(tilt) * -yy, y0 + yy, z))
+        if (prev) for (let k = 0; k < top.length; k++) {
+          // sagging strand made of a few segments
+          const a = prev[k], b = top[k]
+          for (let s = 0; s < 4; s++) {
+            const t0 = s / 4, t1 = (s + 1) / 4
+            const sag = (t: number) => Math.sin(t * Math.PI) * 0.08
+            pts.push(a.x + (b.x - a.x) * t0, a.y + (b.y - a.y) * t0 - sag(t0), a.z + (b.z - a.z) * t0)
+            pts.push(a.x + (b.x - a.x) * t1, a.y + (b.y - a.y) * t1 - sag(t1), a.z + (b.z - a.z) * t1)
+          }
+        }
+        // a concertina coil between this picket and the next
+        const cx = x + 1.3, cy = outsideHeight(cx, z) + 0.45
+        for (let s = 0; s < 40; s++) {
+          const a0 = (s / 40) * Math.PI * 2 * 5, a1 = ((s + 1) / 40) * Math.PI * 2 * 5
+          const r = 0.45
+          pts.push(cx - 1.3 + (s / 40) * 2.6, cy + Math.sin(a0) * r, z + Math.cos(a0) * r)
+          pts.push(cx - 1.3 + ((s + 1) / 40) * 2.6, cy + Math.sin(a1) * r, z + Math.cos(a1) * r)
+        }
+        prev = top
+      }
+    }
+    add(pickets, M.iron, 'pickets', true, false)
+    const lg = new THREE.BufferGeometry()
+    lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+    const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x2a2520, transparent: true, opacity: 0.85 }))
+    lines.name = 'wire'
+    scene.add(lines)
+  }
+  {
+    // dead, shell-stripped trees: tapered trunks snapped off at the top, a few broken limbs
+    const trunks: THREE.BufferGeometry[] = []
+    for (let k = 0; k < 34; k++) {
+      const x = -80 + rnd() * 160, z = -12 - rnd() * 110
+      const y0 = outsideHeight(x, z)
+      const h = 3 + rnd() * 9, r = 0.12 + rnd() * 0.18
+      const g = new THREE.CylinderGeometry(r * (0.3 + rnd() * 0.3), r, h, 7, 4)
+      // bend the trunk a little
+      const p = g.getAttribute('position') as THREE.BufferAttribute
+      const bx = (rnd() - 0.5) * 0.4, bz = (rnd() - 0.5) * 0.4
+      for (let i = 0; i < p.count; i++) {
+        const t = (p.getY(i) + h / 2) / h
+        p.setX(i, p.getX(i) + bx * t * t * h * 0.15)
+        p.setZ(i, p.getZ(i) + bz * t * t * h * 0.15)
+      }
+      g.translate(x, y0 + h / 2 - 0.2, z)
+      trunks.push(g)
+      const limbs = Math.floor(rnd() * 4)
+      for (let l = 0; l < limbs; l++) {
+        const lh = 0.8 + rnd() * 2
+        const lg = new THREE.CylinderGeometry(r * 0.15, r * 0.35, lh, 5)
+        lg.translate(0, lh / 2, 0)
+        lg.rotateZ((rnd() - 0.5) * 2.2)
+        lg.rotateY(rnd() * Math.PI * 2)
+        lg.translate(x, y0 + h * (0.45 + rnd() * 0.45), z)
+        trunks.push(lg)
+      }
+    }
+    add(trunks, M.bark, 'dead-trees', true, true)
+    // water lying in the deeper craters
+    const pools: THREE.BufferGeometry[] = []
+    for (const c of craters) {
+      if (c.d < 0.7 || c.z > -4) continue
+      const lvl = outsideHeight(c.x, c.z) + c.d * 0.35
+      const g = new THREE.CircleGeometry(c.r * Math.sqrt(1 - Math.min(0.95, (c.d * 0.35) / c.d)) * 0.95, 20)
+      g.rotateX(-Math.PI / 2)
+      g.translate(c.x, lvl, c.z)
+      pools.push(g)
+    }
+    const pm = add(pools, M.water, 'crater-water', false, false)
+    if (pm) pm.castShadow = false
+  }
+
+  const walk: Walkable = { ground: groundAt, boxes, ladders, minX: T.x0 + 0.4, maxX: T.x1 - 0.4, minZ: -200, maxZ: 120 }
+  return { walk, solids, lanterns, wire }
+}
