@@ -1,10 +1,10 @@
 // Things lying in the trench you can pick up with the use key (E / TAKE button / LB): a Lewis gun left on
-// a crate of spare drums by the left dugout, and wooden ammunition boxes along the line, each good for
+// a crate of spare drums by the left dugout, a trench shotgun on a box of cartridges by the right dugout, and wooden ammunition boxes along the line, each good for
 // a handful of clips and drums before it is empty (they are brought back up the line after a while).
 // The mounted guns come first when both are in reach (game.ts asks the emplacements before us).
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { buildGun, gunMats, type GunId } from './guns.ts'
+import { buildGun, gunMats, shellGeometry, type GunId } from './guns.ts'
 import { T } from './map.ts'
 import type { Audio } from '../engine/audio.ts'
 
@@ -13,7 +13,7 @@ export const PICKUPS = {
   /** How close (m, along the ground) you must be to take something. */
   reach: 1.35,
   /** What one ammo box gives (rounds of spare ammunition per gun), and how long before it is refilled (s). */
-  box: { rifle: 20, pistol: 12, mg: 47 } as Record<GunId, number>,
+  box: { rifle: 20, pistol: 12, mg: 47, shotgun: 8 } as Record<GunId, number>,
   refill: 120,
 }
 
@@ -53,8 +53,30 @@ function bakedMat(): THREE.MeshStandardMaterial {
   baked.customProgramCacheKey = () => 'pickup-baked'
   return baked
 }
-/** Textured parts (the gun's grained wood) get this flat colour instead. */
+/** Textured parts (grained wood, blued steel) get the texture's average colour times the material colour. */
 const TEXTURED = new THREE.Color(0x5e4129)
+const avg = new Map<string, THREE.Color>()
+function flatColour(mat: THREE.MeshStandardMaterial): THREE.Color {
+  const map = mat.map
+  if (!map) return mat.color
+  let c = avg.get(map.uuid)
+  if (!c) {
+    c = TEXTURED.clone()
+    const img = map.image as CanvasImageSource | undefined
+    try {
+      if (img) {
+        const cv = document.createElement('canvas')
+        cv.width = cv.height = 1
+        const g = cv.getContext('2d')!
+        g.drawImage(img, 0, 0, 1, 1)
+        const d = g.getImageData(0, 0, 1, 1).data
+        c = new THREE.Color().setRGB(d[0] / 255, d[1] / 255, d[2] / 255, THREE.SRGBColorSpace)
+      }
+    } catch { /* keep the fallback */ }
+    avg.set(map.uuid, c)
+  }
+  return c.clone().multiply(mat.color)
+}
 
 /** Merge every mesh under `node` into one mesh (in node's own space) that replaces node's children. */
 function bake(node: THREE.Object3D, castShadow: boolean): THREE.Mesh {
@@ -70,7 +92,7 @@ function bake(node: THREE.Object3D, castShadow: boolean): THREE.Mesh {
     if (!g.attributes.normal) g.computeVertexNormals()
     g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld))
     const n = g.attributes.position.count
-    const c = mat.map ? TEXTURED : mat.color
+    const c = flatColour(mat)
     const col = new Float32Array(n * 3), rm = new Float32Array(n * 2)
     for (let i = 0; i < n; i++) {
       col.set([c.r, c.g, c.b], i * 3)
@@ -113,7 +135,7 @@ export class Pickups {
 
     /** A wooden ammunition box: plank walls with small gaps, end cleats with rope handles, iron straps, and a
      *  hinged plank lid propped open against the trench wall. Hollow, so what is inside shows. */
-    const box = (x: number, z: number, yaw: number, drums: boolean): { root: THREE.Group; contents: THREE.Group } => {
+    const box = (x: number, z: number, yaw: number, fill: 'clips' | 'drums' | 'shells'): { root: THREE.Group; contents: THREE.Group } => {
       const root = new THREE.Group()
       const shell = new THREE.Group()
       const L = 0.62, H = 0.3, D = 0.34, t = 0.016, gap = 0.003
@@ -150,7 +172,7 @@ export class Pickups {
       shell.add(lid)
 
       const contents = new THREE.Group()
-      if (drums) {
+      if (fill === 'drums') {
         // Lewis gun pan magazines (47 rounds each): flat drums with a centre hub, stacked inside
         const pan = (px: number, py: number, pz: number, tilt: number) => {
           contents.add(part(new THREE.CylinderGeometry(0.11, 0.11, 0.045, 20), tin, px, py, pz, tilt, 0, tilt * 0.6))
@@ -158,6 +180,20 @@ export class Pickups {
         }
         pan(-0.15, 0.2, 0, 0.03); pan(0.15, 0.2, 0.01, -0.04)
         pan(-0.14, 0.247, 0.01, -0.02); pan(0.15, 0.25, -0.01, 0.06)
+      } else if (fill === 'shells') {
+        // 12-bore cartridges: red paper hulls with brass heads, standing in rows, a few lying loose on top
+        const { hull, head } = shellGeometry()
+        const red = new THREE.MeshStandardMaterial({ color: 0x7c2418, roughness: 0.8 })
+        // packets of cartridges filling the box, the top layer opened
+        contents.add(part(new THREE.BoxGeometry(L - 2 * t - 0.01, 0.18, D - 2 * t - 0.01), new THREE.MeshStandardMaterial({ color: 0x3d3226, roughness: 0.95 }), 0, 0.016 + 0.09, 0))
+        for (let i = 0; i < 40; i++) {
+          const px = -0.25 + (i % 10) * 0.055, pz = -0.11 + Math.floor(i / 10) * 0.07
+          contents.add(part(hull, red, px, 0.2, pz), part(head, brass, px, 0.2, pz))
+        }
+        for (let i = 0; i < 5; i++) {
+          const px = -0.15 + i * 0.07 + Math.random() * 0.02, pz = (Math.random() - 0.5) * 0.12, ry = Math.random() * 6
+          contents.add(part(hull, red, px, 0.275, pz, Math.PI / 2, ry, 0), part(head, brass, px, 0.275, pz, Math.PI / 2, ry, 0))
+        }
       } else {
         // cotton bandolier packets in rows, loose five-round charger clips on top, and a slung bandolier
         for (let i = 0; i < 8; i++) {
@@ -185,7 +221,7 @@ export class Pickups {
     // ---- the Lewis gun: on its bipod on a box of drums, by the left dugout
     {
       const d = T.dugouts[0] + 1.6
-      const b = box(d, 0.62, 0.15, true)
+      const b = box(d, 0.62, 0.15, 'drums')
       const g = buildGun('mg').root
       const M = gunMats()
       // a bipod under the jacket, folded down onto the lid
@@ -205,9 +241,22 @@ export class Pickups {
       // its spare drums can be taken as ammunition once the gun is gone
       this.items.push({ kind: 'ammo', label: 'ammunition', at: b.root.position.clone(), root: b.root, shows: b.contents, taken: false, t: 0 })
     }
+    // ---- the trench shotgun: lying across a box of cartridges, by the right dugout
+    {
+      const b = box(T.dugouts[2] + 1.7, 0.63, -0.12, 'shells')
+      const g = buildGun('shotgun').root
+      g.position.set(-0.05, 0.335, -0.02)
+      g.rotation.set(0, -Math.PI / 2 + 0.08, 1.5, 'YXZ') // on its side along the open box
+      const holder = new THREE.Group()
+      holder.add(g)
+      bake(holder, false)
+      b.root.add(holder)
+      this.items.push({ kind: 'gun', gun: 'shotgun', label: 'Trench shotgun', at: b.root.position.clone(), root: b.root, shows: holder, taken: false, t: 0 })
+      this.items.push({ kind: 'ammo', label: 'ammunition', at: b.root.position.clone(), root: b.root, shows: b.contents, taken: false, t: 0 })
+    }
     // ---- ammunition boxes along the line
     for (const [x, z, yaw] of [[-12.5, 0.66, -0.1], [8.5, 0.66, 0.08], [T.dugouts[2] - 1.7, 0.64, 0.12], [46, 0.66, -0.05]] as const) {
-      const b = box(x, z, yaw, false)
+      const b = box(x, z, yaw, 'clips')
       this.items.push({ kind: 'ammo', label: 'ammunition', at: b.root.position.clone(), root: b.root, shows: b.contents, taken: false, t: 0 })
     }
   }
@@ -234,8 +283,14 @@ export class Pickups {
     it.shows.visible = false
     if (it.kind === 'gun' && it.gun) {
       vm.unlock(it.gun)
-      this.audio.play('bolt_back', { volume: 0.9, group: 'effects', rate: 0.8 })
-      this.audio.play('clip', { volume: 0.7, group: 'effects', rate: 0.7 })
+      if (it.gun === 'shotgun') {
+        // racks it to check the chamber
+        this.audio.play('pump_back', { volume: 0.9, group: 'effects' })
+        setTimeout(() => this.audio.play('pump_fwd', { volume: 0.9, group: 'effects' }), 190)
+      } else {
+        this.audio.play('bolt_back', { volume: 0.9, group: 'effects', rate: 0.8 })
+        this.audio.play('clip', { volume: 0.7, group: 'effects', rate: 0.7 })
+      }
       return `${it.label} taken: SWAP to use it`
     }
     for (const [g, n] of Object.entries(PICKUPS.box) as [GunId, number][]) vm.addAmmo(g, n)
@@ -255,6 +310,9 @@ export class Pickups {
 
   /** A hint for the HUD while the Lewis gun still lies there. */
   hint(): string | null {
-    return this.items.some((i) => i.kind === 'gun' && !i.taken) ? 'A Lewis gun lies by the left-hand dugout' : null
+    const left = (g: GunId) => this.items.some((i) => i.kind === 'gun' && i.gun === g && !i.taken)
+    if (left('mg')) return 'A Lewis gun lies by the left-hand dugout'
+    if (left('shotgun')) return 'A trench shotgun lies by the right-hand dugout'
+    return null
   }
 }
