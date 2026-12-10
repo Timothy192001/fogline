@@ -218,6 +218,11 @@ change to a line or two, says so in its commit message, and notes it in its sect
   the head below the parapet, e.g. crouched on the fire step or down on the duckboards) gives the player's
   own shots (flat sounds with a reverb send) a tight slap off the trench walls (a short code-made
   reflection pattern in `audio.ts`) and less of the open-air tail. Standing up to look over: open again.
+- **Round 3, step 3 (level audit):** every recording re-cut so its loudest 100 ms matches the old code-made
+  level (soft limiter on the very peaks, <1.4% of samples touched); variants of one sound now within ~1 dB
+  (wood hits were 11 dB apart, screeches 8); gunshots +3 to +6 dB (were quieter than the code-made ones);
+  silence trimmed off the start of zombie voices so cries/snarls land on time. Footsteps lost their 0.8 trim.
+  Deliberately quieter: machine gun (fires 9/s) and brass cases. Total audio ~1.8 MB (126 files).
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

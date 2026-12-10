@@ -386,8 +386,8 @@ export const RECORDED: Record<string, { n: number; gain?: number; wait?: number 
   flesh: { n: 5 },
   thud: { n: 6 },
   thud_wood: { n: 6 },
-  step: { n: 8, gain: 0.8 },
-  step_wood: { n: 6, gain: 0.8 },
+  step: { n: 8 },
+  step_wood: { n: 6 },
   wire: { n: 5 },
   shell: { n: 3, gain: 0.7 },
   // last: the biggest file (0.44 MB). The music fades in slowly, so its heavy code-made stand-in waits 15 s
