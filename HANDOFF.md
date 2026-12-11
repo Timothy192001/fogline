@@ -231,6 +231,23 @@ change to a line or two, says so in its commit message, and notes it in its sect
 - Game over: the banner and call-outs clear first; shows your kills and the whole line's kills, and a "New best" or
   "Your best" line.
 
+- Skin anatomy (`tools/forge/anatomy.py`, Tim 11 Dec: "every body part, from the fingers to the back of the neck").
+  It paints fine detail into each character's baked skin texture, plus a height map that goes into the skin
+  normal map, so creases are cut in and veins and tendons stand up. Every part is found from the skeleton's skin
+  weights, so it lands right on any body. Steps: 1 fingers: nail plate, half-moon, cuticle, side folds, white
+  free edge, dirt packed under the nails, joint creases on both sides. 2 hands: tendons and veins on the back,
+  chapped red knuckles with cracks and scabs, palm lines, calluses, grime in every crease. 3 wrists: bracelet
+  creases, inner-wrist veins, forearm hair. 4 neck: Adam's apple, the neck muscles, neck rings and nape folds,
+  clipped nape hair, dirt behind the ears, razor rash under the jaw, a dirt tide line and chafe at the collar.
+  Zombies get the graphic version: nails torn off to the raw bed or black and split, split fingertips down to
+  bone, knuckles flayed open, black-violet veins, slipping skin, a torn inner wrist, a swollen jugular, and a
+  bite torn out of the side of the neck (bruised halo, tooth marks, fat, muscle fibres, windpipe rings, a black
+  hole, blood run down to the collar). Hooks: one flagged call at the end of `trench.skin()`, and 2 flagged
+  lines in `mh_body.skin_detail_normal` (reads `im.info['anat_relief']`). Rebuild: `python3 tools/forge/forge.py
+  recipes/*.json` (about 4 minutes for all 11). The models stay the same size, triangle count and bones.
+- Settings > View: Over the shoulder / First person (`settings.view`, saved). Switches live; on a mounted gun the
+  switch waits until you leave it. `?fp` in the address still starts in first person.
+
 ### Sound chat notes
 - **How recordings work:** `src/engine/sfx.ts` `RECORDED` lists each recorded sound and how many variants it has
   (`public/audio/<name>_<n>.mp3`, mono MP3). `audio.ts` starts all downloads after the first tap and decodes one

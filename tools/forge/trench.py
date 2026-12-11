@@ -413,7 +413,12 @@ def skin(im, p, R, H, eye_centres):
     # dirt and sweat: patchy darkening, more on hands
     d = np.clip((n - 0.45) * 2, 0, 1) * grime * 0.45 + handm * grime * 0.35 * np.clip(nf * 1.5, 0, 1)
     rgb = mix(rgb, rgb * 0.55 + MUD * 0.25, np.clip(d, 0, 0.8))
-    return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    # [main chat hook] fine anatomy per body part (nails, knuckles, veins, neck...): anatomy.py
+    import anatomy
+    rgb, relief = anatomy.paint(rgb, p, R, H, eye_centres, t, size)
+    out = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    out.info['anat_relief'] = relief       # raised veins / cut creases, read by mh_body.skin_detail_normal
+    return out
 
 
 def eyes(im, R):

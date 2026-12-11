@@ -173,6 +173,7 @@ def skin_detail_normal(im, size=1024, seed=3):
     """A fine-detail normal map for skin: the texture's own small light/dark variation as relief, plus
     pores. MakeHuman skins come without one; this is what makes skin catch the light like skin."""
     from PIL import ImageFilter
+    relief = im.info.get('anat_relief')     # [main chat hook] anatomy.py's painted relief (veins up, creases in)
     g = im.convert('L').resize((size, size), Image.LANCZOS)
     L = np.asarray(g, float) / 255
     hp = L - np.asarray(g.filter(ImageFilter.GaussianBlur(5)), float) / 255
@@ -181,6 +182,7 @@ def skin_detail_normal(im, size=1024, seed=3):
     pores[rng.integers(0, size, n), rng.integers(0, size, n)] = -1
     pores = np.asarray(Image.fromarray(((pores + 1) * 127.5).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.9)), float) / 127.5 - 1
     h = hp * 2.2 + pores * 0.35
+    if relief is not None and relief.shape[0] == size: h = h + relief * 0.25
     dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5; dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5
     N = np.stack([-dx * 3.0, dy * 3.0, np.ones_like(h)], -1); N /= np.linalg.norm(N, axis=-1, keepdims=True)
     return Image.fromarray(((N * 0.5 + 0.5) * 255).astype(np.uint8))
