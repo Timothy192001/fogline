@@ -211,6 +211,21 @@ export class Soundscape {
     return h
   }
 
+  /** A zombie drags a bad foot (Characters chat's gait hook): wet drag in mud, scrape on the boards. */
+  zombieScuff(at: THREE.Vector3, k = 1): void {
+    const wood = this.surface(at) === 'step_wood'
+    this.audio.play(wood ? 'scrape' : 'drag', { at: at.clone(), volume: (wood ? 0.45 : 0.55) * (0.6 + 0.4 * k), ref: 3, rate: 0.9 + Math.random() * 0.2 })
+  }
+
+  /** A zombie trips and catches itself (or goes down): a heavy stumbling step, sometimes a grunt. */
+  zombieTrip(at: THREE.Vector3, k = 1): void {
+    const a = at.clone()
+    this.audio.play(this.surface(a), { at: a, volume: 0.8 + 0.2 * k, ref: 4, rate: 0.8 })
+    this.audio.play(this.surface(a) === 'step_wood' ? 'scrape' : 'drag', { at: a, volume: 0.5 * k, ref: 3, rate: 1.1 })
+    if (k > 0.6) this.audio.play('bodyfall', { at: a, volume: 0.45 * k, ref: 4, rate: 1.2 })
+    if (Math.random() < 0.5) this.audio.play('zpain', { at: a, volume: 0.6, ref: 5, rate: 0.85 + Math.random() * 0.2 })
+  }
+
   /** What the player is walking on: planks on the fire step and duckboards, mud everywhere else. */
   private surface(p: THREE.Vector3): string {
     if (!inTrench(p.x, p.z)) return 'step'

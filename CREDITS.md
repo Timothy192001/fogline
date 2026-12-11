@@ -58,6 +58,8 @@ where in the original recording it was cut from.
 | `thud_1`..`6` (bullet into mud, sandbags, trench floor) | mud_05, 06, 08, 12, 22, 24.ogg | https://opengameart.org/content/25-cc0-mud-sfx | rubberduck | CC0 |
 | `step_1`..`7` (footsteps in mud) | mud_02, 03, 04, 09, 13, 15, 19.ogg | https://opengameart.org/content/25-cc0-mud-sfx | rubberduck | CC0 |
 | `step_8` | mud02.ogg | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud | TinyWorlds | CC0 |
+| `drag_1`..`3` (a foot dragged through mud: slowed 10 %, softened) | mud_17, mud_16, mud_04.ogg | https://opengameart.org/content/25-cc0-mud-sfx | rubberduck | CC0 |
+| `scrape_1`..`3` (a boot scraped on duckboards: 0.55 s cut, softened) | scrape-1.wav (0.25 s), scrape-2.wav (0.37 s), scrape-7.wav (0.37 s) | https://opengameart.org/content/scrapes | AntumDeluge | CC0 |
 | `step_wood_1`..`6` (boots on duckboards: a wood step with a quiet mud squelch layered under it) | wood01/02/03.ogg + mud_02, 03, 04, 13, 15, 19.ogg | https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud and https://opengameart.org/content/25-cc0-mud-sfx | TinyWorlds; rubberduck | CC0 |
 | `wire_1`..`3` (barbed wire rattle, pitched down) | chain_01, 02, 03.ogg | https://opengameart.org/content/80-cc0-rpg-sfx | rubberduck | CC0 |
 | `wire_4`, `wire_5` (pitched down) | keys_02, keys_03.ogg | https://opengameart.org/content/100-cc0-metal-and-wood-sfx | rubberduck | CC0 |

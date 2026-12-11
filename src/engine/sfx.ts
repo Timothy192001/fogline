@@ -162,6 +162,20 @@ function ping(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** A foot dragged through mud (wet: low, swelling noise) or scraped on boards (dry: brighter, grainy). */
+function drag(ctx: BaseAudioContext, seed: number, wet: boolean): AudioBuffer {
+  return buf(ctx, 0.6, (d, sr) => {
+    const n = noise(d.length, seed + 80)
+    lowpass(n, sr, wet ? 700 : 2200)
+    if (!wet) highpass(n, sr, 300)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      const env = Math.sin(Math.PI * Math.min(1, t / 0.5)) ** 1.5 * (wet ? 1 + 0.5 * Math.sin(t * 60 + seed) : 0.8 + 0.4 * Math.random())
+      d[i] = n[i] * env
+    }
+  })
+}
+
 /** Hit marker sounds: tick for a hit, a heavier knock for a kill, a crack for a headshot. */
 function tick(ctx: BaseAudioContext, f: number, dur: number, thump: number): AudioBuffer {
   return buf(ctx, dur + 0.02, (d, sr) => {
@@ -493,6 +507,8 @@ export const SFX: Record<string, Maker> = {
   dry: (c) => variants(1, (s) => click(c, s + 30, 3600, 0.03)),
   shell: (c) => variants(3, (s) => shell(c, s)),
   ricochet: (c) => variants(3, (s) => ricochet(c, s)),
+  drag: (c) => variants(2, (s) => drag(c, s, true)),
+  scrape: (c) => variants(2, (s) => drag(c, s + 5, false)),
   ping: (c) => variants(3, (s) => ping(c, s)),
   // pump shotgun stand-ins until the recordings load: a big, low shot and loose, scrapey slide clacks
   shotgun: (c) => variants(2, (s) => gunshot(c, s + 40, 1.4)),
@@ -553,6 +569,8 @@ export const RECORDED: Record<string, { n: number; gain?: number; wait?: number 
   pump_back: { n: 2 },
   pump_fwd: { n: 2 },
   shell_in: { n: 3 },
+  drag: { n: 3 },
+  scrape: { n: 3 },
   groan: { n: 9 },
   screech: { n: 7 },
   roar: { n: 4 },

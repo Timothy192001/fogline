@@ -343,6 +343,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
   Merged pick-ups now take a textured material's average colour (blued steel stays dark), 3 meshes.
 - **Case clinks (third person):** `FX.land` in `gunfx.ts` (Characters' file, 2-line hook) is set by `soundscape.ts`:
   a case's first strike on the floor plays `shell` (brass) or `shotshell` (paper hull) where it lands.
+- **Zombie foot drag / trip sounds (ready for the Characters chat's gait hooks):** `soundscape.zombieScuff(at, k)`
+  (wet `drag` in mud, `scrape` on duckboards, recorded CC0) and `soundscape.zombieTrip(at, k)` (heavy step, drag,
+  a body thud if hard, sometimes a grunt). To be wired to `GAITFX.onScuff` / `onTrip` once those exist. +25 KB.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
