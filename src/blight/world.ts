@@ -13,6 +13,7 @@ import { segSegDist } from './geom.ts'
 import type { BlightApp } from './app.ts'
 import type { Controls } from '../engine/input.ts'
 import { spotById, type Spot } from './spots.ts'
+import { NightSky } from './sky.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, type SeenLight } from './light.ts'
 
 export const SHELL = {
@@ -48,6 +49,8 @@ export class World {
   readonly tune = { HERO, SHELL }
   /** Eye adaptation (High/Ultra ease the exposure between dark fields and lit squares). */
   eye: EyeAdapt
+  /** Stars, moon and drifting cloud (Step 15). */
+  sky: NightSky
   private baseExposure = 1
   private eyeSnapped = false
 
@@ -59,6 +62,7 @@ export class World {
     applyMoon(app.stage.sun, app.stage.hemi)
     this.baseExposure = applyTone(app.stage.renderer)
     this.eye = new EyeAdapt(app.tier.post.eyeAdapt)
+    this.sky = new NightSky(app.stage.sky, app.stage.sun)
     this.village = buildVillage(this.tracker, app.tier.fireLights)
     this.root.add(this.village.group)
     setDeadGround(this.village.ground)
@@ -122,6 +126,7 @@ export class World {
       if (c.firePressed) this.hero.swing()
     }
     this.village.update(dt, this.time)
+    this.sky.update(dt, (this.app.stage.scene.fog as THREE.FogExp2).density)
     this.adaptEye(dt)
     this.hero.update(live ? dt : dt * 0.5, this.player)
     const cam = app.stage.camera
@@ -231,6 +236,7 @@ export class World {
   dispose(): void {
     this.app.input.showTouch(false)
     this.app.input.releaseMouse()
+    this.sky.dispose()
     this.tracker.dispose()
   }
 }

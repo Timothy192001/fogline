@@ -1,88 +1,40 @@
 {
- "date": "2026-12-11T13:27:43.979Z",
+ "date": "2026-12-11T13:39:00.578Z",
  "cycles": [
   {
    "inside": {
-    "geometries": 71,
-    "textures": 126,
-    "programs": 19,
-    "heapMB": 27.2,
-    "estimateMB": 195.4
+    "geometries": 29,
+    "textures": 23,
+    "programs": 14,
+    "heapMB": 16.6,
+    "estimateMB": 41.9
    },
    "after": {
     "geometries": 2,
     "textures": 2,
     "programs": 5,
-    "heapMB": 24.7,
+    "heapMB": 24.6,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 45,
-    "textures": 60,
-    "programs": 12,
-    "heapMB": 26.8,
-    "estimateMB": 213.6
+    "geometries": 65,
+    "textures": 114,
+    "programs": 16,
+    "heapMB": 31.1,
+    "estimateMB": 204.7
    },
    "after": {
     "geometries": 2,
     "textures": 2,
-    "programs": 5,
-    "heapMB": 24.8,
-    "estimateMB": null
-   }
-  },
-  {
-   "inside": {
-    "geometries": 44,
-    "textures": 59,
-    "programs": 12,
-    "heapMB": 27,
-    "estimateMB": 213.6
-   },
-   "after": {
-    "geometries": 2,
-    "textures": 2,
-    "programs": 5,
-    "heapMB": 25,
-    "estimateMB": null
-   }
-  },
-  {
-   "inside": {
-    "geometries": 44,
-    "textures": 59,
-    "programs": 12,
-    "heapMB": 27.1,
-    "estimateMB": 213.6
-   },
-   "after": {
-    "geometries": 2,
-    "textures": 2,
-    "programs": 5,
-    "heapMB": 25.1,
-    "estimateMB": null
-   }
-  },
-  {
-   "inside": {
-    "geometries": 44,
-    "textures": 59,
-    "programs": 12,
-    "heapMB": 27.1,
-    "estimateMB": 213.6
-   },
-   "after": {
-    "geometries": 2,
-    "textures": 2,
-    "programs": 5,
-    "heapMB": 25.1,
+    "programs": 6,
+    "heapMB": 25.2,
     "estimateMB": null
    }
   }
  ],
- "playMs": 20000,
+ "playMs": 5000,
  "before": {
   "geometries": 2,
   "textures": 2,

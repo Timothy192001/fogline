@@ -698,10 +698,17 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Eye adaptation: the World estimates how much light falls where the player stands (moon + torches, inverse
   square) and eases the exposure over 1.5 s on High/Ultra (`TIERS.*.post.eyeAdapt`). On Low/Medium it is fixed.
 
+### Blighthold: night sky (Step 15)
+- `src/blight/sky.ts` `NightSky` swaps the stage's sky dome material while Thornwick is open (and puts it back on
+  leave). It draws the gradient, stars (fade with fog and cloud), the moon disc and halo, and drifting cloud. `moonVeil(t)` slowly
+  covers the moon and dims the moon light (`moonDim`). The moon direction comes from `SKIES.blight` in `src/engine/sky.ts`.
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
   `HERO` in `src/blight/hero.ts` (camera, swing clip, hit window, damage).
+- Night sky: `NIGHT_SKY` at the top of `src/blight/sky.ts` (sky colours, cloud cover, star count and brightness,
+  moon size, how often and how much cloud veils the moon).
 - Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
