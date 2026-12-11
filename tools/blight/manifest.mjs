@@ -18,7 +18,9 @@ for (const p of walk(ROOT)) {
   if (rel.endsWith('README.md')) continue
   const top = rel.split('/')[0]
   if (top === 'models') {
-    if (rel.endsWith('.glb')) add(rel, 'glb', ALL)
+    // cast models (Step 28) are fetched when a character first appears, not before play: streamed, like late textures
+    const cast = /^models\/(player|watch|survivor|dead)_/.test(rel)
+    if (rel.endsWith('.glb')) add(rel, 'glb', ALL, cast)
     if (rel.endsWith('.json')) {
       add(rel, 'json', ALL)
       const m = JSON.parse(fs.readFileSync(p, 'utf8'))

@@ -9,6 +9,7 @@ import { loadCharacter } from '../engine/character.ts'
 import { Hero } from './hero.ts'
 import { cutout, liveAa } from './post.ts'
 import type { BlightApp } from './app.ts'
+import { CAST } from './cast.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge'
 export const BENCH_VIEWS: BenchView[] = ['full', 'bust', 'hand', 'nails', 'eye', 'mouth', 'fabric', 'edge']
@@ -208,17 +209,17 @@ function greyCard(): BenchItem {
 
 const M = (n: string) => `${import.meta.env.BASE_URL}models/${n}.json`
 const BM = (n: string) => `${import.meta.env.BASE_URL}blight/models/${n}.json`
-/** Items in order. Stand-ins from Fogline until the Blighthold cast is built (Step 28). */
+/** Items in order: studio cards, the hero, Fogline stand-ins, then the Blighthold cast (Step 28, src/blight/cast.ts). */
 export const BENCH_ITEMS: BenchItem[] = [
   greyCard(),
   heroWithSword(),
   aaCards(),
   forgePerson('person', 'Person (Fogline stand-in)', M('soldier_1')),
   forgePerson('dead', 'Dead (Fogline stand-in)', M('zombie_thin')),
-  forgePerson('forgetest', 'Forge test villager (Step 27)', BM('test_villager')),
   placeholderSword(),
   placeholderShield(),
   placeholderCloth(),
+  ...CAST.map((c) => forgePerson(c.id, c.label, BM(c.id))),
 ]
 
 export class Bench {
@@ -230,6 +231,8 @@ export class Bench {
   private torch: THREE.PointLight | null = null
   private ui: HTMLElement
   index = 0
+  /** &zoom=<k>: preset views k times further away (1 = as framed). */
+  private zoom = 1
   view: BenchView = 'full'
   light: BenchLight = 'studio'
   private yaw = 0; private pitch = 0; private dist = 2.5
@@ -251,6 +254,8 @@ export class Bench {
     this.scene.environment = app.stage.scene.environment
     this.scene.environmentIntensity = 0.25
     this.ui = this.makeUi()
+    if (q.has('clean')) this.ui.style.display = 'none' // pictures without the toolbar (cast-shots.cjs)
+    this.zoom = Number(q.get('zoom')) || 1
     this.setLight((q.get('light') as BenchLight) || 'studio')
     const want = q.get('bench') || 'person'
     this.index = Math.max(0, BENCH_ITEMS.findIndex((i) => i.id === want))
@@ -318,7 +323,7 @@ export class Bench {
     const f = this.item?.views[v] ?? this.item?.views.full
     if (!f) return
     this.view = this.item?.views[v] ? v : 'full'
-    this.target.copy(f.target); this.baseDir.copy(f.dir).normalize(); this.dist = f.dist
+    this.target.copy(f.target); this.baseDir.copy(f.dir).normalize(); this.dist = f.dist * this.zoom
     this.yaw = 0; this.pitch = 0
     this.fitShadows()
     const l = this.ui.querySelector('.bench-label') as HTMLElement | null

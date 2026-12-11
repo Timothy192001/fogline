@@ -1,0 +1,52 @@
+{
+ "name": "Carpenter (Piet)",
+ "id": "survivor_carpenter",
+ "role": "survivor",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "blue",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes01",
+  "age": 0.38,
+  "muscle": 0.66,
+  "weight": 0.5,
+  "height": 0.7,
+  "proportions": 0.6,
+  "skin": "young_caucasian_male2",
+  "hair": "short02",
+  "hair_color": "#9a6a3a",
+  "top": "male_casualsuit03",
+  "race": {
+   "caucasian": 0.9,
+   "african": 0.04999999999999999,
+   "asian": 0.04999999999999999
+  },
+  "face": {
+   "head/head-oval": 0.2,
+   "chin/chin-prominent-incr": 0.2
+  }
+ },
+ "blight": {
+  "kind": "villager",
+  "cloth": "russet",
+  "hose": "grey",
+  "shoes": "worn",
+  "stubble": 0.5,
+  "weather": 0.55,
+  "soot": 0.3,
+  "scars": [
+   "nose"
+  ],
+  "teeth": {
+   "missing": []
+  },
+  "seed": 304
+ }
+}

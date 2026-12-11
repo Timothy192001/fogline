@@ -1,0 +1,21 @@
+{
+  "name": "Farmer (Joan)",
+  "id": "survivor_farmer",
+  "model": "survivor_farmer.glb",
+  "tiers": {
+    "low": "survivor_farmer.glb",
+    "medium": "survivor_farmer.glb",
+    "high": "survivor_farmer.glb",
+    "ultra": "survivor_farmer.glb"
+  },
+  "lod": "survivor_farmer.lod.glb",
+  "far": "survivor_farmer.far.glb",
+  "animations": "anims.glb",
+  "height": 1.598,
+  "builtHeight": 1.598,
+  "rig": "makehuman",
+  "hipScale": 0.9000433024648576,
+  "kind": "villager",
+  "style": "blight",
+  "gear": {}
+}

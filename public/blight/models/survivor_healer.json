@@ -1,0 +1,21 @@
+{
+  "name": "Healer (Wenna)",
+  "id": "survivor_healer",
+  "model": "survivor_healer.glb",
+  "tiers": {
+    "low": "survivor_healer.glb",
+    "medium": "survivor_healer.glb",
+    "high": "survivor_healer.glb",
+    "ultra": "survivor_healer.glb"
+  },
+  "lod": "survivor_healer.lod.glb",
+  "far": "survivor_healer.far.glb",
+  "animations": "anims.glb",
+  "height": 1.486,
+  "builtHeight": 1.486,
+  "rig": "makehuman",
+  "hipScale": 0.8372136533408189,
+  "kind": "villager",
+  "style": "blight",
+  "gear": {}
+}

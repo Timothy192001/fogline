@@ -1,0 +1,54 @@
+{
+ "name": "Watch crossbowman (Hesk)",
+ "id": "watch_crossbow_2",
+ "role": "watch",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow008",
+  "shoes": "shoes04",
+  "age": 0.45,
+  "muscle": 0.6,
+  "weight": 0.45,
+  "height": 0.55,
+  "proportions": 0.6,
+  "skin": "middleage_asian_male",
+  "hair": "short03",
+  "hair_color": "#151110",
+  "top": "male_casualsuit01",
+  "race": {
+   "asian": 0.85,
+   "caucasian": 0.10500000000000001,
+   "african": 0.045000000000000005
+  },
+  "face": {
+   "head/head-square": 0.3
+  }
+ },
+ "blight": {
+  "kind": "watch",
+  "cloth": "walnut",
+  "hose": "grey",
+  "shoes": "dark",
+  "stubble": 0.5,
+  "weather": 0.7,
+  "soot": 0.15,
+  "mud": 0.45,
+  "scars": [
+   "cheek_l"
+  ],
+  "teeth": {
+   "missing": [
+    "lower_left_4"
+   ]
+  },
+  "seed": 203
+ }
+}

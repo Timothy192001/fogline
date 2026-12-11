@@ -1,0 +1,55 @@
+{
+ "name": "Shambler (thin)",
+ "id": "dead_shambler_thin",
+ "role": "dead",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brownlight",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.45,
+  "muscle": 0.3,
+  "weight": 0.2,
+  "height": 0.6,
+  "proportions": 0.6,
+  "skin": "young_caucasian_male",
+  "hair": "short04",
+  "hair_color": "#3a2a1c",
+  "top": "male_casualsuit04",
+  "race": {
+   "caucasian": 0.7,
+   "african": 0.15000000000000002,
+   "asian": 0.15000000000000002
+  },
+  "face": {}
+ },
+ "blight": {
+  "kind": "dead",
+  "cloth": "undyed",
+  "hose": "walnut",
+  "shoes": "worn",
+  "mud": 0.6,
+  "grime": 0.5,
+  "weather": 0.3,
+  "skin": "#9a9a86",
+  "decay": 0.6,
+  "tears": 0.3,
+  "wounds": 5,
+  "blood": 0.5,
+  "teeth": {
+   "missing": [
+    "upper_left_3"
+   ],
+   "yellow": 0.9
+  },
+  "seed": 400,
+  "scars": []
+ }
+}

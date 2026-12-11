@@ -39,6 +39,12 @@ import { fitFov } from '../engine/orient.ts'
 import { Emplacements, HMG, MG_TUNE, MountedGun } from './emplacement.ts'
 import { DefenceScene } from './defences.ts'
 import { RaidSites } from './raidsites.ts'
+import { NestScene } from './nests.ts'
+import { HqScene, DISPATCH_AT } from './hqscene.ts'
+import { HQ, offerOrders, judge, objectiveLine, stateNow, loadOrders, type Order, type HqOrder, type NightRecord } from './rules/hq.ts'
+import { NESTS, nestsOn, extraPerNight, nestKind, blastHurt, Fuse, loadNests } from './rules/nests.ts'
+import { FieldMapScreen, fieldMapSvg, type MapPlace } from './fieldmap.ts'
+import { COMPASS, heading, bearing, relative, stripAt, distLabel } from './rules/compass.ts'
 import { RAIDS, RAID_IDS, toggleRaid, siteOf, looted, pushSize, home, loadRaids, type RaidId } from './rules/raids.ts'
 import { DEFENCES, steer as defSteer, pushOut, wear as defWear, inPit, place as placeDefence, repair as repairDefence, repairCost as defRepairCost, whyNotPlace, where as defWhere, loadDefences, type DefenceId, type Placed } from './rules/defences.ts'
 import { ThirdPerson } from '../engine/third.ts'
@@ -105,10 +111,10 @@ import { SignalScene } from './signal.ts'
 import { SIGNAL, dawnLift, type PartId } from './rules/signal.ts'
 import { TRAPS, buyTrap, trapLabel, inLiveWire, inPetrol, mineHurt, Ticker, type TrapId, type Mine } from './rules/traps.ts'
 import { DROPS, DropRules, Buffs, type DropKind } from './rules/drops.ts'
-import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, type CampaignData } from './rules/campaign.ts'
+import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, won, isFinale, type CampaignData } from './rules/campaign.ts'
 import { DayScreen, type DayInfo } from './dayscreen.ts'
 import { Inventory, ITEMS, gunsKg, speedFor, type ItemId } from './inventory.ts'
-import type { GunId } from './rules/guns.ts'
+import { GUNS as GUN_DEFS, type GunId } from './rules/guns.ts'
 import { InvScreen, itemActs, type InvView } from './invscreen.ts'
 import { craft, craftList, pooled, RECIPES, type Facilities, type RecipeId } from './crafting.ts'
 import { DUMP, dropOff } from './rules/dump.ts'
@@ -325,12 +331,26 @@ export class Game {
   /** Step 81: the raid targets out in no-man's-land; tonight's (chosen on the day screen), those searched out, those
    *  brought home; what a companion carries; and the night's warnings. */
   raidSites!: RaidSites
+  /** Step 83: the nests out in no-man's-land, those blown up (the campaign's), the charge burning on one, and each
+   *  nest's clock to its next zombie. */
+  nestScene!: NestScene
+  private nestsGone: string[] = []
+  private fuse: Fuse | null = null
+  /** Step 84: orders from HQ: what you see, tonight's orders, and what's been done toward them. */
+  private hqScene!: HqScene
+  private orders: Order[] = []
+  private hq = { patrol: false, carrying: false, dispatchHome: false, nestsBlown: 0 }
+  private nestT = new Map<string, number>()
+  /** Step 82: the field map screen. */
+  fieldMap!: FieldMapScreen
   private raidsTonight: RaidId[] = []
   private raidLooted = new Set<RaidId>()
   private raidHome = new Set<RaidId>()
   private haul: { id: ItemId; n: number; who: string }[] = []
   private raidWarned = false
   private pushed = false
+  /** Step 85: the last night's Mudborn has risen. */
+  private finaleBoss = false
   /** Step 63: the supply dump in the support line (its model, and what lies in its store). */
   dumpStore = new Inventory()
   private dumpMesh!: THREE.Mesh
@@ -423,7 +443,9 @@ export class Game {
     ui.append(this.hint)
     this.tutorial = new Tutorial(ui, this.input)
     this.tutorial.enabled = !new URLSearchParams(location.search).has('test') // automated tests: no tips
-    this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload(), () => this.openInv())
+    this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload(), () => this.openInv(), () => this.openMap())
+    this.fieldMap = new FieldMapScreen(ui) // Step 82
+    this.fieldMap.onClose = () => this.closeMap()
     this.invScreen = new InvScreen(ui)
     this.invScreen.onClose = () => this.closeInv()
     this.invScreen.onAction = (key, act) => this.invAction(key, act)
@@ -438,6 +460,7 @@ export class Game {
     this.day.onPlayAs = (i) => this.playAs(i)
     this.day.onDefence = (a) => this.defenceAct(a)
     this.day.onRaid = (id) => this.chooseRaid(id as RaidId)
+    this.day.onOrder = (id) => this.takeOrder(id as HqOrder)
     this.invScreen.onCraft = (id) => this.craftItem(id)
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
@@ -492,6 +515,8 @@ export class Game {
       for (const b of rb) { const i = w.indexOf(b); if (i >= 0) w.splice(i, 1) }
       if (mode === 'stand') w.push(...rb)
       this.raidSites.visible = mode === 'stand'; this.raidsTonight = []; this.newRaidNight() }
+    this.nestScene.visible = mode === 'stand'; this.nestsGone = []; this.fuse = null; this.nestScene.show([]); this.nestScene.setCharge(null) // Step 83
+    this.orders = []; this.hqScene.showPatrol(null); this.hqScene.case.visible = false // Step 84
     this.dumpMesh.visible = mode === 'stand'
     this.facilityModels.mesh.visible = mode === 'stand'
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
@@ -534,7 +559,12 @@ export class Game {
       this.campaign.me = this.meJSON() }
     this.campaign.health.forEach((h, i) => { const m = this.squad.men[i]; if (m?.alive) m.hp = Math.max(1, Math.round(h * SQUAD.hp)) })
     this.defences = this.campaign.defences = loadDefences(this.campaign.defences) // Step 80
+    this.nestsGone = this.campaign.nests = loadNests(this.campaign.nests) // Step 83
+    if (saved && this.campaign.night > 1 && !loadOrders(this.campaign.orders).length && !this.campaign.hqNote.length) this.campaign.orders = this.offer() // Step 84: a save from before HQ rang
     this.campaignStore.save(this.campaign)
+    // Step 85 (debug): ?debug&night=14 starts a new campaign on that night (for trying the last night on a phone)
+    const jump = DEBUG && !saved ? Number(new URLSearchParams(location.search).get('night')) : 0
+    if (jump > 1) this.campaign.night = Math.min(CAMPAIGN.nights, Math.floor(jump))
     if (saved) this.toDay()
     else this.startNight()
   }
@@ -571,6 +601,16 @@ export class Game {
     this.facilityModels.show(c.base, true)
     this.showDefences() // Step 80: tonight's defences, mines laid fresh
     this.raidsTonight = loadRaids(c.raids); this.newRaidNight() // Step 81
+    this.fuse = null; this.nestT.clear(); this.nestScene.setCharge(null); this.nestScene.show(this.nestsTonight().map((n) => n.id)) // Step 83
+    // Step 84: tonight's orders from HQ: the lost patrol out there, the dispatch case in the plane, a gun HQ sent
+    this.orders = loadOrders(c.orders); this.hq = { patrol: false, carrying: false, dispatchHome: false, nestsBlown: 0 }
+    const pat = this.orders.find((o) => o.taken && o.id === 'patrol')
+    this.hqScene.showPatrol(pat ? pat.spot : null); this.hqScene.case.visible = this.orders.some((o) => o.taken && o.id === 'dispatch')
+    if (c.hqGun && (GUN_DEFS as Record<string, unknown>)[c.hqGun]) {
+      const id = c.hqGun as GunId, d = GUN_DEFS[id]
+      this.ground.drop(id, { ammo: d.mag, spare: d.spare, plain: d, mods: [] }, new THREE.Vector3(DUMP.at[0] + 1.2, NET.floor, DUMP.at[1]), 0)
+      c.hqGun = null
+    }
     this.horde.startFlow(nightWave(c.night), { gap: () => flowGap(this.nightT), batch: () => flowBatch(c.night) })
     // Step 57: tonight's weather
     this.weather = rollWeather(Math.random(), c.night)
@@ -579,7 +619,8 @@ export class Game {
     this.feet.mul = w.steps
     this.phase = 'dusk'
     this.boltT = w.lightning ? w.lightning[0] : 0
-    this.combat.hud.banner(`Night ${c.night}`, `${c.night === 1 ? 'Dusk. Hold the line until dawn' : 'Dusk again. Hold until dawn'}<br>${w.name}: ${w.line}${this.raidsTonight.length ? `<br>Raid: ${this.raidsTonight.map((r) => RAIDS.sites[r].name.toLowerCase()).join(' and ')}. Back by ${clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec)} to dawn` : ''}`, 5)
+    this.finaleBoss = false
+    this.combat.hud.banner(isFinale(c.night) ? `Night ${c.night}: the last night` : `Night ${c.night}`, `${isFinale(c.night) ? 'They are massing out there for the Big Push. Hold till dawn and the line is relieved' : c.night === 1 ? 'Dusk. Hold the line until dawn' : 'Dusk again. Hold until dawn'}<br>${w.name}: ${w.line}${this.raidsTonight.length ? `<br>Raid: ${this.raidsTonight.map((r) => RAIDS.sites[r].name.toLowerCase()).join(' and ')}. Back by ${clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec)} to dawn` : ''}${this.orders.some((o) => o.taken) ? `<br>Orders from HQ: ${this.orders.filter((o) => o.taken).map((o) => HQ.short[o.id].toLowerCase()).join(', ')}` : ''}`, 5)
     this.squad.say('wave')
     bus.emit('nightStart', { night: c.night })
   }
@@ -591,6 +632,8 @@ export class Game {
     const deadNow = this.squad.men.flatMap((m, i) => (m.alive ? [] : [i]))
     const lost = deadNow.filter((i) => !c.dead.includes(i)).length
     const kills = this.horde.killed - this.nightKills0
+    const rec = this.hqRecord() // Step 84: what was done toward HQ's orders
+    const win = won(c.night, c.clearedOn ?? 0) // Step 85: the last night held, or the nests gone and a night held after
     // Step 61: the night's cost to the section's supplies (men alive incl. you, kills, men to patch up)
     const alive = this.squad.men.filter((m) => m.alive)
     const kitchenLv = levels(c.base).kitchen ?? 0 // Step 67: hot meals from the Field Kitchen mean less food used
@@ -630,6 +673,7 @@ export class Game {
     this.campaign.needs = { ...this.needs }
     // Step 71: a day's rest steadies the nerve; hot meals help, too few beds don't
     this.nerve = this.campaign.nerve = dawnNerve(kitchenLv >= 1 && !spent.short.includes('food'), bedShort(menNow, beds(work.base)) / menNow)
+    const wantMan = this.judgeOrders(rec) // Step 84: HQ's verdict on tonight's orders
     this.campaign.base = work.base
     for (const i of work.done) { const s = work.base.slots[i]!; bus.emit('built', { slot: i, facility: s.id, level: s.level }) }
     this.workSites = []
@@ -666,13 +710,71 @@ export class Game {
       this.squad.setPeople(people)
       this.arrived = `${p.name} came up the line to join the section (${p.traits.map((t) => TRAITS[t].name).join(', ')}).`
     }
+    if (wantMan) { // Step 84: HQ sends a man for the patrol brought in (or supplies, if there's no place for one)
+      if (people.length === this.squad.men.length && this.campaign.dead.length) {
+        const i = this.campaign.dead[0]!
+        this.campaign.dead = this.campaign.dead.slice(1)
+        const p = people[i] = rollPerson(Math.random, people.map((x) => x.name))
+        this.squad.reinforce(1); this.squad.setPeople(people)
+        this.campaign.hqNote.push(`HQ sent ${p.name} up the line (${p.traits.map((t) => TRAITS[t].name).join(', ')}).`)
+      } else {
+        this.campaign.supplies = addStock(this.campaign.supplies, HQ.rewards.supplies.gives)
+        this.campaign.hqNote.push('No place in the section for a new man: HQ sent supplies instead.')
+      }
+    }
+    this.campaign.orders = this.offer()
     this.campaign.people = people
     this.campaign.health = this.squad.men.map((m) => (m.alive ? m.hp / SQUAD.hp : 1))
     if (this.downed) { this.downT = -1; this.medic = null; this.input.setCrouch(false); this.combat.hud.setDowned(0, 0); this.audio.muffle(0) }
     this.pin = null; this.knockT = 0
     this.campaignStore.save(this.campaign)
     bus.emit('dawn', { night: c.night, lost, kills })
+    if (win) { this.campaignWon(win, c.night); return }
     this.toDay()
+  }
+
+  /** Step 85: the line is relieved: the campaign is won (and over: the save goes). */
+  private campaignWon(how: 'nights' | 'nests', held: number): void {
+    const c = this.campaign!
+    this.campaignStore.wipe()
+    this.state.go('gameOver')
+    this.sound.stop()
+    this.input.enabled = false
+    this.input.releaseMouse()
+    this.input.showTouch(false)
+    this.combat.hud.setNight('')
+    this.combat.hud.setObjective(null)
+    const s = this.combat.stats
+    bus.emit('campaignWon', { how, nights: held })
+    this.combat.hud.gameOver([
+      ['Nights held', String(held)],
+      ['Won by', how === 'nights' ? 'holding to the last night' : 'blowing every nest'],
+      ['Men still standing', `${this.squad.aliveCount + 1} / ${this.squad.men.length + 1}`],
+      ['Men lost', String(c.dead.length + (c.fallen?.length ?? 0))],
+      ['Your kills', String(s.kills)],
+      ["Whole line's kills", String(c.kills)],
+      ['Raids brought home', String(c.raidsDone ?? 0)],
+      ['Nests blown', `${this.nestsGone.length} / ${NESTS.spots.length}`],
+      ['Medals', String(c.medals ?? 0)],
+    ], () => location.reload(), how === 'nights' ? 'Dawn on the last night. Fresh troops are coming up the communication trench: the section is relieved.' : 'With the nests gone the dead thin out. The section is relieved.', 'Relieved', 'Main menu')
+  }
+
+  /** Step 85 (debug): jump the campaign to night n (now, or at the next Stand to). */
+  debugNight(n: number): void {
+    const c = this.campaign
+    if (!c) return
+    c.night = Math.max(1, Math.min(CAMPAIGN.nights, Math.floor(n)))
+    this.campaignStore.save(c)
+    if (this.state.state === 'campaignNight') this.startNight()
+    else if (this.state.state === 'campaignDay') this.toDay()
+  }
+
+  /** Step 85 (debug): the whole section falls: the campaign is lost. */
+  debugLose(): void {
+    if (this.state.state !== 'campaignNight') return
+    this.squad.lose(this.squad.men.map((_, i) => i))
+    this.hp = 0
+    this.gameOver()
   }
 
   /** The day screen between nights (the game behind it stands still). */
@@ -702,7 +804,8 @@ export class Game {
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
       people: this.peopleView(), arrived: this.arrived,
       defences: this.defenceView(),
-      raids: { rows: RAID_IDS.map((id) => ({ id, name: RAIDS.sites[id].name, says: RAIDS.sites[id].says, chosen: loadRaids(c.raids).includes(id), far: Math.round(Math.hypot(RAIDS.sites[id].x, RAIDS.sites[id].z)) })), max: RAIDS.max, back: clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec), done: c.raidsDone ?? 0 },
+      orders: { rows: loadOrders(c.orders).map((o) => ({ id: o.id, title: HQ.text[o.id].title, line: HQ.text[o.id].line, reward: HQ.rewards[o.reward].name, taken: o.taken })), note: c.hqNote ?? [], medals: c.medals ?? 0, fail: HQ.failNerve },
+      raids: { rows: RAID_IDS.map((id) => ({ id, name: RAIDS.sites[id].name, says: RAIDS.sites[id].says, chosen: loadRaids(c.raids).includes(id), far: Math.round(Math.hypot(RAIDS.sites[id].x, RAIDS.sites[id].z)) })), max: RAIDS.max, back: clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec), done: c.raidsDone ?? 0, map: fieldMapSvg(this.mapPlaces(loadRaids(c.raids))), nests: { left: nestsOn(c.night, this.nestsGone).length, gone: this.nestsGone.length, extra: extraPerNight(nestsOn(c.night, this.nestsGone).length, CAMPAIGN.nightSec), charges: this.inv.count('demoCharge') + this.dumpStore.count('demoCharge') } },
     })
   }
 
@@ -1356,6 +1459,8 @@ export class Game {
     const c = this.input.read(dt)
     // the inventory (Step 58): I / Tab, or the pause menu; Esc closes it
     if (this.invScreen.isOpen) { if (c.inventory || c.pause) this.closeInv(); c.pause = false }
+    else if (this.fieldMap.isOpen) { if (c.map || c.pause) this.closeMap(); c.pause = false }
+    else if (c.map && this.state.inGame && !this.over && !this.mgs.manned) this.openMap()
     else if (c.inventory && this.state.inGame && !this.over && !this.mgs.manned) this.openInv()
     if (c.pause && !this.pause.isOpen && this.state.state !== 'campaignDay') {
       this.openPause()
@@ -1488,11 +1593,14 @@ export class Game {
     this.updateTraps(dt)
     this.updateDefences(dt)
     this.updateRaids()
+    this.updateNests(dt)
+    this.updateCompass()
     this.buffs.update(dt); this.applyBuffs()
     this.combat.hud.setBuffs(this.buffs.list().map(([k, f]) => ({ short: DROPS.kinds[k].short, color: DROPS.kinds[k].color, name: DROPS.kinds[k].name, f })))
     this.tonics.update(this.generator.power.on)
     this.bench.update(dt, this.generator.power.on, (id) => this.combat.hud.banner('', `Nobody came for the ${GUNS[id].name.toLowerCase()}: it's gone`, 3))
-    this.combat.hud.setObjective(this.state.inGame && this.state.mode === 'hold' && !this.over ? (this.signal.state.phase === 'calling' ? 'Hold out while the operator raises the guns' : this.generator.power.objective()) : null)
+    this.combat.hud.setObjective(!this.state.inGame || this.over ? null : this.state.mode === 'hold' ? (this.signal.state.phase === 'calling' ? 'Hold out while the operator raises the guns' : this.generator.power.objective())
+      : this.state.state === 'campaignNight' ? this.hqObjective() : null) // Step 84: HQ's orders
     this.updateSignal(dt)
     this.horde.ruinHot = this.ruin.open && inRuin(this.player.pos.x, this.player.pos.z, 1)
     // steam hiss follows the gun you last used, as it heats and cools
@@ -1691,6 +1799,37 @@ export class Game {
     // Step 59: searching (Last Stand)
     this.search = new SearchSpots(this.stage.scene, this.map.mats.wood)
     this.raidSites = new RaidSites(this.stage.scene) // Step 81
+    this.nestScene = new NestScene(this.stage.scene) // Step 83: plant a charge on a nest
+    this.hqScene = new HqScene(this.stage.scene) // Step 84: the lost patrol and the dispatch case
+    const hqNight = (o: HqOrder) => this.state.mode === 'stand' && this.state.state === 'campaignNight' && this.orders.some((q) => q.taken && q.id === o)
+    this.interact.add({
+      id: 'hq-patrol', at: this.hqScene.patrol.position, radius: HQ.patrolReach, button: 'GO', hold: () => 1,
+      enabled: () => hqNight('patrol') && !this.hq.patrol && this.hqScene.patrol.visible,
+      label: () => 'get the lost patrol moving back to the line',
+      use: () => {
+        this.hq.patrol = true; this.hqScene.goHome()
+        this.combat.hud.callout('Lost patrol', "Thank God, sarge. We're going. Right behind you.")
+        return ''
+      },
+    })
+    this.interact.add({
+      id: 'hq-dispatch', at: this.hqScene.case.position, radius: 2, button: 'TAKE',
+      enabled: () => hqNight('dispatch') && this.hqScene.case.visible,
+      label: () => "take the observer's dispatch case",
+      use: () => {
+        this.hq.carrying = true; this.hqScene.case.visible = false
+        this.audio.play('paper', { volume: 0.7, group: 'effects' })
+        this.combat.hud.banner('Dispatch case', 'Get it back into the line', 3)
+        return ''
+      },
+    })
+    for (const n of NESTS.spots) this.interact.add({
+      id: `nest-${n.id}`, at: new THREE.Vector3(n.x, outsideHeight(n.x, n.z) + 0.6, n.z), radius: NESTS.reach + 1.7, button: 'PLANT',
+      hold: () => NESTS.plantSec,
+      enabled: () => this.state.mode === 'stand' && this.state.state === 'campaignNight' && !this.fuse && this.nestsTonight().some((q) => q.id === n.id) && this.inv.count('demoCharge') > 0,
+      label: () => 'plant a demolition charge on the nest (then run)',
+      use: () => this.plantCharge(n.id),
+    })
     this.search.spots.forEach((s, i) => this.interact.add({
       id: `search-${s.id}`, at: this.search.base[i], radius: SEARCH.reach, button: 'SEARCH',
       enabled: () => this.state.mode === 'stand' && !this.search.searched.has(s.id) && (s.area !== 'raid' || this.raidsTonight.includes(siteOf(s.id)!)),
@@ -2266,6 +2405,172 @@ export class Game {
     this.toDay()
   }
 
+  /** Step 82: the places on the field map: raid targets (tonight's in red, brought home ticked), the dump, the Crate. */
+  private mapPlaces(tonight = this.raidsTonight): MapPlace[] {
+    if (this.state.mode === 'hold') return [{ x: this.crate.at.x, z: this.crate.at.z, label: "Quartermaster's Crate", kind: 'crate' }]
+    return [
+      ...RAID_IDS.map((id): MapPlace => ({ x: RAIDS.sites[id].x, z: RAIDS.sites[id].z, label: RAIDS.sites[id].name, kind: this.raidHome.has(id) ? 'done' : tonight.includes(id) ? 'raid' : 'site' })),
+      { x: DUMP.at[0], z: DUMP.at[1], label: 'Dump', kind: 'dump' },
+      ...this.nestsTonight().map((n): MapPlace => ({ x: n.x, z: n.z, label: 'Nest', kind: 'nest' })),
+      ...this.hqMarks().map(([x, z, label]): MapPlace => ({ x, z, label, kind: 'raid' })),
+    ]
+  }
+
+  openMap(): void {
+    if (this.fieldMap.isOpen || !this.started || this.over) return
+    if (this.state.mode === 'hold' && this.state.state !== 'paused') this.state.go('paused')
+    this.input.enabled = false
+    this.input.releaseMouse()
+    const p = this.player.pos
+    const note = this.state.mode === 'hold' ? 'The Crate moves when it has been used. M or Back to close.'
+      : this.raidsTonight.length ? `Red: tonight's raid targets. Back in the line by ${clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec)} to dawn. M or Back to close.` : 'No raid tonight: choose targets on the Raids tab at dawn. M or Back to close.'
+    this.fieldMap.open(this.mapPlaces(), { x: p.x, z: p.z, yaw: this.player.yaw }, note)
+  }
+
+  private closeMap(): void {
+    this.fieldMap.close()
+    this.input.enabled = true
+    if (this.state.paused && !this.pause.isOpen) this.state.resume()
+  }
+
+  /** Step 82: the compass strip: the way you face, and markers for the line (when you're out), tonight's raid targets
+   *  (Last Stand) and the Crate (Hold the Line). */
+  private updateCompass(): void {
+    const show = this.started && this.state.inGame && !this.over && !this.mgs.manned && !this.state.paused
+    if (!show) { this.combat.hud.setCompass(null, []); return }
+    const p = this.player.pos, head = heading(this.player.yaw)
+    const marks: { at: number; edge: number; label: string; dist: string; kind: string }[] = []
+    const add = (x: number, z: number, label: string, kind: string) => {
+      const rel = relative(bearing(p.x, p.z, x, z), head), at = stripAt(rel)
+      marks.push({ at: at ?? (rel < 0 ? 0 : 1), edge: at === null ? Math.sign(rel) : 0, label, dist: distLabel(Math.hypot(x - p.x, z - p.z)), kind })
+    }
+    if (p.z < T.front - COMPASS.lineFrom) add(Math.max(T.x0 + 5, Math.min(T.x1 - 5, p.x)), T.front, 'Line', 'line')
+    if (this.state.mode === 'stand') { for (const id of this.raidsTonight) if (!this.raidHome.has(id)) add(RAIDS.sites[id].x, RAIDS.sites[id].z, RAIDS.sites[id].short, 'raid'); for (const [x, z, l] of this.hqMarks()) add(x, z, l, 'raid') }
+    else add(this.crate.at.x, this.crate.at.z, 'Crate', 'crate')
+    this.combat.hud.setCompass(head, marks)
+  }
+
+  /** Step 83: the nests growing tonight (or on the coming night, on the day screen). */
+  private nestsTonight(): typeof NESTS.spots { return this.campaign && this.state.mode === 'stand' ? nestsOn(this.campaign.night, this.nestsGone) : [] }
+
+  /** Step 83: a charge planted: the fuse starts, and the nest pours them out until it blows. */
+  private plantCharge(id: string): string {
+    if (this.fuse || this.inv.remove('demoCharge', 1) < 1) return ''
+    this.fuse = new Fuse(id)
+    this.combat.hud.banner('Charge set', `${NESTS.fuse} seconds. Get clear and hold them off`, 3)
+    bus.emit('chargePlanted', { nest: id })
+    return ''
+  }
+
+  /** Step 83: each nest sends one out now and then (quickly while a charge burns on it); the charge blows. */
+  private updateNests(dt: number): void {
+    const c = this.campaign
+    this.nestScene.update(dt, this.fuse?.id ?? null)
+    this.hqScene.update(dt)
+    if (!c || this.state.mode !== 'stand' || this.state.state !== 'campaignNight' || !this.input.locked) return
+    for (const n of this.nestsTonight()) {
+      const every = this.fuse?.id === n.id ? NESTS.swarmEvery : NESTS.every
+      let t = (this.nestT.get(n.id) ?? Math.random() * NESTS.every) + dt
+      if (t >= every) { t -= every; const a = Math.random() * Math.PI * 2; this.horde.debugSpawn(nestKind(c.night, Math.random()), n.x + Math.cos(a) * 2.6, n.z + Math.sin(a) * 2.6, true) }
+      this.nestT.set(n.id, t)
+    }
+    const f = this.fuse
+    if (!f) return
+    this.nestScene.setCharge(f.id, f.left)
+    if (!f.step(dt)) return
+    // it blows
+    this.fuse = null; this.nestScene.setCharge(null)
+    const n = NESTS.spots.find((q) => q.id === f.id)!, B = NESTS.blast
+    const at = new THREE.Vector3(n.x, outsideHeight(n.x, n.z) + 0.5, n.z), d = at.distanceTo(this.player.pos)
+    this.sound.strike(at.clone(), Math.max(0.8, 1 - d / 80), d, (s) => { this.player.shake(s * 1.4); this.squad.blast(s) })
+    this.combat.blast(at, { ...GRENADES.kinds.stick, kill: B.kill, radius: B.radius, damage: B.damage, sever: 8 }, 'charge')
+    if (!this.over && !this.downed) { const h = blastHurt(Math.hypot(this.player.pos.x - n.x, this.player.pos.z - n.z)); if (h > 0) this.me.hurt(h, at) }
+    for (const m of this.squad.men) if (m.alive) { const h = blastHurt(Math.hypot(m.pos.x - n.x, m.pos.z - n.z)); if (h > 0) m.hurt(h, at) }
+    this.nestsGone = c.nests = [...this.nestsGone, n.id]
+    this.nestScene.show(this.nestsTonight().map((q) => q.id))
+    const left = this.nestsTonight().length
+    this.combat.hud.banner('Nest destroyed', left ? `${left} still growing out there` : 'That was the last of them', 4)
+    this.hq.nestsBlown++ // Step 84
+    if (this.nestsGone.length >= NESTS.spots.length && !c.clearedOn) { // Step 85: every nest gone: one more night and it's won
+      c.clearedOn = c.night
+      this.combat.hud.banner('The last nest is gone', 'Hold out tonight and one more night, and the line is relieved', 5)
+    }
+    bus.emit('nestDestroyed', { nest: n.id, left })
+  }
+
+  /** Step 84: what's been done tonight toward HQ's orders. */
+  private hqRecord(): NightRecord {
+    const c = this.campaign
+    const menLost = c ? this.squad.men.filter((m, i) => !m.alive && !c.dead.includes(i)).length : 0
+    const wire = Math.max(0, ...this.defences.filter((p) => p.id === 'wire').map((p) => p.hp))
+    return { patrol: this.hq.patrol, dispatchHome: this.hq.dispatchHome, nestsBlown: this.hq.nestsBlown, menLost, wireAtDawn: wire }
+  }
+
+  private hqObjective(): string | null {
+    if (!this.orders.some((o) => o.taken)) return null
+    const r = this.hqRecord()
+    return objectiveLine(this.orders, (o) => stateNow(o, r))
+  }
+
+  /** Step 84: map and compass marks for tonight's orders still to do. */
+  private hqMarks(): [number, number, string][] {
+    if (this.state.state !== 'campaignNight') return []
+    const out: [number, number, string][] = []
+    if (this.hqScene.patrol.visible && !this.hq.patrol) out.push([this.hqScene.patrol.position.x, this.hqScene.patrol.position.z, 'Patrol'])
+    if (this.hqScene.case.visible) out.push([DISPATCH_AT[0], DISPATCH_AT[1], 'Case'])
+    return out
+  }
+
+  /** Step 84: today's orders (none that can't be done: no nest order with no nests left; a man only for a place). */
+  private offer(): Order[] {
+    const c = this.campaign!
+    return offerOrders(c.night, Math.random, { nests: nestsOn(c.night, this.nestsGone).length, canReinforce: c.dead.length > 0 })
+  }
+
+  /** Step 84: dawn: each order taken is judged. Done: the reward (a man is sent later, so this says if one's wanted);
+   *  not done: the nerve takes a knock. What HQ says goes on the Orders tab. */
+  private judgeOrders(r: NightRecord): boolean {
+    const c = this.campaign!
+    let man = false
+    c.hqNote = []
+    for (const o of this.orders.filter((q) => q.taken)) {
+      const done = judge(o.id, r), t = HQ.text[o.id].title
+      if (!done) {
+        this.nerve = c.nerve = Math.max(0, this.nerve - HQ.failNerve)
+        c.hqNote.push(`${t}: not done. HQ is not pleased (nerve −${HQ.failNerve}).`)
+      } else if (o.reward === 'supplies') {
+        c.supplies = addStock(c.supplies, HQ.rewards.supplies.gives)
+        const g = HQ.rewards.supplies.gives as Partial<Stock>
+        c.hqNote.push(`${t}: done. HQ sent supplies: ${SUPPLY_IDS.filter((k) => g[k]).map((k) => `+${g[k]} ${SUPPLIES.names[k].toLowerCase()}`).join(', ')}.`)
+      } else if (o.reward === 'weapon') {
+        const id = HQ.guns[Math.floor(Math.random() * HQ.guns.length)]! as GunId
+        c.hqGun = id
+        c.hqNote.push(`${t}: done. HQ sent a ${GUN_DEFS[id].name.toLowerCase()}: it will be by the dump at dusk.`)
+      } else if (o.reward === 'medal') {
+        c.medals = (c.medals ?? 0) + 1
+        this.nerve = c.nerve = Math.min(100, this.nerve + HQ.rewards.medal.nerve)
+        c.hqNote.push(`${t}: done. A medal for the section! (nerve +${HQ.rewards.medal.nerve})`)
+      } else { man = true; c.hqNote.push(`${t}: done.`) }
+      bus.emit('orderJudged', { order: o.id, done, reward: done ? o.reward : '' })
+    }
+    this.orders = []
+    return man
+  }
+
+  /** Step 84: take (or drop) one of today's orders on the day screen. */
+  private takeOrder(id: HqOrder): void {
+    const c = this.campaign
+    if (!c) return
+    const list = loadOrders(c.orders), o = list.find((q) => q.id === id)
+    if (!o) return
+    o.taken = !o.taken
+    c.orders = list
+    this.campaignStore.save(c)
+    this.audio.play('paper', { volume: 0.5, group: 'effects' })
+    bus.emit('orderTaken', { order: id, taken: o.taken })
+    this.toDay()
+  }
+
   private newRaidNight(): void { this.raidLooted.clear(); this.raidHome.clear(); this.haul = []; this.raidWarned = false; this.pushed = false }
 
   /** Step 81: the man following you (Orders: Follow me), if he's alive and near enough to help. */
@@ -2294,6 +2599,10 @@ export class Game {
     const c = this.campaign
     if (!c || this.state.state !== 'campaignNight' || this.over) return
     const z = this.player.pos.z, f = this.nightT / CAMPAIGN.nightSec
+    if (this.hq.carrying && home(z)) { // Step 84: the dispatch case is back in the line
+      this.hq.carrying = false; this.hq.dispatchHome = true
+      this.combat.hud.banner('Dispatch case', 'Back in the line. HQ will have it at dawn', 3)
+    }
     if (home(z)) for (const id of this.raidLooted) {
       if (this.raidHome.has(id)) continue
       this.raidHome.add(id)
@@ -2309,11 +2618,12 @@ export class Game {
     }
     if (!this.pushed && f >= NIGHT.phases.smallHours) {
       this.pushed = true
-      const n = pushSize(c.night)
+      const n = isFinale(c.night) ? CAMPAIGN.finale.push : pushSize(c.night) // Step 85: the last night's is the great one
       for (let i = 0; i < n; i++) this.horde.debugSpawn(i % 5 === 4 ? 'runner' : 'shambler', -70 + Math.random() * 140, T.spawnZ + Math.random() * 10, true)
       this.combat.hud.banner('The Big Push', home(z) ? 'They are coming out of the fog all along the line' : 'They are coming, and you are still out there. Run!', 4)
       bus.emit('bigPush', { n, out: !home(z) })
     }
+    if (isFinale(c.night) && !this.finaleBoss && f >= CAMPAIGN.finale.mudbornAt) { this.finaleBoss = true; this.raiseBoss() } // Step 85
   }
 
   /** The Signal Quest (Step 35): picking up parts, the telephone. */
@@ -2709,7 +3019,7 @@ export class Game {
   raiseBoss(): void {
     if (this.boss.up || this.over) return
     const x = THREE.MathUtils.clamp(this.player.pos.x + (Math.random() - 0.5) * 16, T.x0 + 10, T.x1 - 10)
-    this.boss.start(x, T.front - MUDBORN.standOff - 9, healthMul(Math.max(1, this.horde.wave)))
+    this.boss.start(x, T.front - MUDBORN.standOff - 9, healthMul(this.state.mode === 'stand' && this.campaign ? nightWave(this.campaign.night) : Math.max(1, this.horde.wave)))
     bus.emit('bossRise', { at: { x, y: groundAt(x, T.front - 24), z: T.front - 24 } })
     this.player.shake(0.5)
     this.combat.hud.banner('The Mudborn', 'Something huge is rising out of the mud. Shoot the glowing wounds', 5)

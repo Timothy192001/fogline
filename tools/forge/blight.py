@@ -33,6 +33,9 @@ DEFAULT = {
     'soot': 0.2,              # hearth smoke on face and hands (adds to grime)
     'weather': 0.5,
     'stubble': 0.0,
+    'undershirt': 'linen',    # the shirt that shows at the collar
+    'scars': [],              # e.g. ["cheek_l", "brow_r"]: SCAR_PLACES, healed pale lines on the face
+    'teeth': {},              # e.g. {"missing": ["upper_left_2"], "yellow": 0.5}: used by the mouth step (38)
     'seed': 1,
     # dead only (trench's names)
     'skin': '#8a8a78', 'decay': 0.6, 'tears': 0.3, 'wounds': 5, 'blood': 0.5,
@@ -58,6 +61,7 @@ def to_trench(b):
         t[k] = False
     t['webbing'] = 'none'
     t['belt'] = b.get('belt', True)
+    t['shirt_under'] = colour(b.get('undershirt', 'linen'), DYES)  # what shows at the collar: a linen shirt, not WW1 flannel
     return t
 
 
@@ -69,3 +73,51 @@ def settings_blight(recipe):
 # once, when this module is loaded for a Blighthold recipe.
 if R.get('style') == 'blight':
     R['trench'] = to_trench(settings_blight(R))
+
+
+# ---------- scars ----------
+# Healed cuts on the face: a pale, slightly pink line with a darker rim, placed relative to the eyes.
+# Each place: start and end offsets (metres) from the midpoint between the eyes (x right of the figure, y up, z out).
+# Only x and y are used: the line is projected onto the front of the face (skin within SCAR_DEPTH behind the eyes).
+SCAR_PLACES = {
+    'cheek_l': ((0.030, -0.020, 0.010), (0.045, -0.060, 0.000)),
+    'cheek_r': ((-0.030, -0.020, 0.010), (-0.045, -0.060, 0.000)),
+    'brow_l': ((0.020, 0.030, 0.020), (0.040, 0.000, 0.012)),
+    'brow_r': ((-0.020, 0.030, 0.020), (-0.040, 0.000, 0.012)),
+    'chin': ((-0.010, -0.105, 0.010), (0.012, -0.125, 0.004)),
+    'lip': ((0.010, -0.070, 0.022), (0.014, -0.090, 0.020)),
+    'forehead': ((-0.030, 0.060, 0.012), (0.020, 0.075, 0.014)),
+    'nose': ((-0.006, -0.010, 0.035), (0.008, -0.030, 0.040)),
+}
+SCAR_WIDTH = 0.0026   # half-width of the pale line (m)
+SCAR_RIM = 0.0060     # how far the darker, puckered rim reaches
+SCAR_DEPTH = 0.04     # front of the head: skin no further than this behind the eyes (keeps the ears and the back clean)
+
+
+def seg_dist(P, a, b):
+    """Distance from points P (..., k) to the segment a-b (k-vectors)."""
+    ab = b - a; t = np.clip(((P - a) @ ab) / (ab @ ab), 0, 1)
+    return np.linalg.norm(P - (a + t[..., None] * ab), axis=-1)
+
+
+def skin(im, p, R, H, eye_centres):
+    out = trench.skin(im, p, R, H, eye_centres)
+    places = (R.get('blight') or {}).get('scars') or []
+    if not places or not eye_centres: return out
+    import kit
+    rgb = np.asarray(out, np.float32).copy(); size = rgb.shape[0]
+    P, T, UV = p['P'], p['T'], p['UV']
+    m, cover = kit.raster(T, UV, P, size)
+    mid = np.mean(eye_centres, axis=0)
+    for name in places:
+        a, b = ((mid + np.array(o))[:2] for o in SCAR_PLACES[name])
+        front = cover & (m[..., 2] > mid[2] - SCAR_DEPTH) & (m[..., 1] > mid[1] - 0.16) & (m[..., 1] < mid[1] + 0.12)
+        d = seg_dist(m[..., :2], a, b)
+        d[~front] = 1
+        line = np.clip(1 - d / SCAR_WIDTH, 0, 1)
+        rim = np.clip(1 - d / SCAR_RIM, 0, 1) - line
+        rgb = mix(rgb, rgb * np.array([0.72, 0.62, 0.62]), np.clip(rim, 0, 1) * 0.75)
+        rgb = mix(rgb, rgb * 0.4 + np.array([232, 196, 186]) * 0.62, np.clip(line * 1.4, 0, 0.95))
+    res = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    res.info.update(out.info)
+    return res

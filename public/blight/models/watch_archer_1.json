@@ -1,0 +1,21 @@
+{
+  "name": "Watch archer (Aldric)",
+  "id": "watch_archer_1",
+  "model": "watch_archer_1.glb",
+  "tiers": {
+    "low": "watch_archer_1.glb",
+    "medium": "watch_archer_1.glb",
+    "high": "watch_archer_1.glb",
+    "ultra": "watch_archer_1.glb"
+  },
+  "lod": "watch_archer_1.lod.glb",
+  "far": "watch_archer_1.far.glb",
+  "animations": "anims.glb",
+  "height": 1.625,
+  "builtHeight": 1.625,
+  "rig": "makehuman",
+  "hipScale": 0.9340219392816473,
+  "kind": "watch",
+  "style": "blight",
+  "gear": {}
+}

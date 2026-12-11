@@ -3,20 +3,20 @@
 
 export type KeyAction =
   | 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'jump' | 'crouch'
-  | 'reload' | 'use' | 'swap' | 'melee' | 'grenade' | 'shoulder' | 'pause' | 'inventory'
+  | 'reload' | 'use' | 'swap' | 'melee' | 'grenade' | 'shoulder' | 'pause' | 'inventory' | 'map'
 
 /** In the order Settings lists them, with what the row says. */
 export const KEY_ACTIONS: [KeyAction, string][] = [
   ['forward', 'Forward'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'],
   ['sprint', 'Run'], ['jump', 'Jump / vault'], ['crouch', 'Crouch'], ['reload', 'Reload'],
   ['use', 'Use / take'], ['swap', 'Swap gun'], ['melee', 'Melee'], ['grenade', 'Grenade'],
-  ['shoulder', 'Swap shoulder'], ['pause', 'Pause'], ['inventory', 'Inventory'],
+  ['shoulder', 'Swap shoulder'], ['pause', 'Pause'], ['inventory', 'Inventory'], ['map', 'Field map'],
 ]
 
 export const DEFAULT_KEYS: Record<KeyAction, string> = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', jump: 'Space',
   crouch: 'KeyC', reload: 'KeyR', use: 'KeyE', swap: 'KeyQ', melee: 'KeyV', grenade: 'KeyG',
-  shoulder: 'KeyX', pause: 'KeyP', inventory: 'KeyI',
+  shoulder: 'KeyX', pause: 'KeyP', inventory: 'KeyI', map: 'KeyM',
 }
 
 /** Keys that always do their action whatever the bindings say. Escape always pauses (browsers need it). */

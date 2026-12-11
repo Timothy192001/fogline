@@ -152,7 +152,7 @@ export interface PauseMenu {
  * A pause overlay with Resume / Settings / Quit. `onResume` runs when it closes, `onQuit` for the
  * main-menu button.
  */
-export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: () => void, onInventory?: () => void): PauseMenu {
+export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: () => void, onInventory?: () => void, onMap?: () => void): PauseMenu {
   const el = document.createElement('div')
   el.className = 'overlay'
   el.hidden = true
@@ -162,6 +162,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
       <div class="main">
         <button data-a="resume" class="big">Resume</button>
         ${onInventory ? '<button data-a="inventory">Inventory</button>' : ''}
+        ${onMap ? '<button data-a="map">Field map</button>' : ''}
         <button data-a="settings">Settings</button>
         <button data-a="quit">Main menu</button>
       </div>
@@ -183,6 +184,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
     if (a === 'resume') api.close()
     if (a === 'inventory') { api.close(); onInventory?.() }
+    if (a === 'map') { api.close(); onMap?.() }
     if (a === 'settings') show(true)
     if (a === 'back') show(false)
     if (a === 'quit') { open = false; el.hidden = true; onQuit() }
@@ -216,7 +218,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
       </div>
       <div class="page mode" hidden>
         <button data-a="mode-hold" class="big mode-btn">Hold the Line<small>Endless waves, one night. Hold as long as you can.</small></button>
-        <button data-a="mode-stand" class="mode-btn">Last Stand <em>(early)</em><small>A campaign, night after night, with a day between. ${o.onContinue ? 'Starts a new one: your saved campaign is lost.' : 'Bare bones for now.'}</small></button>
+        <button data-a="mode-stand" class="mode-btn">Last Stand<small>A campaign of 14 nights in the line, with a day between. Hold to the last night's Big Push, or blow every nest and hold one more night. ${o.onContinue ? 'Starts a new one: your saved campaign is lost.' : ''}</small></button>
       </div>
       <div class="page how" hidden>${how}
         <p>Stand on the fire step to see over the sandbags; crouch to duck. Ladders: walk into them.

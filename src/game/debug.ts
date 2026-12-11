@@ -29,6 +29,8 @@ debugKey('l', 'Stalker', (g) => { const p = g.player.pos; g.horde.debugSpawn('st
 debugKey('t', 'Brute', (g) => { const p = g.player.pos; const z = g.horde.debugSpawn('tank', p.x, Math.min(p.z, -1) - 16); z?.setBrute(true) })
 debugKey('z', 'Mudborn', (g) => g.raiseBoss())
 debugKey('j', 'jump to dawn', (g) => g.debugDawn())
+debugKey('g', 'Last Stand: to the last night', (g) => g.debugNight(14))
+debugKey('x', 'Last Stand: the section falls', (g) => g.debugLose())
 debugKey('o', 'drop', (g) => { const p = g.player.pos, k = DROP_KINDS[Math.floor(Math.random() * DROP_KINDS.length)]; g.drops.spawn(k, p.x + Math.sin(g.player.yaw) * -3, p.z + Math.cos(g.player.yaw) * -3) })
 
 export class DebugOverlay {

@@ -1,0 +1,56 @@
+{
+ "name": "Shambler (broad)",
+ "id": "dead_shambler_broad",
+ "role": "dead",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brownlight",
+  "eyebrows": "eyebrow002",
+  "shoes": "shoes03",
+  "age": 0.55,
+  "muscle": 0.7,
+  "weight": 0.75,
+  "height": 0.55,
+  "proportions": 0.6,
+  "skin": "middleage_african_male",
+  "hair": "short01",
+  "hair_color": "#151110",
+  "top": "male_casualsuit01",
+  "race": {
+   "african": 0.88,
+   "caucasian": 0.06,
+   "asian": 0.06
+  },
+  "face": {}
+ },
+ "blight": {
+  "kind": "dead",
+  "cloth": "walnut",
+  "hose": "grey",
+  "shoes": "worn",
+  "mud": 0.6,
+  "grime": 0.5,
+  "weather": 0.3,
+  "skin": "#7f7a68",
+  "decay": 0.65,
+  "tears": 0.35,
+  "wounds": 6,
+  "blood": 0.6,
+  "teeth": {
+   "missing": [
+    "upper_left_3",
+    "lower_right_2"
+   ],
+   "yellow": 0.9
+  },
+  "seed": 401,
+  "scars": []
+ }
+}

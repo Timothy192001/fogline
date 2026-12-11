@@ -1,0 +1,55 @@
+{
+ "name": "Shambler (woman)",
+ "id": "dead_shambler_woman",
+ "role": "dead",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 0.0,
+  "eye_color": "brownlight",
+  "eyebrows": "eyebrow003",
+  "shoes": "shoes01",
+  "age": 0.5,
+  "muscle": 0.4,
+  "weight": 0.45,
+  "height": 0.5,
+  "proportions": 0.6,
+  "skin": "middleage_caucasian_female",
+  "hair": "long01",
+  "hair_color": "#5a3a22",
+  "top": "female_casualsuit01",
+  "race": {
+   "caucasian": 0.7,
+   "african": 0.15000000000000002,
+   "asian": 0.15000000000000002
+  },
+  "face": {}
+ },
+ "blight": {
+  "kind": "dead",
+  "cloth": "woad_faded",
+  "hose": "walnut",
+  "shoes": "worn",
+  "mud": 0.6,
+  "grime": 0.5,
+  "weather": 0.3,
+  "skin": "#a09a88",
+  "decay": 0.6,
+  "tears": 0.3,
+  "wounds": 5,
+  "blood": 0.5,
+  "teeth": {
+   "missing": [
+    "upper_left_3"
+   ],
+   "yellow": 0.9
+  },
+  "seed": 402,
+  "scars": []
+ }
+}

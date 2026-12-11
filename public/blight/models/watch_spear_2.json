@@ -1,0 +1,21 @@
+{
+  "name": "Watch spearwoman (Maud)",
+  "id": "watch_spear_2",
+  "model": "watch_spear_2.glb",
+  "tiers": {
+    "low": "watch_spear_2.glb",
+    "medium": "watch_spear_2.glb",
+    "high": "watch_spear_2.glb",
+    "ultra": "watch_spear_2.glb"
+  },
+  "lod": "watch_spear_2.lod.glb",
+  "far": "watch_spear_2.far.glb",
+  "animations": "anims.glb",
+  "height": 1.79,
+  "builtHeight": 1.79,
+  "rig": "makehuman",
+  "hipScale": 1.0319949034154252,
+  "kind": "watch",
+  "style": "blight",
+  "gear": {}
+}

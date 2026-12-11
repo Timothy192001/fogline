@@ -3,7 +3,8 @@ import type { KV } from '../save.ts'
 import { SafeStore } from '../save.ts'
 import { startStock } from './supplies.ts'
 import { newBase } from '../base.ts'
-import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, migrateCampaign } from './campaign.ts'
+import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, migrateCampaign, won, isFinale } from './campaign.ts'
+import { NESTS } from './nests.ts'
 
 const mem = (): KV => {
   const m = new Map<string, string>()
@@ -33,9 +34,27 @@ const mem = (): KV => {
 {
   const kv = mem(); kv.setItem(CAMPAIGN.key, '{bad'); assert.equal(new CampaignStore(kv).load(), null)
   assert.equal(migrateCampaign({ night: 0 }), null)
-  assert.deepEqual(migrateCampaign({ night: 4.7, dead: [5, 5, -1, 'x', 2], kills: -3 }), { version: CAMPAIGN.version, night: 4, dead: [2, 5], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0 })
+  assert.deepEqual(migrateCampaign({ night: 4.7, dead: [5, 5, -1, 'x', 2], kills: -3 }), { version: CAMPAIGN.version, night: 4, dead: [2, 5], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0, nests: [], orders: [], medals: 0, hqNote: [], hqGun: null, clearedOn: 0 })
   const blocked: KV = { getItem() { throw new Error('no') }, setItem() { throw new Error('no') }, removeItem() { throw new Error('no') } }
   const st = new CampaignStore(new SafeStore(blocked)); st.save(newCampaign()); assert.equal(st.load()?.night, 1)
+}
+// Step 85: winning: hold the last night, or every nest gone and one more night held after it; the last night is the finale
+{
+  assert.equal(won(CAMPAIGN.nights - 1, 0), null); assert.equal(won(CAMPAIGN.nights, 0), 'nights')
+  assert.equal(won(8, 8), null); assert.equal(won(9, 8), 'nests'); assert.equal(won(5, 0), null)
+  assert.ok(isFinale(CAMPAIGN.nights)); assert.ok(!isFinale(CAMPAIGN.nights - 1))
+}
+// Step 85: save version 2: a version 1 save moves on (new fields default; every nest already gone counts as cleared)
+{
+  assert.equal(CAMPAIGN.version, 2)
+  const v1 = { version: 1, night: 9, dead: [1], kills: 300, nests: NESTS.spots.map((n) => n.id), raids: ['plane'], raidsDone: 2 }
+  const c = migrateCampaign(v1)!
+  assert.equal(c.version, 2); assert.equal(c.clearedOn, 8); assert.deepEqual(c.orders, []); assert.equal(c.medals, 0); assert.equal(c.hqGun, null)
+  assert.equal(c.raidsDone, 2); assert.deepEqual(c.dead, [1])
+  assert.equal(migrateCampaign({ ...v1, nests: ['n1'] })!.clearedOn, 0)
+  assert.equal(migrateCampaign({ version: 2, night: 9, clearedOn: 40 })!.clearedOn, 9)
+  const kv = mem(); kv.setItem(CAMPAIGN.key, JSON.stringify(v1)); const st = new CampaignStore(kv)
+  assert.equal(st.load()!.version, 2); st.save(st.load()!); assert.equal(JSON.parse(kv.getItem(CAMPAIGN.key)!).version, 2)
 }
 // the flow: calm at first, quickest near the peak, nothing at dawn
 {

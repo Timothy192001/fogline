@@ -68,6 +68,17 @@ def build(recipe_path):
 BLIGHT_OUT = os.path.join(ROOT, 'public', 'blight', 'models')
 
 
+def blight_budget(cid):
+    """Triangle budget for a Blighthold model, by id prefix (tools/blight/budget.json, as npm run size checks it)."""
+    b = json.load(open(os.path.join(ROOT, 'tools', 'blight', 'budget.json')))
+    pre = next((k for k in b['byPrefix'] if cid.startswith(k)), None)
+    return b['byPrefix'][pre] if pre else b['default']
+
+
+def blight_fit(inp, out, cap, level):
+    subprocess.run(['node', os.path.join(ROOT, 'tools', 'blight', 'fit-budget.mjs'), inp, out, str(int(cap)), level], check=True)
+
+
 def build_blight(recipe_path, R):
     """Blighthold recipe ("style": "blight"): medieval painters (blight.py), output in public/blight/models/:
     <id>.glb (1k textures, Low/Medium), <id>_2k.glb (2k textures, High/Ultra; only if the recipe lists "2k" in
@@ -83,20 +94,23 @@ def build_blight(recipe_path, R):
         p = lambda n: os.path.join(tmp, n)
         run('mh_body.py', os.path.join(recipe_mod.ASSETS, 'skeleton_base.glb'), p('1.glb'), env=env)
         run('paint.py', p('1.glb'), p('pre.glb'), env=env)
+        cap = blight_budget(cid)  # every level is fitted under its budget (full, .lod 27.5%, .far 8.8%)
         run('optimize.py', p('pre.glb'), p('final.glb'), env=dict(env, FORGE_TEXLIMIT='1024'))
-        node('compress', p('final.glb'), out(cid + '.glb'))
+        blight_fit(p('final.glb'), p('finalfit.glb'), cap, 'full')
+        node('compress', p('finalfit.glb'), out(cid + '.glb'))
         if '2k' in tiers:
             run('optimize.py', p('pre.glb'), p('final2k.glb'), env=dict(env, FORGE_TEXLIMIT='2048'))
-            node('compress', p('final2k.glb'), out(cid + '_2k.glb'))
+            blight_fit(p('final2k.glb'), p('final2kfit.glb'), cap, 'full')
+            node('compress', p('final2kfit.glb'), out(cid + '_2k.glb'))
             if open(out(cid + '_2k.glb'), 'rb').read() == open(out(cid + '.glb'), 'rb').read():
                 # nothing was painted above 1024 px yet (the 2k painters come with Step 29): no duplicate file
                 os.remove(out(cid + '_2k.glb')); tiers = [t for t in tiers if t != '2k']
                 print('  2k: same as 1k (no texture painted above 1024 px), not written')
         run('optimize.py', p('pre.glb'), p('lodtex.glb'), env=dict(env, FORGE_TEXLIMIT='256'))
-        node('lod', p('lodtex.glb'), p('lod.glb'), '0.25')
+        blight_fit(p('lodtex.glb'), p('lod.glb'), cap * 0.275, 'lod')
         node('compress', p('lod.glb'), out(cid + '.lod.glb'))
         run('optimize.py', p('pre.glb'), p('fartex.glb'), env=dict(env, FORGE_TEXLIMIT='128'))
-        node('lod', p('fartex.glb'), p('far.glb'), '0.045')  # asks 4.5%: small parts (eyes, brows) can't shrink, so it lands near 8%
+        blight_fit(p('fartex.glb'), p('far.glb'), cap * 0.088, 'far')
         node('compress', p('far.glb'), out(cid + '.far.glb'))
         from gltf import GLB
         extras = GLB(p('final.glb')).json.get('asset', {}).get('extras', {})

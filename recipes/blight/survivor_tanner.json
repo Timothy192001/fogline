@@ -1,0 +1,51 @@
+{
+ "name": "Tanner (Ysolt)",
+ "id": "survivor_tanner",
+ "role": "survivor",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 0.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow012",
+  "shoes": "shoes03",
+  "age": 0.32,
+  "muscle": 0.5,
+  "weight": 0.4,
+  "height": 0.56,
+  "proportions": 0.6,
+  "skin": "young_african_female",
+  "hair": "afro01",
+  "hair_color": "#100c0a",
+  "top": "female_casualsuit01",
+  "race": {
+   "african": 0.88,
+   "caucasian": 0.06,
+   "asian": 0.06
+  },
+  "face": {
+   "head/head-oval": 0.25
+  }
+ },
+ "blight": {
+  "kind": "villager",
+  "cloth": "madder",
+  "hose": "russet",
+  "shoes": "tan",
+  "stubble": 0,
+  "weather": 0.55,
+  "soot": 0.2,
+  "scars": [
+   "chin"
+  ],
+  "teeth": {
+   "missing": []
+  },
+  "seed": 305
+ }
+}

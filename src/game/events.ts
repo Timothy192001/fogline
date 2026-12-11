@@ -44,6 +44,14 @@ export interface GameEvents {
   /** Step 81: a raid target searched out and brought home; the Big Push at the small hours (out: you were still out there). */
   raidHome: { site: string }
   bigPush: { n: number; out: boolean }
+  /** Step 83: a charge planted on a nest, and a nest blown up (`left`: how many still grow). */
+  chargePlanted: { nest: string }
+  nestDestroyed: { nest: string; left: number }
+  /** Step 84: an order from HQ taken (or dropped) on the day screen, and judged at dawn. */
+  orderTaken: { order: string; taken: boolean }
+  orderJudged: { order: string; done: boolean; reward: string }
+  /** Step 85: Last Stand won at dawn (how: 'nights' or 'nests'). */
+  campaignWon: { how: string; nights: number }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

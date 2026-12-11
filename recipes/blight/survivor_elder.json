@@ -1,0 +1,56 @@
+{
+ "name": "Elder (Hob)",
+ "id": "survivor_elder",
+ "role": "survivor",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "grey",
+  "eyebrows": "eyebrow006",
+  "shoes": "shoes04",
+  "age": 0.9,
+  "muscle": 0.3,
+  "weight": 0.4,
+  "height": 0.45,
+  "proportions": 0.6,
+  "skin": "old_caucasian_male",
+  "hair": "short04",
+  "hair_color": "#d0ccc4",
+  "top": "male_casualsuit01",
+  "race": {
+   "caucasian": 0.9,
+   "african": 0.04999999999999999,
+   "asian": 0.04999999999999999
+  },
+  "face": {
+   "head/head-oval": 0.2
+  }
+ },
+ "blight": {
+  "kind": "villager",
+  "cloth": "grey",
+  "hose": "black",
+  "shoes": "worn",
+  "stubble": 0.5,
+  "weather": 0.55,
+  "soot": 0.3,
+  "scars": [
+   "brow_l"
+  ],
+  "teeth": {
+   "missing": [
+    "upper_left_1",
+    "upper_right_2",
+    "lower_left_3"
+   ],
+   "yellow": 0.8
+  },
+  "seed": 302
+ }
+}

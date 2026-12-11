@@ -1,0 +1,21 @@
+{
+  "name": "Watch spearman (Tobin)",
+  "id": "watch_spear_3",
+  "model": "watch_spear_3.glb",
+  "tiers": {
+    "low": "watch_spear_3.glb",
+    "medium": "watch_spear_3.glb",
+    "high": "watch_spear_3.glb",
+    "ultra": "watch_spear_3.glb"
+  },
+  "lod": "watch_spear_3.lod.glb",
+  "far": "watch_spear_3.far.glb",
+  "animations": "anims.glb",
+  "height": 1.399,
+  "builtHeight": 1.399,
+  "rig": "makehuman",
+  "hipScale": 0.7812365758107611,
+  "kind": "watch",
+  "style": "blight",
+  "gear": {}
+}

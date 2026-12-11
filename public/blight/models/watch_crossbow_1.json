@@ -1,0 +1,21 @@
+{
+  "name": "Watch crossbowman (Brannoc)",
+  "id": "watch_crossbow_1",
+  "model": "watch_crossbow_1.glb",
+  "tiers": {
+    "low": "watch_crossbow_1.glb",
+    "medium": "watch_crossbow_1.glb",
+    "high": "watch_crossbow_1.glb",
+    "ultra": "watch_crossbow_1.glb"
+  },
+  "lod": "watch_crossbow_1.lod.glb",
+  "far": "watch_crossbow_1.far.glb",
+  "animations": "anims.glb",
+  "height": 1.74,
+  "builtHeight": 1.74,
+  "rig": "makehuman",
+  "hipScale": 1.0127775631968015,
+  "kind": "watch",
+  "style": "blight",
+  "gear": {}
+}

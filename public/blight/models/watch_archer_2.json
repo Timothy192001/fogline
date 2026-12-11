@@ -1,0 +1,21 @@
+{
+  "name": "Watch archer (Nell)",
+  "id": "watch_archer_2",
+  "model": "watch_archer_2.glb",
+  "tiers": {
+    "low": "watch_archer_2.glb",
+    "medium": "watch_archer_2.glb",
+    "high": "watch_archer_2.glb",
+    "ultra": "watch_archer_2.glb"
+  },
+  "lod": "watch_archer_2.lod.glb",
+  "far": "watch_archer_2.far.glb",
+  "animations": "anims.glb",
+  "height": 1.48,
+  "builtHeight": 1.48,
+  "rig": "makehuman",
+  "hipScale": 0.858187388011614,
+  "kind": "watch",
+  "style": "blight",
+  "gear": {}
+}

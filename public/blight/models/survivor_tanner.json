@@ -1,0 +1,21 @@
+{
+  "name": "Tanner (Ysolt)",
+  "id": "survivor_tanner",
+  "model": "survivor_tanner.glb",
+  "tiers": {
+    "low": "survivor_tanner.glb",
+    "medium": "survivor_tanner.glb",
+    "high": "survivor_tanner.glb",
+    "ultra": "survivor_tanner.glb"
+  },
+  "lod": "survivor_tanner.lod.glb",
+  "far": "survivor_tanner.far.glb",
+  "animations": "anims.glb",
+  "height": 1.509,
+  "builtHeight": 1.509,
+  "rig": "makehuman",
+  "hipScale": 0.8680615895131334,
+  "kind": "villager",
+  "style": "blight",
+  "gear": {}
+}
