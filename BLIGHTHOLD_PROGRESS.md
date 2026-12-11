@@ -8,8 +8,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 3 | The mode card | DONE | ee120b9 | Blighthold card under Credits on the title (phone portrait/landscape/desktop shots in reference/blight/03); ?mode=blight shows Coming soon + Back; WW1 Play unchanged |
 | 4 | The lazy-loaded Blighthold chunk | DONE | bfac93b | src/blight/mode.ts (enterBlight/leaveBlight) builds to its own mode-*.js chunk; entry 951.8 -> 952.9 KB; loading panel with Back; npm test runs no-static-import check |
 | 5 | Split loading so each mode only downloads its own things | DONE | fe0518a | ?mode=blight never builds the WW1 Game: network = entry JS + CSS + mode chunk only (no models/audio). WW1 path untouched so time-to-Play unchanged. src/blight/assets.ts loader (progress, 2 retries, cancel) + manifest.ts + tests; public/blight/{models,textures,audio} READMEs |
-| 6 | Size check (`npm run size`) | DONE |  | tools/blight/size-check.mjs: WW1 entry vs baseline (+1.1 KB), Blighthold first-play/streamed MB per tier from the manifest, texture pixel caps (PNG/JPEG/WebP/KTX2 headers), GLB triangle budgets (tools/blight/budget.json) |
-| 7 | Memory accounting and the dispose path | TODO |  |  |
+| 6 | Size check (`npm run size`) | DONE | 9a693cb | tools/blight/size-check.mjs: WW1 entry vs baseline (+1.1 KB), Blighthold first-play/streamed MB per tier from the manifest, texture pixel caps (PNG/JPEG/WebP/KTX2 headers), GLB triangle budgets (tools/blight/budget.json) |
+| 7 | Memory accounting and the dispose path | DONE |  | src/blight/memory.ts Tracker + GPU estimate (+tests); app/world lifecycle; npm run memcheck 5x20s: after-leave geometries 2->2, textures 2->2, heap 5.5->5.8 MB. Back to Fogline = page load on every device (0b) |
 | 8 | Quality tiers for Blighthold | TODO |  |  |
 | 9 | The Close-up Bench | TODO |  |  |
 | 10 | First playable shell | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 6/130
+Done: 7/130

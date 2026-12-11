@@ -654,6 +654,21 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - `src/style.css`: the `.mode-card` styles at the end (and a 3-column title grid on short landscape screens when the card
   is there).
 - `src/main.ts`: reads `?mode=blight` before creating `Game`.
+- `package.json`: `npm run size` (Step 6) and `npm run memcheck` (Step 7) scripts.
+
+### Blighthold systems
+- **App** (`src/blight/app.ts`): its own renderer and loop, the Blighthold title card ("Enter Thornwick" / "Back to
+  Fogline"), and the world's lifecycle. `window.blight` is the app (test hook). `?mode=blight&play` enters at once.
+- **World** (`src/blight/world.ts`): one visit to Thornwick. Everything it makes goes through its `Tracker`.
+- **Memory** (`src/blight/memory.ts`): `Tracker.track(obj)` (geometry, material + its textures, texture, render target,
+  whole object trees, audio buffers, DOM nodes), `listen()`, `timeout()`, `interval()`, `estimate()` (GPU bytes),
+  `dispose()`. `npm run memcheck` (`tools/blight/memory-cycle.cjs`, env `CYCLES`, `PLAY_MS`) enters/leaves 5 times and
+  fails on >10% growth; results in `reference/blight/memory.json`.
+- **Assets** (`src/blight/assets.ts` + `manifest.ts`): every file by tier; `AssetLoader` (progress, 2 retries, cancel);
+  colour space by suffix (`_col` sRGB; `_nrm _rgh _ao _h _orm _msk _thk` linear).
+- **Size** (`npm run size`, `tools/blight/size-check.mjs`): WW1 entry chunk vs baseline, per-tier download, texture pixel
+  caps, model triangle budgets (`tools/blight/budget.json`).
+- **Screenshots**: `node tools/blight/shot.cjs "<query>" out.png [desktop|phone|phoneP|small|smallP|big|bigP] [waitMs] [js]`.
 
 ### Blighthold: Things Tim can change easily
 - (tables are listed here as they are added)
