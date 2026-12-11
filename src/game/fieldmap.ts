@@ -9,7 +9,7 @@ import { RUIN } from './rules/ruin.ts'
 import { DUGOUT } from './rules/dugout.ts'
 import { COMPASS, toMap, heading } from './rules/compass.ts'
 
-export interface MapPlace { x: number; z: number; label: string; kind: 'raid' | 'done' | 'site' | 'dump' | 'crate' }
+export interface MapPlace { x: number; z: number; label: string; kind: 'raid' | 'done' | 'site' | 'dump' | 'crate' | 'nest' }
 
 const INK = '#3a2e22', PENCIL = '#6d604c', RED = '#a2281c'
 
@@ -75,7 +75,8 @@ export function fieldMapSvg(places: MapPlace[], me?: { x: number; z: number; yaw
   const M = COMPASS.map
   const marks = places.map((p) => {
     const [u, v] = toMap(p.x, p.z)
-    const icon = p.kind === 'crate' ? `<rect x="-7" y="-6" width="14" height="12" class="ic"/>`
+    const icon = p.kind === 'nest' ? `<path d="M-9 3C-9 -8 9 -8 9 3C4 6 -4 6 -9 3Z" class="blob"/>`
+      : p.kind === 'crate' ? `<rect x="-7" y="-6" width="14" height="12" class="ic"/>`
       : p.kind === 'dump' ? `<path d="M-8 6L0 -7L8 6Z" class="ic"/>`
       : p.kind === 'done' ? `<path d="M-7 0L-2 6L8 -6" class="ic tick"/>`
       : `<circle r="9" class="ic ring"/><path d="M-6 -6L6 6M6 -6L-6 6" class="ic"/>`
@@ -93,7 +94,7 @@ export function fieldMapSvg(places: MapPlace[], me?: { x: number; z: number; yaw
     .hut{fill:${INK};opacity:.75}.ruin{fill:none;stroke:${INK};stroke-width:2.5;stroke-dasharray:14 5}
     .lbl{font:italic 25px Georgia,'Times New Roman',serif;fill:${INK};text-anchor:middle}.lbl.sm{font-size:20px}.lbl.big{font-size:34px;opacity:.6}
     .north{fill:${INK}}.scale{stroke:${INK};stroke-width:2;fill:none}
-    .ic{fill:none;stroke:${RED};stroke-width:2.5}.done .ic{stroke:#3d6b34}.dump .ic,.crate .ic,.site .ic{stroke:${INK}}.site{opacity:.7}.place .lbl{fill:${RED}}.done .lbl{fill:#3d6b34}.dump .lbl,.crate .lbl,.site .lbl{fill:${INK}}</style>
+    .ic{fill:none;stroke:${RED};stroke-width:2.5}.done .ic{stroke:#3d6b34}.dump .ic,.crate .ic,.site .ic{stroke:${INK}}.site{opacity:.7}.blob{fill:#5a1a12;stroke:${INK};stroke-width:1.5}.nest .lbl{fill:#5a1a12}.place .lbl{fill:${RED}}.done .lbl{fill:#3d6b34}.dump .lbl,.crate .lbl,.site .lbl{fill:${INK}}</style>
     <rect width="${M.w}" height="${M.h}" fill="#dccca4"/>${sketchBase()}${marks}${you}</svg>`
 }
 

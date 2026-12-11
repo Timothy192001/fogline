@@ -42,7 +42,7 @@ export interface DayInfo {
   /** Step 80: a row per defence socket: where, what stands there (pct -1: empty), and buttons [action, label, cost, why not]. */
   defences: { where: string; name: string; does: string; pct: number; acts: [string, string, string, string][] }[]
   /** Step 81: the raid targets (chosen for tonight or not, how far out), how many may be chosen, the clock time to be back by, raids done. */
-  raids: { rows: { id: string; name: string; says: string; chosen: boolean; far: number }[]; max: number; back: string; done: number; map: string }
+  raids: { rows: { id: string; name: string; says: string; chosen: boolean; far: number }[]; max: number; back: string; done: number; map: string; nests: { left: number; gone: number; extra: number; charges: number } }
 }
 
 const TABS: [string, string][] = [
@@ -171,7 +171,9 @@ export class DayScreen {
     return `<p>Choose up to ${R.max} targets for tonight. Go over the top by the ladders, search everything there, and be back in the line by <b>${R.back} to dawn</b>: the small hours bring the Big Push out of the fog.</p>` +
       R.map + '<p class="dim">Take a man with you (hold use for Orders: Follow me). He searches with you, quicker, and carries a find of his own home, if he lives.</p>' +
       `<div class="slots">${R.rows.map((r) => `<div class="slot${r.chosen ? '' : ' empty'}"><span class="slot-name">${r.name} · ${r.far} m out<i>${r.says}</i></span><div class="slot-opts"><button data-a="raid-${r.id}"${!r.chosen && n >= R.max ? ' disabled title="Two a night"' : ''} class="${r.chosen ? 'on' : ''}">${r.chosen ? 'Chosen ✓' : 'Raid it'}</button></div></div>`).join('')}</div>` +
-      (R.done ? `<p class="dim">Raids brought home so far: ${R.done}.</p>` : '')
+      (R.done ? `<p class="dim">Raids brought home so far: ${R.done}.</p>` : '') +
+      `<h3 class="day-h">Nests</h3><p>${R.nests.left ? `${R.nests.left} nest${R.nests.left === 1 ? '' : 's'} growing out in no-man's-land (marked on the map), sending about <b>${R.nests.extra}</b> more of them a night.` : 'No nests growing out there now.'}${R.nests.gone ? ` ${R.nests.gone} blown up so far.` : ''}</p>` +
+      `<p class="dim">Blow one with a demolition charge: hold use on the nest to plant it, then get clear and hold off what it sends until it goes up. Charges are made at the Workshop (Make tab) or found. You have ${R.nests.charges}.</p>`
   }
 
   /** Step 80: the defence sockets out in no-man's-land and on the fire step. */

@@ -1,13 +1,24 @@
 {
-  "when": "2026-12-11T19:54:27.912Z",
+  "when": "2026-12-11T20:11:19.241Z",
   "tier": "medium",
   "viewport": "844x390",
   "results": {
-    "support": {
-      "label": "support trench (Step 23), looking along it",
-      "triangles": 299125,
-      "calls": 195,
-      "gameMsInfoOnly": 9.1,
+    "front": {
+      "label": "start, looking out at x 0",
+      "triangles": 387140,
+      "calls": 193,
+      "gameMsInfoOnly": 15.8,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "along-left": {
+      "label": "along the trench, left",
+      "triangles": 439522,
+      "calls": 248,
+      "gameMsInfoOnly": 16,
       "budget": {
         "triangles": 480000,
         "calls": 270

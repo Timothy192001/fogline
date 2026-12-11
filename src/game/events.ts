@@ -44,6 +44,9 @@ export interface GameEvents {
   /** Step 81: a raid target searched out and brought home; the Big Push at the small hours (out: you were still out there). */
   raidHome: { site: string }
   bigPush: { n: number; out: boolean }
+  /** Step 83: a charge planted on a nest, and a nest blown up (`left`: how many still grow). */
+  chargePlanted: { nest: string }
+  nestDestroyed: { nest: string; left: number }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

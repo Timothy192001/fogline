@@ -790,6 +790,19 @@ not chosen, the dump; the Crate in Hold); you as a red arrow turned to your head
 'map' in keymap.ts, rebindable; input.ts `map` edge) or Pause > Field map (menu.ts `onMap`); pauses Hold the Line
 like the Kit screen. The day screen's Raids tab shows the same map. touch-layout now checks `.compass`.
 
+**Nests (Step 83):** src/game/rules/nests.ts (`NESTS`: five spots, how many have grown by which night, seconds between
+two zombies from a nest and while a charge burns, planting time, reach, fuse, the blast; `nestsOn`, `extraPerNight`,
+`nestKind`, `blastHurt`, `Fuse`, `loadNests`, tested). src/game/nests.ts draws them: a lumpy mound each (one shared
+material whose glow and swell beat, faster on the one with a charge), the dead and wire round them (one mesh and one
+LineSegments for all), the charge with a blinking lamp. game.ts: interact `nest-<id>` (PLANT, hold 2.5 s, needs a
+demolition charge: crafted at the Workshop, found in the artillery loot), `plantCharge`, `updateNests` (each nest
+sends a shambler (later a runner too) every 40 s from beside it, every 2.2 s while its fuse burns; the blast: a big
+`combat.blast`, the shell sound, `blastHurt` on you and the men within 12 m; the nest is gone for good: campaign
+`nests`). Day screen Raids tab: how many grow, the extra a night they send, charges you have; the map marks them.
+Events `chargePlanted`, `nestDestroyed`. Step 85 uses "all nests gone" as a win.
+
+**perf spikes (seen Steps 82-83):** a full `npm run perf` now and then puts one Hold the Line view far over (support 759k / 321, front 721k / 296) and a rerun with `--only <view>` gives the usual figure (299k / 195, 387k / 193). It happens on commits before Steps 81-83 too. Rerun the view before chasing it; if it keeps happening, look at what spawns or flashes in the first seconds of Hold.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -885,6 +898,7 @@ like the Kit screen. The day screen's Raids tab shows the same map. touch-layout
 - Defences: prices, how fast each wears, how slow wire makes them, the pit's burn, where the sockets are: `DEFENCES` (src/game/rules/defences.ts).
 - Raids: where the targets are, what they bring home, the warning time, the Big Push's size, how much a companion helps: `RAIDS` (src/game/rules/raids.ts). What they hold: `LOOT.tables` crashedPlane / artillery / officerDugout (src/game/loot.ts).
 - Compass and map: how wide the strip is, tick spacing, when the Line marker appears, what part of the field the map shows: `COMPASS` (src/game/rules/compass.ts). Map colours and label sizes: the `<style>` in src/game/fieldmap.ts.
+- Nests: where they grow, how many by which night, how often they send one, the fuse and the blast: `NESTS` (src/game/rules/nests.ts).
 - Squad orders: how long to hold for the wheel, who can hear you, where a follower walks, a gunner's rate, the wheel's words: `ORDERS` (src/game/rules/orders.ts).
 - Skills: how much each level gives, how fast they're learned, the level steps, the manual: `SKILLS`, `SKILL` (src/game/rules/skills.ts).
 - Squad traits: what they do, the name pool, how often a new man comes: `TRAITS`, `PEOPLE` (src/game/rules/people.ts).

@@ -39,6 +39,8 @@ import { fitFov } from '../engine/orient.ts'
 import { Emplacements, HMG, MG_TUNE, MountedGun } from './emplacement.ts'
 import { DefenceScene } from './defences.ts'
 import { RaidSites } from './raidsites.ts'
+import { NestScene } from './nests.ts'
+import { NESTS, nestsOn, extraPerNight, nestKind, blastHurt, Fuse, loadNests } from './rules/nests.ts'
 import { FieldMapScreen, fieldMapSvg, type MapPlace } from './fieldmap.ts'
 import { COMPASS, heading, bearing, relative, stripAt, distLabel } from './rules/compass.ts'
 import { RAIDS, RAID_IDS, toggleRaid, siteOf, looted, pushSize, home, loadRaids, type RaidId } from './rules/raids.ts'
@@ -327,6 +329,12 @@ export class Game {
   /** Step 81: the raid targets out in no-man's-land; tonight's (chosen on the day screen), those searched out, those
    *  brought home; what a companion carries; and the night's warnings. */
   raidSites!: RaidSites
+  /** Step 83: the nests out in no-man's-land, those blown up (the campaign's), the charge burning on one, and each
+   *  nest's clock to its next zombie. */
+  nestScene!: NestScene
+  private nestsGone: string[] = []
+  private fuse: Fuse | null = null
+  private nestT = new Map<string, number>()
   /** Step 82: the field map screen. */
   fieldMap!: FieldMapScreen
   private raidsTonight: RaidId[] = []
@@ -498,6 +506,7 @@ export class Game {
       for (const b of rb) { const i = w.indexOf(b); if (i >= 0) w.splice(i, 1) }
       if (mode === 'stand') w.push(...rb)
       this.raidSites.visible = mode === 'stand'; this.raidsTonight = []; this.newRaidNight() }
+    this.nestScene.visible = mode === 'stand'; this.nestsGone = []; this.fuse = null; this.nestScene.show([]); this.nestScene.setCharge(null) // Step 83
     this.dumpMesh.visible = mode === 'stand'
     this.facilityModels.mesh.visible = mode === 'stand'
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
@@ -540,6 +549,7 @@ export class Game {
       this.campaign.me = this.meJSON() }
     this.campaign.health.forEach((h, i) => { const m = this.squad.men[i]; if (m?.alive) m.hp = Math.max(1, Math.round(h * SQUAD.hp)) })
     this.defences = this.campaign.defences = loadDefences(this.campaign.defences) // Step 80
+    this.nestsGone = this.campaign.nests = loadNests(this.campaign.nests) // Step 83
     this.campaignStore.save(this.campaign)
     if (saved) this.toDay()
     else this.startNight()
@@ -577,6 +587,7 @@ export class Game {
     this.facilityModels.show(c.base, true)
     this.showDefences() // Step 80: tonight's defences, mines laid fresh
     this.raidsTonight = loadRaids(c.raids); this.newRaidNight() // Step 81
+    this.fuse = null; this.nestT.clear(); this.nestScene.setCharge(null); this.nestScene.show(this.nestsTonight().map((n) => n.id)) // Step 83
     this.horde.startFlow(nightWave(c.night), { gap: () => flowGap(this.nightT), batch: () => flowBatch(c.night) })
     // Step 57: tonight's weather
     this.weather = rollWeather(Math.random(), c.night)
@@ -708,7 +719,7 @@ export class Game {
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
       people: this.peopleView(), arrived: this.arrived,
       defences: this.defenceView(),
-      raids: { rows: RAID_IDS.map((id) => ({ id, name: RAIDS.sites[id].name, says: RAIDS.sites[id].says, chosen: loadRaids(c.raids).includes(id), far: Math.round(Math.hypot(RAIDS.sites[id].x, RAIDS.sites[id].z)) })), max: RAIDS.max, back: clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec), done: c.raidsDone ?? 0, map: fieldMapSvg(this.mapPlaces(loadRaids(c.raids))) },
+      raids: { rows: RAID_IDS.map((id) => ({ id, name: RAIDS.sites[id].name, says: RAIDS.sites[id].says, chosen: loadRaids(c.raids).includes(id), far: Math.round(Math.hypot(RAIDS.sites[id].x, RAIDS.sites[id].z)) })), max: RAIDS.max, back: clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec), done: c.raidsDone ?? 0, map: fieldMapSvg(this.mapPlaces(loadRaids(c.raids))), nests: { left: nestsOn(c.night, this.nestsGone).length, gone: this.nestsGone.length, extra: extraPerNight(nestsOn(c.night, this.nestsGone).length, CAMPAIGN.nightSec), charges: this.inv.count('demoCharge') + this.dumpStore.count('demoCharge') } },
     })
   }
 
@@ -1495,6 +1506,7 @@ export class Game {
     this.updateTraps(dt)
     this.updateDefences(dt)
     this.updateRaids()
+    this.updateNests(dt)
     this.updateCompass()
     this.buffs.update(dt); this.applyBuffs()
     this.combat.hud.setBuffs(this.buffs.list().map(([k, f]) => ({ short: DROPS.kinds[k].short, color: DROPS.kinds[k].color, name: DROPS.kinds[k].name, f })))
@@ -1699,6 +1711,14 @@ export class Game {
     // Step 59: searching (Last Stand)
     this.search = new SearchSpots(this.stage.scene, this.map.mats.wood)
     this.raidSites = new RaidSites(this.stage.scene) // Step 81
+    this.nestScene = new NestScene(this.stage.scene) // Step 83: plant a charge on a nest
+    for (const n of NESTS.spots) this.interact.add({
+      id: `nest-${n.id}`, at: new THREE.Vector3(n.x, outsideHeight(n.x, n.z) + 0.6, n.z), radius: NESTS.reach + 1.7, button: 'PLANT',
+      hold: () => NESTS.plantSec,
+      enabled: () => this.state.mode === 'stand' && this.state.state === 'campaignNight' && !this.fuse && this.nestsTonight().some((q) => q.id === n.id) && this.inv.count('demoCharge') > 0,
+      label: () => 'plant a demolition charge on the nest (then run)',
+      use: () => this.plantCharge(n.id),
+    })
     this.search.spots.forEach((s, i) => this.interact.add({
       id: `search-${s.id}`, at: this.search.base[i], radius: SEARCH.reach, button: 'SEARCH',
       enabled: () => this.state.mode === 'stand' && !this.search.searched.has(s.id) && (s.area !== 'raid' || this.raidsTonight.includes(siteOf(s.id)!)),
@@ -2280,6 +2300,7 @@ export class Game {
     return [
       ...RAID_IDS.map((id): MapPlace => ({ x: RAIDS.sites[id].x, z: RAIDS.sites[id].z, label: RAIDS.sites[id].name, kind: this.raidHome.has(id) ? 'done' : tonight.includes(id) ? 'raid' : 'site' })),
       { x: DUMP.at[0], z: DUMP.at[1], label: 'Dump', kind: 'dump' },
+      ...this.nestsTonight().map((n): MapPlace => ({ x: n.x, z: n.z, label: 'Nest', kind: 'nest' })),
     ]
   }
 
@@ -2315,6 +2336,48 @@ export class Game {
     if (this.state.mode === 'stand') { for (const id of this.raidsTonight) if (!this.raidHome.has(id)) add(RAIDS.sites[id].x, RAIDS.sites[id].z, RAIDS.sites[id].short, 'raid') }
     else add(this.crate.at.x, this.crate.at.z, 'Crate', 'crate')
     this.combat.hud.setCompass(head, marks)
+  }
+
+  /** Step 83: the nests growing tonight (or on the coming night, on the day screen). */
+  private nestsTonight(): typeof NESTS.spots { return this.campaign && this.state.mode === 'stand' ? nestsOn(this.campaign.night, this.nestsGone) : [] }
+
+  /** Step 83: a charge planted: the fuse starts, and the nest pours them out until it blows. */
+  private plantCharge(id: string): string {
+    if (this.fuse || this.inv.remove('demoCharge', 1) < 1) return ''
+    this.fuse = new Fuse(id)
+    this.combat.hud.banner('Charge set', `${NESTS.fuse} seconds. Get clear and hold them off`, 3)
+    bus.emit('chargePlanted', { nest: id })
+    return ''
+  }
+
+  /** Step 83: each nest sends one out now and then (quickly while a charge burns on it); the charge blows. */
+  private updateNests(dt: number): void {
+    const c = this.campaign
+    this.nestScene.update(dt, this.fuse?.id ?? null)
+    if (!c || this.state.mode !== 'stand' || this.state.state !== 'campaignNight' || !this.input.locked) return
+    for (const n of this.nestsTonight()) {
+      const every = this.fuse?.id === n.id ? NESTS.swarmEvery : NESTS.every
+      let t = (this.nestT.get(n.id) ?? Math.random() * NESTS.every) + dt
+      if (t >= every) { t -= every; const a = Math.random() * Math.PI * 2; this.horde.debugSpawn(nestKind(c.night, Math.random()), n.x + Math.cos(a) * 2.6, n.z + Math.sin(a) * 2.6, true) }
+      this.nestT.set(n.id, t)
+    }
+    const f = this.fuse
+    if (!f) return
+    this.nestScene.setCharge(f.id, f.left)
+    if (!f.step(dt)) return
+    // it blows
+    this.fuse = null; this.nestScene.setCharge(null)
+    const n = NESTS.spots.find((q) => q.id === f.id)!, B = NESTS.blast
+    const at = new THREE.Vector3(n.x, outsideHeight(n.x, n.z) + 0.5, n.z), d = at.distanceTo(this.player.pos)
+    this.sound.strike(at.clone(), Math.max(0.8, 1 - d / 80), d, (s) => { this.player.shake(s * 1.4); this.squad.blast(s) })
+    this.combat.blast(at, { ...GRENADES.kinds.stick, kill: B.kill, radius: B.radius, damage: B.damage, sever: 8 }, 'charge')
+    if (!this.over && !this.downed) { const h = blastHurt(Math.hypot(this.player.pos.x - n.x, this.player.pos.z - n.z)); if (h > 0) this.me.hurt(h, at) }
+    for (const m of this.squad.men) if (m.alive) { const h = blastHurt(Math.hypot(m.pos.x - n.x, m.pos.z - n.z)); if (h > 0) m.hurt(h, at) }
+    this.nestsGone = c.nests = [...this.nestsGone, n.id]
+    this.nestScene.show(this.nestsTonight().map((q) => q.id))
+    const left = this.nestsTonight().length
+    this.combat.hud.banner('Nest destroyed', left ? `${left} still growing out there` : 'That was the last of them', 4)
+    bus.emit('nestDestroyed', { nest: n.id, left })
   }
 
   private newRaidNight(): void { this.raidLooted.clear(); this.raidHome.clear(); this.haul = []; this.raidWarned = false; this.pushed = false }
