@@ -390,6 +390,10 @@ change to a line or two, says so in its commit message, and notes it in its sect
 - **Lit smoke (`effects.ts` Puffs):** puffs take the scene's lights (ambient, hemisphere, moon, every point
   light) per puff in the vertex shader and are tone-mapped like surfaces: orange by fires and lanterns, bright in
   the muzzle flash, dark in the dark. Point lights count from at least 1.2 m so a flash can't burn a puff white.
+- **Field clutter (`field.ts`):** bent corrugated iron, slumped sandbag walls, planks, ammo boxes, stretchers
+  (counts in `FIELD`). ~61k tris, still 7 meshes.
+- **Shell geysers (`barrage.ts`):** shells nearer than `BARRAGE.geyser` (120 m; the soundscape now lands some at
+  45 m) throw up a dark fountain of earth and leave an 11 s smoke column (own 90-puff `Puffs` pool, lit smoke).
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
