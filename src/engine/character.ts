@@ -119,6 +119,11 @@ const clothInside = (sh: { fragmentShader: string }) => {
 }
 const clothKey = () => 'fogline-cloth-inside'
 
+/** Optional extra styling for every character material (Fogline's graphics pass sets it in game/look-people.ts;
+ *  nothing else does, so other modes draw characters exactly as before). */
+let styleHook: ((m: THREE.Material) => void) | null = null
+export function setCharacterStyle(f: ((m: THREE.Material) => void) | null): void { styleHook = f }
+
 const loader = new GLTFLoader()
 loader.setMeshoptDecoder(MeshoptDecoder) // Forge models and animations are meshopt-compressed
 const fittedClips = new Map<string, THREE.AnimationClip[]>()
@@ -198,6 +203,7 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
     // Own material per copy, so a hit flash only touches this one.
     const own = ((Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial).clone()
     shadeClothInside(own)
+    styleHook?.(own)
     m.material = own
     const verts = m.geometry.getAttribute('position').count
     if (verts > biggest && !own.name.includes('hair')) {
@@ -220,6 +226,7 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
       if (!s.isSkinnedMesh) return
       const mat = (s.material as THREE.Material).clone()
       shadeClothInside(mat)
+      styleHook?.(mat)
       const m = new THREE.SkinnedMesh(s.geometry, mat)
       m.name = s.name + tag
       m.castShadow = tag === '_lod'
