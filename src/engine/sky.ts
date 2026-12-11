@@ -2,7 +2,7 @@
 // Pure data and maths (no Three.js), so it can be tested; game.ts turns a preset into lights,
 // fog, the sky shader's colours and the sky-made environment map.
 
-export type TimeOfDay = 'gold' | 'dawn' | 'dusk' | 'fogline'
+export type TimeOfDay = 'gold' | 'dawn' | 'dusk' | 'fogline' | 'blight'
 
 /** The default (Tim can change it: see "Decisions Tim can change" in MASTER_PLAN.md). */
 export const DEFAULT_TIME: TimeOfDay = 'fogline'
@@ -142,7 +142,31 @@ export const SKIES: Record<TimeOfDay, SkyLook> = {
     cloudCover: 0.8,
     haze: 1.0,
   },
-
+  // Blighthold (BLIGHTHOLD_MASTER_PLAN Step 15): a low winter moon behind Thornwick (+z), so the dead walking
+  // in from the northern fields (-z) are lit pale on the front; blue-black river fog. Used only by src/blight.
+  blight: {
+    name: 'Winter moon over Thornwick',
+    sunElevation: 22,
+    sunAzimuth: 10,
+    sunColor: 0x9fb3d9,
+    sunIntensity: 2.4,
+    hemiSky: 0x33415c,
+    hemiGround: 0x17130f,
+    hemiIntensity: 1.3,
+    envIntensity: 0.2,
+    fogColor: 0x161b24,
+    fogNear: 15,
+    fogFar: 120,
+    exposure: 1.2,
+    horizon: [0.09, 0.105, 0.13],
+    mid: [0.045, 0.055, 0.075],
+    zenith: [0.015, 0.02, 0.035],
+    glow: [0.25, 0.28, 0.34],
+    cloudLit: [0.12, 0.13, 0.16],
+    cloudShade: [0.03, 0.035, 0.045],
+    cloudCover: 0.55,
+    haze: 0.9,
+  },
 }
 
 /** Unit vector from the ground toward the sun. */

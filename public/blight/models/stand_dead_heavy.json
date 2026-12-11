@@ -1,0 +1,14 @@
+{
+ "name": "Stand-in dead (heavy)",
+ "id": "stand_dead_heavy",
+ "model": "../../models/zombie_heavy.glb",
+ "lod": "../../models/zombie_heavy.lod.glb",
+ "far": "../../models/zombie_heavy.far.glb",
+ "animations": "anims.glb",
+ "height": 1.772,
+ "builtHeight": 1.772,
+ "rig": "makehuman",
+ "hipScale": 1.027851772362714,
+ "kind": "zombie",
+ "gear": {}
+}

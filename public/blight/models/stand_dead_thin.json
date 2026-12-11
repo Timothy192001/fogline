@@ -1,0 +1,14 @@
+{
+ "name": "Stand-in dead (thin)",
+ "id": "stand_dead_thin",
+ "model": "../../models/zombie_thin.glb",
+ "lod": "../../models/zombie_thin.lod.glb",
+ "far": "../../models/zombie_thin.far.glb",
+ "animations": "anims.glb",
+ "height": 1.844,
+ "builtHeight": 1.844,
+ "rig": "makehuman",
+ "hipScale": 1.0721715956785345,
+ "kind": "zombie",
+ "gear": {}
+}

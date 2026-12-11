@@ -43,6 +43,8 @@ export class Tracker {
   private timers = new Set<number>()
   private intervals = new Set<number>()
   private roots = new Set<THREE.Object3D>()
+  private trees = new Set<THREE.Object3D>()
+  private skeletons = new Set<THREE.Skeleton>()
 
   /** Track a three.js thing (or a whole object tree: every mesh's geometry, materials and their textures). */
   track<T>(o: T): T {
@@ -52,12 +54,13 @@ export class Tracker {
     if (o instanceof THREE.Material) { this.mat(o); return o }
     if (o instanceof THREE.Texture) { this.texs.add(o); return o }
     if (o instanceof THREE.Object3D) {
+      this.trees.add(o) // walked again at dispose: parts added later (late LOD models) are caught too
       o.traverse((c) => {
         const m = c as THREE.Mesh
         if (m.geometry) this.geos.add(m.geometry)
         if (m.material) for (const x of Array.isArray(m.material) ? m.material : [m.material]) this.mat(x)
         const sk = c as THREE.SkinnedMesh
-        if (sk.isSkinnedMesh && sk.skeleton?.boneTexture) this.texs.add(sk.skeleton.boneTexture)
+        if (sk.isSkinnedMesh && sk.skeleton) this.skeletons.add(sk.skeleton)
       })
       return o
     }
@@ -106,7 +109,9 @@ export class Tracker {
 
   /** Free everything. The tracker can be used again afterwards. */
   dispose(): void {
+    for (const o of [...this.trees]) this.track(o)
     for (const o of this.roots) o.removeFromParent()
+    for (const k of this.skeletons) k.dispose() // the bone texture made at first draw
     for (const g of this.geos) g.dispose()
     for (const m of this.mats) m.dispose()
     for (const t of this.texs) t.dispose()
@@ -116,7 +121,7 @@ export class Tracker {
     for (const l of this.listeners) l.target.removeEventListener(l.type, l.fn, l.opts)
     for (const t of this.timers) clearTimeout(t)
     for (const t of this.intervals) clearInterval(t)
-    for (const s of [this.geos, this.mats, this.texs, this.targets, this.other, this.audio, this.nodes, this.timers, this.intervals, this.roots] as Set<unknown>[]) s.clear()
+    for (const s of [this.geos, this.mats, this.texs, this.targets, this.other, this.audio, this.nodes, this.timers, this.intervals, this.roots, this.trees, this.skeletons] as Set<unknown>[]) s.clear()
     this.listeners = []
   }
 }

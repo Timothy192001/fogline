@@ -1,44 +1,205 @@
 // One Blighthold session in Thornwick: everything made here is tracked and freed by dispose().
+// Step 10: the first playable shell. A placeholder square, the villager with a placeholder sword,
+// five of the dead walking in through the gate. Later phases replace each piece.
 import * as THREE from 'three'
 import { Tracker } from './memory.ts'
+import { FpsPlayer } from '../engine/fps.ts'
+import { makePauseMenu, type PauseMenu } from '../engine/menu.ts'
+import { PARTS } from '../game/limbs.ts'
+import { buildVillage, SQUARE, type Village } from './village.ts'
+import { Hero, HERO } from './hero.ts'
+import { Dead, setDeadGround, type DeadKind } from './dead.ts'
+import { segSegDist } from './geom.ts'
 import type { BlightApp } from './app.ts'
+import type { Controls } from '../engine/input.ts'
+
+export const SHELL = {
+  /** How many dead walk at once, where they come from (z), their swing damage and reach. */
+  dead: 5, spawnZ: [-24, -38], spawnX: 26, hitDamage: 10, reach: 1.1, hitDelay: 0.4, attackEvery: 1.6,
+  playerHp: 100, regenAfter: 6, regen: 3,
+  fog: 0.032,
+}
+
+const KINDS: [string, DeadKind][] = [['stand_dead_thin', 'shambler'], ['stand_dead_thin', 'shambler'], ['stand_dead_heavy', 'tank'], ['stand_dead_runner', 'shambler'], ['stand_dead_crawler', 'crawler']]
 
 export class World {
   readonly tracker = new Tracker()
   readonly root = new THREE.Group()
   time = 0
+  village: Village
+  player: FpsPlayer
+  hero: Hero
+  dead: Dead[] = []
+  hp = SHELL.playerHp
+  private lastHurt = -99
+  over = false
+  kills = 0
+  private pause: PauseMenu
+  private hud: HTMLElement
+  private pending: { at: number; d: Dead }[] = []
+  ready = false
+  /** Test numbers (tools/blight/playtest.cjs). */
+  debug = { minGap: 9, cuts: 0, hits: 0 }
+  /** Tuning tables, reachable from tests and the console (window.blight.world.tune). */
+  readonly tune = { HERO, SHELL }
+
   constructor(readonly app: BlightApp) {
     this.root.name = 'thornwick'
     this.tracker.add(app.stage.scene, this.root)
-    this.build()
+    const scene = app.stage.scene
+    ;(scene.fog as THREE.FogExp2).density = SHELL.fog
+    this.village = buildVillage(this.tracker, app.tier.fireLights)
+    this.root.add(this.village.group)
+    setDeadGround(this.village.ground)
+    this.player = new FpsPlayer(this.village.walk)
+    this.player.spawn(0, -2, 0) // inside the gate, looking out at the fields (-z)
+    this.hero = new Hero(this.tracker, this.root)
+    this.hud = document.createElement('div')
+    this.hud.className = 'blight-hud'
+    this.hud.style.cssText = 'position:fixed;left:12px;bottom:12px;font:13px Georgia,serif;color:#e4d3b0;text-shadow:0 1px 2px #000;pointer-events:none;z-index:5'
+    this.hud.innerHTML = '<div class="b-hp" style="width:180px;height:6px;background:#2a1712;border:1px solid #6e2a22"><div style="height:100%;width:100%;background:#a33a2a"></div></div><div class="msg" style="margin-top:6px"></div>'
+    this.tracker.track(this.hud)
+    app.ctx.ui.append(this.hud)
+    this.pause = makePauseMenu(app.ctx.ui, () => { app.input.enabled = true }, () => app.leave())
+    const pel = app.ctx.ui.lastElementChild
+    if (pel) this.tracker.track(pel)
+    app.input.showTouch(true)
+    void this.load()
   }
 
-  /** Placeholder until Step 10: a ground and a few blocks with a made texture. */
-  protected build(): void {
-    const t = this.tracker
-    const c = document.createElement('canvas'); c.width = c.height = 256
-    const g = c.getContext('2d')!
-    for (let i = 0; i < 400; i++) { g.fillStyle = `hsl(30, 15%, ${15 + Math.random() * 15}%)`; g.fillRect(Math.random() * 256, Math.random() * 256, 12, 12) }
-    const tex = t.track(new THREE.CanvasTexture(c))
-    tex.colorSpace = THREE.SRGBColorSpace
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(20, 20)
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ map: tex, roughness: 1 }))
-    ground.rotation.x = -Math.PI / 2
-    ground.receiveShadow = true
-    this.root.add(ground)
-    for (let i = 0; i < 12; i++) {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(2, 3, 2), new THREE.MeshStandardMaterial({ color: 0x55504a }))
-      b.position.set(Math.cos(i) * 15, 1.5, Math.sin(i) * 15)
-      b.castShadow = true
-      this.root.add(b)
+  private async load(): Promise<void> {
+    await this.hero.load()
+    for (let i = 0; i < SHELL.dead; i++) {
+      const [id, kind] = KINDS[i % KINDS.length]
+      const d = await Dead.load(id, kind)
+      this.tracker.add(this.root, d.c.root)
+      this.spawn(d, i)
+      this.dead.push(d)
     }
-    t.track(this.root)
+    this.ready = true
+    this.msg(this.app.input.touch ? 'Left thumb: move · drag right: look · FIRE: swing' : 'Click to play · WASD move · mouse look · left click: swing · Esc: pause')
   }
 
-  update(dt: number): void { this.time += dt }
+  private spawn(d: Dead, i = Math.random() * 10): void {
+    const x = (Math.random() * 2 - 1) * SHELL.spawnX
+    const z = SHELL.spawnZ[0] + (SHELL.spawnZ[1] - SHELL.spawnZ[0]) * Math.random()
+    d.place(x, z, 0)
+    d.speed *= 0.9 + (i % 3) * 0.1
+  }
+
+  private msg(text: string): void { (this.hud.querySelector('.msg') as HTMLElement).textContent = text }
+
+  update(dt: number): void {
+    this.time += dt
+    const app = this.app, input = app.input
+    const c: Controls = input.read(dt)
+    if (c.pause && !this.pause.isOpen) { this.pause.open(); input.enabled = false; input.releaseMouse() }
+    const live = this.ready && !this.over && !this.pause.isOpen && input.locked
+    if (live) {
+      this.player.update(dt, c)
+      if (c.firePressed) this.hero.swing()
+    }
+    this.village.update(dt, this.time)
+    this.hero.update(live ? dt : dt * 0.5, this.player)
+    this.hero.camera(app.stage.camera, this.player)
+    app.stage.follow(this.player.pos)
+    if (this.ready && !this.pause.isOpen) this.updateDead(dt)
+    // health comes back slowly when out of reach
+    if (!this.over && this.time - this.lastHurt > SHELL.regenAfter) this.hp = Math.min(SHELL.playerHp, this.hp + dt * SHELL.regen)
+    ;(this.hud.querySelector('.b-hp > div') as HTMLElement).style.width = `${Math.max(0, this.hp)}%`
+  }
+
+  private updateDead(dt: number): void {
+    const p = this.player.pos, cam = this.app.stage.camera
+    for (const d of this.dead) {
+      if (!d.alive) {
+        if (d.deadT > 7 && d.sink(dt)) this.spawn(d)
+        d.update(dt, cam)
+        continue
+      }
+      // outside the wall and not at the gate: head for the gate first
+      const pos = d.pos
+      let tx = p.x, tz = p.z
+      if (pos.z < SQUARE.wallZ - 0.4 && Math.abs(pos.x) > SQUARE.gateHalf - 0.7) { tx = 0; tz = SQUARE.wallZ + 1 }
+      let sx = tx - pos.x, sz = tz - pos.z
+      const dist = Math.hypot(p.x - pos.x, p.z - pos.z)
+      const m = Math.hypot(sx, sz) || 1
+      sx /= m; sz /= m
+      // keep apart
+      for (const o of this.dead) {
+        if (o === d || !o.alive) continue
+        const ox = pos.x - o.pos.x, oz = pos.z - o.pos.z, od = Math.hypot(ox, oz)
+        if (od < 0.9 && od > 0.001) { sx += (ox / od) * (0.9 - od) * 1.5; sz += (oz / od) * (0.9 - od) * 1.5 }
+      }
+      const close = dist < SHELL.reach
+      d.steerX = close ? 0 : sx
+      d.steerZ = close ? 0 : sz
+      if (close) d.heading = Math.atan2(p.x - pos.x, p.z - pos.z)
+      if (close && d.hitCooldown <= 0 && d.swing <= 0 && !this.over) {
+        d.attack()
+        d.hitCooldown = SHELL.attackEvery
+        this.pending.push({ at: this.time + SHELL.hitDelay, d })
+      }
+      d.update(dt, cam)
+    }
+    // swings that land
+    this.pending = this.pending.filter((h) => {
+      if (this.time < h.at) return true
+      if (h.d.alive && h.d.pos.distanceTo(this.player.pos) < SHELL.reach + 0.3) this.hurt(SHELL.hitDamage * (h.d.kind === 'tank' ? 2 : 1), h.d.pos)
+      return false
+    })
+    // the sword
+    if (this.hero.cutting) this.cut()
+  }
+
+  private cut(): void {
+    const h = this.hero
+    this.debug.cuts++
+    const A = new THREE.Vector3(), B = new THREE.Vector3()
+    for (const d of this.dead) {
+      if (!d.alive || h.struck.has(d) || d.pos.distanceTo(this.player.pos) > 2.6) continue
+      let best: { part: (typeof PARTS)[number]['id']; gap: number } | null = null
+      // the blade's sweep since last frame, in 4 slices
+      const b0 = new THREE.Vector3(), t0 = new THREE.Vector3()
+      for (const part of PARTS) {
+        if (d.limbs.lost.has(part.id) || !d.segment(part.id, A, B)) continue
+        for (let k = 0; k <= 4; k++) {
+          b0.lerpVectors(h.prevBase, h.base, k / 4); t0.lerpVectors(h.prevTip, h.tip, k / 4)
+          const gap = segSegDist(b0, t0, A, B) - part.r
+          if (gap < this.debug.minGap) this.debug.minGap = gap
+          if (gap < 0.04 && (!best || gap < best.gap)) best = { part: part.id, gap }
+        }
+      }
+      if (!best) continue
+      h.struck.add(d)
+      this.debug.hits++
+      const dir = new THREE.Vector3().subVectors(d.pos, this.player.pos).setY(0).normalize()
+      const limb = best.part !== 'torso' && best.part !== 'pelvis' && best.part !== 'head'
+      const r = d.damage(best.part, best.part === 'head' ? 999 : HERO.damage * (limb ? HERO.limbFactor : 1), dir, false)
+      if (r.result !== 'hit') this.kills++
+      this.player.shake(0.08)
+    }
+  }
+
+  hurt(dmg: number, from: THREE.Vector3): void {
+    if (this.over) return
+    this.hp -= dmg
+    this.lastHurt = this.time
+    this.player.hit(dmg, from)
+    this.player.shake(0.2 + dmg / 60)
+    if (this.hp <= 0) {
+      this.over = true
+      this.app.input.releaseMouse()
+      this.msg(`You fell in the square. ${this.kills} of the dead put down. Esc / ❚❚ to leave.`)
+    }
+  }
 
   /** The app changed tier: systems that hold tier-sized things rebuild them here. */
   setTier(_t: string): void { /* filled in as systems arrive */ }
 
-  dispose(): void { this.tracker.dispose() }
+  dispose(): void {
+    this.app.input.showTouch(false)
+    this.app.input.releaseMouse()
+    this.tracker.dispose()
+  }
 }

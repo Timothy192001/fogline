@@ -1,0 +1,14 @@
+{
+ "name": "Stand-in dead (crawler)",
+ "id": "stand_dead_crawler",
+ "model": "../../models/zombie_crawler.glb",
+ "lod": "../../models/zombie_crawler.lod.glb",
+ "far": "../../models/zombie_crawler.far.glb",
+ "animations": "anims.glb",
+ "height": 1.716,
+ "builtHeight": 1.716,
+ "rig": "makehuman",
+ "hipScale": 0.9959191208796917,
+ "kind": "zombie",
+ "gear": {}
+}

@@ -1,0 +1,14 @@
+{
+ "name": "Stand-in villager",
+ "id": "stand_villager",
+ "model": "../../models/soldier_2.glb",
+ "lod": "../../models/soldier_2.lod.glb",
+ "far": "../../models/soldier_2.far.glb",
+ "animations": "anims.glb",
+ "height": 1.848,
+ "builtHeight": 1.848,
+ "rig": "makehuman",
+ "hipScale": 1.0858303708468622,
+ "kind": "soldier",
+ "gear": {}
+}

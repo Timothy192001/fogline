@@ -655,6 +655,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   is there).
 - `src/main.ts`: reads `?mode=blight` before creating `Game`.
 - `package.json`: `npm run size` (Step 6) and `npm run memcheck` (Step 7) scripts.
+- `src/engine/sky.ts`: a `blight` preset (winter moon behind Thornwick, blue-black fog); `TimeOfDay` gains `'blight'`.
 
 ### Blighthold systems
 - **App** (`src/blight/app.ts`): its own renderer and loop, the Blighthold title card ("Enter Thornwick" / "Back to
@@ -672,7 +673,17 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   Settings > Graphics + a GPU check (`pickTier`, tested); `?tier=low|medium|high|ultra` forces one (and turns off the
   automatic lowering). Safety net: frames over 40 ms for 5 s, or a WebGL context loss, drop one tier with a note.
   Check: `node tools/blight/context-loss.cjs`.
+- **First playable shell (Step 10)**: `village.ts` (placeholder square: wall, open gate, two torches), `hero.ts`
+  (villager seen over the shoulder, placeholder arming sword seated from the hand bones like Character Forge's
+  `attachKatana`, one swing = the UAL `Sword_Attack` clip; blade swept between frames against the dead's body capsules),
+  `dead.ts` (a copy of Fogline's `zombie.ts` on Thornwick's ground; `zombie.ts` unchanged), `world.ts` (5 dead from the
+  fields, through the gate, health, pause menu: Main menu = back to the Blighthold card). Stand-in characters:
+  `public/blight/models/stand_*.json` point at Fogline's models with Blighthold's own animation file
+  `public/blight/models/anims.glb` (27 clips incl. sword, block, kick, throw; `tools/blight/anims.mjs`).
+  Bots: `node tools/blight/playtest.cjs [secs] [phone|desktop] [tier] [outDir]`, `node tools/blight/swing-test.cjs [dist]`.
 - **Screenshots**: `node tools/blight/shot.cjs "<query>" out.png [desktop|phone|phoneP|small|smallP|big|bigP] [waitMs] [js]`.
 
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
+- Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
+  `HERO` in `src/blight/hero.ts` (camera, swing clip, hit window, damage).

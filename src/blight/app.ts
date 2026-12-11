@@ -2,6 +2,7 @@
 // (enter Thornwick from the card, leave back to the card with everything freed).
 import * as THREE from 'three'
 import { createStage, type Stage } from '../engine/stage.ts'
+import { Input } from '../engine/input.ts'
 import type { BlightCtx } from './mode.ts'
 import { World } from './world.ts'
 import { Bench } from './bench.ts'
@@ -14,6 +15,7 @@ export class BlightApp {
   private clock = new THREE.Clock()
   private card: HTMLElement
   frameMs = 0
+  readonly input: Input
   tierName: TierName
   private slow = new SlowWatch()
   private lost = false
@@ -23,7 +25,9 @@ export class BlightApp {
   frames = 0
   get tier(): TierDef { return TIERS[this.tierName] }
   constructor(readonly ctx: BlightCtx) {
-    this.stage = createStage(ctx.canvas)
+    this.stage = createStage(ctx.canvas, 'blight')
+    this.input = new Input(ctx.canvas, ctx.ui) // one for the page's life (its listeners can't be removed)
+    this.input.showTouch(false)
     this.stage.renderer.info.autoReset = false
     this.tierName = pickTier(this.device())
     this.applyTier()
@@ -137,7 +141,6 @@ export class BlightApp {
     const cam = this.stage.camera
     if (this.world) this.world.update(dt)
     else { cam.position.set(Math.sin(this.clock.elapsedTime * 0.05) * 20, 6, 30); cam.lookAt(0, 2, 0) }
-    if (this.world) { cam.position.set(0, 4, 22); cam.lookAt(0, 1.5, 0) }
     if (this.bench) { this.bench.update(dt); this.bench.render(r) } else r.render(this.stage.scene, cam)
     this.frameMs = performance.now() - t0
   }
