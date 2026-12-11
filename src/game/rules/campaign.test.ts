@@ -31,7 +31,7 @@ const mem = (): KV => {
 {
   const kv = mem(); kv.setItem(CAMPAIGN.key, '{bad'); assert.equal(new CampaignStore(kv).load(), null)
   assert.equal(migrateCampaign({ night: 0 }), null)
-  assert.deepEqual(migrateCampaign({ night: 4.7, dead: [5, 5, -1, 'x', 2], kills: -3 }), { version: CAMPAIGN.version, night: 4, dead: [2, 5], kills: 0 })
+  assert.deepEqual(migrateCampaign({ night: 4.7, dead: [5, 5, -1, 'x', 2], kills: -3 }), { version: CAMPAIGN.version, night: 4, dead: [2, 5], kills: 0, inv: null })
   const blocked: KV = { getItem() { throw new Error('no') }, setItem() { throw new Error('no') }, removeItem() { throw new Error('no') } }
   const st = new CampaignStore(new SafeStore(blocked)); st.save(newCampaign()); assert.equal(st.load()?.night, 1)
 }

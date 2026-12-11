@@ -3,26 +3,26 @@
 
 export type KeyAction =
   | 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'jump' | 'crouch'
-  | 'reload' | 'use' | 'swap' | 'melee' | 'grenade' | 'shoulder' | 'pause'
+  | 'reload' | 'use' | 'swap' | 'melee' | 'grenade' | 'shoulder' | 'pause' | 'inventory'
 
 /** In the order Settings lists them, with what the row says. */
 export const KEY_ACTIONS: [KeyAction, string][] = [
   ['forward', 'Forward'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'],
   ['sprint', 'Run'], ['jump', 'Jump / vault'], ['crouch', 'Crouch'], ['reload', 'Reload'],
   ['use', 'Use / take'], ['swap', 'Swap gun'], ['melee', 'Melee'], ['grenade', 'Grenade'],
-  ['shoulder', 'Swap shoulder'], ['pause', 'Pause'],
+  ['shoulder', 'Swap shoulder'], ['pause', 'Pause'], ['inventory', 'Inventory'],
 ]
 
 export const DEFAULT_KEYS: Record<KeyAction, string> = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', jump: 'Space',
   crouch: 'KeyC', reload: 'KeyR', use: 'KeyE', swap: 'KeyQ', melee: 'KeyV', grenade: 'KeyG',
-  shoulder: 'KeyX', pause: 'KeyP',
+  shoulder: 'KeyX', pause: 'KeyP', inventory: 'KeyI',
 }
 
 /** Keys that always do their action whatever the bindings say. Escape always pauses (browsers need it). */
 export const FIXED_KEYS: Partial<Record<KeyAction, string[]>> = {
   forward: ['ArrowUp'], back: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
-  sprint: ['ShiftRight'], crouch: ['ControlLeft'], use: ['KeyF'], swap: ['Digit1', 'Digit2'], pause: ['Escape'],
+  sprint: ['ShiftRight'], crouch: ['ControlLeft'], use: ['KeyF'], swap: ['Digit1', 'Digit2'], pause: ['Escape'], inventory: ['Tab'],
 }
 
 /** Keys that can't be bound (Escape opens the pause menu and frees the mouse in every browser). */

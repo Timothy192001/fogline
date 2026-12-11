@@ -512,6 +512,18 @@ pitched down) 0.4-3 s later. Phase banners for the small hours and dawn; in the 
 zombies in no-man's-land back into the fog (they vanish past the spawn line, not counted as kills). The HUD line
 reads "Night 2 · Rain · 7:41 to dawn".
 
+**Inventory with weight (Step 58):** src/game/inventory.ts (`ITEMS`: every item's name, type, kg, stack size and note;
+`INVENTORY`: carry limit 18 kg, packs +6 / +12, slow-down per kg over and the floor, gun weights, round weights, group
+order; `Inventory` add / remove / count / wear / grouped / toJSON / load; `gunsKg`, `speedFor`; tested). Screen:
+src/game/invscreen.ts (`InvScreen`, `itemActs`), big rows, tap a row for its note. Opens with I or Tab (new key action
+`inventory`, rebindable; Tab fixed), or Pause > Inventory (phones); Esc / I / ✕ / tapping outside closes it. Last
+Stand: the fight goes on (input off, mouse freed); Hold the Line: state `paused`. Weapons are the guns you carry
+(Equip, Drop via `vm.dropGun`, never the last); loose rounds Load into a carried gun (`vm.addSpare`); bandage +20 hp,
+medicine +45 (until Step 68's wounds), food and rum are used up with a line (Steps 70-71 give them effects); packs
+Wear / Take off. Drop puts a sack at your feet (src/game/sacks.ts, `Sacks`; TAKE gives it back). `game.updateCarry`
+weighs items + guns + their rounds every 0.25 s; over the limit `player.slow` drops (banner "Overloaded" once).
+Last Stand starts with `STARTING_KIT` (top of game.ts, with `USE`) and saves the inventory in the campaign (`inv`).
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -602,6 +614,7 @@ reads "Night 2 · Rain · 7:41 to dawn".
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Items and carrying: `ITEMS`, `INVENTORY` (src/game/inventory.ts); Last Stand's starting kit and what a bandage heals: `STARTING_KIT`, `USE` (top of src/game/game.ts).
 - Last Stand phases and weather: `NIGHT` and `WEATHER` (src/game/rules/night.ts).
 - Last Stand nights: length, number of nights, how fast they come, toughness per night in `CAMPAIGN` (src/game/rules/campaign.ts).
 - Upgrades: names, damage, magazines, price and timings in `ARMOURER` (src/game/rules/armourer.ts).

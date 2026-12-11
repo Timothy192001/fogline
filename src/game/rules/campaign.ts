@@ -32,10 +32,12 @@ export interface CampaignData {
   dead: number[]
   /** Zombies put down by the whole line over the campaign. */
   kills: number
+  /** What the player carries (inventory.ts `toJSON()`, read back with `load()`), Step 58. */
+  inv: unknown
 }
 
 export function newCampaign(): CampaignData {
-  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0 }
+  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null }
 }
 
 /** A night is over at dawn: the next one, the men lost so far (no repeats, sorted), and the kills added up. */
@@ -86,6 +88,7 @@ export function migrateCampaign(raw: unknown): CampaignData | null {
   c.night = Math.floor(r.night)
   if (Array.isArray(r.dead)) c.dead = [...new Set(r.dead.filter((x) => Number.isInteger(x) && x >= 0 && x < 100))].sort((a, b) => a - b)
   if (typeof r.kills === 'number' && isFinite(r.kills)) c.kills = Math.max(0, Math.floor(r.kills))
+  if (r.inv && typeof r.inv === 'object') c.inv = r.inv
   return c
 }
 

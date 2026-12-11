@@ -282,3 +282,23 @@ body.scoping .cross { display: none; }
 .day-body p { margin: 6px 0; }
 .day-body .dim { color: var(--dim); }
 .day-quit { font-size: 13px; opacity: 0.85; }
+/* Inventory (Step 58) */
+.overlay.inv { background: rgba(0,0,0,0.45); }
+.inv-panel { background: rgba(20,21,19,0.94); width: min(560px, 96vw); max-height: 92vh; display: flex; flex-direction: column; padding: 12px 14px; }
+.inv-head { display: flex; align-items: center; gap: 10px; }
+.inv-head h2 { margin: 0; flex: 1; }
+.inv-kg { font-size: 13px; color: var(--dim); }
+.inv-kg.over { color: #e0a060; font-weight: 700; }
+.inv-x { padding: 6px 12px; font-size: 16px; }
+.inv-live { margin: 4px 0 0; font-size: 12px; font-style: italic; color: #d9c48a; }
+.inv-list { overflow-y: auto; margin-top: 6px; }
+.inv-list h3 { margin: 10px 0 4px; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.inv-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 6px; border-bottom: 1px solid rgba(185,165,106,0.12); cursor: pointer; }
+.inv-row.sel { background: rgba(185,165,106,0.12); }
+.inv-name { flex: 1; font-size: 14px; }
+.inv-name small { margin-left: 8px; font-size: 11px; color: var(--dim); }
+.inv-name i { display: none; font-size: 12px; color: var(--dim); }
+.inv-row.sel .inv-name i { display: block; }
+.inv-acts { display: flex; gap: 4px; }
+.inv-acts button { min-width: 64px; min-height: 38px; padding: 4px 8px; font-size: 13px; }
+.inv-acts button[data-act=none] { opacity: 0.5; pointer-events: none; }

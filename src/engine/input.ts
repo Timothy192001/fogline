@@ -41,6 +41,8 @@ export interface Controls {
   grenadeHeld: boolean
   /** The swap button held (Step 45: held, it opens the weapon wheel). */
   swapHeld: boolean
+  /** Open / close the inventory (I or Tab, Step 58). Went down this frame. */
+  inventory: boolean
 }
 
 /** What the player last touched: prompts show that device's button (Step 17). */
@@ -53,7 +55,7 @@ const TOUCH_RAD = 0.0055
 export class Input {
   private keys = new Set<string>()
   private edge = Input.noEdges()
-  private static noEdges() { return { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false, melee: false, shoulder: false, grenade: false } }
+  private static noEdges() { return { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false, melee: false, shoulder: false, grenade: false, inventory: false } }
   /** key code → actions (rebuilt when the bindings change). */
   private table = codeTable(resolveKeys(settings.keys))
   /** Last device used: keyboard and mouse, touch, or a controller. */
@@ -108,6 +110,7 @@ export class Input {
         else if (a === 'melee') ed.melee = true
         else if (a === 'shoulder') ed.shoulder = true
         else if (a === 'grenade') ed.grenade = true
+        else if (a === 'inventory') { ed.inventory = true; if (e.code === 'Tab') e.preventDefault() }
       }
     })
     addEventListener('keyup', (e) => this.keys.delete(e.code))
@@ -181,7 +184,7 @@ export class Input {
     let fire = this.mouseFire || this.touchFire || k.has('Mouse0')
     let aim = this.mouseAim || this.touchAim || k.has('Mouse2')
     const ed = this.edge
-    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use, melee = ed.melee, shoulder = ed.shoulder, grenade = ed.grenade
+    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use, melee = ed.melee, shoulder = ed.shoulder, grenade = ed.grenade, inventory = ed.inventory
     let lookYaw = this.lx, lookPitch = this.ly
     let useHeld = this.touchUse || this.held('use')
     let grenadeHeld = this.touchGrenade || this.held('grenade')
@@ -226,13 +229,13 @@ export class Input {
     this.edge = Input.noEdges()
     const sens = settings.sensitivity * (aim ? settings.aimSensitivity : 1)
     if (!this.enabled) {
-      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false, grenade: false, grenadeHeld: false, swapHeld: false }
+      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false, grenade: false, grenadeHeld: false, swapHeld: false, inventory }
     }
     return {
       moveX: mx, moveY: my,
       lookYaw: lookYaw * sens,
       lookPitch: lookPitch * sens * (settings.invertY ? -1 : 1),
-      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, useHeld, melee, shoulder, grenade, grenadeHeld, swapHeld,
+      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, useHeld, melee, shoulder, grenade, grenadeHeld, swapHeld, inventory,
     }
   }
 

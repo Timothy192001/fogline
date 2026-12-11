@@ -58,6 +58,9 @@ import { WAVES } from './rules/waves.ts'
 export { DOWN } from './rules/player.ts'
 /** The fog's colour at dawn (the Signal Quest's ending). */
 const DAWN = new THREE.Color(0xb8a48a)
+/** Last Stand's starting kit, and what using things does until wounds and needs exist (Step 58). Tim: change these. */
+const STARTING_KIT: [ItemId, number][] = [['bandage', 3], ['ration', 2], ['water', 1], ['rifleRounds', 20]]
+const USE = { bandage: 20, medicine: 45 }
 /** Lightning's pale blue-white on the fog (Step 57). */
 const LIGHTNING = new THREE.Color(0xc8d2e8)
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
@@ -95,6 +98,10 @@ import { TRAPS, buyTrap, trapLabel, inLiveWire, inPetrol, mineHurt, Ticker, type
 import { DROPS, DropRules, Buffs, type DropKind } from './rules/drops.ts'
 import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, type CampaignData } from './rules/campaign.ts'
 import { DayScreen } from './dayscreen.ts'
+import { Inventory, ITEMS, gunsKg, speedFor, type ItemId } from './inventory.ts'
+import type { GunId } from './rules/guns.ts'
+import { InvScreen, itemActs, type InvView } from './invscreen.ts'
+import { Sacks } from './sacks.ts'
 import { NIGHT, WEATHER, rollWeather, phaseAt, lookAt, type Weather, type Phase } from './rules/night.ts'
 import { SafeStore, browserStorage } from './save.ts'
 
@@ -270,6 +277,12 @@ export class Game {
   private nightKills0 = 0
   /** Step 57: tonight's weather and phase; lightning (seconds to the next flash, and the flash now 0..1). */
   weather: Weather = 'clear'
+  /** Step 58: what the player carries, its screen, dropped sacks, and the speed the weight allows (1: not slowed). */
+  readonly inv = new Inventory()
+  private invScreen!: InvScreen
+  sacks!: Sacks
+  carrySpeed = 1
+  private carryT = 0
   private phase: Phase = 'dusk'
   private boltT = 0
   private bolt = 0
@@ -297,7 +310,10 @@ export class Game {
     ui.append(this.hint)
     this.tutorial = new Tutorial(ui, this.input)
     this.tutorial.enabled = !new URLSearchParams(location.search).has('test') // automated tests: no tips
-    this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload())
+    this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload(), () => this.openInv())
+    this.invScreen = new InvScreen(ui)
+    this.invScreen.onClose = () => this.closeInv()
+    this.invScreen.onAction = (key, act) => this.invAction(key, act)
     this.day = new DayScreen(ui)
     this.day.onStandTo = () => this.startNight()
     this.day.onQuit = () => location.reload() // saved at the start of the day
@@ -340,6 +356,7 @@ export class Game {
     this.burns.clear(); this.flameFx.clear(); this.coilFx.clear()
     this.melee.owned = 'butt'; this.combat.vm.meleeTool = 'butt'
     this.ground?.clear()
+    this.inv.load(null); this.sacks?.clear()
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
     ;(this.stage.scene.fog as THREE.FogExp2).color.copy(this.fogBase); (this.stage.scene.background as THREE.Color).copy(this.fogBase)
     this.drops.clear(); this.dropRules.newRound(); this.dropRules.last = -1e9; this.buffs.clear(); this.applyBuffs()
@@ -355,6 +372,8 @@ export class Game {
   private beginCampaign(resume: boolean): void {
     const saved = resume ? this.campaignStore.load() : null
     this.campaign = saved ?? newCampaign()
+    if (saved) this.inv.load(saved.inv)
+    else for (const [id, n] of STARTING_KIT) this.inv.add(id, n)
     this.squad.reinforce(this.squad.men.length)
     this.squad.lose(this.campaign.dead)
     this.campaignStore.save(this.campaign)
@@ -401,6 +420,7 @@ export class Game {
     const lost = deadNow.filter((i) => !c.dead.includes(i)).length
     const kills = this.horde.killed - this.nightKills0
     this.campaign = nightDone(c, deadNow, kills)
+    this.campaign.inv = this.inv.toJSON()
     this.dismount()
     this.horde.clearField()
     this.squad.recallMedics()
@@ -428,6 +448,106 @@ export class Game {
       menAlive: men.filter((m) => m.alive).length || men.length - c.dead.length, menAll: men.length || 24,
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
     })
+  }
+
+  /** Step 58: weigh what's carried every quarter second; say so once when it starts to slow you. */
+  private updateCarry(dt: number): void {
+    this.carryT -= dt
+    if (this.carryT > 0) return
+    this.carryT = 0.25
+    const was = this.carrySpeed
+    this.carrySpeed = speedFor(this.carriedKg(), this.inv.limit)
+    if (this.carrySpeed < 1 && was >= 1) this.combat.hud.banner('Overloaded', 'Too much to carry: drop something (I / Tab, or the pause menu)', 2.5)
+  }
+
+  /** Everything carried (kg): items, guns and the rounds in them. */
+  carriedKg(): number {
+    const vm = this.combat.vm
+    return this.inv.itemsKg + gunsKg(vm.owned.map((id) => { const [a, s] = vm.ammoOf(id); return { id, ammo: GUNS[id].ammo, rounds: a + s } }))
+  }
+
+  /** The inventory screen: in Last Stand the fight goes on while it's open; in Hold the Line the game pauses. */
+  openInv(): void {
+    if (this.invScreen.isOpen || !this.started || this.over) return
+    if (this.state.mode === 'hold' && this.state.state !== 'paused') this.state.go('paused')
+    this.input.enabled = false
+    this.input.releaseMouse()
+    this.invScreen.open(this.invView())
+  }
+
+  private closeInv(): void {
+    this.invScreen.close()
+    this.input.enabled = true
+    if (this.state.paused && !this.pause.isOpen) this.state.resume()
+  }
+
+  private invView(): InvView {
+    const vm = this.combat.vm
+    const guns = vm.owned.map((id) => {
+      const [a, s] = vm.ammoOf(id), held = vm.gun.id === id
+      const acts: [string, string][] = [held ? ['none', 'In hand'] : ['equip', 'Equip']]
+      if (vm.owned.length > 1) acts.push(['drop', 'Drop'])
+      return { key: `gun:${id}`, name: GUNS[id].name, n: 1, kg: gunsKg([{ id, ammo: GUNS[id].ammo, rounds: a + s }]), note: `${a} loaded, ${s} spare`, acts }
+    })
+    const groups = [{ label: 'Weapons', rows: guns }, ...this.inv.grouped().map((g) => ({
+      label: g.label,
+      rows: g.items.map(({ id, n }) => ({ key: id, name: ITEMS[id].name + (this.inv.pack === id ? ' (worn)' : ''), n, kg: ITEMS[id].kg * n, note: ITEMS[id].note, acts: itemActs(id, this.inv.pack === id) })),
+    }))]
+    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand' }
+  }
+
+  private invAction(key: string, act: string): void {
+    const vm = this.combat.vm
+    let msg = ''
+    if (key.startsWith('gun:')) {
+      const id = key.slice(4) as GunId
+      if (act === 'equip') vm.switchTo(id)
+      if (act === 'drop' && vm.dropGun(id)) msg = `${GUNS[id].name} dropped`
+    } else {
+      const id = key as ItemId
+      if (act === 'drop') {
+        const n = this.inv.remove(id, this.inv.count(id))
+        const p = this.player.pos, y = this.player.yaw
+        if (n) this.sacks.drop([{ id, n }], new THREE.Vector3(p.x - Math.sin(y) * 0.5, p.y, p.z - Math.cos(y) * 0.5))
+      } else if (act === 'use') msg = this.useItem(id)
+    }
+    this.carryT = 0
+    this.invScreen.draw(this.invView())
+    if (msg) this.combat.hud.banner('', msg, 2)
+  }
+
+  /** Use one item from the inventory (Step 58; wounds, needs and nerve come in Steps 68-71). */
+  private useItem(id: ItemId): string {
+    const vm = this.combat.vm
+    const load = (kind: string): string => {
+      const g = vm.owned.find((q) => GUNS[q].ammo === kind)
+      if (!g) return `No gun that takes ${ITEMS[id].name.toLowerCase()}`
+      const n = this.inv.remove(id, this.inv.count(id))
+      vm.addSpare(g, n)
+      this.audio.play('paper', { volume: 0.4, group: 'effects' })
+      return `${n} rounds into the ${GUNS[g].name.toLowerCase()}`
+    }
+    const heal = (hp: number, line: string): string => {
+      if (this.hp >= PLAYER.hp) return 'You are not hurt'
+      this.inv.remove(id); this.hp = Math.min(PLAYER.hp, this.hp + hp)
+      return line
+    }
+    switch (id) {
+      case 'rifleRounds': return load('rifle')
+      case 'pistolRounds': return load('pistol')
+      case 'shells': return load('shell')
+      case 'bandage': return heal(USE.bandage, 'Bandaged')
+      case 'medicine': return heal(USE.medicine, 'Patched up')
+      case 'splint': return 'Nothing broken'
+      case 'serum': return 'No Trench Rot to cure'
+      case 'ration': case 'water': case 'rum':
+        this.inv.remove(id); this.audio.play('cork', { volume: 0.4, group: 'effects' })
+        return id === 'ration' ? 'You eat' : id === 'water' ? 'You drink' : 'A tot of rum. Warmer already'
+      case 'haversack': case 'largePack':
+        this.inv.wear(this.inv.pack === id ? 'none' : id)
+        return this.inv.pack === id ? `${ITEMS[id].name} on: you can carry ${this.inv.limit} kg` : `${ITEMS[id].name} off`
+      default: return ''
+    }
   }
 
   /** ?debug J: jump to dawn. */
@@ -684,6 +804,9 @@ export class Game {
     const t0 = performance.now()
     this.stage.renderer.info.reset()
     const c = this.input.read(dt)
+    // the inventory (Step 58): I / Tab, or the pause menu; Esc closes it
+    if (this.invScreen.isOpen) { if (c.inventory || c.pause) this.closeInv(); c.pause = false }
+    else if (c.inventory && this.state.inGame && !this.over && !this.mgs.manned) this.openInv()
     if (c.pause && !this.pause.isOpen && this.state.state !== 'campaignDay') {
       this.openPause()
       this.input.releaseMouse()
@@ -767,6 +890,8 @@ export class Game {
       this.stamina.update(dt, { sprinting: this.player.sprinting && this.player.speed > 1, climbing: this.player.climbing })
       { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = this.downed ? Math.min(w.slow, DOWN.crawl) : w.slow; if (w.hurt && !this.over) this.hurt(w.hurt) } // Sound chat: wire
       if (this.muddyT > 0) { this.muddyT -= dt; this.player.slow = Math.min(this.player.slow, MUDBORN.bomb.slow) } // Step 55: covered in the Mudborn's mud
+      this.updateCarry(dt)
+      if (this.carrySpeed < 1) this.player.slow = Math.min(this.player.slow, this.carrySpeed) // Step 58: carrying too much
       if (this.downed) { c.sprint = false; c.jump = false; c.melee = false; c.use = false; c.swap = false }
       if (c.melee && !this.over && vm.state !== 'reload') this.melee.swing()
       this.updateGrenadeHand(dt, c.grenadeHeld && !this.over && !this.downed)
@@ -931,6 +1056,8 @@ export class Game {
       })
     }
     this.ground = new GroundGuns(this.stage.scene, this.interact, this.audio, this.combat.vm, () => this.carry)
+    this.sacks = new Sacks(this.stage.scene, this.interact, this.audio)
+    this.sacks.onTake = (items) => { for (const s of items) this.inv.add(s.id, s.n) }
     this.combat.vm.onDrop = (id, snap) => {
       const p = this.player.pos, y = this.player.yaw
       this.ground.drop(id, snap, new THREE.Vector3(p.x - Math.sin(y) * 0.6, p.y, p.z - Math.cos(y) * 0.6), y)

@@ -569,6 +569,18 @@ export class ViewModel {
     h.ammo = Math.min(snap.ammo, h.def.mag)
     h.spare = snap.spare
   }
+  /** Inventory (Step 58): put `n` loose rounds into a carried gun's spare. */
+  addSpare(id: GunId, n: number): void { const h = this.guns.get(id); if (h && n > 0) h.spare += Math.floor(n) }
+  /** Inventory (Step 58): drop one carried gun on the ground (never the last one); up comes the next if it was in hand. */
+  dropGun(id: GunId): boolean {
+    const i = this.order.indexOf(id)
+    if (i < 0 || this.order.length < 2) return false
+    this.onDrop?.(id, this.snapshot(id))
+    this.forget(id)
+    this.order.splice(i, 1)
+    if (this.held.def.id === id) { this.wantGun = this.order[0]; this.state = 'lower'; this.t = 0 }
+    return true
+  }
   /** Rounds in the magazine and spare for a carried gun (the weapon wheel). */
   ammoOf(id: GunId): [number, number] { const h = this.guns.get(id)!; return [h.ammo, h.spare] }
   /** Its name as carried (the bench's upgrade renames it). */

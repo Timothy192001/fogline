@@ -149,7 +149,7 @@ export interface PauseMenu {
  * A pause overlay with Resume / Settings / Quit. `onResume` runs when it closes, `onQuit` for the
  * main-menu button.
  */
-export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: () => void): PauseMenu {
+export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: () => void, onInventory?: () => void): PauseMenu {
   const el = document.createElement('div')
   el.className = 'overlay'
   el.hidden = true
@@ -158,6 +158,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
       <h2>Paused</h2>
       <div class="main">
         <button data-a="resume" class="big">Resume</button>
+        ${onInventory ? '<button data-a="inventory">Inventory</button>' : ''}
         <button data-a="settings">Settings</button>
         <button data-a="quit">Main menu</button>
       </div>
@@ -178,6 +179,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
   el.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
     if (a === 'resume') api.close()
+    if (a === 'inventory') { api.close(); onInventory?.() }
     if (a === 'settings') show(true)
     if (a === 'back') show(false)
     if (a === 'quit') { open = false; el.hidden = true; onQuit() }
