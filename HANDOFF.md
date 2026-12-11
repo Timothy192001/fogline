@@ -35,6 +35,10 @@ errors (`SafeStore`). Add fields to `SaveData` + `migrate()` and a test in `save
 `playerHurt` (game.ts), `noise` (every gunshot, flares, near shell bursts). `NOISE` table at the top: how far each sound
 carries. `?debug` logs every event to the console. `game.events` is the bus (test hook).
 
+**Debug (`?debug`, `src/game/debug.ts`):** overlay with fps, game ms, triangles, draw calls, zombies alive / pooled,
+squad, state, wave, position and the last 5 events. Keys (or the panel's buttons on phones): N next wave, K kill all,
+Y all guns, F fog off. Later steps add keys with `debugKey()`. Nothing is created without `?debug`.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status

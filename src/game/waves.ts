@@ -100,6 +100,19 @@ export class Horde {
     return n
   }
 
+  /** ?debug: end the break now, or finish this wave (kill everything, drop the rest of the queue). */
+  debugNextWave(): void {
+    if (this.inBreak) { this.breakT = 0; return }
+    this.queue.length = 0
+    this.debugKillAll()
+  }
+
+  /** ?debug: every zombie standing drops dead. */
+  debugKillAll(): void {
+    const dir = new THREE.Vector3(0, 0, 1)
+    for (const z of this.all) if (z.alive) z.damage('head', 9999, dir, false)
+  }
+
   private startWave(): void {
     this.wave++
     const n = this.wave

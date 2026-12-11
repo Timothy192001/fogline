@@ -26,6 +26,7 @@ import { WireSnag } from './wire.ts'
 import { waveSize, isBig } from './rules/waves.ts'
 import { gameSave } from './save.ts'
 import { bus } from './events.ts'
+import { DEBUG, DebugOverlay } from './debug.ts'
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -77,6 +78,10 @@ export class Game {
   frameMs = 0
   /** The event bus (events.ts), for tests and the ?debug overlay. */
   readonly events = bus
+  /** ?debug overlay (debug.ts), null without ?debug. */
+  private debug: DebugOverlay | null = null
+  /** ?debug F: fog off. */
+  fogOff = false
 
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
@@ -232,7 +237,7 @@ export class Game {
         if (bytes > 1e6) setStored('fogline.loadBytes', String(bytes))
       })
     }
-    if (new URLSearchParams(location.search).has('debug')) bus.onAny((name, e) => console.debug('[event]', name, e)) // ?debug: see every event
+    if (DEBUG) { bus.onAny((name, e) => console.debug('[event]', name, e)); this.debug = new DebugOverlay(this, this.ui) } // ?debug: overlay, hotkeys, every event logged
     this.stage.renderer.setAnimationLoop(() => this.frame())
   }
 
@@ -323,7 +328,7 @@ export class Game {
     cb.hud.tick(dt, this.hp)
     cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
-    ;(this.stage.scene.fog as THREE.FogExp2).density = 0.011 + this.horde.gloom * 0.01 // a little thinner than before: the field is bigger
+    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : 0.011 + this.horde.gloom * 0.01 // a little thinner than before: the field is bigger
     this.atmo.thickness = 1 + this.horde.gloom * 0.8
     this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {
@@ -336,6 +341,7 @@ export class Game {
     this.post.render(() => { this.stage.renderer.render(this.stage.scene, this.stage.camera); if (this.started && !this.third.on && !this.mgs.manned) vm.render(this.stage.renderer, this.stage.camera.aspect) }, dt)
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
+    this.debug?.update(dt, this.frameMs)
   }
 
   private openPause(): void {

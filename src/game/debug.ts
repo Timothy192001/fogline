@@ -1,0 +1,81 @@
+// ?debug overlay (plan Step 7): fps, frame ms, triangles, draw calls, zombies, squad, state, wave and the
+// last 5 events, plus test hotkeys. Nothing here is made (and it costs nothing) without ?debug.
+//
+// Hotkeys (desktop; phones get small buttons in the panel):
+//   N next wave   K kill all   Y give all guns   P +5000 Pay (once Pay exists, Step 19)   F fog on/off
+// Later steps add their own keys through `debugKey()` (J jump to dawn, spawn keys for specials...).
+import type { Game } from './game.ts'
+import type { GunId } from './guns.ts'
+
+export const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')
+
+type KeyFn = (g: Game) => void
+const KEYS: Record<string, { label: string; fn: KeyFn }> = {}
+
+/** Add a debug hotkey (only does anything with ?debug). */
+export function debugKey(key: string, label: string, fn: KeyFn): void { KEYS[key.toLowerCase()] = { label, fn } }
+
+debugKey('n', 'next wave', (g) => g.horde.debugNextWave())
+debugKey('k', 'kill all', (g) => g.horde.debugKillAll())
+debugKey('y', 'all guns', (g) => { for (const id of ['rifle', 'pistol', 'shotgun', 'mg'] as GunId[]) g.combat.vm.unlock(id); g.combat.vm.resupply() })
+debugKey('f', 'fog', (g) => { g.fogOff = !g.fogOff })
+
+export class DebugOverlay {
+  private el: HTMLElement
+  private text: HTMLElement
+  private t = 0
+  private frames = 0
+  private fps = 0
+  private ms = 0
+
+  constructor(private game: Game, ui: HTMLElement) {
+    this.el = document.createElement('div')
+    this.el.className = 'debug'
+    this.text = document.createElement('pre')
+    this.el.append(this.text)
+    const row = document.createElement('div')
+    row.className = 'debug-keys'
+    for (const [k, v] of Object.entries(KEYS)) {
+      const b = document.createElement('button')
+      b.textContent = `${k.toUpperCase()} ${v.label}`
+      b.onclick = (e) => { e.stopPropagation(); v.fn(game) }
+      row.append(b)
+    }
+    this.el.append(row)
+    ui.append(this.el)
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      const k = KEYS[e.key.toLowerCase()]
+      if (k) k.fn(game)
+    })
+  }
+
+  /** Call at the end of each frame with this frame's game time (ms). */
+  update(dt: number, frameMs: number): void {
+    this.frames++
+    this.t += dt
+    this.ms += (frameMs - this.ms) * 0.1
+    if (this.t < 0.25) return
+    this.fps = this.frames / this.t
+    this.frames = 0
+    this.t = 0
+    const g = this.game
+    const info = g.stage.renderer.info.render
+    const h = g.horde
+    const alive = h ? h.aliveCount : 0
+    const ev = g.events.recent.map((r) => `  ${r.name} ${short(r.e)}`).join('\n')
+    this.text.textContent =
+      `fps ${this.fps.toFixed(0)}   game ${this.ms.toFixed(1)} ms   tier ${g.perf.tier}\n` +
+      `tris ${(info.triangles / 1000).toFixed(0)}k   draws ${info.calls}\n` +
+      `zombies ${alive} alive / ${h ? h.all.length : 0} pooled   squad ${g.squad ? g.squad.aliveCount : 0}\n` +
+      `state ${g.state.state} (${g.state.mode})   wave ${h ? h.wave : 0}${h?.inBreak ? ` break ${h.breakT.toFixed(0)}s` : ''}   hp ${g.hp.toFixed(0)}\n` +
+      `pos ${g.player.pos.x.toFixed(1)}, ${g.player.pos.y.toFixed(1)}, ${g.player.pos.z.toFixed(1)}${g.fogOff ? '   FOG OFF' : ''}\n` +
+      `events:\n${ev}`
+  }
+}
+
+function short(e: unknown): string {
+  if (!e || typeof e !== 'object') return ''
+  const o = e as Record<string, unknown>
+  return Object.entries(o).filter(([, v]) => typeof v !== 'object').map(([k, v]) => `${k}=${typeof v === 'number' ? Math.round(v * 10) / 10 : v}`).join(' ')
+}

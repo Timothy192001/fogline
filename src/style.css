@@ -147,3 +147,9 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 
 /* game over: new-best / best line under the title */
 .panel.over .note { margin: -4px 0 10px; color: #d9c48a; letter-spacing: 0.04em; }
+
+/* ?debug overlay (plan Step 7) */
+.debug { position: fixed; left: 8px; top: 56px; z-index: 40; max-width: min(460px, 70vw); pointer-events: none; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #cfe3c0; background: rgba(0,0,0,0.55); padding: 6px 8px; border-radius: 3px; }
+.debug pre { margin: 0; white-space: pre-wrap; font: inherit; }
+.debug-keys { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; pointer-events: auto; }
+.debug-keys button { padding: 3px 6px; font-size: 10px; }
