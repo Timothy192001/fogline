@@ -1,0 +1,5 @@
+{
+  "note": "Triangle budgets per Blighthold model (full detail); .lod = 25%, .far = 8% (+10% slack). Checked by npm run size.",
+  "default": 30000,
+  "byPrefix": { "player": 45000, "watch": 30000, "survivor": 30000, "dead": 30000, "knight": 38000, "barrow": 60000, "weapon": 4000, "prop": 8000 }
+}
