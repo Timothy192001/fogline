@@ -16,6 +16,12 @@ export const FIELD = {
   crosses: 9,
   stumps: 40,
   shells: 18,
+  /** Clutter: corrugated iron sheets, sandbag piles, loose planks, ammunition boxes, stretchers. */
+  sheets: 10,
+  sandbags: 12,
+  planks: 30,
+  ammo: 6,
+  stretchers: 2,
   /** Keep props this far from a wire line (m), and out of the area right in front of the parapet. */
   wireClear: 1.4,
   nearZ: -3.5,
@@ -321,6 +327,57 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     put(L.iron, new THREE.CylinderGeometry(0.04, 0.04, 2.1, 6).rotateZ(Math.PI / 2), W, T(0.2, 0.62, 0, 0, 0, 0.12), 0x2e2a26) // axle
     put(L.wood, new THREE.BoxGeometry(0.08, 0.08, 2.8), W, T(-0.3, 0.12, -1.8, 0.05, 0.25, 0), 0x6a5c48) // the pole, snapped
     boxes.push({ minX: wx - 1.3, maxX: wx + 1.3, minZ: wz - 1, maxZ: wz + 1, top: height(wx, wz) + 0.9 })
+  }
+
+  // ---------------------------------------------------------------- clutter: what gets thrown about out there
+  {
+    // corrugated iron (revetting and dugout roofs, blown out here): a thin box rippled across its width, bent
+    const sheet = new THREE.BoxGeometry(1.8, 0.012, 0.75, 6, 1, 18)
+    const sp = sheet.getAttribute('position') as THREE.BufferAttribute
+    for (let i = 0; i < sp.count; i++) sp.setY(i, sp.getY(i) + Math.sin(sp.getZ(i) * Math.PI * 2 / 0.076) * 0.018)
+    for (let i = 0; i < FIELD.sheets; i++) {
+      const [x, z] = spot(-5, -75)
+      const g = sheet.clone(), p = g.getAttribute('position') as THREE.BufferAttribute
+      const bend = (rnd() - 0.5) * 0.8, twist = (rnd() - 0.5) * 0.5
+      for (let k = 0; k < p.count; k++) { const u = p.getX(k) / 0.9; p.setY(k, p.getY(k) + bend * u * u * 0.5 + twist * u * p.getZ(k)) }
+      g.computeVertexNormals()
+      const lean = rnd() < 0.3 // propped against something, or flat in the mud
+      put(L.iron, g, onGround(x, z, rnd() * 6.28, lean ? -0.25 : -0.02, lean ? 0.5 + rnd() * 0.4 : (rnd() - 0.5) * 0.1, (rnd() - 0.5) * 0.2), undefined, 0x5a564e)
+    }
+    // sandbags: the remains of a post, slumped, some burst flat
+    const bag = new THREE.SphereGeometry(0.5, 9, 6).scale(0.62, 0.17, 0.33)
+    for (let i = 0; i < FIELD.sandbags; i++) {
+      const [x, z] = spot(-6, -70)
+      // a slumped wall: a row two or three courses high, tumbled at one end, a few bags flung off
+      const n = 4 + Math.floor(rnd() * 5), yaw = rnd() * 6.28, R = onGround(x, z, yaw, 0.06)
+      for (let k = 0; k < n; k++) for (let c = 0; c < (k < n - 2 ? 2 + (rnd() < 0.4 ? 1 : 0) : 1); c++) {
+        const burst = rnd() < 0.2, fall = k >= n - 2
+        put(L.cloth, bag, R, T(k * 0.58 + (c % 2) * 0.29 + (fall ? rnd() * 0.5 : 0), 0.08 + c * 0.15 - (fall ? 0.05 : 0), (rnd() - 0.5) * 0.08 + (fall ? (rnd() - 0.5) * 0.9 : 0),
+          (rnd() - 0.5) * 0.15, (rnd() - 0.5) * (fall ? 1.5 : 0.15), (rnd() - 0.5) * 0.12, burst ? 1.15 : 1, burst ? 0.55 : 1, burst ? 1.15 : 1), rnd() < 0.5 ? 0x5a4c38 : 0x4e4231)
+      }
+    }
+    // planks and broken timbers
+    for (let i = 0; i < FIELD.planks; i++) {
+      const [x, z] = spot(-4, -80)
+      const len = 0.6 + rnd() * 1.8
+      put(L.wood, new THREE.BoxGeometry(0.2 + rnd() * 0.08, 0.035, len), onGround(x, z, rnd() * 6.28, 0.01, (rnd() - 0.5) * 0.25, (rnd() - 0.5) * 0.2), undefined, 0x6a5c48)
+    }
+    // small-arms ammunition boxes, lids off, one spilled
+    const box = new THREE.BoxGeometry(0.45, 0.2, 0.24), lid = new THREE.BoxGeometry(0.47, 0.03, 0.26)
+    for (let i = 0; i < FIELD.ammo; i++) {
+      const [x, z] = spot(-5, -55)
+      const W = onGround(x, z, rnd() * 6.28, 0.05, 0, rnd() < 0.3 ? Math.PI / 2 : 0)
+      put(L.wood, box, W, T(0, 0.1, 0), 0x5e5038)
+      put(L.wood, lid, W, T(0.1 + rnd() * 0.3, 0.02, 0.32, 0, rnd(), 0.2), 0x5e5038)
+    }
+    // stretchers dropped where the bearers were hit: two poles and the canvas between, sagging into the mud
+    for (let i = 0; i < FIELD.stretchers; i++) {
+      const [x, z] = spot(-8, -40)
+      const W = onGround(x, z, rnd() * 6.28, 0.02, (rnd() - 0.5) * 0.1, 0)
+      for (const sx of [-0.28, 0.28]) put(L.wood, new THREE.CylinderGeometry(0.022, 0.022, 2.3, 6).rotateX(Math.PI / 2), W, T(sx, 0.05, 0), 0x6a5a42)
+      put(L.cloth, new THREE.BoxGeometry(0.54, 0.01, 1.8), W, T(0, 0.03, 0), 0x5c5642)
+      for (const sz of [-0.8, 0.8]) put(L.iron, new THREE.BoxGeometry(0.6, 0.02, 0.025), W, T(0, 0.02, sz), 0x2a2622)
+    }
   }
 
   // ---------------------------------------------------------------- the tank: rhomboid hull, nosed into a crater
