@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 25: New area 3, the ruined farm in no-man's-land
+Next up: Step 26: Weapon racks
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -29,7 +29,7 @@ Next up: Step 25: New area 3, the ruined farm in no-man's-land
 | 22 | Locked areas you buy open | DONE | see git log | Gate across the fire trench at x=-52 (750 Pay): headless, walking west stops at -51.5; with 500 Pay it refuses and takes nothing; with 1500 it opens (750 left), the planks fall and you walk through. Zombies spawn only in front of open parts. |
 | 23 | New area 1, the communication trench and support line | NEEDS PHONE TEST | see git log | Zig-zag comm trench (x 6 -> 1 -> 7 -> 2) to a 60 m support trench at z 40; gate 1000 Pay. Headless: bought it, walked in; zombies from behind come through the breach, down into the support trench and along the zig-zag to the fire trench. perf passes twice (front 388-434k, mid5 433k, support 285k, comm 333k) after splitting sandbag chunks to 10 m. Inside: ammo box; slots kept for rack/tonic/generator. PHONE: walk it; is it too dark; do the corners feel tight? |
 | 24 | New area 2, the HQ dugout | NEEDS PHONE TEST | see git log | Stairs off the support trench's back wall, door + blanket (1250 Pay), room with frames, bunks, map table, candles, telephone, gramophone, one warm lantern. Headless: blocked at the door, bought it, walked down to the room floor; enclosed sound 1.0; no rain inside; perf hq view 196k. PHONE: does the dugout read well (light level, the stairs)? |
-| 25 | New area 3, the ruined farm in no-man's-land | TODO | | |
+| 25 | New area 3, the ruined farm in no-man's-land | NEEDS PHONE TEST | see git log | Walled farm compound (two rooms, barn, cellar hatch, chimney, beams) at x -42..-20, z -66..-55, built into the field's meshes (no new draw calls); wire coil on the door, 1500 Pay to a sapper; very dark inside; zombies spawn all round and climb in over 5 breaches, go round inside walls. Headless: blocked at coil, refused at 500, bought, walked in, darkness 1.0; a shambler climbed the west breach and came through both inside doorways to the player. Perf ruin 303k, mid5 462k. PHONE: is the ruin too dark to fight in? |
 | 26 | Weapon racks | TODO | | |
 | 27 | The Quartermaster's Crate | TODO | | |
 | 28 | The field generator (power) | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 25: New area 3, the ruined farm in no-man's-land
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 24/100
+Done: 25/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

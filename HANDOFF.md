@@ -153,6 +153,20 @@ doorway. Under the roof the sound is fully boxed in (soundscape.ts) and there's 
 Note: the dugout is under the open ground at x -16..-8, z 44..51; nothing walks on the surface there now (zombies from
 behind come to x 12..36), but `groundAt` there is the room floor.
 
+**Ruined farm (Step 25):** shape in src/game/rules/ruin.ts (`RUIN`: a walled compound x -42..-20, z -66..-55, two
+farmhouse rooms and a barn split by inside walls with doorways, one door at x -24 facing the x -21 wire lane, five
+`breaches`, `slots` for the Quartermaster's Crate, a rack, a tonic post, the cellar hatch and the fire; `dropBias` for
+Step 31; tested, including a walk round the inside walls). It replaces the lone farm wall: field.ts builds it into
+the field's existing stone / posts / hulk meshes (bricks have a world-space brick texture), so it adds no draw calls.
+The ground inside is levelled (`outsideHeight` blends to a flat floor). Collision: every wall stretch is a box 2.4 m
+high, so nothing in it can be vaulted. src/game/ruin.ts (`RuinDoor`): a concertina coil across the door with a box
+behind it; gate `ruin` (1500 Pay, `kind: 'wire'` in rules/gates.ts) is bought with the use key from either side, the
+coil springs apart and the box goes. Inside it's very dark: fog thickens and sky / moon / environment light drop
+(`RUIN.dark`) as you go in; the fire inside is one of the lanterns fires.ts lights. Zombies (waves.ts): while you're
+inside (`horde.ruinHot`), 60% of new ones come out of the fog all round the ruin; any going for you climb in over the
+nearest breach (`hops`, 1.5 s) or walk in at the cut door, keep inside the walls and go round by the inside doorways
+(`ruinWaypoint`); others walk round the ruin, not through it (`skirtRuin`). `npm run perf` has views ruin and ruin-out.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -245,6 +259,8 @@ behind come to x 12..36), but `groundAt` there is the room floor.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- The ruined farm (`RUIN` in src/game/rules/ruin.ts): its price (`cost`), how dark it is inside (`dark`), how many
+  zombies come round it while you're in (`aroundShare`, `aroundR`), the breaches and how long a climb in takes.
 - The trenches behind (shape, breach, how many zombies come from behind): `NET` in `src/game/rules/trenchnet.ts`.
 - Gates, their prices and the parts of the line they open: `GATES` in `src/game/rules/gates.ts`.
 - Barricades: `BARRICADE` in `src/game/rules/barricade.ts` (where they are, how fast zombies tear them, Pay cap).

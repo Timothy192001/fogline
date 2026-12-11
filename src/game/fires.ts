@@ -5,6 +5,7 @@
 import * as THREE from 'three'
 import type { ConcreteTier } from '../engine/perf.ts'
 import { outsideHeight } from './map.ts'
+import { RUIN } from './rules/ruin.ts'
 
 interface Fire { p: THREE.Vector3; size: number; lit: boolean; light?: THREE.PointLight; phase: number }
 interface Puff { fire: number; t: number; life: number; x: number; z: number; spin: number; smoke: boolean }
@@ -125,7 +126,7 @@ export class Fires {
     // big fires (with light) roughly in front of the middle and both flanks; small ones only glow
     const spots: [number, number, number, boolean][] = [
       [-34, -24, 1.3, true], [6, -31, 1.5, true], [38, -21, 1.2, true],
-      [-14, -46, 0.9, false], [22, -55, 1.0, false], [-48, -58, 0.8, false], [52, -44, 0.8, false],
+      [-14, -46, 0.9, false], [22, -55, 1.0, false], [RUIN.slots.fire[0], RUIN.slots.fire[1], 0.85, false], [52, -44, 0.8, false],
     ]
     spots.forEach(([x, z, size, lit], i) => {
       const p = new THREE.Vector3(x, outsideHeight(x, z) - 0.15, z)

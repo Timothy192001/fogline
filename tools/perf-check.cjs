@@ -26,6 +26,8 @@ const VIEWS = [
   { id: 'support', label: 'support trench (Step 23), looking along it', js: 'fogline.player.pos.set(-6, -1.66, 40); fogline.player.yaw = -Math.PI / 2' },
   { id: 'comm', label: 'communication trench (Step 23), looking back up it', js: 'fogline.player.pos.set(6, -1.66, 2); fogline.player.yaw = Math.PI' },
   { id: 'hq', label: 'HQ dugout (Step 24), from its door', js: 'fogline.gates.state.openGates.add("hq"); fogline.player.pos.set(-12, -3.4, 45); fogline.player.yaw = Math.PI' },
+  { id: 'ruin', label: 'ruined farm (Step 25), inside looking back at the line', js: 'fogline.player.pos.set(-36, 0.3, -64); fogline.player.yaw = Math.PI * 0.8' },
+  { id: 'ruin-out', label: 'ruined farm (Step 25), from the wire lane', js: 'fogline.player.pos.set(-22, 0.3, -30); fogline.player.yaw = 0.2' },
   { id: 'over-top', label: 'out of the trench at the x 24 wire lane, looking out', js: 'fogline.player.pos.set(24, 0.2, -4); fogline.player.yaw = 0' },
   // wave 5 is a big push (tanks); each debugNextWave either ends a break or finishes a wave
   { id: 'mid5', label: 'mid-wave 5, looking out', wait: 20000, js: 'new Promise((r) => { let i = 9; const go = () => { fogline.horde.debugNextWave(); if (--i > 0) setTimeout(go, 2500); else r(1) }; go() })' },

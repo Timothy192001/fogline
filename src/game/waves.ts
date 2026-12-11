@@ -13,6 +13,7 @@ import type { Gore } from './gore.ts'
 import { waveMakeup, isBig } from './rules/waves.ts'
 import { bus } from './events.ts'
 import { BARRICADE, pickBarricade, tearTime } from './rules/barricade.ts'
+import { RUIN, inRuin, nearestBreach, aroundRuin, skirtRuin, keepInRuin, doorIn, doorOut, ruinWaypoint, offInnerWalls } from './rules/ruin.ts'
 
 /** What the horde needs of the barricades (barricades.ts; null: none, zombies climb anywhere). */
 export interface BarricadeHooks {
@@ -62,6 +63,10 @@ export class Horde {
   private loading = new Set<string>()
   onEvent: ((e: WaveEvent) => void) | null = null
   /** Hold the Line's gates (Step 22): where zombies may come from, and the open stretch they're kept in. */
+  /** Someone is inside the open ruin (Step 25): zombies come at it from all sides. Set by the game. */
+  ruinHot = false
+  /** Zombies that got inside the ruin (over a breach or through the door). */
+  private inside = new Set<Zombie>()
   limits: { spawnX(roll: number): number; spanAt(x: number): [number, number] | null; isOpen(area: string): boolean } | null = null
   /** Zombies that came from behind (through the support trench's breach, Step 23). */
   private behind = new Set<Zombie>()
@@ -179,7 +184,15 @@ export class Horde {
     const zz = -70 - Math.random() * 15
     this.goals.delete(z)
     this.behind.delete(z)
+    this.inside.delete(z)
+    hops.delete(z)
     this.tracked.add(z)
+    // someone's holed up in the ruined farm: most come out of the fog all round it instead
+    if (this.ruinHot && Math.random() < RUIN.aroundShare) {
+      const [rx, rz] = aroundRuin(Math.random(), Math.random())
+      z.place(rx, rz, Math.atan2((RUIN.x0 + RUIN.x1) / 2 - rx, (RUIN.z0 + RUIN.z1) / 2 - rz))
+      return
+    }
     // once the support line is open, some come from behind, making for the breach in its back wall
     if (this.limits?.isOpen('support') && Math.random() < NET.behind) {
       z.place(NET.breach.x + (Math.random() - 0.5) * 24, NET.support.z + 32 + Math.random() * 12, Math.PI)
@@ -250,6 +263,18 @@ export class Horde {
       if (dist < best) { best = dist; tgt = d }
     }
 
+    if (z.state === 'climb' && hops.has(z)) {
+      // clambering over the rubble of a breach into the ruin
+      const h = hops.get(z)!
+      h.t += dt * (z.kind === 'runner' ? 1.5 : z.kind === 'tank' ? 0.8 : z.crawling ? 0.6 : 1)
+      const u = Math.min(1, h.t / RUIN.hopTime)
+      const x = THREE.MathUtils.lerp(h.x0, h.x1, u), zz = THREE.MathUtils.lerp(h.z0, h.z1, u)
+      p.set(x, groundAt(x, zz) + Math.sin(u * Math.PI) * 1.65, zz)
+      z.heading = Math.atan2(h.x1 - h.x0, h.z1 - h.z0)
+      if (u >= 1) { z.state = 'advance'; z.manual = false; hops.delete(z); this.inside.add(z) }
+      return
+    }
+    if (z.state === 'advance' && !this.behind.has(z) && (this.inside.has(z) || (tgt && inRuin(tgt.pos.x, tgt.pos.z)))) { this.inRuinChase(z, tgt, best, me, sep); return }
     if (z.state === 'advance' && this.behind.has(z)) {
       // from behind: across the open ground to the breach, then down into the support trench
       const bx = NET.breach.x, bz = NET.support.z + NET.half + 0.9
@@ -272,6 +297,7 @@ export class Horde {
       const dist = Math.hypot(dx, dz)
       const [sx, szz] = separate(me, sep, 1.2)
       dx = dx / (dist || 1) + sx; dz = dz / (dist || 1) + szz
+      { const [kx, kz, ks] = skirtRuin(p.x, p.z); p.x = kx; p.z = kz; dx += ks * 0.5 }
       const l = Math.hypot(dx, dz) || 1
       z.steerX = dx / l
       z.steerZ = dz / l
@@ -297,6 +323,7 @@ export class Horde {
       let dz = 1
       const [sx, szz] = separate(me, sep, 1.5)
       dx += sx; dz += szz
+      { const [kx, kz, ks] = skirtRuin(p.x, p.z); p.x = kx; p.z = kz; dx += ks } // round the ruined farm, not through it
       const l = Math.hypot(dx, dz) || 1
       z.steerX = dx / l
       z.steerZ = dz / l
@@ -397,6 +424,57 @@ export class Horde {
     }
   }
 
+  /**
+   * The ruined farm (Step 25): someone's inside, so get in (over the nearest breach in the walls, or through
+   * the door if it's been cut open) and go for them; once in, stay inside the walls; if they leave, follow
+   * them out through the door.
+   */
+  private inRuinChase(z: Zombie, tgt: Defender | null, best: number, me: { x: number; z: number; r: number }, sep: { x: number; z: number; r: number }[]): void {
+    const p = z.pos
+    const tIn = !!tgt && inRuin(tgt.pos.x, tgt.pos.z)
+    let wx: number, wz: number
+    if (this.inside.has(z)) {
+      if (tIn) { wx = tgt!.pos.x; wz = tgt!.pos.z }
+      else {
+        const [ix, iz] = doorIn(), [ox, oz] = doorOut()
+        const atDoor = Math.abs(p.x - ix) < 0.8 && p.z > iz - 0.4
+        wx = atDoor ? ox : ix; wz = atDoor ? oz : iz
+        if (p.z > RUIN.z1 + 0.5) this.inside.delete(z)
+      }
+    } else {
+      // outside: to the nearer of the nearest breach and (if cut) the door
+      const b = nearestBreach(p.x, p.z)
+      const [ox, oz] = doorOut()
+      const useDoor = this.limits?.isOpen('ruin') && Math.hypot(ox - p.x, oz - p.z) < Math.hypot(b.out[0] - p.x, b.out[1] - p.z)
+      wx = useDoor ? ox : b.out[0]; wz = useDoor ? oz : b.out[1]
+      if (Math.hypot(wx - p.x, wz - p.z) < 0.7) {
+        if (useDoor) this.inside.add(z)
+        else {
+          z.state = 'climb'
+          z.manual = true
+          hops.set(z, { t: 0, x0: p.x, z0: p.z, x1: b.in[0], z1: b.in[1] })
+          return
+        }
+      }
+    }
+    if (this.inside.has(z)) [wx, wz] = ruinWaypoint(p.x, p.z, wx, wz) // round by the doorways in the inside walls
+    let dx = wx - p.x, dz = wz - p.z
+    const d = Math.hypot(dx, dz) || 1
+    const [sx, szz] = separate(me, sep, 1.1)
+    dx = dx / d + sx * 0.6; dz = dz / d + szz * 0.6
+    if (!this.inside.has(z)) { const [kx, kz] = skirtRuin(p.x, p.z); p.x = kx; p.z = kz }
+    const l = Math.hypot(dx, dz) || 1
+    z.steerX = dx / l; z.steerZ = dz / l
+    const dist = tgt ? Math.hypot(tgt.pos.x - p.x, tgt.pos.z - p.z) : Infinity
+    z.slow = dist < 0.9 ? 0 : 1
+    if (this.inside.has(z)) { const [kx, kz] = keepInRuin(p.x, p.z); [p.x, p.z] = offInnerWalls(kx, kz) }
+    if (tgt && dist < 1.15 && best < 40 && z.hitCooldown <= 0 && z.swing <= 0) {
+      z.attack()
+      z.hitCooldown = z.kind === 'runner' ? 0.9 : 1.4
+      this.blows.set(z, { t: 0.38, target: tgt })
+    }
+  }
+
   /** Through the trenches behind (Step 23): along the route graph toward the target, or out into the fire trench. */
   private followNet(z: Zombie, tgt: Defender | null, me: { x: number; z: number; r: number }, sep: { x: number; z: number; r: number }[]): void {
     const p = z.pos, g = NET_GRAPH
@@ -441,4 +519,6 @@ export class Horde {
   }
 }
 
+/** Clambering into the ruined farm over a breach (Step 25). */
+const hops = new Map<Zombie, { t: number; x0: number; z0: number; x1: number; z1: number }>()
 const climbs = new Map<Zombie, { t: number; x: number; z0: number; y0: number; k: number; down?: boolean }>()

@@ -56,6 +56,8 @@ import { BarricadeLine } from './barricades.ts'
 import { BARRICADE } from './rules/barricade.ts'
 import { Gates } from './gates.ts'
 import { Dugout } from './dugout.ts'
+import { RuinDoor } from './ruin.ts'
+import { RUIN, inRuin } from './rules/ruin.ts'
 import { underRoof } from './rules/dugout.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -92,6 +94,9 @@ export class Game {
   gates!: Gates
   /** The HQ dugout (dugout.ts, Step 24). */
   dugout!: Dugout
+  /** The ruined farm's wired door and its dark (ruin.ts, Step 25). */
+  ruin!: RuinDoor
+  private skyBase = { hemi: 1, sun: 1, env: 1 }
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
   /** First-time tips (tutorial.ts, Step 18). */
@@ -199,6 +204,7 @@ export class Game {
     this.horde.barricades = mode === 'hold' ? { xs: line.xs, tear: (i) => line.tear(i), broken: (i) => line.state.broken(i) } : null
     line.reset()
     this.gates.reset()
+    this.ruin.reset()
     this.horde.limits = mode === 'hold' ? this.gates.state : null
     this.combat.hud.showPay(mode === 'hold', this.ui)
     this.combat.hud.setPay(this.wallet.pay)
@@ -237,6 +243,8 @@ export class Game {
     this.barricades = new BarricadeLine(st.scene, this.map, this.audio)
     this.gates = new Gates(st.scene, this.map, this.audio)
     this.dugout = new Dugout(st.scene, this.map, this.areas)
+    this.ruin = new RuinDoor(st.scene, this.map, this.audio, this.gates.state)
+    this.skyBase = { hemi: st.hemi.intensity, sun: st.sun.intensity, env: st.scene.environmentIntensity }
     this.registerUsables()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
     const loads: Promise<unknown>[] = []
@@ -409,6 +417,8 @@ export class Game {
     this.dugout.open = this.gates.state.openGates.has('hq')
     { const c = this.stage.camera.position; this.atmo.indoors = underRoof(c.x, c.z) }
     this.dugout.update(dt)
+    this.ruin.update(dt, this.player.pos)
+    this.horde.ruinHot = this.ruin.open && inRuin(this.player.pos.x, this.player.pos.z, 1)
     // steam hiss follows the gun you last used, as it heats and cools
     if (this.mgs.manned) this.lastMg = this.mgs.manned
     if (this.lastMg && this.sound) this.sound.hmgHeat(this.lastMg.heat)
@@ -441,7 +451,8 @@ export class Game {
     cb.hud.tick(dt, this.hp)
     cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
-    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : 0.011 + this.horde.gloom * 0.01 // a little thinner than before: the field is bigger
+    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : 0.011 + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
+    { const k = 1 - RUIN.dark.sky * this.ruin.darkness; this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
     this.atmo.thickness = 1 + this.horde.gloom * 0.8
     this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {
@@ -468,6 +479,7 @@ export class Game {
   /** Mounted guns, guns and ammunition lying about: all used the same way (Step 16). */
   private registerUsables(): void {
     this.gates.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
+    this.ruin.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
     // barricades: from the fire step, hold use to put a layer of sandbags back (10 Pay each, capped per wave)
     const line = this.barricades
     line.xs.forEach((bx, i) => this.interact.add({

@@ -1,10 +1,11 @@
 // No-man's-land detail (Sound chat file): what years of shelling leave between the lines. Fallen men sunk in
 // the mud and a few hung on the wire, rifles, helmets and kit, grave crosses, shattered stumps, empty shell
-// cases and a dud, a ruined farm wall with its rubble, a smashed limber wagon, duckboard tracks laid out into
+// cases and a dud, a smashed limber wagon, duckboard tracks laid out into
 // the mud (broken in places), and a burnt-out rhomboid tank nosed into a shell hole.
 // Everything is merged per material (7 meshes, so 7 draw calls) and handed back to map.ts, which adds them the
 // same way as its own props. Nothing here is created while playing.
 import * as THREE from 'three'
+import { RUIN, inRuin, ruinWalls, segBox } from './rules/ruin.ts'
 
 /** Tuning. Positions are metres; no-man's-land is -z from the trench (front wall at z -1). */
 export const FIELD = {
@@ -30,7 +31,6 @@ export const FIELD = {
   z: [-6, -140] as [number, number], // the German parapet starts at z -148: nothing past -144
   tank: { x: 17, z: -41, yaw: 0.7 },
   wagon: { x: -11, z: -31, yaw: -0.4 },
-  wall: { x: -33, z: -58, yaw: 0.25 },
   /** Drawn in squares this wide (m); small props not drawn past `far` (m); shadows only from squares reaching nearer than `shadowZ`. */
   tile: 40,
   far: 75,
@@ -120,6 +120,32 @@ float wWet = 0.0; float wRustK = 0.0;`)
   return m
 }
 
+/** Brickwork, one metre square: 4 bricks across, 14 courses, each course offset half a brick, grey mortar.
+ *  Near white, so the vertex tint gives each piece of wall its own red. */
+function brickTexture(): THREE.Texture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const g = c.getContext('2d')!
+  g.fillStyle = '#7a766e'
+  g.fillRect(0, 0, 256, 256)
+  let s = 11
+  const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647 }
+  const ch = 256 / 14
+  for (let row = 0; row < 14; row++) {
+    for (let k = -1; k < 5; k++) {
+      const x = k * 64 + (row % 2) * 32
+      const v = 165 + Math.floor(r() * 60)
+      g.fillStyle = `rgb(${v},${Math.floor(v * (0.9 + r() * 0.08))},${Math.floor(v * (0.84 + r() * 0.1))})`
+      g.fillRect(x + 2, row * ch + 2, 60, ch - 3)
+    }
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 4
+  return t
+}
+
 export function buildField(rnd: () => number, height: (x: number, z: number) => number, wireZ: number[], mats: FieldMats): { meshes: FieldMesh[]; boxes: FieldBox[] } {
   const L = {
     cloth: [] as THREE.BufferGeometry[], skin: [] as THREE.BufferGeometry[], leather: [] as THREE.BufferGeometry[],
@@ -128,8 +154,6 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
   }
   const boxes: FieldBox[] = []
   const vary = () => 0.8 + rnd() * 0.4
-  /** Old Flemish farm brick: dull reds and browns, the odd sooty or pale one. */
-  const brick = () => [0x5c3a2c, 0x66402f, 0x523428, 0x6e4a36, 0x4a3a32, 0x77584a][Math.floor(rnd() * 6)]
   /** Put geometry `g` into list `to`, transformed by world matrix W (and local L), tinted. */
   const put = (to: THREE.BufferGeometry[], g: THREE.BufferGeometry, W: THREE.Matrix4, Lm?: THREE.Matrix4, tint = 0xffffff, k = vary()) => {
     const x = g.clone()
@@ -142,7 +166,7 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
   const spot = (z0 = FIELD.z[0], z1 = FIELD.z[1]): [number, number] => {
     for (let i = 0; i < 20; i++) {
       const x = FIELD.x[0] + rnd() * (FIELD.x[1] - FIELD.x[0]), z = z0 + rnd() * (z1 - z0)
-      if (!nearWire(z) && z < FIELD.nearZ) return [x, z]
+      if (!nearWire(z) && z < FIELD.nearZ && !inRuin(x, z, 2.5)) return [x, z]
     }
     return [0, -30]
   }
@@ -287,27 +311,93 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     put(L.bark, g, onGround(x, z, rnd() * 6.28, 0.1, (rnd() - 0.5) * 0.25, (rnd() - 0.5) * 0.25), T(0, h / 2, 0), 0xffffff)
   }
 
-  // ---------------------------------------------------------------- the farm wall, shelled to stumps of brick
+  // ---------------------------------------------------------------- the ruined farm (Step 25; rules/ruin.ts)
+  // A walled compound of shelled brick: two farmhouse rooms and a barn, one door (wired shut until a sapper
+  // is paid), a cellar hatch, charred roof beams and the barn's broken frame. Bricks share the field's stone
+  // mesh (with a brick texture laid on in world space), timber the posts mesh, roof iron the hulk mesh: no
+  // new draw calls. The tops are broken in steps; nothing is lower than 1.5 m except where the shells bit
+  // into the breaches, and the collision is higher still, so only the zombies clamber in that way.
   {
-    const { x: wx, z: wz, yaw } = FIELD.wall
-    const block = new THREE.BoxGeometry(0.46, 0.28, 0.42)
-    const W = T(wx, height(wx, wz) - 0.15, wz, 0, yaw)
-    const runs: [number, number, number][] = [[0, 0, 0], [7.4, 0, Math.PI / 2]] // two sides of a corner
-    for (const [ox, oz, ry] of runs) {
-      const R = new THREE.Matrix4().multiplyMatrices(W, T(ox, 0, oz, 0, ry))
-      for (let c = 0; c < 16; c++) {
-        // the wall's height along its length: broken down in bites, a doorway, one tall corner
-        const hh = Math.max(0, Math.round(7 * (0.35 + 0.65 * Math.abs(Math.sin(c * 0.55 + ox))) * (c > 12 && ox === 0 ? 1.3 : 1) - (c === 6 || c === 7 ? 9 : 0)))
-        for (let r = 0; r < hh; r++) put(L.stone, block, R, T(c * 0.48 + (r % 2) * 0.24, r * 0.29 + 0.14, 0, 0, (rnd() - 0.5) * 0.04, 0), brick(), 0.75 + rnd() * 0.4)
+    const R = RUIN
+    const brickT = () => [0x5c3a2c, 0x66402f, 0x523428, 0x6e4a36, 0x4a3a32, 0x77584a][Math.floor(rnd() * 6)] // old Flemish farm brick, sooty
+    /** Brick-textured: transformed to the world, then u/v from world position (1 texture tile per metre). */
+    const putB = (g: THREE.BufferGeometry, W: THREE.Matrix4, tint = brickT(), k = 0.7 + rnd() * 0.35) => {
+      let x = g.clone().applyMatrix4(W)
+      x = x.index ? x.toNonIndexed() : x
+      const p = x.getAttribute('position'), n = x.getAttribute('normal'), uv = new Float32Array(p.count * 2)
+      for (let i = 0; i < p.count; i++) {
+        const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i))
+        uv[i * 2] = ay > 0.7 ? p.getX(i) : ax > 0.7 ? p.getZ(i) : p.getX(i)
+        uv[i * 2 + 1] = ay > 0.7 ? p.getZ(i) : p.getY(i)
       }
-      const bb = new THREE.Box3().setFromPoints([new THREE.Vector3(-0.3, 0, -0.3), new THREE.Vector3(16 * 0.48, 2, 0.3)].map((p) => p.applyMatrix4(R)))
-      boxes.push({ minX: bb.min.x, maxX: bb.max.x, minZ: bb.min.z, maxZ: bb.max.z, top: height(wx, wz) + 1.6 })
+      x.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+      L.stone.push(prep(x, tint, k))
     }
-    // rubble spilled at its foot
-    for (let i = 0; i < 70; i++) {
-      const a = rnd() * 6.28, d = 0.5 + rnd() * 3
-      const x = wx + 3 + Math.cos(a) * d, z = wz + Math.sin(a) * d - 1
-      put(L.stone, block, onGround(x, z, rnd() * 6.28, 0.08, rnd() * 3, rnd() * 3), T(0, 0, 0, 0, 0, 0, 0.6 + rnd() * 0.6, 0.6 + rnd() * 0.5, 0.6 + rnd() * 0.6), brick(), 0.6 + rnd() * 0.5)
+    const unit = new THREE.BoxGeometry(1, 1, 1)
+    const floorY = height((R.x0 + R.x1) / 2, (R.z0 + R.z1) / 2)
+    const nearBreach = (x: number, z: number) => R.breaches.some((b) => Math.hypot((b.out[0] + b.in[0]) / 2 - x, (b.out[1] + b.in[1]) / 2 - z) < 1.1)
+    // the walls: pieces 0.4-1.4 m long, each broken off at its own height (in whole courses of 7.2 cm)
+    for (const sg of ruinWalls()) {
+      const alongX = sg.z0 === sg.z1
+      const len = alongX ? Math.abs(sg.x1 - sg.x0) : Math.abs(sg.z1 - sg.z0)
+      const outer = sg.x0 === R.x0 && sg.x1 === R.x0 || sg.z0 === R.z0 && sg.z1 === R.z0
+      let t = 0
+      while (t < len - 0.05) {
+        const l = Math.min(len - t, 0.4 + rnd() * 1.0)
+        const m = t + l / 2
+        const cx = alongX ? Math.min(sg.x0, sg.x1) + m : sg.x0, cz = alongX ? sg.z0 : Math.min(sg.z0, sg.z1) + m
+        const breach = nearBreach(cx, cz)
+        let h = breach ? 1.5 + rnd() * 0.15 : 1.75 + rnd() * (outer ? 1.6 : 1.0)
+        if (!breach && rnd() < 0.12) h += 0.8 // a taller stump
+        h = Math.round(h / 0.072) * 0.072
+        putB(unit, T(cx, floorY - 0.2 + (h + 0.2) / 2, cz, 0, 0, 0, alongX ? l + 0.02 : R.wallT, h + 0.2, alongX ? R.wallT : l + 0.02))
+        t += l
+      }
+      boxes.push(segBox(sg, floorY + R.wallTop))
+    }
+    // the door's posts and a lintel stone fallen across the threshold
+    for (const dx of [-1, 1]) putB(unit, T(R.door.x + dx * (R.door.w / 2 + 0.12), floorY + 1.1, R.z1, 0, 0, 0, 0.5, 2.6, 0.5), 0x9a8a78)
+    putB(unit, T(R.door.x + 0.4, floorY + 0.12, R.z1 + 0.6, 0.1, 0.5, 0.05, 1.6, 0.26, 0.3), 0x9a8a78)
+    // a chimney stack still standing at the farmhouse's back corner, the tallest thing out here
+    putB(unit, T(R.x0 + 0.65, floorY + 2.6, R.z0 + 0.65, 0, 0, 0, 0.95, 5.6, 0.95))
+    putB(unit, T(R.x0 + 0.65, floorY + 5.45, R.z0 + 0.65, 0, 0.2, 0.06, 0.6, 0.2, 0.6), 0x5a4a40)
+    boxes.push({ minX: R.x0, maxX: R.x0 + 1.15, minZ: R.z0, maxZ: R.z0 + 1.15, top: floorY + 5.5 })
+    // rubble heaped at the foot of the walls, thickest at the breaches, and spilled across the floors
+    const heap = (x: number, z: number, n: number, spread: number) => {
+      for (let i = 0; i < n; i++) {
+        const a = rnd() * 6.28, d = rnd() * spread
+        const s = 0.25 + rnd() * 0.45
+        putB(unit, T(x + Math.cos(a) * d, floorY + s * 0.2 + rnd() * 0.15 * (1 - d / spread), z + Math.sin(a) * d, rnd() * 3, rnd() * 3, rnd() * 3, s, s * 0.6, s * 0.8))
+      }
+    }
+    for (const b of R.breaches) { heap(b.out[0], b.out[1], 9, 1.3); heap(b.in[0], b.in[1], 7, 1.1) }
+    for (let i = 0; i < 10; i++) heap(R.x0 + 1 + rnd() * (R.x1 - R.x0 - 2), R.z0 + 1 + rnd() * (R.z1 - R.z0 - 2), 3, 0.8)
+    // charred roof beams of the farmhouse: two still spanning it, one fallen with its end in the floor
+    const beam = new THREE.BoxGeometry(1, 0.2, 0.22)
+    put(L.wood, beam, T(-38, floorY + 2.35, -62.6, 0, 0, 0.04, 8.4, 1, 1), undefined, 0x2a221c, 0.7)
+    put(L.wood, beam, T(-31, floorY + 2.2, -58.2, 0, 0.02, -0.05, 6.4, 1, 1), undefined, 0x2a221c, 0.7)
+    put(L.wood, beam, T(-37.2, floorY + 1.1, -58.6, 0, 0.35, 0.36, 6.2, 1, 1), undefined, 0x241d18, 0.65)
+    // the barn: what's left of its timber frame (posts, some snapped), a tie beam, and the roof come down as a
+    // slope of corrugated iron leaning from the back wall onto the floor
+    const post = new THREE.BoxGeometry(0.22, 1, 0.22)
+    for (const [px, pz, ph] of [[-27.6, -65.6, 4.2], [-20.4, -65.6, 2.6], [-27.6, -55.4, 3.8], [-20.4, -55.4, 4.1], [-24, -65.6, 4.4]] as [number, number, number][]) {
+      put(L.wood, post, T(px, floorY + ph / 2, pz, 0, 0, 0, 1, ph, 1), undefined, 0x4a3e32)
+    }
+    put(L.wood, beam, T(-24, floorY + 4.1, -65.55, 0, 0, 0.03, 7.4, 1, 1), undefined, 0x4a3e32)
+    put(L.wood, beam, T(-25.8, floorY + 3.7, -55.45, 0, 0, -0.18, 4, 1, 1), undefined, 0x4a3e32)
+    const sheet = new THREE.BoxGeometry(1.9, 0.02, 0.8)
+    for (let i = 0; i < 7; i++) {
+      const x = -26.9 + i * 0.95 + (rnd() - 0.5) * 0.3
+      if (i === 4) continue // a hole where the light (and the rain) comes in
+      put(L.rust, sheet, T(x, floorY + 2.35, -63.3 + (rnd() - 0.5) * 0.4, 0.62 + (rnd() - 0.5) * 0.12, Math.PI / 2 + (rnd() - 0.5) * 0.15, 0, 2.4, 1, 1.4), undefined, 0x5a4a3e)
+    }
+    // the cellar hatch: a timber frame in the floor, two boards, an iron ring
+    {
+      const [hx, hz] = R.slots.hatch
+      const W = T(hx, floorY + 0.03, hz, 0, 0.1, 0)
+      for (const [ox, oz, sx, sz] of [[0, -0.62, 1.4, 0.14], [0, 0.62, 1.4, 0.14], [-0.63, 0, 0.14, 1.38], [0.63, 0, 0.14, 1.38]]) put(L.wood, unit, W, T(ox, 0.03, oz, 0, 0, 0, sx, 0.1, sz), 0x3e3428)
+      for (const ox of [-0.28, 0.28]) put(L.wood, unit, W, T(ox, 0.02, 0, 0, 0, 0, 0.54, 0.05, 1.12), 0x5a4c3c)
+      put(L.iron, new THREE.TorusGeometry(0.07, 0.012, 4, 10).rotateX(Math.PI / 2), W, T(0.18, 0.06, 0.1), 0x2a2622)
     }
   }
 
@@ -488,7 +578,7 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     { geos: L.skin, mat: std(0xffffff, 0.85, 0, { mud: 0.1, rust: 0, soot: 0, grime: 0.8 }), name: 'field-bodies-skin', shadow: false, solid: true },
     { geos: [...L.iron, ...L.brass], mat: std(0xffffff, 0.6, 0.5, { mud: 0.12, rust: 0.55, soot: 0 }), name: 'field-iron', shadow: false, solid: true },
     { geos: L.rust, mat: std(0xffffff, 0.92, 0.25, { mud: 0.9, rust: 1, soot: 1 }), name: 'field-iron-hulk', shadow: true, solid: true },
-    { geos: L.stone, mat: std(0xffffff, 1, 0, { mud: 0.5, rust: 0, soot: 0.35 }), name: 'field-stone', shadow: true, solid: true },
+    { geos: L.stone, mat: Object.assign(std(0xffffff, 1, 0, { mud: 0.5, rust: 0, soot: 0.35 }), { map: brickTexture() }), name: 'field-stone', shadow: true, solid: true },
     { geos: L.wood, mat: mats.wood, name: 'field-posts', shadow: false, solid: true },
     { geos: L.bark, mat: mats.bark, name: 'field-trees', shadow: true, solid: true },
   ]

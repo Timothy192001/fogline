@@ -11,6 +11,7 @@ import type { Walkable, Box, Ladder } from '../engine/collide.ts'
 /** Trench layout (metres). The player looks toward -z (no-man's-land) at yaw 0. */
 import { NET, netRects, netWalls, netGraph, inNet, type Rect, type NavNode } from './rules/trenchnet.ts'
 import { DUGOUT, dugoutFloor, stairCut } from './rules/dugout.ts'
+import { RUIN, ruinFlat } from './rules/ruin.ts'
 
 export const T = {
   x0: -100, x1: 100, // a 200 m stretch of the line
@@ -82,8 +83,16 @@ function vnoise(x: number, z: number): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
 }
 
-/** Height of the open ground (outside the trench cut). */
+/** Height of the open ground (outside the trench cut); levelled inside the ruined farm (Step 25). */
 export function outsideHeight(x: number, z: number): number {
+  const f = ruinFlat(x, z)
+  if (f <= 0) return rawHeight(x, z)
+  ruinY ??= rawHeight((RUIN.x0 + RUIN.x1) / 2, (RUIN.z0 + RUIN.z1) / 2) + 0.05
+  return f >= 1 ? ruinY : rawHeight(x, z) * (1 - f) + ruinY * f
+}
+let ruinY: number | undefined
+
+function rawHeight(x: number, z: number): number {
   // spoil heaped along both lips of the trench; the lip itself is kept level with the wall tops
   const dz = z < 0 ? T.front - z : z - T.back
   const away = THREE.MathUtils.smoothstep(dz, 0.2, 2.5)
@@ -634,6 +643,8 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     for (let x = NET.support.x0 + 6; x < NET.support.x1; x += 14) lanterns.push(new THREE.Vector3(x, NET.floor + 1.5, NET.support.z - NET.half + 0.14))
     // the HQ dugout's lantern, hung from the middle of its ceiling (its warm light: fires.ts lights the nearest lanterns)
     lanterns.push(new THREE.Vector3(DUGOUT.x + 0.6, DUGOUT.room.ceil - 0.32, (DUGOUT.room.z0 + DUGOUT.room.z1) / 2 + 0.4))
+    // the fire in the ruined farm (Step 25): counted as a lantern so the nearest-lantern lights light it
+    { const [fx, fz] = RUIN.slots.fire; lanterns.push(new THREE.Vector3(fx, outsideHeight(fx, fz) + 0.9, fz)) }
   }
 
   // ---------- props in the trench: ammo crates in niches by the back wall, lanterns, sandbag piles

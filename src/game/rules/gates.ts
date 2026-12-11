@@ -3,6 +3,7 @@
 // Areas here are spans of the line (x, m) for now; later areas (support line, dugout, ruin) add their own.
 
 import { DUGOUT, stairY } from './dugout.ts'
+import { RUIN } from './ruin.ts'
 
 export interface GateDef {
   id: string
@@ -19,6 +20,8 @@ export interface GateDef {
   /** Width of the opening and the floor height at the gate, when not the usual trench (the dugout door). */
   w?: number
   y?: number
+  /** 'wire': not a plank barrier but a coil of wire (the ruin's door: ruin.ts draws it). */
+  kind?: 'wire'
 }
 
 export interface SpanDef { id: string; x0: number; x1: number }
@@ -34,6 +37,7 @@ export const GATES = {
     { id: 'west', label: 'clear the way west', cost: 750, opens: ['line-west'], x: -52 },
     { id: 'comm', label: 'open the communication trench', cost: 1000, opens: ['support'], x: 6, z: 1.75, facing: 'z' },
     { id: 'hq', label: 'open the HQ dugout', cost: DUGOUT.cost, opens: ['hq'], x: DUGOUT.x, z: DUGOUT.doorZ + 0.12, facing: 'z', w: DUGOUT.stairW, y: stairY(DUGOUT.doorZ + 0.12) },
+    { id: 'ruin', label: 'pay a sapper to cut the wire', cost: RUIN.cost, opens: ['ruin'], x: RUIN.door.x, z: RUIN.z1, kind: 'wire' },
   ] as GateDef[],
 }
 

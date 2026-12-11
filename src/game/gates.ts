@@ -18,6 +18,7 @@ export class Gates {
 
   constructor(scene: THREE.Scene, private map: MapBuild, private audio: Audio) {
     for (const def of GATES.list) {
+      if (def.kind === 'wire') continue // the ruin's coil: ruin.ts
       const root = new THREE.Group()
       const acrossBack = def.facing === 'z' // across a trench running back (the communication trench)
       root.position.set(def.x, def.y ?? (acrossBack ? NET.floor - 0.06 : T.floor), def.z ?? 0)
