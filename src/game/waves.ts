@@ -5,6 +5,7 @@
 // start, crawlers from wave 2, runners from wave 3, tanks on waves 5, 10, 15... A short break between
 // waves (ammo topped up, the fog creeps thicker). Zombies are pooled: made once, reused forever.
 import * as THREE from 'three'
+import { SIGHT, canSee } from './rules/perception.ts'
 import { Zombie, type ZombieKind } from './zombie.ts'
 import { T, groundAt, NET_RECTS, NET_GRAPH } from './map.ts'
 import { NET, clampToNet, nearestNode, route } from './rules/trenchnet.ts'
@@ -31,6 +32,8 @@ export interface Defender {
   hurt(dmg: number, from: THREE.Vector3): void
   /** How much the zombies want this one (the player a bit more). */
   lure?: number
+  /** The player (Step 46: zombies must see or hear the player to go for them out in the open). */
+  player?: boolean
 }
 
 const MODELS: Record<ZombieKind, string[]> = {
@@ -48,6 +51,10 @@ export type WaveEvent =
 
 export class Horde {
   readonly all: Zombie[] = []
+  /** Step 46: where the player is and how far a zombie can see them now (game.ts sets it each frame); null: unseen. */
+  sight: { x: number; z: number; range: number } | null = null
+  /** How far out zombies can see the men standing on the fire step (0: no one there). */
+  lineRange = 0
   defenders: Defender[] = []
   wave = 0
   /** Zombies still to come this wave (spawned or not). */
@@ -269,6 +276,12 @@ export class Horde {
       if (dist < best) { best = dist; tgt = d }
     }
 
+    // sight (Step 46): a zombie that sees the player remembers where for a while
+    const s = this.sight
+    if (s && z.state === 'advance' && canSee(p.x, p.z, z.heading, s.x, s.z, s.range)) { z.aware = SIGHT.memory; z.seenX = s.x; z.seenZ = s.z }
+    else if (z.aware > 0) z.aware = Math.max(0, z.aware - dt)
+    const knows = z.aware > 0 || (this.lineRange > 0 && p.z > T.front - this.lineRange) || !!tgt && !tgt.player && best < 6
+
     if (z.state === 'climb' && hops.has(z)) {
       // clambering over the rubble of a breach into the ruin
       const h = hops.get(z)!
@@ -297,7 +310,7 @@ export class Horde {
       }
       return
     }
-    if (z.state === 'advance' && tgt && tgt.pos.z < T.front - 0.6 && best < 35) {
+    if (z.state === 'advance' && tgt && tgt.pos.z < T.front - 0.6 && best < 35 && (!tgt.player || z.aware > 0)) {
       // the target is out in no-man's-land (went over the top): go straight for them and attack in the open
       let dx = tgt.pos.x - p.x, dz = tgt.pos.z - p.z
       const dist = Math.hypot(dx, dz)
@@ -324,7 +337,7 @@ export class Horde {
       // head for the trench in front of the target (or for its barricade), weaving, kept apart from the others
       const goal = this.barricades ? this.goals.get(z) : undefined
       const bx = goal ? this.barricades!.xs[goal.i] : 0
-      const aimX = goal ? bx : tgt ? tgt.pos.x + Math.sin(z.seed * 40) * (Math.abs(p.z) > 25 ? 10 : 2) : p.x
+      const aimX = goal ? bx : tgt && (!tgt.player || z.aware > 0) ? tgt.pos.x + Math.sin(z.seed * 40) * (Math.abs(p.z) > 25 ? 10 : 2) : p.x
       let dx = THREE.MathUtils.clamp((aimX - p.x) * (goal ? 0.12 : 0.08), -0.6, 0.6) + weave(this.time, z.seed, goal && p.z > -12 ? 0.05 : 0.3)
       let dz = 1
       const [sx, szz] = separate(me, sep, 1.5)
@@ -341,6 +354,7 @@ export class Horde {
           z.flinch = Math.max(z.flinch, 0.35) // tugging at the wire
         }
       }
+      if (!knows) z.slow *= SIGHT.shuffle // seen and heard no one: a slow shuffle toward the trench (Step 46)
       if (goal && p.z > T.front - 1.4) {
         // at the barricade's foot: shuffle along to it, then start pulling the bags off
         if (Math.abs(p.x - bx) > 0.55) { z.steerX = Math.sign(bx - p.x); z.steerZ = 0; z.slow = 0.6 }

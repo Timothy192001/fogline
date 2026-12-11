@@ -38,7 +38,6 @@ import { WireSnag } from './wire.ts'
 import { waveSize, isBig } from './rules/waves.ts'
 import { gameSave } from './save.ts'
 import { bus } from './events.ts'
-import { DEBUG, DebugOverlay } from './debug.ts'
 import { Areas } from './areas.ts'
 import { Stamina } from './stamina.ts'
 import { Melee } from './melee.ts'
@@ -67,6 +66,9 @@ import { TonicPosts } from './tonics.ts'
 import { GUNS } from './guns.ts'
 import { ArmourersBench } from './bench.ts'
 import { ModShelf } from './mods.ts'
+import { playerVisibility, SightCones } from './perception.ts'
+import { sightRange } from './rules/perception.ts'
+import { DebugOverlay, DEBUG } from './debug.ts'
 import { GroundGuns } from './ground.ts'
 import { SwapHold, wheelPick, WHEEL } from './rules/wheel.ts'
 import { TONICS } from './rules/tonics.ts'
@@ -132,6 +134,11 @@ export class Game {
   ground!: GroundGuns
   /** The swap button: tap for the next gun, hold for the weapon wheel (Step 45). */
   private swapHold = new SwapHold()
+  /** Step 46: game time of the player's last shot (the flash gives them away), and the ?debug sight cones. */
+  private lastShot = -99
+  private cones: SightCones | null = null
+  /** How far zombies can see the player now (m). */
+  sightRange = 0
   private wheelX = 0
   private wheelY = 0
   private wheelSel = -1
@@ -356,6 +363,7 @@ export class Game {
       pos: player.pos,
       get alive() { return !game.over },
       lure: 1.3,
+      player: true,
       hurt: (dmg, from) => { this.player.hit(dmg, from); this.hurt(dmg) }, // Characters chat: hit reaction
     }
     const game = this
@@ -432,6 +440,7 @@ export class Game {
       this.combat.hud.payFloat(amount)
     }
     bus.on('waveStart', () => { this.barricades.state.newWave(); this.dropRules.newRound() })
+    bus.on('shotFired', () => { this.lastShot = this.time })
     bus.on('waveEnd', (e) => { if (this.state.mode === 'hold' && !this.over && this.signal.state.roundHeld(e.n)) this.signalAnswered() })
     bus.on('zombieKilled', (e) => { // Drops (Step 31): now and then a kill by you leaves something behind
       if (e.by !== 'player' || this.state.mode !== 'hold' || this.over) return
@@ -530,6 +539,7 @@ export class Game {
     if (live) this.grenades.update(dt, groundAt, (k, at) => this.grenadeBoom(k, at))
     if (live) this.updateBurning(dt)
     this.coilFx.update(dt)
+    this.updateSight()
     if (this.coilFlash > 0) { this.coilFlash = Math.max(0, this.coilFlash - dt * 4); coilGlowMat().opacity = 0.55 + this.coilFlash * 0.45; coilGlowMat().color.setRGB(0.5 + this.coilFlash * 0.5, 0.78 + this.coilFlash * 0.22, 1) }
     cb.hud.setGrenades(this.grenadeBag.count, GRENADES.kinds[this.grenadeBag.kind].name)
     this.updateTraps(dt)
@@ -861,6 +871,17 @@ export class Game {
       if (first || !z.alive) bus.emit('zombieHit', { kind: z.kind, part: 'torso', weapon: 'flame', by: 'player', result: z.alive ? 'hit' : 'kill', at, target: z.uid })
       if (!z.alive) { this.combat.stats.kills++; bus.emit('zombieKilled', { kind: z.kind, part: 'torso', weapon: 'flame', by: 'player', head: false, at }) }
     }
+  }
+
+  /** Step 46: how far zombies can see the player, and the men on the fire step, this frame. */
+  private updateSight(): void {
+    const fog = (this.stage.scene.fog as THREE.FogExp2 | null)?.density ?? 0.014
+    const flare = this.atmo.flareLevel, glow = this.flameFx.glow
+    const v = playerVisibility({ fog, flare, flashAgo: this.time - this.lastShot, fireGlow: glow, crouched: this.player.crouching, pos: this.player.pos })
+    this.sightRange = this.over ? 0 : sightRange(v)
+    this.horde.sight = this.over ? null : { x: this.player.pos.x, z: this.player.pos.z, range: this.sightRange }
+    this.horde.lineRange = this.squad.men.some((m) => m.alive) ? sightRange({ fog, flare, flashAgo: 0, fireGlow: glow, crouched: false, hidden: false, onStep: true }) : 0
+    if (DEBUG) (this.cones ??= new SightCones(this.stage.scene)).update(this.horde.all, this.player.pos, this.sightRange)
   }
 
   /** The swap button (Step 45): a tap swaps to the next gun; held, the weapon wheel opens and the view's push (or the

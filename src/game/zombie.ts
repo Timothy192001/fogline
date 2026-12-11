@@ -78,6 +78,10 @@ export class Zombie {
   /** Seconds left knocked flat by a club (Step 42): it lies on its back, then gets up. */
   stun = 0
   private stunLen = 1
+  /** Seconds it will keep after the player since it last saw them (Step 46), and where that was. */
+  aware = 0
+  seenX = 0
+  seenZ = 0
   /** The horde moves it itself (climbing over the parapet). */
   manual = false
   /** tear: outside a barricade, pulling the sandbags off (Step 21). */
@@ -133,6 +137,7 @@ export class Zombie {
     this.slow = 1
     this.deadT = 0
     this.stun = 0
+    this.aware = 0
     this.c.model.position.z = 0
     restoreLimbs(this.c, this.limbs)
     const arm = this.kind === 'tank' ? ZOMBIES.arm.tank : ZOMBIES.arm.normal, leg = this.kind === 'tank' ? ZOMBIES.leg.tank : ZOMBIES.leg.normal

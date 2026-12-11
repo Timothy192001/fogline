@@ -367,6 +367,17 @@ turn while the wheel is open). Rules in src/game/rules/wheel.ts (`wheelPick`, `S
 gun) is now dropped at your feet as it was (rounds, upgrade, mods) and can be picked up again (src/game/ground.ts
 `GroundGuns`, up to `GROUND.max` 4 lying about; the oldest goes). NEEDS PHONE TEST: the wheel's drag on the ⇄ button.
 
+**Zombie sight (Step 46):** rules in src/game/rules/perception.ts (`SIGHT`: a 100° cone; range from the fog, about 30 m
+in thick night fog, 60 m under a flare; crouched ×0.35 (about 10 m in the dark); firing ×1.6 for 1.2 s; a fire nearby
+adds up to 20 m; crouched or down in the trench below the parapet ×0.3; standing up on the fire step ×1.15;
+`sightRange`, `canSee`; tested). src/game/perception.ts works out the player's visibility each frame
+(`playerVisibility`); waves.ts checks each advancing zombie's cone. A zombie that sees you remembers for 6 s
+(`zombie.aware`, `seenX/Z`): only then will it come for you out in no-man's-land or steer toward you. Zombies that see
+or hear no one (you, or the men standing on the fire step within their range) shuffle at 80% pace toward the trench,
+so waves still arrive. ?debug: the 5 nearest zombies' sight cones on the ground (red: has seen you), and the debug panel
+shows "seen from N m". Checked headless: crouched 16 m in front of a zombie, unseen; standing, seen; crouched under a
+flare, seen; crouched behind the sandbags 6 m from it, unseen. The simulator doesn't model sight (median unchanged).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -473,6 +484,7 @@ gun) is now dropped at your feet as it was (rounds, upgrade, mods) and can be pi
 - The Storm Coil: reach, jumps, damage, the upgrade: `COIL` in src/game/rules/coil.ts.
 - Weapon mods: prices, which guns each fits, what each changes: `MODS` in src/game/rules/mods.ts; the shelf's place: `SHELF`.
 - Weapon wheel: how long a hold opens it and how far to push: `WHEEL` in src/game/rules/wheel.ts; dropped guns lying about: `GROUND` in src/game/ground.ts.
+- How far zombies see, and what gives you away: `SIGHT` in src/game/rules/perception.ts.
 - The scope: zoom, sway, the steady spell and its stamina cost: `SCOPE` in src/game/rules/scope.ts.
 - Gun numbers (damage, falloff, rate, reload, noise, rack price, Crate odds, ammo family, feel): `GUNS` in src/game/rules/guns.ts.
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.

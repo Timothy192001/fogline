@@ -75,7 +75,7 @@ export class DebugOverlay {
       `state ${g.state.state} (${g.state.mode})   wave ${h ? h.wave : 0}${h?.inBreak ? ` break ${h.breakT.toFixed(0)}s` : ''}   hp ${g.hp.toFixed(0)}\n` +
       `pos ${g.player.pos.x.toFixed(1)}, ${g.player.pos.y.toFixed(1)}, ${g.player.pos.z.toFixed(1)}${g.fogOff ? '   FOG OFF' : ''}\n` +
       `barricades ${g.barricades ? g.barricades.state.layers.join(' ') : '-'}\n` +
-      `pay ${g.wallet.pay} (earned ${g.wallet.earned})   stamina ${g.stamina.value.toFixed(0)}   noise ${g.feet?.kind || '-'} ${g.feet?.radius ?? 0} m\n` +
+      `pay ${g.wallet.pay} (earned ${g.wallet.earned})   stamina ${g.stamina.value.toFixed(0)}   noise ${g.feet?.kind || '-'} ${g.feet?.radius ?? 0} m   seen from ${g.sightRange.toFixed(0)} m\n` +
       `events:\n${ev}`
   }
 }
