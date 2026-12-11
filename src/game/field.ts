@@ -54,6 +54,62 @@ function prep(g: THREE.BufferGeometry, tint: number, k: number): THREE.BufferGeo
   return n
 }
 
+/** How a material weathers: caked mud up to `mud` metres above the ground, rust patches and streaks (0..1),
+ *  scorching from fire (0..1). */
+export interface Weather { mud: number; rust: number; soot: number; grime?: number }
+
+/** Weathering shader, all in world space so merged props need no UVs: cheap value noise gives rust blooms and
+ *  streaks run down by the rain, soot blackens the upper parts of things that burned, and wet mud (darker, glossier)
+ *  cakes everything up to a ragged line above the ground. */
+function weathered(m: THREE.MeshStandardMaterial, w?: Weather): THREE.MeshStandardMaterial {
+  if (!w) return m
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.wMud = { value: w.mud }; sh.uniforms.wRust = { value: w.rust }; sh.uniforms.wSoot = { value: w.soot }; sh.uniforms.wGrime = { value: w.grime ?? 0 }
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float hag;\nvarying float vHag;\nvarying vec3 vWp;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHag = hag;\nvWp = (modelMatrix * vec4(transformed, 1.0)).xyz;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+uniform float wMud; uniform float wRust; uniform float wSoot; uniform float wGrime;
+varying float vHag; varying vec3 vWp;
+float wh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float wn(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(wh(i), wh(i + vec3(1,0,0)), f.x), mix(wh(i + vec3(0,1,0)), wh(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(wh(i + vec3(0,0,1)), wh(i + vec3(1,0,1)), f.x), mix(wh(i + vec3(0,1,1)), wh(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float wWet = 0.0; float wRustK = 0.0;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float n1 = wn(vWp * 1.7), n2 = wn(vWp * 6.3 + 7.1);
+  // rust: blooms where the paint has gone, and streaks run down from them
+  float bloom = smoothstep(0.52, 0.75, n1 * 0.7 + n2 * 0.3);
+  float streak = smoothstep(0.55, 0.85, wn(vec3(vWp.x * 9.0, vWp.y * 0.7, vWp.z * 9.0))) * smoothstep(0.35, 0.6, n1);
+  float r = clamp(bloom + streak * 0.6, 0.0, 1.0) * wRust; wRustK = r;
+  vec3 rustC = mix(vec3(0.12, 0.055, 0.028), vec3(0.21, 0.095, 0.04), n2);
+  diffuseColor.rgb = mix(diffuseColor.rgb, rustC, r * 0.75);
+  // soot: the upper body of what burned, patchy
+  float s = smoothstep(0.6, 1.8, vHag) * smoothstep(0.3, 0.7, n1 + n2 * 0.3) * wSoot;
+  diffuseColor.rgb *= 1.0 - s * 0.7;
+  // grime: blotches of dried mud and dark wet patches soaked through cloth
+  float gr = smoothstep(0.42, 0.78, n1 * 0.5 + n2 * 0.5) * wGrime;
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.55, 0.5, 0.42), gr);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.13, 0.095), smoothstep(0.8, 0.95, n2) * wGrime * 0.7);
+  // caked mud up to a ragged line, splashes just above it
+  float line = wMud * (0.6 + 0.8 * n1);
+  float mud = 1.0 - smoothstep(line * 0.7, line, vHag);
+  mud = max(mud, smoothstep(0.78, 0.9, n2) * (1.0 - smoothstep(line, line * 1.6 + 0.05, vHag)) * step(0.001, wMud));
+  vec3 mudC = mix(vec3(0.035, 0.028, 0.02), vec3(0.075, 0.06, 0.042), n2);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mudC, mud * 0.92);
+  wWet = mud * (0.6 + 0.4 * n1);
+}`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.68, wWet);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= (1.0 - wWet) * (1.0 - wRustK);\nroughnessFactor = max(roughnessFactor, wRustK * 0.95);')
+  }
+  m.customProgramCacheKey = () => `weather-${w.mud}-${w.rust}-${w.soot}-${w.grime ?? 0}`
+  return m
+}
+
 export function buildField(rnd: () => number, height: (x: number, z: number) => number, wireZ: number[], mats: FieldMats): { meshes: FieldMesh[]; boxes: FieldBox[] } {
   const L = {
     cloth: [] as THREE.BufferGeometry[], skin: [] as THREE.BufferGeometry[], leather: [] as THREE.BufferGeometry[],
@@ -62,6 +118,8 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
   }
   const boxes: FieldBox[] = []
   const vary = () => 0.8 + rnd() * 0.4
+  /** Old Flemish farm brick: dull reds and browns, the odd sooty or pale one. */
+  const brick = () => [0x5c3a2c, 0x66402f, 0x523428, 0x6e4a36, 0x4a3a32, 0x77584a][Math.floor(rnd() * 6)]
   /** Put geometry `g` into list `to`, transformed by world matrix W (and local L), tinted. */
   const put = (to: THREE.BufferGeometry[], g: THREE.BufferGeometry, W: THREE.Matrix4, Lm?: THREE.Matrix4, tint = 0xffffff, k = vary()) => {
     const x = g.clone()
@@ -103,7 +161,16 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
   const body = (W: THREE.Matrix4, hang = 0) => {
     const tint = rnd() < 0.5 ? 0x3a3628 : 0x2e2b22 // khaki, soaked and caked in mud
     put(L.cloth, torso, W, T(0, 0.12, 0, 0, 0, 0, 1.3, 0.72, 1.05), tint)
-    put(L.cloth, new THREE.BoxGeometry(0.4, 0.06, 0.08), W, T(0, 0.13, 0.17), 0x3a3326) // belt and pouches
+    put(L.cloth, new THREE.BoxGeometry(0.4, 0.06, 0.08), W, T(0, 0.13, 0.17), 0x3a3326) // belt
+    // greatcoat skirt to the knees, collar turned up, webbing crossed over the chest and back
+    put(L.cloth, new THREE.CylinderGeometry(0.2, 0.27, 0.42, 9).rotateX(Math.PI / 2), W, T(0, 0.1, 0.38, 0, 0, 0, 1.05, 0.5, 1), tint)
+    put(L.cloth, new THREE.CylinderGeometry(0.1, 0.12, 0.08, 8).rotateX(Math.PI / 2), W, T(0, 0.13, -0.3, 0, 0, 0, 1.2, 0.85, 1), tint, 0.85)
+    const strap = new THREE.BoxGeometry(0.05, 0.014, 0.52)
+    for (const y of [0.235, 0.005]) for (const sx of [-1, 1]) put(L.leather, strap, W, T(sx * 0.07, y, -0.02, 0, sx * 0.42, 0), 0x3d3626, 0.9)
+    // ammunition pouches either side of the buckle, the water bottle and entrenching tool at the hip
+    for (const sx of [-1, 1]) put(L.leather, new THREE.BoxGeometry(0.14, 0.09, 0.1), W, T(sx * 0.12, rnd() < 0.5 ? 0.21 : 0.04, 0.12), 0x3a3424, 0.9)
+    put(L.cloth, capsule(0.055, 0.08).rotateX(Math.PI / 2), W, T(0.24, 0.1, 0.22), 0x2f3326)
+    put(L.leather, new THREE.BoxGeometry(0.06, 0.05, 0.24), W, T(-0.24, 0.12, 0.26), 0x3a3424)
     // head (face in the mud or turned up), helmet on or knocked off beside him
     const hz = -0.4, hx = (rnd() - 0.5) * 0.06
     put(L.skin, head, W, T(hx, 0.11, hz, 0, 0, 0, 1, 1.05, 1.1), SKIN)
@@ -221,7 +288,7 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
       for (let c = 0; c < 16; c++) {
         // the wall's height along its length: broken down in bites, a doorway, one tall corner
         const hh = Math.max(0, Math.round(7 * (0.35 + 0.65 * Math.abs(Math.sin(c * 0.55 + ox))) * (c > 12 && ox === 0 ? 1.3 : 1) - (c === 6 || c === 7 ? 9 : 0)))
-        for (let r = 0; r < hh; r++) put(L.stone, block, R, T(c * 0.48 + (r % 2) * 0.24, r * 0.29 + 0.14, 0, 0, (rnd() - 0.5) * 0.04, 0), 0x4a4540, 0.7 + rnd() * 0.5)
+        for (let r = 0; r < hh; r++) put(L.stone, block, R, T(c * 0.48 + (r % 2) * 0.24, r * 0.29 + 0.14, 0, 0, (rnd() - 0.5) * 0.04, 0), brick(), 0.75 + rnd() * 0.4)
       }
       const bb = new THREE.Box3().setFromPoints([new THREE.Vector3(-0.3, 0, -0.3), new THREE.Vector3(16 * 0.48, 2, 0.3)].map((p) => p.applyMatrix4(R)))
       boxes.push({ minX: bb.min.x, maxX: bb.max.x, minZ: bb.min.z, maxZ: bb.max.z, top: height(wx, wz) + 1.6 })
@@ -230,7 +297,7 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     for (let i = 0; i < 70; i++) {
       const a = rnd() * 6.28, d = 0.5 + rnd() * 3
       const x = wx + 3 + Math.cos(a) * d, z = wz + Math.sin(a) * d - 1
-      put(L.stone, block, onGround(x, z, rnd() * 6.28, 0.08, rnd() * 3, rnd() * 3), T(0, 0, 0, 0, 0, 0, 0.6 + rnd() * 0.6, 0.6 + rnd() * 0.5, 0.6 + rnd() * 0.6), 0x4a4540, 0.6 + rnd() * 0.5)
+      put(L.stone, block, onGround(x, z, rnd() * 6.28, 0.08, rnd() * 3, rnd() * 3), T(0, 0, 0, 0, 0, 0, 0.6 + rnd() * 0.6, 0.6 + rnd() * 0.5, 0.6 + rnd() * 0.6), brick(), 0.6 + rnd() * 0.5)
     }
   }
 
@@ -290,6 +357,37 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     put(L.iron, new THREE.CylinderGeometry(0.09, 0.09, 1.0, 8), W, T(-2.6, 2.6, 0.5, 0, 0, 0.2), 0x2a2622)
     // a burst-open hatch hanging off the cab
     put(L.rust, new THREE.BoxGeometry(0.6, 0.04, 0.5), W, T(2.4, 3.05, 0.75, 1.1, 0, 0), 0x302a25)
+    // rivet rows round each frame's outer face, and along the sponsons
+    const rivet = new THREE.CylinderGeometry(0.026, 0.03, 0.03, 6).rotateX(Math.PI / 2)
+    for (const sz of [-1, 1]) {
+      const fz = sz * 1.68
+      for (let k = 0; k < out.length; k++) {
+        const [ax, ay] = out[k], [bx, by] = out[(k + 1) % out.length]
+        const len = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(len / 0.32))
+        const nx = -(by - ay) / len, ny = (bx - ax) / len // inward normal of an anticlockwise outline
+        for (let j = 0; j < n; j++) {
+          const t = j / n
+          put(L.iron, rivet, W, T(ax + (bx - ax) * t + nx * 0.13, ay + (by - ay) * t + ny * 0.13, fz), 0x2e2924, 1)
+        }
+      }
+      for (let j = 0; j < 6; j++) for (const ry of [0.82, 1.68]) put(L.iron, rivet, W, T(-0.55 + j * 0.3, ry, sz * 2.36), 0x2e2924, 1)
+      // vision slits in the sponson front, and the cab's
+      put(L.iron, new THREE.BoxGeometry(0.02, 0.05, 0.3), W, T(1.06, 1.5, sz * 2.0), 0x070606, 1)
+    }
+    for (const sz of [-0.35, 0, 0.35]) put(L.iron, new THREE.BoxGeometry(0.02, 0.05, 0.22), W, T(3.06, 2.75, sz), 0x070606, 1)
+    // the cooling louvres on the roof behind the cab
+    for (let j = 0; j < 7; j++) put(L.rust, new THREE.BoxGeometry(0.1, 0.04, 1.1), W, T(-1.6 + j * 0.22, 2.24, 0, 0, 0, 0.5), 0x2a2420)
+    // unditching rails along the roof, the timber beam chained across them at the back (one rail bent up)
+    for (const sz of [-0.8, 0.8]) put(L.rust, new THREE.BoxGeometry(5.6, 0.12, 0.1), W, T(-0.9, 2.55, sz, 0, 0, sz > 0 ? 0 : 0.04), 0x2c2723)
+    for (let j = 0; j < 5; j++) for (const sz of [-0.8, 0.8]) put(L.rust, new THREE.BoxGeometry(0.08, 0.32, 0.08), W, T(-3.3 + j * 1.3, 2.36, sz), 0x2c2723)
+    put(L.wood, new THREE.BoxGeometry(0.32, 0.3, 2.5), W, T(-3.1, 2.78, 0, 0, 0.06, 0), 0x3e342a, 0.8)
+    for (const sz of [-0.8, 0.8]) put(L.iron, new THREE.TorusGeometry(0.19, 0.018, 4, 10), W, T(-3.1, 2.78, sz, 0, Math.PI / 2, 0), 0x2a2622)
+    // the plates of the thrown track, lying in the mud beside it
+    for (let j = 0; j < 7; j++) {
+      const lx = -1.5 + j * 0.5 + (rnd() - 0.5) * 0.2, lz = 2.2 + rnd() * 0.5 + j * 0.06
+      const wp = new THREE.Vector3(lx, 0, lz).applyMatrix4(W)
+      put(L.iron, plate, onGround(wp.x, wp.z, yaw + (rnd() - 0.5) * 0.5, 0.02, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.2), undefined, 0x3a3029)
+    }
     const bb = new THREE.Box3().setFromPoints([[-3.9, 0, -2.4], [4.1, 0, -2.4], [-3.9, 0, 2.4], [4.1, 0, 2.4]].map(([x, y, z]) => new THREE.Vector3(x, y, z).applyMatrix4(W)))
     boxes.push({ minX: bb.min.x + 0.4, maxX: bb.max.x - 0.4, minZ: bb.min.z + 0.4, maxZ: bb.max.z - 0.4, top: height(tx, tz) + 2.4 })
   }
@@ -317,13 +415,19 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
   }
 
   // ---------------------------------------------------------------- materials and meshes
-  const std = (color: number, roughness: number, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true })
+  // every vertex learns how high it stands above the mud, for the caked-mud line in the weathering shader
+  for (const list of [L.cloth, L.leather, L.skin, L.iron, L.brass, L.rust, L.stone]) for (const g of list) {
+    const p = g.getAttribute('position'), h = new Float32Array(p.count)
+    for (let i = 0; i < p.count; i++) h[i] = p.getY(i) - height(p.getX(i), p.getZ(i))
+    g.setAttribute('hag', new THREE.BufferAttribute(h, 1))
+  }
+  const std = (color: number, roughness: number, metalness = 0, w?: Weather) => weathered(new THREE.MeshStandardMaterial({ color, roughness, metalness, vertexColors: true }), w)
   const meshes: FieldMesh[] = [
-    { geos: [...L.cloth, ...L.leather.map((g) => g)], mat: std(0xffffff, 1), name: 'field-bodies', shadow: false, solid: true },
-    { geos: L.skin, mat: std(0xffffff, 0.85), name: 'field-bodies-skin', shadow: false, solid: true },
-    { geos: [...L.iron, ...L.brass], mat: std(0xffffff, 0.6, 0.5), name: 'field-iron', shadow: false, solid: true },
-    { geos: L.rust, mat: std(0xffffff, 0.92, 0.25), name: 'field-iron-hulk', shadow: true, solid: true },
-    { geos: L.stone, mat: std(0xffffff, 1), name: 'field-stone', shadow: true, solid: true },
+    { geos: [...L.cloth, ...L.leather.map((g) => g)], mat: std(0xffffff, 1, 0, { mud: 0.12, rust: 0, soot: 0, grime: 1 }), name: 'field-bodies', shadow: false, solid: true },
+    { geos: L.skin, mat: std(0xffffff, 0.85, 0, { mud: 0.1, rust: 0, soot: 0, grime: 0.8 }), name: 'field-bodies-skin', shadow: false, solid: true },
+    { geos: [...L.iron, ...L.brass], mat: std(0xffffff, 0.6, 0.5, { mud: 0.12, rust: 0.55, soot: 0 }), name: 'field-iron', shadow: false, solid: true },
+    { geos: L.rust, mat: std(0xffffff, 0.92, 0.25, { mud: 0.9, rust: 1, soot: 1 }), name: 'field-iron-hulk', shadow: true, solid: true },
+    { geos: L.stone, mat: std(0xffffff, 1, 0, { mud: 0.5, rust: 0, soot: 0.35 }), name: 'field-stone', shadow: true, solid: true },
     { geos: L.wood, mat: mats.wood, name: 'field-posts', shadow: false, solid: true },
     { geos: L.bark, mat: mats.bark, name: 'field-trees', shadow: true, solid: true },
   ]
