@@ -540,6 +540,16 @@ nights 1 and 14). `game.searchSpot` rolls the place's table for tonight; a gun f
 spot (`ground.drop`, full magazine, half its spare). From night 5, searching out in the field or the farm may bring
 a guard (Stalker, Howler or Gasbag) out of the fog behind you (12% + 2% a night, at most 35%), with a call-out.
 
+**Five supplies (Step 61):** rules in src/game/rules/supplies.ts (`SUPPLIES`: names, starting stock (food 60,
+medicine 12, ammunition 1500, materials 20, fuel 14), what a night costs (1 food a man, 12 rounds a man + 2 a kill,
+1 medicine a wounded man, 2 fuel), what running out does (ammo out: squad fires at 0.4 speed; food out: everyone
+starts the night at 70% health), and `worth` (what each found item hands in as); `startStock`, `nightCost`,
+`spendNight`, `nightsLeft`, `worthOf`, `addStock`, `loadStock`, tested). At dawn `game.endNight` spends the night
+(men alive + you, kills, wounded) and saves `supplies` and `short` in the campaign. The day screen shows the five
+as a bar on every tab; the Supplies tab gives nights left, a red warning for what ran out, and **Hand in your
+finds** (`game.handIn`: every carried item listed in `worth` turns into stock, rations, bandages and loose rounds
+included; guns, tools and packs stay with you).
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -632,6 +642,7 @@ a guard (Stalker, Howler or Gasbag) out of the fog behind you (12% + 2% a night,
 ### Things Tim can change easily
 - Loot: rarity odds, finds per search, guards and every table in `LOOT` (src/game/loot.ts).
 - Searching: times, noise, reach and every spot in `SEARCH` (src/game/rules/search.ts).
+- Supplies: starting stock, nightly costs, shortage effects and what finds hand in as: `SUPPLIES` (src/game/rules/supplies.ts).
 - Items and carrying: `ITEMS`, `INVENTORY` (src/game/inventory.ts); Last Stand's starting kit and what a bandage heals: `STARTING_KIT`, `USE` (top of src/game/game.ts).
 - Last Stand phases and weather: `NIGHT` and `WEATHER` (src/game/rules/night.ts).
 - Last Stand nights: length, number of nights, how fast they come, toughness per night in `CAMPAIGN` (src/game/rules/campaign.ts).

@@ -106,6 +106,8 @@ import { Sacks } from './sacks.ts'
 import { SearchSpots } from './searchspots.ts'
 import { SEARCH, searchWay, type Spot } from './rules/search.ts'
 import { rollLoot, tableFor, guardFor } from './loot.ts'
+import { SUPPLIES, nightCost, spendNight, worthOf, addStock } from './rules/supplies.ts'
+import { SQUAD } from './rules/squad.ts'
 import { NIGHT, WEATHER, rollWeather, phaseAt, lookAt, type Weather, type Phase } from './rules/night.ts'
 import { SafeStore, browserStorage } from './save.ts'
 
@@ -323,6 +325,7 @@ export class Game {
     this.day = new DayScreen(ui)
     this.day.onStandTo = () => this.startNight()
     this.day.onQuit = () => location.reload() // saved at the start of the day
+    this.day.onHandIn = () => this.handIn()
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
@@ -401,6 +404,9 @@ export class Game {
     this.nightT = 0
     this.nightKills0 = this.horde.killed
     this.search.reset() // everything can be searched again
+    // Step 61: what ran short shows: out of ammunition the men count their rounds; hungry, they start weak
+    this.squad.fireMul = c.short.includes('ammo') || c.supplies.ammo <= 0 ? SUPPLIES.outOfAmmoFire : 1
+    if (c.short.includes('food')) for (const m of this.squad.men) if (m.alive) m.hp = Math.round(m.hp * SUPPLIES.hungryHp)
     this.player.spawn(0, T.front + 0.33, 0)
     this.player.pitch = 0
     this.hp = PLAYER.hp
@@ -428,7 +434,12 @@ export class Game {
     const deadNow = this.squad.men.flatMap((m, i) => (m.alive ? [] : [i]))
     const lost = deadNow.filter((i) => !c.dead.includes(i)).length
     const kills = this.horde.killed - this.nightKills0
+    // Step 61: the night's cost to the section's supplies (men alive incl. you, kills, men to patch up)
+    const alive = this.squad.men.filter((m) => m.alive)
+    const spent = spendNight(c.supplies, nightCost(alive.length + 1, kills, alive.filter((m) => m.hp < SQUAD.hp).length))
     this.campaign = nightDone(c, deadNow, kills)
+    this.campaign.supplies = spent.stock
+    this.campaign.short = spent.short
     this.campaign.inv = this.inv.toJSON()
     this.dismount()
     this.horde.clearField()
@@ -453,7 +464,8 @@ export class Game {
     this.combat.hud.banner('', '', 0)
     const men = this.squad.men
     this.day.open({
-      night: c.night, nights: CAMPAIGN.nights, kills: c.kills,
+      night: c.night, nights: CAMPAIGN.nights, kills: c.kills, supplies: c.supplies, short: c.short,
+      handIn: worthOf(this.inv.stacks).add,
       menAlive: men.filter((m) => m.alive).length || men.length - c.dead.length, menAll: men.length || 24,
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
     })
@@ -596,6 +608,20 @@ export class Game {
       come(3)
     }
     return got.length ? `Found: ${names.join(', ')}` : 'Nothing worth taking'
+  }
+
+  /** Day screen (Step 61): hand in what you carry that the section can use (food, medicine, rounds, materials, fuel). */
+  private handIn(): void {
+    const c = this.campaign
+    if (!c) return
+    const { add, used } = worthOf(this.inv.stacks)
+    if (!used.length) return
+    for (const u of used) this.inv.remove(u.id as ItemId, u.n)
+    c.supplies = addStock(c.supplies, add)
+    c.inv = this.inv.toJSON()
+    this.campaignStore.save(c)
+    this.audio.play('paper', { volume: 0.6, group: 'effects' })
+    this.toDay()
   }
 
   /** ?debug J: jump to dawn. */

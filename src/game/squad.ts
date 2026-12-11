@@ -182,6 +182,8 @@ class Soldier implements Defender {
 
 export class Squad {
   readonly men: Soldier[] = []
+  /** Last Stand (Step 61): out of ammunition, the men fire this much as often. */
+  fireMul = 1
   /** How hard the last nearby shell shook the line (0..~0.15 when it lands, fades over ~1.5 s). For the men's flinch. */
   blastK = 0
   /** A shell burst close by (game.ts, from the soundscape's artillery). */
@@ -274,7 +276,7 @@ export class Squad {
         if (s.reloading <= 0) s.ammo = SQUAD.mag
         continue
       }
-      s.nextShot -= dt
+      s.nextShot -= dt * this.fireMul
       if (s.target && s.target.alive && s.nextShot <= 0) this.fire(s)
     }
     // rifles follow the hands (hidden for the dead)
