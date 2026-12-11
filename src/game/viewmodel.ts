@@ -323,6 +323,7 @@ export const KICK: Record<GunId, { back: number; rise: number; roll: number; fla
   mg: { back: 0.35, rise: 0.45, roll: 0.025, flash: 0.26, flame: 0.26 },
   shotgun: { back: 1.45, rise: 2.3, roll: 0.07, flash: 0.36, flame: 0.4 },
   scoped: { back: 1.05, rise: 1.6, roll: 0.05, flash: 0.3, flame: 0.32 },
+  flamer: { back: 0.02, rise: 0.03, roll: 0.01, flash: 0, flame: 0 },
   semi: { back: 0.5, rise: 3.6, roll: 0.07, flash: 0.14, flame: 0.12 },
   smg: { back: 0.3, rise: 0.38, roll: 0.03, flash: 0.2, flame: 0.18 },
 }
@@ -335,6 +336,7 @@ export const HOLD: Record<GunId, { hip: [number, number, number]; sightZ: number
   semi: { hip: [0.09, -0.07, -0.3], sightZ: -0.27 },
   smg: { hip: [0.13, -0.125, -0.2], sightZ: -0.2 },
   scoped: { hip: [0.09, -0.105, -0.3], sightZ: -0.25 },
+  flamer: { hip: [0.11, -0.13, -0.18], sightZ: -0.14 },
 }
 /** Recoil spring: stiffness (1/s^2) and damping ratio (below 1 overshoots a little as it settles). */
 export const SPRING = { k: 230, zeta: 0.58 }
@@ -638,7 +640,7 @@ export class ViewModel {
 
   /** Between waves: spare ammo topped back up to at least the starting amount. */
   resupply(): void {
-    for (const h of this.guns.values()) h.spare = Math.max(h.spare, h.def.spare)
+    for (const h of this.guns.values()) if (h.def.ammo !== 'fuel') h.spare = Math.max(h.spare, h.def.spare) // no fuel from the stores (Step 41)
   }
 
   addAmmo(id: GunId, n: number): void {
@@ -663,10 +665,10 @@ export class ViewModel {
     this.ky += (Math.random() - 0.5) * K.roll
     // flash: a star facing you and a flame along the barrel, a different shape every shot
     this.flashT = 0
-    this.flash.visible = true
+    this.flash.visible = K.flash > 0
     this.flash.rotation.z = Math.random() * 6.28
     this.flash.scale.setScalar(K.flash * (0.8 + Math.random() * 0.5))
-    this.flame.visible = true
+    this.flame.visible = K.flame > 0
     this.flame.rotation.z = Math.random() * 6.28
     const fl = K.flame * (0.75 + Math.random() * 0.5)
     this.flame.scale.set(fl * 0.45, fl * 0.45, fl)
@@ -1056,7 +1058,7 @@ export class ViewModel {
       if (t >= total) { this.state = 'ready'; P.top.rotation.x = 0 }
       return lk > 0.02
     }
-    if (h.def.feed === 'box' && P.mag && h.model.magOut) {
+    if ((h.def.feed === 'box' || h.def.feed === 'fuel') && P.mag && h.model.magOut) {
       // a box magazine (Step 38): tip the gun, the empty slides out and drops, the left hand fetches a full one
       // and pushes it home; if it ran dry, the slide (or the cocking knob) is pulled back and let go
       const total = h.def.reload

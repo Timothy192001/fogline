@@ -1,4 +1,9 @@
 // Fogline: the game loop. Hold the trench against waves of the dead coming out of the fog.
+import { FLAME, Burns, inCone } from './rules/flame.ts'
+import { FlameScene } from './flame.ts'
+import type { Zombie } from './zombie.ts'
+/** Fog lit by burning (Step 41). */
+const FIRE_FOG = new THREE.Color(0x8a4a22)
 import { GRENADES, GrenadeBag, selfDamage, throwVelocity, type GrenadeKind } from './rules/grenades.ts'
 import { GrenadeScene } from './grenades.ts'
 import { SCOPE, ScopeSteady, scopeSway } from './rules/scope.ts'
@@ -178,6 +183,10 @@ export class Game {
   grenades!: GrenadeScene
   private cook: { kind: GrenadeKind; t: number } | null = null
   private grenWas = false
+  /** The flamethrower (Step 41): its fire, who is burning. */
+  flameFx!: FlameScene
+  readonly burns = new Burns<Zombie>()
+  private hissT = 0
   /** Rifle-butt strikes (melee.ts, Step 11). */
   readonly melee = new Melee(this)
   /** Footsteps, landings, ladders make noise (footnoise.ts, Step 12). */
@@ -245,6 +254,7 @@ export class Game {
     this.ruin.reset()
     this.traps.reset()
     this.grenadeBag.reset(); this.grenades.clear(); this.cook = null
+    this.burns.clear(); this.flameFx.clear()
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
     ;(this.stage.scene.fog as THREE.FogExp2).color.copy(this.fogBase); (this.stage.scene.background as THREE.Color).copy(this.fogBase)
     this.drops.clear(); this.dropRules.newRound(); this.dropRules.last = -1e9; this.buffs.clear(); this.applyBuffs()
@@ -299,6 +309,8 @@ export class Game {
     this.traps = new TrapsScene(st.scene, this.audio)
     this.signal = new SignalScene(st.scene, this.audio)
     this.grenades = new GrenadeScene(st.scene, this.combat.vm.scene)
+    this.flameFx = new FlameScene(st.scene)
+    this.combat.onFlame = (from, dir, dt) => this.flameTick(from, dir, dt)
     this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.signal.hqHolder)
     this.fogBase.copy((st.scene.fog as THREE.FogExp2).color)
     this.drops.onTake = (k, at) => this.takeDrop(k, at)
@@ -493,6 +505,7 @@ export class Game {
     this.generator.update(dt)
     this.drops.update(dt, this.player.pos)
     if (live) this.grenades.update(dt, groundAt, (k, at) => this.grenadeBoom(k, at))
+    if (live) this.updateBurning(dt)
     cb.hud.setGrenades(this.grenadeBag.count, GRENADES.kinds[this.grenadeBag.kind].name)
     this.updateTraps(dt)
     this.buffs.update(dt); this.applyBuffs()
@@ -799,6 +812,42 @@ export class Game {
     this.grenades.preview(null)
     this.audio.play('swing', { volume: 0.8 })
     this.cook = null
+  }
+
+  /** One tick of the flamethrower: fire along the view; everything in the cone is hurt and catches fire. */
+  private flameTick(from: THREE.Vector3, dir: THREE.Vector3, dt: number): void {
+    this.flameFx.emit(from, dir)
+    if ((this.hissT -= dt) <= 0) { this.hissT = 0.32; this.audio.play('whoosh', { at: from, volume: 0.7, ref: 4, rate: 0.8 + Math.random() * 0.2 }) }
+    const o = this.stage.camera.getWorldPosition(new THREE.Vector3())
+    const c = new THREE.Vector3()
+    for (const z of this.horde.all) {
+      if (!z.alive || inCone(o, dir, z.chest(c)) < 0) continue
+      const first = !this.burns.burning(z)
+      this.burns.ignite(z)
+      z.damage('torso', FLAME.dps * dt * (this.combat.vm.gun.upgraded ? 2 : 1), dir, false) // Dragon's Breath burns twice as hot
+      const at = { x: c.x, y: c.y, z: c.z }
+      if (first || !z.alive) bus.emit('zombieHit', { kind: z.kind, part: 'torso', weapon: 'flame', by: 'player', result: z.alive ? 'hit' : 'kill', at, target: z.uid })
+      if (!z.alive) { this.combat.stats.kills++; bus.emit('zombieKilled', { kind: z.kind, part: 'torso', weapon: 'flame', by: 'player', head: false, at }) }
+    }
+  }
+
+  /** Burning zombies burn down, spread fire to the ones they touch, and light the fog. */
+  private updateBurning(dt: number): void {
+    const up = new THREE.Vector3(0, 1, 0)
+    const hurt = this.burns.update(dt, (z) => (z.alive ? z.pos : null), this.horde.all)
+    const lit: THREE.Vector3[] = []
+    for (const [z, dmg] of hurt) {
+      z.damage('torso', dmg, up, false)
+      if (!z.alive) { this.combat.stats.kills++; bus.emit('zombieKilled', { kind: z.kind, part: 'torso', weapon: 'flame', by: 'player', head: false, at: { x: z.pos.x, y: z.pos.y, z: z.pos.z } }) }
+      else lit.push(z.pos)
+    }
+    for (const z of this.horde.all) z.burn = this.burns.left.get(z) ?? 0
+    this.flameFx.update(dt, lit, this.stage.camera.position)
+    if (this.dawnT < 0) {
+      const fog = this.stage.scene.fog as THREE.FogExp2
+      fog.color.copy(this.fogBase).lerp(FIRE_FOG, this.flameFx.glow * 0.2)
+      if (this.stage.scene.background instanceof THREE.Color) this.stage.scene.background.copy(fog.color)
+    }
   }
 
   /** A grenade goes off at `at`. */

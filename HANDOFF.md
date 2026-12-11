@@ -319,6 +319,14 @@ a big `noise`, and a small flash, mud spray and smoke (`Barrage.grenade`). Model
 `GrenadeScene`). A box of stick grenades on the fire trench back wall (x -3.4) swaps which kind you carry. The HUD
 shows ●●○○ under the gun name. Note: the plan named controller LB, but LB is already "use"; grenades stay on RB.
 
+**Flamethrower (Step 41):** `flamer` in `GUNS` (100 fuel, refilled only from the Crate, weight 5; `feed: 'fuel'`).
+Rules in src/game/rules/flame.ts (`FLAME`: 7 m reach, a 13° cone that widens close in, 70 damage a second in the
+stream, then 4 s of burning at 32 a second; burning zombies can light others they touch (`spreadChance`), but a
+zombie that has just burned can't catch again for `immune` s; `inCone`, `Burns`; tested). Burning zombies run in a
+panic and lurch side to side (zombie.ts `burn`). Effects in src/game/flame.ts (`FlameScene`: the stream as
+billboards, flames on bodies, one shared fire light, and at night the fog turns orange near a fire). Armourer
+upgrade: Dragon's Breath (double damage). perf-check has a `burn` view (a crowd all alight, stream firing).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -421,6 +429,7 @@ shows ●●○○ under the gun name. Note: the plan named controller LB, but L
 - The generator and lamps: `POWER` in src/game/rules/power.ts (how long to crank, lamp spacing).
 - The Quartermaster's Crate: price, timings, odds and spots in `CRATE` (src/game/rules/crate.ts).
 - Grenades: fuses, blast sizes, damage, how many you carry, throw speed, the stick box: `GRENADES` in src/game/rules/grenades.ts.
+- The flamethrower: reach, cone, damage, burn time, spreading: `FLAME` in src/game/rules/flame.ts.
 - The scope: zoom, sway, the steady spell and its stamina cost: `SCOPE` in src/game/rules/scope.ts.
 - Gun numbers (damage, falloff, rate, reload, noise, rack price, Crate odds, ammo family, feel): `GUNS` in src/game/rules/guns.ts.
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.

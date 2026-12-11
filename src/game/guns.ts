@@ -708,10 +708,48 @@ function buildScoped(): GunModel {
   return m
 }
 
+// ------------------------------------------------------------------ flamethrower (Step 41)
+// A generic portable flame projector, the gun end only: a long steel lance with a cage of rings at the nozzle and a
+// pilot burner under it, a valve wheel, a wooden rear grip and a front grip, a hose dropping away to the backpack,
+// and a small spare fuel bottle clipped on the left (the "magazine" that is swapped on reload).
+function buildFlamer(): GunModel {
+  const M = gunMats()
+  const root = new THREE.Group()
+  root.add(new THREE.Mesh(merge([
+    gripLoft([[0.0, 0.016, -0.016, 0.028], [0.05, 0.018, -0.017, 0.03], [0.085, 0.016, -0.013, 0.028]], -0.02, 0.1, 0.25),
+    gripLoft([[0.0, 0.015, -0.015, 0.026], [0.07, 0.016, -0.015, 0.028]], -0.02, -0.16, 0.1),
+  ]), M.wood))
+  root.add(new THREE.Mesh(merge([
+    lathe([[0, -0.5], [0.014, -0.5], [0.012, -0.47], [0.012, 0.12], [0.016, 0.14], [0.016, 0.16], [0, 0.16]], 0, 0, 14), // the lance
+    ...[-0.47, -0.44, -0.41].map((z) => lathe([[0, z - 0.004], [0.021, z - 0.004], [0.021, z + 0.004], [0, z + 0.004]], 0, 0, 14)), // nozzle cage
+    tube(0.005, -0.12, -0.46, -0.024, 0, 8), // the pilot burner's pipe
+    lathe([[0, 0.04], [0.008, 0.04], [0.008, 0.06], [0, 0.06]], 0.026, 0, 8), // valve stem
+    bend(0.017, 0.0022, Math.PI, -0.03, 0.11, 0, 0, 1.2), // trigger guard
+    bend(0.012, 0.002, 1.2, -0.03, 0.1, -0.6), // trigger
+  ]), M.dark))
+  root.add(new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.003, 4, 14).rotateX(Math.PI / 2).translate(0, 0.07, 0.05), M.worn)) // valve wheel
+  root.add(new THREE.Mesh(tube(0.009, -0.501, -0.5, 0, 0, 10), M.bore))
+  // the hose: from under the back of the lance down out of sight
+  root.add(new THREE.Mesh(strap([new THREE.Vector3(0, -0.01, 0.16), new THREE.Vector3(0, -0.06, 0.24), new THREE.Vector3(0.02, -0.2, 0.3), new THREE.Vector3(0.05, -0.4, 0.3)], 0.024, 0.02), M.grip))
+  const mag = new THREE.Group()
+  mag.position.set(-0.035, -0.01, -0.08)
+  mag.add(new THREE.Mesh(lathe([[0, -0.07], [0.022, -0.066], [0.024, -0.05], [0.024, 0.05], [0.018, 0.068], [0.008, 0.075], [0, 0.075]], 0, 0, 12), M.worn))
+  mag.userData.home = mag.position.clone()
+  root.add(mag)
+  finish(root)
+  return {
+    root, parts: { mag },
+    muzzle: new THREE.Vector3(0, 0, -0.5), ejector: new THREE.Vector3(0, 0, 0),
+    sightY: 0.03,
+    gripR: new THREE.Vector3(0, -0.06, 0.11), gripL: new THREE.Vector3(0, -0.05, -0.15),
+    magOut: new THREE.Vector3(-1, 0, 0), slideBack: 0,
+  }
+}
+
 /** `lite`: a low-detail rifle for soldiers seen at a distance (only the rifle has one). */
 export function buildGun(id: GunId, opts: { lite?: boolean } = {}): GunModel {
   if (opts.lite && id === 'rifle') return buildRifleLite()
-  return id === 'rifle' ? buildRifle() : id === 'pistol' ? buildPistol() : id === 'shotgun' ? buildShotgun() : id === 'semi' ? buildSemi() : id === 'smg' ? buildSmg() : id === 'scoped' ? buildScoped() : buildMg()
+  return id === 'rifle' ? buildRifle() : id === 'pistol' ? buildPistol() : id === 'shotgun' ? buildShotgun() : id === 'semi' ? buildSemi() : id === 'smg' ? buildSmg() : id === 'scoped' ? buildScoped() : id === 'flamer' ? buildFlamer() : buildMg()
 }
 
 /** A single brass case (for ejected shells): bottle-necked for the rifle and machine gun. */

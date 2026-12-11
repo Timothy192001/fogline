@@ -2,6 +2,7 @@
 // Each limb has its own health: shoot an arm enough and it comes off (the zombie reaches with the
 // other one), lose a leg and it falls and crawls, a head shot always kills. Stage 6 adds the real
 // behaviour and waves.
+import { FLAME } from './rules/flame.ts'
 import * as THREE from 'three'
 import { poseHands } from '../engine/hands.ts'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
@@ -72,6 +73,8 @@ export class Zombie {
   steerX = 0
   steerZ = 1
   slow = 1
+  /** Seconds left burning (flamethrower, Step 41): it panics, faster and lurching. */
+  burn = 0
   /** The horde moves it itself (climbing over the parapet). */
   manual = false
   /** tear: outside a barricade, pulling the sandbags off (Step 21). */
@@ -167,10 +170,13 @@ export class Zombie {
       let sp = this.crawling ? (this.kind === 'crawler' ? ZOMBIES.crawl.crawler : ZOMBIES.crawl.other) * (legs === 0 ? 0.8 : 1) : this.speed
       if (this.swing > 0) sp *= 0.15
       sp *= this.slow * this.react.slow
+      if (this.burn > 0) sp *= FLAME.panic
       // crawlers pull in surges
       const surge = this.crawling ? 0.45 + 0.55 * Math.max(0, Math.sin(this.time * 2.2 + this.seed * 6)) : 1
-      this.pos.x += this.steerX * sp * surge * dt
-      this.pos.z += this.steerZ * sp * surge * dt
+      let sx = this.steerX, sz = this.steerZ
+      if (this.burn > 0) { const a = Math.sin(this.time * 3.1 + this.seed * 20) * FLAME.lurch, c = Math.cos(a), s = Math.sin(a); sx = this.steerX * c - this.steerZ * s; sz = this.steerX * s + this.steerZ * c }
+      this.pos.x += sx * sp * surge * dt
+      this.pos.z += sz * sp * surge * dt
       this.pos.y = groundAt(this.pos.x, this.pos.z)
       if (this.steerX || this.steerZ) {
         const want = Math.atan2(this.steerX, this.steerZ)

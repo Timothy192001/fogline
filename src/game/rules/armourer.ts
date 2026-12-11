@@ -21,6 +21,7 @@ export const ARMOURER = {
     semi: { name: 'Sergeant Major', damage: 2.1, mag: 12, spare: 96, reload: 1.2, pitch: 0.85 },
     smg: { name: 'The Street Sweeper', damage: 1.9, mag: 50, spare: 300, pitch: 0.86 },
     scoped: { name: 'Long Silence', damage: 2, mag: 8, spare: 48, interval: 1.0, pitch: 0.84 },
+    flamer: { name: 'Dragon\'s Breath', damage: 2, mag: 160, spare: 160, pitch: 0.9 },
     mg: { name: 'Hellfire Lewis', damage: 1.9, mag: 97, spare: 291, pitch: 0.85 },
   } as Record<GunId, UpgradeLine>,
 }

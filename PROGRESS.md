@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 41: Flamethrower
+Next up: Step 42: Melee weapons
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -45,7 +45,7 @@ Next up: Step 41: Flamethrower
 | 38 | Semi-auto pistol and trench submachine gun | DONE | see git log | semi + smg; racks x -27 line / x -16 support; Crate; box-mag reload; perf ok (mid5 471k/263) |
 | 39 | Scoped sniper rifle | DONE | see git log | scoped rifle, Crate-only (w 6); scope overlay, 15 deg, breathing sway + steady spell |
 | 40 | Grenades | DONE | see git log | frag + stick, cook/arc/bounce, blast kills a huddle of 5; RB not LB (LB is use); perf ok |
-| 41 | Flamethrower | TODO | | |
+| 41 | Flamethrower | DONE | see git log | perf burn view 410k/229; NEEDS PHONE TEST (flame light cost) |
 | 42 | Melee weapons | TODO | | |
 | 43 | The Storm Coil (wonder weapon) | TODO | | |
 | 44 | Weapon mods | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 41: Flamethrower
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 40/100
+Done: 41/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

@@ -3,7 +3,7 @@
 // ammunition it takes, and its look and feel (flash, smoke, shake). Plain data shared by the game (guns.ts builds
 // the models; viewmodel.ts, combat.ts, racks and the Crate read these) and the simulator (tools/sim.ts).
 
-export type GunId = 'rifle' | 'pistol' | 'mg' | 'shotgun' | 'semi' | 'smg' | 'scoped'
+export type GunId = 'rifle' | 'pistol' | 'mg' | 'shotgun' | 'semi' | 'smg' | 'scoped' | 'flamer'
 
 /** Ammunition families. A gun only ever takes its own family (racks, crates and ammo boxes give the right one). */
 export type AmmoId = 'rifle' | 'pistol' | 'shell' | 'drum' | 'fuel' | 'cell'
@@ -62,7 +62,7 @@ export interface GunDef {
   /** Held in one hand (pistols) or two. */
   hold: 'one' | 'two'
   /** How it loads: stripper clips, shells one by one, a break-open cylinder, a pan, or a box magazine. */
-  feed: 'clip' | 'tube' | 'cylinder' | 'pan' | 'box'
+  feed: 'clip' | 'tube' | 'cylinder' | 'pan' | 'box' | 'fuel'
   /** Rack price (Pay) and the Crate's weight for it (0 = never from the Crate). */
   price: number
   crate: number
@@ -130,6 +130,14 @@ export const GUNS: Record<GunId, GunDef> = {
     reload: 3.2, sound: 'rifle', range: 260, pitch: 0.92,
     hold: 'two', feed: 'clip', ammo: 'rifle', price: 2000, crate: 6, falloff: { start: 260, end: 260, min: 1 }, pen: 3, mobility: 0.95, noise: [130, 0.95],
     moveSpread: 1.2, fx: { volume: 1, shake: 0.14, flash: 45, smoke: 1, goreRange: Infinity },
+  },
+  // Step 41: a flamethrower: a fuel tank (the magazine, 5 s of fire) and one spare; no bullets (rules/flame.ts)
+  flamer: {
+    id: 'flamer', name: 'Flamethrower', mag: 100, spare: 100, interval: 0.05, auto: true,
+    damage: { head: 0, torso: 0, limb: 0 }, hipSpread: 0, adsSpread: 0, kick: 0.002, adsFov: 60,
+    reload: 2.6, sound: '', range: 7,
+    hold: 'two', feed: 'fuel', ammo: 'fuel', price: 2500, crate: 5, falloff: { start: 7, end: 7, min: 1 }, pen: 0, mobility: 0.9, noise: [60, 0.6],
+    moveSpread: 0, fx: { volume: 0, shake: 0.01, flash: 0, smoke: 0, goreRange: 0 },
   },
 }
 
