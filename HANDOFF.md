@@ -739,6 +739,15 @@ with `settings.turnedMen`); `Squad.bite()` runs it on and turns the man (hidden,
 `onTurn` → waves.ts `rise('shambler', x, z)` in the trench). Dawn: `treatBitten` before the healing; `menTreated`
 and the bitten are listed in `problems()`. Event `manTurned`.
 
+**Lookout post and searchlight (Step 79):** src/game/rules/searchlight.ts (`SEARCHLIGHT`: tower spot, beam angle and
+range, the idle sweep, how long a zombie stays marked, fuel per night, crank reach; `inBeam`, `sweepAt`, `dirTo`,
+tested). src/game/searchlight.ts builds the tower (right end of the line, behind the trench), the drum, a SpotLight
+(always in the scene, intensity 0 when off, so no shader recompiles), an additive soft cone and point rings (not fogged)
+over marked zombies. The crank is an interact (button LIGHT) on the back wall below the tower: while you hold it the
+beam follows your view and you can't fire; walk 1.8 m away and it lets go, otherwise it sweeps. Power: Hold the Line
+uses the generator; Last Stand only at night with fuel > 0, and dawn takes 1 fuel if it was lit. A stalker caught in
+the beam (not pinning or leaping) is scared back to circling (waves.ts `scare`, event `lightScared`).
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -830,6 +839,7 @@ and the bitten are listed in `problems()`. Event `manTurned`.
 
 ### Things Tim can change easily
 - Turned squad men: the bite chance, how long until a man turns, what treating costs: `TURNING` (src/game/rules/turning.ts); Settings has an on/off for Hold the Line.
+- Searchlight: beam width and range, sweep speed, how long zombies stay marked, fuel a night: `SEARCHLIGHT` (src/game/rules/searchlight.ts).
 - Squad orders: how long to hold for the wheel, who can hear you, where a follower walks, a gunner's rate, the wheel's words: `ORDERS` (src/game/rules/orders.ts).
 - Skills: how much each level gives, how fast they're learned, the level steps, the manual: `SKILLS`, `SKILL` (src/game/rules/skills.ts).
 - Squad traits: what they do, the name pool, how often a new man comes: `TRAITS`, `PEOPLE` (src/game/rules/people.ts).

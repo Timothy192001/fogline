@@ -36,6 +36,8 @@ export interface GameEvents {
   tookOver: { from: string; to: string; how: string }
   /** Step 78: a bitten squad man turned. */
   manTurned: { name: string }
+  /** Step 79: a Stalker caught in the searchlight backed off. */
+  lightScared: { kind: string }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

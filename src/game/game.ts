@@ -117,6 +117,8 @@ import { fresh, rise, consume, restDay, needEffects, needWord, loadNeeds, NEED_I
 import { statusIcons } from './rules/status.ts'
 import { SKILL, SKILLS, SKILL_IDS, newSkills, loadSkills, levelOf, toNext, learn, boost, cut, weakest, best, type SkillId, type Skills } from './rules/skills.ts'
 import { TURNING, treatBitten } from './rules/turning.ts'
+import { SEARCHLIGHT } from './rules/searchlight.ts'
+import { Searchlight } from './searchlight.ts'
 import { ORDERS, ORDER_IDS, nearest, ahead, followSpot, orderLabels, type OrderId } from './rules/orders.ts'
 import { TRAITS, rollPerson, sectionEffects, newManDue, loadPeople, manEffects, swapWith, nextMan, MY_SHARP_SWAY, type Person } from './rules/people.ts'
 import { NERVE, settle, drift, jolt, dawnNerve, nerveEffects, nerveWord, loadNerve, type NerveEffects } from './rules/nerve.ts'
@@ -350,6 +352,10 @@ export class Game {
   private arrived = ''
   /** Step 78: bitten men the Aid Post treated this dawn. */
   private menTreated: string[] = []
+  /** Step 79: the lookout's searchlight; you're working its crank; it was on tonight (Last Stand: fuel at dawn). */
+  searchlight!: Searchlight
+  lightCtl = false
+  private lightUsed = false
   /** Step 75: your skills (Last Stand), the one a manual is teaching faster and for how many more nights, and what the
    *  tonics set (the skills scale on top). */
   skills: Skills = newSkills()
@@ -452,6 +458,7 @@ export class Game {
     this.inv.load(null); this.sacks?.clear()
     this.wounds.clear(); this.bandageT = 0; this.rot.cure()
     this.nerve = NERVE.start; this.deadSeen.clear()
+    this.lightCtl = false; this.lightUsed = false; this.searchlight?.reset()
     this.skills = newSkills(); this.study = null; this.studyNights = 0
     this.you = { name: 'You', traits: [], nerve: NERVE.start, skills: this.skills }; this.wearModel('models/soldier_1.json')
     this.squad.setPeople(null) // Step 74: Hold the Line's plain riflemen (Last Stand gives them their people below)
@@ -595,6 +602,8 @@ export class Game {
     this.squad.recallMedics()
     // Step 65: the day's healing (an Aid Post finished tonight is ready for it; out of medicine it can't work)
     const aidLv = levels(work.base).aidPost ?? 0, medOK = !spent.short.includes('medicine')
+    // Step 79: a night of the searchlight burns fuel
+    if (this.lightUsed) { this.campaign.supplies = addStock(this.campaign.supplies, { fuel: -SEARCHLIGHT.fuelPerNight }); this.lightUsed = false }
     // Step 78: the Aid Post (level 2, with medicine) treats bitten men; the rest will turn
     { const bit = this.squad.men.flatMap((m, i) => (m.alive && m.bitten >= 0 ? [i] : []))
       const t = treatBitten(bit, aidLv, AID.bitesFrom, this.campaign.supplies.medicine)
@@ -1057,6 +1066,7 @@ export class Game {
     this.crate = new QuartermasterCrate(st.scene, this.audio)
     this.crate.onMoved = () => this.combat.hud.banner('', "The Quartermaster's Crate has moved", 3)
     this.generator = new Generator(st.scene, this.map, this.audio)
+    this.searchlight = new Searchlight(st.scene) // Step 79
     this.generator.onLamp = (p) => this.fires.addLamp(p)
     this.tonics = new TonicPosts(st.scene, this.audio)
     this.bench = new ArmourersBench(st.scene, this.map, this.audio)
@@ -1402,7 +1412,7 @@ export class Game {
       if (c.melee && !this.over && vm.state !== 'reload' && this.bandageT <= 0) this.melee.swing()
       this.updateGrenadeHand(dt, c.grenadeHeld && !this.over && !this.downed)
       if (c.shoulder) updateSettings({ leftShoulder: !settings.leftShoulder }) // Step 14: saved
-      if (!this.player.sprinting && !this.melee.busy && this.bandageT <= 0) vm.trigger(c.firePressed, c.fire) // Step 68: no shooting while bandaging
+      if (!this.player.sprinting && !this.melee.busy && this.bandageT <= 0 && !this.lightCtl) vm.trigger(c.firePressed, c.fire) // Step 68: no shooting while bandaging (Step 79: or working the searchlight)
       if (!this.over && !this.downed) { const got = this.interact.update(dt, this.player.pos, this.player.yaw, c.use, c.useHeld); if (got) this.combat.hud.banner(got, '', 2) }
       else this.interact.current = null
     }
@@ -1420,6 +1430,7 @@ export class Game {
     this.ruin.update(dt, this.player.pos)
     this.crate.update(dt, (a) => this.gates.state.isOpen(a))
     this.generator.update(dt)
+    this.updateSearchlight(dt, live)
     this.drops.update(dt, this.player.pos)
     this.search.update(dt)
     if (live) this.grenades.update(dt, groundAt, (k, at) => this.grenadeBoom(k, at))
@@ -1559,6 +1570,16 @@ export class Game {
     this.generator.register(this.interact)
     this.bench.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), () => this.generator.power.on, (a) => this.gates.state.isOpen(a), () => this.carry)
     this.modShelf.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), () => this.gates.state.isOpen('hq'))
+    { // Step 79: the searchlight's crank on the fire trench's back wall
+      const at = this.searchlight.crank
+      this.interact.add({
+        id: 'searchlight', at, button: 'LIGHT',
+        inReach: (q) => Math.hypot(q.x - at.x, q.z - at.z) < SEARCHLIGHT.reach && q.y < at.y + 2.5,
+        enabled: () => this.lightPower() || this.lightCtl,
+        label: () => (this.lightCtl ? 'let go of the searchlight' : 'work the searchlight (it shines where you look)'),
+        use: () => { this.lightCtl = !this.lightCtl; this.audio.play('bolt_up', { volume: 0.5, rate: 0.6 }); return this.lightCtl ? 'The beam goes where you look. You can\'t shoot while you work it' : '' },
+      })
+    }
     { // Step 68: Hold the Line: a bandage from the tin on the HQ dugout wall (Pay); zombies sometimes leave one
       const tin = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0xb8b09a, roughness: 0.6, metalness: 0.3 }))
       tin.rotation.z = Math.PI / 2; tin.position.set(TIN_AT[0], TIN_AT[1], TIN_AT[2] - 0.1)
@@ -2376,6 +2397,28 @@ export class Game {
     if (this.state.mode !== 'stand') return ''
     const got = SKILL_IDS.filter((k) => this.skills[k] > 0).map((k) => `${SKILLS[k].name} ${levelOf(this.skills[k])} <i>(${Math.round(toNext(this.skills[k]) * 100)}%)</i>`)
     return (got.length ? `Skills: ${got.join(' · ')}` : 'Skills: none yet. You learn by doing') + (this.study && this.studyNights > 0 ? `. Studying ${SKILLS[this.study].name} (x${SKILL.manual}, ${this.studyNights} night${this.studyNights === 1 ? '' : 's'})` : '')
+  }
+
+  /** Step 79: the searchlight has power: Hold the Line, the generator; Last Stand, fuel in the section's stores. */
+  private lightPower(): boolean {
+    if (this.state.mode === 'stand') return !!this.campaign && this.state.state === 'campaignNight' && this.campaign.supplies.fuel > 0
+    return this.generator.power.on
+  }
+
+  /** Step 79: the beam sweeps no-man's-land, or goes where you look while you work the crank; what it finds is marked
+   *  for a moment, and a Stalker in it backs off. */
+  private updateSearchlight(dt: number, live: boolean): void {
+    const on = this.state.inGame && !this.over && this.lightPower()
+    const p = this.player.pos, cr = this.searchlight.crank
+    if (this.lightCtl && (!on || this.downed || this.over || Math.hypot(p.x - cr.x, p.z - cr.z) > SEARCHLIGHT.leave)) this.lightCtl = false
+    let aim: THREE.Vector3 | null = null
+    if (this.lightCtl) { // where the view meets the ground (or far out along it)
+      const cam = this.stage.camera, o = cam.getWorldPosition(new THREE.Vector3()), d = cam.getWorldDirection(new THREE.Vector3())
+      aim = o.clone().addScaledVector(d, SEARCHLIGHT.range * 0.8)
+      for (let t = 4; t < SEARCHLIGHT.range; t += 2) { const q = o.clone().addScaledVector(d, t); if (q.y <= groundAt(q.x, q.z)) { aim = q; break } }
+    }
+    if (on && live) this.lightUsed = true
+    for (const z of this.searchlight.update(dt, on, aim, this.horde.all)) if (this.horde.scare(z)) bus.emit('lightScared', { kind: z.kind })
   }
 
   /** Step 73: how fast weapons wear now: the night's weather, and the mud out past the parapet. */

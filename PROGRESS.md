@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 79: Lookout post and searchlight
+Next up: Step 80: Defences
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -83,7 +83,7 @@ Next up: Step 79: Lookout post and searchlight
 | 76 | Squad orders | DONE | see git log | rules/orders.ts (+test: nearest man, ahead, follow spot behind-right, catch-up pace, labels). Last Stand nights: hold use with nothing to use (phones: the button now reads ORDERS) and a wheel of 6 orders opens; push the view / drag the button to one, let go. Hold here (5 m ahead), Follow me (one companion, keeps 2.2 m behind, runs to catch up, shoots when he's up with you), Guard (the barricade nearest where you look), Man the gun (nearest machine gun: fires 4x as fast), Cease fire / Fire at will (the whole section), Back to line. Posts clear at dawn. Raids (Step 81) will use the companion; searching with you comes then. Headless (phone): wheel opens on the held button, a drag picks, all four posts reached, the follower stayed 2.8 m behind you in no-man's-land, Back to line brought all five home; touch-layout clear. NEEDS PHONE TEST: hold ORDERS, drag up to Hold here and let go; a man should jog to the spot ahead |
 | 77 | Play as someone else | DONE | see git log | In Last Stand you are a man of the section too (rolled with a name and two traits; your traits work on you: Strong, Steady / Jumpy, Drinker, Sharpshooter's steadier aim; and count for the section). Squad tab: "Play as" on every living man swaps you (body, name, traits, skills, nerve, health) with him. If you fall or turn, the living man nearest takes over where he stood; the campaign ends only when the last man falls. The third-person body swaps to that man's soldier model (third.ts `setModel`). people.ts `swapWith`, `nextMan` (+tests). Saved: `me.person`, `me.model`, `fallen`. Headless: bled out → Garrow took over, 23 men left; Play as Lamb swapped and saved, model soldier_2; with everyone dead, the fall ended the campaign. NEEDS PHONE TEST: tap Play as on the Squad tab in shoulder view; the body should change |
 | 78 | Turned squad men | DONE | see git log | rules/turning.ts (+test: turns after the set time, Aid Post treats from level 2 while medicine lasts). A blow on a squad man is a bite 5% of the time ("I'm bitten!"); untreated he turns 0.6 of a night later (Hold: 240 s) and a shambler stands up where he was, in the trench ("Moss has turned!"; waves.ts `rise`). At dawn the Aid Post (level 2, 2 medicine a man) treats bitten men; the day screen warns who will turn. Bites are saved with the men. Last Stand: on; Hold the Line: Settings > "Squad men can turn in Hold the Line" (off by default). Headless: bitten, turned, a zombie rose in the trench; two treated at dawn (medicine -4); an untreated man kept his bite over the save and was warned about |
-| 79 | Lookout post and searchlight | TODO | | |
+| 79 | Lookout post and searchlight | DONE | see git log | rules/searchlight.ts (+test: in-beam cone, sweep, aim direction). A lookout tower with a searchlight stands behind the right end of the line. Idle it sweeps no-man's-land; stand at the crank on the back wall below it and hold LIGHT (E): the beam follows your view (no firing while cranking), walk away to let go. Zombies in the beam get a ring over them for 1.6 s; stalkers caught in it give up and circle away. Hold the Line: on the generator. Last Stand: night only, 1 fuel a night it's used. Headless (phone): lit, crank found, 2-3 zombies marked, fuel 14→11 over dawn, no errors; screenshots show tower and beam. perf: all views in budget (mid5 469k / 259). NEEDS PHONE TEST: stand at the crank, hold LIGHT and turn; the beam should follow and rings show on zombies |
 | 80 | Defences you place | TODO | | |
 | 81 | Raids over the top | TODO | | |
 | 82 | Field map and compass | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 79: Lookout post and searchlight
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 78/100
+Done: 79/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

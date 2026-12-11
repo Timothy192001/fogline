@@ -197,6 +197,15 @@ export class Horde {
     return zb
   }
 
+  /** Step 79: a Stalker caught in the searchlight backs off: it goes back to circling for a while (not mid-leap or
+   *  on someone). */
+  scare(z: Zombie): boolean {
+    const s = this.stalks.get(z)
+    if (z.kind !== 'stalker' || !s || s.phase === 'pin' || s.phase === 'leap') return false
+    s.phase = 'circle'; s.t = circleFor(Math.random()) + 3; s.side = -s.side
+    return true
+  }
+
   /** Step 78: a squad man turned: one of them stands up where he was, in the trench, part of the wave. */
   rise(kind: ZombieKind, x: number, z: number): Zombie | null {
     const zb = this.take(kind)
