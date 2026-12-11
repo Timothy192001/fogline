@@ -22,6 +22,7 @@ import { ThirdPerson } from '../engine/third.ts'
 import { Pickups } from './pickups.ts'
 import { Post } from '../engine/post.ts'
 import { FEET } from './reactions.ts'
+import { WireSnag } from './wire.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -35,6 +36,7 @@ export class Game {
   readonly perf: PerfGovernor
   readonly post: Post
   player!: FpsPlayer
+  snag!: WireSnag
   third!: ThirdPerson
   world!: Walkable
   map!: MapBuild
@@ -123,6 +125,7 @@ export class Game {
   init(): void {
     this.map = buildMap(this.stage.scene)
     this.world = this.map.walk
+    this.snag = new WireSnag(this.map.wire, (n, v) => this.audio.play(n, { volume: v, group: 'effects' })) // Sound chat: wire snags the player
     ;(this.stage.scene.fog as THREE.FogExp2).density = 0.013
     this.atmo = new Atmosphere(this.stage.scene, this.map.lanterns)
     this.atmo.setTier(this.perf.tier)
@@ -264,6 +267,7 @@ export class Game {
       if (c.reload) { vm.reload(); if (this.input.touch) this.input.setAim(false) }
       if (c.swap) vm.swap()
       this.player.update(dt, c)
+      { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = w.slow; if (w.hurt && !this.over) this.hurt(w.hurt) } // Sound chat: wire
       if (!this.player.sprinting) vm.trigger(c.firePressed, c.fire)
       const near = this.mgs.near(this.player.pos)
       if (near && c.use && !this.over) this.mount(near)

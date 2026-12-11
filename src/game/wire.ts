@@ -29,6 +29,11 @@ export const WIRE = {
   barbEvery: 0.26,
   /** Picket spacing (m) and the share that are wooden posts. */
   bay: 2.6, wood: 0.35,
+  /** Lanes cut through every line for our own patrols (x), zig-zagging a little line to line, and their width. */
+  lanes: [-21, 24], laneW: 3.6,
+  /** Walking into wire: how deep the belt is either side of its line (m), how much it slows you at its
+   *  heart, how often it rattles while you push through (s), and the damage every `cutEvery` s of pushing. */
+  belt: 0.85, slow: 0.78, rattle: 0.45, cut: 3, cutEvery: 1.1,
 }
 
 /** Colour of the wire: dark rusted iron. */
@@ -85,6 +90,8 @@ export function buildWire(rnd: () => number, height: (x: number, z: number) => n
     const gaps: [number, number][] = []
     // two or three gaps blown through each line (where zombies come through faster)
     for (let g = 0; g < 2 + Math.floor(rnd() * 2); g++) { const gx = -50 + rnd() * 100; gaps.push([gx - 1.5, gx + 1.5]) }
+    // the patrol lanes, cut clean (each line's gap a little to the side of the last: a zig-zag)
+    for (const lx of W.lanes) { const gx = lx + (li % 2 ? 1.2 : -1.2); gaps.push([gx - W.laneW / 2, gx + W.laneW / 2]) }
     wire.push({ z: wz, gaps })
     const inGap = (x: number) => gaps.some(([g0, g1]) => x > g0 && x < g1)
     let prev: THREE.Vector3[] | null = null
@@ -180,4 +187,42 @@ export function buildWire(rnd: () => number, height: (x: number, z: number) => n
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
   geometry.computeBoundingSphere()
   return { wire, geometry, pickets, posts }
+}
+
+/**
+ * The player against the wire: inside a belt (not in a gap) you are slowed, the wire rattles as you push
+ * through, and it cuts you now and then. game.ts calls update() each frame and applies `slow` to the
+ * player's speed and `hurt` (damage, usually 0) to their health.
+ */
+export class WireSnag {
+  private rattleT = 0
+  private cutT = 0
+  /** How deep in wire (0..1) the last update found the player. */
+  depth = 0
+  constructor(private lines: WireLine[], private play: (name: string, volume: number) => void) {}
+
+  /** How deep (0..1) the point is inside a wire belt: 0 clear of it or in a gap, 1 at the heart of the coils. */
+  at(x: number, z: number): number {
+    let k = 0
+    for (const l of this.lines) {
+      const d = Math.abs(z - l.z)
+      if (d > WIRE.belt) continue
+      if (l.gaps.some(([g0, g1]) => x > g0 + 0.25 && x < g1 - 0.25)) continue
+      k = Math.max(k, 1 - d / WIRE.belt)
+    }
+    return Math.min(1, k * 1.6)
+  }
+
+  update(dt: number, x: number, z: number, speed: number): { slow: number; hurt: number } {
+    const k = (this.depth = this.at(x, z))
+    if (k <= 0) { this.cutT = 0; return { slow: 1, hurt: 0 } }
+    let hurt = 0
+    if (speed > 0.25) {
+      this.rattleT -= dt
+      if (this.rattleT <= 0) { this.rattleT = WIRE.rattle * (0.7 + Math.random() * 0.6); this.play('wire', 0.5 + 0.4 * k) }
+      this.cutT += dt * k
+      if (this.cutT > WIRE.cutEvery) { this.cutT = 0; hurt = WIRE.cut }
+    }
+    return { slow: 1 - WIRE.slow * k, hurt }
+  }
 }

@@ -32,6 +32,8 @@ export class FpsPlayer {
   aiming = false
   climbing = false
   speed = 0
+  /** Speed multiplier set by the game each frame (wire snagging you: wire.ts WireSnag). */
+  slow = 1
   /** Camera offsets added by weapons / hits (radians), decaying back to 0. */
   private recoilPitch = 0
   private recoilYaw = 0
@@ -79,7 +81,7 @@ export class FpsPlayer {
     this.aiming = c.aim
     this.sprinting = c.sprint && !c.aim && !this.crouching
     const top = this.sprinting ? FPS.sprint : this.crouching ? FPS.crouch : FPS.walk
-    const sp = top * (this.aiming ? FPS.aimSlow : 1)
+    const sp = top * (this.aiming ? FPS.aimSlow : 1) * this.slow
     // stick to world: forward is -z when yaw = 0
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw)
     const fx = -sin, fz = -cos, rx = cos, rz = -sin

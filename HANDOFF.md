@@ -347,6 +347,15 @@ change to a line or two, says so in its commit message, and notes it in its sect
   (wet `drag` in mud, `scrape` on duckboards, recorded CC0) and `soundscape.zombieTrip(at, k)` (heavy step, drag,
   a body thud if hard, sometimes a grunt). Wired in the soundscape constructor to `GAITFX.onScuff` (once per 0.45 s per
   body) and `GAITFX.onTrip` (gait.ts, called from poses.ts zombieLife within 18 m). +25 KB.
+- **No-man's-land detail (`src/game/field.ts`, Sound chat):** fallen men (some hung on the wire), rifles (some
+  stuck in the mud as markers), helmets, shell cases and duds, grave crosses, splintered stumps, a ruined farm
+  wall with rubble, a smashed limber, a burnt-out rhomboid tank in a shell hole, and two duckboard tracks out to
+  the wire lanes. Merged per material: 7 meshes, ~43k triangles; tank, wall and limber block walking. Hook: one
+  line in `map.ts` after the wire. Tuning and positions in `FIELD`.
+- **Wire lanes and snagging (`wire.ts`):** each line has lanes cut at `WIRE.lanes` (x -21 and 24, zig-zagging
+  1.2 m), where the duckboard tracks run. Anywhere else in a belt `WireSnag` slows you (to 22 % at the heart),
+  rattles, and cuts you (3 hp about every second of pushing). Hooks: `fps.ts` `slow` multiplier (Characters'
+  file, 2 lines) and 3 lines in `game.ts` (field, constructor, update after player.update).
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
