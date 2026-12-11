@@ -3,6 +3,7 @@
 // generated textures (tools/textures.py), with repeated pieces drawn as instances (one draw call each)
 // and static pieces merged by material.
 import * as THREE from 'three'
+import { buildField } from './field.ts'
 import { buildWire, wireMaterial } from './wire.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Walkable, Box, Ladder } from '../engine/collide.ts'
@@ -530,6 +531,8 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     lines.receiveShadow = true
     scene.add(lines)
   }
+  // no-man's-land detail: the fallen, kit, wreckage, ruined wall, duckboard tracks (field.ts, Sound chat)
+  { const f = buildField(rnd, outsideHeight, T.wire, { wood: M.wood, bark: M.bark }); for (const x of f.meshes) add(x.geos, x.mat, x.name, x.shadow, x.solid); boxes.push(...f.boxes) }
   {
     // dead, shell-stripped trees: tapered trunks snapped off at the top, a few broken limbs
     const trunks: THREE.BufferGeometry[] = []
