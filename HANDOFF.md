@@ -167,6 +167,15 @@ inside (`horde.ruinHot`), 60% of new ones come out of the fog all round the ruin
 nearest breach (`hops`, 1.5 s) or walk in at the cut door, keep inside the walls and go round by the inside doorways
 (`ruinWaypoint`); others walk round the ruin, not through it (`skirtRuin`). `npm run perf` has views ruin and ruin-out.
 
+**Weapon racks (Step 26):** rules in src/game/rules/racks.ts (`RACKS`: prices, ammo at half price, carry 2 guns,
+ammo box 50 Pay in Hold the Line, and the four spots: rifle at x -9 and shotgun at x 21 on the fire trench's back
+wall, revolver in the support line, Lewis gun in the ruin; `rackOffer`, `afterBuy`, tested). src/game/racks.ts builds
+each rack (plank board, the gun on two pegs, its outline chalked round it, traced from the gun's own triangles) as one
+baked mesh (pickups.ts `bake`), and registers a BUY usable that works only once its area is open. Buying a gun when
+you carry two swaps out the one in your hands (`vm.takeGun`); at a rack for a gun you carry, you buy a full load. In
+Hold the Line the free Lewis gun and shotgun are gone (`pickups.setFreeGuns`); their boxes stay as ammunition.
+Note: the free top-up of spare ammo between waves (`vm.resupply`) is unchanged for now; balance is Step 98.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -259,6 +268,7 @@ nearest breach (`hops`, 1.5 s) or walk in at the cut door, keep inside the walls
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.
 - The ruined farm (`RUIN` in src/game/rules/ruin.ts): its price (`cost`), how dark it is inside (`dark`), how many
   zombies come round it while you're in (`aroundShare`, `aroundR`), the breaches and how long a climb in takes.
 - The trenches behind (shape, breach, how many zombies come from behind): `NET` in `src/game/rules/trenchnet.ts`.

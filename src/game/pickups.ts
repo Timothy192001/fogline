@@ -1,6 +1,7 @@
 // Things lying in the trench you can pick up with the use key (E / TAKE button / LB): a Lewis gun left on
 // a crate of spare drums by the left dugout, a trench shotgun on a box of cartridges by the right dugout, and wooden ammunition boxes along the line, each good for
 // a handful of clips and drums before it is empty (they are brought back up the line after a while).
+// In Hold the Line the two guns aren't there (bought from racks instead, racks.ts) and a box costs a little Pay.
 // The mounted guns come first when both are in reach (game.ts asks the emplacements before us).
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -80,7 +81,7 @@ function flatColour(mat: THREE.MeshStandardMaterial): THREE.Color {
 }
 
 /** Merge every mesh under `node` into one mesh (in node's own space) that replaces node's children. */
-function bake(node: THREE.Object3D, castShadow: boolean): THREE.Mesh {
+export function bake(node: THREE.Object3D, castShadow: boolean): THREE.Mesh {
   node.updateWorldMatrix(true, true)
   const inv = new THREE.Matrix4().copy(node.matrixWorld).invert()
   const parts: THREE.BufferGeometry[] = []
@@ -315,6 +316,18 @@ export class Pickups {
       if (!it.taken || it.kind !== 'ammo') continue
       it.t += dt
       if (it.t >= PICKUPS.refill) { it.taken = false; it.shows.visible = true }
+    }
+  }
+
+  /**
+   * Hold the Line (Step 26): guns are bought from the racks, so the Lewis gun and shotgun aren't lying about
+   * (their boxes stay, as ammunition). Last Stand keeps them as free pick-ups.
+   */
+  setFreeGuns(on: boolean): void {
+    for (const it of this.items) {
+      if (it.kind !== 'gun') continue
+      it.taken = !on
+      it.shows.visible = on
     }
   }
 

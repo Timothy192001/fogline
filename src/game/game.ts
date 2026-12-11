@@ -8,7 +8,7 @@ import { settings, onSettings, getStored, setStored, updateSettings } from '../e
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
-import { buildMap, T, type MapBuild } from './map.ts'
+import { buildMap, T, outsideHeight, type MapBuild } from './map.ts'
 import { Atmosphere } from './atmosphere.ts'
 import { Fires } from './fires.ts'
 import { defineAll } from '../engine/sfx.ts'
@@ -57,6 +57,8 @@ import { BARRICADE } from './rules/barricade.ts'
 import { Gates } from './gates.ts'
 import { Dugout } from './dugout.ts'
 import { RuinDoor } from './ruin.ts'
+import { Racks } from './racks.ts'
+import { RACKS } from './rules/racks.ts'
 import { RUIN, inRuin } from './rules/ruin.ts'
 import { underRoof } from './rules/dugout.ts'
 
@@ -96,6 +98,8 @@ export class Game {
   dugout!: Dugout
   /** The ruined farm's wired door and its dark (ruin.ts, Step 25). */
   ruin!: RuinDoor
+  /** Weapon racks (racks.ts, Step 26). */
+  racks!: Racks
   private skyBase = { hemi: 1, sun: 1, env: 1 }
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
@@ -205,6 +209,7 @@ export class Game {
     line.reset()
     this.gates.reset()
     this.ruin.reset()
+    this.pickups.setFreeGuns(mode !== 'hold') // Hold the Line: guns come from the racks (Step 26)
     this.horde.limits = mode === 'hold' ? this.gates.state : null
     this.combat.hud.showPay(mode === 'hold', this.ui)
     this.combat.hud.setPay(this.wallet.pay)
@@ -244,6 +249,7 @@ export class Game {
     this.gates = new Gates(st.scene, this.map, this.audio)
     this.dugout = new Dugout(st.scene, this.map, this.areas)
     this.ruin = new RuinDoor(st.scene, this.map, this.audio, this.gates.state)
+    this.racks = new Racks(st.scene, this.audio, (d) => d.area === 'ruin' ? outsideHeight(d.x, d.z) : 0)
     this.skyBase = { hemi: st.hemi.intensity, sun: st.sun.intensity, env: st.scene.environmentIntensity }
     this.registerUsables()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
@@ -480,6 +486,7 @@ export class Game {
   private registerUsables(): void {
     this.gates.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
     this.ruin.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
+    this.racks.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), (a) => this.gates.state.isOpen(a))
     // barricades: from the fire step, hold use to put a layer of sandbags back (10 Pay each, capped per wave)
     const line = this.barricades
     line.xs.forEach((bx, i) => this.interact.add({
@@ -500,7 +507,12 @@ export class Game {
       id: `pickup${i}`, at: it.at, radius: PICKUPS.reach, button: 'TAKE',
       enabled: () => this.pickups.ready(it),
       label: () => it.kind === 'gun' ? `take the ${it.label}` : 'take ammunition',
-      use: () => this.pickups.takeItem(it, this.combat.vm),
+      // Hold the Line: an ammunition box costs a little Pay (Step 26)
+      cost: () => it.kind === 'ammo' && this.state.mode === 'hold' ? RACKS.boxCost : 0,
+      use: () => {
+        if (it.kind === 'ammo' && this.state.mode === 'hold' && !this.wallet.spend(RACKS.boxCost, 'ammo box')) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${RACKS.boxCost} needed` }
+        return this.pickups.takeItem(it, this.combat.vm)
+      },
     }))
   }
 

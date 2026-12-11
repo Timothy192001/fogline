@@ -436,6 +436,25 @@ export class ViewModel {
     if (!this.order.includes(id)) this.order.push(id)
   }
 
+  /** The guns carried, in swap order. */
+  get owned(): readonly GunId[] { return this.order }
+  /** Is this gun's ammunition full (magazine and at least its starting spare)? */
+  full(id: GunId): boolean { const h = this.guns.get(id)!; return h.ammo >= h.def.mag && h.spare >= h.def.spare }
+  /** A full load: magazine and spare. */
+  refill(id: GunId): void { const h = this.guns.get(id)!; h.ammo = h.def.mag; h.spare = Math.max(h.spare, h.def.spare) }
+  /**
+   * Take a gun off a rack (Step 26): carried in place of `order` (rules/racks.ts afterBuy decides), fully
+   * loaded, and brought up at once. The gun it replaces is put down (lowered first, as in a swap).
+   */
+  takeGun(id: GunId, order: GunId[]): void {
+    this.order.length = 0
+    this.order.push(...order)
+    this.refill(id)
+    this.wantGun = id
+    this.state = 'lower'
+    this.t = 0
+  }
+
   private equip(id: GunId): void {
     // put every moving part back (a swap can interrupt a reload half-way)
     for (const h of this.guns.values()) {
