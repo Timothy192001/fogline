@@ -31,6 +31,8 @@ export const FIELD = {
   tank: { x: 17, z: -41, yaw: 0.7 },
   wagon: { x: -11, z: -31, yaw: -0.4 },
   wall: { x: -33, z: -58, yaw: 0.25 },
+  /** The heaviest meshes are drawn in strips this wide (m), so what's out of view isn't drawn. */
+  chunk: 48,
   /** Duckboard tracks out from the trench: start x, and how far they wander. */
   tracks: [-62, -21, 24, 66], // the front ladders (map.ts T.over) and the lanes cut through the wire (WIRE.lanes)
 }
@@ -488,5 +490,19 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     { geos: L.wood, mat: mats.wood, name: 'field-posts', shadow: false, solid: true },
     { geos: L.bark, mat: mats.bark, name: 'field-trees', shadow: true, solid: true },
   ]
-  return { meshes: meshes.filter((x) => x.geos.length), boxes }
+  // the big ones are cut into FIELD.chunk-metre strips along x, so the camera skips the strips out of view
+  const out: FieldMesh[] = []
+  for (const m of meshes) {
+    if (!m.geos.length) continue
+    if (!['field-bodies', 'field-iron', 'field-posts'].includes(m.name)) { out.push(m); continue }
+    const bins = new Map<number, THREE.BufferGeometry[]>()
+    for (const g of m.geos) {
+      g.computeBoundingBox()
+      const k = Math.floor((g.boundingBox!.min.x + g.boundingBox!.max.x) / 2 / FIELD.chunk)
+      if (!bins.has(k)) bins.set(k, [])
+      bins.get(k)!.push(g)
+    }
+    for (const geos of bins.values()) out.push({ ...m, geos })
+  }
+  return { meshes: out, boxes }
 }

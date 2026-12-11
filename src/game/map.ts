@@ -577,11 +577,14 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   add(built.pickets.map((g) => worldUV(g, 1)), M.iron, 'pickets', true, false)
   add(built.posts.map((g) => worldUV(g, 1)), M.wood, 'wire-posts', true, false)
   {
-    const lines = new THREE.Mesh(built.geometry, wireMaterial())
-    lines.name = 'wire'
-    lines.castShadow = false
-    lines.receiveShadow = true
-    scene.add(lines)
+    const wm = wireMaterial()
+    for (const g of built.chunks) { // Sound chat: the wire in ~42 m pieces, so what's behind you isn't drawn
+      const lines = new THREE.Mesh(g, wm)
+      lines.name = 'wire'
+      lines.castShadow = false
+      lines.receiveShadow = true
+      scene.add(lines)
+    }
   }
   // no-man's-land detail: the fallen, kit, wreckage, ruined wall, duckboard tracks (field.ts, Sound chat)
   { const f = buildField(rnd, outsideHeight, T.wire, { wood: M.wood, bark: M.bark }); for (const x of f.meshes) add(x.geos, x.mat, x.name, x.shadow, x.solid); boxes.push(...f.boxes) }

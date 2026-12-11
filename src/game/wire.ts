@@ -30,6 +30,8 @@ export const WIRE = {
   /** Picket spacing (m) and the share that are wooden posts. */
   bay: 2.6, wood: 0.35,
   /** Lanes cut through every line for our own patrols (x), zig-zagging a little line to line, and their width. */
+  /** The strands are drawn in pieces this long (m) along the line, so what's out of view isn't drawn. */
+  chunk: 42,
   lanes: [-62, -21, 24, 66], laneW: 3.6, // at the front ladders (map.ts T.over)
   /** Walking into wire: how deep the belt is either side of its line (m), how much it slows you at its
    *  heart, how often it rattles while you push through (s), and the damage every `cutEvery` s of pushing. */
@@ -46,8 +48,8 @@ export function wireMaterial(): THREE.MeshStandardMaterial {
  * (nearest the trench first); x range. Returns the gaps per line (for the zombies), the wire mesh
  * geometry, and picket / post geometries for map.ts to merge with its iron and wood.
  */
-export function buildWire(rnd: () => number, height: (x: number, z: number) => number, lines: number[], x0 = -70, x1 = 70): {
-  wire: WireLine[]; geometry: THREE.BufferGeometry; pickets: THREE.BufferGeometry[]; posts: THREE.BufferGeometry[]
+export function buildWire(rnd: () => number, height: (x: number, z: number) => number, lines: number[], x0 = -104, x1 = 104): {
+  wire: WireLine[]; geometry: THREE.BufferGeometry; chunks: THREE.BufferGeometry[]; pickets: THREE.BufferGeometry[]; posts: THREE.BufferGeometry[]
 } {
   const W = WIRE
   const pos: number[] = []
@@ -186,7 +188,21 @@ export function buildWire(rnd: () => number, height: (x: number, z: number) => n
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
   geometry.computeBoundingSphere()
-  return { wire, geometry, pickets, posts }
+  // the same strands cut into WIRE.chunk-metre pieces along x, so the camera skips the ones behind or beside it
+  const nb = Math.max(1, Math.ceil((x1 - x0) / W.chunk))
+  const cp: number[][] = Array.from({ length: nb }, () => []), cn: number[][] = Array.from({ length: nb }, () => [])
+  for (let i = 0; i < pos.length; i += 9) {
+    const b = Math.min(nb - 1, Math.max(0, Math.floor((pos[i] - x0) / W.chunk)))
+    for (let k = 0; k < 9; k++) { cp[b].push(pos[i + k]); cn[b].push(nor[i + k]) }
+  }
+  const chunks = cp.filter((x) => x.length).map((x) => {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(x, 3))
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(cn[cp.indexOf(x)], 3))
+    g.computeBoundingSphere()
+    return g
+  })
+  return { wire, geometry, chunks, pickets, posts }
 }
 
 /**
