@@ -308,6 +308,17 @@ still, costing 9 stamina a second (`ScopeSteady`), then the sway returns, bigger
 the shoulder it zooms to 19° without the lens). Phone: the aim button. Rules and tuning: `SCOPE` in
 src/game/rules/scope.ts (tested). Upgrade name: "Long Silence".
 
+**Grenades (Step 40):** rules in src/game/rules/grenades.ts (`GRENADES`: hand grenade 4 s fuse, stick grenade 4.5 s,
+bigger blast, shorter throw; start 2, +2 each round from wave 2, max 4; `blastDamage` (certain death inside
+`kill`, falling to 0 at `radius`), `selfDamage`, `GrenadeBag`, `throwVelocity`, and the flight `stepGrenade` / `arc`
+on the map's height field, so it bounces off the trench floor and walls; tested). Hold the grenade button (G,
+controller RB, phone ✸ with the count on it): the pin comes out (the fuse is burning: cook it), the arc and a ring
+where it lands show; let go to throw. Held past the fuse it goes off in your hand. The blast (`Combat.blast`) hurts
+by distance, tears off limbs close in (gore setting respected), pays as an explosive kill, shakes the camera, makes
+a big `noise`, and a small flash, mud spray and smoke (`Barrage.grenade`). Models made in code (src/game/grenades.ts,
+`GrenadeScene`). A box of stick grenades on the fire trench back wall (x -3.4) swaps which kind you carry. The HUD
+shows ●●○○ under the gun name. Note: the plan named controller LB, but LB is already "use"; grenades stay on RB.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -409,6 +420,7 @@ src/game/rules/scope.ts (tested). Upgrade name: "Long Silence".
 - Field Tonics: prices, effects and post places in `TONICS` (src/game/rules/tonics.ts).
 - The generator and lamps: `POWER` in src/game/rules/power.ts (how long to crank, lamp spacing).
 - The Quartermaster's Crate: price, timings, odds and spots in `CRATE` (src/game/rules/crate.ts).
+- Grenades: fuses, blast sizes, damage, how many you carry, throw speed, the stick box: `GRENADES` in src/game/rules/grenades.ts.
 - The scope: zoom, sway, the steady spell and its stamina cost: `SCOPE` in src/game/rules/scope.ts.
 - Gun numbers (damage, falloff, rate, reload, noise, rack price, Crate odds, ammo family, feel): `GUNS` in src/game/rules/guns.ts.
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.

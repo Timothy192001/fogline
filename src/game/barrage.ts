@@ -127,6 +127,15 @@ export class Barrage {
     this.dirt.burst(this.p, this.up, { count: 7, speed: 2.5, spread: 0.6, size: [3 * s, 11 * s], life: 11, alpha: 0.4, color: 0x1c1a18, drag: 0.4, grav: 0.35 })
   }
 
+  /** A grenade going off (Step 40): the shell's look, much smaller: a flash, a lit puff of fog, a spray of mud, smoke. */
+  grenade(at: THREE.Vector3): void {
+    this.add(at.x, at.y + 0.6, at.z, 2.6, 2.2, [1, 0.9, 0.7], 3, 0.005, 0.05, 0.25, 0)
+    this.add(at.x, at.y + 1.5, at.z, 14, 9, [1, 0.55, 0.22], 0.8, 0.01, 0.15, 0.8, 0.3)
+    this.p.copy(at).setY(at.y + 0.2)
+    this.dirt.burst(this.p, this.up, { count: 8, speed: 7, spread: 0.5, size: [0.4, 1.6], life: 1.6, alpha: 0.85, color: 0x18120c, drag: 0.8, grav: -10 })
+    this.dirt.burst(this.p, this.up, { count: 6, speed: 1.5, spread: 0.9, size: [1, 4], life: 6, alpha: 0.35, color: 0x2a2724, drag: 0.6, grav: 0.3 })
+  }
+
   update(dt: number, cam: THREE.Camera): void {
     this.dirt.update(dt, this.scene.fog as THREE.FogExp2 | null)
     // the far front: drumfire bursts and quiet spells

@@ -1,4 +1,6 @@
 // Fogline: the game loop. Hold the trench against waves of the dead coming out of the fog.
+import { GRENADES, GrenadeBag, selfDamage, throwVelocity, type GrenadeKind } from './rules/grenades.ts'
+import { GrenadeScene } from './grenades.ts'
 import { SCOPE, ScopeSteady, scopeSway } from './rules/scope.ts'
 import * as THREE from 'three'
 import { createStage, type Stage } from '../engine/stage.ts'
@@ -9,7 +11,7 @@ import { settings, onSettings, getStored, setStored, updateSettings } from '../e
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
-import { buildMap, T, outsideHeight, type MapBuild } from './map.ts'
+import { buildMap, T, outsideHeight, groundAt, type MapBuild } from './map.ts'
 import { Atmosphere } from './atmosphere.ts'
 import { Fires } from './fires.ts'
 import { defineAll } from '../engine/sfx.ts'
@@ -171,6 +173,11 @@ export class Game {
   /** Sprinting, swings, vaults and climbing use it up (stamina.ts, Step 10). */
   readonly stamina = new Stamina()
   private scopeSteady = new ScopeSteady()
+  /** Grenades (Step 40): how many you carry, the one being held (its kind and how long since the pin came out). */
+  readonly grenadeBag = new GrenadeBag()
+  grenades!: GrenadeScene
+  private cook: { kind: GrenadeKind; t: number } | null = null
+  private grenWas = false
   /** Rifle-butt strikes (melee.ts, Step 11). */
   readonly melee = new Melee(this)
   /** Footsteps, landings, ladders make noise (footnoise.ts, Step 12). */
@@ -237,6 +244,7 @@ export class Game {
     this.gates.reset()
     this.ruin.reset()
     this.traps.reset()
+    this.grenadeBag.reset(); this.grenades.clear(); this.cook = null
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
     ;(this.stage.scene.fog as THREE.FogExp2).color.copy(this.fogBase); (this.stage.scene.background as THREE.Color).copy(this.fogBase)
     this.drops.clear(); this.dropRules.newRound(); this.dropRules.last = -1e9; this.buffs.clear(); this.applyBuffs()
@@ -290,6 +298,7 @@ export class Game {
     this.drops = new DropItems(st.scene)
     this.traps = new TrapsScene(st.scene, this.audio)
     this.signal = new SignalScene(st.scene, this.audio)
+    this.grenades = new GrenadeScene(st.scene, this.combat.vm.scene)
     this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.signal.hqHolder)
     this.fogBase.copy((st.scene.fog as THREE.FogExp2).color)
     this.drops.onTake = (k, at) => this.takeDrop(k, at)
@@ -298,6 +307,7 @@ export class Game {
     this.skyBase = { hemi: st.hemi.intensity, sun: st.sun.intensity, env: st.scene.environmentIntensity }
     this.registerUsables()
     this.registerTraps()
+    this.registerGrenades()
     this.registerSignal()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
     const loads: Promise<unknown>[] = []
@@ -324,6 +334,7 @@ export class Game {
         this.atmo.launchFlare(this.player.pos.x + (Math.random() - 0.5) * 30) // flare up as they come
         this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
         this.squad.say('wave')
+        if (e.n > 1) this.grenadeBag.newRound()
         if (e.n === 2 || e.n === 5) { const h = this.pickups.hint(); if (h) this.combat.hud.banner(`Wave ${e.n}`, h, 4) } // the LMG is a pick-up now (pickups.ts)
       } else if (e.type === 'clear') {
         this.waveReport(e.n)
@@ -460,6 +471,7 @@ export class Game {
       { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = this.downed ? Math.min(w.slow, DOWN.crawl) : w.slow; if (w.hurt && !this.over) this.hurt(w.hurt) } // Sound chat: wire
       if (this.downed) { c.sprint = false; c.jump = false; c.melee = false; c.use = false; c.swap = false }
       if (c.melee && !this.over && vm.state !== 'reload') this.melee.swing()
+      this.updateGrenadeHand(dt, c.grenadeHeld && !this.over && !this.downed)
       if (c.shoulder) updateSettings({ leftShoulder: !settings.leftShoulder }) // Step 14: saved
       if (!this.player.sprinting && !this.melee.busy) vm.trigger(c.firePressed, c.fire)
       if (!this.over && !this.downed) { const got = this.interact.update(dt, this.player.pos, this.player.yaw, c.use, c.useHeld); if (got) this.combat.hud.banner(got, '', 2) }
@@ -480,6 +492,8 @@ export class Game {
     this.crate.update(dt, (a) => this.gates.state.isOpen(a))
     this.generator.update(dt)
     this.drops.update(dt, this.player.pos)
+    if (live) this.grenades.update(dt, groundAt, (k, at) => this.grenadeBoom(k, at))
+    cb.hud.setGrenades(this.grenadeBag.count, GRENADES.kinds[this.grenadeBag.kind].name)
     this.updateTraps(dt)
     this.buffs.update(dt); this.applyBuffs()
     this.combat.hud.setBuffs(this.buffs.list().map(([k, f]) => ({ short: DROPS.kinds[k].short, color: DROPS.kinds[k].color, name: DROPS.kinds[k].name, f })))
@@ -699,6 +713,23 @@ export class Game {
   }
 
   /** Traps (Step 32): the switch, the valve, the mine box, and putting mines down out in no-man's-land. */
+  /** The stick grenade box (Step 40): carry stick grenades instead of hand grenades, or back again. */
+  private registerGrenades(): void {
+    const [x, z] = GRENADES.stickBox
+    this.grenades.stickBox(this.stage.scene, x, groundAt(x, z - 0.2), z - 0.2)
+    const bag = this.grenadeBag
+    this.interact.add({
+      id: 'grenade-box', at: new THREE.Vector3(x, groundAt(x, z - 0.2) + 0.4, z - 0.2), radius: 1.4, button: 'TAKE',
+      label: () => (bag.kind === 'frag' ? 'carry stick grenades instead' : 'carry hand grenades instead'),
+      cost: () => 0,
+      use: () => {
+        bag.kind = bag.kind === 'frag' ? 'stick' : 'frag'
+        this.audio.play('thud_wood', { at: new THREE.Vector3(x, 0, z), volume: 0.4, ref: 3 })
+        return `${GRENADES.kinds[bag.kind].name}s: bigger bang, shorter throw`.replace(': bigger bang, shorter throw', bag.kind === 'stick' ? ': bigger bang, shorter throw' : ': throw further')
+      },
+    })
+  }
+
   private registerTraps(): void {
     const tr = this.traps, spend = (why: string) => (n: number) => this.wallet.spend(n, why)
     const powered = () => this.generator.power.on
@@ -738,6 +769,50 @@ export class Game {
   }
 
   /** Traps at work: the live wire and the burning petrol kill what's in them (and hurt you and the squad), mines burst. */
+  /** Hold the grenade button: the pin comes out and the arc shows; let go to throw. Held past the fuse, it goes off in your hand. */
+  private updateGrenadeHand(dt: number, held: boolean): void {
+    const was = this.grenWas
+    this.grenWas = held
+    if (held && !was && !this.cook) {
+      if (this.grenadeBag.take()) { this.cook = { kind: this.grenadeBag.kind, t: 0 }; this.audio.play('revolver_open', { volume: 0.6, rate: 1.4 }) }
+      else this.combat.hud.banner('', 'No grenades left', 1.5)
+    }
+    if (!this.cook) return
+    const def = GRENADES.kinds[this.cook.kind]
+    this.cook.t += dt
+    const cam = this.stage.camera
+    const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
+    const from = cam.getWorldPosition(new THREE.Vector3()).addScaledVector(fwd, 0.35).add(new THREE.Vector3(0, -0.12, 0))
+    const mv = this.player.move
+    const v = throwVelocity(def, fwd, { x: mv.vx * 0.5, y: 0, z: mv.vz * 0.5 })
+    const v3 = new THREE.Vector3(v.x, v.y, v.z)
+    if (this.cook.t >= def.fuse) {
+      // cooked too long
+      const kind = this.cook.kind
+      this.cook = null
+      this.grenades.preview(null)
+      this.grenadeBoom(kind, from)
+      return
+    }
+    if (held) { this.grenades.preview(this.cook.kind, from, v3, groundAt); return }
+    this.grenades.throw(this.cook.kind, from, v3, def.fuse - this.cook.t)
+    this.grenades.preview(null)
+    this.audio.play('swing', { volume: 0.8 })
+    this.cook = null
+  }
+
+  /** A grenade goes off at `at`. */
+  grenadeBoom(kind: GrenadeKind, at: THREE.Vector3): void {
+    const def = GRENADES.kinds[kind]
+    const d = at.distanceTo(this.player.pos.clone().setY(this.player.pos.y + 1))
+    this.sound.grenade(at, d)
+    this.player.shake(GRENADES.shake * Math.max(0, 1 - d / 18))
+    this.squad.blast(Math.max(0, 0.5 - d / 40))
+    this.combat.blast(at, def)
+    const hurt = selfDamage(d)
+    if (hurt > 0 && !this.over) this.hurt(hurt)
+  }
+
   private updateTraps(dt: number): void {
     const tr = this.traps
     tr.update(dt, this.stage.camera)

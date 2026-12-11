@@ -9,6 +9,7 @@ import type { FpsPlayer } from '../engine/fps.ts'
 import { ViewModel } from './viewmodel.ts'
 import type { GunDef } from './guns.ts'
 import { passDamage } from './rules/guns.ts'
+import { blastDamage, type GrenadeDef } from './rules/grenades.ts'
 import { Puffs } from './effects.ts'
 import { Hud } from './hud.ts'
 import { Impacts } from './impacts.ts' // Sound chat: bullet holes, splinters, sparks
@@ -171,6 +172,44 @@ export class Combat {
       this.hud.hit(best as 'kill' | 'head' | 'hit')
       this.audio.play(best === 'head' ? 'headshot' : best === 'kill' ? 'kill' : 'hit', { volume: 0.55, group: 'effects' })
     }
+  }
+
+  /**
+   * A grenade goes off at `at` (Step 40): every zombie in reach is hurt by distance; close in, limbs come off
+   * (gore setting permitting). Returns how many it killed.
+   */
+  blast(at: THREE.Vector3, def: GrenadeDef, weapon = 'grenade'): number {
+    let kills = 0
+    const c = new THREE.Vector3(), dir = new THREE.Vector3()
+    for (const z of this.zombies) {
+      if (!z.alive) continue
+      c.copy(z.pos); c.y += 0.8
+      const d = c.distanceTo(at)
+      const dmg = blastDamage(def, d)
+      if (dmg <= 0) continue
+      dir.subVectors(c, at)
+      if (dir.lengthSq() < 1e-6) dir.set(0, 1, 0)
+      dir.normalize()
+      const severed: PartId[] = []
+      if (d < def.sever) {
+        // one or two limbs torn off on the side facing the blast
+        const limbs: PartId[] = ['thigh_l', 'thigh_r', 'upperarm_l', 'upperarm_r', 'shin_l', 'shin_r', 'forearm_l', 'forearm_r']
+        for (let i = 0; i < (d < def.kill ? 2 : 1); i++) severed.push(...z.damage(limbs[Math.floor(Math.random() * limbs.length)], 9999, dir, false).severed)
+      }
+      const hit = z.damage('torso', dmg, dir, false)
+      severed.push(...hit.severed)
+      this.gore.hit(c, dir, false, z.c)
+      for (const p of severed) {
+        const bone = PART[p].sever ? z.c.bones.get(PART[p].sever!) : undefined
+        this.gore.sever(p, bone ? bone.getWorldPosition(new THREE.Vector3()) : c.clone(), dir.clone(), z.stump(p))
+      }
+      this.stats.limbs += severed.filter((p) => p !== 'head').length
+      const out = z.alive ? 'hit' : 'kill'
+      const where = { x: c.x, y: c.y, z: c.z }
+      bus.emit('zombieHit', { kind: z.kind, part: 'torso', weapon, by: 'player', result: out, at: where, target: z.uid })
+      if (!z.alive) { kills++; this.stats.kills++; bus.emit('zombieKilled', { kind: z.kind, part: 'torso', weapon, by: 'player', head: false, at: where }) }
+    }
+    return kills
   }
 
   /** Follow a bullet: nearest of zombies, walls/props, ground. */

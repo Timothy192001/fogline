@@ -78,6 +78,9 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .tb.use.show { display: block; }
 .tb.shoulder { transform-origin: top right; right: max(28px, env(safe-area-inset-right)); top: max(64px, env(safe-area-inset-top)); bottom: auto; width: 40px; height: 40px; font-size: 16px; opacity: 0.8; }
 .tb.melee { right: max(214px, calc(env(safe-area-inset-right) + 188px)); bottom: 108px; width: 58px; height: 46px; font-size: 11px; letter-spacing: 0.05em; }
+.tb.grenade { right: max(214px, calc(env(safe-area-inset-right) + 188px)); bottom: 166px; width: 48px; height: 48px; font-size: 18px; }
+.tb.grenade b { position: absolute; right: -4px; top: -4px; min-width: 16px; height: 16px; border-radius: 8px; background: #2b2620; font: 700 10px/16px sans-serif; color: #f0e2b0; }
+.tb.grenade.none { opacity: 0.35; }
 .tb.pause { top: max(10px, env(safe-area-inset-top)); right: 50%; transform: translateX(50%); width: 44px; height: 34px; border-radius: 6px; font-size: 11px; }
 
 /* ---------- Stage 4: hit marker + ammo */
@@ -193,6 +196,7 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
   #ui.touch-on .coach { bottom: auto; top: 57%; max-width: 76vw; }
   .tb.crouch { right: auto; left: max(14px, env(safe-area-inset-left)); bottom: max(22px, calc(env(safe-area-inset-bottom) + 8px)); transform-origin: bottom left; }
   .tb.melee { right: max(204px, calc(env(safe-area-inset-right) + 178px)); bottom: max(30px, calc(env(safe-area-inset-bottom) + 14px)); }
+  .tb.grenade { right: max(206px, calc(env(safe-area-inset-right) + 180px)); bottom: max(88px, calc(env(safe-area-inset-bottom) + 72px)); }
   .tb.use { left: auto; transform: none; right: max(24px, env(safe-area-inset-right)); bottom: max(272px, calc(env(safe-area-inset-bottom) + 256px)); }
   .panel.menu h1 { font-size: 34px; letter-spacing: 0.22em; }
 }
@@ -234,3 +238,6 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .scope .bar.l { left: calc(50% - var(--r)); }
 .scope .bar.r { right: calc(50% - var(--r)); }
 body.scoping .cross { display: none; }
+
+/* grenades left (Step 40), beside the ammo */
+.ammo em { display: block; font-style: normal; font-size: 11px; letter-spacing: 0.08em; color: rgba(240,226,176,0.85); }

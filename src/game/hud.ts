@@ -14,7 +14,7 @@ export class Hud {
     this.mark.innerHTML = '<i></i><i></i><i></i><i></i>'
     const box = document.createElement('div')
     box.className = 'ammo'
-    box.innerHTML = '<b></b><span></span><small></small>'
+    box.innerHTML = '<b></b><span></span><small></small><em></em>'
     this.ammo = box.querySelector('b')!
     this.gunName = box.querySelector('small')!
     this.tip = document.createElement('div')
@@ -303,6 +303,18 @@ export class Hud {
   /** Each frame: the floating number fades away. */
   updatePay(dt: number): void {
     if (this.floatT > 0) { this.floatT -= dt; if (this.floatT <= 0) { this.floatSum = 0; this.floatEl?.classList.remove('go') } }
+  }
+
+  private grenKey = ''
+  /** Grenades left (Step 40): a line under the gun's name, and the count on the phone's button. */
+  setGrenades(n: number, name: string): void {
+    const key = `${n}|${name}`
+    if (key === this.grenKey) return
+    this.grenKey = key
+    const em = this.gunName.parentElement!.querySelector('em')
+    if (em) em.textContent = `${'●'.repeat(n)}${'○'.repeat(Math.max(0, 4 - n))}  ${name.toLowerCase()}s`
+    const btn = document.querySelector('.tb.grenade')
+    if (btn) { btn.querySelector('b')!.textContent = String(n); btn.classList.toggle('none', n === 0) }
   }
 
   setAmmo(name: string, ammo: number, spare: number, reloading: boolean, touch: boolean): void {

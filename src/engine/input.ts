@@ -37,6 +37,8 @@ export interface Controls {
   shoulder: boolean
   /** Throw a grenade (G, controller RB; the phone button comes with grenades). Went down this frame. */
   grenade: boolean
+  /** The grenade button held (Step 40: hold to pull the pin and aim, let go to throw). */
+  grenadeHeld: boolean
 }
 
 /** What the player last touched: prompts show that device's button (Step 17). */
@@ -65,6 +67,7 @@ export class Input {
   private touchFireId = -1
   private touchAim = false
   private touchUse = false
+  private touchGrenade = false
   private padPrev: boolean[] = []
   private stickEl: HTMLElement | null = null
   private knobEl: HTMLElement | null = null
@@ -175,6 +178,7 @@ export class Input {
     let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use, melee = ed.melee, shoulder = ed.shoulder, grenade = ed.grenade
     let lookYaw = this.lx, lookPitch = this.ly
     let useHeld = this.touchUse || this.held('use')
+    let grenadeHeld = this.touchGrenade || this.held('grenade')
     // controller
     const pad = this.readPad()
     if (pad) {
@@ -202,6 +206,7 @@ export class Input {
       melee ||= pressed('melee')
       shoulder ||= pressed('shoulder')
       grenade ||= pressed('grenade')
+      grenadeHeld ||= actionDown(down, 'grenade')
       pause ||= pressed('pause')
       crouchEdge ||= pressed('crouch')
       this.padPrev = down
@@ -213,13 +218,13 @@ export class Input {
     this.edge = Input.noEdges()
     const sens = settings.sensitivity * (aim ? settings.aimSensitivity : 1)
     if (!this.enabled) {
-      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false, grenade: false }
+      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false, grenade: false, grenadeHeld: false }
     }
     return {
       moveX: mx, moveY: my,
       lookYaw: lookYaw * sens,
       lookPitch: lookPitch * sens * (settings.invertY ? -1 : 1),
-      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, useHeld, melee, shoulder, grenade,
+      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, useHeld, melee, shoulder, grenade, grenadeHeld,
     }
   }
 
@@ -338,6 +343,7 @@ export class Input {
       <button data-btn="pause" class="tb pause"><span>❚❚</span></button>
       <button data-btn="use" class="tb use"><span>MG</span></button>
       <button data-btn="melee" class="tb melee"><span>MELEE</span></button>
+      <button data-btn="grenade" class="tb grenade"><span>✸</span><b></b></button>
       <button data-btn="shoulder" class="tb shoulder" title="Swap shoulder"><span>◧</span></button>`
     this.ui.append(wrap)
     this.stickEl = wrap.querySelector('.stick')
@@ -361,6 +367,7 @@ export class Input {
     on('pause', () => { this.edge.pause = true })
     on('use', () => { this.edge.use = true; this.touchUse = true }, () => { this.touchUse = false })
     on('melee', () => { this.edge.melee = true })
+    on('grenade', () => { this.edge.grenade = true; this.touchGrenade = true }, () => { this.touchGrenade = false })
     on('shoulder', () => { this.edge.shoulder = true })
   }
 }

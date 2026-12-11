@@ -4,6 +4,7 @@
 // and cries when they die, your boots, and a low music drone that swells during a wave and settles in
 // the breaks. Also the crackle of the burning shell holes and the pop, whoosh and fizz of the flares,
 // the thump of your own landings and bodies hitting the mud.
+import { GRENADES } from './rules/grenades.ts'
 import * as THREE from 'three'
 import { bus, NOISE } from './events.ts'
 import type { Audio } from '../engine/audio.ts'
@@ -163,6 +164,14 @@ export class Soundscape {
       bus.emit('noise', { at: { x: at.x, y: at.y, z: at.z }, radius: NOISE.shell[0], loudness: NOISE.shell[1], source: 'shell' })
       if (near > 0.7) onBoom?.((near - 0.7) * 0.4)
     } })
+  }
+
+  /** A grenade (Step 40): the flash and the bang at once (it's close), and a big noise for the zombies. */
+  grenade(at: THREE.Vector3, d: number): void {
+    this.barrage?.grenade(at)
+    this.audio.play('boom', { at, ref: 25, volume: 1, group: 'effects', reverb: 0.45, rate: 1.25 })
+    bus.emit('noise', { at: { x: at.x, y: at.y, z: at.z }, radius: GRENADES.noise[0], loudness: GRENADES.noise[1], source: 'grenade' })
+    void d
   }
 
   hmg(at: THREE.Vector3): void {
