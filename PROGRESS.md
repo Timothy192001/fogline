@@ -5,7 +5,7 @@ Next up: Step 2: Clean up known loose ends
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
-| 1 | Groundwork and baseline | DONE | (this commit) | checks pass; phone Medium baseline: front 472k tris / 254 draws, along trench 498k / 281 (already over 480k / 270), portrait 445k / 236; desktop front 456k / 242, along 494k / 274; title 454k / 250. Headless game ms 7–15 (info only). Shots in reference/baseline/ |
+| 1 | Groundwork and baseline | DONE | f28b441 | checks pass; phone Medium baseline: front 472k tris / 254 draws, along trench 498k / 281 (already over 480k / 270), portrait 445k / 236; desktop front 456k / 242, along 494k / 274; title 454k / 250. Headless game ms 7–15 (info only). Shots in reference/baseline/ |
 | 2 | Clean up known loose ends | TODO | | |
 | 3 | Test runner for game logic | TODO | | |
 | 4 | Game modes and a game state machine | TODO | | |
