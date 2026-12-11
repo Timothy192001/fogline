@@ -16,11 +16,11 @@ html, body { margin: 0; height: 100%; background: #111; overflow: hidden; color:
 .cross::before { left: 8px; top: 0; width: 2px; height: 18px; clip-path: polygon(0 0,100% 0,100% 35%,0 35%,0 65%,100% 65%,100% 100%,0 100%); }
 .cross::after { top: 8px; left: 0; height: 2px; width: 18px; clip-path: polygon(0 0,35% 0,35% 100%,0 100%,0 0,65% 0,100% 0,100% 100%,65% 100%); }
 /* first-time tips (tutorial.ts): low in the middle, clear of the crosshair; above the ammo on phones */
-.tip { position: fixed; left: 50%; bottom: max(96px, calc(env(safe-area-inset-bottom) + 80px)); transform: translateX(-50%);
+.coach { position: fixed; left: 50%; bottom: max(96px, calc(env(safe-area-inset-bottom) + 80px)); transform: translateX(-50%);
   max-width: min(520px, 80vw); padding: 7px 14px; border-radius: 3px; background: rgba(10, 10, 8, 0.55); color: var(--ink);
   font-size: 14px; line-height: 1.35; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.6s; z-index: 4; }
-.tip.on { opacity: 1; }
-#ui.touch-on .tip { bottom: max(112px, calc(env(safe-area-inset-bottom) + 98px)); font-size: 13px; max-width: 46vw; }
+.coach.on { opacity: 1; }
+#ui.touch-on .coach { bottom: max(112px, calc(env(safe-area-inset-bottom) + 98px)); font-size: 13px; max-width: 46vw; }
 .hint { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   font-size: 13px; color: var(--dim); text-align: center; pointer-events: none !important; text-shadow: 0 1px 2px #000; }
 
@@ -95,6 +95,15 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 @keyframes hmh { 0% { opacity: 1; transform: scale(1.7) rotate(8deg); } 50% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; } }
 .ammo { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); color: #e8e2d0; font: 600 15px/1.1 system-ui, sans-serif; text-shadow: 0 1px 3px #000; text-align: right; pointer-events: none; }
 .ammo b { font-size: 30px; }
+/* Pay (Step 20): thin off-white numbers above the ammo; the last award floats up beside it */
+.pay { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(84px, calc(env(safe-area-inset-bottom) + 66px)); color: #e8e2d0;
+  font: 300 22px/1 system-ui, sans-serif; letter-spacing: 0.04em; text-shadow: 0 1px 3px #000; text-align: right; pointer-events: none; }
+.pay small { display: block; font-size: 10px; font-weight: 600; opacity: 0.6; letter-spacing: 0.14em; margin-bottom: 2px; }
+.pay i { position: absolute; right: 100%; bottom: 0; margin-right: 10px; font: 500 15px system-ui, sans-serif; font-style: normal; color: #e9dca8; white-space: nowrap; opacity: 0; }
+.pay i.spend { color: #e0503a; }
+.pay i.go { animation: payup 1.1s ease-out forwards; }
+@keyframes payup { 0% { opacity: 0; transform: translateY(6px); } 12% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+#ui.touch-on .pay { right: max(28px, env(safe-area-inset-right)); bottom: auto; top: max(12px, env(safe-area-inset-top)); font-size: 18px; }
 .ammo b.low { color: #e0503a; }
 .ammo small { display: block; font-size: 11px; opacity: 0.75; letter-spacing: 0.06em; text-transform: uppercase; }
 #ui.touch-on .ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: max(8px, env(safe-area-inset-bottom)); text-align: center; }
@@ -170,7 +179,12 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
   .tb.jump { bottom: max(40px, calc(env(safe-area-inset-bottom) + 24px)); }
   /* upright the screen is narrow: crouch goes under the left thumb, melee takes its place, and the context
      button (MG / TAKE...) sits above reload instead of in the middle where jump and melee are */
-  #ui.touch-on .tip { bottom: auto; top: 57%; max-width: 76vw; }
+  #ui.touch-on .pay { right: auto; left: max(16px, env(safe-area-inset-left)); top: max(52px, calc(env(safe-area-inset-top) + 40px)); text-align: left; }
+  #ui.touch-on .pay i { right: auto; left: 100%; margin: 0 0 0 10px; }
+  /* mirrored, the shoulder button sits top left: Pay goes under the ammo instead */
+  #ui.touch-on.stick-right .pay { left: auto; right: max(14px, env(safe-area-inset-right)); text-align: right; }
+  #ui.touch-on.stick-right .pay i { left: auto; right: 100%; margin: 0 10px 0 0; }
+  #ui.touch-on .coach { bottom: auto; top: 57%; max-width: 76vw; }
   .tb.crouch { right: auto; left: max(14px, env(safe-area-inset-left)); bottom: max(22px, calc(env(safe-area-inset-bottom) + 8px)); transform-origin: bottom left; }
   .tb.melee { right: max(204px, calc(env(safe-area-inset-right) + 178px)); bottom: max(30px, calc(env(safe-area-inset-bottom) + 14px)); }
   .tb.use { left: auto; transform: none; right: max(24px, env(safe-area-inset-right)); bottom: max(272px, calc(env(safe-area-inset-bottom) + 256px)); }

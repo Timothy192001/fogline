@@ -205,6 +205,48 @@ export class Hud {
     if (sp.textContent !== t) sp.textContent = t
   }
 
+  // ---- Pay (Step 20): the total above the ammo, and "+60" / "-950" floating up beside it.
+  private payEl: HTMLElement | null = null
+  private payNum: HTMLElement | null = null
+  private floatEl: HTMLElement | null = null
+  private floatSum = 0
+  private floatT = 0
+
+  /** Show or hide the Pay readout (Hold the Line only). */
+  showPay(on: boolean, ui: HTMLElement): void {
+    if (on && !this.payEl) {
+      this.payEl = document.createElement('div')
+      this.payEl.className = 'pay'
+      this.payEl.innerHTML = '<small>PAY</small><b>0</b><i></i>'
+      this.payNum = this.payEl.querySelector('b')
+      this.floatEl = this.payEl.querySelector('i')
+      ui.append(this.payEl)
+    }
+    if (this.payEl) this.payEl.hidden = !on
+  }
+
+  setPay(total: number): void {
+    if (this.payNum) { const t = total.toLocaleString('en-GB'); if (this.payNum.textContent !== t) this.payNum.textContent = t }
+  }
+
+  /** An award or a spend. Several close together add up into one number instead of a stack of them. */
+  payFloat(amount: number): void {
+    const f = this.floatEl
+    if (!f) return
+    const same = this.floatT > 0 && Math.sign(this.floatSum) === Math.sign(amount)
+    this.floatSum = same ? this.floatSum + amount : amount
+    this.floatT = 1.1
+    f.textContent = (this.floatSum > 0 ? '+' : '−') + Math.abs(this.floatSum).toLocaleString('en-GB')
+    f.classList.toggle('spend', this.floatSum < 0)
+    // restart the float-up animation
+    f.classList.remove('go'); void f.offsetWidth; f.classList.add('go')
+  }
+
+  /** Each frame: the floating number fades away. */
+  updatePay(dt: number): void {
+    if (this.floatT > 0) { this.floatT -= dt; if (this.floatT <= 0) { this.floatSum = 0; this.floatEl?.classList.remove('go') } }
+  }
+
   setAmmo(name: string, ammo: number, spare: number, reloading: boolean, touch: boolean): void {
     const key = `${name}|${ammo}|${spare}|${reloading}`
     if (key === this.last) return

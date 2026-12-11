@@ -26,7 +26,7 @@ export interface TipDef { id: TipId; when: (c: TipCtx) => boolean }
 export const TIPS: TipDef[] = [
   { id: 'move', when: (c) => c.t > 1.5 },
   { id: 'melee', when: (c) => c.zombieDist < 4 },
-  { id: 'reload', when: (c) => c.magFrac <= 0.3 },
+  { id: 'reload', when: (c) => c.magFrac <= 0.3 && c.magFrac > 0 }, // empty: the HUD already says reload
   { id: 'use', when: (c) => c.canUse },
   { id: 'fire', when: (c) => c.wave },
 ]

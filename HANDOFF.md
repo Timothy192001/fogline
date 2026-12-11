@@ -112,6 +112,11 @@ Every purchase must go through `wallet.spend(cost, why)`, which returns false an
 `wirePay` pays your own hits (once per trigger pull) and kills from the bus in Hold the Line; each change is a `pay`
 event. ?debug: M gives +5000 Pay (P is pause, so not P as the plan said).
 
+**Pay on the HUD (Step 20):** `hud.showPay / setPay / payFloat` (hud.ts), `.pay` in style.css: above the ammo on desktop,
+top right on sideways phones, under the health bar upright (under the ammo when the stick is on the right). Awards
+close together add into one floating number; spends float red. Wave report and game-over card show Pay earned.
+The tutorial's tip box is `.coach` (`.tip` is the HUD's own "Reloading…" line).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status

@@ -39,7 +39,7 @@ const LAYOUTS = [
       const rect = (el) => el.getBoundingClientRect()
       const items = []
       for (const b of document.querySelectorAll('.touch .tb')) if (vis(b)) items.push({ n: 'btn:' + b.dataset.btn, r: rect(b), btn: true })
-      for (const sel of ['.hp', '.ammo']) { const e = document.querySelector(sel); if (e && vis(e) && rect(e).width > 0) items.push({ n: sel, r: rect(e), btn: false }) }
+      for (const sel of ['.hp', '.ammo', '.pay']) { const e = document.querySelector(sel); if (e && vis(e) && rect(e).width > 0) items.push({ n: sel, r: rect(e), btn: false }) }
       const stick = document.querySelector('.touch .stick')
       if (stick) items.push({ n: 'stick', r: rect(stick), btn: true })
       const probs = []
@@ -50,7 +50,6 @@ const LAYOUTS = [
       }
       for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
         const a = items[i], b = items[j]
-        if (!a.btn && !b.btn) continue
         const ox = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left)
         const oy = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)
         if (ox > 1 && oy > 1) probs.push(`${a.n} overlaps ${b.n}`)

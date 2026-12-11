@@ -252,6 +252,7 @@ export class Input {
     if (!wrap) return
     wrap.dataset.size = settings.buttonSize
     wrap.classList.toggle('mirror', settings.stickRight) // style.css mirrors the whole layout
+    this.ui.classList.toggle('stick-right', settings.stickRight) // ...and moves readouts out of the way
     this.drawStick()
   }
 

@@ -22,7 +22,7 @@ export class Tutorial {
 
   constructor(ui: HTMLElement, private input: Input) {
     this.el = document.createElement('div')
-    this.el.className = 'tip'
+    this.el.className = 'coach'
     ui.append(this.el)
     bus.on('shotFired', () => { this.did.fire = true })
   }

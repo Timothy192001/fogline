@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 20: Pay on the HUD
+Next up: Step 21: Sandbag barricades
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -24,7 +24,7 @@ Next up: Step 20: Pay on the HUD
 | 17 | Controls check and phone haptics | NEEDS PHONE TEST | see git log | Key remapping (swap on clash, saved), stick-on-the-right mirror, button size, controller prompts (LB...), grenade on G / RB. npm run touch-layout: all 16 layouts at 360x640 and 430x932 clear. Haptics capped at 8/s (headless: 30 hits -> 8). Upright: crouch moved under the left thumb, context button above R. PHONE: feel the vibration (Android; iPhone Safari has none), try mirrored + large |
 | 18 | First-time tutorial | NEEDS PHONE TEST | see git log | Headless: fresh save shows the move tip, walking clears it and saves it; fire tip at wave 1 (landscape and upright, clear of the crosshair, banner and buttons); with all tips saved nothing shows. Replay button on How to play. PHONE: first game on a fresh browser: do the tips come at sensible moments and read well? |
 | 19 | Pay (points) | DONE | see git log | Wallet + PAY table + wirePay (tests). Headless ?debug: melee hit +10, melee kill +130 (500 -> 640). Debug key M = +5000 Pay (P is pause). |
-| 20 | Pay on the HUD | TODO | | |
+| 20 | Pay on the HUD | NEEDS PHONE TEST | see git log | Pay readout + grouped floating +/- numbers; wave report and game-over rows. touch-layout (now also checks Pay vs ammo/health) clear in all 16 layouts. Fixed: Step 18's tip box had taken the HUD's .tip class (Reloading... was invisible); renamed .coach. PHONE: is Pay readable at a glance? |
 | 21 | Sandbag barricades | TODO | | |
 | 22 | Locked areas you buy open | TODO | | |
 | 23 | New area 1, the communication trench and support line | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 20: Pay on the HUD
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 19/100
+Done: 20/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

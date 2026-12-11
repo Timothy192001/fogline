@@ -102,7 +102,7 @@ export class Game {
   get downed(): boolean { return this.downT >= 0 }
   private lastHurt = -99
   /** Counts at the start of the current wave, for the between-waves report. */
-  private waveStart = { kills: 0, heads: 0, line: 0, men: 0 }
+  private waveStart = { kills: 0, heads: 0, line: 0, men: 0, pay: 0 }
   private time = 0
   /** title / modeSelect / playing / break / paused / gameOver (state.ts). */
   readonly state = new StateMachine()
@@ -183,6 +183,8 @@ export class Game {
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.tutorial.reset()
     this.wallet.reset()
+    this.combat.hud.showPay(mode === 'hold', this.ui)
+    this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
   }
 
@@ -236,7 +238,7 @@ export class Game {
       if (e.type === 'wave') {
         // what things looked like at the start of the wave, for the report at the end of it
         const st0 = this.combat.stats
-        this.waveStart = { kills: st0.kills, heads: st0.headshots, line: this.horde.killed, men: this.squad.men.filter((m) => m.alive).length }
+        this.waveStart = { kills: st0.kills, heads: st0.headshots, line: this.horde.killed, men: this.squad.men.filter((m) => m.alive).length, pay: this.wallet.earned }
         this.combat.hud.hideReport()
         this.atmo.launchFlare(this.player.pos.x + (Math.random() - 0.5) * 30) // flare up as they come
         this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
@@ -297,7 +299,11 @@ export class Game {
     onSettings((s) => { this.haptics.enabled = s.haptics })
     // Pay: your hits and kills in Hold the Line (economy.ts)
     wirePay(bus, this.wallet, () => this.state.inGame && this.state.mode === 'hold' && !this.over)
-    this.wallet.onChange = (amount, total, why) => bus.emit('pay', { amount, total, why })
+    this.wallet.onChange = (amount, total, why) => {
+      bus.emit('pay', { amount, total, why })
+      this.combat.hud.setPay(total)
+      this.combat.hud.payFloat(amount)
+    }
     bus.on('shotFired', (e) => { if (e.mounted || e.gun === 'mg' || e.gun === 'shotgun') this.haptics.buzz('heavy') })
     bus.on('playerHurt', () => this.haptics.buzz('hurt'))
     bus.on('playerDowned', () => this.haptics.buzz('down'))
@@ -373,6 +379,7 @@ export class Game {
     }
     this.melee.update(dt)
     this.mgPrompt(live)
+    this.combat.hud.updatePay(dt)
     if (this.state.inGame && this.state.mode === 'hold' && !this.over && !this.downed) this.tutorial.update(dt, live && !mg ? c : null, this.tipCtx())
     this.mgs.update(dt)
     this.pickups.update(dt)
@@ -584,6 +591,7 @@ export class Game {
       ['Your kills', heads ? `${kills} (${heads} head${heads === 1 ? '' : 's'})` : String(kills)],
       ['Whole line', `${line} down`],
       ['Men lost', lost ? String(lost) : 'none'],
+      ['Pay earned', `${(this.wallet.earned - w.pay).toLocaleString('en-GB')}  (${this.wallet.pay.toLocaleString('en-GB')} to spend)`],
       [`Wave ${m}`, `${next} coming`],
     ], warn)
   }
@@ -610,6 +618,7 @@ export class Game {
       ['Head shots', String(s.headshots)],
       ['Limbs shot off', String(s.limbs)],
       ['Times downed', String(this.timesDowned)],
+      ['Pay earned', this.wallet.earned.toLocaleString('en-GB')],
       ['Accuracy', `${acc}%`],
     ], () => location.reload(), note)
   }
