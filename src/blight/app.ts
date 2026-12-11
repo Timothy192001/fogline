@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { createStage, type Stage } from '../engine/stage.ts'
 import { applyTone } from './light.ts'
 import { installFog } from './fog.ts'
+import { BlightPost } from './post.ts'
 import { Input } from '../engine/input.ts'
 import type { BlightCtx } from './mode.ts'
 import { World } from './world.ts'
@@ -77,8 +78,13 @@ export class BlightApp {
     if (why) this.note(why)
   }
 
+  /** How frames reach the screen on this tier (post.ts). */
+  post!: BlightPost
+
   private applyTier(): void {
     const r = this.stage.renderer, d = this.tier
+    this.post?.dispose()
+    this.post = new BlightPost(r, d, this.tierName)
     r.setPixelRatio(Math.min(devicePixelRatio || 1, d.pixelRatio))
     r.shadowMap.enabled = d.shadowMap > 0
     const sun = this.stage.sun
@@ -145,7 +151,7 @@ export class BlightApp {
     const cam = this.stage.camera
     if (this.world) this.world.update(dt)
     else { cam.position.set(Math.sin(this.clock.elapsedTime * 0.05) * 20, 6, 30); cam.lookAt(0, 2, 0) }
-    if (this.bench) { this.bench.update(dt); this.bench.render(r) } else r.render(this.stage.scene, cam)
+    if (this.bench) { this.bench.update(dt); this.post.draw(this.bench.scene, this.bench.camera) } else this.post.draw(this.stage.scene, cam)
     this.frameMs = performance.now() - t0
   }
 
@@ -154,6 +160,7 @@ export class BlightApp {
     this.closeBench()
     this.leave()
     this.stage.renderer.setAnimationLoop(null)
+    this.post.dispose()
     this.card.remove()
   }
 }

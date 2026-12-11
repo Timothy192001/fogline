@@ -741,6 +741,13 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - `src/blight/wet.ts`: `Wetness` (rain soaks in 30 s, dries in 180 s) and `applyWet` (darker and smoother).
   `village.wetMats` lists the materials it touches. `?rain` / `?wet=1` for testing. Puddles are in village.ts.
 
+### Blighthold: frame pipeline (Step 21)
+- `src/blight/post.ts` `BlightPost` (made in `app.applyTier`): Low direct, Medium FXAA, High MSAA 4x, Ultra MSAA 8x,
+  with OutputPass doing tone mapping (it follows the renderer's exposure, so eye adaptation still works). `?aa=none|fxaa|msaa`.
+- Use `cutout(material, liveAa)` for any alpha-cut material (hair cards, mail, grass, leaves).
+- Anything that adds light in a shader after tone mapping must go through `bfToOutput()` (fog.ts), because the frame is linear on
+  Medium and up and tone mapped on Low.
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
@@ -753,6 +760,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Fog: `FOG` at the top of `src/blight/fog.ts` (thickness, how much each wave adds, ground fog height, thick areas,
   how much the fires and the moon glow in it). Fire glow sprites (Low/Medium): `FIRE.halo` in fire.ts.
 - Wet look and puddles: `WET` in `src/blight/wet.ts`. Reflection probe places and strength: `REFLECT` in `src/blight/reflect.ts`.
+- Anti-aliasing: `POSTFX` at the top of `src/blight/post.ts` (MSAA samples, Ultra sharpen, off by default).
 - Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,

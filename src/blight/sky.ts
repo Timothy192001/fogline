@@ -133,7 +133,7 @@ export class NightSky {
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           // the fires' and moon's light in the fog toward the sky (same as on fogged surfaces, 150 m deep)
-          gl_FragColor.rgb += bfInscatter(cameraPosition, d, 150.0, 1.0 - smoothstep(0.0, 0.35, d.y) * 0.6);
+          gl_FragColor.rgb += bfToOutput(bfInscatter(cameraPosition, d, 150.0, 1.0 - smoothstep(0.0, 0.35, d.y) * 0.6));
         }`,
     })
     sky.material = this.material

@@ -24,8 +24,8 @@ export const FOG = {
     { name: 'marsh', x0: 50, x1: 110, z0: -140, z1: -90, mul: 2.6 },
   ],
   /** Light in the fog: how much the fires light it (High/Ultra; times the fog density) and the moon's forward glow. */
-  scatter: 0.025,
-  moonGlow: 0.35,
+  scatter: 0.0022,
+  moonGlow: 0.1,
   /** Forward-scatter sharpness for the moon glow (Henyey-Greenstein g). */
   moonG: 0.7,
 }
@@ -118,7 +118,15 @@ export function fogGlsl(): string {
       float mu = dot(dir, bfMoon[0].xyz), g = ${glslNum(FOG.moonG)};
       float hg = (1.0 - g * g) / pow(max(1e-3, 1.0 + g * g - 2.0 * g * mu), 1.5) / 12.566;
       add += bfMoonCol[0] * bfMoon[0].w * hg * fogAmt;
-      return 1.0 - exp(-add); // soft limit: the glow never burns to white
+      return add; // linear light: the tone mapper rolls it off like everything else
+    }
+    // the glow in the colours this pass writes: linear into buffers, tone mapped + sRGB when drawn straight to the screen
+    vec3 bfToOutput(vec3 c) {
+      #ifdef TONE_MAPPING
+        return sRGBTransferOETF(vec4(toneMapping(c), 1.0)).rgb;
+      #else
+        return c;
+      #endif
     }`
 }
 
@@ -157,7 +165,7 @@ export function installFog(): void {
         * (1.0 + bfParams[0].z * bfArea((cameraPosition.xz + vBfWorld.xz) * 0.5) * bfMeanHeight(cameraPosition.y, vBfWorld.y));
       float fogFactor = 1.0 - exp(-bfOd);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
-      gl_FragColor.rgb += bfInscatter(cameraPosition, bfRay / max(bfLen, 1e-3), bfLen, fogFactor) * gl_FragColor.a;
+      gl_FragColor.rgb += bfToOutput(bfInscatter(cameraPosition, bfRay / max(bfLen, 1e-3), bfLen, fogFactor)) * gl_FragColor.a;
     #else
       float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);

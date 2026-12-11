@@ -24,7 +24,7 @@ export const FIRE = {
   glowStrength: 0.55,
   /** Low/Medium (no light in the fog): a soft camera-facing glow sprite around each fire, size (m) per kind. */
   halo: { torch: 1.8, brazier: 2.8, beacon: 9, candle: 0.5, forge: 2.4 } as Record<FireKind, number>,
-  haloStrength: 0.22,
+  haloStrength: 0.07,
   /** Shadow map size for fire lights that cast shadows. */
   shadowMap: 512,
 }

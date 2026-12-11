@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { Tracker } from './memory.ts'
 import { loadCharacter } from '../engine/character.ts'
 import { Hero } from './hero.ts'
+import { cutout, liveAa } from './post.ts'
 import type { BlightApp } from './app.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge'
@@ -93,6 +94,45 @@ function heroWithSword(): BenchItem {
   }
 }
 
+/** Anti-aliasing test cards (Step 21): a patch of mail rings and a fan of hair cards, both alpha-cut. */
+function aaCards(): BenchItem {
+  return {
+    id: 'cards', label: 'Mail and hair cards (AA test)',
+    async make(t) {
+      const g = new THREE.Group()
+      const tex = (paint: (c: CanvasRenderingContext2D, s: number) => void, rx: number, ry: number) => {
+        const c = document.createElement('canvas'); c.width = c.height = 256
+        paint(c.getContext('2d')!, 256)
+        const tx = t.track(new THREE.CanvasTexture(c)); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(rx, ry); tx.anisotropy = 8
+        return tx
+      }
+      // riveted rings, each row offset by half a ring: 8 rings across the tile
+      const rings = tex((c, s) => {
+        c.clearRect(0, 0, s, s); c.strokeStyle = '#fff'; c.lineWidth = 5
+        for (let y = 0; y < 9; y++) for (let x = -1; x < 9; x++) { c.beginPath(); c.arc(x * 32 + (y % 2) * 16 + 16, y * 30, 13, 0, 7); c.stroke() }
+      }, 6, 6)
+      const mail = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), new THREE.MeshStandardMaterial({ color: 0x9a9fa6, metalness: 1, roughness: 0.35, alphaMap: rings, side: THREE.DoubleSide }))
+      cutout(mail.material, liveAa)
+      mail.position.set(-0.36, 1.2, 0)
+      g.add(mail)
+      // hair: thin wavy strands with gaps between them
+      const strands = tex((c, s) => {
+        c.clearRect(0, 0, s, s); c.strokeStyle = '#fff'
+        for (let i = 0; i < 70; i++) { const x = (i * 37) % s + (i % 3); c.lineWidth = 1 + (i % 3) * 0.6; c.beginPath(); c.moveTo(x, 0); c.bezierCurveTo(x + 6, s * 0.3, x - 6, s * 0.6, x + 3, s); c.stroke() }
+      }, 1, 1)
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x3a2618, roughness: 0.55, alphaMap: strands, side: THREE.DoubleSide })
+      cutout(hairMat, liveAa, 0.4)
+      for (let i = 0; i < 6; i++) {
+        const card = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.55), hairMat)
+        card.position.set(0.3 + i * 0.03, 1.2, -0.02 * i)
+        card.rotation.y = -0.5 + i * 0.2
+        g.add(card)
+      }
+      return { object: g, views: { full: { target: V(0, 1.2, 0), dir: V(0.15, 0.05, 1).normalize(), dist: 1.2 } } }
+    },
+  }
+}
+
 /** A plain placeholder sword (Step 56 replaces it with the real arming sword). */
 function placeholderSword(): BenchItem {
   return {
@@ -171,6 +211,7 @@ const M = (n: string) => `${import.meta.env.BASE_URL}models/${n}.json`
 export const BENCH_ITEMS: BenchItem[] = [
   greyCard(),
   heroWithSword(),
+  aaCards(),
   forgePerson('person', 'Person (Fogline stand-in)', M('soldier_1')),
   forgePerson('dead', 'Dead (Fogline stand-in)', M('zombie_thin')),
   placeholderSword(),
@@ -348,7 +389,6 @@ export class Bench {
     if (this.torch) this.torch.intensity = 6 * (0.85 + 0.1 * Math.sin(this.time * 9) + 0.05 * Math.sin(this.time * 23.7))
   }
 
-  render(r: THREE.WebGLRenderer): void { r.render(this.scene, this.camera) }
 
   dispose(): void { this.item?.t.dispose(); this.t.dispose(); this.scene.clear() }
 }
