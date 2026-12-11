@@ -10,6 +10,7 @@
     "check": "tsc --noEmit",
     "test": "node tools/run-tests.mjs",
     "perf": "node tools/perf-check.cjs",
+    "touch-layout": "node tools/touch-layout.cjs",
     "package": "vite build && cd dist && rm -f ../fogline-web.zip && zip -qr ../fogline-web.zip ."
   },
   "dependencies": {

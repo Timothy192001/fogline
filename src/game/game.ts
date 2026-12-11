@@ -49,6 +49,7 @@ export const DOWN = {
   selfRevive: 4,
 }
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
+import { Haptics } from '../engine/haptics.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -78,6 +79,8 @@ export class Game {
   mgs!: Emplacements
   private viewLater: boolean | null = null
   pickups!: Pickups
+  /** Phone vibration / controller rumble (engine/haptics.ts). */
+  readonly haptics = new Haptics()
   /** Everything you can use with E / the context button (interact.ts, Step 16). */
   readonly interact = new Interact()
   private mountT = 0
@@ -141,7 +144,7 @@ export class Game {
     ui.append(cross)
     this.hint = document.createElement('div')
     this.hint.className = 'hint'
-    this.hint.textContent = this.input.touch ? 'Left thumb: move · Right thumb: look' : 'Click to play · WASD move · Mouse look · Shift sprint · C crouch · Space jump · Esc pause · ladders: walk into them'
+    this.hint.textContent = this.input.touch ? (settings.stickRight ? 'Right thumb: move · Left thumb: look' : 'Left thumb: move · Right thumb: look') : 'Click to play · WASD move · Mouse look · Shift sprint · C crouch · Space jump · Esc pause · ladders: walk into them'
     ui.append(this.hint)
     this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload())
     // leaving the tab / app: pause and quieten
@@ -278,6 +281,13 @@ export class Game {
         if (bytes > 1e6) setStored('fogline.loadBytes', String(bytes))
       })
     }
+    // short vibrations (phones) / rumble (controllers): heavy guns, hits, going down, kills (Step 17)
+    this.haptics.enabled = settings.haptics
+    onSettings((s) => { this.haptics.enabled = s.haptics })
+    bus.on('shotFired', (e) => { if (e.mounted || e.gun === 'mg' || e.gun === 'shotgun') this.haptics.buzz('heavy') })
+    bus.on('playerHurt', () => this.haptics.buzz('hurt'))
+    bus.on('playerDowned', () => this.haptics.buzz('down'))
+    bus.on('zombieKilled', (e) => { if (e.by === 'player') this.haptics.buzz('kill') })
     if (DEBUG) { bus.onAny((name, e) => console.debug('[event]', name, e)); this.debug = new DebugOverlay(this, this.ui) } // ?debug: overlay, hotkeys, every event logged
     this.stage.renderer.setAnimationLoop(() => this.frame())
   }
@@ -463,17 +473,18 @@ export class Game {
 
   /** "E  man the machine gun" near one; the heat bar while on one; the phone's MG button. */
   private mgPrompt(live: boolean): void {
-    const hud = this.combat.hud, touch = this.input.touch
+    const hud = this.combat.hud
     const g = this.mgs.manned
     if (g) {
       hud.setHeat(g.heat, g.overheated)
-      hud.prompt(this.mountT < 4 ? (touch ? 'Tap LEAVE to step off the gun' : 'E  leave the gun') : null)
+      const dev = this.input.device
+      hud.prompt(this.mountT < 4 ? (dev === 'touch' ? 'Tap LEAVE to step off the gun' : `${this.input.buttonName('use')}  leave the gun`) : null)
       this.input.showUse(live, 'LEAVE')
       return
     }
     // whatever you'd use now (interact.ts): mounted guns, pick-ups, ammunition, and everything later steps add
     const u = live && !this.over && !this.downed ? this.interact.current : null
-    hud.prompt(u ? this.interact.prompt(touch) : null)
+    hud.prompt(u ? this.interact.prompt(this.input.device, this.input.buttonName('use')) : null)
     hud.setHold(u && u.hold ? this.interact.progress : 0)
     this.input.showUse(!!u, u?.button ?? 'USE')
   }

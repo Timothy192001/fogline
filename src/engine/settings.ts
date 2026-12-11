@@ -22,6 +22,14 @@ export interface Settings {
   /** Light pull toward zombies while aiming (phones / controllers). */
   aimAssist: boolean
   invertY: boolean
+  /** Desktop key changes (action → key code); missing actions use the defaults in keymap.ts (Step 17). */
+  keys: Record<string, string>
+  /** Phone: movement stick on the right, buttons on the left (Step 17). */
+  stickRight: boolean
+  /** Phone button size. */
+  buttonSize: 'small' | 'normal' | 'large'
+  /** Short vibrations on phones / rumble on controllers (Step 17). */
+  haptics: boolean
   rain: boolean
   showFps: boolean
   masterVolume: number
@@ -42,6 +50,10 @@ export const DEFAULTS: Settings = {
   leftShoulder: false,
   aimAssist: true,
   invertY: false,
+  keys: {},
+  stickRight: false,
+  buttonSize: 'normal',
+  haptics: true,
   rain: true,
   showFps: false,
   masterVolume: 0.9,

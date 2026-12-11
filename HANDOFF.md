@@ -93,6 +93,15 @@ button, cost, hold, use})` (src/game/interact.ts). Of what is in reach, the one 
 Hold-to-use shows a ring (`hud.setHold`). Mounted guns and pick-ups use it now (`registerUsables` in game.ts); doors,
 buys and the wall chalk (Steps 19-25) should too. Keys: E or F, phone context button, controller LB (X stays reload).
 
+**Controls and haptics (Step 17):** desktop keys live in src/engine/keymap.ts (`DEFAULT_KEYS`, plus fixed extras: arrows,
+Ctrl, F, 1 / 2, Esc). Settings > Keys rebinds one (a key already in use swaps over). `input.device` says what was used
+last (kb / touch / pad) and `input.buttonName('use')` gives the right name for prompts (E, LB...). Controller layout and
+names: gamepad.ts `PAD_MAP` / `PAD_NAMES` (grenade = RB, ready for Step 51). Phone: Settings > Move stick on the right
+mirrors the whole layout (`.touch.mirror` in style.css; button labels sit in a <span> so they flip back), Button size
+small / normal / large (`scale`, anchored to each button's corner). `npm run touch-layout` (needs the preview server on
+47330) checks 360x640 and 430x932 both ways round for overlaps; `--shots` saves pictures to reference/touch/.
+Vibration: engine/haptics.ts, at most 8 a second, on heavy guns / hits / going down / your kills; Settings > Vibration.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -185,6 +194,8 @@ buys and the wall chalk (Steps 19-25) should too. Keys: E or F, phone context bu
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Default keys: `DEFAULT_KEYS` in `src/engine/keymap.ts`. Vibration lengths and the 8-a-second cap: `HAPTICS` in
+  `src/engine/haptics.ts`. Phone button places: the `.tb.*` rules in `src/style.css` (run `npm run touch-layout` after).
 - Wave size and makeup: `WAVES` in `src/game/rules/waves.ts` (6 + 4n, big push every 5th, when crawlers and runners
   start). Break length and spawn distance: `src/game/waves.ts` (14 s break; zombies appear 70–85 m out).
 - Mounted guns: `MG_TUNE` at the top of `src/game/emplacement.ts` (where they stand, arc, how fast they heat and

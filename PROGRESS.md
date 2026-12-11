@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 17: Controls check and phone haptics
+Next up: Step 18: First-time tutorial
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -20,8 +20,8 @@ Next up: Step 17: Controls check and phone haptics
 | 13 | Vaulting | NEEDS PHONE TEST | see git log | rules/vault.ts (+test: crate, wall, bank, arc) + FpsPlayer.startVault. Headless: fire step -> parapet works; walking back drops into the trench. Third-person pose is a tuck (crouch) through the vault, not a hands-on-top IK pose. PHONE: face the parapet on the fire step, tap jump: you should go up and over; try a crate in the supply area |
 | 14 | Camera and aiming polish | NEEDS PHONE TEST | see git log | Shoulder swap (X / phone ◧ / d-pad), per-gun aim zoom in third person, 3 new look-speed sliders + shoulder toggle (saved). Headless: left shoulder along the narrow trench stays out of the walls. Desktop key is X (C is already crouch). PHONE: tap ◧ in the trench and on the fire step; try the aiming look-speed slider (touch aiming is now x0.7 instead of x0.5) |
 | 15 | Downed and revive | NEEDS PHONE TEST | see git log | Headless: downed -> Mercer ran over and revived in ~4 s (40 hp); with the whole squad dead: bled out -> game over card with Times downed. PHONE: let zombies get you; check the red-grey screen, muffled sound and that crawling with the revolver feels right |
-| 16 | One interaction system | NEEDS PHONE TEST |  | MG and pick-ups go through game.interact; checked headless (MG mount/leave, Lewis gun taken). Controller use stays LB (X is reload). |
-| 17 | Controls check and phone haptics | TODO | | |
+| 16 | One interaction system | NEEDS PHONE TEST | see git log | MG and pick-ups go through game.interact; checked headless (MG mount/leave, Lewis gun taken). Controller use stays LB (X is reload). |
+| 17 | Controls check and phone haptics | NEEDS PHONE TEST | see git log | Key remapping (swap on clash, saved), stick-on-the-right mirror, button size, controller prompts (LB...), grenade on G / RB. npm run touch-layout: all 16 layouts at 360x640 and 430x932 clear. Haptics capped at 8/s (headless: 30 hits -> 8). Upright: crouch moved under the left thumb, context button above R. PHONE: feel the vibration (Android; iPhone Safari has none), try mirrored + large |
 | 18 | First-time tutorial | TODO | | |
 | 19 | Pay (points) | TODO | | |
 | 20 | Pay on the HUD | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 17: Controls check and phone haptics
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 16/100
+Done: 17/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

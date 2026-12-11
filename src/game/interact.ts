@@ -56,13 +56,15 @@ export class Interact {
     return u.use() ?? ''
   }
 
-  /** The prompt line for the current thing. */
-  prompt(touch: boolean): string | null {
+  /** The prompt line for the current thing. `device`: what the player last used; `key`: the name of the
+   *  use button on it (E or what they bound, LB on a controller); phones show the context button's word. */
+  prompt(device: 'kb' | 'touch' | 'pad', key: string): string | null {
     const u = this.current
     if (!u) return null
     const cost = u.cost?.() ?? 0
     const what = u.label() + (cost > 0 ? `  (${cost})` : '')
-    const how = u.hold ? (touch ? `Hold ${u.button ?? 'USE'}` : 'Hold E') : (touch ? `Tap ${u.button ?? 'USE'}` : 'E')
+    const btn = device === 'touch' ? u.button ?? 'USE' : key
+    const how = u.hold ? `Hold ${btn}` : device === 'touch' ? `Tap ${btn}` : btn
     return `${how}  ${what}`
   }
 }

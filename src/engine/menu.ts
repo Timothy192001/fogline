@@ -1,11 +1,14 @@
 // Pause menu + settings panel (graphics quality, gore, controls, audio). Plain DOM, styled in style.css.
 // The quality presets drive Elemental Bastions' PerfGovernor (perf.ts): Auto / Low / Medium / High.
 import { settings, updateSettings, type Settings } from './settings.ts'
+import { KEY_ACTIONS, UNBINDABLE, keyName, rebind, resolveKeys, type KeyAction } from './keymap.ts'
+import { PAD_HELP } from './gamepad.ts'
 
 type Row =
   | { kind: 'choice'; key: keyof Settings; label: string; options: [string, string][] }
   | { kind: 'slider'; key: keyof Settings; label: string; min: number; max: number; step: number }
   | { kind: 'toggle'; key: keyof Settings; label: string }
+  | { kind: 'head'; label: string }
 
 const ROWS: Row[] = [
   { kind: 'choice', key: 'quality', label: 'Graphics', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
@@ -19,6 +22,7 @@ const ROWS: Row[] = [
   { kind: 'toggle', key: 'leftShoulder', label: 'Camera on left shoulder' },
   { kind: 'toggle', key: 'aimAssist', label: 'Aim assist' },
   { kind: 'toggle', key: 'invertY', label: 'Invert look' },
+  { kind: 'toggle', key: 'haptics', label: 'Vibration' },
   { kind: 'slider', key: 'masterVolume', label: 'Master volume', min: 0, max: 1, step: 0.05 },
   { kind: 'slider', key: 'sfxVolume', label: 'Effects', min: 0, max: 1, step: 0.05 },
   { kind: 'slider', key: 'voiceVolume', label: 'Voices', min: 0, max: 1, step: 0.05 },
@@ -27,11 +31,68 @@ const ROWS: Row[] = [
   { kind: 'toggle', key: 'showFps', label: 'Show FPS' },
 ]
 
+/** Phone-only rows (Step 17). */
+const TOUCH_ROWS: Row[] = [
+  { kind: 'head', label: 'Phone controls' },
+  { kind: 'toggle', key: 'stickRight', label: 'Move stick on the right' },
+  { kind: 'choice', key: 'buttonSize', label: 'Button size', options: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] },
+]
+
+const isTouch = () => typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window)
+
+/** Desktop: one row per action with its key; click it, then press the new key (Esc cancels). Step 17. */
+function buildKeys(host: HTMLElement): void {
+  const head = document.createElement('div')
+  head.className = 'set-head'
+  head.textContent = 'Keys (click one, then press the new key)'
+  host.append(head)
+  const grid = document.createElement('div')
+  grid.className = 'keys'
+  host.append(grid)
+  const draw = () => {
+    grid.innerHTML = ''
+    const keys = resolveKeys(settings.keys)
+    for (const [a, label] of KEY_ACTIONS) {
+      const row = document.createElement('div')
+      row.className = 'set-row key-row'
+      const l = document.createElement('span')
+      l.textContent = label
+      const b = document.createElement('button')
+      b.className = 'keycap'
+      b.dataset.action = a
+      b.textContent = keyName(keys[a])
+      b.onclick = () => listen(a, b)
+      row.append(l, b)
+      grid.append(row)
+    }
+    const reset = document.createElement('button')
+    reset.className = 'key-reset'
+    reset.textContent = 'Reset keys'
+    reset.onclick = () => { updateSettings({ keys: {} }); draw() }
+    grid.append(reset)
+  }
+  const listen = (a: KeyAction, b: HTMLButtonElement) => {
+    b.textContent = 'Press a key…'
+    b.classList.add('on')
+    const done = (e: KeyboardEvent) => {
+      // ahead of the game's own key handling (capture phase), and the key does nothing else
+      e.preventDefault(); e.stopImmediatePropagation()
+      removeEventListener('keydown', done, true)
+      if (e.code !== 'Escape' && !UNBINDABLE.has(e.code)) updateSettings({ keys: rebind(resolveKeys(settings.keys), a, e.code) })
+      draw()
+    }
+    addEventListener('keydown', done, true)
+  }
+  draw()
+}
+
 /** Build the settings rows into `host`. */
 export function buildSettings(host: HTMLElement): void {
   host.innerHTML = ''
-  for (const r of ROWS) {
+  const touch = isTouch()
+  for (const r of touch ? [...ROWS, ...TOUCH_ROWS] : ROWS) {
     const row = document.createElement('div')
+    if (r.kind === 'head') { row.className = 'set-head'; row.textContent = r.label; host.append(row); continue }
     row.className = 'set-row'
     const label = document.createElement('span')
     label.textContent = r.label
@@ -71,6 +132,11 @@ export function buildSettings(host: HTMLElement): void {
     }
     host.append(row)
   }
+  if (!touch) buildKeys(host)
+  const pad = document.createElement('p')
+  pad.className = 'pad-help'
+  pad.innerHTML = '<b>Controller</b><br>' + PAD_HELP.join('<br>')
+  host.append(pad)
 }
 
 export interface PauseMenu {

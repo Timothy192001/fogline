@@ -34,12 +34,28 @@ button.on { background: rgba(185, 165, 106, 0.35); border-color: var(--accent); 
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
 .set-row span { color: var(--dim); }
 .seg { display: flex; gap: 3px; }
+.set-head { margin: 14px 0 4px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.keys { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+.key-row .keycap { min-width: 64px; padding: 5px 8px; font-size: 13px; }
+.key-row .keycap.on { outline: 1px solid currentColor; }
+.key-reset { grid-column: 1 / -1; justify-self: start; margin-top: 8px; font-size: 13px; }
+.pad-help { margin-top: 14px; font-size: 12px; line-height: 1.5; color: var(--dim); }
 .seg button { padding: 6px 9px; font-size: 13px; }
 input[type=range] { width: 46%; accent-color: var(--accent); }
 
 /* phone controls */
 .touch { display: none; position: fixed; inset: 0; pointer-events: none; }
 #ui.touch-on .touch { display: block; }
+/* Settings > Button size: grow from the corner each button is anchored to (into the screen, not off it) */
+.touch .tb { transform-origin: bottom right; }
+.touch[data-size=small] .tb { scale: 0.85; }
+.touch[data-size=large] .tb { scale: 1.18; }
+.touch[data-size=small] .tb.use, .touch[data-size=small] .tb.pause { scale: none; zoom: 0.85; }
+.touch[data-size=large] .tb.use, .touch[data-size=large] .tb.pause { scale: none; zoom: 1.18; }
+/* Settings > Move stick on the right: the whole layout mirrored; the labels flipped back so they read */
+.touch.mirror { transform: scaleX(-1); }
+.tb > span { display: inline-block; pointer-events: none; }
+.touch.mirror .tb > span { transform: scaleX(-1); }
 .touch .stick { position: fixed; left: 18%; top: 70%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
   border: 2px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.12); opacity: 0.35; pointer-events: none; }
 .touch .knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(255,255,255,0.35); }
@@ -49,13 +65,13 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .tb.fire { width: 84px; height: 84px; right: max(28px, env(safe-area-inset-right)); bottom: 70px; font-size: 15px; }
 .tb.aim { right: max(130px, calc(env(safe-area-inset-right) + 104px)); bottom: 120px; }
 .tb.reload { right: max(36px, env(safe-area-inset-right)); bottom: 172px; }
-.tb.jump { right: max(122px, calc(env(safe-area-inset-right) + 96px)); bottom: 36px; }
-.tb.crouch { right: max(196px, calc(env(safe-area-inset-right) + 170px)); bottom: 30px; }
+.tb.jump { right: max(132px, calc(env(safe-area-inset-right) + 106px)); bottom: 36px; }
+.tb.crouch { right: max(202px, calc(env(safe-area-inset-right) + 176px)); bottom: 30px; }
 .tb.swap { right: max(110px, calc(env(safe-area-inset-right) + 84px)); bottom: 200px; width: 46px; height: 46px; }
 .tb.use { display: none; left: 50%; transform: translateX(-50%); bottom: max(64px, calc(env(safe-area-inset-bottom) + 48px)); width: 64px; height: 40px; border-radius: 8px; font-size: 13px; }
 .tb.use.show { display: block; }
-.tb.shoulder { right: max(28px, env(safe-area-inset-right)); top: max(64px, env(safe-area-inset-top)); bottom: auto; width: 40px; height: 40px; font-size: 16px; opacity: 0.8; }
-.tb.melee { right: max(204px, calc(env(safe-area-inset-right) + 178px)); bottom: 108px; width: 58px; height: 46px; font-size: 11px; letter-spacing: 0.05em; }
+.tb.shoulder { transform-origin: top right; right: max(28px, env(safe-area-inset-right)); top: max(64px, env(safe-area-inset-top)); bottom: auto; width: 40px; height: 40px; font-size: 16px; opacity: 0.8; }
+.tb.melee { right: max(214px, calc(env(safe-area-inset-right) + 188px)); bottom: 108px; width: 58px; height: 46px; font-size: 11px; letter-spacing: 0.05em; }
 .tb.pause { top: max(10px, env(safe-area-inset-top)); right: 50%; transform: translateX(50%); width: 44px; height: 34px; border-radius: 6px; font-size: 11px; }
 
 /* ---------- Stage 4: hit marker + ammo */
@@ -146,8 +162,11 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
   .tb.reload { bottom: max(206px, calc(env(safe-area-inset-bottom) + 190px)); }
   .tb.swap { bottom: max(250px, calc(env(safe-area-inset-bottom) + 234px)); }
   .tb.jump { bottom: max(40px, calc(env(safe-area-inset-bottom) + 24px)); }
-  .tb.crouch { bottom: max(34px, calc(env(safe-area-inset-bottom) + 18px)); }
-  .tb.melee { bottom: max(108px, calc(env(safe-area-inset-bottom) + 92px)); }
+  /* upright the screen is narrow: crouch goes under the left thumb, melee takes its place, and the context
+     button (MG / TAKE...) sits above reload instead of in the middle where jump and melee are */
+  .tb.crouch { right: auto; left: max(14px, env(safe-area-inset-left)); bottom: max(22px, calc(env(safe-area-inset-bottom) + 8px)); transform-origin: bottom left; }
+  .tb.melee { right: max(204px, calc(env(safe-area-inset-right) + 178px)); bottom: max(30px, calc(env(safe-area-inset-bottom) + 14px)); }
+  .tb.use { left: auto; transform: none; right: max(24px, env(safe-area-inset-right)); bottom: max(272px, calc(env(safe-area-inset-bottom) + 256px)); }
   .panel.menu h1 { font-size: 34px; letter-spacing: 0.22em; }
 }
 
