@@ -621,6 +621,20 @@ fire door, dixies and a crate of tins (a rum jar from level 2); two-tier bunks, 
 lean-to over a bench. They are built from boxes in the HQ dugout's style rather than reusing its meshes, which are
 made in place.
 
+**Wounds and bandages (Step 68):** src/game/wounds.ts (`WOUNDS`: cut and bite chances (bites +0.4% a round up to 12%,
+x4 from a Stalker's pin), wire cuts, where blows land, bleed per second by kind and the cap, clotting and healing
+times, bandaging time (3 s), Hold the Line's drop chance and the tin's price (250); `woundKind`, `woundPart`, class
+`Wounds` (add, bleed, worst, bandage, update, dawn, save), tested over 10,000 rolls). Every zombie blow on you
+(`me.hurt` in game.ts), each bite of a Stalker's pin and barbed wire (at most every 3 s) rolls a wound on a body part
+(`game.wound()`, event `wounded`); a cut or bite says so in a banner. Open wounds drain health (and stop it coming
+back); a lone cut clots after 75 s. Bandage from the Kit screen (Use): 3 s with no shooting or melee, then the worst
+open wound is bandaged and you get `USE.bandage` health. The HUD shows BLEEDING (brighter when fast) or BANDAGING
+under the health bar (`hud.setBleed`, `.bleed` in style.css; Step 72's icons will take over). The Kit screen's
+heading has a small body outline, each part tinted by its worst wound (`bodyHtml` in invscreen.ts). Hold the Line:
+3% of zombies you kill leave a bandage in a sack, and a tin on the HQ dugout wall (beside the gas mask) sells one for
+250 Pay. Last Stand: bandages from loot and crafting; at dawn you're patched up (only bites stay), saved as `wounds`
+in the campaign. Bites start Trench Rot in Step 69.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -711,6 +725,7 @@ made in place.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Wounds: chances, bleeding, clotting and healing, bandaging time, Hold the Line's bandage drops and price: `WOUNDS` (src/game/wounds.ts).
 - Field Kitchen and beds: food saved by level, ration tin cost, the rum store, the line's own beds: `KITCHEN` (src/game/rules/kitchen.ts).
 - Workshop: how fast guns and blades wear, repair costs by level, the repair kit, each mod's cost: `WORKSHOP` (src/game/rules/workshop.ts).
 - Aid Post: how fast wounds heal with and without it, when a man counts as wounded: `AID` (src/game/rules/aidpost.ts).

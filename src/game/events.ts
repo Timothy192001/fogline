@@ -24,6 +24,7 @@ export interface GameEvents {
   droppedOff: { items: number; stored: number }
   built: { slot: number; facility: string; level: number }
   repaired: { weapon: string; cost: number }
+  wounded: { part: string; kind: string; by: string }
   playerHurt: { dmg: number; hp: number }
   /** Down at 0 health (Hold the Line): crawling with the revolver until revived or bled out (Step 15). */
   playerDowned: { times: number }

@@ -48,10 +48,12 @@ export interface CampaignData {
   health: number[]
   /** Step 66: the guns carried (with mods), the blade, and every weapon's wear (workshop.ts `Wear`); game.ts reads it. */
   gear: unknown
+  /** Step 68: the player's wounds kept over the day (only bites: wounds.ts `toJSON()`). */
+  wounds: unknown
 }
 
 export function newCampaign(): CampaignData {
-  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null }
+  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [] }
 }
 
 /** A night is over at dawn: the next one, the men lost so far (no repeats, sorted), and the kills added up. */
@@ -107,6 +109,7 @@ export function migrateCampaign(raw: unknown): CampaignData | null {
   if (r.store && typeof r.store === 'object') c.store = r.store
   c.base = loadBase(r.base)
   if (r.gear && typeof r.gear === 'object') c.gear = r.gear
+  if (Array.isArray(r.wounds)) c.wounds = r.wounds
   if (Array.isArray(r.health)) c.health = loadHealth(r.health, Math.min(100, r.health.length))
   if (Array.isArray(r.short)) c.short = r.short.filter((x): x is Supply => (SUPPLY_IDS as string[]).includes(x as string))
   return c

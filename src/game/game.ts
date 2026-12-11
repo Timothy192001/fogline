@@ -91,6 +91,9 @@ import { RUIN, inRuin } from './rules/ruin.ts'
 import { underRoof, DUGOUT } from './rules/dugout.ts'
 /** Where the gas mask hangs in the dugout (Step 52): on the back wall, right of the middle. */
 const MASK_AT: [number, number, number] = [-10.4, -1.85, DUGOUT.room.z1 - 0.06]
+/** Step 68: body parts as said on screen; where the bandage tin hangs in the HQ dugout (beside the gas mask). */
+const PART_NAME: Record<string, string> = { head: 'head', torso: 'chest', armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' }
+const TIN_AT: [number, number, number] = [MASK_AT[0] + 0.85, MASK_AT[1] - 0.05, MASK_AT[2]]
 import { DropItems } from './drops.ts'
 import { TrapsScene } from './traps.ts'
 import { SignalScene } from './signal.ts'
@@ -109,6 +112,7 @@ import { buildDump } from './dump.ts'
 import { BASE, order, finishWork, upkeep, levels, jobs, beds, slotAt, slotSize, type FacilityId } from './base.ts'
 import { FacilityModels } from './facilities.ts'
 import { healDay, isWounded, AID } from './rules/aidpost.ts'
+import { WOUNDS, Wounds, woundKind, woundPart, type Part, type WoundKind } from './wounds.ts'
 import { KITCHEN, foodMul, bedShort, rumToday } from './rules/kitchen.ts'
 import { WORKSHOP, Wear, wearShot, wearBlow, repairCost, kitRepair, condWord } from './rules/workshop.ts'
 import { MODS, MOD_ORDER, canFit, type ModId } from './rules/mods.ts'
@@ -310,6 +314,11 @@ export class Game {
   private hammerT = 0
   /** Step 66: every weapon's condition in Last Stand (wears with use, mended at the Workshop or with a repair kit). */
   readonly wear = new Wear()
+  /** Step 68: your wounds, the bandage being put on (s left), and when the last wound was rolled. */
+  readonly wounds = new Wounds()
+  private bandageT = 0
+  private woundT = -99
+  private wireWoundT = -99
   private carryT = 0
   private phase: Phase = 'dusk'
   private boltT = 0
@@ -391,6 +400,7 @@ export class Game {
     this.melee.owned = 'butt'; this.combat.vm.meleeTool = 'butt'
     this.ground?.clear()
     this.inv.load(null); this.sacks?.clear()
+    this.wounds.clear(); this.bandageT = 0
     this.search.group.visible = mode === 'stand'; this.search.reset()
     this.dumpMesh.visible = mode === 'stand'
     this.facilityModels.mesh.visible = mode === 'stand'
@@ -412,6 +422,7 @@ export class Game {
     this.gates.openAll(); this.ruin.openFree() // no Pay in Last Stand: the whole line is open
     this.dumpStore.load(this.campaign.store)
     this.loadGear(saved ? this.campaign.gear : null)
+    this.wounds.load(this.campaign.wounds)
     this.facilityModels.show(this.campaign.base, false)
     if (saved) this.inv.load(saved.inv)
     else for (const [id, n] of STARTING_KIT) this.inv.add(id, n)
@@ -488,6 +499,8 @@ export class Game {
     if (rum) { this.dumpStore.add('rum', rum); this.campaign.supplies = addStock(this.campaign.supplies, { food: -rum * KITCHEN.rumFood }) }
     this.campaign.store = this.dumpStore.toJSON()
     this.campaign.gear = this.gearJSON()
+    this.wounds.dawn(); this.bandageT = 0
+    this.campaign.wounds = this.wounds.toJSON()
     this.campaign.base = work.base
     for (const i of work.done) { const s = work.base.slots[i]!; bus.emit('built', { slot: i, facility: s.id, level: s.level }) }
     this.workSites = []
@@ -578,7 +591,7 @@ export class Game {
       label: g.label,
       rows: g.items.map(({ id, n }) => ({ key: id, name: ITEMS[id].name + (this.inv.pack === id ? ' (worn)' : ''), n, kg: ITEMS[id].kg * n, note: ITEMS[id].note, acts: itemActs(id, this.inv.pack === id) })),
     }))]
-    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand', craft: craftList(this.inv, this.facilities()) }
+    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand', craft: craftList(this.inv, this.facilities()), wounds: this.wounds.toJSON() }
   }
 
   private invAction(key: string, act: string): void {
@@ -621,7 +634,14 @@ export class Game {
       case 'rifleRounds': return load('rifle')
       case 'pistolRounds': return load('pistol')
       case 'shells': return load('shell')
-      case 'bandage': return heal(USE.bandage, 'Bandaged')
+      case 'bandage': { // Step 68: 3 s, no shooting; stops the worst open wound and heals a little
+        if (this.bandageT > 0) return 'Already bandaging'
+        if (this.downed) return 'Not while you are down'
+        if (!this.wounds.worst() && this.hp >= PLAYER.hp) return 'You are not hurt'
+        this.inv.remove(id); this.bandageT = WOUNDS.bandageTime
+        this.audio.play('paper', { volume: 0.5, group: 'effects' })
+        return `Bandaging (${WOUNDS.bandageTime} s, no shooting)`
+      }
       case 'medicine': return heal(USE.medicine, 'Patched up')
       case 'splint': return 'Nothing broken'
       case 'repairKit': { // Step 66: patches up the gun in your hands
@@ -956,7 +976,7 @@ export class Game {
       get alive() { return !game.over },
       lure: 1.3,
       player: true,
-      hurt: (dmg, from) => { this.player.hit(dmg, from); this.hurt(dmg) }, // Characters chat: hit reaction
+      hurt: (dmg, from) => { this.player.hit(dmg, from); this.hurt(dmg); this.wound() }, // Characters chat: hit reaction; Step 68: a wound
     }
     const game = this
     this.horde.defenders = [this.me]
@@ -1195,15 +1215,15 @@ export class Game {
       this.player.update(dt, c)
       this.feet.update(dt)
       this.stamina.update(dt, { sprinting: this.player.sprinting && this.player.speed > 1, climbing: this.player.climbing })
-      { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = this.downed ? Math.min(w.slow, DOWN.crawl) : w.slow; if (w.hurt && !this.over) this.hurt(w.hurt) } // Sound chat: wire
+      { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = this.downed ? Math.min(w.slow, DOWN.crawl) : w.slow; if (w.hurt && !this.over) { this.hurt(w.hurt); if (this.time - this.wireWoundT > 3) { this.wireWoundT = this.time; this.wound(false, true) } } } // Sound chat: wire; Step 68: it scratches and cuts
       if (this.muddyT > 0) { this.muddyT -= dt; this.player.slow = Math.min(this.player.slow, MUDBORN.bomb.slow) } // Step 55: covered in the Mudborn's mud
       this.updateCarry(dt)
       if (this.carrySpeed < 1) this.player.slow = Math.min(this.player.slow, this.carrySpeed) // Step 58: carrying too much
       if (this.downed) { c.sprint = false; c.jump = false; c.melee = false; c.use = false; c.swap = false }
-      if (c.melee && !this.over && vm.state !== 'reload') this.melee.swing()
+      if (c.melee && !this.over && vm.state !== 'reload' && this.bandageT <= 0) this.melee.swing()
       this.updateGrenadeHand(dt, c.grenadeHeld && !this.over && !this.downed)
       if (c.shoulder) updateSettings({ leftShoulder: !settings.leftShoulder }) // Step 14: saved
-      if (!this.player.sprinting && !this.melee.busy) vm.trigger(c.firePressed, c.fire)
+      if (!this.player.sprinting && !this.melee.busy && this.bandageT <= 0) vm.trigger(c.firePressed, c.fire) // Step 68: no shooting while bandaging
       if (!this.over && !this.downed) { const got = this.interact.update(dt, this.player.pos, this.player.yaw, c.use, c.useHeld); if (got) this.combat.hud.banner(got, '', 2) }
       else this.interact.current = null
     }
@@ -1278,8 +1298,17 @@ export class Game {
     this.time += dt
     // health comes back slowly after a few seconds out of reach
     if (this.downed) this.updateDowned(live ? dt : 0)
-    else if (!this.over && this.time - this.lastHurt > PLAYER.regenAfter) this.hp = Math.min(PLAYER.hp, this.hp + dt * PLAYER.regen)
+    // Step 68: open wounds bleed (and no health comes back while they do); cuts clot, scratches heal
+    if (live && !this.downed && !this.over && this.started) {
+      this.wounds.update(dt)
+      const b = this.wounds.bleed
+      if (b > 0) { this.hp -= b * dt; if (this.hp <= 0) this.goDown() }
+      if (this.bandageT > 0 && (this.bandageT -= dt) <= 0) this.finishBandage()
+    }
+    if (this.downed && this.bandageT > 0) this.bandageT = 0
+    if (!this.downed && !this.over && !this.wounds.bleeding && this.time - this.lastHurt > PLAYER.regenAfter) this.hp = Math.min(PLAYER.hp, this.hp + dt * PLAYER.regen)
     cb.hud.setHealth(this.hp)
+    cb.hud.setBleed(this.wounds.bleed, this.bandageT)
     cb.hud.setStamina(this.stamina.share, this.stamina.spent)
     cb.hud.tick(dt, this.hp)
     if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
@@ -1346,6 +1375,27 @@ export class Game {
     this.generator.register(this.interact)
     this.bench.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), () => this.generator.power.on, (a) => this.gates.state.isOpen(a), () => this.carry)
     this.modShelf.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), () => this.gates.state.isOpen('hq'))
+    { // Step 68: Hold the Line: a bandage from the tin on the HQ dugout wall (Pay); zombies sometimes leave one
+      const tin = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0xb8b09a, roughness: 0.6, metalness: 0.3 }))
+      tin.rotation.z = Math.PI / 2; tin.position.set(TIN_AT[0], TIN_AT[1], TIN_AT[2] - 0.1)
+      this.stage.scene.add(tin)
+      const at = tin.position
+      this.interact.add({
+        id: 'bandage-tin', at, button: 'BUY',
+        inReach: (q) => Math.hypot(q.x - at.x, q.z - at.z) < 1.3 && q.y > at.y - 2.2 && q.y < at.y + 0.4,
+        enabled: () => this.state.mode === 'hold' && this.gates.state.isOpen('hq'),
+        label: () => 'a bandage', cost: () => WOUNDS.price,
+        use: () => {
+          if (!this.wallet.spend(WOUNDS.price, 'bandage')) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${WOUNDS.price} needed` }
+          this.inv.add('bandage', 1); this.audio.play('paper', { volume: 0.6, group: 'effects' })
+          return 'A bandage: use it from the Kit screen'
+        },
+      })
+      bus.on('zombieKilled', (e) => {
+        if (this.state.mode !== 'hold' || e.by !== 'player' || Math.random() >= WOUNDS.holdDrop) return
+        this.sacks.drop([{ id: 'bandage', n: 1 }], new THREE.Vector3(e.at.x, groundAt(e.at.x, e.at.z), e.at.z))
+      })
+    }
     { // Step 52: buy the gas mask off the dugout wall
       const at = this.maskHook.position
       this.interact.add({
@@ -1908,6 +1958,26 @@ export class Game {
     this.combat.hud.setTonics([...this.tonics.set.have].map((id) => ({ short: TONICS.list[id].short, color: TONICS.list[id].color, name: TONICS.list[id].name })))
   }
 
+  /** Step 68: a wound from a zombie's blow (a Stalker's bite: `stalker`), or barbed wire (`wire`). */
+  private wound(stalker = false, wire = false): void {
+    if (this.over || this.downed || this.time - this.woundT < 0.5) return
+    this.woundT = this.time
+    const round = this.state.mode === 'stand' && this.campaign ? nightWave(this.campaign.night) : Math.max(1, this.horde.wave)
+    const kind: WoundKind = wire ? (Math.random() < WOUNDS.wireCut ? 'cut' : 'scratch') : woundKind(round, Math.random(), stalker)
+    const part: Part = wire ? (Math.random() < 0.5 ? 'legL' : 'legR') : woundPart(Math.random())
+    this.wounds.add(part, kind)
+    bus.emit('wounded', { part, kind, by: wire ? 'wire' : stalker ? 'stalker' : 'zombie' })
+    if (kind === 'cut') this.combat.hud.banner('', `A cut on your ${PART_NAME[part]}: you're bleeding. Bandage it (Kit)`, 2.5)
+    else if (kind === 'bite') this.combat.hud.banner('Bitten', `On your ${PART_NAME[part]}. Bandage it`, 3)
+  }
+
+  /** Step 68: the bandage is on. */
+  private finishBandage(): void {
+    const w = this.wounds.bandage()
+    this.hp = Math.min(PLAYER.hp, this.hp + USE.bandage)
+    this.combat.hud.banner('', w ? `${w.kind === 'cut' ? 'Cut' : w.kind === 'bite' ? 'Bite' : 'Scratch'} on your ${PART_NAME[w.part]} bandaged` : 'Patched up', 1.8)
+  }
+
   /** A zombie hit the player. */
   hurt(dmg: number, quiet = false): void {
     if (this.over) return
@@ -1981,7 +2051,7 @@ export class Game {
     c.lookYaw *= 0.25; c.lookPitch = c.lookPitch * 0.25 + (this.player.pitch + 0.5) * dt * 3 // pulled down onto it
     c.lookYaw += Math.sin(this.time * 17) * 0.004
     pin.owed += STALKER.pin.dps * dt
-    if (pin.owed >= STALKER.pin.dps) { this.hurt(pin.owed); pin.owed = 0 }
+    if (pin.owed >= STALKER.pin.dps) { this.hurt(pin.owed); pin.owed = 0; this.wound(true) }
     const out = this.downed ? 'down' : pinOutcome(pin.t, pin.presses)
     if (out === 'held') return
     this.horde.throwOff(pin.z)

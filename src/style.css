@@ -340,3 +340,17 @@ body.scoping .cross { display: none; }
 .craft-row.shop .craft-name { flex: 1 1 100%; }
 .craft-row.shop .craft-name i { display: inline; margin-left: 6px; }
 .day-problem { margin: 0; padding: 4px 8px; font-size: 13px; color: #e8b070; background: rgba(224,160,96,0.1); border-left: 3px solid #e0a060; }
+/* Step 68: bleeding tag by the health bar */
+.bleed { position: absolute; left: 0; top: 100%; margin-top: 12px; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #d26a5a; animation: bleedPulse 1.4s ease-in-out infinite; pointer-events: none; }
+.bleed:empty { display: none; }
+.bleed.bad { color: #ff6a50; animation-duration: 0.8s; }
+.bleed.wrap { color: #e8e0d0; animation: none; }
+@keyframes bleedPulse { 50% { opacity: 0.45; } }
+/* Step 68: the body outline on the Kit screen */
+.inv-head .body { width: 22px; height: 38px; flex: none; }
+.body * { fill: rgba(200,190,160,0.14); stroke: rgba(220,210,180,0.55); stroke-width: 0.8; }
+.body .w-scratch { fill: #c9a860; }
+.body .w-cut { fill: #c0392b; }
+.body .w-bite { fill: #8e44ad; }
+.body .band { fill: #e8e0d0; }
+.body .w-bite.band { fill: #b48ac7; }

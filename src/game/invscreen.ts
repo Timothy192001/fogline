@@ -23,6 +23,8 @@ export interface InvView {
   live: boolean
   /** Step 62: the crafting list (what you can make now first). */
   craft: CraftRow[]
+  /** Step 68: your wounds, drawn on a small body outline. */
+  wounds: { part: string; kind: string; bandaged: boolean }[]
 }
 
 export class InvScreen {
@@ -69,7 +71,7 @@ export class InvScreen {
     const kg = (x: number) => (x >= 10 ? x.toFixed(0) : x.toFixed(1))
     this.el.innerHTML = `
       <section class="panel inv-panel">
-        <div class="inv-head"><h2>Kit</h2>
+        <div class="inv-head">${bodyHtml(v.wounds)}<h2>Kit</h2>
           <span class="inv-kg${over ? ' over' : ''}">${kg(v.kg)} / ${kg(v.limit)} kg${over ? ' · slowed' : ''}</span>
           <button data-close class="inv-x" aria-label="Close">✕</button></div>
         ${v.live ? '<p class="inv-live">The fight goes on while you look</p>' : ''}
@@ -83,6 +85,23 @@ export class InvScreen {
         </div>
       </section>`
   }
+}
+
+/** Step 68: a small body outline, each part tinted by its worst wound (cut red, bite purple, scratch sand; bandaged pale). */
+const PART_SHAPE: Record<string, string> = {
+  head: '<circle cx="15" cy="6" r="5"/>', torso: '<rect x="9" y="12" width="12" height="17" rx="2"/>',
+  armR: '<rect x="3" y="12" width="5" height="17" rx="2"/>', armL: '<rect x="22" y="12" width="5" height="17" rx="2"/>',
+  legR: '<rect x="9" y="30" width="5.5" height="19" rx="2"/>', legL: '<rect x="15.5" y="30" width="5.5" height="19" rx="2"/>',
+}
+const RANK: Record<string, number> = { scratch: 1, cut: 2, bite: 3 }
+export function bodyHtml(wounds: { part: string; kind: string; bandaged: boolean }[]): string {
+  const worst = new Map<string, { kind: string; bandaged: boolean }>()
+  for (const w of wounds) { const o = worst.get(w.part); if (!o || RANK[w.kind] > RANK[o.kind] || (RANK[w.kind] === RANK[o.kind] && !w.bandaged)) worst.set(w.part, w) }
+  const label = wounds.length ? wounds.map((w) => `${w.kind}${w.bandaged ? ' (bandaged)' : ''}`).join(', ') : 'no wounds'
+  return `<svg class="body" viewBox="0 0 30 50" role="img" aria-label="Wounds: ${label}"><title>Wounds: ${label}</title>${Object.entries(PART_SHAPE).map(([p, sh]) => {
+    const w = worst.get(p), c = w ? `w-${w.kind}${w.bandaged ? ' band' : ''}` : ''
+    return sh.replace('/>', ` class="${c}"/>`)
+  }).join('')}</svg>`
 }
 
 /** The buttons an item's row gets. */

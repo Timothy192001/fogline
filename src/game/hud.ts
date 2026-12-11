@@ -209,6 +209,17 @@ export class Hud {
     this.holdEl.style.setProperty('--k', String(k))
   }
 
+  private bleedEl: HTMLElement | null = null
+  /** Step 68: a small red BLEEDING tag by the health bar while open wounds bleed (faster: brighter), BANDAGING while you
+   *  put one on. Step 72's status icons will take over. */
+  setBleed(rate: number, bandaging: number): void {
+    if (!this.bleedEl) { this.bleedEl = document.createElement('div'); this.bleedEl.className = 'bleed'; this.hpEl.append(this.bleedEl) }
+    const txt = bandaging > 0 ? `Bandaging ${Math.ceil(bandaging)}` : rate > 0 ? 'Bleeding' : ''
+    if (this.bleedEl.textContent !== txt) this.bleedEl.textContent = txt
+    this.bleedEl.classList.toggle('bad', rate >= 1)
+    this.bleedEl.classList.toggle('wrap', bandaging > 0)
+  }
+
   setHealth(hp: number): void {
     this.hpFill.style.width = `${Math.max(0, hp)}%`
     this.hpEl.classList.toggle('low', hp < 35)
