@@ -12,8 +12,10 @@
 // 70-85 m out, cross the three wire belts, pull a barricade apart or climb the parapet, then go along the
 // trench for the nearest defender (the player counts as closer: `lure`). The 24 riflemen fire every 6-11 s.
 import { WAVES, waveMakeup, isBig, healthMul, maxAliveFor, type Kind } from '../src/game/rules/waves.ts'
-import { roundSize, tanksIn, runnerShare } from '../src/game/rules/rounds.ts'
-import { GAS } from '../src/game/rules/gas.ts'
+import { roundSize, tanksIn, runnerShare, ROUNDS } from '../src/game/rules/rounds.ts'
+import { STALKER } from '../src/game/rules/stalker.ts'
+import { BRUTE } from '../src/game/rules/brute.ts'
+import { GAS, GAS_ROUND, nextGasRound, gasMakeup, roundGas } from '../src/game/rules/gas.ts'
 import { ZOMBIES, HOWLER, zombieSpeed, blowDamage, howlCalls } from '../src/game/rules/zombies.ts'
 import { SQUAD, REVIVE, squadHitChance, squadHitPart, squadDamage } from '../src/game/rules/squad.ts'
 import { GUNS, gunDamage, type GunId } from '../src/game/rules/guns.ts'
@@ -31,8 +33,8 @@ import { RUIN } from '../src/game/rules/ruin.ts'
  *  they can afford it and keep `reserve` back (gun names, 'ruin' for the farm's wire, tonic ids). */
 export const PLAYER_MODELS: Record<string, { fires: boolean; hit: number; head: number; aim: number; repairs: boolean; buys: string[]; reserve: number; view: number }> = {
   idle: { fires: false, hit: 0, head: 0, aim: 0, repairs: false, buys: [], reserve: 0, view: 0 },
-  steady: { fires: true, hit: 0.6, head: 1 / 3, aim: 0.45, repairs: true, buys: ['shotgun', 'ruin', 'mg'], reserve: 150, view: 55 },
-  good: { fires: true, hit: 0.75, head: 0.5, aim: 0.3, repairs: true, buys: ['second', 'shotgun', 'iron', 'ruin', 'mg', 'quick'], reserve: 100, view: 65 },
+  steady: { fires: true, hit: 0.6, head: 1 / 3, aim: 0.45, repairs: true, buys: ['shotgun', 'mask', 'ruin', 'mg'], reserve: 150, view: 55 },
+  good: { fires: true, hit: 0.75, head: 0.5, aim: 0.3, repairs: true, buys: ['second', 'shotgun', 'mask', 'iron', 'ruin', 'mg', 'quick'], reserve: 100, view: 65 },
 }
 
 declare const process: { argv: string[]; exitCode?: number } // (no @types/node here)
@@ -46,7 +48,7 @@ function rnd(): number { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math
 
 interface Defender { x: number; hp: number; alive: boolean; lure: number; isPlayer: boolean }
 interface Man extends Defender { skill: number; next: number; ammo: number; reload: number }
-interface Z { kind: Kind; hp: number; speed: number; crawling: boolean; x: number; d: number; state: 'advance' | 'tear' | 'climb' | 'trench'; goal: number; t: number; cool: number; blow: { t: number; who: Defender } | null; howls?: number; howlT?: number }
+interface Z { kind: Kind; hp: number; speed: number; crawling: boolean; x: number; d: number; state: 'advance' | 'tear' | 'climb' | 'trench'; goal: number; t: number; cool: number; blow: { t: number; who: Defender } | null; howls?: number; howlT?: number; helmet?: number; plate?: number; chargeCool?: number }
 interface Held { id: GunId; mag: number; spare: number }
 
 export interface Result { wave: number; earned: number; spent: number; cause: string; kills: number }
@@ -70,6 +72,8 @@ export function playGame(modelName: string): Result {
   const guns: Held[] = [{ id: 'rifle', mag: GUNS.rifle.mag, spare: GUNS.rifle.spare }]
   let held = guns[0], shotT = 0, reloadT = 0, ruinOpen = false, bought = 0
   let down = -1, lastHurt = -99, reviveAt = -1, usedSecond = false
+  let gasOwed = 0
+  let mask = false, gasRound = false, nextGas = nextGasRound(0, rnd()), gasT = 0
   let wave = 0, inBreak = true, breakT = WAVES.firstBreak, spawnT = 0, queue: Kind[] = [], time = 0, cause = 'survived'
   const zs: Z[] = []
   const maxAlive = WAVES.maxAlive.medium
@@ -104,6 +108,12 @@ export function playGame(modelName: string): Result {
     const k = drops.onKill(time, rnd(), rnd(), 1)
     if (k) takeDrop(k)
   }
+  /** The Brute's steel (Step 54): a hit on `part` that its armour takes (true: nothing gets through). */
+  const plated = (z: Z, part: string, dmg: number): boolean => {
+    if (part === 'head' && (z.helmet ?? 0) > 0) { z.helmet! -= dmg; return true }
+    if (part !== 'head' && (z.plate ?? 0) > 0 && rnd() < 0.55) { z.plate! -= dmg; return true } // over half the body and arm hits find steel
+    return false
+  }
   const takeDrop = (k: string) => { // assume the player picks it up
     if (k === 'resupply') for (const g of guns) { g.mag = GUNS[g.id].mag; g.spare = Math.max(g.spare, GUNS[g.id].spare) }
     else if (k === 'sapper') { const p = bar.paidThisWave; bar.reset(); bar.paidThisWave = p; earn(DROPS.sapperPay, 'drop') }
@@ -113,7 +123,9 @@ export function playGame(modelName: string): Result {
 
   const startWave = () => {
     wave++
-    queue = waveMakeup(wave, rnd)
+    gasRound = wave === nextGas
+    queue = gasRound ? gasMakeup(roundSize(wave), rnd) : waveMakeup(wave, rnd)
+    if (gasRound) { nextGas = nextGasRound(wave, rnd()); gasT = 0 }
     inBreak = false; spawnT = 0
     bar.newWave(); drops.newRound()
   }
@@ -124,6 +136,7 @@ export function playGame(modelName: string): Result {
     let x = Math.max(LINE.x0 + 4, Math.min(LINE.x1 - 4, near * 0.5 + (rnd() - 0.5) * 80))
     if (x < span[0] || x > span[1]) x = span[0] + 4 + rnd() * (span[1] - span[0] - 8)
     const z: Z = { kind, hp: Math.round(ZOMBIES.hp[kind] * healthMul(wave)), speed: zombieSpeed(kind, rnd()), crawling: kind === 'crawler', x, d: WAVES.spawnDist[0] + rnd() * (WAVES.spawnDist[1] - WAVES.spawnDist[0]), state: 'advance', goal: pickBarricade(x, BARRICADE.xs, rnd()), t: 0, cool: 0, blow: null }
+    if (kind === 'tank' && wave >= ROUNDS.specials.brute.from && rnd() < ROUNDS.specials.brute.share) { z.helmet = BRUTE.armour.helmet.hp; z.plate = BRUTE.armour.chest.hp + BRUTE.armour.pauldron_l.hp + BRUTE.armour.pauldron_r.hp }
     zs.push(z)
   }
 
@@ -168,9 +181,12 @@ export function playGame(modelName: string): Result {
     const pellets = def.pellets ?? 1
     const hits = pellets > 1 ? Math.round(pellets * Math.max(0.1, Math.min(1, 1.1 - dist / 22)) * (rnd() < M.hit ? 1 : 0.25)) : rnd() < M.hit ? 1 : 0
     if (!hits) return
+    // a Stalker out front jinks aside when aimed at (Step 53): half the shots miss it
+    if (best.kind === 'stalker' && best.state === 'advance' && rnd() < 0.5) return
     const sharp = buffs.on('sharp')
-    if (rnd() < M.head * (pellets > 1 ? 0.5 : 1) || sharp) return kill(best, 'head', held.id, true)
+    if (rnd() < M.head * (pellets > 1 ? 0.5 : 1) || sharp) { if (!sharp && plated(best, 'head', gunDamage(def, 'torso', dist))) return earn(PAY.hit); return kill(best, 'head', held.id, true) }
     const limb = rnd() < 0.3
+    if (plated(best, limb ? 'limb' : 'torso', gunDamage(def, 'torso', dist) * hits)) return earn(PAY.hit)
     for (let i = 0; i < hits; i++) best.hp -= limb ? gunDamage(def, 'limb', dist) * ZOMBIES.limbShare : gunDamage(def, 'torso', dist)
     if (best.hp <= 0) kill(best, limb ? 'limb' : 'torso', held.id, true)
     else earn(PAY.hit)
@@ -195,7 +211,8 @@ export function playGame(modelName: string): Result {
     while (bought < M.buys.length) {
       const b = M.buys[bought]
       let ok = false
-      if (b === 'ruin') { ok = pay - M.reserve >= RUIN.cost && spend(RUIN.cost); if (ok) ruinOpen = true }
+      if (b === 'mask') { ok = pay - M.reserve >= GAS_ROUND.maskPrice && spend(GAS_ROUND.maskPrice); if (ok) mask = true }
+      else if (b === 'ruin') { ok = pay - M.reserve >= RUIN.cost && spend(RUIN.cost); if (ok) ruinOpen = true }
       else if (b in GUNS) {
         const id = b as GunId
         if (id === 'mg' && !ruinOpen) { bought++; continue }
@@ -232,6 +249,7 @@ export function playGame(modelName: string): Result {
       }
       if (!queue.length && alive === 0) {
         if (wave >= MAX_WAVES) break
+        if (gasRound) takeDrop('resupply')
         inBreak = true; breakT = WAVES.breakSec
         zs.length = 0
         breakActions()
@@ -243,6 +261,8 @@ export function playGame(modelName: string): Result {
       if (reviveAt >= 0 && time >= reviveAt) { down = -1; reviveAt = -1; me.hp = DOWN.reviveHp }
       else if (down <= 0) { me.alive = false; if (cause === 'survived') cause = 'bled out'; break }
     } else if (time - lastHurt > PLAYER.regenAfter) me.hp = Math.min(PLAYER.hp, me.hp + DT * PLAYER.regen)
+    // a gas round's gas (Step 52): slowly hurts a player with no mask
+    if (gasRound && !inBreak && !mask && down < 0) { gasT += DT; const g = roundGas(gasT); if (g > 0) { gasOwed += GAS_ROUND.dps * (g / GAS_ROUND.level) * DT; if (gasOwed >= 2) { hurt(me, gasOwed, 'gasbag'); gasOwed = 0 } } }
     playerShoots()
 
     // ---- the squad
@@ -266,6 +286,7 @@ export function playGame(modelName: string): Result {
       if (rnd() > squadHitChance(bd, m.skill, best.crawling)) continue
       const part = squadHitPart(rnd())
       const dmg = squadDamage(part)
+      if (plated(best, part, dmg)) continue
       if (part === 'head') kill(best, 'head', 'rifle', false)
       else { best.hp -= part === 'limb' ? dmg * ZOMBIES.limbShare : dmg; if (best.hp <= 0) kill(best, part, 'rifle', false) }
     }
@@ -276,6 +297,12 @@ export function playGame(modelName: string): Result {
       z.cool -= DT
       // blows land 0.38 s after the swing
       if (z.blow) { z.blow.t -= DT; if (z.blow.t <= 0) { const w = z.blow.who; if (w.alive && Math.abs(w.x - z.x) < 1.5 && (z.state === 'trench' || z.state === 'tear')) hurt(w, blowDamage(z.kind, z.crawling), z.kind); z.blow = null } }
+      if (z.kind === 'stalker' && z.state === 'advance' && z.d <= STALKER.pounceAt && me.alive && down < 0) {
+        // the Stalker (Step 53) pounces on you: bites while you fight it off, then it's thrown down beside you
+        hurt(me, STALKER.pin.dps * (0.5 + STALKER.pin.mash * 0.35), 'stalker')
+        z.state = 'trench'; z.x = me.x + 1.3; z.goal = -1; z.cool = STALKER.pin.thrown
+        continue
+      }
       if (z.kind === 'howler' && z.state === 'advance' && (z.howls ?? 0) < HOWLER.screams) {
         // the Howler (Step 50): walks in to its distance, then screams every so often, calling more from the fog
         const keep = (HOWLER.keep[0] + HOWLER.keep[1]) / 2
@@ -296,6 +323,7 @@ export function playGame(modelName: string): Result {
         if (z.goal >= 0) z.x += Math.sign(BARRICADE.xs[z.goal] - z.x) * Math.min(Math.abs(BARRICADE.xs[z.goal] - z.x), sp * 0.12 * DT * 3)
         if (z.d <= 0.4) {
           if (z.goal >= 0 && Math.abs(z.x - BARRICADE.xs[z.goal]) > 0.6) z.x = BARRICADE.xs[z.goal] // shuffles along to it
+          if (z.goal >= 0 && z.helmet !== undefined) { while (!bar.broken(z.goal)) bar.tear(z.goal) } // the Brute's charge (Step 54)
           if (z.goal >= 0) { z.state = 'tear'; z.t = 0 } else { z.state = 'climb'; z.t = 0 }
         }
       } else if (z.state === 'tear') {
@@ -314,6 +342,15 @@ export function playGame(modelName: string): Result {
         const dx = tgt.x - z.x
         const sp = z.crawling ? ZOMBIES.crawl.other : z.speed
         if (z.kind === 'gasbag' && Math.abs(dx) < GAS.reach) { kill(z, 'body', 'gas', false); continue } // it bursts on them
+        if (z.helmet !== undefined) { // the Brute charges along the trench (Step 54)
+          z.chargeCool = (z.chargeCool ?? 0) - DT
+          if (z.chargeCool <= 0 && Math.abs(dx) >= BRUTE.charge.from[0] && Math.abs(dx) <= BRUTE.charge.from[1]) {
+            z.chargeCool = BRUTE.charge.cool + BRUTE.charge.roar
+            z.x = tgt.x - Math.sign(dx) * 0.9
+            if (rnd() < 0.6) { hurt(tgt, BRUTE.charge.damage, z.kind); if (tgt === me) shotT = Math.max(shotT, BRUTE.charge.knock) } // 40% of the time it's sidestepped
+            continue
+          }
+        }
         if (Math.abs(dx) > 1.0) z.x += Math.sign(dx) * Math.min(Math.abs(dx) - 0.9, sp * DT)
         else if (z.cool <= 0 && !z.blow) { z.cool = ZOMBIES.hitEvery[z.kind]; z.blow = { t: 0.38, who: tgt } }
       }

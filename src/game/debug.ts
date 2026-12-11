@@ -24,6 +24,9 @@ debugKey('f', 'fog', (g) => { g.fogOff = !g.fogOff })
 debugKey('i', 'radio part', (g) => { g.signal.debugBring(g.player.pos.x, g.player.pos.z, g.player.yaw) })
 debugKey('h', 'Howler', (g) => { const p = g.player.pos; g.horde.debugSpawn('howler', p.x, Math.min(p.z, -1) - 35) })
 debugKey('b', 'Gasbag', (g) => { const p = g.player.pos; g.horde.debugSpawn('gasbag', p.x, Math.min(p.z, -1) - 20) })
+debugKey('u', 'gas round next', (g) => { g.horde.nextGas = g.horde.wave + 1 })
+debugKey('l', 'Stalker', (g) => { const p = g.player.pos; g.horde.debugSpawn('stalker', p.x + 8, Math.min(p.z, -1) - 24) })
+debugKey('t', 'Brute', (g) => { const p = g.player.pos; const z = g.horde.debugSpawn('tank', p.x, Math.min(p.z, -1) - 16); z?.setBrute(true) })
 debugKey('o', 'drop', (g) => { const p = g.player.pos, k = DROP_KINDS[Math.floor(Math.random() * DROP_KINDS.length)]; g.drops.spawn(k, p.x + Math.sin(g.player.yaw) * -3, p.z + Math.cos(g.player.yaw) * -3) })
 
 export class DebugOverlay {

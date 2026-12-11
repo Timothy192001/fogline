@@ -254,5 +254,13 @@ body.scoping .cross { display: none; }
 .wheel .slot.held { border-color: rgba(230, 222, 200, 0.45); }
 .wheel .slot.sel { color: #fff; background: rgba(120, 96, 52, 0.85); border-color: rgba(255, 230, 170, 0.8); }
 /* gas (Steps 51-52): a sickly yellow-green tint over the view while you breathe it */
-.gas-tint { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 4;
+.gas-tint { position: fixed; inset: 0; pointer-events: none; opacity: 0;
   background: radial-gradient(ellipse at center, rgba(150, 160, 50, 0.35) 0%, rgba(110, 125, 30, 0.85) 100%); transition: opacity 0.4s; }
+/* the gas mask (Step 52): seen through two round eyepieces; the HUD stays on top */
+.mask-view { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.35s;
+  background: rgba(8, 8, 6, 0.86);
+  -webkit-mask-image: radial-gradient(circle at 39% 48%, transparent 26vmin, #000 30vmin), radial-gradient(circle at 61% 48%, transparent 26vmin, #000 30vmin);
+  -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(circle at 39% 48%, transparent 26vmin, #000 30vmin), radial-gradient(circle at 61% 48%, transparent 26vmin, #000 30vmin);
+  mask-composite: intersect; }
+.mask-view.on { opacity: 1; }

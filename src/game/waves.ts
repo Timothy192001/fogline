@@ -13,8 +13,11 @@ import { NET } from './rules/trenchnet.ts'
 import { NAV, buildNav, navRoute, nextPoint, clampToNav } from './rules/nav.ts'
 import { separate, weave } from '../engine/steer.ts'
 import type { Gore } from './gore.ts'
-import { WAVES, waveMakeup, isBig, healthMul, maxAliveFor } from './rules/waves.ts'
-import { GAS } from './rules/gas.ts'
+import { WAVES, waveMakeup, waveSize, isBig, healthMul, maxAliveFor } from './rules/waves.ts'
+import { GAS, nextGasRound, gasMakeup } from './rules/gas.ts'
+import { STALKER, aimedAt, leapAt, circleFor } from './rules/stalker.ts'
+import { BRUTE, startCharge } from './rules/brute.ts'
+import { ROUNDS } from './rules/rounds.ts'
 import { ZOMBIES, HOWLER, blowDamage, howlCalls, howlerMove } from './rules/zombies.ts'
 import { bus } from './events.ts'
 import { BARRICADE, pickBarricade, tearTime } from './rules/barricade.ts'
@@ -46,12 +49,13 @@ const MODELS: Record<ZombieKind, string[]> = {
   tank: ['zombie_heavy'],
   howler: ['zombie_howler'],
   gasbag: ['zombie_gasbag'],
+  stalker: ['zombie_stalker'],
 }
 
 
 export type WaveEvent =
-  | { type: 'wave'; n: number; big: boolean }
-  | { type: 'clear'; n: number; breakSec: number }
+  | { type: 'wave'; n: number; big: boolean; gas: boolean }
+  | { type: 'clear'; n: number; breakSec: number; gas: boolean }
   | { type: 'kill'; z: Zombie }
 
 export class Horde {
@@ -64,6 +68,9 @@ export class Horde {
   private spawning: { members: Zombie[]; left: number } | null = null
   defenders: Defender[] = []
   wave = 0
+  /** Gas rounds (Step 52): the next one, and whether this one is. */
+  nextGas = nextGasRound(0, Math.random())
+  gasRound = false
   /** Zombies still to come this wave (spawned or not). */
   left = 0
   private queue: ZombieKind[] = []
@@ -96,6 +103,10 @@ export class Horde {
   private called: { x: number; z: number; px: number; pz: number }[] = []
   /** Each Howler's clocks: time to its next scream allowed, and screams so far. */
   private howls = new Map<Zombie, { cool: number; n: number }>()
+  /** Where the player is looking, and whether they're aiming or firing (game.ts sets it; Step 53: Stalkers dodge). */
+  aim: { x: number; z: number; dx: number; dz: number; on: boolean } | null = null
+  /** Each Stalker's mind (Step 53). */
+  private stalks = new Map<Zombie, Stalk>()
   /** Gasbags that have burst already (Step 51). */
   private burst = new Set<Zombie>()
   /** Blows that land part-way through a swing. */
@@ -158,6 +169,7 @@ export class Horde {
     zb.place(x, z, 0)
     this.howls.delete(zb)
     this.burst.delete(zb)
+    this.stalks.delete(zb)
     this.goals.delete(zb)
     if (this.barricades) { const i = pickBarricade(x, this.barricades.xs, goBarricade ? 0 : 1); if (i >= 0) this.goals.set(zb, { i, t: 0 }) }
     return zb
@@ -183,14 +195,15 @@ export class Horde {
     this.wave++
     const n = this.wave
     const big = isBig(n)
-    const q: ZombieKind[] = waveMakeup(n)
+    this.gasRound = n === this.nextGas
+    const q: ZombieKind[] = this.gasRound ? gasMakeup(waveSize(n), Math.random) : waveMakeup(n)
     this.queue = q
     this.called.length = 0
     this.left = q.length
     this.inBreak = false
     this.spawnT = 0
-    this.onEvent?.({ type: 'wave', n, big })
-    bus.emit('waveStart', { n, big })
+    this.onEvent?.({ type: 'wave', n, big, gas: this.gasRound })
+    bus.emit('waveStart', { n, big, gas: this.gasRound })
   }
 
   private spawnOne(): void {
@@ -220,7 +233,7 @@ export class Horde {
       return
     }
     // the Howler walks alone, straight out of the fog in front
-    if (kind === 'howler') { this.put(z, x, zz, 0); return }
+    if (kind === 'howler' || kind === 'stalker') { this.put(z, x, zz, 0); return }
     // someone's holed up in the ruined farm: most come out of the fog all round it instead
     if (this.ruinHot && Math.random() < RUIN.aroundShare) {
       const [rx, rz] = aroundRuin(Math.random(), Math.random())
@@ -276,8 +289,11 @@ export class Horde {
   private put(z: Zombie, x: number, zz: number, heading: number): void {
     z.place(x, zz, heading)
     z.hp = Math.round(z.hp * healthMul(this.wave))
+    // from its round, the tank comes armoured (the Brute, Step 54)
+    if (z.kind === 'tank') z.setBrute(this.wave >= ROUNDS.specials.brute.from && Math.random() < ROUNDS.specials.brute.share)
     this.howls.delete(z)
     this.burst.delete(z)
+    this.stalks.delete(z)
   }
 
   update(dt: number, cam: THREE.Camera): void {
@@ -295,7 +311,8 @@ export class Horde {
       if (!this.queue.length && this.aliveCount === 0) {
         this.inBreak = true
         this.breakT = WAVES.breakSec
-        this.onEvent?.({ type: 'clear', n: this.wave, breakSec: this.breakT })
+        if (this.gasRound) this.nextGas = nextGasRound(this.wave, Math.random())
+        this.onEvent?.({ type: 'clear', n: this.wave, breakSec: this.breakT, gas: this.gasRound })
         bus.emit('waveEnd', { n: this.wave, breakSec: this.breakT })
       }
     }
@@ -373,6 +390,8 @@ export class Horde {
     if (hearing && Math.hypot(z.heardX - p.x, z.heardZ - p.z) < HEARING.arrive) z.heardS = 0 // found the place: listens again
     const knows = hearing || z.aware > 0 || (this.lineRange > 0 && p.z > T.front - this.lineRange) || !!tgt && !tgt.player && best < 6
 
+    if (z.brute && this.charge(z, dt, tgt)) return
+    if (z.kind === 'stalker' && (z.state === 'advance' || this.stalks.get(z)?.phase === 'leap' || z.pinning) && !this.inside.has(z) && this.stalker(z, dt, me, sep)) return
     if (z.kind === 'howler' && z.state === 'advance' && !this.inside.has(z) && this.howler(z, dt, tgt, me, sep)) return
     if (z.state === 'climb' && hops.has(z)) {
       // clambering over the rubble of a breach into the ruin
@@ -636,6 +655,182 @@ export class Horde {
     return true
   }
 
+  /** The Brute's charge (Step 54): in the open it charges its barricade (one hit breaks it); in the trench, whoever
+   *  it's after along the line. Roars first; runs straight; a hit knocks the player down; a wall dazes it. True while
+   *  it's charging, winding up or dazed (the rest of its mind waits). */
+  private charge(z: Zombie, dt: number, tgt: Defender | null): boolean {
+    const C = BRUTE.charge, p = z.pos
+    z.chargeCool -= dt
+    const ch = z.charge
+    if (!ch) {
+      if (z.chargeCool > 0 || z.crawling || z.stun > 0 || z.manual) return false
+      let tx = 0, tz = 0, clear = false
+      if (z.state === 'advance' && this.barricades) {
+        const g = this.goals.get(z)
+        if (!g || this.barricades.broken(g.i)) return false
+        tx = this.barricades.xs[g.i]; tz = T.front - 0.9; clear = Math.abs(tx - p.x) < 3
+      } else if (z.state === 'trench' && tgt) {
+        tx = tgt.pos.x; tz = p.z; clear = Math.abs(tgt.pos.z - p.z) < 0.9 && tgt.pos.z > T.front && tgt.pos.z < T.back
+      } else return false
+      const d = Math.hypot(tx - p.x, tz - p.z)
+      if (!startCharge(d, z.chargeCool, clear)) return false
+      z.charge = { phase: 'roar', t: C.roar, dx: (tx - p.x) / d, dz: (tz - p.z) / d, run: 0 }
+      bus.emit('roar', { at: { x: p.x, y: p.y + 1.8, z: p.z } })
+    }
+    const c = z.charge!
+    if (c.phase === 'roar') {
+      // stands, rears up and roars, facing where it will go
+      c.t -= dt
+      z.steerX = c.dx; z.steerZ = c.dz; z.slow = 0
+      z.howl = Math.max(z.howl, 0.4)
+      if (c.t <= 0) { c.phase = 'run'; z.manual = true }
+      return true
+    }
+    if (c.phase === 'daze') {
+      c.t -= dt
+      z.steerX = 0; z.steerZ = 0; z.slow = 0
+      if (c.t <= 0) { z.charge = null; z.chargeCool = C.cool }
+      return true
+    }
+    // the run
+    const step = C.speed * dt
+    p.x += c.dx * step; p.z += c.dz * step; c.run += step
+    p.y = groundAt(p.x, p.z)
+    z.heading = Math.atan2(c.dx, c.dz)
+    const end = (daze: boolean) => { z.manual = false; if (daze) { c.phase = 'daze'; c.t = C.daze; z.flinch = 1 } else { z.charge = null; z.chargeCool = C.cool } }
+    // someone in the way: knocked flying
+    for (const d of this.defenders) {
+      if (!d.alive || Math.hypot(d.pos.x - p.x, d.pos.z - p.z) > 1.1 || Math.abs(d.pos.y - p.y) > 1.6) continue
+      d.hurt(C.damage, p)
+      if (d.player) bus.emit('knocked', { secs: C.knock })
+      end(false)
+      return true
+    }
+    if (z.state === 'advance') {
+      if (p.z >= T.front - 1.25) {
+        // into the parapet: through its barricade if it's there, else into the sandbags, dazed
+        const g = this.goals.get(z)
+        if (g && this.barricades && Math.abs(this.barricades.xs[g.i] - p.x) < 2) {
+          for (let k = 0; k < 12 && !this.barricades.broken(g.i); k++) this.barricades.tear(g.i)
+          bus.emit('noise', { at: { x: p.x, y: p.y, z: p.z }, radius: 40, loudness: 0.6, source: 'smash' })
+          p.z = T.front - 1.25
+          end(false)
+        } else { p.z = T.front - 1.3; end(true) }
+        return true
+      }
+    } else {
+      // in the trench: the walls, and the ends of the open stretch
+      const span = this.limits?.spanAt(p.x)
+      const x0 = (span ? span[0] : T.x0) + 0.4, x1 = (span ? span[1] : T.x1) - 0.4
+      if (p.x < x0 || p.x > x1 || p.z < T.front + 0.25 || p.z > T.back - 0.25) {
+        p.x = THREE.MathUtils.clamp(p.x, x0, x1); p.z = THREE.MathUtils.clamp(p.z, T.front + 0.25, T.back - 0.25)
+        end(true)
+        return true
+      }
+    }
+    if (c.run >= C.range) end(false)
+    return true
+  }
+
+  /** The Stalker (Step 53): circles out in the fog, rushes in, growls, and pounces on the player; aimed at, it jinks
+   *  sideways. False when there's no player to stalk (it hunts like the rest). */
+  private stalker(z: Zombie, dt: number, me: { x: number; z: number; r: number }, sep: { x: number; z: number; r: number }[]): boolean {
+    const P = this.defenders.find((d) => d.player && d.alive)
+    const p = z.pos
+    if (z.crawling && !z.pinning) return false // legs shot off: it drags itself like any other
+    let s = this.stalks.get(z)
+    if (!s) { s = { phase: 'circle', t: circleFor(Math.random()), side: Math.random() < 0.5 ? -1 : 1, dodge: 0, dside: 1, cool: 0, growled: false, ax: 0, ay: 0, az: 0, u: 0 }; this.stalks.set(z, s) }
+    if (s.phase === 'pin') {
+      // on top of the player: stays with them until thrown off (game.ts calls throwOff) or shot
+      if (!P) { this.throwOff(z); return false }
+      const fx = this.aim?.dx ?? 0, fz = this.aim?.dz ?? -1
+      p.set(P.pos.x + fx * 0.75, P.pos.y + 0.35, P.pos.z + fz * 0.75) // up on them, in their face
+      z.heading = Math.atan2(P.pos.x - p.x, P.pos.z - p.z)
+      z.steerX = 0; z.steerZ = 0
+      return true
+    }
+    if (s.phase === 'leap') {
+      s.u += dt / STALKER.leap
+      const tx = P ? P.pos.x : s.ax, tz = P ? P.pos.z : s.az, ty = P ? P.pos.y : s.ay
+      const mid = (s.ay + ty) / 2
+      const [x, y, zz] = leapAt(s.u, s.ax, s.ay, s.az, tx, ty, tz, Math.max(STALKER.leapHeight, T.parapet + 0.5 - mid))
+      p.set(x, y, zz)
+      z.heading = Math.atan2(tx - s.ax, tz - s.az)
+      if (s.u < 1) return true
+      z.manual = false
+      if (P && Math.hypot(P.pos.x - p.x, P.pos.z - p.z) < 1.6 && Math.abs(P.pos.y - p.y) < 1.5) {
+        s.phase = 'pin'; z.pinning = true; z.manual = true
+        bus.emit('pinned', { at: { x: p.x, y: p.y, z: p.z } })
+        return true
+      }
+      // missed: hunt on foot from wherever it landed
+      s.phase = 'rush'
+      if (p.z > T.front && p.z < T.back) z.state = 'trench'
+      p.y = groundAt(p.x, p.z)
+      return z.state === 'advance'
+    }
+    if (!P) return false
+    let dx = P.pos.x - p.x, dz = P.pos.z - p.z
+    const d = Math.hypot(dx, dz) || 1
+    dx /= d; dz /= d
+    let sx = dx, sz = dz, slow = 1
+    if (s.phase === 'circle') {
+      // round the player at its distance, side-on, in the fog
+      s.t -= dt
+      const [a, b] = STALKER.circle, want = (a + b) / 2
+      const radial = d > b ? 1 : d < a ? -1 : (d - want) / (b - a)
+      sx = -dz * s.side + dx * radial; sz = dx * s.side + dz * radial
+      slow = 0.55
+      if (s.t <= 0) s.phase = 'rush'
+    } else {
+      // the rush: straight in; the growl gives it away; then the pounce
+      if (!s.growled && d < STALKER.growlAt) { s.growled = true; bus.emit('growl', { at: { x: p.x, y: p.y + 0.8, z: p.z } }) }
+      if (d < STALKER.pounceAt && z.stun <= 0) {
+        s.phase = 'leap'; s.u = 0; s.ax = p.x; s.ay = p.y; s.az = p.z
+        z.manual = true
+        return true
+      }
+    }
+    // aimed at: jink sideways
+    s.cool -= dt
+    const a = this.aim
+    if (s.dodge <= 0 && s.cool <= 0 && a && a.on && aimedAt(a.x, a.z, a.dx, a.dz, p.x, p.z)) { s.dodge = STALKER.dodge.time; s.cool = STALKER.dodge.cool; s.dside = Math.random() < 0.5 ? -1 : 1 }
+    if (s.dodge > 0) {
+      s.dodge -= dt
+      sx = -dz * s.dside * 2 + sx * 0.3; sz = dx * s.dside * 2 + sz * 0.3
+      slow = STALKER.dodge.speed / z.speed
+    }
+    const [ex, ez] = separate(me, sep, 1.2)
+    sx += ex * 0.5; sz += ez * 0.5
+    { const [kx, kz, ks] = skirtRuin(p.x, p.z); p.x = kx; p.z = kz; sx += ks * 0.5 }
+    const l = Math.hypot(sx, sz) || 1
+    z.steerX = sx / l; z.steerZ = sz / l
+    z.slow = slow
+    for (const wz of T.wire) if (Math.abs(p.z - wz) < 0.9) z.slow *= 0.6 // low and thin: it slips through the wire
+    // circling stays out in the open; the rush may come right up to the parapet
+    if (s.phase === 'circle' || P.pos.z > T.back) p.z = Math.min(p.z, T.front - 3)
+    else p.z = Math.min(p.z, T.front - 0.6)
+    return true
+  }
+
+  /** The player threw the Stalker off (or went down): it lands on its back beside them, stunned, then hunts on foot. */
+  throwOff(z: Zombie): void {
+    const s = this.stalks.get(z)
+    z.pinning = false
+    z.manual = false
+    if (s) { s.phase = 'rush'; s.growled = true }
+    const P = this.defenders.find((d) => d.player)
+    if (P) {
+      let ox = z.pos.x - P.pos.x, oz = z.pos.z - P.pos.z
+      const l = Math.hypot(ox, oz) || 1
+      ox /= l; oz /= l
+      z.pos.x = P.pos.x + ox * 1.3; z.pos.z = THREE.MathUtils.clamp(P.pos.z + oz * 1.3, T.front + 0.3, P.pos.z > T.back ? P.pos.z + 1.3 : T.back - 0.3)
+    }
+    z.pos.y = groundAt(z.pos.x, z.pos.z)
+    if (z.pos.z > T.front && z.pos.z < T.back) z.state = 'trench'
+    if (z.alive) z.knockDown(STALKER.pin.thrown)
+  }
+
   /** The Gasbag (Step 51): it bursts when it dies, or when it gets right up to someone (and that kills it). */
   private gasbag(z: Zombie): void {
     if (z.alive) {
@@ -766,6 +961,8 @@ export class Horde {
 
 /** Clambering into the ruined farm over a breach (Step 25). */
 const hops = new Map<Zombie, { t: number; x0: number; z0: number; x1: number; z1: number }>()
+/** A Stalker's mind (Step 53): circling, rushing in, in the air, or on top of the player. */
+interface Stalk { phase: 'circle' | 'rush' | 'leap' | 'pin'; t: number; side: number; dodge: number; dside: number; cool: number; growled: boolean; ax: number; ay: number; az: number; u: number }
 const climbs = new Map<Zombie, { t: number; x: number; z0: number; y0: number; k: number; down?: boolean; out?: boolean }>()
 /** The route graph over all the trenches and the dugout (Step 49). */
 const NAV_G = buildNav({ x0: T.x0, x1: T.x1, z0: T.front + 0.25, z1: T.back - 0.25 })

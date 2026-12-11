@@ -11,6 +11,9 @@ import { walkGait, plantFeet, settleCorpse } from '../engine/gait.ts'
 import { dress } from './gear.ts'
 import { shamble, crawl, zombieLife, howlPose } from './poses.ts'
 import { addSacks } from './gas.ts'
+import { STALKER } from './rules/stalker.ts'
+import { BRUTE, ARMOUR_IDS, coverOf, hitArmour, type ArmourId } from './rules/brute.ts'
+import { buildArmour, type ArmourFalls, type Piece } from './brute.ts'
 import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs, type PartId } from './limbs.ts'
 import { settings } from '../engine/settings.ts'
 import { groundAt } from './map.ts'
@@ -47,7 +50,7 @@ export function rayCapsule(o: THREE.Vector3, dir: THREE.Vector3, a: THREE.Vector
   return Math.max(0, sc - Math.sqrt(r * r - d2))
 }
 
-export type ZombieKind = 'shambler' | 'runner' | 'crawler' | 'tank' | 'howler' | 'gasbag'
+export type ZombieKind = 'shambler' | 'runner' | 'crawler' | 'tank' | 'howler' | 'gasbag' | 'stalker'
 
 let nextUid = 1
 
@@ -95,6 +98,17 @@ export class Zombie {
   /** tear: outside a barricade, pulling the sandbags off (Step 21). */
   /** path: finding its way through the trenches behind (Step 23). */
   state: 'advance' | 'tear' | 'climb' | 'trench' | 'path' = 'advance'
+  /** The Brute (Step 54): an armoured tank, its armour pieces (made once for every tank), health left on each, and
+   *  where pieces that come off go (game.ts sets it). */
+  brute = false
+  pieces: Record<ArmourId, Piece> | null = null
+  armour: Partial<Record<ArmourId, number>> = {}
+  static falls: ArmourFalls | null = null
+  /** The Brute's charge (Step 54): 'roar' winding up, 'run' charging, 'daze' after hitting a wall; seconds left. */
+  charge: { phase: 'roar' | 'run' | 'daze'; t: number; dx: number; dz: number; run: number } | null = null
+  chargeCool = 0
+  /** The Stalker (Step 53): it has you pinned. */
+  pinning = false
   /** The Gasbag's sacks (Step 51): hidden once it has burst. */
   sacks: THREE.Mesh | null = null
   /** The Howler (Step 50): seconds left of its scream (it stands, head back). */
@@ -120,12 +134,13 @@ export class Zombie {
     c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
     if (kind === 'tank') c.root.scale.setScalar(1.12)
     if (kind === 'gasbag') this.sacks = addSacks(c)
+    if (kind === 'tank') { this.pieces = buildArmour(c); this.setBrute(false) }
   }
 
   /** The walking clip for this kind, and the playback speed that matches its pace. */
   private loco(): void {
     if (this.crawling) { this.body.play('Idle_Loop', 0.2); return }
-    if (this.kind === 'runner') this.body.play('Sprint_Loop', 0.2, 0.9 + this.seed * 0.2)
+    if (this.kind === 'runner' || this.kind === 'stalker') this.body.play('Sprint_Loop', 0.2, (this.kind === 'stalker' ? 1.05 : 0.9) + this.seed * 0.2)
     else this.body.play('Walk_Loop', 0.25, this.speed * 0.7)
   }
 
@@ -153,6 +168,10 @@ export class Zombie {
     this.aware = 0
     this.heardS = 0
     this.howl = 0
+    this.pinning = false
+    this.charge = null
+    this.chargeCool = 0
+    this.setBrute(false)
     if (this.sacks) this.sacks.visible = true
     this.c.model.position.z = 0
     restoreLimbs(this.c, this.limbs)
@@ -235,12 +254,14 @@ export class Zombie {
       this.c.model.position.set(0, k * 0.16, -k * 0.95)
       if (this.alive && this.swing <= 0 && this.body.current !== 'Idle_Loop') this.body.play('Idle_Loop', 0.2)
     }
+    // the Stalker runs low, tipped forward (Step 53)
+    if (this.kind === 'stalker' && this.alive && !this.crawling && this.stun <= 0) this.c.model.rotation.x = STALKER.lean * (this.manual ? 0.4 : 1)
     if (this.alive && !this.manual && !this.crawling && this.swing <= 0 && this.stun <= 0) walkGait(this.body, Math.hypot(this.steerX, this.steerZ) * this.speed * this.slow)
     this.body.update(dt)
     holdSevered(this.c, this.limbs)
     const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }
     if (this.alive && this.crawling && this.swing <= 0) crawl(this.body, this.time, this.seed, arms)
-    else if (this.alive && this.swing <= 0) shamble(this.body, this.time, this.seed, this.kind === 'runner' ? 0.45 : 1, arms)
+    else if (this.alive && this.swing <= 0) shamble(this.body, this.time, this.seed, this.kind === 'runner' ? 0.45 : this.kind === 'stalker' ? 0.3 : 1, arms)
     if (this.howl > 0) { this.howl = Math.max(0, this.howl - dt); if (this.alive && !this.crawling) howlPose(this.body, this.time, Math.min(1, this.howl / 0.3, (HOWLER.scream - this.howl) / 0.25 + 0.2)) }
     if (this.alive) zombieLife(this.body, dt, cam.position, { camDist: this.camDist, crawling: this.crawling, swinging: this.swing > 0, walking: !this.manual && Math.hypot(this.steerX, this.steerZ) * this.slow > 0.05, runner: this.kind === 'runner', armsGone: arms }) // Characters: each zombie's own way of moving
     if (this.flinch > 0) {
@@ -358,7 +379,31 @@ export class Zombie {
   die(): void {
     this.alive = false
     this.deadT = 0
+    this.pinning = false
+    if (this.kind === 'stalker' && !this.crawling) this.c.model.rotation.x = 0
     if (!this.crawling) this.react.fall(this.body, this.heading)
+  }
+
+  /** Armour on or off (Step 54): on, every piece goes back on at full health. */
+  setBrute(on: boolean): void {
+    this.brute = on && !!this.pieces
+    this.armour = {}
+    if (!this.pieces) return
+    Zombie.falls?.restore(this.pieces)
+    for (const id of ARMOUR_IDS) { this.pieces[id].mesh.visible = this.brute; if (this.brute) this.armour[id] = BRUTE.armour[id].hp }
+  }
+
+  /** A bullet or a blow on `part`: if armour covers it, the steel takes it (and maybe comes off); null if not. */
+  armourHit(part: string, amount: number, dir: THREE.Vector3): ArmourId | null {
+    if (!this.brute || !this.alive || !this.pieces) return null
+    const id = coverOf(this.armour, part)
+    if (!id) return null
+    const r = hitArmour(this.armour[id] ?? 0, amount)
+    this.armour[id] = r.left
+    this.flinch = Math.max(this.flinch, 0.35)
+    this.flinchDir.copy(dir)
+    if (r.off) Zombie.falls?.drop(this.pieces[id], dir)
+    return id
   }
 
   /** Corpses sink into the mud after a while (so the field doesn't fill up). Returns true when gone. */

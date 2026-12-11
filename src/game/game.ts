@@ -4,7 +4,7 @@ import { FlameScene } from './flame.ts'
 import { CoilScene } from './coil.ts'
 import { COIL, chain } from './rules/coil.ts'
 import { coilGlowMat } from './guns.ts'
-import type { Zombie } from './zombie.ts'
+import { Zombie } from './zombie.ts'
 /** Fog lit by burning (Step 41). */
 const FIRE_FOG = new THREE.Color(0x8a4a22)
 import { GRENADES, GrenadeBag, selfDamage, throwVelocity, type GrenadeKind } from './rules/grenades.ts'
@@ -12,10 +12,13 @@ import { GrenadeScene } from './grenades.ts'
 import { SCOPE, ScopeSteady, scopeSway } from './rules/scope.ts'
 import * as THREE from 'three'
 import { HOWLER, howlStun } from './rules/zombies.ts'
-import { GasFx } from './gas.ts'
-import { GAS, gasDamage, coughGap } from './rules/gas.ts'
+import { STALKER, pinOutcome } from './rules/stalker.ts'
+import { GasFx, buildMask } from './gas.ts'
+import { ArmourFalls } from './brute.ts'
+import { GAS, GAS_ROUND, gasDamage, coughGap, roundGas } from './rules/gas.ts'
+const GAS_FOG = new THREE.Color(0x5d6626)
 import { createStage, type Stage } from '../engine/stage.ts'
-import { Input } from '../engine/input.ts'
+import { Input, type Controls } from '../engine/input.ts'
 import { FpsPlayer, FPS } from '../engine/fps.ts'
 import { PerfGovernor } from '../engine/perf.ts'
 import { settings, onSettings, getStored, setStored, updateSettings } from '../engine/settings.ts'
@@ -77,7 +80,9 @@ import { SwapHold, wheelPick, WHEEL } from './rules/wheel.ts'
 import { TONICS } from './rules/tonics.ts'
 import { RACKS } from './rules/racks.ts'
 import { RUIN, inRuin } from './rules/ruin.ts'
-import { underRoof } from './rules/dugout.ts'
+import { underRoof, DUGOUT } from './rules/dugout.ts'
+/** Where the gas mask hangs in the dugout (Step 52): on the back wall, right of the middle. */
+const MASK_AT: [number, number, number] = [-10.4, -1.85, DUGOUT.room.z1 - 0.06]
 import { DropItems } from './drops.ts'
 import { TrapsScene } from './traps.ts'
 import { SignalScene } from './signal.ts'
@@ -210,8 +215,20 @@ export class Game {
   gasNow = 0
   private gasOwed = 0
   private coughT = 0
-  /** A gas mask on (Step 52). */
+  /** A gas mask (Step 52): carried (bought at the HQ dugout or taken off a dead squad man); worn while there's gas. */
+  hasMask = false
   masked = false
+  /** A gas round's gas: seconds since it started rolling in (-1: none), or since it began to clear (-1: not clearing). */
+  private roundGasT = -1
+  private roundGasClear = -1
+  roundGasNow = 0
+  private maskView: HTMLDivElement | null = null
+  private maskHook!: THREE.Group
+  /** A Stalker has the player pinned (Step 53): who, for how long, presses so far, bites owed. */
+  pin: { z: Zombie; t: number; presses: number; owed: number } | null = null
+  /** Knocked flat by a Brute's charge (Step 54): seconds left on the ground. */
+  knockT = 0
+  private armourFalls!: ArmourFalls
   private gasTint: HTMLDivElement | null = null
   private scopeSteady = new ScopeSteady()
   /** Grenades (Step 40): how many you carry, the one being held (its kind and how long since the pin came out). */
@@ -347,6 +364,10 @@ export class Game {
     this.tonics = new TonicPosts(st.scene, this.audio)
     this.bench = new ArmourersBench(st.scene, this.map, this.audio)
     this.modShelf = new ModShelf(st.scene, this.audio)
+    // Step 52: a gas mask hangs on the dugout's back wall
+    this.maskHook = buildMask()
+    this.maskHook.position.set(MASK_AT[0], MASK_AT[1], MASK_AT[2]); this.maskHook.rotation.y = Math.PI
+    st.scene.add(this.maskHook)
     this.drops = new DropItems(st.scene)
     this.traps = new TrapsScene(st.scene, this.audio)
     this.signal = new SignalScene(st.scene, this.audio)
@@ -359,7 +380,7 @@ export class Game {
     this.fogBase.copy((st.scene.fog as THREE.FogExp2).color)
     this.drops.onTake = (k, at) => this.takeDrop(k, at)
     // the bench and the dugout's tonic post are drawn only with the dugout room (its area is already defined by dugout.ts)
-    this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.bench.group, this.modShelf.root, ...this.tonics.posts.filter((p) => p.def.area === 'hq').map((p) => p.root))
+    this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.bench.group, this.modShelf.root, this.maskHook, ...this.tonics.posts.filter((p) => p.def.area === 'hq').map((p) => p.root))
     this.skyBase = { hemi: st.hemi.intensity, sun: st.sun.intensity, env: st.scene.environmentIntensity }
     this.registerUsables()
     this.registerTraps()
@@ -371,6 +392,9 @@ export class Game {
     loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
     this.horde = new Horde(st.scene, this.combat.gore)
     this.gas = new GasFx(st.scene)
+    // Step 54: the Brute's armour falls off with a clang
+    this.armourFalls = new ArmourFalls(st.scene, groundAt, (at) => this.audio.play('ping', { at: at.clone(), volume: 1, ref: 5, rate: 0.55 + Math.random() * 0.15 }))
+    Zombie.falls = this.armourFalls
     this.horde.maxAlive = WAVES.maxAlive[this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high']
     this.combat.zombies = this.horde.all
     const player = this.player
@@ -391,6 +415,12 @@ export class Game {
         this.combat.hud.hideReport()
         this.atmo.launchFlare(this.player.pos.x + (Math.random() - 0.5) * 30) // flare up as they come
         this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
+        if (e.gas) { // Step 52: a gas round
+          this.roundGasT = 0; this.roundGasClear = -1
+          this.combat.hud.banner('Gas! Gas! Gas!', this.hasMask ? 'Mask on — Gasbags and runners coming' : 'No mask — find one: the HQ dugout, or a fallen man', 4)
+          this.audio.play('siren', { volume: 0.7, group: 'ambience' })
+          setTimeout(() => this.audio.play('gong', { volume: 0.8, group: 'ambience' }), 900)
+        }
         this.squad.say('wave')
         if (e.n > 1) this.grenadeBag.newRound()
         if (e.n === 2 || e.n === 5) { const h = this.pickups.hint(); if (h) this.combat.hud.banner(`Wave ${e.n}`, h, 4) } // the LMG is a pick-up now (pickups.ts)
@@ -399,6 +429,12 @@ export class Game {
         const back = this.squad.reinforce(2)
         this.combat.hud.banner(`Wave ${e.n} held`, back.length ? `Ammunition and ${back.length === 1 ? 'a fresh man' : 'fresh men'} coming down the line` : 'Ammunition coming down the line', 3)
         this.combat.vm.resupply()
+        if (e.gas) { // the gas clears, and a Resupply crate comes down
+          this.roundGasT = -1; this.roundGasClear = 0
+          const p = this.player.pos, fx = -Math.sin(this.player.yaw), fz = -Math.cos(this.player.yaw)
+          this.drops.spawn('resupply', p.x + fx * 2.5, p.z + fz * 2.5)
+          this.combat.hud.banner(`Wave ${e.n} held`, 'The gas is clearing. A Resupply crate has come down the line', 4)
+        }
       }
     }
     loads.push(this.horde.preload())
@@ -407,7 +443,16 @@ export class Game {
     this.squad.onCallout = (c) => { this.combat.hud.callout(c.who, c.text); this.sound.shout(c.who) }
     this.sound.men = this.squad.men
     this.sound.fires = this.fires.spots; this.sound.flare = this.atmo.flareLight; this.atmo.onFlare = (x, z, y) => this.sound.flareUp(x, z, y)
-    loads.push(this.squad.load().then(() => this.horde.defenders.push(...this.squad.men)))
+    loads.push(this.squad.load().then(() => {
+      this.horde.defenders.push(...this.squad.men)
+      // Step 52: a fallen man's gas mask
+      this.squad.men.forEach((m, i) => this.interact.add({
+        id: `mask-man-${i}`, at: m.pos, radius: 1.5, button: 'TAKE',
+        enabled: () => !m.alive && !this.hasMask && m.c.root.visible,
+        label: () => 'take his gas mask',
+        use: () => { this.hasMask = true; this.audio.play('paper', { volume: 0.7, group: 'effects' }); return 'Gas mask: you put it on when the gas comes' },
+      }))
+    }))
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.fpsEl(settings.showFps)
     this.stage.renderer.info.autoReset = false
@@ -458,6 +503,23 @@ export class Game {
     bus.on('shotFired', () => { this.lastShot = this.time })
     bus.on('noise', (n) => this.horde.hear(n)) // Step 47: zombies listen
     bus.on('gasBurst', (b) => this.gas.add(b.at.x, b.at.y, b.at.z)) // Step 51: a Gasbag burst
+    bus.on('roar', (r) => this.audio.play('roar', { at: new THREE.Vector3(r.at.x, r.at.y, r.at.z), ref: 10, volume: 1, group: 'voice', rate: 0.85 })) // Step 54
+    bus.on('knocked', (k) => { // Step 54: a Brute's charge flattens the player
+      if (this.downed) return
+      this.knockT = Math.max(this.knockT, k.secs)
+      this.player.shake(1); this.player.kick(0.25, (Math.random() - 0.5) * 0.3)
+      this.audio.play('thud', { volume: 1, rate: 0.6 })
+      this.combat.hud.banner('Knocked down', '', 1)
+    })
+    bus.on('growl', (g) => this.audio.play('growl', { at: new THREE.Vector3(g.at.x, g.at.y, g.at.z), ref: 6, volume: 1, group: 'voice' })) // Step 53
+    bus.on('pinned', () => { // Step 53: a Stalker landed on the player
+      const z = this.horde.all.find((q) => q.pinning)
+      if (!z || this.downed) { if (z) this.horde.throwOff(z); return }
+      this.pin = { z, t: 0, presses: 0, owed: 0 }
+      this.audio.play('zattack', { volume: 1, group: 'voice', rate: 0.8 })
+      this.hurt(STALKER.pin.dps * 0.5)
+      this.combat.hud.banner('Pinned!', this.input.touch ? 'Tap FIRE and MELEE to throw it off' : 'Mash fire or melee to throw it off', 2)
+    })
     bus.on('howl', (h) => { // Step 50: a Howler's scream; close by, it stuns
       this.audio.play('howl', { at: new THREE.Vector3(h.at.x, h.at.y, h.at.z), ref: 14, volume: 1, group: 'voice', rate: 0.94 + Math.random() * 0.12 })
       const P = this.player.pos
@@ -534,6 +596,12 @@ export class Game {
       if (vm.state === 'reload' || vm.state === 'lower') c.aim = false
       if (c.reload) { vm.reload(); if (this.input.touch) this.input.setAim(false) }
       this.updateWheel(dt, c)
+      if (this.pin) this.updatePin(dt, c)
+      if (this.knockT > 0) { // flat on your back for a moment: no moving, no shooting, the view swims
+        this.knockT = Math.max(0, this.knockT - dt)
+        c.moveX = 0; c.moveY = 0; c.sprint = false; c.jump = false; c.fire = false; c.firePressed = false; c.melee = false; c.aim = false
+        c.lookYaw *= 0.3; c.lookPitch = c.lookPitch * 0.3 + Math.sin(this.time * 2.1) * 0.004
+      }
       // stamina (Step 10): no sprint when spent; out of breath, the aim drifts with each breath
       if (!this.stamina.canSprint) c.sprint = false
       const w = this.stamina.winded
@@ -608,6 +676,8 @@ export class Game {
     this.atmo.update(dt, this.stage.camera)
     this.fires.update(dt, this.stage.camera)
     if (live && !this.over) {
+      { const P = this.player.pos, y = this.player.yaw // Step 53: where the player aims (Stalkers dodge)
+        this.horde.aim = { x: P.x, z: P.z, dx: -Math.sin(y), dz: -Math.cos(y), on: c.aim || c.fire } }
       this.horde.update(dt, this.stage.camera)
       this.squad.update(dt, this.stage.camera, this.horde.all)
       this.squad.checkLosses()
@@ -636,17 +706,28 @@ export class Game {
     cb.update(dt)
     vm.update(dt, live ? c.lookYaw : 0, live ? c.lookPitch : 0, this.stage.camera)
     // gas (Steps 51-52): breathe it and it hurts, a little at a time; coughing, a sickly tint, the aim sways
-    this.gas.update(dt, this.stage.scene.fog as THREE.FogExp2 | null, groundAt)
     const eye = this.stage.camera.position
-    this.gasNow = this.started && !this.over ? this.gas.at01(eye.x, eye.y, eye.z) : 0
+    this.armourFalls.update(dt)
+    this.gas.update(dt, this.stage.scene.fog as THREE.FogExp2 | null, groundAt, this.roundGasNow / GAS_ROUND.level, eye)
+    // a gas round's gas (Step 52): rolls in with the fog, hangs over everything, clears after the round
+    if (this.roundGasT >= 0) this.roundGasT += dt
+    if (this.roundGasClear >= 0) { this.roundGasClear += dt; if (this.roundGasClear > GAS_ROUND.clear) this.roundGasClear = -1 }
+    this.roundGasNow = this.over ? 0 : this.roundGasT >= 0 ? roundGas(this.roundGasT) : this.roundGasClear >= 0 ? roundGas(this.roundGasClear, true) : 0
+    const local = this.started && !this.over ? this.gas.at01(eye.x, eye.y, eye.z) : 0
+    this.gasNow = Math.max(local, this.roundGasNow)
+    this.masked = this.hasMask && this.gasNow > 0
     if (this.gasNow > 0) {
-      this.gasOwed += gasDamage(this.gasNow, this.masked) * dt
+      this.gasOwed += (gasDamage(local, this.masked) + (this.masked ? 0 : GAS_ROUND.dps * this.roundGasNow / GAS_ROUND.level)) * dt
       if (this.gasOwed >= 2) { this.hurt(this.gasOwed, true); this.gasOwed = 0 }
       this.coughT -= dt
       if (this.coughT <= 0 && !this.masked) { this.coughT = coughGap(this.gasNow) * (0.8 + Math.random() * 0.4); this.audio.play('cough', { volume: 0.8, group: 'voice' }); this.player.kick(-0.025, (Math.random() - 0.5) * 0.03) }
     } else { this.gasOwed = 0; this.coughT = Math.min(this.coughT, 0.4) }
-    const tint = Math.round(this.gasNow * (this.masked ? 0.15 : 0.4) * 20) / 20
-    if (!this.gasTint && tint > 0) { this.gasTint = document.createElement('div'); this.gasTint.className = 'gas-tint'; document.body.appendChild(this.gasTint) }
+    // the mask: two round eyepieces, the rest of the view dark
+    const mv = this.masked && !this.third.on
+    if (mv && !this.maskView) { this.maskView = document.createElement('div'); this.maskView.className = 'mask-view'; document.body.insertBefore(this.maskView, document.getElementById('ui')) }
+    if (this.maskView) this.maskView.classList.toggle('on', mv)
+    const tint = Math.round(Math.min(1, this.gasNow * (this.masked ? 0.3 : 1.1)) * 20) / 20
+    if (!this.gasTint && tint > 0) { this.gasTint = document.createElement('div'); this.gasTint.className = 'gas-tint'; document.body.insertBefore(this.gasTint, document.getElementById('ui')) }
     if (this.gasTint && this.gasTint.dataset.k !== String(tint)) { this.gasTint.dataset.k = String(tint); this.gasTint.style.opacity = String(tint) }
     // the scream's stun wears off; the view is blurred while it lasts (a CSS filter, only while stunned)
     if (this.howlStun > 0) this.howlStun = Math.max(0, this.howlStun - dt)
@@ -674,6 +755,23 @@ export class Game {
     this.generator.register(this.interact)
     this.bench.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), () => this.generator.power.on, (a) => this.gates.state.isOpen(a), () => this.carry)
     this.modShelf.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), () => this.gates.state.isOpen('hq'))
+    { // Step 52: buy the gas mask off the dugout wall
+      const at = this.maskHook.position
+      this.interact.add({
+        id: 'gas-mask', at, button: 'BUY',
+        inReach: (q) => Math.hypot(q.x - at.x, q.z - at.z) < 1.4 && q.y > at.y - 2.2 && q.y < at.y + 0.4,
+        enabled: () => this.gates.state.isOpen('hq') && this.maskHook.visible,
+        label: () => (this.hasMask ? 'gas mask (you have one)' : 'gas mask'),
+        cost: () => (this.hasMask ? 0 : GAS_ROUND.maskPrice),
+        use: () => {
+          if (this.hasMask) return 'You already carry a gas mask'
+          if (!this.wallet.spend(GAS_ROUND.maskPrice, 'gas mask')) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${GAS_ROUND.maskPrice} needed` }
+          this.hasMask = true; this.maskHook.visible = false
+          this.audio.play('paper', { volume: 0.7, group: 'effects' })
+          return 'Gas mask: you put it on when the gas comes'
+        },
+      })
+    }
     this.ground = new GroundGuns(this.stage.scene, this.interact, this.audio, this.combat.vm, () => this.carry)
     this.combat.vm.onDrop = (id, snap) => {
       const p = this.player.pos, y = this.player.yaw
@@ -1000,7 +1098,7 @@ export class Game {
     this.flameFx.update(dt, lit, this.stage.camera.position)
     if (this.dawnT < 0) {
       const fog = this.stage.scene.fog as THREE.FogExp2
-      fog.color.copy(this.fogBase).lerp(FIRE_FOG, this.flameFx.glow * 0.2)
+      fog.color.copy(this.fogBase).lerp(FIRE_FOG, this.flameFx.glow * 0.2).lerp(GAS_FOG, Math.min(1, this.roundGasNow / GAS_ROUND.level) * 0.45)
       if (this.stage.scene.background instanceof THREE.Color) this.stage.scene.background.copy(fog.color)
     }
   }
@@ -1168,6 +1266,26 @@ export class Game {
     }
     bus.emit('playerHurt', { dmg, hp: this.hp })
     if (this.hp <= 0) this.goDown()
+  }
+
+  /** Pinned by a Stalker (Step 53): no moving, the view dragged down onto it, bites; fire and melee presses fight
+   *  it off. Thrown off, shot (by you or a squad man), or you go down. */
+  private updatePin(dt: number, c: Controls): void {
+    const pin = this.pin!
+    if (!pin.z.alive) { this.pin = null; return }
+    pin.t += dt
+    if (c.firePressed || c.melee) { pin.presses++; this.player.shake(0.3); this.audio.play('thud', { volume: 0.6, group: 'effects' }) }
+    c.moveX = 0; c.moveY = 0; c.sprint = false; c.jump = false; c.fire = false; c.firePressed = false; c.melee = false; c.aim = false
+    c.lookYaw *= 0.25; c.lookPitch = c.lookPitch * 0.25 + (this.player.pitch + 0.5) * dt * 3 // pulled down onto it
+    c.lookYaw += Math.sin(this.time * 17) * 0.004
+    pin.owed += STALKER.pin.dps * dt
+    if (pin.owed >= STALKER.pin.dps) { this.hurt(pin.owed); pin.owed = 0 }
+    const out = this.downed ? 'down' : pinOutcome(pin.t, pin.presses)
+    if (out === 'held') return
+    this.horde.throwOff(pin.z)
+    this.pin = null
+    if (out === 'free') { this.combat.hud.banner('Thrown off', 'Finish it while it is down', 1.5); this.audio.play('chop', { volume: 0.8, group: 'effects' }) }
+    else if (!this.downed) this.goDown()
   }
 
   /** 0 health: down, not out (Hold the Line, Step 15). Crawl with the revolver and wait for help. */

@@ -149,6 +149,15 @@ export class Combat {
           const wasAlive = z.alive
           const dmg = this.sharp ? 9999 : passDamage(def, res.part, res.t, pass)
           const pops = res.t < def.fx.goreRange
+          // the Brute's armour (Step 54): the steel takes it, sparks fly, the round stops there
+          if (wasAlive && z.armourHit(res.part, dmg, dir)) {
+            r.zombie = z; r.part = res.part; r.result = 'hit'
+            hitAny = true
+            this.impacts.strikeIron(res.point, dir.clone().negate(), dir)
+            bus.emit('zombieHit', { kind: z.kind, part: res.part, weapon: gunId, by: 'player', result: 'hit', at: atOf(res.point), target: z.uid })
+            this.onShot?.(r, dir, def)
+            break
+          }
           const hit = z.damage(res.part, dmg, dir, pops)
           const out = hit.result
           r.zombie = z; r.part = res.part; r.result = out

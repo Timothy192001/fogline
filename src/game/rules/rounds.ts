@@ -7,7 +7,7 @@
 // (a growing share). The specials each have a slot here, empty until their own step adds them.
 
 /** The kinds that walk in a round; the specials join it as each one's step adds it (Howler, Step 50). */
-export type Kind = 'shambler' | 'runner' | 'crawler' | 'tank' | 'howler' | 'gasbag'
+export type Kind = 'shambler' | 'runner' | 'crawler' | 'tank' | 'howler' | 'gasbag' | 'stalker'
 /** The specials (Steps 50-54): their rounds are reserved here; share 0 until their step. */
 export type Special = 'howler' | 'gasbag' | 'stalker' | 'brute'
 
@@ -27,12 +27,13 @@ export const ROUNDS = {
   /** At most this many up at once: start + perRound * n, never more than the phone allows (WAVES.maxAlive). */
   alive: { start: 16, perRound: 1 },
   /** The specials: from which round, what share of a round (0 until their step: Howler 50, Gasbag 51,
-   *  Stalker 53, Brute 54), and at most how many in one round. */
+   *  Stalker 53, Brute 54), and at most how many in one round. The Brute is the tank's upgrade: its share is the
+   *  share of tanks that come armoured from its round on. */
   specials: {
     howler: { from: 8, share: 0.025, max: 2 },
     gasbag: { from: 6, share: 0.03, max: 3 },
-    stalker: { from: 12, share: 0 },
-    brute: { from: 10, share: 0 },
+    stalker: { from: 12, share: 0.02, max: 2 },
+    brute: { from: 10, share: 0.5 },
   } as Record<Special, { from: number; share: number; max?: number }>,
 }
 

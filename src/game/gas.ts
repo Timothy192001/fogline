@@ -2,6 +2,7 @@
 // rules/gas.ts). Drawn as soft puffs from their own small pool (one draw call, and none when the air is clear),
 // fed a few at a time while the cloud lasts. Also the Gasbag's sacks: lumpy, swollen bladders under its tunic.
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Puffs } from './effects.ts'
 import { GAS, cloudRadius, cloudThickness, gasAt, type Cloud } from './rules/gas.ts'
 import type { Character } from '../engine/character.ts'
@@ -12,7 +13,9 @@ export class GasFx {
   readonly clouds: Cloud[] = []
   private puffs: Puffs
   private feed = 0
+  private wideT = 0
   private at = new THREE.Vector3()
+  private v = new THREE.Vector3()
 
   constructor(scene: THREE.Scene) {
     this.puffs = new Puffs(scene, 72)
@@ -30,8 +33,19 @@ export class GasFx {
   /** How much gas the player breathes at (x, y, z), 0..1. */
   at01(x: number, y: number, z: number): number { return gasAt(this.clouds, x, z, y) }
 
-  update(dt: number, fog: THREE.FogExp2 | null, groundAt: (x: number, z: number) => number): void {
+  /** `wide`: a gas round's gas over everything (0..1 of its full strength), drawn as big low banks drifting
+   *  past around `eye`. */
+  update(dt: number, fog: THREE.FogExp2 | null, groundAt: (x: number, z: number) => number, wide = 0, eye?: THREE.Vector3): void {
     for (const c of this.clouds) c.t += dt
+    this.wideT -= dt
+    if (wide > 0.02 && eye && this.wideT <= 0) {
+      this.wideT = 0.22
+      const a = Math.random() * Math.PI * 2, d = 4 + Math.random() * 22
+      const x = eye.x + Math.cos(a) * d, z = eye.z + Math.sin(a) * d
+      this.at.set(x, groundAt(x, z) + 0.6 + Math.random() * 1.2, z)
+      this.v.set(1, 0, 0.3)
+      this.puffs.burst(this.at, this.v, { count: 1, speed: 0.5, spread: 0.3, size: [5, 9], life: 6, alpha: 0.6 * wide, color: Math.random() < 0.5 ? 0xa4b04a : 0xbcc461, drag: 0.1, grav: 0.02 })
+    }
     while (this.clouds.length && this.clouds[0].t >= GAS.cloud.life) this.clouds.shift()
     // keep each cloud fed: a few slow, low, long-lived puffs inside it
     this.feed -= dt
@@ -100,4 +114,42 @@ export function addSacks(c: Character): THREE.Mesh | null {
   m.castShadow = true
   bone.add(m)
   return m
+}
+
+/** A gas mask (Step 52): a rubberised canvas face piece, two round eyepieces, a corrugated hose down to a canister.
+ *  Faces +z. About 35 cm tall with the canister. Merged by material: four draw calls. */
+export function buildMask(): THREE.Group {
+  const mats = {
+    cloth: new THREE.MeshStandardMaterial({ color: 0x4f4d3c, roughness: 0.85 }),
+    rubber: new THREE.MeshStandardMaterial({ color: 0x1f1d1a, roughness: 0.6 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x6b7a74, roughness: 0.15, metalness: 0.3 }),
+    tin: new THREE.MeshStandardMaterial({ color: 0x4a5040, roughness: 0.55, metalness: 0.5 }),
+  }
+  const parts: Record<keyof typeof mats, THREE.BufferGeometry[]> = { cloth: [], rubber: [], glass: [], tin: [] }
+  const o = new THREE.Object3D()
+  const put = (geo: THREE.BufferGeometry, m: keyof typeof mats, pos: [number, number, number], rot: [number, number, number] = [0, 0, 0], sc: [number, number, number] = [1, 1, 1]) => {
+    o.position.set(...pos); o.rotation.set(...rot); o.scale.set(...sc); o.updateMatrix()
+    const g = geo.index ? geo.toNonIndexed() : geo
+    g.applyMatrix4(o.matrix)
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k)
+    parts[m].push(g)
+  }
+  put(new THREE.SphereGeometry(0.1, 14, 10), 'cloth', [0, 0, 0], [0, 0, 0], [1, 1.25, 0.55])
+  for (const sx of [-1, 1]) {
+    put(new THREE.TorusGeometry(0.032, 0.008, 6, 14), 'rubber', [sx * 0.042, 0.035, 0.05])
+    put(new THREE.CircleGeometry(0.03, 14), 'glass', [sx * 0.042, 0.035, 0.052])
+  }
+  // the snout and the hose: rings stepping down
+  put(new THREE.CylinderGeometry(0.022, 0.03, 0.06, 10), 'rubber', [0, -0.06, 0.055], [Math.PI / 2, 0, 0])
+  for (let i = 0; i < 6; i++) put(new THREE.TorusGeometry(0.016, 0.006, 5, 10), 'rubber', [0, -0.09 - i * 0.028, 0.07 - i * 0.006], [Math.PI / 2 + i * 0.12, 0, 0])
+  put(new THREE.CylinderGeometry(0.035, 0.035, 0.09, 12), 'tin', [0, -0.29, 0.04])
+  // the head strap
+  put(new THREE.TorusGeometry(0.095, 0.006, 4, 16, Math.PI), 'cloth', [0, 0.02, -0.02], [0, Math.PI / 2, Math.PI / 2])
+  const grp = new THREE.Group()
+  for (const k of Object.keys(parts) as (keyof typeof mats)[]) {
+    const m = new THREE.Mesh(mergeGeometries(parts[k]), mats[k])
+    m.castShadow = true
+    grp.add(m)
+  }
+  return grp
 }

@@ -427,6 +427,38 @@ cough (code-made `cough` sound) and the aim shakes, and the view takes a sickly 
 Shoot it out front; knifing it bursts it in your face. `?debug` key B spawns one 20 m out. Sim: a burst beside you costs
 a few seconds of gas; median still 45.
 
+**Gas rounds (Step 52):** the first between rounds 6 and 8, then every 6-8 (rules/gas.ts `GAS_ROUND`, `nextGasRound`;
+the horde keeps `nextGas`). A siren and a struck shell-case gong (both code-made), "Gas! Gas! Gas!", and only Gasbags
+(35%) and runners come, 0.6 x a normal round (`gasMakeup`). The gas rolls in with the fog over 8 s (`roundGas`): the
+fog turns yellow-green, big low banks of gas drift past (from the same 72-puff pool, so no extra draw calls), the view
+takes a tint, and without a mask you cough, the aim shakes and you lose `GAS_ROUND.dps` (1.6) health a second. When the
+round is won the gas clears over 6 s and a Resupply crate drops in front of you. Gas mask: hangs on the dugout's back
+wall (750 Pay; gas.ts `buildMask`, four draw calls), or take one off a fallen squad man. Carried, it goes on by itself
+in gas: no damage, no cough, and you see through two round eyepieces (`.mask-view`). `?debug` key U: the next round is a
+gas round. Sim: the steady and good players buy a mask after the shotgun; median still 45.
+
+**The Stalker (Step 53):** a fast, low, skinny special (recipes/zombie_stalker.json, 32k / 9k / 3.5k triangles) that
+runs tipped forward and hunched (`STALKER.lean`, the sprint clip). From round 12 (`ROUNDS.specials.stalker`: 2%, at most
+2). It walks alone out of the fog, circles the player 16-26 m out for 3-7 s, then rushes in; at 11 m it growls (the
+warning, code-made `growl`), at 5.5 m it leaps (an arc that clears the parapet) onto the player. Aimed at (the player
+aiming or firing within 6 degrees of it) it jinks sideways, then can't again for 1.4 s. Landing on the player pins them
+(game.ts `updatePin`): no moving, the view dragged down onto it, 9 health a second; 6 presses of fire or melee throw it
+off (it lands on its back beside you, stunned 2 s), squad men shoot a pinning Stalker first, and 4.5 s pinned puts you
+down. Legs shot off, it crawls like any other. `?debug` key L spawns one (J stays for "jump to dawn", Step 56). Sim: a
+pounce costs a few seconds of bites and half the shots at one out front miss; median still 45. NEEDS PHONE TEST: tapping
+FIRE / MELEE fast enough to get free on a phone.
+
+**The Brute (Step 54):** from round 10 half the tanks come armoured (`ROUNDS.specials.brute`: its share is the share of
+tanks; rules/brute.ts `BRUTE`): a trench helmet (80), a steel chest plate (170) and two shoulder plates (60 each), made
+in code (brute.ts `buildArmour`) and fixed to the tank's bones. A bullet or a blow on a covered part strikes the steel
+instead (`Zombie.armourHit`: sparks and a ping, the round stops there; fire, grenades and shells go round it); a piece
+shot through comes off and falls to the mud with a clang (`ArmourFalls`), and goes back on when the zombie is reused.
+The charge: in the open it charges its barricade (breaks it in one hit); in the trench, whoever it's after along the
+line (3.5-14 m, in the clear). It rears up and roars for 1 s, then runs straight at 7.5 m/s for up to 16 m; a hit does
+28 and knocks the player flat for 1.3 s (no moving or shooting); run into a wall, the end of the open line or the
+parapet and it stands dazed 2 s. 7 s between charges. `?debug` key T spawns one. Sim: armour soaks shots, the charge
+breaks barricades and hits in the trench (sidestepped 40% of the time); median still 45 (tanks now 33% of deaths).
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -534,6 +566,9 @@ a few seconds of gas; median still 45.
 - How far zombies see, and what gives you away: `SIGHT` in src/game/rules/perception.ts.
 - The Howler: range it keeps, how often it screams, the stun, how many it calls: `HOWLER` in src/game/rules/zombies.ts; how many per round: `ROUNDS.specials.howler` in src/game/rules/rounds.ts.
 - Gas: cloud size and life, damage, coughing, how close a Gasbag gets before it bursts: `GAS` in src/game/rules/gas.ts; Gasbags per round: `ROUNDS.specials.gasbag`.
+- Gas rounds: how often, the mix, how fast the gas comes and goes, its damage, the mask's price: `GAS_ROUND` in src/game/rules/gas.ts.
+- The Stalker: circling, growl and pounce distances, dodging, the pin (bites, presses to escape, time till down): `STALKER` in src/game/rules/stalker.ts.
+- The Brute: armour health per piece, the charge (range, wind-up, speed, damage, knock-down, daze): `BRUTE` in src/game/rules/brute.ts; share of armoured tanks: `ROUNDS.specials.brute.share`.
 - Zombie routes: how often they're worked out again (near / far): `NAV.repath` in src/game/rules/nav.ts.
 - Packs: sizes, spacing, when they break ranks, how far a loud noise pulls other packs: `PACKS` in src/game/rules/packs.ts.
 - Hearing (memory, walls, sounds ignored): `HEARING` in the same file; how far each sound carries: `NOISE` (events.ts) and `noise` in `GUNS`.

@@ -302,7 +302,7 @@ export class Squad {
       const d = Math.hypot(dx, dz)
       if (d > SQUAD.range || Math.abs(dx) > 22 + d * 0.3) continue
       // in the trench and close counts first
-      const score = d + (z.state === 'trench' ? -20 : z.state === 'tear' ? -10 : 0) + (z.kind === 'tank' ? -6 : 0) + (z === s.target ? -3 : 0)
+      const score = d + (z.state === 'trench' ? -20 : z.state === 'tear' ? -10 : 0) + (z.kind === 'tank' ? -6 : 0) + (z.pinning ? -40 : 0) + (z === s.target ? -3 : 0)
       if (score < bestScore) { bestScore = score; best = z }
     }
     if (best !== s.target && best?.kind === 'tank' && Math.random() < 0.3) this.say('tank', s)
@@ -339,6 +339,7 @@ export class Squad {
     const dir = z.pos.clone().sub(s.pos).setY(0).normalize()
     const dmg = squadDamage(where)
     const wasAlive = z.alive
+    if (z.armourHit(part, dmg, dir)) { this.audio.play('ping', { at: z.chest(new THREE.Vector3()), volume: 0.7, ref: 4 }); return } // the Brute's steel (Step 54)
     const hit = z.damage(part, dmg, dir)
     if (wasAlive) {
       bus.emit('zombieHit', { kind: z.kind, part, weapon: 'rifle', by: 'squad', result: hit.result === 'head' || hit.result === 'kill' ? hit.result : 'hit', at: at(z.pos) })

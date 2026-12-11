@@ -13,7 +13,7 @@ export interface GameEvents {
   /** A bullet or blow hit a zombie. `result`: hit, or the kill it caused. */
   zombieHit: { kind: string; part: string; weapon: string; by: By; result: 'hit' | 'kill' | 'head'; at: At; target?: number }
   zombieKilled: { kind: string; part: string; weapon: string; by: By; head: boolean; at: At }
-  waveStart: { n: number; big: boolean }
+  waveStart: { n: number; big: boolean; gas?: boolean }
   waveEnd: { n: number; breakSec: number }
   playerHurt: { dmg: number; hp: number }
   /** Down at 0 health (Hold the Line): crawling with the revolver until revived or bled out (Step 15). */
@@ -29,6 +29,12 @@ export interface GameEvents {
   howl: { at: At }
   /** A Gasbag burst (Step 51): a gas cloud at `at`. */
   gasBurst: { at: At }
+  /** A Stalker (Step 53): growled (its warning), or landed on the player and pinned them. */
+  growl: { at: At }
+  pinned: { at: At }
+  /** The Brute (Step 54): it roared (a charge is coming), or its charge knocked the player down for `secs`. */
+  roar: { at: At }
+  knocked: { secs: number }
   /** Pay changed (economy.ts): + earned, - spent; `total` after it. */
   pay: { amount: number; total: number; why: string }
 }

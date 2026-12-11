@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 52: Gas rounds (special rounds)
+Next up: Step 55: The Mudborn (boss)
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -56,9 +56,9 @@ Next up: Step 52: Gas rounds (special rounds)
 | 49 | Paths in the trench network | DONE | see git log | One route graph over all trenches + dugout; cached routes; climb out after players in no-man's-land |
 | 50 | The Howler | DONE | see git log | Howler from round 8: hangs back, screams (pulls packs, stuns within 8 m, calls 3-6); head always bursts; committed with Step 51 |
 | 51 | The Gasbag | DONE | see git log | Gasbag from round 6: bursts on death or on reaching you, 10 s cloud, cough, tint; zombies immune; committed with Step 50 |
-| 52 | Gas rounds (special rounds) | TODO | | |
-| 53 | The Stalker | TODO | | |
-| 54 | The Brute (tank upgrade) | TODO | | |
+| 52 | Gas rounds (special rounds) | DONE | see git log | committed together as Step 52-54 |
+| 53 | The Stalker | DONE | see git log | committed together as Step 52-54 |
+| 54 | The Brute (tank upgrade) | DONE | see git log | committed together as Step 52-54 |
 | 55 | The Mudborn (boss) | TODO | | |
 | 56 | Last Stand, bare bones | TODO | | |
 | 57 | Night, dawn and weather in Last Stand | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 52: Gas rounds (special rounds)
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 51/100
+Done: 54/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

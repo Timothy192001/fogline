@@ -269,6 +269,48 @@ function cough(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** The gas alarm (Step 52): a hand-cranked siren, winding up, wailing, winding down, twice; a rough, reedy tone. */
+function siren(ctx: BaseAudioContext): AudioBuffer {
+  const dur = 5.2
+  return buf(ctx, dur, (d, sr) => {
+    let ph = 0
+    const n = noise(d.length, 77)
+    lowpass(n, sr, 900)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, c = (t % 2.6) / 2.6 // one crank cycle
+      const wind = c < 0.45 ? Math.sin((c / 0.45) * Math.PI / 2) : c < 0.7 ? 1 : 1 - ((c - 0.7) / 0.3) ** 1.3
+      const f = 180 + 560 * wind * (1 + 0.01 * Math.sin(t * 37))
+      ph += f / sr; ph -= Math.floor(ph)
+      const tone = Math.sin(2 * Math.PI * ph) * 0.55 + (ph < 0.5 ? 0.3 : -0.3) + Math.sin(4 * Math.PI * ph) * 0.2
+      const env = Math.min(1, t / 0.2) * Math.min(1, (dur - t) / 0.4) * (0.35 + 0.65 * wind)
+      d[i] = (tone + n[i] * 0.4) * env
+    }
+    lowpass(d, sr, 3800)
+    normalise(d, 0.8)
+  })
+}
+
+/** A struck shell-case gong (Step 52): a few clangorous, inharmonic partials that ring and beat, struck three times. */
+function gong(ctx: BaseAudioContext): AudioBuffer {
+  const dur = 4.5
+  return buf(ctx, dur, (d, sr) => {
+    const parts: [number, number, number][] = [[310, 1, 1.6], [537, 0.7, 1.2], [806, 0.5, 0.9], [1167, 0.35, 0.6], [1623, 0.2, 0.4], [311.8, 0.6, 1.6]]
+    const strikes = [0, 0.75, 1.5]
+    for (const st of strikes) {
+      const o = Math.floor(st * sr)
+      for (let i = o; i < d.length; i++) {
+        const t = (i - o) / sr
+        let x = 0
+        for (const [f, a, tau] of parts) x += a * Math.sin(2 * Math.PI * f * t) * Math.exp(-t / tau)
+        d[i] += x * Math.min(1, t * 400) * 0.5
+      }
+      const click = noise(Math.floor(sr * 0.02), 5 + o)
+      mixInto(d, click, o, 0.6)
+    }
+    normalise(d, 0.85)
+  })
+}
+
 /** A melee swing through the air (Step 11): a short band of noise that rises and falls. */
 function swoosh(ctx: BaseAudioContext, seed: number): AudioBuffer {
   return buf(ctx, 0.32, (d, sr) => {
@@ -793,6 +835,10 @@ export const SFX: Record<string, Maker> = {
   spring: (c) => variants(2, (s) => spring(c, s)),
   howl: (c) => variants(2, (s) => howl(c, s)),
   cough: (c) => variants(3, (s) => cough(c, s)),
+  siren: (c) => [siren(c)],
+  gong: (c) => [gong(c)],
+  // the Stalker's warning (Step 53): low, rough, rising a little
+  growl: (c) => variants(2, (s) => voice(c, s + 41, 62 + s * 7, 1.2, 1.0, 0.18)),
 }
 
 /**

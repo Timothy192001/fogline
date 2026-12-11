@@ -86,6 +86,8 @@ export class Melee {
     const amount = md.amount, kills = md.kills || g.combat.sharp // Sharp Steel (Step 31)
     this.dir.set(z.pos.x - p.x, 0, z.pos.z - p.z).normalize()
     const wasAlive = z.alive
+    // the Brute's steel (Step 54): the blow rings off it
+    if (!kills && z.armourHit(part, amount, this.dir)) { g.audio.play('ping', { at: z.chest(new THREE.Vector3()), volume: 0.9, ref: 3, rate: 0.7 }); return }
     const hit = kind === 'head' && !kills ? z.damage('torso', amount, this.dir, false) : z.damage(part, kills ? 9999 : amount, this.dir, false)
     // shove it back (not tanks); the club knocks it flat
     if (z.kind !== 'tank') {

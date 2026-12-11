@@ -51,3 +51,37 @@ export function coughGap(g: number): number {
   const [a, b] = GAS.cough
   return b + (a - b) * Math.min(1, Math.max(0, g))
 }
+
+/** Tim: gas rounds (Step 52). Every `every` [min, max] rounds (the first between `first`); only Gasbags (`gasbags` of
+ *  the round) and runners come, `size` x a normal round. The gas rolls in with the fog over `roll` s to `level`
+ *  strength everywhere and hurts `dps` a second at that strength (slowly); it clears over `clear` s once the round is
+ *  won, and a Resupply crate drops. A gas mask costs `maskPrice` at the HQ dugout, or take one off a dead squad man. */
+export const GAS_ROUND = {
+  first: [6, 8] as [number, number], every: [6, 8] as [number, number],
+  size: 0.6, gasbags: 0.35,
+  level: 0.45, roll: 8, clear: 6, dps: 1.6,
+  maskPrice: 750,
+}
+
+/** The round after `last` that will be a gas round, for a 0..1 roll (`last` 0: the first one). */
+export function nextGasRound(last: number, roll: number): number {
+  const [a, b] = last <= 0 ? GAS_ROUND.first : GAS_ROUND.every
+  const k = a + Math.min(b - a, Math.floor(roll * (b - a + 1)))
+  return last <= 0 ? k : last + k
+}
+
+/** A gas round's zombies: Gasbags and runners only, shuffled. `size`: a normal round's size. */
+export function gasMakeup(size: number, rnd: () => number): ('gasbag' | 'runner')[] {
+  const n = Math.max(4, Math.round(size * GAS_ROUND.size))
+  const bags = Math.max(1, Math.round(n * GAS_ROUND.gasbags))
+  const q: ('gasbag' | 'runner')[] = []
+  for (let i = 0; i < n; i++) q.push(i < bags ? 'gasbag' : 'runner')
+  for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [q[i], q[j]] = [q[j], q[i]] }
+  return q
+}
+
+/** The round-wide gas strength `t` s into a gas round (rolling in), or `t` s after it was won (`clearing`). */
+export function roundGas(t: number, clearing = false): number {
+  if (clearing) return GAS_ROUND.level * Math.max(0, 1 - t / GAS_ROUND.clear)
+  return GAS_ROUND.level * Math.min(1, Math.max(0, t) / GAS_ROUND.roll)
+}
