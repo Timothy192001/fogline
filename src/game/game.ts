@@ -11,6 +11,9 @@ import { GRENADES, GrenadeBag, selfDamage, throwVelocity, type GrenadeKind } fro
 import { GrenadeScene } from './grenades.ts'
 import { SCOPE, ScopeSteady, scopeSway } from './rules/scope.ts'
 import * as THREE from 'three'
+import { HOWLER, howlStun } from './rules/zombies.ts'
+import { GasFx } from './gas.ts'
+import { GAS, gasDamage, coughGap } from './rules/gas.ts'
 import { createStage, type Stage } from '../engine/stage.ts'
 import { Input } from '../engine/input.ts'
 import { FpsPlayer, FPS } from '../engine/fps.ts'
@@ -199,6 +202,17 @@ export class Game {
   readonly areas = new Areas()
   /** Sprinting, swings, vaults and climbing use it up (stamina.ts, Step 10). */
   readonly stamina = new Stamina()
+  /** Seconds left of a Howler's stun (Step 50), and the blur now on the view (px). */
+  howlStun = 0
+  private blurPx = 0
+  /** Gas (Steps 51-52): the clouds, how much the player breathes now (0..1), damage owed, the next cough. */
+  gas!: GasFx
+  gasNow = 0
+  private gasOwed = 0
+  private coughT = 0
+  /** A gas mask on (Step 52). */
+  masked = false
+  private gasTint: HTMLDivElement | null = null
   private scopeSteady = new ScopeSteady()
   /** Grenades (Step 40): how many you carry, the one being held (its kind and how long since the pin came out). */
   readonly grenadeBag = new GrenadeBag()
@@ -356,6 +370,7 @@ export class Game {
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
     loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
     this.horde = new Horde(st.scene, this.combat.gore)
+    this.gas = new GasFx(st.scene)
     this.horde.maxAlive = WAVES.maxAlive[this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high']
     this.combat.zombies = this.horde.all
     const player = this.player
@@ -442,6 +457,12 @@ export class Game {
     bus.on('waveStart', () => { this.barricades.state.newWave(); this.dropRules.newRound() })
     bus.on('shotFired', () => { this.lastShot = this.time })
     bus.on('noise', (n) => this.horde.hear(n)) // Step 47: zombies listen
+    bus.on('gasBurst', (b) => this.gas.add(b.at.x, b.at.y, b.at.z)) // Step 51: a Gasbag burst
+    bus.on('howl', (h) => { // Step 50: a Howler's scream; close by, it stuns
+      this.audio.play('howl', { at: new THREE.Vector3(h.at.x, h.at.y, h.at.z), ref: 14, volume: 1, group: 'voice', rate: 0.94 + Math.random() * 0.12 })
+      const P = this.player.pos
+      this.howlStun = Math.max(this.howlStun, howlStun(Math.hypot(h.at.x - P.x, h.at.z - P.z)))
+    })
     bus.on('waveEnd', (e) => { if (this.state.mode === 'hold' && !this.over && this.signal.state.roundHeld(e.n)) this.signalAnswered() })
     bus.on('zombieKilled', (e) => { // Drops (Step 31): now and then a kill by you leaves something behind
       if (e.by !== 'player' || this.state.mode !== 'hold' || this.over) return
@@ -501,6 +522,14 @@ export class Game {
       const m = cb.assist(dt, this.usingPad)
       c.lookYaw *= m
       c.lookPitch *= m
+      // gas (Step 51): coughing shakes the aim
+      if (this.gasNow > 0 && !this.masked) { c.lookYaw += Math.sin(this.time * 5.1) * GAS.sway * this.gasNow; c.lookPitch += Math.sin(this.time * 3.3 + 1) * GAS.sway * this.gasNow }
+      // a Howler's scream close by (Step 50): the view swims and the aim drags
+      if (this.howlStun > 0) {
+        const k = Math.min(1, this.howlStun / 0.6)
+        c.lookYaw *= 1 - (1 - HOWLER.stun.look) * k; c.lookPitch *= 1 - (1 - HOWLER.stun.look) * k
+        c.lookYaw += Math.sin(this.time * 3.7) * 0.002 * k; c.lookPitch += Math.sin(this.time * 2.9) * 0.0015 * k
+      }
       // no aiming while reloading or swapping (phones: the AIM toggle switches off)
       if (vm.state === 'reload' || vm.state === 'lower') c.aim = false
       if (c.reload) { vm.reload(); if (this.input.touch) this.input.setAim(false) }
@@ -606,6 +635,23 @@ export class Game {
     })
     cb.update(dt)
     vm.update(dt, live ? c.lookYaw : 0, live ? c.lookPitch : 0, this.stage.camera)
+    // gas (Steps 51-52): breathe it and it hurts, a little at a time; coughing, a sickly tint, the aim sways
+    this.gas.update(dt, this.stage.scene.fog as THREE.FogExp2 | null, groundAt)
+    const eye = this.stage.camera.position
+    this.gasNow = this.started && !this.over ? this.gas.at01(eye.x, eye.y, eye.z) : 0
+    if (this.gasNow > 0) {
+      this.gasOwed += gasDamage(this.gasNow, this.masked) * dt
+      if (this.gasOwed >= 2) { this.hurt(this.gasOwed, true); this.gasOwed = 0 }
+      this.coughT -= dt
+      if (this.coughT <= 0 && !this.masked) { this.coughT = coughGap(this.gasNow) * (0.8 + Math.random() * 0.4); this.audio.play('cough', { volume: 0.8, group: 'voice' }); this.player.kick(-0.025, (Math.random() - 0.5) * 0.03) }
+    } else { this.gasOwed = 0; this.coughT = Math.min(this.coughT, 0.4) }
+    const tint = Math.round(this.gasNow * (this.masked ? 0.15 : 0.4) * 20) / 20
+    if (!this.gasTint && tint > 0) { this.gasTint = document.createElement('div'); this.gasTint.className = 'gas-tint'; document.body.appendChild(this.gasTint) }
+    if (this.gasTint && this.gasTint.dataset.k !== String(tint)) { this.gasTint.dataset.k = String(tint); this.gasTint.style.opacity = String(tint) }
+    // the scream's stun wears off; the view is blurred while it lasts (a CSS filter, only while stunned)
+    if (this.howlStun > 0) this.howlStun = Math.max(0, this.howlStun - dt)
+    const blur = Math.round(Math.min(1, this.howlStun / 0.8) * 6 * 2) / 2
+    if (blur !== this.blurPx) { this.blurPx = blur; this.stage.renderer.domElement.style.filter = blur > 0 ? `blur(${blur}px)` : '' }
     this.audio.setListener(this.stage.camera)
     this.post.render(() => { this.stage.renderer.render(this.stage.scene, this.stage.camera); if (this.started && !this.third.on && !this.mgs.manned) vm.render(this.stage.renderer, this.stage.camera.aspect) }, dt)
     this.perf.frame(dt)
@@ -1108,16 +1154,18 @@ export class Game {
   }
 
   /** A zombie hit the player. */
-  hurt(dmg: number): void {
+  hurt(dmg: number, quiet = false): void {
     if (this.over) return
     dmg *= this.tonics.set.effects().hurtMul // Iron Ration
     if (this.downed) { this.downT -= dmg * DOWN.hitCost; return } // hit while down: bleeding out faster
     this.hp -= dmg
     this.lastHurt = this.time
-    this.combat.hud.hurt(0.35 + dmg / 40)
-    this.player.shake(0.25 + dmg / 60)
-    this.player.kick(-0.04, (Math.random() - 0.5) * 0.06)
-    this.audio.play('flesh', { volume: 0.9, rate: 0.8 })
+    this.combat.hud.hurt(quiet ? 0.15 + dmg / 60 : 0.35 + dmg / 40)
+    if (!quiet) {
+      this.player.shake(0.25 + dmg / 60)
+      this.player.kick(-0.04, (Math.random() - 0.5) * 0.06)
+      this.audio.play('flesh', { volume: 0.9, rate: 0.8 })
+    }
     bus.emit('playerHurt', { dmg, hp: this.hp })
     if (this.hp <= 0) this.goDown()
   }

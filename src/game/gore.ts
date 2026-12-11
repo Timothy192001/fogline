@@ -440,12 +440,12 @@ export class Gore {
    * A part came off: the stump (`stump`, the cap from limbs.ts, which carries the cut-out piece) pumps
    * blood, and the piece flies along the bullet. A popped head usually bursts instead.
    */
-  sever(id: PartId, from: THREE.Vector3, dir: THREE.Vector3, stump: THREE.Object3D | undefined): void {
+  sever(id: PartId, from: THREE.Vector3, dir: THREE.Vector3, stump: THREE.Object3D | undefined, mustBurst = false): void {
     if (this.level === 'off') return
     const full = this.level === 'full'
     const k = tierK() * (full ? 1 : 0.4)
     const head = id === 'head'
-    const burst = head && full && Math.random() < GORE.burst
+    const burst = head && full && (mustBurst || Math.random() < GORE.burst)
     if (stump) this.gushes.push({ at: stump, t: (head ? GORE.neckPump : GORE.pump) * (full ? 1 : 0.4), full: head ? GORE.neckPump : GORE.pump })
     // where the part was: the head's middle sits ~12 cm past the neck joint
     const at = this.v.copy(from)

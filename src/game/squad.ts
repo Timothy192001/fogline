@@ -348,7 +348,7 @@ export class Squad {
     this.gore.hit(pt, dir, part === 'head', part === 'torso' && z.camDist < 20 ? z.c : undefined) // wound mark on near bodies (gore.ts)
     if (hit.severed.length) {
       const first = hit.severed[0]
-      this.gore.sever(first, pt, dir, z.stump(first))
+      this.gore.sever(first, pt, dir, z.stump(first), z.kind === 'howler')
     }
   }
 

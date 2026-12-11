@@ -246,6 +246,29 @@ function breath(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** A cough (Step 51, gas): two or three harsh barks, each a burst of throat noise with a short buzz under it. */
+function cough(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 1.1, (d, sr) => {
+    const barks = 2 + (seed % 2)
+    let at = 0
+    for (let b = 0; b < barks; b++) {
+      const len = Math.floor(sr * (0.16 + 0.05 * ((seed + b) % 3)))
+      const n = noise(len, seed * 7 + b)
+      highpass(n, sr, 380); lowpass(n, sr, 2400 - b * 300)
+      let ph = 0
+      for (let i = 0; i < len; i++) {
+        const u = i / len, t = i / sr
+        ph += (115 - u * 30 + seed * 6) / sr; ph -= Math.floor(ph)
+        const env = Math.min(1, u * 25) * Math.pow(1 - u, 1.6)
+        n[i] = (n[i] * 0.85 + (ph < 0.2 ? 0.35 : -0.08) * (1 - u)) * env * (1 + 0.3 * Math.sin(t * 2 * Math.PI * 47))
+      }
+      mixInto(d, n, Math.floor(at), 1 - b * 0.15)
+      at += len + sr * (0.08 + 0.04 * ((seed + b) % 2))
+    }
+    normalise(d, 0.85)
+  })
+}
+
 /** A melee swing through the air (Step 11): a short band of noise that rises and falls. */
 function swoosh(ctx: BaseAudioContext, seed: number): AudioBuffer {
   return buf(ctx, 0.32, (d, sr) => {
@@ -568,6 +591,50 @@ function voice(ctx: BaseAudioContext, seed: number, pitch: number, dur: number, 
   })
 }
 
+/** The Howler's scream (Step 50): a wail that climbs, wavers and cracks; two ragged voices a little apart,
+ *  through an open, torn mouth (formants that drift as the jaw swings). */
+function howl(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  const dur = 2.4
+  return buf(ctx, dur, (d, sr) => {
+    const n = d.length
+    const nz = noise(n, seed + 40)
+    const res = (f: number, q: number) => {
+      const w = (2 * Math.PI * f) / sr, r = Math.exp(-w / (2 * q))
+      return { a1: 2 * r * Math.cos(w), a2: -r * r, y1: 0, y2: 0, f, q }
+    }
+    const f1 = res(780, 3), f2 = res(1250, 5), f3 = res(2600, 7)
+    let pa = 0, pb = 0
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, u = t / dur
+      // pitch: a climb over 0.5 s, a shaking hold, then the voice breaks downward
+      const climb = Math.min(1, t / 0.5)
+      let f = 230 + 330 * climb * climb * (3 - 2 * climb)
+      f *= 1 + 0.06 * Math.sin(t * 2 * Math.PI * 6.5 + seed) + 0.03 * Math.sin(t * 2 * Math.PI * 17)
+      if (u > 0.72) f *= 1 - 0.55 * ((u - 0.72) / 0.28) ** 1.5
+      pa += f / sr; pa -= Math.floor(pa)
+      pb += (f * 1.013 + 3) / sr; pb -= Math.floor(pb)
+      const env = Math.min(1, t / 0.08) * (u < 0.8 ? 1 : Math.pow(1 - (u - 0.8) / 0.2, 1.4)) * (0.85 + 0.15 * Math.sin(t * 23 + seed))
+      // two buzzy pulses, a rattle, and breath
+      const crack = Math.random() < 0.004 + u * 0.01 ? (Math.random() - 0.5) * 2 : 0
+      let x = (pa < 0.15 ? 1 : -0.18) + (pb < 0.2 ? 0.7 : -0.17)
+      x *= 0.6 + 0.4 * Math.sin(t * 2 * Math.PI * 43)
+      x += nz[i] * 0.55 + crack
+      // the jaw swings: formants drift
+      const sway = 1 + 0.12 * Math.sin(t * 3.1 + seed)
+      for (const r of [f1, f2]) {
+        const w = (2 * Math.PI * r.f * sway) / sr, rr = Math.exp(-w / (2 * r.q))
+        r.a1 = 2 * rr * Math.cos(w); r.a2 = -rr * rr
+      }
+      const y1 = f1.a1 * f1.y1 + f1.a2 * f1.y2 + x * 0.12; f1.y2 = f1.y1; f1.y1 = y1
+      const y2 = f2.a1 * f2.y1 + f2.a2 * f2.y2 + x * 0.1; f2.y2 = f2.y1; f2.y1 = y2
+      const y3 = f3.a1 * f3.y1 + f3.a2 * f3.y2 + x * 0.05; f3.y2 = f3.y1; f3.y1 = y3
+      d[i] = (y1 + y2 * 0.9 + y3 * 0.6 + x * 0.04) * env
+    }
+    lowpass(d, sr, 5200)
+    normalise(d, 0.95)
+  })
+}
+
 /** Soft looping bed: low wind, gusting. */
 function wind(ctx: BaseAudioContext): AudioBuffer {
   return buf(ctx, 10, (d, sr) => {
@@ -724,6 +791,8 @@ export const SFX: Record<string, Maker> = {
   blaze: (c) => [blaze(c)],
   whoosh: (c) => variants(2, (s) => whoosh(c, s)),
   spring: (c) => variants(2, (s) => spring(c, s)),
+  howl: (c) => variants(2, (s) => howl(c, s)),
+  cough: (c) => variants(3, (s) => cough(c, s)),
 }
 
 /**

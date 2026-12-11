@@ -1,0 +1,16 @@
+{
+  "name": "Howler",
+  "id": "zombie_howler",
+  "model": "zombie_howler.glb",
+  "lod": "zombie_howler.lod.glb",
+  "far": "zombie_howler.far.glb",
+  "animations": "animations.glb",
+  "height": 1.854,
+  "builtHeight": 1.854,
+  "rig": "makehuman",
+  "hipScale": 1.0703335190997363,
+  "kind": "zombie",
+  "gear": {
+    "type": "howler"
+  }
+}

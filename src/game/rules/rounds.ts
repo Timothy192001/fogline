@@ -6,8 +6,9 @@
 // rises gently to round 10 (+2.5% a round), then faster (+6% a round). Crawlers from round 2, runners from round 3
 // (a growing share). The specials each have a slot here, empty until their own step adds them.
 
-export type Kind = 'shambler' | 'runner' | 'crawler' | 'tank'
-/** Special zombies still to come (Steps 50-54): their rounds are reserved here; share 0 until then. */
+/** The kinds that walk in a round; the specials join it as each one's step adds it (Howler, Step 50). */
+export type Kind = 'shambler' | 'runner' | 'crawler' | 'tank' | 'howler' | 'gasbag'
+/** The specials (Steps 50-54): their rounds are reserved here; share 0 until their step. */
 export type Special = 'howler' | 'gasbag' | 'stalker' | 'brute'
 
 /** Tim: round numbers. */
@@ -25,14 +26,14 @@ export const ROUNDS = {
   health: { gentle: 0.005, knee: 10, steep: 0.012 },
   /** At most this many up at once: start + perRound * n, never more than the phone allows (WAVES.maxAlive). */
   alive: { start: 16, perRound: 1 },
-  /** The specials: from which round, and what share of a round (0 until their step: Howler 50, Gasbag 51,
-   *  Stalker 53, Brute 54). */
+  /** The specials: from which round, what share of a round (0 until their step: Howler 50, Gasbag 51,
+   *  Stalker 53, Brute 54), and at most how many in one round. */
   specials: {
-    howler: { from: 8, share: 0 },
-    gasbag: { from: 6, share: 0 },
+    howler: { from: 8, share: 0.025, max: 2 },
+    gasbag: { from: 6, share: 0.03, max: 3 },
     stalker: { from: 12, share: 0 },
     brute: { from: 10, share: 0 },
-  } as Record<Special, { from: number; share: number }>,
+  } as Record<Special, { from: number; share: number; max?: number }>,
 }
 
 export const isBig = (n: number): boolean => n > 0 && n % ROUNDS.bigEvery === 0
@@ -66,6 +67,12 @@ export function maxAliveFor(n: number, cap: number): number {
   return Math.max(1, Math.min(cap, ROUNDS.alive.start + ROUNDS.alive.perRound * Math.max(1, n)))
 }
 
+/** How many of special `s` come in round n: its share of the round, at least one once it's in. */
+export function specialsIn(n: number, s: Special): number {
+  const d = ROUNDS.specials[s]
+  return n >= d.from && d.share > 0 ? Math.min(d.max ?? Infinity, Math.max(1, Math.round(roundSize(n) * d.share))) : 0
+}
+
 /** The specials that may come in round n (with a share above 0). */
 export function specialsFor(n: number): Special[] {
   return (Object.keys(ROUNDS.specials) as Special[]).filter((s) => n >= ROUNDS.specials[s].from && ROUNDS.specials[s].share > 0)
@@ -76,7 +83,15 @@ export function roundMakeup(n: number, rnd: () => number = Math.random): Kind[] 
   const q: Kind[] = []
   const tanks = tanksIn(n)
   for (let i = 0; i < tanks; i++) q.push('tank')
-  const rest = roundSize(n) - tanks
+  // the specials that walk as zombie kinds of their own (the Brute is the tank's upgrade, Step 54)
+  let specials = 0
+  for (const sp of specialsFor(n)) {
+    if (sp === 'brute') continue
+    const k = specialsIn(n, sp)
+    for (let i = 0; i < k; i++) q.push(sp as Kind)
+    specials += k
+  }
+  const rest = roundSize(n) - tanks - specials
   const runShare = runnerShare(n)
   for (let i = 0; i < rest; i++) {
     const r = rnd()

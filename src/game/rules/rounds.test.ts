@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { ROUNDS, roundSize, tanksIn, runnerShare, healthMul, maxAliveFor, specialsFor, roundMakeup } from './rounds.ts'
+import { ROUNDS, roundSize, tanksIn, runnerShare, healthMul, maxAliveFor, specialsFor, specialsIn, roundMakeup } from './rounds.ts'
 
 // rounds 1, 5, 10, 20, 30, 50
 assert.equal(roundSize(1), 10)
@@ -20,8 +20,14 @@ for (const r of [5, 20, 30, 50]) assert.ok(healthMul(r) > healthMul(r - 1), `hea
 assert.equal(maxAliveFor(1, 18), ROUNDS.alive.start + ROUNDS.alive.perRound)
 assert.equal(maxAliveFor(50, 18), 18)
 assert.equal(maxAliveFor(50, 24), 24)
-// the specials have slots, empty until their steps
-assert.deepEqual(specialsFor(50), [])
+// the specials have slots, empty until their steps; the Howler from round 8 (Step 50)
+assert.deepEqual(specialsFor(5), [])
+assert.deepEqual(specialsFor(7), ['gasbag'])
+assert.deepEqual(specialsFor(50).sort(), ['gasbag', 'howler'])
+assert.equal(specialsIn(7, 'howler'), 0)
+assert.equal(specialsIn(8, 'howler'), 1)
+assert.equal(specialsIn(60, 'howler'), 2)
+assert.equal(specialsIn(50, 'stalker'), 0)
 assert.ok(ROUNDS.specials.howler.from === 8 && ROUNDS.specials.gasbag.from === 6 && ROUNDS.specials.stalker.from === 12 && ROUNDS.specials.brute.from === 10)
 
 // never negative, never overflowing, always whole numbers; counts only ever grow (big pushes aside)
@@ -43,5 +49,6 @@ for (const r of [1, 5, 10, 20, 30, 50]) {
   const q = roundMakeup(r, seeded(r))
   assert.equal(q.length, roundSize(r))
   assert.equal(q.filter((k) => k === 'tank').length, tanksIn(r))
+  assert.equal(q.filter((k) => k === 'howler').length, specialsIn(r, 'howler'))
 }
 console.log('rounds tests passed')

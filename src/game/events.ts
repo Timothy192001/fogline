@@ -25,6 +25,10 @@ export interface GameEvents {
   playerRevived: { by: string }
   /** Something loud enough for the dead to hear. `radius` (m): how far it carries; `loudness` 0..1 decides which sound wins. */
   noise: { at: At; radius: number; loudness: number; source: string }
+  /** A Howler screamed (Step 50): the player near it is stunned (game.ts). */
+  howl: { at: At }
+  /** A Gasbag burst (Step 51): a gas cloud at `at`. */
+  gasBurst: { at: At }
   /** Pay changed (economy.ts): + earned, - spent; `total` after it. */
   pay: { amount: number; total: number; why: string }
 }

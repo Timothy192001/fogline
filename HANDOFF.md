@@ -407,6 +407,26 @@ target has gone over the top walks to the front wall below them and climbs out s
 Checked headless: a zombie in the support line walked down into the dugout to the player; one in the fire trench climbed
 out after the player 10 m into no-man's-land. Sim median still 45.
 
+**The Howler (Step 50):** a tall, gaunt special in a long torn coat with a dropped, ruined jaw (recipes/zombie_howler.json,
+built with the forge: `FORGE_ASSETS=<character-forge>/assets python3 tools/forge/forge.py recipes/zombie_howler.json`;
+36k / 10k / 4k triangles). From round 8 (`ROUNDS.specials.howler`: 2.5% of a round, at least 1, at most 2). It walks
+alone out of the fog and hangs back `HOWLER.keep` m from the player, side-stepping, never into the trench; when it can
+see the player it stands, throws its head back and screams (code-made `howl` sound): a `noise` that every pack in
+160 m turns to, a `howl` event that stuns the player within 8 m (blurred view, aim drags, up to 2.5 s), and 3-6 more
+called out of the fog behind it (they come already heading for the player). After 3 screams it comes in like the rest.
+70 health; a head hit always takes its head off, and the head always bursts. `?debug` key H spawns one 35 m out.
+Sim: the steady player shoots Howlers first; median still 45.
+
+**The Gasbag (Step 51):** a short, bloated special (recipes/zombie_gasbag.json, 30k / 8k / 4k triangles) with lumpy gas
+sacks bulging from its chest and belly (gas.ts `addSacks`: five spheres merged into one mesh on its spine bone, one draw
+call). Slow (0.55-0.7 m/s), 160 health. From round 6 (`ROUNDS.specials.gasbag`: 3% of a round, at least 1, at most 3).
+It bursts when it dies or gets within `GAS.reach` m of someone (that kills it): a yellow-green cloud (rules/gas.ts
+`GAS.cloud`: 4.2 m, 10 s, thinning over the last 2.5 s) drawn from its own pool of 72 soft puffs (one draw call, none
+when the air is clear). Breathing it hurts (`GAS.dps` 7 a second at the thick of it, quietly, a bit at a time), you
+cough (code-made `cough` sound) and the aim shakes, and the view takes a sickly tint (`.gas-tint`). Zombies are immune.
+Shoot it out front; knifing it bursts it in your face. `?debug` key B spawns one 20 m out. Sim: a burst beside you costs
+a few seconds of gas; median still 45.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -512,6 +532,8 @@ out after the player 10 m into no-man's-land. Sim median still 45.
 - Weapon mods: prices, which guns each fits, what each changes: `MODS` in src/game/rules/mods.ts; the shelf's place: `SHELF`.
 - Weapon wheel: how long a hold opens it and how far to push: `WHEEL` in src/game/rules/wheel.ts; dropped guns lying about: `GROUND` in src/game/ground.ts.
 - How far zombies see, and what gives you away: `SIGHT` in src/game/rules/perception.ts.
+- The Howler: range it keeps, how often it screams, the stun, how many it calls: `HOWLER` in src/game/rules/zombies.ts; how many per round: `ROUNDS.specials.howler` in src/game/rules/rounds.ts.
+- Gas: cloud size and life, damage, coughing, how close a Gasbag gets before it bursts: `GAS` in src/game/rules/gas.ts; Gasbags per round: `ROUNDS.specials.gasbag`.
 - Zombie routes: how often they're worked out again (near / far): `NAV.repath` in src/game/rules/nav.ts.
 - Packs: sizes, spacing, when they break ranks, how far a loud noise pulls other packs: `PACKS` in src/game/rules/packs.ts.
 - Hearing (memory, walls, sounds ignored): `HEARING` in the same file; how far each sound carries: `NOISE` (events.ts) and `noise` in `GUNS`.

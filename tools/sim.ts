@@ -13,7 +13,8 @@
 // trench for the nearest defender (the player counts as closer: `lure`). The 24 riflemen fire every 6-11 s.
 import { WAVES, waveMakeup, isBig, healthMul, maxAliveFor, type Kind } from '../src/game/rules/waves.ts'
 import { roundSize, tanksIn, runnerShare } from '../src/game/rules/rounds.ts'
-import { ZOMBIES, zombieSpeed, blowDamage } from '../src/game/rules/zombies.ts'
+import { GAS } from '../src/game/rules/gas.ts'
+import { ZOMBIES, HOWLER, zombieSpeed, blowDamage, howlCalls } from '../src/game/rules/zombies.ts'
 import { SQUAD, REVIVE, squadHitChance, squadHitPart, squadDamage } from '../src/game/rules/squad.ts'
 import { GUNS, gunDamage, type GunId } from '../src/game/rules/guns.ts'
 import { PAY, killPay } from '../src/game/rules/pay.ts'
@@ -45,7 +46,7 @@ function rnd(): number { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math
 
 interface Defender { x: number; hp: number; alive: boolean; lure: number; isPlayer: boolean }
 interface Man extends Defender { skill: number; next: number; ammo: number; reload: number }
-interface Z { kind: Kind; hp: number; speed: number; crawling: boolean; x: number; d: number; state: 'advance' | 'tear' | 'climb' | 'trench'; goal: number; t: number; cool: number; blow: { t: number; who: Defender } | null }
+interface Z { kind: Kind; hp: number; speed: number; crawling: boolean; x: number; d: number; state: 'advance' | 'tear' | 'climb' | 'trench'; goal: number; t: number; cool: number; blow: { t: number; who: Defender } | null; howls?: number; howlT?: number }
 interface Held { id: GunId; mag: number; spare: number }
 
 export interface Result { wave: number; earned: number; spent: number; cause: string; kills: number }
@@ -95,6 +96,8 @@ export function playGame(modelName: string): Result {
   }
   const kill = (z: Z, part: string, weapon: string, byPlayer: boolean) => {
     z.hp = 0
+    // a Gasbag bursting in the trench beside you (Step 51): a few seconds of gas before you step out of it
+    if (z.kind === 'gasbag' && (z.state === 'trench' || z.state === 'tear' || z.d < 2) && Math.abs(z.x - me.x) < GAS.cloud.radius) hurt(me, GAS.dps * 0.6 * GAS.sim, 'gasbag')
     if (!byPlayer) return
     kills++
     earn(killPay({ weapon, part, head: part === 'head' }))
@@ -142,7 +145,8 @@ export function playGame(modelName: string): Result {
       const dx = Math.abs(z.x - me.x)
       const dist = z.state === 'trench' ? dx : z.d + 1
       if (z.state === 'trench' ? dx > 25 : z.d > M.view || dx > 22 + z.d * 0.4) continue
-      const score = z.state === 'trench' ? dist - 100 : dist
+      // a Howler in view goes first (Step 50: kill it before it screams again), unless something's in the trench
+      const score = z.state === 'trench' ? dist - 100 : z.kind === 'howler' ? dist - 60 : dist
       if (score < bd) { bd = score; best = z }
     }
     if (!best) {
@@ -272,6 +276,18 @@ export function playGame(modelName: string): Result {
       z.cool -= DT
       // blows land 0.38 s after the swing
       if (z.blow) { z.blow.t -= DT; if (z.blow.t <= 0) { const w = z.blow.who; if (w.alive && Math.abs(w.x - z.x) < 1.5 && (z.state === 'trench' || z.state === 'tear')) hurt(w, blowDamage(z.kind, z.crawling), z.kind); z.blow = null } }
+      if (z.kind === 'howler' && z.state === 'advance' && (z.howls ?? 0) < HOWLER.screams) {
+        // the Howler (Step 50): walks in to its distance, then screams every so often, calling more from the fog
+        const keep = (HOWLER.keep[0] + HOWLER.keep[1]) / 2
+        if (z.d > keep) z.d -= z.speed * DT
+        z.howlT = (z.howlT ?? 3) - DT
+        if (z.howlT <= 0 && z.d < HOWLER.keep[1] + 12) {
+          z.howlT = HOWLER.every; z.howls = (z.howls ?? 0) + 1
+          const n = howlCalls(rnd())
+          for (let i = 0; i < n; i++) queue.unshift(rnd() < HOWLER.callRunners ? 'runner' : 'shambler')
+        }
+        continue
+      }
       if (z.state === 'advance') {
         let slow = 1
         if (!z.crawling) for (const w of LINE.wire) if (Math.abs(z.d - w) < LINE.wireDepth) slow = z.kind === 'tank' ? ZOMBIES.wireSlow.tank : ZOMBIES.wireSlow.normal
@@ -297,6 +313,7 @@ export function playGame(modelName: string): Result {
         if (!tgt) continue
         const dx = tgt.x - z.x
         const sp = z.crawling ? ZOMBIES.crawl.other : z.speed
+        if (z.kind === 'gasbag' && Math.abs(dx) < GAS.reach) { kill(z, 'body', 'gas', false); continue } // it bursts on them
         if (Math.abs(dx) > 1.0) z.x += Math.sign(dx) * Math.min(Math.abs(dx) - 0.9, sp * DT)
         else if (z.cool <= 0 && !z.blow) { z.cool = ZOMBIES.hitEvery[z.kind]; z.blow = { t: 0.38, who: tgt } }
       }

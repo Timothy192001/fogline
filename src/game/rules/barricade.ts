@@ -9,7 +9,7 @@ export const BARRICADE = {
   /** Layers of sandbags in a full barricade. */
   segments: 5,
   /** Seconds a zombie takes to pull one layer off, by kind. */
-  tear: { shambler: 1.2, crawler: 1.6, runner: 0.9, tank: 0.5 } as Record<string, number>,
+  tear: { shambler: 1.2, crawler: 1.6, runner: 0.9, tank: 0.5, howler: 1.5, gasbag: 1.6 } as Record<string, number>,
   /** Seconds of holding use to put one layer back. */
   repair: 0.8,
   /** Share of zombies that make for a barricade (the rest climb the parapet anywhere). */

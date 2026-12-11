@@ -14,7 +14,8 @@ import { NAV, buildNav, navRoute, nextPoint, clampToNav } from './rules/nav.ts'
 import { separate, weave } from '../engine/steer.ts'
 import type { Gore } from './gore.ts'
 import { WAVES, waveMakeup, isBig, healthMul, maxAliveFor } from './rules/waves.ts'
-import { ZOMBIES, blowDamage } from './rules/zombies.ts'
+import { GAS } from './rules/gas.ts'
+import { ZOMBIES, HOWLER, blowDamage, howlCalls, howlerMove } from './rules/zombies.ts'
 import { bus } from './events.ts'
 import { BARRICADE, pickBarricade, tearTime } from './rules/barricade.ts'
 import { RUIN, inRuin, nearestBreach, aroundRuin, skirtRuin, keepInRuin, doorIn, doorOut, ruinWaypoint, offInnerWalls } from './rules/ruin.ts'
@@ -43,6 +44,8 @@ const MODELS: Record<ZombieKind, string[]> = {
   runner: ['zombie_runner'],
   crawler: ['zombie_crawler'],
   tank: ['zombie_heavy'],
+  howler: ['zombie_howler'],
+  gasbag: ['zombie_gasbag'],
 }
 
 
@@ -89,6 +92,12 @@ export class Horde {
   private time = 0
   /** Zombies of this wave still standing (so a kill is counted once, whoever made it). */
   private tracked = new Set<Zombie>()
+  /** Zombies a scream called out of the fog (Step 50), next to spawn: near x, behind z, making for (px, pz). */
+  private called: { x: number; z: number; px: number; pz: number }[] = []
+  /** Each Howler's clocks: time to its next scream allowed, and screams so far. */
+  private howls = new Map<Zombie, { cool: number; n: number }>()
+  /** Gasbags that have burst already (Step 51). */
+  private burst = new Set<Zombie>()
   /** Blows that land part-way through a swing. */
   private blows = new Map<Zombie, { t: number; target: Defender }>()
 
@@ -137,6 +146,7 @@ export class Horde {
   debugNextWave(): void {
     if (this.inBreak) { this.breakT = 0; return }
     this.queue.length = 0
+    this.called.length = 0
     this.debugKillAll()
   }
 
@@ -146,6 +156,8 @@ export class Horde {
     const zb = this.take(kind)
     if (!zb) return null
     zb.place(x, z, 0)
+    this.howls.delete(zb)
+    this.burst.delete(zb)
     this.goals.delete(zb)
     if (this.barricades) { const i = pickBarricade(x, this.barricades.xs, goBarricade ? 0 : 1); if (i >= 0) this.goals.set(zb, { i, t: 0 }) }
     return zb
@@ -173,6 +185,7 @@ export class Horde {
     const big = isBig(n)
     const q: ZombieKind[] = waveMakeup(n)
     this.queue = q
+    this.called.length = 0
     this.left = q.length
     this.inBreak = false
     this.spawnT = 0
@@ -199,6 +212,15 @@ export class Horde {
     this.inside.delete(z)
     hops.delete(z)
     this.tracked.add(z)
+    // called by a scream (Step 50): out of the fog behind the Howler, already coming for the player
+    if (this.called.length) {
+      const c = this.called.shift()!
+      this.put(z, THREE.MathUtils.clamp(c.x + (Math.random() - 0.5) * 16, T.x0 + 4, T.x1 - 4), Math.min(c.z - 15, -WAVES.spawnDist[0]) - Math.random() * 8, 0)
+      z.heardS = 1; z.heardAt = this.time; z.heardX = c.px; z.heardZ = c.pz
+      return
+    }
+    // the Howler walks alone, straight out of the fog in front
+    if (kind === 'howler') { this.put(z, x, zz, 0); return }
     // someone's holed up in the ruined farm: most come out of the fog all round it instead
     if (this.ruinHot && Math.random() < RUIN.aroundShare) {
       const [rx, rz] = aroundRuin(Math.random(), Math.random())
@@ -254,6 +276,8 @@ export class Horde {
   private put(z: Zombie, x: number, zz: number, heading: number): void {
     z.place(x, zz, heading)
     z.hp = Math.round(z.hp * healthMul(this.wave))
+    this.howls.delete(z)
+    this.burst.delete(z)
   }
 
   update(dt: number, cam: THREE.Camera): void {
@@ -293,6 +317,7 @@ export class Horde {
     for (const z of this.all) {
       if (!z.c.root.visible) continue
       if (z.alive) this.think(z, dt, sep[si++], sep)
+      if (z.kind === 'gasbag' && !this.burst.has(z)) this.gasbag(z)
       z.update(dt, cam)
       if (!z.alive) {
         if (this.tracked.delete(z)) { this.left--; this.killed++; this.onEvent?.({ type: 'kill', z }) }
@@ -348,6 +373,7 @@ export class Horde {
     if (hearing && Math.hypot(z.heardX - p.x, z.heardZ - p.z) < HEARING.arrive) z.heardS = 0 // found the place: listens again
     const knows = hearing || z.aware > 0 || (this.lineRange > 0 && p.z > T.front - this.lineRange) || !!tgt && !tgt.player && best < 6
 
+    if (z.kind === 'howler' && z.state === 'advance' && !this.inside.has(z) && this.howler(z, dt, tgt, me, sep)) return
     if (z.state === 'climb' && hops.has(z)) {
       // clambering over the rubble of a breach into the ruin
       const h = hops.get(z)!
@@ -562,6 +588,79 @@ export class Horde {
         this.blows.set(z, { t: 0.38, target: tgt })
       }
     }
+  }
+
+  /** The Howler (Step 50): hang back out in the open, `HOWLER.keep` m from the player, side-stepping; when it sees
+   *  them, stand and scream. False once it has screamed its fill (or there's no one): it comes in like the rest. */
+  private howler(z: Zombie, dt: number, tgt: Defender | null, me: { x: number; z: number; r: number }, sep: { x: number; z: number; r: number }[]): boolean {
+    let h = this.howls.get(z)
+    if (!h) { h = { cool: 2 + Math.random() * 3, n: 0 }; this.howls.set(z, h) }
+    const P = this.defenders.find((d) => d.player && d.alive) ?? tgt
+    const p = z.pos
+    if (!P) return false
+    h.cool -= dt
+    let dx = P.pos.x - p.x, dz = P.pos.z - p.z
+    const d = Math.hypot(dx, dz) || 1
+    dx /= d; dz /= d
+    if (z.howl > 0) {
+      // screaming: stand, face them
+      z.steerX = dx; z.steerZ = dz; z.slow = 0
+      return true
+    }
+    if (h.n >= HOWLER.screams) return false
+    if (h.cool <= 0 && z.aware > 0 && d < HOWLER.keep[1] + 12) {
+      this.scream(z, P.pos.x, P.pos.z)
+      h.cool = HOWLER.every; h.n++
+      z.steerX = dx; z.steerZ = dz; z.slow = 0
+      return true
+    }
+    const mv = howlerMove(d)
+    let sx = dx, sz = dz, slow = 1
+    if (mv === 'back') { sx = -dx; sz = -dz; slow = 0.8 }
+    else if (mv === 'hold') {
+      // side-step across their front, turning now and then
+      const side = Math.sin(this.time * 0.35 + z.seed * 9) > 0 ? 1 : -1
+      sx = -dz * side + dx * 0.15; sz = dx * side + dz * 0.15; slow = 0.45
+    }
+    const [ex, ez] = separate(me, sep, 1.5)
+    sx += ex * 0.6 + weave(this.time, z.seed, 0.15); sz += ez * 0.6
+    { const [kx, kz, ks] = skirtRuin(p.x, p.z); p.x = kx; p.z = kz; sx += ks * 0.5 }
+    const l = Math.hypot(sx, sz) || 1
+    z.steerX = sx / l; z.steerZ = sz / l
+    z.slow = slow
+    for (const wz of T.wire) if (Math.abs(p.z - wz) < 0.9) z.slow *= ZOMBIES.wireSlow.normal
+    // never into the trench while it hangs back, and inside the open stretch of the line
+    p.z = Math.min(p.z, T.front - 4)
+    const span = this.limits?.spanAt(p.x)
+    if (span) p.x = THREE.MathUtils.clamp(p.x, span[0] + 2, span[1] - 2)
+    return true
+  }
+
+  /** The Gasbag (Step 51): it bursts when it dies, or when it gets right up to someone (and that kills it). */
+  private gasbag(z: Zombie): void {
+    if (z.alive) {
+      let near = false
+      for (const d of this.defenders) if (d.alive && Math.hypot(d.pos.x - z.pos.x, d.pos.z - z.pos.z) < GAS.reach && Math.abs(d.pos.y - z.pos.y) < 2) near = true
+      if (!near) return
+      z.damage('torso', 1e6, new THREE.Vector3(0, 0, 1), false)
+    }
+    this.burst.add(z)
+    if (z.sacks) z.sacks.visible = false
+    bus.emit('gasBurst', { at: { x: z.pos.x, y: z.pos.y, z: z.pos.z } })
+  }
+
+  /** A Howler screams: every pack in earshot turns to it, the player close by is stunned (game.ts, `howl`), and
+   *  more come out of the fog behind it. */
+  private scream(z: Zombie, px: number, pz: number): void {
+    z.howl = HOWLER.scream
+    const at = { x: z.pos.x, y: z.pos.y + 1.7, z: z.pos.z }
+    bus.emit('howl', { at })
+    bus.emit('noise', { at, radius: HOWLER.radius, loudness: HOWLER.loudness, source: 'howl' })
+    const n = howlCalls(Math.random())
+    const kinds: ZombieKind[] = []
+    for (let i = 0; i < n; i++) { kinds.push(Math.random() < HOWLER.callRunners ? 'runner' : 'shambler'); this.called.push({ x: z.pos.x, z: z.pos.z, px, pz }) }
+    this.queue.unshift(...kinds)
+    this.left += n
   }
 
   /**

@@ -253,3 +253,6 @@ body.scoping .cross { display: none; }
 .wheel .slot span { display: block; font-weight: 400; font-size: 12px; opacity: 0.8; }
 .wheel .slot.held { border-color: rgba(230, 222, 200, 0.45); }
 .wheel .slot.sel { color: #fff; background: rgba(120, 96, 52, 0.85); border-color: rgba(255, 230, 170, 0.8); }
+/* gas (Steps 51-52): a sickly yellow-green tint over the view while you breathe it */
+.gas-tint { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 4;
+  background: radial-gradient(ellipse at center, rgba(150, 160, 50, 0.35) 0%, rgba(110, 125, 30, 0.85) 100%); transition: opacity 0.4s; }

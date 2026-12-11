@@ -157,7 +157,7 @@ export class Combat {
             const first = hit.severed[0]
             const bone = z.c.bones.get(PART[first].sever!)
             const at = bone ? bone.getWorldPosition(new THREE.Vector3()) : res.point
-            this.gore.sever(first, at, dir, z.stump(first))
+            this.gore.sever(first, at, dir, z.stump(first), z.kind === 'howler')
             this.audio.play('flesh', { at, volume: 1, ref: 5, rate: 0.7 })
           }
           hitAny = true

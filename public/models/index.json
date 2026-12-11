@@ -35,6 +35,11 @@
     "kind": "zombie"
   },
   {
+    "id": "zombie_gasbag",
+    "name": "Gasbag",
+    "kind": "zombie"
+  },
+  {
     "id": "zombie_heavy",
     "name": "Heavy dead",
     "kind": "zombie"
@@ -42,6 +47,11 @@
   {
     "id": "zombie_helmet",
     "name": "Helmeted dead",
+    "kind": "zombie"
+  },
+  {
+    "id": "zombie_howler",
+    "name": "Howler",
     "kind": "zombie"
   },
   {

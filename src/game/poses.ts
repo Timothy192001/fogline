@@ -43,6 +43,24 @@ export function shamble(body: Body, t: number, seed: number, reach = 1, armsGone
   }
 }
 
+/** The Howler's scream (Step 50): back arched, head thrown back, arms flung out and down, shaking. `k` 0..1 blends it in. */
+export function howlPose(body: Body, t: number, k: number): void {
+  if (k <= 0) return
+  frame(body)
+  const shake = Math.sin(t * 41) * 0.04
+  body.twist('spine_02', R, (0.28 + shake) * k)
+  body.twist('spine_03', R, 0.18 * k)
+  body.twist('neck_01', R, 0.35 * k)
+  body.twist('Head', R, (0.45 + shake * 2) * k)
+  for (const side of ['l', 'r'] as const) {
+    const sg = side === 'l' ? -1 : 1
+    D.copy(R).multiplyScalar(sg).addScaledVector(U, -0.35).addScaledVector(F, 0.25).normalize()
+    body.aim(`upperarm_${side}`, `lowerarm_${side}`, D, k)
+    D.copy(R).multiplyScalar(sg * 0.8).addScaledVector(U, -0.6 + shake).addScaledVector(F, 0.3).normalize()
+    body.aim(`lowerarm_${side}`, `hand_${side}`, D, k)
+  }
+}
+
 /**
  * Crawling on the ground (lost a leg, or a born crawler). The body is tipped forward flat by the
  * caller (root rotation); this pulls with the arms in turn and drags the legs.
