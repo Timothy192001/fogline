@@ -9,9 +9,10 @@ import type { Audio } from '../engine/audio.ts'
 import type { MixGroup } from '../engine/mix.ts'
 import { settings } from '../engine/settings.ts'
 import type { Zombie } from './zombie.ts'
-import { T, inTrench } from './map.ts'
+import { T, inTrench, outsideHeight } from './map.ts'
 import { FX } from '../engine/gunfx.ts'
 import { GAITFX } from '../engine/gait.ts'
+import { Barrage } from './barrage.ts'
 
 type Loop = { stop(): void; gain: GainNode } | null
 /** What the soundscape needs to know about each soldier on the fire step. */
@@ -65,7 +66,21 @@ export class Soundscape {
   flare: THREE.PointLight | null = null
   private flareFizz: Loop = null
 
-  constructor(private audio: Audio) {
+  /** The flashes of the shelling (seen before it's heard), when the game hands us the scene. */
+  readonly barrage: Barrage | null
+  /** Sounds waiting for their flash's light to have got here first (s left, then play). */
+  private later: { t: number; go: () => void }[] = []
+  private lastCam = new THREE.Vector3()
+
+  constructor(private audio: Audio, scene?: THREE.Scene) {
+    this.barrage = scene ? new Barrage(scene) : null
+    // far down the line: the odd heavy flash rumbles in a second or so later, faint
+    if (this.barrage) this.barrage.onFar = (a, d) => {
+      this.later.push({ t: d / 343, go: () => {
+        const at = new THREE.Vector3(Math.cos(a) * 150, 0, -Math.sin(a) * 150).add(this.lastCam)
+        this.audio.play('boom', { at, ref: 40, volume: 0.22 + Math.random() * 0.15, group: 'ambience', reverb: 0.6, rate: 0.7 + Math.random() * 0.15 })
+      } })
+    }
     // the parapet between the player (down in the trench) and anything out in the field
     audio.occlusion = (at) => (inTrench(at.x, at.z) ? 0 : audio.enclosed)
     // third person: an empty case clinks where it first strikes the duckboards (the recording carries its own
@@ -272,6 +287,14 @@ export class Soundscape {
     }
 
     // far shelling now and then (and a little shake when it's nearer)
+    this.lastCam.copy(o.cam.position)
+    this.barrage?.update(dt, o.cam)
+    for (let i = this.later.length - 1; i >= 0; i--) {
+      const l = this.later[i]
+      if ((l.t -= dt) > 0) continue
+      this.later.splice(i, 1)
+      l.go()
+    }
     this.boomT -= dt
     if (this.boomT <= 0) {
       this.boomT = 12 + Math.random() * 28
@@ -279,8 +302,14 @@ export class Soundscape {
       // somewhere out front or off to the sides, 70-145 m away (inside the 160 m cut-off for 3D sounds)
       const a = Math.random() * Math.PI, d = 145 - near * 75
       const at = new THREE.Vector3(Math.cos(a) * d, 0, -Math.sin(a) * d).add(o.cam.position)
-      this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5 })
-      if (near > 0.7) o.onBoom?.((near - 0.7) * 0.4)
+      // the flash first, out in the fog; the sound (and the shake) arrive d / 343 s later
+      if (this.barrage) at.y = outsideHeight(at.x, at.z)
+      this.barrage?.shell(at, near)
+      const onBoom = o.onBoom
+      this.later.push({ t: this.barrage ? d / 343 : 0, go: () => {
+        this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5 })
+        if (near > 0.7) onBoom?.((near - 0.7) * 0.4)
+      } })
     }
 
     // boxed in: head below the parapet down in the trench (crouched on the fire step, or on the duckboards)

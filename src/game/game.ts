@@ -181,7 +181,7 @@ export class Game {
       }
     }
     loads.push(this.horde.preload())
-    this.sound = new Soundscape(this.audio)
+    this.sound = new Soundscape(this.audio, this.stage.scene) // Sound chat: the scene, for the shell flashes
     this.squad = new Squad(st.scene, this.audio, this.combat.puffs, this.combat.gore)
     this.squad.onCallout = (c) => { this.combat.hud.callout(c.who, c.text); this.sound.shout(c.who) }
     this.sound.men = this.squad.men
