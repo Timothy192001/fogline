@@ -31,13 +31,15 @@ export const FIELD = {
   tank: { x: 17, z: -41, yaw: 0.7 },
   wagon: { x: -11, z: -31, yaw: -0.4 },
   wall: { x: -33, z: -58, yaw: 0.25 },
-  /** The heaviest meshes are drawn in strips this wide (m), so what's out of view isn't drawn. */
-  chunk: 48,
+  /** Drawn in squares this wide (m); small props not drawn past `far` (m); shadows only from squares reaching nearer than `shadowZ`. */
+  tile: 40,
+  far: 75,
+  shadowZ: -40,
   /** Duckboard tracks out from the trench: start x, and how far they wander. */
   tracks: [-62, -21, 24, 66], // the front ladders (map.ts T.over) and the lanes cut through the wire (WIRE.lanes)
 }
 
-export interface FieldMesh { geos: THREE.BufferGeometry[]; mat: THREE.Material; name: string; shadow: boolean; solid: boolean }
+export interface FieldMesh { geos: THREE.BufferGeometry[]; mat: THREE.Material; name: string; shadow: boolean; solid: boolean; centre?: THREE.Vector3; far?: number }
 export interface FieldBox { minX: number; maxX: number; minZ: number; maxZ: number; top: number }
 
 /** Materials: map.ts's textured wood and bark (so planks look like the trench's); the rest are ours. */
@@ -490,19 +492,48 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     { geos: L.wood, mat: mats.wood, name: 'field-posts', shadow: false, solid: true },
     { geos: L.bark, mat: mats.bark, name: 'field-trees', shadow: true, solid: true },
   ]
-  // the big ones are cut into FIELD.chunk-metre strips along x, so the camera skips the strips out of view
+  // cut into FIELD.tile-metre squares: the camera skips squares out of view, small props aren't drawn beyond
+  // FIELD.far (the fog has them by then), and only squares near the trench cast shadows (the moon's shadow map
+  // is drawn tight round the player, so far casters would only cost)
   const out: FieldMesh[] = []
+  const small = ['field-bodies', 'field-iron', 'field-posts'] // many small things: tiled, dropped when far
   for (const m of meshes) {
     if (!m.geos.length) continue
-    if (!['field-bodies', 'field-iron', 'field-posts'].includes(m.name)) { out.push(m); continue }
-    const bins = new Map<number, THREE.BufferGeometry[]>()
+    // the few big things (the tank, the wall, the stumps, the heads and hands) stay one mesh each; they're
+    // mostly well out, so they cast no shadow
+    if (!small.includes(m.name)) { out.push({ ...m, shadow: false }); continue }
+    const bins = new Map<string, THREE.BufferGeometry[]>()
     for (const g of m.geos) {
       g.computeBoundingBox()
-      const k = Math.floor((g.boundingBox!.min.x + g.boundingBox!.max.x) / 2 / FIELD.chunk)
+      const bb = g.boundingBox!
+      const k = `${Math.floor((bb.min.x + bb.max.x) / 2 / FIELD.tile)},${Math.floor((bb.min.z + bb.max.z) / 2 / FIELD.tile)}`
       if (!bins.has(k)) bins.set(k, [])
       bins.get(k)!.push(g)
     }
-    for (const geos of bins.values()) out.push({ ...m, geos })
+    for (const [k, geos] of bins) {
+      const [ix, iz] = k.split(',').map(Number)
+      const centre = new THREE.Vector3((ix + 0.5) * FIELD.tile, 0, (iz + 0.5) * FIELD.tile)
+      for (const g of geos) g.translate(-centre.x, 0, -centre.z)
+      out.push({ ...m, geos, centre, shadow: m.shadow && (iz + 1) * FIELD.tile > FIELD.shadowZ, far: FIELD.far })
+    }
   }
   return { meshes: out, boxes }
+}
+
+/** Put the field into the scene through map.ts's add() (merge, shadows, solids): each tile at its centre, the
+ *  small-prop tiles inside an LOD that drops them beyond their `far` distance. */
+export function placeField(f: { meshes: FieldMesh[] }, scene: THREE.Scene, add: (geos: THREE.BufferGeometry[], mat: THREE.Material, name: string, shadow: boolean, solid: boolean) => THREE.Mesh | null): void {
+  for (const x of f.meshes) {
+    const m = add(x.geos, x.mat, x.name, x.shadow, x.solid)
+    if (!m || !x.centre) continue
+    if (!x.far) { m.position.copy(x.centre); m.updateMatrixWorld(); continue }
+    scene.remove(m)
+    const lod = new THREE.LOD()
+    lod.name = x.name + '-lod'
+    lod.position.copy(x.centre)
+    lod.addLevel(m, 0)
+    lod.addLevel(new THREE.Object3D(), x.far)
+    scene.add(lod)
+    lod.updateMatrixWorld(true)
+  }
 }
