@@ -21,6 +21,19 @@ export const LIGHTS = {
   exposure: 1.2,
 }
 
+/**
+ * Realism Stage 1: readable night on phones. Low and Medium have no ambient occlusion, eye adaptation or
+ * cascaded shadows, so the gaps between torch pools went near-black on a phone screen. These lift the sky fill
+ * (walls, ground), the probe light (people), the exposure a little, and the cool rim on the dead. The fires keep
+ * their warmth because the fill is cool and the tone mapper rolls the flames off.
+ */
+export const READABLE: Record<'low' | 'medium' | 'high' | 'ultra', { fill: number; exposure: number; rim: number }> = {
+  low: { fill: 1.9, exposure: 1.12, rim: 0.16 },
+  medium: { fill: 1.6, exposure: 1.08, rim: 0.13 },
+  high: { fill: 1.2, exposure: 1, rim: 0.09 },
+  ultra: { fill: 1.15, exposure: 1, rim: 0.08 },
+}
+
 /** Candela for a bare flame of `lm` lumens, with the night gain. */
 export function candela(lm: number): number {
   return (lm / (4 * Math.PI)) * LIGHTS.nightGain
@@ -64,12 +77,12 @@ export function fireLight(kind: FireKind): THREE.PointLight {
 }
 
 /** Set the stage's moon and sky fill from LIGHTS. */
-export function applyMoon(sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight): void {
+export function applyMoon(sun: THREE.DirectionalLight, hemi: THREE.HemisphereLight, fill = 1): void {
   sun.color.copy(kelvinColor(LIGHTS.moon.kelvin, LIGHTS.moon.blue))
   sun.intensity = moonLux()
   hemi.color.set(LIGHTS.skyFill.sky)
   hemi.groundColor.set(LIGHTS.skyFill.ground)
-  hemi.intensity = moonLux() * LIGHTS.skyFill.share
+  hemi.intensity = moonLux() * LIGHTS.skyFill.share * fill
 }
 
 // ---- Tone mapping and eye adaptation (Step 14) ----

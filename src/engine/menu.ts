@@ -12,6 +12,7 @@ type Row =
 
 const ROWS: Row[] = [
   { kind: 'choice', key: 'quality', label: 'Graphics', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
+  { kind: 'slider', key: 'brightness', label: 'Brightness', min: 0.6, max: 1.8, step: 0.05 },
   { kind: 'choice', key: 'view', label: 'View', options: [['shoulder', 'Over the shoulder'], ['first', 'First person']] },
   { kind: 'choice', key: 'gore', label: 'Gore', options: [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'Off']] },
   { kind: 'toggle', key: 'rain', label: 'Rain' },

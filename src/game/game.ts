@@ -23,7 +23,7 @@ import { createStage, type Stage } from '../engine/stage.ts'
 import { Input, type Controls } from '../engine/input.ts'
 import { FpsPlayer, FPS } from '../engine/fps.ts'
 import { PerfGovernor } from '../engine/perf.ts'
-import { settings, onSettings, getStored, setStored, updateSettings } from '../engine/settings.ts'
+import { settings, onSettings, getStored, setStored, updateSettings, brightnessGain } from '../engine/settings.ts'
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
@@ -2391,7 +2391,7 @@ export class Game {
     st.sun.intensity *= L.sunIntensity / base.sunIntensity
     st.scene.environmentIntensity *= L.envIntensity / base.envIntensity
     st.sun.color.setHex(L.sunColor); st.hemi.color.setHex(L.hemiSky); st.hemi.groundColor.setHex(L.hemiGround)
-    st.renderer.toneMappingExposure = L.exposure
+    st.renderer.toneMappingExposure = L.exposure * brightnessGain() // Realism Stage 1: Settings > Brightness
     const u = (st.sky.material as THREE.ShaderMaterial).uniforms
     u.uHorizon.value.setRGB(...L.horizon, THREE.SRGBColorSpace); u.uMid.value.setRGB(...L.mid, THREE.SRGBColorSpace); u.uZenith.value.setRGB(...L.zenith, THREE.SRGBColorSpace)
     u.uGlow.value.setRGB(...L.glow, THREE.SRGBColorSpace); u.uCloudLit.value.setRGB(...L.cloudLit, THREE.SRGBColorSpace); u.uCloudShade.value.setRGB(...L.cloudShade, THREE.SRGBColorSpace)
