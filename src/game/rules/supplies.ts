@@ -36,10 +36,11 @@ export const SUPPLIES = {
 
 export function startStock(): Stock { return { ...SUPPLIES.start } }
 
-/** What one night costs: men alive (squad + the player), zombies the line put down, men patched up at dawn. */
-export function nightCost(men: number, kills: number, wounded: number): Stock {
+/** What one night costs: men alive (squad + the player), zombies the line put down, men patched up at dawn.
+ *  `foodMul`: the Field Kitchen's saving (Step 67, rules/kitchen.ts). */
+export function nightCost(men: number, kills: number, wounded: number, foodMul = 1): Stock {
   return {
-    food: men * SUPPLIES.foodPerMan,
+    food: Math.round(men * SUPPLIES.foodPerMan * foodMul * 10) / 10,
     medicine: wounded * SUPPLIES.medicinePerWounded,
     ammo: men * SUPPLIES.ammoPerMan + kills * SUPPLIES.ammoPerKill,
     materials: 0,

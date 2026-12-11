@@ -608,6 +608,19 @@ Workshop recipes (crafting.ts). New: the campaign saves what you carry as `gear`
 the wear); Continue puts it back (`vm.restoreKit`), so found guns and mods are no longer lost. What a worn weapon
 does (jams, a blade that breaks) is Step 73. Event `repaired`.
 
+**Field Kitchen, stores and bunks (Step 67):** rules in src/game/rules/kitchen.ts (`KITCHEN`: food used a night x
+1 / 0.7 / 0.65 / 0.6 by kitchen level, the food a ration tin takes, the level-2 rum store (a tot a day into the dump
+for half a food), and `startBeds` (10: the line's own dugouts); `foodMul`, `bedShort`, `rumToday`, tested;
+`nightCost` takes the kitchen's multiplier). At dawn the night's food is cut by the kitchen that was working that
+night; the rum store fills at dawn. The day screen's Make tab has a Field Kitchen part (what it saves; **Pack a ration
+tin** for raids, from the section's food). Beds: 10 in the line's dugouts plus finished Dugout bunks (8/10/12 by
+level, large slot) and Trench shelters (3/4/5, small slot); men without one show as a problem line at the top of the
+day screen on every tab (`problems()` in game.ts) and on the Base tab. Being tired and shaken without a bed, and the
+hot meals' and rum's nerve, come with Steps 70-71. Models (Step 64's facilities.ts): stove with a chimney and a lit
+fire door, dixies and a crate of tins (a rum jar from level 2); two-tier bunks, more of them each level; a tin
+lean-to over a bench. They are built from boxes in the HQ dugout's style rather than reusing its meshes, which are
+made in place.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -698,6 +711,7 @@ does (jams, a blade that breaks) is Step 73. Event `repaired`.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Field Kitchen and beds: food saved by level, ration tin cost, the rum store, the line's own beds: `KITCHEN` (src/game/rules/kitchen.ts).
 - Workshop: how fast guns and blades wear, repair costs by level, the repair kit, each mod's cost: `WORKSHOP` (src/game/rules/workshop.ts).
 - Aid Post: how fast wounds heal with and without it, when a man counts as wounded: `AID` (src/game/rules/aidpost.ts).
 - Base: slot places, men per work party, each facility's cost, upkeep and beds per level: `BASE` (src/game/base.ts).

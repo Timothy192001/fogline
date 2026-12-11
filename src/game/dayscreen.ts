@@ -3,6 +3,7 @@
 import type { CraftRow, RecipeId } from './crafting.ts'
 import { craftHtml } from './craftview.ts'
 import { BASE, FACILITY_IDS, slotSize, slotAt, whyNot, nextCost, beds, jobs, type BaseData, type FacilityId } from './base.ts'
+import { KITCHEN } from './rules/kitchen.ts'
 import { SUPPLIES, SUPPLY_IDS, nightsLeft, type Stock, type Supply } from './rules/supplies.ts'
 
 export interface DayInfo {
@@ -28,7 +29,10 @@ export interface DayInfo {
   /** What the facilities use a day (counted into nights left). */
   upkeep: Stock
   /** Step 66: the Workshop: what it says, and a row per carried weapon (condition, and buttons: [action, label, why not]). */
-  shop: { note: string; rows: { name: string; cond: string; acts: [string, string, string][] }[] }
+  shop: { note: string; rows: { name: string; cond: string; acts: [string, string, string][] }[]; kitchen: [string, string, string][]; kitchenNote: string }
+  /** Step 67: food used a night x this (the kitchen), and what's wrong in the line (shown on every tab). */
+  foodMul: number
+  problems: string[]
   /** Step 62: the crafting list. */
   craft: CraftRow[]
 }
@@ -105,7 +109,8 @@ export class DayScreen {
       }
       case 'make': return '<p class="dim">Make things from what you carry and what\'s in the dump. Some need a facility in the line.</p>' + craftHtml(d.craft) +
         `<h3 class="day-h">Workshop</h3><p class="dim">${d.shop.note}</p>` +
-        (d.shop.rows.length ? `<div class="craft-list">${d.shop.rows.map((r) => `<div class="craft-row shop"><span class="craft-name">${r.name} <i>${r.cond}</i></span><span class="slot-opts">${r.acts.map(([a, l, why]) => `<button data-a="wk-${a}"${why ? ' disabled' : ''} title="${why}">${l}</button>`).join('')}</span></div>`).join('')}</div>` : '')
+        (d.shop.rows.length ? `<div class="craft-list">${d.shop.rows.map((r) => `<div class="craft-row shop"><span class="craft-name">${r.name} <i>${r.cond}</i></span><span class="slot-opts">${r.acts.map(([a, l, why]) => `<button data-a="wk-${a}"${why ? ' disabled' : ''} title="${why}">${l}</button>`).join('')}</span></div>`).join('')}</div>` : '') +
+        `<h3 class="day-h">Field Kitchen</h3><p class="dim">${d.shop.kitchenNote}</p>` + (d.shop.kitchen.length ? `<div class="slot-opts">${d.shop.kitchen.map(([a, l, why]) => `<button data-a="wk-${a}"${why ? ' disabled' : ''} title="${why}">${l}</button>`).join('')}</div>` : '')
       case 'base': return this.baseTab()
       case 'raids': return '<p class="dim">Raids over the top: coming soon.</p>'
       default: return '<p class="dim">Orders from HQ on the field telephone: coming soon.</p>'
@@ -135,14 +140,14 @@ export class DayScreen {
       return `<div class="slot"><span class="slot-name">${f.name}${s.level ? ` · level ${s.level}` : ''}<i>${lv ? lv.does + (up(lv.upkeep) ? ` · uses ${up(lv.upkeep)} a day` : '') : f.levels[0].does}</i>${nxt}</span><div class="slot-opts">${upBtn}</div></div>`
     }).join('')
     return `<p class="dim">Build in the slots along the support trench with materials. Work is done in the next night by a party of ${BASE.workers} men a job, off the fire step till dawn.</p>` +
-      `<p>Beds: ${bed} for ${men} men${work ? ` · ${work} job${work === 1 ? '' : 's'} tonight` : ''}</p>` +
+      `<p>Beds: ${bed + KITCHEN.startBeds} for ${men} men (${KITCHEN.startBeds} in the line's dugouts)${bed + KITCHEN.startBeds < men ? ' <span class="warn">(short)</span>' : ''}${work ? ` · ${work} job${work === 1 ? '' : 's'} tonight` : ''}</p>` +
       `<div class="slots">${rows}</div>`
   }
 
   /** "3 nights" left of supply k at tonight's rate. */
   private left(k: Supply): string {
     const d = this.info!, men = d.menAlive + 1
-    const per = (k === 'food' ? men * SUPPLIES.foodPerMan : k === 'fuel' ? SUPPLIES.fuelPerNight : k === 'ammo' ? men * SUPPLIES.ammoPerMan : 0) + (d.upkeep[k] ?? 0)
+    const per = (k === 'food' ? men * SUPPLIES.foodPerMan * d.foodMul : k === 'fuel' ? SUPPLIES.fuelPerNight : k === 'ammo' ? men * SUPPLIES.ammoPerMan : 0) + (d.upkeep[k] ?? 0)
     if (!per) return k === 'materials' ? 'for building' : 'for the wounded'
     const n = nightsLeft(d.supplies[k], per)
     return n === 0 ? 'none left' : `${n} night${n === 1 ? '' : 's'}`
@@ -155,6 +160,7 @@ export class DayScreen {
         <h2>${d.night === 1 ? 'Last Stand' : `Day ${d.night - 1}`}</h2>
         <p class="day-sub">${d.night === 1 ? 'Dusk is coming. The first night in the line.' : `Night ${d.night - 1} held. ${d.kills.toLocaleString('en-GB')} of them put down so far.`}</p>
         <div class="sup-bar">${SUPPLY_IDS.map((k) => `<span class="${d.short.includes(k) || this.left(k) === 'none left' ? 'short' : ''}"><b>${SUPPLIES.names[k]}</b>${fmt(d.supplies[k])}<small>${this.left(k)}</small></span>`).join('')}</div>
+        ${d.problems.map((p) => `<p class="day-problem">${p}</p>`).join('')}
         <div class="day-tabs">${TABS.map(([id, t]) => `<button data-a="tab-${id}" class="${id === this.tab ? 'on' : ''}">${t}</button>`).join('')}</div>
         <div class="day-body">${this.body()}</div>
         <button data-a="standto" class="big">Stand to · Night ${d.night} of ${d.nights}</button>

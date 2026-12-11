@@ -339,3 +339,4 @@ body.scoping .cross { display: none; }
 .craft-row.shop { flex-wrap: wrap; padding-bottom: 8px; }
 .craft-row.shop .craft-name { flex: 1 1 100%; }
 .craft-row.shop .craft-name i { display: inline; margin-left: 6px; }
+.day-problem { margin: 0; padding: 4px 8px; font-size: 13px; color: #e8b070; background: rgba(224,160,96,0.1); border-left: 3px solid #e0a060; }

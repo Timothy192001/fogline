@@ -106,9 +106,10 @@ import { craft, craftList, pooled, RECIPES, type Facilities, type RecipeId } fro
 import { DUMP, dropOff } from './rules/dump.ts'
 import { NET } from './rules/trenchnet.ts'
 import { buildDump } from './dump.ts'
-import { BASE, order, finishWork, upkeep, levels, jobs, slotAt, slotSize, type FacilityId } from './base.ts'
+import { BASE, order, finishWork, upkeep, levels, jobs, beds, slotAt, slotSize, type FacilityId } from './base.ts'
 import { FacilityModels } from './facilities.ts'
 import { healDay, isWounded, AID } from './rules/aidpost.ts'
+import { KITCHEN, foodMul, bedShort, rumToday } from './rules/kitchen.ts'
 import { WORKSHOP, Wear, wearShot, wearBlow, repairCost, kitRepair, condWord } from './rules/workshop.ts'
 import { MODS, MOD_ORDER, canFit, type ModId } from './rules/mods.ts'
 import { MELEE, type MeleeId } from './rules/melee.ts'
@@ -474,13 +475,17 @@ export class Game {
     const kills = this.horde.killed - this.nightKills0
     // Step 61: the night's cost to the section's supplies (men alive incl. you, kills, men to patch up)
     const alive = this.squad.men.filter((m) => m.alive)
-    const spent = spendNight(c.supplies, addStock(nightCost(alive.length + 1, kills, alive.filter((m) => isWounded(m.hp, SQUAD.hp)).length), upkeep(c.base)))
+    const kitchenLv = levels(c.base).kitchen ?? 0 // Step 67: hot meals from the Field Kitchen mean less food used
+    const spent = spendNight(c.supplies, addStock(nightCost(alive.length + 1, kills, alive.filter((m) => isWounded(m.hp, SQUAD.hp)).length, foodMul(kitchenLv)), upkeep(c.base)))
     // Step 64: tonight's building work is finished
     const work = finishWork(c.base)
     this.campaign = nightDone(c, deadNow, kills)
     this.campaign.supplies = spent.stock
     this.campaign.short = spent.short
     this.campaign.inv = this.inv.toJSON()
+    // Step 67: the kitchen's rum store puts a tot a day in the dump (level 2)
+    const rum = rumToday(levels(work.base).kitchen ?? 0, this.campaign.supplies.food)
+    if (rum) { this.dumpStore.add('rum', rum); this.campaign.supplies = addStock(this.campaign.supplies, { food: -rum * KITCHEN.rumFood }) }
     this.campaign.store = this.dumpStore.toJSON()
     this.campaign.gear = this.gearJSON()
     this.campaign.base = work.base
@@ -519,6 +524,8 @@ export class Game {
       store: this.dumpStore.grouped().flatMap((g) => g.items).map(({ id, n }) => ({ id, n, name: ITEMS[id].name })),
       craft: craftList(pooled(this.dumpStore, this.inv), this.facilities()),
       shop: this.shopView(),
+      foodMul: foodMul(levels(c.base).kitchen ?? 0),
+      problems: this.problems(),
       base: c.base, upkeep: upkeep(c.base),
       wounded: men.flatMap((m) => (m.alive && isWounded(m.hp, SQUAD.hp) ? [{ name: m.name, pct: Math.round((m.hp / SQUAD.hp) * 100) }] : [])),
       aid: { level: levels(c.base).aidPost ?? 0, heal: AID.heal, medicine: c.supplies.medicine > 0 },
@@ -706,6 +713,8 @@ export class Game {
   /** Step 66: the day screen's Workshop: a row per carried weapon with its condition, repair and mod buttons. */
   private shopView(): DayInfo['shop'] {
     const c = this.campaign!, lv = levels(c.base).workshop ?? 0, vm = this.combat.vm, mat = c.supplies.materials
+    const k = levels(c.base).kitchen ?? 0
+    const kitchen: [string, string, string][] = k ? [['ration', `Pack a ration tin · ${KITCHEN.rationFood} food`, c.supplies.food < KITCHEN.rationFood ? 'Not enough food' : '']] : []
     const note = !lv ? 'Build a Workshop on the Base tab to repair weapons and make mods. A repair kit mends the gun in your hands anywhere.'
       : `Workshop level ${lv}: repairs cost ${WORKSHOP.repairPer10[lv]} materials for each 10%.${lv >= WORKSHOP.modsFrom ? ' It makes mods too.' : ` Mods from level ${WORKSHOP.modsFrom}.`}`
     const have = pooled(this.dumpStore, this.inv)
@@ -728,14 +737,27 @@ export class Game {
       const mods = k.startsWith('gun:') ? vm.modsOf(k.slice(4) as GunId).map((m) => MODS[m].name.toLowerCase()) : []
       rows.push({ name, cond: `${condWord(cond)} (${Math.round(cond * 100)}%)${mods.length ? ' · ' + mods.join(', ') : ''}`, acts })
     }
-    return { note, rows }
+    return { note, rows, kitchen, kitchenNote: k ? `Field Kitchen level ${k}: the men use ${Math.round((1 - foodMul(k)) * 100)}% less food a night.${k >= KITCHEN.rumFrom ? ' A tot of rum goes in the dump each day.' : ''}` : 'Build a Field Kitchen on the Base tab: hot meals use less food, and it packs rations for raids.' }
+  }
+
+  /** Step 67: what's wrong in the line, shown at the top of the day screen. */
+  private problems(): string[] {
+    const c = this.campaign!, out: string[] = []
+    const men = this.squad.men.filter((m) => m.alive).length + 1, short = bedShort(men, beds(c.base))
+    if (short) out.push(`${short} men have no bed: they'll be tired and shaken. Build bunks or shelters on the Base tab.`)
+    return out
   }
 
   private shopAction(a: string): void {
     const c = this.campaign
     if (!c) return
     const lv = levels(c.base).workshop ?? 0
-    if (a.startsWith('repair-')) {
+    if (a === 'ration') { // Step 67: the kitchen packs a ration tin for a raid
+      if (!(levels(c.base).kitchen ?? 0) || c.supplies.food < KITCHEN.rationFood) return
+      c.supplies = addStock(c.supplies, { food: -KITCHEN.rationFood })
+      this.inv.add('ration', 1)
+      this.audio.play('paper', { volume: 0.5, group: 'effects' })
+    } else if (a.startsWith('repair-')) {
       const k = a.slice(7), cost = repairCost(this.wear.get(k), lv)
       if (cost === null || c.supplies.materials < cost) return
       c.supplies = addStock(c.supplies, { materials: -cost })
