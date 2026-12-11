@@ -1,0 +1,137 @@
+# Blighthold progress
+Plan: BLIGHTHOLD_MASTER_PLAN.md
+
+| Step | Title | Status | Commit | Note |
+|---|---|---|---|---|
+| 1 | Groundwork and baseline | TODO | | |
+| 2 | Test runner (reuse or add) | TODO | | |
+| 3 | The mode card | TODO | | |
+| 4 | The lazy-loaded Blighthold chunk | TODO | | |
+| 5 | Split loading so each mode only downloads its own things | TODO | | |
+| 6 | Size check (`npm run size`) | TODO | | |
+| 7 | Memory accounting and the dispose path | TODO | | |
+| 8 | Quality tiers for Blighthold | TODO | | |
+| 9 | The Close-up Bench | TODO | | |
+| 10 | First playable shell | TODO | | |
+| 11 | Look bible and reference spots | TODO | | |
+| 12 | Phase A check | TODO | | |
+| 13 | Physically based light units and colour pipeline | TODO | | |
+| 14 | Tone mapping and exposure (PICK) | TODO | | |
+| 15 | Moonlight, sky and stars | TODO | | |
+| 16 | Fire light that feels real | TODO | | |
+| 17 | Baked "GI look" with light probes (KCD II idea) | TODO | | |
+| 18 | Shadows | TODO | | |
+| 19 | Fog you can feel | TODO | | |
+| 20 | Reflections and wet surfaces | TODO | | |
+| 21 | Anti-aliasing and sharpness | TODO | | |
+| 22 | Ambient occlusion and contact detail | TODO | | |
+| 23 | Post-processing discipline | TODO | | |
+| 24 | Texture pipeline: compression and streaming | TODO | | |
+| 25 | Model pipeline: meshopt and LOD | TODO | | |
+| 26 | Light phase check | TODO | | |
+| 27 | Forge setup for Blighthold | TODO | | |
+| 28 | The cast list (recipes) | TODO | | |
+| 29 | Skin texture density and the hero set | TODO | | |
+| 30 | Skin shader | TODO | | |
+| 31 | Pores and micro detail | TODO | | |
+| 32 | Hands and fingernails, part 1: geometry and texture | TODO | | |
+| 33 | Hands and fingernails, part 2: material | TODO | | |
+| 34 | First-person arms (the most-seen close-up) | TODO | | |
+| 35 | Hands that live | TODO | | |
+| 36 | Eyes | TODO | | |
+| 37 | Eyelashes, brows and fine hair | TODO | | |
+| 38 | Teeth, tongue and mouth | TODO | | |
+| 39 | Hair, part 1: head hair cards | TODO | | |
+| 40 | Hair, part 2: beards and stubble | TODO | | |
+| 41 | Faces that move | TODO | | |
+| 42 | Scars, wounds and bruises (living) | TODO | | |
+| 43 | Skin tone, age and weather realism | TODO | | |
+| 44 | Dirt, blood, wet and soot layers (KCD II idea) | TODO | | |
+| 45 | The crowd and far people | TODO | | |
+| 46 | People phase check | TODO | | |
+| 47 | Fabric library | TODO | | |
+| 48 | Cloth shading | TODO | | |
+| 49 | Leather | TODO | | |
+| 50 | Mail (chainmail) | TODO | | |
+| 51 | Plate and steel | TODO | | |
+| 52 | The Layered Kit (KCD II idea) | TODO | | |
+| 53 | Cloth motion | TODO | | |
+| 54 | Wear, tear and damage on kit | TODO | | |
+| 55 | Heraldry and dyes (original only) | TODO | | |
+| 56 | Sword and blade materials | TODO | | |
+| 57 | Axes, maces and polearms | TODO | | |
+| 58 | Bows, crossbows and arrows | TODO | | |
+| 59 | Shields, torches and tools | TODO | | |
+| 60 | Materials phase check | TODO | | |
+| 61 | Layout and blockout | TODO | | |
+| 62 | Terrain and ground | TODO | | |
+| 63 | Mud, puddles, footprints and ruts | TODO | | |
+| 64 | The palisade, ditch and stakes | TODO | | |
+| 65 | The gate and gatehouse | TODO | | |
+| 66 | Stone: curtain wall and Old Keep | TODO | | |
+| 67 | Houses: timber frame and wattle | TODO | | |
+| 68 | Roofs: thatch, shingle and slate | TODO | | |
+| 69 | Interiors you can see into | TODO | | |
+| 70 | The smithy (an important place) | TODO | | |
+| 71 | Church yard, graves and the plague pit | TODO | | |
+| 72 | Fields, hedges and the forest edge | TODO | | |
+| 73 | The marsh and river | TODO | | |
+| 74 | Props and lived-in dressing | TODO | | |
+| 75 | Plants and frost | TODO | | |
+| 76 | Weather presets | TODO | | |
+| 77 | Light sources in the world | TODO | | |
+| 78 | World phase check | TODO | | |
+| 79 | Stamina | TODO | | |
+| 80 | Directional strikes (Chivalry 2 + KCD II idea) | TODO | | |
+| 81 | Weight and momentum | TODO | | |
+| 82 | Melee hit detection | TODO | | |
+| 83 | Damage types and armour | TODO | | |
+| 84 | Wounds by damage type (looks) | TODO | | |
+| 85 | Blocking and shields | TODO | | |
+| 86 | Kick, shove and throw | TODO | | |
+| 87 | Blades that get stuck | TODO | | |
+| 88 | Grabs and struggles | TODO | | |
+| 89 | Dodge and footwork | TODO | | |
+| 90 | Bows | TODO | | |
+| 91 | Crossbows | TODO | | |
+| 92 | Spears, polearms and reach | TODO | | |
+| 93 | Fire-pots, pitch and torches as weapons | TODO | | |
+| 94 | Controls and fighting phase check | TODO | | |
+| 95 | Medieval dead bodies and decay stages | TODO | | |
+| 96 | Movement and poses of the dead | TODO | | |
+| 97 | The Dead Knight | TODO | | |
+| 98 | Specials, part 1: Shrieker and Bloater | TODO | | |
+| 99 | Specials, part 2: Fevered and Leaper | TODO | | |
+| 100 | The Barrow Lord (boss) | TODO | | |
+| 101 | Hordes that pour (A Plague Tale idea) | TODO | | |
+| 102 | Light and noise (A Plague Tale idea) | TODO | | |
+| 103 | Climbing walls and corpse ramps (Bannerlord siege idea) | TODO | | |
+| 104 | Breaching gates and walls | TODO | | |
+| 105 | Dead-side realism details | TODO | | |
+| 106 | Dead phase check | TODO | | |
+| 107 | Hold the Gate: rounds | TODO | | |
+| 108 | Silver | TODO | | |
+| 109 | Repairable defences | TODO | | |
+| 110 | Weapon racks and buying the village open | TODO | | |
+| 111 | The Pedlar's Cart and the Master Forge | TODO | | |
+| 112 | The Grindstone, wear and Blade Oils | TODO | | |
+| 113 | The Beacon | TODO | | |
+| 114 | Hedge Brews and Boons | TODO | | |
+| 115 | Traps | TODO | | |
+| 116 | The Watch (your militia) | TODO | | |
+| 117 | Downed, revive and the Grey Rot | TODO | | |
+| 118 | The Long Night (campaign), part 1 | TODO | | |
+| 119 | The Long Night, part 2: scavenging and story | TODO | | |
+| 120 | Modes phase check | TODO | | |
+| 121 | The medieval soundscape | TODO | | |
+| 122 | Weapons and armour sounds | TODO | | |
+| 123 | Voices of the dead and the Watch | TODO | | |
+| 124 | Blighthold screens | TODO | | |
+| 125 | HUD | TODO | | |
+| 126 | Photo mode and the Close-up Bench in game | TODO | | |
+| 127 | Performance and memory pass | TODO | | |
+| 128 | Balance and bug bash | TODO | | |
+| 129 | Tests and docs | TODO | | |
+| 130 | Release candidate (no deploy) | TODO | | |
+
+Done: 0/130

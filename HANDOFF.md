@@ -628,3 +628,27 @@ change to a line or two, says so in its commit message, and notes it in its sect
   - Use key / TAKE button; the mounted guns win when both are in reach.
   - game.ts hooks: field + new Pickups(scene, audio), the take on c.use, the prompt in mgPrompt, pickups.update, and the wave hint.
   - Tuning in `PICKUPS`.
+
+## Blighthold (medieval zombie mode)
+Plan: `BLIGHTHOLD_MASTER_PLAN.md` (130 steps; section 0b has the Dec 11 review changes). Tracker: `BLIGHTHOLD_PROGRESS.md`.
+Update the tracker with `node tools/blight/progress.mjs <step> <STATUS> "<note>"` (fills commit hashes and the Done line).
+
+**Lanes (Blighthold's own files):** `src/blight/**`, `public/blight/**`, `tools/blight/**`, `recipes/blight/**`,
+`reference/blight/**`, `BLIGHTHOLD_*.md`. Shared Fogline files (`main.ts`, `game.ts`, `menu.ts`, `src/engine/*`,
+`tools/forge/*`) are changed only by a line or two, keep WW1 behaviour identical, are flagged in the commit message and
+listed below.
+
+**How the mode loads:** `?mode=blight` is read in `main.ts` before the WW1 `Game` is created; when set, the WW1 game is
+never built and `src/blight/mode.ts` is loaded with a dynamic `import()` (its own chunk). Leaving Blighthold goes back
+to `?` (a page load), so the WW1 game always starts clean.
+
+**Baseline (Step 1, Dec 11, commit 52be4d3):** `reference/blight/baseline.json`. WW1 entry chunk 951,774 bytes. Headless
+phone-landscape Medium, first wave: up to ~537k triangles / 271 draw calls (software GPU; real phone numbers in the
+Stage 9 notes above are lower because the headless view counts the rain and the fog banks at full).
+Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite preview` running.
+
+### Blighthold: shared-file changes
+- (none yet)
+
+### Blighthold: Things Tim can change easily
+- (tables are listed here as they are added)
