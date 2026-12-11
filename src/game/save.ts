@@ -18,9 +18,11 @@ export interface SaveData {
   /** Step 86: medals earned (ids from rules/medals.ts), and the looks chosen on the Records screen (slot -> id). */
   medals: string[]
   kit: Record<string, string>
+  /** Step 87: the difficulty last chosen on the mode screen. */
+  difficulty: string
 }
 
-export const EMPTY: SaveData = { version: SAVE_VERSION, best: 0, tipsDone: [], records: {}, medals: [], kit: {} }
+export const EMPTY: SaveData = { version: SAVE_VERSION, best: 0, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot' }
 
 /** The part of localStorage we use. */
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
@@ -46,13 +48,14 @@ export class SafeStore implements KV {
 
 /** Bring any older or partial save up to the current shape. Never throws. */
 export function migrate(raw: unknown, store: KV): SaveData {
-  const d: SaveData = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {} }
+  const d: SaveData = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot' }
   if (raw && typeof raw === 'object') {
     const r = raw as Partial<SaveData>
     if (typeof r.best === 'number' && isFinite(r.best)) d.best = Math.max(0, Math.floor(r.best))
     if (Array.isArray(r.tipsDone)) d.tipsDone = r.tipsDone.filter((x) => typeof x === 'string')
     if (r.records && typeof r.records === 'object') for (const [k, v] of Object.entries(r.records)) if (typeof v === 'number' && isFinite(v)) d.records[k] = v
     if (Array.isArray(r.medals)) d.medals = [...new Set(r.medals.filter((x) => typeof x === 'string'))]
+    if (typeof r.difficulty === 'string') d.difficulty = r.difficulty
     if (r.kit && typeof r.kit === 'object') for (const [k, v] of Object.entries(r.kit)) if (typeof v === 'string') d.kit[k] = v
   }
   // before the save file: the best score lived in its own key
@@ -82,7 +85,7 @@ export class SaveFile {
   wipe(): void {
     this.store.removeItem(SAVE_KEY)
     this.store.removeItem('fogline.best')
-    this.data = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {} }
+    this.data = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot' }
   }
 }
 

@@ -193,7 +193,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
 
 /** The title screen: Play, How to play, Settings, Credits. */
 /** The title screen. Play stays greyed out with a progress readout until `ready()` is called. */
-export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void; onRecords?: (el: HTMLElement) => void }): { close(): void; progress(f: number): void; ready(): void } {
+export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void; onRecords?: (el: HTMLElement) => void; difficulties?: { id: string; name: string; line: string }[]; difficulty?: string; onDifficulty?: (id: string) => void }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
@@ -217,6 +217,8 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
         ${o.onMode ? `<button data-a="mode-blight" class="mode-card blight"><b>Blighthold</b><span>Hold Thornwick through the plague night</span></button>` : ''}
       </div>
       <div class="page mode" hidden>
+        ${o.difficulties ? `<div class="diff" role="radiogroup" aria-label="Difficulty">${o.difficulties.map((d) => `<button data-diff="${d.id}" role="radio" class="diff-btn${d.id === o.difficulty ? ' on' : ''}" aria-checked="${d.id === o.difficulty}"><b>${d.name}</b></button>`).join('')}</div>
+        <p class="diff-line">${o.difficulties.find((d) => d.id === o.difficulty)?.line ?? ''}</p>` : ''}
         <button data-a="mode-hold" class="big mode-btn">Hold the Line<small>Endless waves, one night. Hold as long as you can.</small></button>
         <button data-a="mode-stand" class="mode-btn">Last Stand<small>A campaign of 14 nights in the line, with a day between. Hold to the last night's Big Push, or blow every nest and hold one more night. ${o.onContinue ? 'Starts a new one: your saved campaign is lost.' : ''}</small></button>
       </div>
@@ -245,6 +247,12 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
     if (name === 'records') o.onRecords?.(el.querySelector<HTMLElement>('.page.records')!)
   }
   el.addEventListener('click', (e) => {
+    const dd = (e.target as HTMLElement).closest<HTMLElement>('[data-diff]')?.dataset.diff
+    if (dd && o.difficulties) { // Step 87: difficulty on the mode screen
+      o.onDifficulty?.(dd)
+      for (const b of el.querySelectorAll<HTMLElement>('[data-diff]')) { b.classList.toggle('on', b.dataset.diff === dd); b.setAttribute('aria-checked', String(b.dataset.diff === dd)) }
+      el.querySelector<HTMLElement>('.diff-line')!.textContent = o.difficulties.find((d) => d.id === dd)?.line ?? ''
+    }
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
     if (a === 'play' && !play.disabled) show('mode')
     if (a === 'mode-hold') { el.remove(); o.onPlay('hold') }

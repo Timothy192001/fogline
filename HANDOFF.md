@@ -834,6 +834,15 @@ and medals" page (engine/menu.ts `onRecords`) with records, medals (how to earn 
 buttons. Melee can now hit the Mudborn (melee.ts `strikeBoss`, crosshair on it within reach + `MELEE_ON_BOSS.reachPlus`).
 Game-over cards list medals earned that game. Test without playing: set `fogline.save.v1` in localStorage (medals ids).
 
+**Difficulty (Step 87):** rules/difficulty.ts (+test): `DIFFICULTY` (Quiet Sector / Hot Sector / The Salient:
+zombieHealth, specials, supplies, rot, squadAim multipliers; Hot = 1s, the game as tuned before), `setDifficulty`,
+`difficulty()`. The rules read it where each number is made: rounds.ts `healthMul` (zombies and the Mudborn) and
+`specialsIn` (count and each kind's cap), squad.ts `squadHitChance`, rot.ts `Rot.night/round`, supplies.ts
+`startStock` and `worthOf`. So the game and `npm run sim` agree (`npm run sim -- salient`, or `npm run sim -- diffs 100`
+for all three; results in reference/balance.md). Chosen on the mode screen (engine/menu.ts `difficulties`), saved as the
+save file's `difficulty`; a Last Stand campaign keeps its own (`CampaignData.difficulty`, older saves = hot) and Continue
+uses it. `?diff=quiet|hot|salient` in the address for testing. Game-over cards show it.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -930,6 +939,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Difficulty levels: names, lines and every multiplier: `DIFFICULTY` (src/game/rules/difficulty.ts).
 - Medals: what each takes and unlocks: `MEDALS` and `MEDAL_RULES` (src/game/rules/medals.ts); the looks: `COSMETICS`; helmet cover colours `HELMET_COVERS` (gear.ts); gun finish tints `FINISHES` (guns.ts); melee on the Mudborn `MELEE_ON_BOSS` (rules/melee.ts).
 - Turned squad men: the bite chance, how long until a man turns, what treating costs: `TURNING` (src/game/rules/turning.ts); Settings has an on/off for Hold the Line.
 - Searchlight: beam width and range, sweep speed, how long zombies stay marked, fuel a night: `SEARCHLIGHT` (src/game/rules/searchlight.ts).

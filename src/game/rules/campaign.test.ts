@@ -3,6 +3,7 @@ import type { KV } from '../save.ts'
 import { SafeStore } from '../save.ts'
 import { startStock } from './supplies.ts'
 import { newBase } from '../base.ts'
+import { setDifficulty } from './difficulty.ts'
 import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, migrateCampaign, won, isFinale } from './campaign.ts'
 import { NESTS } from './nests.ts'
 
@@ -34,7 +35,7 @@ const mem = (): KV => {
 {
   const kv = mem(); kv.setItem(CAMPAIGN.key, '{bad'); assert.equal(new CampaignStore(kv).load(), null)
   assert.equal(migrateCampaign({ night: 0 }), null)
-  assert.deepEqual(migrateCampaign({ night: 4.7, dead: [5, 5, -1, 'x', 2], kills: -3 }), { version: CAMPAIGN.version, night: 4, dead: [2, 5], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0, nests: [], orders: [], medals: 0, hqNote: [], hqGun: null, clearedOn: 0 })
+  assert.deepEqual(migrateCampaign({ night: 4.7, dead: [5, 5, -1, 'x', 2], kills: -3 }), { version: CAMPAIGN.version, night: 4, dead: [2, 5], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0, nests: [], orders: [], medals: 0, hqNote: [], hqGun: null, clearedOn: 0, difficulty: 'hot' })
   const blocked: KV = { getItem() { throw new Error('no') }, setItem() { throw new Error('no') }, removeItem() { throw new Error('no') } }
   const st = new CampaignStore(new SafeStore(blocked)); st.save(newCampaign()); assert.equal(st.load()?.night, 1)
 }
@@ -81,6 +82,14 @@ const mem = (): KV => {
 {
   assert.equal(nightDark(0), 0); assert.equal(nightDark(CAMPAIGN.nightSec / 2), 1); assert.equal(nightDark(CAMPAIGN.nightSec), 0)
   assert.equal(clock(0), '12:00'); assert.equal(clock(CAMPAIGN.nightSec - 61), '1:01')
+}
+// Step 87: a campaign keeps its difficulty; saves from before it are Hot Sector; junk falls back
+{
+  setDifficulty('salient'); const c = newCampaign(); assert.equal(c.difficulty, 'salient')
+  assert.equal(migrateCampaign(JSON.parse(JSON.stringify(c)))!.difficulty, 'salient')
+  setDifficulty('hot')
+  assert.equal(migrateCampaign({ ...JSON.parse(JSON.stringify(c)), difficulty: undefined })!.difficulty, 'hot')
+  assert.equal(migrateCampaign({ ...JSON.parse(JSON.stringify(c)), difficulty: 'easy' })!.difficulty, 'hot')
 }
 console.log('campaign tests passed')
 // Step 63: the dump's store survives a save round trip

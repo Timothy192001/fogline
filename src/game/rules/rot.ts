@@ -2,6 +2,7 @@
 // Hold the Line: first a green edge to the view, then coughing, then less stamina, then less health. Serum cures it;
 // an Aid Post from level 2 treats an early bite at dawn. If it runs its course you turn.
 // Plain code: no three, no page, so it can be tested.
+import { difficulty } from './difficulty.ts'
 
 /** Tim: change these. */
 export const ROT = {
@@ -50,9 +51,9 @@ export class Rot {
   bite(): boolean { if (this.on) return false; this.p = 0; return true }
   cure(): boolean { const was = this.on; this.p = -1; return was }
   /** Last Stand: `dt` seconds of night pass (`nightSec`: a night's length). */
-  night(dt: number, nightSec: number): void { if (this.on) this.p = snap(this.p + dt / (ROT.nights * nightSec)) }
+  night(dt: number, nightSec: number): void { if (this.on) this.p = snap(this.p + dt * difficulty().rot / (ROT.nights * nightSec)) }
   /** Hold the Line: a round goes by. */
-  round(): void { if (this.on) this.p = snap(this.p + 1 / ROT.rounds) }
+  round(): void { if (this.on) this.p = snap(this.p + difficulty().rot / ROT.rounds) }
   signs(): RotSigns {
     if (!this.on) return { tint: 0, cough: 0, stamina: 1, health: 1 }
     const p = this.p

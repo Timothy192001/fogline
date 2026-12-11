@@ -6,6 +6,7 @@ import { newBase, loadBase, type BaseData } from '../base.ts'
 import { loadHealth } from './aidpost.ts'
 import { startStock, loadStock, SUPPLY_IDS, type Stock, type Supply } from './supplies.ts'
 import { NESTS } from './nests.ts'
+import { difficulty, toDifficulty, type DifficultyId } from './difficulty.ts'
 
 /** Tim: change these. */
 export const CAMPAIGN = {
@@ -82,10 +83,12 @@ export interface CampaignData {
   hqGun: string | null
   /** Step 85: the night the last nest was blown up (0: not yet). Hold one more night after it and the campaign is won. */
   clearedOn: number
+  /** Step 87: the difficulty the campaign was started on (kept for its whole run). */
+  difficulty: DifficultyId
 }
 
 export function newCampaign(): CampaignData {
-  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0, nests: [], orders: [], medals: 0, hqNote: [], hqGun: null, clearedOn: 0 }
+  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0, nests: [], orders: [], medals: 0, hqNote: [], hqGun: null, clearedOn: 0, difficulty: difficulty().id }
 }
 
 /** A night is over at dawn: the next one, the men lost so far (no repeats, sorted), and the kills added up. */
@@ -163,6 +166,7 @@ export function migrateCampaign(raw: unknown): CampaignData | null {
   if (typeof r.medals === 'number' && isFinite(r.medals)) c.medals = Math.max(0, Math.floor(r.medals))
   if (Array.isArray(r.hqNote)) c.hqNote = r.hqNote.filter((x): x is string => typeof x === 'string').slice(0, 5)
   if (typeof r.hqGun === 'string') c.hqGun = r.hqGun
+  c.difficulty = toDifficulty(r.difficulty) // Step 87: saves from before it were Hot Sector
   if (typeof r.clearedOn === 'number' && isFinite(r.clearedOn)) c.clearedOn = Math.max(0, Math.min(c.night, Math.floor(r.clearedOn)))
   // version 1 (Steps 56-84): no clearedOn; a save with every nest already gone counts them gone before this night
   if ((typeof r.version === 'number' ? r.version : 1) < 2 && c.nests.length >= NESTS.spots.length) c.clearedOn = Math.max(1, c.night - 1)

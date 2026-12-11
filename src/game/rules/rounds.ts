@@ -5,6 +5,7 @@
 // Round n brings 6 + 4n zombies (+n more on a big push, every 5th round, which also brings tanks). Their health
 // rises gently to round 10 (+2.5% a round), then faster (+6% a round). Crawlers from round 2, runners from round 3
 // (a growing share). The specials each have a slot here, empty until their own step adds them.
+import { difficulty } from './difficulty.ts'
 
 /** The kinds that walk in a round; the specials join it as each one's step adds it (Howler, Step 50). */
 export type Kind = 'shambler' | 'runner' | 'crawler' | 'tank' | 'howler' | 'gasbag' | 'stalker'
@@ -62,7 +63,8 @@ export function runnerShare(n: number): number {
 export function healthMul(n: number): number {
   const h = ROUNDS.health
   n = Math.max(1, n)
-  return n <= h.knee ? 1 + h.gentle * (n - 1) : 1 + h.gentle * (h.knee - 1) + h.steep * (n - h.knee)
+  const m = n <= h.knee ? 1 + h.gentle * (n - 1) : 1 + h.gentle * (h.knee - 1) + h.steep * (n - h.knee)
+  return m * difficulty().zombieHealth // Step 87
 }
 
 /** At most this many up at once in round n, on a phone that allows `cap`. */
@@ -73,7 +75,7 @@ export function maxAliveFor(n: number, cap: number): number {
 /** How many of special `s` come in round n: its share of the round, at least one once it's in. */
 export function specialsIn(n: number, s: Special): number {
   const d = ROUNDS.specials[s]
-  return n >= d.from && d.share > 0 ? Math.min(d.max ?? Infinity, Math.max(1, Math.round(roundSize(n) * d.share))) : 0
+  return n >= d.from && d.share > 0 ? Math.min(Math.max(1, Math.round((d.max ?? Infinity) * difficulty().specials)), Math.max(1, Math.round(roundSize(n) * d.share * difficulty().specials))) : 0
 }
 
 /** The specials that may come in round n (with a share above 0). */

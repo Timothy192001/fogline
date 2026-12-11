@@ -1,5 +1,6 @@
 // The squad's numbers (plan Step 33: the rules core): how often the 24 riflemen fire, how well they shoot, what
 // a hit does, and how they come to get you up. Plain data shared by the game (squad.ts) and the simulator.
+import { difficulty } from './difficulty.ts'
 
 /** How good the AI riflemen are (difficulty). They should thin a wave, not stop it: the player has to matter.
  *  Tested with an idle player: the line falls around wave 4-5 on its own. */
@@ -39,7 +40,7 @@ export const REVIVE = {
 
 /** A man's chance to hit at `d` m. */
 export function squadHitChance(d: number, skill: number, crawling: boolean): number {
-  return Math.min(SQUAD.maxHit, Math.max(SQUAD.minHit, (SQUAD.aim - d / 100) * skill * (crawling ? SQUAD.crawler : 1)))
+  return Math.min(SQUAD.maxHit, Math.max(SQUAD.minHit, (SQUAD.aim - d / 100) * skill * (crawling ? SQUAD.crawler : 1) * difficulty().squadAim))
 }
 
 /** Where a hit lands for a 0..1 roll: head (kills), torso, pelvis, or a limb. */

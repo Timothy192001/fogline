@@ -28,6 +28,7 @@ import { RACKS } from '../src/game/rules/racks.ts'
 import { TONICS, TonicSet, type TonicId } from '../src/game/rules/tonics.ts'
 import { DROPS, DropRules, Buffs } from '../src/game/rules/drops.ts'
 import { RUIN } from '../src/game/rules/ruin.ts'
+import { DIFFICULTY_IDS, DIFFICULTY, setDifficulty, difficulty } from '../src/game/rules/difficulty.ts'
 
 /** Tim: the simulated players. hit: share of shots that hit; head: share of hits that are head shots; aim: extra
  *  seconds per shot over the gun's own rate (finding the target, settling); buys: what they buy, in order, once
@@ -430,13 +431,28 @@ function report(n: number): void {
 }
 
 function main(): void {
-  const args = process.argv.slice(2)
+  // Step 87: a difficulty id anywhere in the arguments plays on it (default Hot Sector); 'diffs' compares all three
+  let args = process.argv.slice(2)
+  const diffs = args[0] === 'diffs'
+  if (diffs) args = args.slice(1)
+  const d = args.find((a) => (DIFFICULTY_IDS as string[]).includes(a))
+  if (d) { setDifficulty(d); args = args.filter((a) => a !== d) }
+  if (diffs) {
+    const n = Number(args[0] ?? 200); seed = Number(args[1] ?? 1)
+    console.log(`Hold the Line by difficulty: ${n} games each, seed ${seed}`)
+    console.log('difficulty     model    median [10%  90%]')
+    for (const id of DIFFICULTY_IDS) {
+      setDifficulty(id)
+      for (const name of ['idle', 'steady', 'good']) { const s0 = seed; const s = summarise(name, n); seed = s0; console.log(`${DIFFICULTY[id].name.padEnd(14)} ${name.padEnd(8)} ${String(s.median).padStart(6)} [${String(s.p10).padStart(3)} ${String(s.p90).padStart(4)}]`) }
+    }
+    return
+  }
   const which = args[0] && args[0] !== 'all' ? [args[0]] : Object.keys(PLAYER_MODELS)
   const n = Number(args[1] ?? 200)
   seed = Number(args[2] ?? 1)
   if (args[3]) MAX_WAVES = Number(args[3])
   if (args[0] === 'report') return report(n)
-  console.log(`Hold the Line, simulated: ${n} games per model (seed ${seed}; waves are capped at ${MAX_WAVES})`)
+  console.log(`Hold the Line, simulated on ${difficulty().name}: ${n} games per model (seed ${seed}; waves are capped at ${MAX_WAVES})`)
   console.log('model    waves reached: median  [10%  90%]  min-max   | Pay earned  spent  | your kills | what got you')
   for (const name of which) {
     if (!PLAYER_MODELS[name]) { console.log(`no model "${name}" (models: ${Object.keys(PLAYER_MODELS).join(', ')})`); process.exitCode = 1; continue }

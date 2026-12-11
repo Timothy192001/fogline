@@ -2,6 +2,7 @@
 // Each night the men eat and the stoves and lamps burn fuel; the fight uses ammunition; building uses materials
 // (Step 64); the Aid Post and patching men up use medicine. Finds handed in at the day screen add to them.
 // Plain code: no three, no page, so it can be tested.
+import { difficulty } from './difficulty.ts'
 
 export type Supply = 'food' | 'medicine' | 'ammo' | 'materials' | 'fuel'
 export const SUPPLY_IDS: Supply[] = ['food', 'medicine', 'ammo', 'materials', 'fuel']
@@ -34,7 +35,7 @@ export const SUPPLIES = {
   } as Record<string, Partial<Stock>>,
 }
 
-export function startStock(): Stock { return { ...SUPPLIES.start } }
+export function startStock(): Stock { const k = difficulty().supplies; const o = { ...SUPPLIES.start }; for (const s of SUPPLY_IDS) o[s] = round1(o[s] * k); return o } // Step 87
 
 /** What one night costs: men alive (squad + the player), zombies the line put down, men patched up at dawn.
  *  `foodMul`: the Field Kitchen's saving (Step 67, rules/kitchen.ts). */
@@ -69,7 +70,7 @@ export function worthOf(items: { id: string; n: number }[]): { add: Stock; used:
   for (const it of items) {
     const w = SUPPLIES.worth[it.id]
     if (!w || it.n <= 0) continue
-    for (const k of SUPPLY_IDS) add[k] = round1(add[k] + (w[k] ?? 0) * it.n)
+    for (const k of SUPPLY_IDS) add[k] = round1(add[k] + (w[k] ?? 0) * it.n * difficulty().supplies) // Step 87
     used.push({ ...it })
   }
   return { add, used }

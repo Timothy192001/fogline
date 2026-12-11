@@ -455,3 +455,9 @@ body.scoping .cross { display: none; }
 .page.records .kit-row button { min-height: 40px; padding: 6px 10px; font-size: 13px; width: auto; }
 .page.records .kit-row button.on { border-color: var(--accent); color: var(--accent); }
 .page.records .kit-row button:disabled { opacity: 0.4; }
+
+/* Step 87: difficulty on the mode screen */
+.page.mode .diff { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.page.mode .diff-btn { min-height: 44px; padding: 6px 4px; font-size: 13px; width: auto; }
+.page.mode .diff-btn.on { border-color: var(--accent); color: var(--accent); }
+.page.mode .diff-line { margin: 0 0 4px; font-size: 12px; font-style: italic; color: var(--dim); min-height: 2.6em; }

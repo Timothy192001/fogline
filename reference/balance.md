@@ -63,3 +63,19 @@ Result: the steady player's median is round 45, the same as Step 33's uncapped b
 rounds either way); idle is unchanged at 6. Difficulty rises smoothly: no round where a big share of games end at
 once. The "good" model (75% hits, half of them heads, buys tonics) still outlasts 100 rounds in the simulator, so
 the late game has no real ceiling yet; that is Step 98's job, with the specials (Steps 50-54) and everything else in.
+
+## Difficulty (Step 87)
+
+`npm run sim -- diffs 100` (seed 1; waves capped at 100). Hot Sector is the game as tuned before difficulty (all
+multipliers 1, `DIFFICULTY` in src/game/rules/difficulty.ts).
+
+| Difficulty | idle median [10% 90%] | steady | good |
+|---|---|---|---|
+| Quiet Sector | 10 [9 17] | 70 [60 79] | 100 [100 100] |
+| Hot Sector | 7 [5 9] | 46 [40 50] | 100 [90 100] |
+| The Salient | 3 [2 4] | 30 [22 35] | 87 [70 100] |
+
+The expected gap is there for every simulated player: Quiet Sector lasts about half as long again as Hot Sector,
+The Salient about two thirds as long. The simulated players are far steadier than people (the plan's targets for
+real play are Quiet 15+, Salient 8-10), so the absolute levels are Step 98's job; this step only sets the gap.
+Last Stand's numbers (supplies, Trench Rot) change by the same table; the simulator doesn't play campaigns yet (Step 98).

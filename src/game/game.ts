@@ -57,6 +57,7 @@ import { WireSnag } from './wire.ts'
 import { waveSize, isBig, healthMul } from './rules/waves.ts'
 import { gameSave } from './save.ts'
 import { MedalKeeper } from './medals.ts'
+import { DIFFICULTY, DIFFICULTY_IDS, difficulty, setDifficulty } from './rules/difficulty.ts'
 import { bus } from './events.ts'
 import { Areas } from './areas.ts'
 import { Stamina } from './stamina.ts'
@@ -537,6 +538,7 @@ export class Game {
   /** Last Stand (Step 56): a new campaign starts at dusk on night 1; a saved one at its day screen. */
   private beginCampaign(resume: boolean): void {
     const saved = resume ? this.campaignStore.load() : null
+    if (saved) setDifficulty(saved.difficulty) // Step 87: a campaign keeps the difficulty it was started on
     this.campaign = saved ?? newCampaign()
     this.gates.openAll(); this.ruin.openFree() // no Pay in Last Stand: the whole line is open
     this.dumpStore.load(this.campaign.store)
@@ -1348,6 +1350,7 @@ export class Game {
     this.stage.renderer.info.autoReset = false
     this.ui.classList.add('menu-on')
     const best = gameSave().data.best
+    setDifficulty(new URLSearchParams(location.search).get('diff') ?? gameSave().data.difficulty) // Step 87: ?diff=quiet|hot|salient, else the last choice
     const qMode = modeFromQuery(location.search)
     const savedCampaign = this.campaignStore.load()
     if (qMode === 'stand') void Promise.allSettled(loads).then(() => this.start('stand', true)) // ?mode=stand: the saved campaign, or a new one (once the squad is in)
@@ -1360,6 +1363,8 @@ export class Game {
         onContinue: savedCampaign ? () => this.start('stand', true) : undefined,
         continueLabel: savedCampaign ? `Continue · Last Stand, night ${savedCampaign.night}` : undefined,
         onMode: (id) => location.assign(`?mode=${id}`), // Blighthold: mode card
+        difficulties: DIFFICULTY_IDS.map((id) => DIFFICULTY[id]), difficulty: difficulty().id, // Step 87
+        onDifficulty: (id) => gameSave().update({ difficulty: setDifficulty(id) }),
         onRecords: (el) => this.medalKeeper.buildRecords(el, () => { if (!this.started) this.wearModel(this.medalKeeper.faceModel) }), // Step 86
       })
       const lm = THREE.DefaultLoadingManager
@@ -2788,7 +2793,7 @@ export class Game {
     else if (kind === 'bite') {
       const rot = (this.state.mode === 'stand' || settings.trenchRot) && this.rot.bite() // Step 69
       if (rot) bus.emit('rotStart', { mode: this.state.mode })
-      this.combat.hud.banner('Bitten', `On your ${PART_NAME[part]}. Bandage it${rot ? `.<br>Trench Rot: you need serum within ${this.state.mode === 'stand' ? `${ROT.nights} nights` : `${ROT.rounds} rounds`}` : ''}`, 4)
+      this.combat.hud.banner('Bitten', `On your ${PART_NAME[part]}. Bandage it${rot ? `.<br>Trench Rot: you need serum within ${this.state.mode === 'stand' ? `${+(ROT.nights / difficulty().rot).toFixed(1)} nights` : `${Math.ceil(ROT.rounds / difficulty().rot)} rounds`}` : ''}`, 4)
     }
   }
 
@@ -3167,6 +3172,7 @@ export class Game {
       this.combat.hud.setNight('')
       this.combat.hud.gameOver([
         ['Nights held', String(c.night - 1)],
+        ['Difficulty', difficulty().name],
         ['Fell on night', `${c.night} at ${clock(this.nightT)} to dawn`],
         ['Men still standing', `${this.squad.aliveCount} / ${this.squad.men.length}`],
         ['Your kills', String(s.kills)],
@@ -3184,6 +3190,7 @@ export class Game {
     const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0
     this.combat.hud.gameOver([
       ['Waves held', String(held)],
+      ['Difficulty', difficulty().name],
       ['Time in the line', `${mins}:${String(secs).padStart(2, '0')}`],
       ['Men still standing', `${this.squad.aliveCount} / ${this.squad.men.length}`],
       ['Your kills', String(s.kills)],
