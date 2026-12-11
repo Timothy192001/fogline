@@ -2,6 +2,7 @@
 // hurt, and the game-over panel.
 export type Mark = 'hit' | 'kill' | 'head'
 import { STATUS_TIP, type StatusIcon, type StatusId } from './rules/status.ts'
+import { stripMarks } from './rules/compass.ts'
 
 /** Step 72: original simple pictograms (24x24, drawn in the HUD's thin line). */
 const ICON: Record<StatusId, string> = {
@@ -145,6 +146,24 @@ export class Hud {
     this.wheelEl.classList.add('on')
   }
 
+  /** Step 82: the compass strip at the top: ticks and letters for `head` (degrees; null hides it), and markers
+   *  (`at` 0..1 along the strip; `edge` −1 / 1 when it's off to the left / right, pinned there with an arrow). */
+  setCompass(head: number | null, marks: { at: number; edge: number; label: string; dist: string; kind: string }[]): void {
+    if (!this.compassEl) {
+      this.compassEl = document.createElement('div')
+      this.compassEl.className = 'compass'
+      this.waveEl.parentElement!.append(this.compassEl)
+    }
+    const key = head === null ? '' : `${Math.round(head * 2)}|${marks.map((m) => `${Math.round(m.at * 400)}${m.edge}${m.label}${m.dist}`).join()}`
+    if (key === this.compassKey) return
+    this.compassKey = key
+    this.compassEl.hidden = head === null
+    if (head === null) return
+    const ticks = stripMarks(head).map(([at, l]) => `<i style="left:${(at * 100).toFixed(2)}%" class="${l ? (l === 'N' ? 'pt n' : 'pt') : ''}">${l}</i>`).join('')
+    const mk = marks.map((m) => `<b class="mk ${m.kind}${m.edge < 0 ? ' edge l' : m.edge > 0 ? ' edge r' : ''}" style="left:${(m.at * 100).toFixed(2)}%">${m.edge < 0 ? '◂ ' : ''}${m.label}${m.edge > 0 ? ' ▸' : ''}<small>${m.dist}</small></b>`).join('')
+    this.compassEl.innerHTML = `<div class="cmp-in">${ticks}</div><i class="cmp-mid"></i>${mk}`
+  }
+
   /** Step 72: the small status pictograms on the right edge (rules/status.ts decides which and how bad); a tap or
    *  hover shows what one means. */
   setStatus(list: StatusIcon[]): void {
@@ -178,6 +197,8 @@ export class Hud {
   private statusEl: HTMLElement | null = null
   private statusTip: HTMLElement | null = null
   private statusKey = '-'
+  private compassEl: HTMLDivElement | null = null
+  private compassKey = '-'
   private statusTipT = 0 as unknown as ReturnType<typeof setTimeout>
 
   setBuffs(list: { short: string; color: string; name: string; f: number }[]): void {
@@ -300,14 +321,14 @@ export class Hud {
     this.hurtEl.style.opacity = String(Math.min(1, this.hurtK + steady))
   }
 
-  gameOver(lines: [string, string][], onRestart: () => void, note = '', title = 'Overrun'): void {
+  gameOver(lines: [string, string][], onRestart: () => void, note = '', title = 'Overrun', again = 'Try again'): void {
     // clear anything still on screen so it doesn't show through the panel
     this.bannerEl.classList.remove('on'); this.bannerT = 0
     this.hideReport()
     this.callEl?.classList.remove('on'); this.callT = 0
     const o = document.createElement('div')
     o.className = 'overlay'
-    o.innerHTML = `<div class="panel over"><h2>${title}</h2>${note ? `<p class="note">${note}</p>` : ''}<table>${lines.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table><button class="big">Try again</button></div>`
+    o.innerHTML = `<div class="panel over"><h2>${title}</h2>${note ? `<p class="note">${note}</p>` : ''}<table>${lines.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table><button class="big">${again}</button></div>`
     o.querySelector('button')!.addEventListener('click', onRestart)
     this.hurtEl.parentElement!.append(o)
   }

@@ -23,7 +23,7 @@ properties in those files, and imports end in `.ts`.
 
 **Game state (`src/game/state.ts`):** one `StateMachine` (`game.state`) for title / modeSelect / playing / break /
 paused / gameOver (and campaignDay / campaignNight later). `game.started` and `game.over` read it. Title > Play opens
-the mode screen (Hold the Line; Last Stand, marked early, Step 56). `?mode=hold` (or `?test`) skips the menus; `?mode=stand`
+the mode screen (Hold the Line; Last Stand, Steps 56-85). `?mode=hold` (or `?test`) skips the menus; `?mode=stand`
 continues the saved Last Stand campaign (or starts one) once everything has loaded.
 
 **Save file (`src/game/save.ts`):** `gameSave()` is one versioned JSON under `fogline.save.v1` (best, tutorial tips
@@ -778,6 +778,53 @@ the night if you're out; at the small hours (55%) the Big Push, every night: 6 +
 the fog, event `bigPush`). Campaign `raidsDone` counts them. Church and nests aren't targets yet (Step 83's nests can
 join the list in `RAIDS.sites`).
 
+**Field map and compass (Step 82):** src/game/rules/compass.ts (`COMPASS`: the strip's span and ticks, when the line
+marker shows, the map's world box and size; `heading`, `bearing`, `relative`, `stripAt`, `stripMarks`, `toMap`,
+`distLabel`, tested). North is toward the enemy (−z); the view faces (−sin yaw, −cos yaw). hud.ts `setCompass` draws
+the strip (top middle; on phones under the pause button, with the objective and buffs moved down below it); markers
+off the strip are pinned to its edge with an arrow. game.ts `updateCompass`: Line (once you're 3 m out), tonight's
+raid targets not yet home (Last Stand), the Crate (Hold the Line). src/game/fieldmap.ts draws the map as SVG (a
+seeded wobble so the sketch is the same each time): trench with traverses, wire, comm trench, support line, HQ, farm,
+shell holes, north arrow, 50 m scale; places from `mapPlaces()` (raid targets red / ticked when home / pencil when
+not chosen, the dump; the Crate in Hold); you as a red arrow turned to your heading. Opened with M (new key action
+'map' in keymap.ts, rebindable; input.ts `map` edge) or Pause > Field map (menu.ts `onMap`); pauses Hold the Line
+like the Kit screen. The day screen's Raids tab shows the same map. touch-layout now checks `.compass`.
+
+**Nests (Step 83):** src/game/rules/nests.ts (`NESTS`: five spots, how many have grown by which night, seconds between
+two zombies from a nest and while a charge burns, planting time, reach, fuse, the blast; `nestsOn`, `extraPerNight`,
+`nestKind`, `blastHurt`, `Fuse`, `loadNests`, tested). src/game/nests.ts draws them: a lumpy mound each (one shared
+material whose glow and swell beat, faster on the one with a charge), the dead and wire round them (one mesh and one
+LineSegments for all), the charge with a blinking lamp. game.ts: interact `nest-<id>` (PLANT, hold 2.5 s, needs a
+demolition charge: crafted at the Workshop, found in the artillery loot), `plantCharge`, `updateNests` (each nest
+sends a shambler (later a runner too) every 40 s from beside it, every 2.2 s while its fuse burns; the blast: a big
+`combat.blast`, the shell sound, `blastHurt` on you and the men within 12 m; the nest is gone for good: campaign
+`nests`). Day screen Raids tab: how many grow, the extra a night they send, charges you have; the map marks them.
+Events `chargePlanted`, `nestDestroyed`. Step 85 uses "all nests gone" as a win.
+
+**Orders from HQ (Step 84):** src/game/rules/hq.ts (`HQ`: how many orders a day, their words, the rewards, the
+nerve lost, the lost patrol's spots and reach, the guns HQ sends; `offerOrders`, `judge`, `stateNow`, `objectiveLine`,
+`loadOrders`, tested). src/game/hqscene.ts draws the lost patrol (three huddled men round a lamp; `goHome` walks them
+to the line) and the dispatch case in the plane (`DISPATCH_AT`). game.ts: `orders`, `hq` (what's done tonight),
+interacts `hq-patrol` (GO) and `hq-dispatch` (TAKE; the case counts once you're back in the trench), `hqRecord`,
+`hqObjective` (the objective line in Last Stand), `hqMarks` (compass and map), `offer` (new orders each dawn, after
+judging), `judgeOrders` (rewards and the knock to nerve; a man comes the way new men do; a gun is saved in campaign
+`hqGun` and laid by the dump at the next dusk), `takeOrder` (day screen). Campaign `orders`, `medals`, `hqNote`,
+`hqGun`. Events `orderTaken`, `orderJudged`.
+
+**Last Stand campaign loop (Step 85):** rules/campaign.ts: `CAMPAIGN.nights` 14, `CAMPAIGN.finale` (the last night's
+Big Push size, when its Mudborn rises), `won(held, clearedOn)`, `isFinale(night)`, save `version` 2 (`migrateCampaign`
+moves version 1 saves on; campaign `clearedOn`: the night the last nest went). game.ts: the night-14 banner, the
+finale Big Push and `raiseBoss` in `updateRaids` (boss health from `nightWave`), `clearedOn` set when the fifth nest
+blows, `endNight` checks `won` and calls `campaignWon` (the Relieved screen, save wiped; event `campaignWon`); losing
+is still `gameOver` when nobody is left to take over (Step 77). Debug: `debugNight(n)`, `debugLose()`, ?debug keys G
+and X, and `?mode=stand&debug&night=N` (a new campaign starts on night N). hud.ts `gameOver` takes the button's label. The mode screen's Last Stand button lost its '(early)'.
+
+**perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
+_lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
+sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
+193). Since Step 84, tools/perf-check.cjs waits until the count of `_lod`/`_far` meshes in the scene has stopped
+growing (3 s the same, 40 s at most) before it measures.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -872,6 +919,10 @@ join the list in `RAIDS.sites`).
 - Searchlight: beam width and range, sweep speed, how long zombies stay marked, fuel a night: `SEARCHLIGHT` (src/game/rules/searchlight.ts).
 - Defences: prices, how fast each wears, how slow wire makes them, the pit's burn, where the sockets are: `DEFENCES` (src/game/rules/defences.ts).
 - Raids: where the targets are, what they bring home, the warning time, the Big Push's size, how much a companion helps: `RAIDS` (src/game/rules/raids.ts). What they hold: `LOOT.tables` crashedPlane / artillery / officerDugout (src/game/loot.ts).
+- Compass and map: how wide the strip is, tick spacing, when the Line marker appears, what part of the field the map shows: `COMPASS` (src/game/rules/compass.ts). Map colours and label sizes: the `<style>` in src/game/fieldmap.ts.
+- The last night: how many come in its Big Push, when the Mudborn rises: `CAMPAIGN.finale` (src/game/rules/campaign.ts).
+- Orders from HQ: how many a day, what they say, the rewards, the nerve lost for failing, where the lost patrol waits: `HQ` (src/game/rules/hq.ts).
+- Nests: where they grow, how many by which night, how often they send one, the fuse and the blast: `NESTS` (src/game/rules/nests.ts).
 - Squad orders: how long to hold for the wheel, who can hear you, where a follower walks, a gunner's rate, the wheel's words: `ORDERS` (src/game/rules/orders.ts).
 - Skills: how much each level gives, how fast they're learned, the level steps, the manual: `SKILLS`, `SKILL` (src/game/rules/skills.ts).
 - Squad traits: what they do, the name pool, how often a new man comes: `TRAITS`, `PEOPLE` (src/game/rules/people.ts).

@@ -136,7 +136,7 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 #ui.touch-on .hp .tonics { left: calc(100% + 8px); bottom: auto; top: -6px; }
 .objective { position: fixed; left: max(16px, env(safe-area-inset-left)); top: max(34px, calc(env(safe-area-inset-top) + 22px)); color: #e9dca8; font: 500 13px system-ui, sans-serif; letter-spacing: 0.03em; text-shadow: 0 1px 3px #000; pointer-events: none; }
 .objective::before { content: '\25B8  '; opacity: 0.7; }
-#ui.touch-on .objective { left: 50%; transform: translateX(-50%); top: max(52px, calc(env(safe-area-inset-top) + 42px)); font-size: 12px; white-space: nowrap; }
+#ui.touch-on .objective { left: 50%; transform: translateX(-50%); top: max(86px, calc(env(safe-area-inset-top) + 76px)); /* under the compass (Step 82) */ font-size: 12px; white-space: nowrap; }
 .hp { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); width: 160px; height: 7px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.25); pointer-events: none; }
 .hp i { display: block; height: 100%; width: 100%; background: #c9c1a4; transition: width 0.2s; }
 /* stamina (Step 10): a hairline under the health bar, only while not full */
@@ -213,6 +213,13 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
   .panel.menu .main:has(.mode-card) > .big, .panel.menu .main:has(.mode-card) > .mode-card { grid-column: 1 / -1; }
   .panel.menu .mode-card { margin-top: 2px; padding: 7px 10px; }
 }
+@media (max-height: 480px) { /* phones on their side: the end screen fits without scrolling */
+  .panel.over { padding: 12px 18px; }
+  .panel.over h2 { margin-bottom: 6px; }
+  .panel.over .note { margin: 0 0 4px; font-size: 13px; }
+  .panel.over table { margin: 4px auto 8px; font-size: 13px; }
+  .panel.over td { padding: 1px 12px; }
+}
 
 /* ?debug overlay (plan Step 7) */
 .debug { position: fixed; left: 8px; top: 56px; z-index: 40; max-width: min(460px, 70vw); pointer-events: none; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #cfe3c0; background: rgba(0,0,0,0.55); padding: 6px 8px; border-radius: 3px; }
@@ -229,10 +236,10 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
   background: conic-gradient(rgba(220,212,190,0.85) calc(var(--k, 0) * 360deg), rgba(255,255,255,0.08) 0);
   -webkit-mask: radial-gradient(circle, transparent 13px, #000 14px); mask: radial-gradient(circle, transparent 13px, #000 14px); }
 /* Drops (Step 31): timed ones running, a ring each that empties */
-.buffs { position: fixed; left: 50%; transform: translateX(-50%); top: max(12px, env(safe-area-inset-top)); display: flex; gap: 8px; pointer-events: none; }
+.buffs { position: fixed; left: 50%; transform: translateX(-50%); top: max(44px, calc(env(safe-area-inset-top) + 36px)); /* under the compass (Step 82) */ display: flex; gap: 8px; pointer-events: none; }
 .buffs span { width: 34px; height: 34px; border-radius: 50%; background: conic-gradient(var(--c) var(--f, 360deg), rgba(0,0,0,0.35) 0); display: grid; place-items: center; box-shadow: 0 1px 4px #000a; }
 .buffs i { font: 700 11px serif; font-style: normal; color: #f2ead2; width: 26px; height: 26px; border-radius: 50%; background: #1e1a14; display: grid; place-items: center; }
-#ui.touch-on .buffs { top: max(78px, calc(env(safe-area-inset-top) + 68px)); }
+#ui.touch-on .buffs { top: max(108px, calc(env(safe-area-inset-top) + 98px)); }
 #ui.touch-on .buffs span { width: 30px; height: 30px; }
 #ui.touch-on .buffs i { width: 23px; height: 23px; font-size: 10px; }
 /* the Signal Quest's medal on the game-over card (Step 35): a ribbon over a bronze cross */
@@ -275,11 +282,14 @@ body.scoping .cross { display: none; }
   mask-composite: intersect; }
 .mask-view.on { opacity: 1; }
 /* the Mudborn's health bar (Step 55): top middle */
-.boss-bar { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); width: min(420px, 60vw); text-align: center; color: #efd9a8; font: 700 13px Georgia, 'Times New Roman', serif; letter-spacing: 0.18em; text-transform: uppercase; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.boss-bar { position: fixed; left: 50%; top: max(46px, calc(env(safe-area-inset-top) + 38px)); /* under the compass */ transform: translateX(-50%); width: min(420px, 60vw); text-align: center; color: #efd9a8; font: 700 13px Georgia, 'Times New Roman', serif; letter-spacing: 0.18em; text-transform: uppercase; text-shadow: 0 1px 3px #000; pointer-events: none; }
 .boss-bar i { display: block; margin-top: 4px; height: 7px; background: rgba(20,16,12,0.7); border: 1px solid rgba(201,160,110,0.45); }
 .boss-bar b { display: block; height: 100%; width: 100%; background: linear-gradient(#e08a3a, #9a4c1c); box-shadow: 0 0 8px rgba(255,140,50,0.6); transition: width 0.15s; }
-#ui.touch-on .boss-bar { top: max(50px, calc(env(safe-area-inset-top) + 40px)); width: min(300px, 46vw); font-size: 11px; }
+#ui.touch-on .boss-bar { top: max(86px, calc(env(safe-area-inset-top) + 76px)); /* under the compass, where the objective was */ width: min(300px, 46vw); font-size: 11px; }
 #ui.touch-on.boss-on .objective { display: none; } /* phones: the boss bar takes its place while the Mudborn stands */
+#ui.boss-on .buffs { top: max(84px, calc(env(safe-area-inset-top) + 76px)); }
+#ui.boss-on .objective { top: max(84px, calc(env(safe-area-inset-top) + 76px)); }
+#ui.touch-on.boss-on .buffs { top: max(120px, calc(env(safe-area-inset-top) + 110px)); }
 /* Last Stand's day screen (Step 56) */
 .overlay.day { background: linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.7)); }
 .day-panel { background: rgba(20,21,19,0.94); display: grid; gap: 10px; width: min(520px, 94vw); max-height: 94vh; overflow: auto; }
@@ -350,6 +360,8 @@ body.scoping .cross { display: none; }
 .craft-row.shop .craft-name { flex: 1 1 100%; }
 .craft-row.shop .craft-name i { display: inline; margin-left: 6px; }
 .day-problem { margin: 0; padding: 4px 8px; font-size: 13px; color: #e8b070; background: rgba(224,160,96,0.1); border-left: 3px solid #e0a060; }
+.hq-note { margin: 0 0 8px; padding: 6px 10px; background: rgba(217,196,138,0.08); border-left: 3px solid #d9c48a; }
+.hq-note p { margin: 2px 0; font-size: 13px; }
 /* Step 68: bleeding tag by the health bar */
 .bleed { position: absolute; left: 0; top: 100%; margin-top: 12px; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #d26a5a; animation: bleedPulse 1.4s ease-in-out infinite; pointer-events: none; }
 .bleed:empty { display: none; }
@@ -391,6 +403,28 @@ body.scoping .cross { display: none; }
   #ui.touch-on .status { top: max(12px, env(safe-area-inset-top)); right: calc(max(22px, env(safe-area-inset-right)) + 76px); flex-direction: row-reverse; }
   #ui.touch-on .status-tip { top: calc(100% + 6px) !important; right: 0; transform: none; }
 }
+/* Step 82: the compass strip (top middle; on phones under the pause button) and the field map */
+.compass { position: fixed; left: 50%; top: max(8px, env(safe-area-inset-top)); transform: translateX(-50%); width: min(44vw, 380px); height: 30px; pointer-events: none; z-index: 2; font: 600 10px system-ui, sans-serif; color: #e8e2d0; }
+.compass .cmp-in { position: absolute; inset: 0 0 auto 0; height: 14px; border-bottom: 1px solid rgba(232,226,208,0.35); background: linear-gradient(90deg, transparent, rgba(0,0,0,0.32) 15%, rgba(0,0,0,0.32) 85%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.compass .cmp-in i { position: absolute; bottom: 0; width: 1px; height: 4px; background: rgba(232,226,208,0.5); font-style: normal; }
+.compass .cmp-in i.pt { width: auto; height: auto; background: none; transform: translateX(-50%); bottom: 1px; opacity: 0.85; }
+.compass .cmp-in i.n { color: #e0503a; }
+.compass .cmp-mid { position: absolute; left: 50%; top: 12px; width: 0; height: 0; border: 4px solid transparent; border-top-color: #e8e2d0; transform: translateX(-50%); }
+.compass .mk { position: absolute; top: 15px; transform: translateX(-50%); white-space: nowrap; font-weight: 600; color: #f0c86a; text-shadow: 0 1px 2px #000; }
+.compass .mk small { font-weight: 400; opacity: 0.75; margin-left: 3px; }
+.compass .mk.line { color: #b8d08a; }
+.compass .mk.crate { color: #e8e2d0; }
+.compass .mk.edge { opacity: 0.8; }
+.compass .mk.edge.l { transform: none; }
+.compass .mk.edge.r { transform: translateX(-100%); }
+#ui.touch-on .compass { top: calc(max(8px, env(safe-area-inset-top)) + 44px); width: min(46vw, 320px); }
+.fieldmap .map-panel { max-width: min(96vw, 900px); padding: 10px 16px 12px; }
+.fieldmap .map-panel h2 { margin: 0 0 6px; }
+.fieldmap .map-panel p { margin: 6px 0; font-size: 13px; }
+.fieldmap .map-panel .big { padding: 6px 22px; margin: 0; }
+.fieldmap svg.fmap, .day-body svg.fmap { display: block; width: 100%; height: auto; max-height: 62vh; border-radius: 3px; box-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+.day-body svg.fmap { max-height: 46vh; margin: 6px 0 10px; }
+
 /* Step 74: the section's roll on the day screen's Squad tab */
 .day-body .good { color: #b8d08a; }
 .day-body ul.traits { margin: 4px 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.45; }

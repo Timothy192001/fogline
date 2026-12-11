@@ -299,7 +299,7 @@ class Chunks {
 
 /** A lumpy, flattened chunk (unit size). */
 function chunkGeo(seed: number, sharp: boolean): THREE.BufferGeometry {
-  const g = (sharp ? new THREE.TetrahedronGeometry(1, 1) : new THREE.IcosahedronGeometry(1, 1)).toNonIndexed()
+  const g: THREE.BufferGeometry = sharp ? new THREE.TetrahedronGeometry(1, 1) : new THREE.IcosahedronGeometry(1, 1) // already non-indexed (polyhedra)
   const pos = g.getAttribute('position') as THREE.BufferAttribute
   let r = seed * 7919 + 1
   const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff }
