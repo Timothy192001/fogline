@@ -1,0 +1,62 @@
+{
+  "when": "2026-12-11T02:41:34.941Z",
+  "tier": "medium",
+  "viewport": "844x390",
+  "results": {
+    "front": {
+      "label": "start, looking out at x 0",
+      "triangles": 468332,
+      "calls": 256,
+      "gameMsInfoOnly": 6.7,
+      "budget": {
+        "triangles": 487000,
+        "calls": 265
+      },
+      "ok": true
+    },
+    "along-left": {
+      "label": "along the trench, left",
+      "triangles": 498480,
+      "calls": 282,
+      "gameMsInfoOnly": 15.2,
+      "budget": {
+        "triangles": 513000,
+        "calls": 290
+      },
+      "ok": true
+    },
+    "along-right": {
+      "label": "along the trench, right",
+      "triangles": 493798,
+      "calls": 277,
+      "gameMsInfoOnly": 6.3,
+      "budget": {
+        "triangles": 506000,
+        "calls": 280
+      },
+      "ok": true
+    },
+    "over-top": {
+      "label": "out of the trench at the x 24 wire lane, looking out",
+      "triangles": 458237,
+      "calls": 243,
+      "gameMsInfoOnly": 6.9,
+      "budget": {
+        "triangles": 474000,
+        "calls": 253
+      },
+      "ok": true
+    },
+    "mid5": {
+      "label": "mid-wave 5, looking out",
+      "triangles": 513743,
+      "calls": 317,
+      "gameMsInfoOnly": 10,
+      "budget": {
+        "triangles": 536000,
+        "calls": 331
+      },
+      "ok": true
+    }
+  }
+}

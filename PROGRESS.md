@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 8: Performance check script
+Next up: Step 9: Back under the phone budget
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -12,7 +12,7 @@ Next up: Step 8: Performance check script
 | 5 | Save system | DONE | see git log | save.ts (SaveFile, SafeStore, migrate, wipe) + save.test.ts (round trip, no save, old key, broken JSON, blocked storage). Best score moved onto it (old fogline.best read in, checked headless). Settings kept on their own key, which already falls back safely: moving them would have broken nothing but gained nothing |
 | 6 | Game events and noise events | DONE | see git log | events.ts bus + NOISE table + events.test.ts; emits shotFired, zombieHit/Killed (player + squad), waveStart/End, playerHurt, noise (guns, mounted guns as 'hmg', flares, shells). Checked headless: shotFired, waveStart, noise seen; nothing visible changed |
 | 7 | Debug overlay | DONE | see git log | debug.ts overlay + N/K/Y/F keys and phone buttons (debugKey() for later steps); Horde.debugNextWave/debugKillAll. Only built with ?debug. Mid-wave 3 baseline shot added: phone 494k tris / 293 draws (with debug panel 538k / 303 in a busier moment) |
-| 8 | Performance check script | TODO | | |
+| 8 | Performance check script | DONE | see git log | npm run perf passes: front 468k/256, along L 498k/282, along R 494k/277, over-top 458k/243, mid-wave 5 514k/317 (budget = baseline +3% until Step 9). Game ms info only |
 | 9 | Back under the phone budget | TODO | | |
 | 10 | Stamina | TODO | | |
 | 11 | Melee | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 8: Performance check script
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 7/100
+Done: 8/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

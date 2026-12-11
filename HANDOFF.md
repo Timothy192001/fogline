@@ -39,6 +39,11 @@ carries. `?debug` logs every event to the console. `game.events` is the bus (tes
 squad, state, wave, position and the last 5 events. Keys (or the panel's buttons on phones): N next wave, K kill all,
 Y all guns, F fog off. Later steps add keys with `debugKey()`. Nothing is created without `?debug`.
 
+**Perf check (`npm run perf`, `tools/perf-check.cjs`):** builds, opens 5 phone views at Medium (front, along the
+trench both ways, over the top, mid-wave 5), writes `reference/perf.json`, fails if a view is over
+`reference/perf-budget.json`. Judges triangles and draw calls only (headless frame times mean nothing). `--no-build`,
+`--only front,mid5`.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status

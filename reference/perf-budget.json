@@ -1,0 +1,11 @@
+{
+  "note": "Phone Medium (844x390). Until Step 9: each view's Step 1/8 baseline + 3% (run-to-run noise). Step 9 replaces this with the real budget (target 480k triangles / 270 draw calls).",
+  "default": { "triangles": 480000, "calls": 270 },
+  "views": {
+    "front": { "triangles": 487000, "calls": 265 },
+    "along-left": { "triangles": 513000, "calls": 290 },
+    "along-right": { "triangles": 506000, "calls": 280 },
+    "over-top": { "triangles": 474000, "calls": 253 },
+    "mid5": { "triangles": 536000, "calls": 331 }
+  }
+}

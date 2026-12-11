@@ -9,6 +9,7 @@
     "preview": "vite preview --host 0.0.0.0 --port 47330 --strictPort",
     "check": "tsc --noEmit",
     "test": "node tools/run-tests.mjs",
+    "perf": "node tools/perf-check.cjs",
     "package": "vite build && cd dist && rm -f ../fogline-web.zip && zip -qr ../fogline-web.zip ."
   },
   "dependencies": {
