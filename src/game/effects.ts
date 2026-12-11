@@ -46,8 +46,14 @@ export class Puffs {
       transparent: true,
       depthWrite: false,
       fog: true,
-      uniforms: { map: { value: softTexture(31) }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 } },
+      // lit by the scene's own lights (Sound chat): the moon and sky, and every point light (muzzle flashes,
+      // fires, lanterns, the flare), worked out once per puff in the vertex shader, so smoke glows orange
+      // beside a fire, flashes with the shot, and stays a dark drift in the dark
+      lights: true,
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), map: { value: softTexture(31) }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 } },
       vertexShader: /* glsl */ `
+        #include <common>
+        #include <lights_pars_begin>
         attribute vec4 aCol; // rgb + alpha
         attribute float aSpin;
         varying vec2 vUv;
@@ -61,8 +67,24 @@ export class Puffs {
           p = vec2(p.x * cos(aSpin) - p.y * sin(aSpin), p.x * sin(aSpin) + p.y * cos(aSpin));
           mv.xy += p * s;
           vDist = -mv.z;
+          // light falling on the puff: ambient and sky all round, the moon (half) and point lights (less: puffs
+          // sit right by the flash that lights them), all through the Lambert 1/pi like the lit surfaces
+          vec3 L = ambientLightColor;
+          #if NUM_HEMI_LIGHTS > 0
+            for (int i = 0; i < NUM_HEMI_LIGHTS; i++) L += (hemisphereLights[i].skyColor + hemisphereLights[i].groundColor) * 0.5;
+          #endif
+          #if NUM_DIR_LIGHTS > 0
+            for (int i = 0; i < NUM_DIR_LIGHTS; i++) L += directionalLights[i].color * 0.5;
+          #endif
+          #if NUM_POINT_LIGHTS > 0
+            for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+              float d = max(1.2, length(pointLights[i].position - mv.xyz)); // a puff is a volume, not a point by the bulb
+              L += pointLights[i].color * getDistanceAttenuation(d, pointLights[i].distance, pointLights[i].decay) * 0.3;
+            }
+          #endif
+          vec3 lit = aCol.rgb * L * RECIPROCAL_PI;
           // fade when very close to the camera so smoke doesn't fill the screen
-          vCol = vec4(aCol.rgb, aCol.a * smoothstep(0.15, 0.9, vDist));
+          vCol = vec4(lit, aCol.a * smoothstep(0.15, 0.9, vDist));
           vUv = uv;
           gl_Position = projectionMatrix * mv;
         }`,
@@ -78,6 +100,8 @@ export class Puffs {
           if (a < 0.004) discard;
           float f = 1.0 - exp(-fogDensity * fogDensity * vDist * vDist);
           gl_FragColor = vec4(mix(vCol.rgb, fogColor, f), min(a, 1.0));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
         }`,
     })
     this.mesh = new THREE.InstancedMesh(g, mat, size)
