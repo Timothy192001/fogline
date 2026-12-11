@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 27: The Quartermaster's Crate
+Next up: Step 28: The field generator (power)
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -31,7 +31,7 @@ Next up: Step 27: The Quartermaster's Crate
 | 24 | New area 2, the HQ dugout | NEEDS PHONE TEST | see git log | Stairs off the support trench's back wall, door + blanket (1250 Pay), room with frames, bunks, map table, candles, telephone, gramophone, one warm lantern. Headless: blocked at the door, bought it, walked down to the room floor; enclosed sound 1.0; no rain inside; perf hq view 196k. PHONE: does the dugout read well (light level, the stairs)? |
 | 25 | New area 3, the ruined farm in no-man's-land | NEEDS PHONE TEST | see git log | Walled farm compound (two rooms, barn, cellar hatch, chimney, beams) at x -42..-20, z -66..-55, built into the field's meshes (no new draw calls); wire coil on the door, 1500 Pay to a sapper; very dark inside; zombies spawn all round and climb in over 5 breaches, go round inside walls. Headless: blocked at coil, refused at 500, bought, walked in, darkness 1.0; a shambler climbed the west breach and came through both inside doorways to the player. Perf ruin 303k, mid5 462k. PHONE: is the ruin too dark to fight in? |
 | 26 | Weapon racks | NEEDS PHONE TEST | see git log | Racks: rifle 600 (x -9) and shotgun 1200 (x 21) in the fire trench, revolver 500 in the support line, Lewis gun 1800 in the ruin; ammo half price; carry 2 (buying swaps out the held gun); free Lewis/shotgun gone from Hold the Line; ammo boxes 50 Pay. Headless: refused at 500, bought shotgun (rifle swapped out), bought a refill for 600, box took 50. Perf mid5 426k. PHONE: can you read the chalk outline and the price prompt? |
-| 27 | The Quartermaster's Crate | TODO | | |
+| 27 | The Quartermaster's Crate | NEEDS PHONE TEST | see git log | Crate at x 36 in the fire trench (then the support line or the ruin): 950 Pay, guns flick past 3 s, take within 10 s, moves after 4-9 uses (slam, whistle, gurgle, sinks, rises elsewhere); red flare marks it; odds unit-tested. Headless: refused at 500, rolled a shotgun, took it (rifle swapped out), forced a move: it came up in the support line. PHONE: can you find the crate by its flare, and see the gun over it? |
 | 28 | The field generator (power) | TODO | | |
 | 29 | Field Tonics (perks) | TODO | | |
 | 30 | The Armourer's Bench (weapon upgrade) | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 27: The Quartermaster's Crate
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 26/100
+Done: 27/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

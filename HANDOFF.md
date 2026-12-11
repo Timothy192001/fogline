@@ -176,6 +176,14 @@ you carry two swaps out the one in your hands (`vm.takeGun`); at a rack for a gu
 Hold the Line the free Lewis gun and shotgun are gone (`pickups.setFreeGuns`); their boxes stay as ammunition.
 Note: the free top-up of spare ammo between waves (`vm.resupply`) is unchanged for now; balance is Step 98.
 
+**Quartermaster's Crate (Step 27):** rules in src/game/rules/crate.ts (`CRATE`: 950 Pay, 3 s roll, 10 s to take,
+moves after 4-9 uses, the weighted `table`, three `spots`; `pickGun` never gives a gun you carry; `CrateState` is the
+whole idle / rolling / offer / sinking / rising cycle, tested with a seeded roll, including the odds over 100 000 rolls).
+src/game/crate.ts: the crate (baked box, a stencilled lid that swings open), one baked mesh per gun shown above it
+while it rolls and on offer, a red flare sprite beside it, and the sounds (lid creak, ticks, slam + a whistle down the
+line, a gurgle as it sinks). Taking the gun works like a rack (swaps out what you hold if you carry two). It only moves
+to spots in open areas; the HUD says when it has moved. Rare guns join the table when Steps 38-41 make them.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -268,6 +276,7 @@ Note: the free top-up of spare ammo between waves (`vm.resupply`) is unchanged f
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- The Quartermaster's Crate: price, timings, odds and spots in `CRATE` (src/game/rules/crate.ts).
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.
 - The ruined farm (`RUIN` in src/game/rules/ruin.ts): its price (`cost`), how dark it is inside (`dark`), how many
   zombies come round it while you're in (`aroundShare`, `aroundR`), the breaches and how long a climb in takes.
