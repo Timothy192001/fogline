@@ -25,6 +25,11 @@ paused / gameOver (and campaignDay / campaignNight later). `game.started` and `g
 the mode screen (Hold the Line; Last Stand greyed out). `?mode=hold` (or `?test`) skips the menus; `?mode=stand` plays
 Hold the Line with a "coming soon" banner until Last Stand exists.
 
+**Save file (`src/game/save.ts`):** `gameSave()` is one versioned JSON under `fogline.save.v1` (best, tutorial tips
+done, records). Old `fogline.best` is read in. Blocked storage (iframes, Safari) falls back to memory with no
+errors (`SafeStore`). Add fields to `SaveData` + `migrate()` and a test in `save.test.ts`. Settings stay under
+`fogline.settings.v1` (engine/settings.ts), already safe the same way.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status

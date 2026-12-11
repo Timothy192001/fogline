@@ -24,6 +24,7 @@ import { Post } from '../engine/post.ts'
 import { FEET } from './reactions.ts'
 import { WireSnag } from './wire.ts'
 import { waveSize, isBig } from './rules/waves.ts'
+import { gameSave } from './save.ts'
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -196,7 +197,7 @@ export class Game {
     this.fpsEl(settings.showFps)
     this.stage.renderer.info.autoReset = false
     this.ui.classList.add('menu-on')
-    const best = Number(getStored('fogline.best') || 0)
+    const best = gameSave().data.best
     const qMode = modeFromQuery(location.search)
     if (new URLSearchParams(location.search).has('test') || qMode) {
       this.start('hold') // Last Stand isn't built yet (plan Step 56): ?mode=stand plays Hold the Line for now
@@ -419,8 +420,8 @@ export class Game {
     this.input.releaseMouse()
     const s = this.combat.stats
     const held = Math.max(0, this.horde.wave - 1)
-    const best = Number(getStored('fogline.best') || 0)
-    if (held > best) setStored('fogline.best', String(held))
+    const best = gameSave().data.best
+    if (held > best) gameSave().update({ best: held })
     const note = held > best && best > 0 ? `New best: ${held} waves held (was ${best})` : held > best ? '' : `Your best: ${best} wave${best === 1 ? '' : 's'} held`
     const mins = Math.floor(this.time / 60), secs = Math.floor(this.time % 60)
     const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0

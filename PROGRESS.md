@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 5: Save system
+Next up: Step 6: Game events and noise events
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -9,7 +9,7 @@ Next up: Step 5: Save system
 | 2 | Clean up known loose ends | DONE | see git log | HANDOFF wave formula fixed (real one is 6 + 4n, +n on big waves); turn-your-phone div and spine_01 leak were already fixed by earlier chats (reactions.ts bends spine_02, Body.update() resets bends); no console.log / TODO left in src; tsc with unused-locals flags is clean |
 | 3 | Test runner for game logic | DONE | see git log | npm test = tools/run-tests.mjs (runs every src/**/*.test.ts); wave makeup moved to pure src/game/rules/waves.ts (WAVES table) with waves.test.ts; game unchanged (wave 1 = 10 checked in headless phone run). No tests/ folder: tests sit next to their code |
 | 4 | Game modes and a game state machine | NEEDS PHONE TEST | see git log | state.ts + state.test.ts; mode screen; ?mode=hold/stand. Checked headless: mode screen desktop+phone, pause > resume returns to break, game over. PHONE: tap Play, check the mode screen fits and Hold the Line starts |
-| 5 | Save system | TODO | | |
+| 5 | Save system | DONE | see git log | save.ts (SaveFile, SafeStore, migrate, wipe) + save.test.ts (round trip, no save, old key, broken JSON, blocked storage). Best score moved onto it (old fogline.best read in, checked headless). Settings kept on their own key, which already falls back safely: moving them would have broken nothing but gained nothing |
 | 6 | Game events and noise events | TODO | | |
 | 7 | Debug overlay | TODO | | |
 | 8 | Performance check script | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 5: Save system
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 4/100
+Done: 5/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.
