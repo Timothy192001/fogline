@@ -24,6 +24,9 @@ the look work lives in **`src/game/look.ts`** (plus small, marked changes in `en
 | G5 | Surfaces | Higher-detail Poly Haven (CC0) textures with normal, roughness and AO maps for planks, timber, mud and sandbags; round, smooth-shaded sandbags; turbulent flames (fires, flamethrower, petrol trap). |
 | G6 | Post | Sharper image (unsharp mask) and a gentle filmic contrast curve on top of the existing grade and bloom. |
 | G7 | Check | Before/after shots, perf, check, tests, phone flow. |
+| G8 | Contact shadow (pass 2) | Ambient occlusion from the depth buffer (`engine/post.ts`): creases between sandbags, under boots, where walls meet the floor. Half size, depth-aware blur; high 12 samples, medium 6, low off. Fire and lamp pixels are left alone; fades out with distance into the fog. The gun is drawn after it. |
+| G9 | People (pass 2) | `game/look-people.ts`, through an optional hook in `engine/character.ts` (other modes don't set it): matte wool and webbing, mud on boots and puttees up to the knee, dirt, colder skin, a fine twill weave, a faint moonlit edge. |
+| G10 | Light in wet air (pass 2) | `game/look-glow.ts`: a soft warm haze around every fire and lantern, flickering with the fire's light; one instanced draw. |
 
 ## Status (Dec 11)
 All steps done. C1 on `main` (live) and `claude/fogline-plan`; G1-G6 on `claude/fogline-plan`.
@@ -35,5 +38,10 @@ All steps done. C1 on `main` (live) and `claude/fogline-plan`; G1-G6 on `claude/
   in so they don't compete with those models.
 - What was done for the GPU: the sky is drawn after the world (it was drawn first, under everything), fewer
   noise octaves, the mist uses a coarser grid on phones, low tier keeps the old textures.
-- Not done (bigger jobs, worth a plan of their own): real-time ambient occlusion, volumetric light shafts,
-  higher-detail character faces and uniforms, destructible/decal mud.
+- Not done (bigger jobs, worth a plan of their own): volumetric light shafts, higher-detail character faces,
+  destructible/decal mud.
+
+## Pass 2 status (Dec 11)
+G8-G10 done and checked: tsc, tests, phone and desktop move/look/shoot, Blighthold still opens, before/after shots.
+Perf: AO adds no triangles or draw calls (3 screen passes, left out of the counts); the haze adds 1 draw. The
+`mid5` view swings 435k-485k between runs on plain main too (random zombies), so it can read just over 480k.
