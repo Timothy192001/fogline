@@ -3,10 +3,13 @@
 
 export type Quality = 'auto' | 'low' | 'medium' | 'high'
 export type Gore = 'full' | 'reduced' | 'off'
+export type View = 'shoulder' | 'first'
 
 export interface Settings {
   quality: Quality
   gore: Gore
+  /** Over the shoulder or first person (?fp in the address still starts in first person). */
+  view: View
   /** Look speed multiplier (mouse, finger drag, right stick). */
   sensitivity: number
   /** Light pull toward zombies while aiming (phones / controllers). */
@@ -24,6 +27,7 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   quality: 'auto',
   gore: 'full',
+  view: 'shoulder',
   sensitivity: 1,
   aimAssist: true,
   invertY: false,

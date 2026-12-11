@@ -50,6 +50,7 @@ export class Game {
   me!: Defender
   /** Mounted machine guns on the parapet (checklist 4.2.3). */
   mgs!: Emplacements
+  private viewLater: boolean | null = null
   pickups!: Pickups
   private mountT = 0
   private lastMg: MountedGun | null = null
@@ -80,6 +81,8 @@ export class Game {
       this.perf.setMode(s.quality)
       this.fpsEl(s.showFps)
       if (this.atmo) this.atmo.rainOn = s.rain
+      if (this.mgs?.manned) this.viewLater = s.view === 'shoulder' // on a mounted gun: switch when leaving it
+      else this.third?.setOn(s.view === 'shoulder')
     })
     const cross = document.createElement('div')
     cross.className = 'cross'
@@ -144,6 +147,7 @@ export class Game {
     this.mgs = new Emplacements(st.scene)
     this.pickups = new Pickups(st.scene, this.audio) // Sound chat: guns and ammo lying in the trench (pickups.ts)
     this.third = new ThirdPerson(st.scene, this.world, this.player)
+    if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
     const loads: Promise<unknown>[] = []
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
     loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
@@ -340,6 +344,7 @@ export class Game {
     this.player.pitch = g.pitch
     if (this.third.on) this.third.setMounted(false)
     this.combat.hud.setHeat(null, false)
+    if (this.viewLater !== null) { this.third.setOn(this.viewLater); this.viewLater = null }
     if (this.input.touch) this.input.setAim(false)
   }
 
