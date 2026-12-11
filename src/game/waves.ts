@@ -118,6 +118,8 @@ export class Horde {
   /** Last Stand (Step 56): a steady flow instead of numbered waves. `gap()`: seconds to the next zombie
    *  (Infinity: none for now); `batch()`: more kinds when the queue runs dry. Null in Hold the Line. */
   flow: { gap: () => number; batch: () => ZombieKind[] } | null = null
+  /** Last Stand's dawn (Step 57): zombies still out in no-man's-land turn and walk back into the fog at this pace. 0: off. */
+  retreat = 0
 
   constructor(private scene: THREE.Scene, private gore: Gore) {}
 
@@ -227,6 +229,7 @@ export class Horde {
     this.howls.clear(); this.stalks.clear(); this.burst.clear(); this.blows.clear(); this.paths.clear()
     this.left = 0
     this.flow = null
+    this.retreat = 0
     this.inBreak = true
     this.breakT = Infinity
   }
@@ -435,6 +438,12 @@ export class Horde {
   /** Steering and attacking for one zombie. */
   private think(z: Zombie, dt: number, me: { x: number; z: number; r: number }, sep: { x: number; z: number; r: number }[]): void {
     const p = z.pos
+    // dawn in Last Stand: back into the fog, and gone once it has swallowed them (not a kill)
+    if (this.retreat > 0 && z.state === 'advance' && !z.pinning && p.z < T.front - 3 && !this.inside.has(z) && !this.behind.has(z)) {
+      z.steerX = 0; z.steerZ = -1; z.slow = this.retreat; z.pack = null
+      if (p.z < -WAVES.spawnDist[0]) { this.tracked.delete(z); z.alive = false; z.deadT = 999; z.c.root.visible = false }
+      return
+    }
     // nearest defender (the player is a bit more tempting)
     let tgt: Defender | null = null, best = Infinity
     for (const d of this.defenders) {

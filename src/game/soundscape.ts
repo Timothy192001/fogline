@@ -24,6 +24,9 @@ export interface SquadMan { readonly name: string; readonly alive: boolean; read
 export class Soundscape {
   private wind: Loop = null
   private rain: Loop = null
+  /** Last Stand's weather (Step 57): how loud the rain is (0: none); Hold the Line keeps 1. */
+  rainLevel = 1
+  private rainSet = 1
   private music: Loop = null
   private boomT = 8
   private groanT = 1
@@ -300,9 +303,15 @@ export class Soundscape {
       }
     }
     this.burning()
-    // rain bed follows the setting
-    if (settings.rain) this.rain = this.bed(this.rain, 'rain', 'ambience', 0.35)
-    if (!settings.rain && this.rain) { this.rain.stop(); this.rain = null; this.recBed.delete('rain') }
+    // rain bed follows the setting (and Last Stand's weather, Step 57: `rainLevel` 0 = dry, 1 = as before, more = heavier)
+    const wet = settings.rain && this.rainLevel > 0
+    if (wet) {
+      const had = this.rain
+      this.rain = this.bed(this.rain, 'rain', 'ambience', 0.35 * this.rainLevel)
+      if (this.rain && had === this.rain && this.rainSet !== this.rainLevel && this.audio.ctx) this.rain.gain.gain.setTargetAtTime(0.35 * this.rainLevel, this.audio.ctx.currentTime, 1.5)
+      this.rainSet = this.rainLevel
+    }
+    if (!wet && this.rain) { this.rain.stop(); this.rain = null; this.recBed.delete('rain') }
     // music: up in a wave, down in the breaks
     this.musicLevel += ((o.inWave ? 0.55 : 0.18) - this.musicLevel) * Math.min(1, dt * 0.3)
     this.musicX = Math.min(1, this.musicX + dt / 3)

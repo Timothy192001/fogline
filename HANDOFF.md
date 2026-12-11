@@ -499,6 +499,19 @@ is saved under its own key `fogline.campaign.v1` (version 1) at the start of eac
   will hand over to the next man instead). Pay is hidden and not earned in Last Stand; guns lie free (pickups).
 - ?debug J: jump to dawn (`game.debugDawn()`).
 
+**Night, dawn and weather (Step 57):** rules in src/game/rules/night.ts (`NIGHT`: where the phases start, blend
+lengths, how dark the small hours get, dawn retreat pace; `WEATHER`: per weather its odds, rain loudness, fog,
+zombie sight, footstep reach, mud wear (for Step 73), lightning gaps, banner line; `phaseAt`, `rollWeather` (night 1
+always clear), `mixLook`, `lookAt`; new presets `STAND_DUSK`, `STAND_DAWN`, night = the `fogline` preset; tested,
+including "no jumps" second by second). `game.nightLight(dt)` applies `lookAt(nightT)` each frame in Last Stand:
+fog colour and density, hemi / sun / env strength as a ratio of the stage's night look (so the ruin's darkness
+still works), sun and hemi colours, exposure and the sky dome's uniforms. Weather is rolled at Stand to:
+`applyRain()` (rain only if Settings > Rain is on; `sound.rainLevel` sets the rain bed's loudness), `feet.mul`
+(footsteps), sight x `WEATHER.sight`, fog billboards x `WEATHER.fog`; storms flash (`bolt`) with thunder ('boom'
+pitched down) 0.4-3 s later. Phase banners for the small hours and dawn; in the dawn phase `horde.retreat` sends
+zombies in no-man's-land back into the fog (they vanish past the spawn line, not counted as kills). The HUD line
+reads "Night 2 · Rain · 7:41 to dawn".
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -589,6 +602,7 @@ is saved under its own key `fogline.campaign.v1` (version 1) at the start of eac
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Last Stand phases and weather: `NIGHT` and `WEATHER` (src/game/rules/night.ts).
 - Last Stand nights: length, number of nights, how fast they come, toughness per night in `CAMPAIGN` (src/game/rules/campaign.ts).
 - Upgrades: names, damage, magazines, price and timings in `ARMOURER` (src/game/rules/armourer.ts).
 - The Signal Quest: places, spots, hint lines and the ending's timings in `SIGNAL` (src/game/rules/signal.ts).

@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 57: Night, dawn and weather in Last Stand
+Next up: Step 58: Inventory with weight
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -61,7 +61,7 @@ Next up: Step 57: Night, dawn and weather in Last Stand
 | 54 | The Brute (tank upgrade) | DONE | see git log | committed together as Step 52-54 |
 | 55 | The Mudborn (boss) | DONE | see git log | Mudborn boss; perf passed; sim median 46 |
 | 56 | Last Stand, bare bones | NEEDS PHONE TEST | see git log | rules/campaign.ts (+test), steady flow, day screen, Continue, ?debug J; headless: night > J > day > Stand to > reload > Continue. PHONE: Play > Last Stand, hold a while, pause > Main menu, Continue; check the day screen fits upright and sideways |
-| 57 | Night, dawn and weather in Last Stand | TODO | | |
+| 57 | Night, dawn and weather in Last Stand | NEEDS PHONE TEST | see git log | rules/night.ts (+test, light never jumps); dusk/night/small hours/dawn looks, 4 weathers, lightning, dawn retreat; headless shots at 4 times. PHONE: play a Last Stand night (?debug, J skips): check the dusk and dawn light look right on the phone and a storm's flash isn't too harsh |
 | 58 | Inventory with weight | TODO | | |
 | 59 | Searching | TODO | | |
 | 60 | Loot tables | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 57: Night, dawn and weather in Last Stand
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 56/100
+Done: 57/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

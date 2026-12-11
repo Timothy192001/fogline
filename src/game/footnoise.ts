@@ -9,6 +9,8 @@ export class FootNoise {
   private wasGrounded = true
   /** The last noise made (for the debug ring). */
   radius = 0
+  /** Weather (Step 57): rain hides footsteps (x0.6). */
+  mul = 1
   kind = ''
   private ring: THREE.Mesh | null = null
   private ringK = 0
@@ -22,7 +24,8 @@ export class FootNoise {
   }
 
   private emit(kind: string): void {
-    const [radius, loudness] = NOISE.move[kind]
+    const [r0, loudness] = NOISE.move[kind]
+    const radius = r0 * this.mul
     this.radius = radius
     this.kind = kind
     this.ringK = 1

@@ -58,6 +58,8 @@ import { WAVES } from './rules/waves.ts'
 export { DOWN } from './rules/player.ts'
 /** The fog's colour at dawn (the Signal Quest's ending). */
 const DAWN = new THREE.Color(0xb8a48a)
+/** Lightning's pale blue-white on the fog (Step 57). */
+const LIGHTNING = new THREE.Color(0xc8d2e8)
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 import { Haptics } from '../engine/haptics.ts'
 import { Tutorial, replayTips } from './tutorial.ts'
@@ -93,6 +95,7 @@ import { TRAPS, buyTrap, trapLabel, inLiveWire, inPetrol, mineHurt, Ticker, type
 import { DROPS, DropRules, Buffs, type DropKind } from './rules/drops.ts'
 import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, type CampaignData } from './rules/campaign.ts'
 import { DayScreen } from './dayscreen.ts'
+import { NIGHT, WEATHER, rollWeather, phaseAt, lookAt, type Weather, type Phase } from './rules/night.ts'
 import { SafeStore, browserStorage } from './save.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -265,6 +268,11 @@ export class Game {
   private day!: DayScreen
   nightT = 0
   private nightKills0 = 0
+  /** Step 57: tonight's weather and phase; lightning (seconds to the next flash, and the flash now 0..1). */
+  weather: Weather = 'clear'
+  private phase: Phase = 'dusk'
+  private boltT = 0
+  private bolt = 0
 
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
@@ -276,7 +284,7 @@ export class Game {
     onSettings((s) => {
       this.perf.setMode(s.quality)
       this.fpsEl(s.showFps)
-      if (this.atmo) this.atmo.rainOn = s.rain
+      this.applyRain()
       if (this.mgs?.manned) this.viewLater = s.view === 'shoulder' // on a mounted gun: switch when leaving it
       else this.third?.setOn(s.view === 'shoulder')
     })
@@ -373,7 +381,14 @@ export class Game {
     this.combat.vm.resupply()
     if (c.night > 1) this.grenadeBag.newRound()
     this.horde.startFlow(nightWave(c.night), { gap: () => flowGap(this.nightT), batch: () => flowBatch(c.night) })
-    this.combat.hud.banner(`Night ${c.night}`, c.night === 1 ? 'Dusk. Hold the line until dawn' : 'Dusk again. Hold until dawn', 4)
+    // Step 57: tonight's weather
+    this.weather = rollWeather(Math.random(), c.night)
+    const w = WEATHER[this.weather]
+    this.applyRain()
+    this.feet.mul = w.steps
+    this.phase = 'dusk'
+    this.boltT = w.lightning ? w.lightning[0] : 0
+    this.combat.hud.banner(`Night ${c.night}`, `${c.night === 1 ? 'Dusk. Hold the line until dawn' : 'Dusk again. Hold until dawn'}<br>${w.name}: ${w.line}`, 5)
     this.squad.say('wave')
     bus.emit('nightStart', { night: c.night })
   }
@@ -431,7 +446,7 @@ export class Game {
     ;(this.stage.scene.fog as THREE.FogExp2).density = 0.013
     this.atmo = new Atmosphere(this.stage.scene, this.map.lanterns)
     this.atmo.setTier(this.perf.tier)
-    this.atmo.rainOn = settings.rain
+    this.applyRain()
     this.fires = new Fires(this.stage.scene, this.map.lanterns)
     this.fires.setTier(this.perf.tier)
     this.player = new FpsPlayer(this.world)
@@ -678,7 +693,15 @@ export class Game {
     // Last Stand (Step 56): the night runs on to dawn
     if (this.state.state === 'campaignNight' && this.campaign) {
       if (this.state.inGame && this.input.locked) this.nightT += dt
-      this.combat.hud.setNight(`Night ${this.campaign.night} · ${clock(this.nightT)} to dawn`)
+      this.combat.hud.setNight(`Night ${this.campaign.night} · ${WEATHER[this.weather].name} · ${clock(this.nightT)} to dawn`)
+      // Step 57: the phases of the night; at dawn they fall back into the fog
+      const ph = phaseAt(this.nightT)
+      if (ph !== this.phase) {
+        this.phase = ph
+        if (ph === 'smallHours') { this.combat.hud.banner(NIGHT.names.smallHours, 'The worst of it. Hold on', 4); this.squad.say('wave') }
+        if (ph === 'dawn') this.combat.hud.banner(NIGHT.names.dawn, 'They are falling back into the fog', 4)
+      }
+      this.horde.retreat = ph === 'dawn' ? NIGHT.retreatPace : 0
       if (this.nightT >= CAMPAIGN.nightSec) this.endNight()
     }
     // desktop: losing the mouse lock pauses
@@ -831,8 +854,8 @@ export class Game {
     ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : 0.011 + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     { const k = 1 - RUIN.dark.sky * this.ruin.darkness; this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
     this.dawn(dt)
-    this.nightLight()
-    this.atmo.thickness = 1 + this.horde.gloom * 0.8
+    this.nightLight(dt)
+    this.atmo.thickness = (1 + this.horde.gloom * 0.8) * (this.state.mode === 'stand' && this.campaign ? WEATHER[this.weather].fog : 1)
     this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {
       zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded, climbing: this.player.climbing, hp: this.downed ? 6 : this.hp, winded: this.stamina.winded,
@@ -1158,7 +1181,7 @@ export class Game {
     const fog = (this.stage.scene.fog as THREE.FogExp2 | null)?.density ?? 0.014
     const flare = this.atmo.flareLevel, glow = this.flameFx.glow
     const v = playerVisibility({ fog, flare, flashAgo: this.time - this.lastShot, fireGlow: glow, crouched: this.player.crouching, pos: this.player.pos })
-    this.sightRange = this.over ? 0 : sightRange(v)
+    this.sightRange = this.over ? 0 : sightRange(v) * (this.state.mode === 'stand' && this.campaign ? WEATHER[this.weather].sight : 1)
     this.horde.sight = this.over ? null : { x: this.player.pos.x, z: this.player.pos.z, range: this.sightRange }
     this.horde.lineRange = this.squad.men.some((m) => m.alive) ? sightRange({ fog, flare, flashAgo: 0, fireGlow: glow, crouched: false, hidden: false, onStep: true }) : 0
     if (DEBUG) (this.cones ??= new SightCones(this.stage.scene)).update(this.horde.all, this.player.pos, this.sightRange)
@@ -1355,15 +1378,48 @@ export class Game {
 
   /** The fog lifting at dawn after the Signal Quest (dawnLift: 0..1). */
   /** Last Stand (Step 56): a simple light change, lighter at dusk and dawn, darkest in the small hours (Step 57 makes it beautiful). */
-  private nightLight(): void {
+  private nightLight(dt: number): void {
     if (this.state.mode !== 'stand' || !this.campaign || this.dawnT >= 0) return
-    const k = 1 - nightDark(this.nightT), st = this.stage
-    if (k <= 0) return
+    // Step 57: dusk, night, the small hours and dawn (rules/night.ts lookAt), against the night look the stage was built with
+    const st = this.stage, base = st.look, L = lookAt(this.nightT), w = WEATHER[this.weather]
     const fog = st.scene.fog as THREE.FogExp2
-    fog.density *= 1 - 0.45 * k
-    fog.color.copy(this.fogBase).lerp(DAWN, k * 0.55)
+    // thinner fog at dusk and dawn, the weather's on top
+    const lift = 1 - nightDark(this.nightT)
+    fog.density *= w.fog * (1 - 0.35 * lift)
+    fog.color.setHex(L.fogColor)
+    st.hemi.intensity *= L.hemiIntensity / base.hemiIntensity
+    st.sun.intensity *= L.sunIntensity / base.sunIntensity
+    st.scene.environmentIntensity *= L.envIntensity / base.envIntensity
+    st.sun.color.setHex(L.sunColor); st.hemi.color.setHex(L.hemiSky); st.hemi.groundColor.setHex(L.hemiGround)
+    st.renderer.toneMappingExposure = L.exposure
+    const u = (st.sky.material as THREE.ShaderMaterial).uniforms
+    u.uHorizon.value.setRGB(...L.horizon, THREE.SRGBColorSpace); u.uMid.value.setRGB(...L.mid, THREE.SRGBColorSpace); u.uZenith.value.setRGB(...L.zenith, THREE.SRGBColorSpace)
+    u.uGlow.value.setRGB(...L.glow, THREE.SRGBColorSpace); u.uCloudLit.value.setRGB(...L.cloudLit, THREE.SRGBColorSpace); u.uCloudShade.value.setRGB(...L.cloudShade, THREE.SRGBColorSpace)
+    u.uFog.value.setHex(L.fogColor); u.uHaze.value = L.haze
+    // a storm's lightning: a double flash that lights the whole field, thunder a moment later
+    if (w.lightning && this.state.state === 'campaignNight' && this.input.locked) {
+      this.boltT -= dt
+      if (this.boltT <= 0) {
+        this.boltT = w.lightning[0] + Math.random() * (w.lightning[1] - w.lightning[0])
+        this.bolt = 1
+        const far = 0.4 + Math.random() * 0.6
+        setTimeout(() => this.audio.play('boom', { volume: 0.5 * (1.2 - far), rate: 0.35 + Math.random() * 0.1, group: 'ambience' }), 400 + far * 2600)
+      }
+    }
+    if (this.bolt > 0) {
+      const k = this.bolt * (0.6 + 0.4 * Math.abs(Math.sin(this.bolt * 23)))
+      st.hemi.intensity *= 1 + 5 * k; st.sun.intensity *= 1 + 3 * k
+      fog.color.lerp(LIGHTNING, k * 0.6)
+      this.bolt = Math.max(0, this.bolt - dt * 3.5)
+    }
     if (st.scene.background instanceof THREE.Color) st.scene.background.copy(fog.color)
-    st.hemi.intensity *= 1 + 0.7 * k; st.sun.intensity *= 1 + 0.7 * k
+  }
+
+  /** Rain falls if Settings > Rain is on and (in Last Stand) tonight's weather is wet (Step 57). */
+  private applyRain(): void {
+    const level = this.state.mode === 'stand' && this.campaign ? WEATHER[this.weather].rain : 1
+    if (this.atmo) this.atmo.rainOn = settings.rain && level > 0
+    if (this.sound) this.sound.rainLevel = level
   }
 
   private dawn(dt: number): void {
