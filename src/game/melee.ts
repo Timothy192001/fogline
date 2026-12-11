@@ -65,7 +65,8 @@ export class Melee {
       kind = part === 'head' ? 'head' : part === 'torso' || part === 'pelvis' ? 'torso' : 'limb'
     }
     if (kind === 'head' && z.kind === 'tank') { part = 'torso'; kind = 'torso' } // a tank's head is too high and too hard
-    const { amount, kills } = meleeDamage(this.def, z.kind, kind)
+    const md = meleeDamage(this.def, z.kind, kind)
+    const amount = md.amount, kills = md.kills || g.combat.sharp // Sharp Steel (Step 31)
     this.dir.set(z.pos.x - p.x, 0, z.pos.z - p.z).normalize()
     const wasAlive = z.alive
     const hit = kind === 'head' && !kills ? z.damage('torso', amount, this.dir, false) : z.damage(part, kills ? 9999 : amount, this.dir, false)

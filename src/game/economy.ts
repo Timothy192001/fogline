@@ -42,9 +42,12 @@ export class Wallet {
   onChange: ((amount: number, total: number, why: string) => void) | null = null
   constructor(start = PAY.start) { this.pay = start }
 
+  /** Double Pay (a drop, Step 31): what you earn is multiplied by this (not the drops' own Pay). */
+  bonus = 1
+
   earn(n: number, why: string): void {
     if (!(n > 0)) return
-    n = Math.floor(n)
+    n = Math.floor(n * (why.startsWith('drop') ? 1 : this.bonus))
     this.pay += n
     this.earned += n
     this.onChange?.(n, this.pay, why)

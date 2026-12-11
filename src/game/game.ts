@@ -67,6 +67,8 @@ import { TONICS } from './rules/tonics.ts'
 import { RACKS } from './rules/racks.ts'
 import { RUIN, inRuin } from './rules/ruin.ts'
 import { underRoof } from './rules/dugout.ts'
+import { DropItems } from './drops.ts'
+import { DROPS, DropRules, Buffs, type DropKind } from './rules/drops.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -121,6 +123,10 @@ export class Game {
   tutorial!: Tutorial
   /** Pay (economy.ts, Step 19): Hold the Line's points. */
   readonly wallet = new Wallet()
+  /** Drops (Step 31): items in the field, when they fall, timed ones running. */
+  drops!: DropItems
+  readonly dropRules = new DropRules()
+  readonly buffs = new Buffs()
   /** Everything you can use with E / the context button (interact.ts, Step 16). */
   readonly interact = new Interact()
   private mountT = 0
@@ -223,6 +229,7 @@ export class Game {
     line.reset()
     this.gates.reset()
     this.ruin.reset()
+    this.drops.clear(); this.dropRules.newRound(); this.dropRules.last = -1e9; this.buffs.clear(); this.applyBuffs()
     this.pickups.setFreeGuns(mode !== 'hold') // Hold the Line: guns come from the racks (Step 26)
     this.horde.limits = mode === 'hold' ? this.gates.state : null
     this.combat.hud.showPay(mode === 'hold', this.ui)
@@ -270,6 +277,8 @@ export class Game {
     this.generator.onLamp = (p) => this.fires.addLamp(p)
     this.tonics = new TonicPosts(st.scene, this.audio)
     this.bench = new ArmourersBench(st.scene, this.map, this.audio)
+    this.drops = new DropItems(st.scene)
+    this.drops.onTake = (k, at) => this.takeDrop(k, at)
     // the bench and the dugout's tonic post are drawn only with the dugout room (its area is already defined by dugout.ts)
     this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.bench.group, ...this.tonics.posts.filter((p) => p.def.area === 'hq').map((p) => p.root))
     this.skyBase = { hemi: st.hemi.intensity, sun: st.sun.intensity, env: st.scene.environmentIntensity }
@@ -360,7 +369,12 @@ export class Game {
       this.combat.hud.setPay(total)
       this.combat.hud.payFloat(amount)
     }
-    bus.on('waveStart', () => this.barricades.state.newWave())
+    bus.on('waveStart', () => { this.barricades.state.newWave(); this.dropRules.newRound() })
+    bus.on('zombieKilled', (e) => { // Drops (Step 31): now and then a kill by you leaves something behind
+      if (e.by !== 'player' || this.state.mode !== 'hold' || this.over) return
+      const k = this.dropRules.onKill(this.time, Math.random(), Math.random(), inRuin(e.at.x, e.at.z) ? RUIN.dropBias : 1)
+      if (k) this.drops.spawn(k, e.at.x, e.at.z)
+    })
     bus.on('shotFired', (e) => { if (e.mounted || e.gun === 'mg' || e.gun === 'shotgun') this.haptics.buzz('heavy') })
     bus.on('playerHurt', () => this.haptics.buzz('hurt'))
     bus.on('playerDowned', () => this.haptics.buzz('down'))
@@ -448,6 +462,9 @@ export class Game {
     this.ruin.update(dt, this.player.pos)
     this.crate.update(dt, (a) => this.gates.state.isOpen(a))
     this.generator.update(dt)
+    this.drops.update(dt, this.player.pos)
+    this.buffs.update(dt); this.applyBuffs()
+    this.combat.hud.setBuffs(this.buffs.list().map(([k, f]) => ({ short: DROPS.kinds[k].short, color: DROPS.kinds[k].color, name: DROPS.kinds[k].name, f })))
     this.tonics.update(this.generator.power.on)
     this.bench.update(dt, this.generator.power.on, (id) => this.combat.hud.banner('', `Nobody came for the ${GUNS[id].name.toLowerCase()}: it's gone`, 3))
     this.combat.hud.setObjective(this.state.inGame && this.state.mode === 'hold' && !this.over ? this.generator.power.objective() : null)
@@ -614,6 +631,48 @@ export class Game {
   }
 
   /** Guns carried: two, or three with Pack Mule (Step 29). */
+  /** Take a drop (Step 31): what each one does. */
+  takeDrop(k: DropKind, at: THREE.Vector3): void {
+    const d = DROPS.kinds[k], vm = this.combat.vm
+    this.audio.play('cork', { volume: 0.5, group: 'effects', rate: 0.7 })
+    this.combat.hud.banner(d.name, '', 2)
+    this.combat.hud.callout(DROPS.caller, d.line)
+    bus.emit('dropTaken', { kind: k, at: { x: at.x, y: at.y, z: at.z } })
+    if (k === 'resupply') for (const id of vm.owned) vm.refill(id)
+    else if (k === 'sapper') { const paid = this.barricades.state.paidThisWave; this.barricades.reset(); this.barricades.state.paidThisWave = paid; this.wallet.earn(DROPS.sapperPay, 'drop sapper') }
+    else if (k === 'barrage') this.barrage()
+    else this.buffs.start(k)
+    this.applyBuffs()
+  }
+
+  /** The Barrage drop: shells walk along no-man's-land for a few seconds and everything out there dies. */
+  private barrage(): void {
+    const cam = this.stage.camera.position
+    for (let i = 0; i < 10; i++) {
+      setTimeout(() => {
+        const at = new THREE.Vector3(-55 + Math.random() * 110, 0, -16 - Math.random() * 40)
+        const d = at.distanceTo(cam)
+        this.sound.strike(at, Math.max(0.3, 1 - d / 70), d, (k) => { this.player.shake(k); this.squad.blast(k) })
+      }, i * 300 + Math.random() * 200)
+    }
+    setTimeout(() => {
+      if (this.over) return
+      const dir = new THREE.Vector3(0, 1, 0)
+      for (const z of this.horde.all) if (z.alive && z.pos.z < T.front - 0.5 && !inRuin(z.pos.x, z.pos.z)) {
+        z.damage('torso', 9999, dir, false)
+        if (!z.alive) bus.emit('zombieKilled', { kind: z.kind, part: 'torso', weapon: 'barrage', by: 'squad', head: false, at: { x: z.pos.x, y: z.pos.y, z: z.pos.z } })
+      }
+      this.wallet.earn(DROPS.barragePay, 'drop barrage')
+    }, 1600)
+  }
+
+  /** Timed drops on or off. */
+  private applyBuffs(): void {
+    this.wallet.bonus = this.buffs.on('double') ? 2 : 1
+    this.combat.sharp = this.buffs.on('sharp')
+    this.combat.vm.rapid = this.buffs.on('rapid')
+  }
+
   get carry(): number { return this.tonics.set.effects({ carry: RACKS.carry }).carry }
 
   /** Field Tonics (Step 29): put what's drunk into effect (and on the HUD). */

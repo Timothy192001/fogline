@@ -150,6 +150,21 @@ export class Soundscape {
   private steamFull = 1
   private hmgSeized = false
   /** One round from the heavy water-cooled MG at `at` (the muzzle): a deeper shot than the light gun, and links and brass rattle down. */
+  /**
+   * A shell landing at `at` (`near` 0..1: how big it looks; `d`: metres from the listener): the flash first, out
+   * in the fog; the sound (and the shake) arrive d / 343 s later. The Barrage drop (Step 31) calls this too.
+   */
+  strike(at: THREE.Vector3, near: number, d: number, onBoom?: (k: number) => void): void {
+    if (this.barrage) at.y = outsideHeight(at.x, at.z)
+    this.barrage?.shell(at, near)
+    if (this.barrage && d < BARRAGE.geyser) this.barrage.geyser(at, near)
+    this.later.push({ t: this.barrage ? d / 343 : 0, go: () => {
+      this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5 })
+      bus.emit('noise', { at: { x: at.x, y: at.y, z: at.z }, radius: NOISE.shell[0], loudness: NOISE.shell[1], source: 'shell' })
+      if (near > 0.7) onBoom?.((near - 0.7) * 0.4)
+    } })
+  }
+
   hmg(at: THREE.Vector3): void {
     if (this.stopped) return
     // the shot: the light gun's recording, slower and deeper (audio.ts ALIAS 'hmg')
@@ -305,16 +320,7 @@ export class Soundscape {
       // nearest few land where you can see them go up
       const a = Math.random() * Math.PI, d = 145 - near * near * 100
       const at = new THREE.Vector3(Math.cos(a) * d, 0, -Math.sin(a) * d).add(o.cam.position)
-      // the flash first, out in the fog; the sound (and the shake) arrive d / 343 s later
-      if (this.barrage) at.y = outsideHeight(at.x, at.z)
-      this.barrage?.shell(at, near)
-      if (this.barrage && d < BARRAGE.geyser) this.barrage.geyser(at, near)
-      const onBoom = o.onBoom
-      this.later.push({ t: this.barrage ? d / 343 : 0, go: () => {
-        this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5 })
-        bus.emit('noise', { at: { x: at.x, y: at.y, z: at.z }, radius: NOISE.shell[0], loudness: NOISE.shell[1], source: 'shell' })
-        if (near > 0.7) onBoom?.((near - 0.7) * 0.4)
-      } })
+      this.strike(at, near, d, o.onBoom)
     }
 
     // boxed in: head below the parapet down in the trench (crouched on the fire step, or on the duckboards)

@@ -213,6 +213,17 @@ with the dugout room (`areas`, as is the dugout's tonic post). Hand over the gun
 report plays at `pitch`), darkens the gun's materials and adds a glowing front sight. A gun that leaves your hands for
 good (rack, crate, Pack Mule lost) goes back to plain (`vm.forget`).
 
+**Drops (Step 31):** rules in src/game/rules/drops.ts (`DROPS`: 4% of your kills, at most 4 a round, 12 s apart,
+twice as likely in the ruined farm; they lie 30 s, flash from 20 s; six kinds with weights and what the officer says;
+`DropRules`, `Buffs`, `dropShow`; tested). src/game/drops.ts: a pool of 6 sprites, each a painted medallion over a
+glow, bobbing; walk into one to take it (`Game.takeDrop`). Resupply fills every gun; Double Pay sets `wallet.bonus`
+(drop pay itself is never doubled); Sharp Steel sets `combat.sharp` (every hit kills, bayonet too); Rapid Fire sets
+`vm.rapid` (rifle and shotgun skip the bolt/pump, 0.2 s between shots); Barrage walks 10 shells (`sound.strike`)
+along no-man's-land and kills everything out past the front wall (not in the ruin) for 400; Sapper's Work rebuilds
+every barricade for 200. Timed ones show as emptying rings top centre (`hud.setBuffs`). ?debug O drops one in front
+of you. Perf: mid5 measured 471k / 258 this time (it was 423k / 247 at Step 30: it moves with how many zombies are
+up), so it is near the budget; later steps should merge draws.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -306,6 +317,7 @@ good (rack, crate, Pack Mule lost) goes back to plain (`vm.forget`).
 
 ### Things Tim can change easily
 - Upgrades: names, damage, magazines, price and timings in `ARMOURER` (src/game/rules/armourer.ts).
+- Drops: how often, how long they last, and what each does in `DROPS` (src/game/rules/drops.ts).
 - Field Tonics: prices, effects and post places in `TONICS` (src/game/rules/tonics.ts).
 - The generator and lamps: `POWER` in src/game/rules/power.ts (how long to crank, lamp spacing).
 - The Quartermaster's Crate: price, timings, odds and spots in `CRATE` (src/game/rules/crate.ts).

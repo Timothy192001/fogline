@@ -440,6 +440,8 @@ export class ViewModel {
 
   /** Field Tonics (Step 29): reload time, sway and kick scales (1 = as the gun is). */
   reloadMul = 1
+  /** Rapid Fire drop (Step 31): bolt and pump work themselves. */
+  rapid = false
   swayMul = 1
   kickMul = 1
   private drinkT = -1
@@ -658,7 +660,9 @@ export class ViewModel {
     this.flash.getWorldPosition(this.v)
     this.ev.shot(h.def, this.v.clone())
     // the action: the rifle's bolt and the shotgun's pump are worked by hand after every shot
-    if (id === 'rifle' || id === 'shotgun') { this.state = 'cycle'; this.t = 0 }
+    // (Rapid Fire, Step 31: the action works itself, and quick: no hand on the bolt between shots)
+    if (this.rapid && (id === 'rifle' || id === 'shotgun')) { this.cooldown = Math.min(h.def.interval, 0.2); this.ejectCase(id === 'shotgun' ? 'shell' : 'rifle') }
+    else if (id === 'rifle' || id === 'shotgun') { this.state = 'cycle'; this.t = 0 }
     if (id === 'mg') { this.ejectCase('rifle'); this.panTo += (Math.PI * 2) / h.def.mag; this.ev.sound('pan_click', 0.25) }
     if (id === 'pistol') { this.cylTo += Math.PI / 3; if (P.hammer) P.hammer.rotation.x = 0.5 }
   }

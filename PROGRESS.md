@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 31: Drops (power-ups)
+Next up: Step 32: Traps
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -35,7 +35,7 @@ Next up: Step 31: Drops (power-ups)
 | 28 | The field generator (power) | NEEDS PHONE TEST | see git log | Generator in the support line: hold use 3 s, coughs twice, runs (engine loop made in code), 17 lamps come on outward from it, nearest 2 cast light; HUD objective 'Start the generator' until done. Tonics/bench/traps (29, 30, 32) will check power.on. Headless: objective shown, held E, started, all 17 lamps lit, objective gone; touch layouts clear; perf mid5 431k. PHONE: can you see the objective line and the lamps? |
 | 29 | Field Tonics (perks) | NEEDS PHONE TEST | see git log | Four tonic posts (fire trench x -38, support line, HQ dugout, ruin), each rolled per game from six: Iron Ration, Quick Hands, Second Wind, Long Legs, Pack Mule, Steady Hand; 'no power' until the generator runs; drink animation + cork, gulp, breath; HUD badges; all lost when downed. Headless: no power refused, drank Pack Mule (carry 3), all six: reload 0.5, sway 0.45, stamina drain 0.6, a 10 hit took 4, Second Wind got up; downed lost them all. PHONE: are the badges readable beside the health bar? |
 | 30 | The Armourer's Bench (weapon upgrade) | NEEDS PHONE TEST | see git log | Bench in the HQ dugout: 5000 Pay with power, 4 s of work (wheel, sparks, scraping), take it back within 15 s or it's gone; won't take your only gun. Upgrades: Kingsman's Rifle, Widow Maker, The Gravedigger, Hellfire Lewis (about 2x damage, bigger magazine and spare, deeper report, dark finish, glowing sight); lost when the gun leaves your hands. Headless: 'no power', bought, rifle on the bench, took back Kingsman's Rifle (15 rounds, torso 220). Perf mid5 423k. PHONE: is the upgraded gun's dark finish too dark to read? |
-| 31 | Drops (power-ups) | TODO | | |
+| 31 | Drops (power-ups) | NEEDS PHONE TEST | see git log | Drops: 6 kinds, emblems, HUD rings; headless pickup/effects ok; phone: rings under objective |
 | 32 | Traps | TODO | | |
 | 33 | Rules core and simulator | TODO | | |
 | 34 | Round scaling | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 31: Drops (power-ups)
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 30/100
+Done: 31/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

@@ -16,6 +16,8 @@ export interface GameEvents {
   playerHurt: { dmg: number; hp: number }
   /** Down at 0 health (Hold the Line): crawling with the revolver until revived or bled out (Step 15). */
   playerDowned: { times: number }
+  /** A drop was taken (Step 31). */
+  dropTaken: { kind: string; at: At }
   playerRevived: { by: string }
   /** Something loud enough for the dead to hear. `radius` (m): how far it carries; `loudness` 0..1 decides which sound wins. */
   noise: { at: At; radius: number; loudness: number; source: string }

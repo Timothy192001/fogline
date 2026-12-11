@@ -27,6 +27,8 @@ export interface ShotResult {
 const DEG = Math.PI / 180
 
 export class Combat {
+  /** Sharp Steel drop (Step 31): any hit kills. */
+  sharp = false
   readonly vm: ViewModel
   readonly puffs: Puffs
   readonly hud: Hud
@@ -118,7 +120,7 @@ export class Combat {
       if (res.zombie && res.part) {
         const z = res.zombie
         const wasAlive = z.alive
-        const dmg = res.part === 'head' ? def.damage.head : res.part === 'torso' || res.part === 'pelvis' ? def.damage.torso : def.damage.limb
+        const dmg = this.sharp ? 9999 : res.part === 'head' ? def.damage.head : res.part === 'torso' || res.part === 'pelvis' ? def.damage.torso : def.damage.limb
         const pops = def.id !== 'pistol' && (pellets === 1 || res.t < 9)
         const hit = z.damage(res.part, dmg, dir, pops)
         const out = hit.result

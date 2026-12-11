@@ -1,13 +1,13 @@
 {
-  "when": "2026-12-11T05:30:18.670Z",
+  "when": "2026-12-11T05:41:41.830Z",
   "tier": "medium",
   "viewport": "844x390",
   "results": {
     "front": {
       "label": "start, looking out at x 0",
-      "triangles": 426172,
-      "calls": 197,
-      "gameMsInfoOnly": 9,
+      "triangles": 379268,
+      "calls": 183,
+      "gameMsInfoOnly": 6.6,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -18,7 +18,7 @@
       "label": "along the trench, left",
       "triangles": 428282,
       "calls": 234,
-      "gameMsInfoOnly": 13,
+      "gameMsInfoOnly": 6.7,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -29,7 +29,7 @@
       "label": "along the trench, right",
       "triangles": 438034,
       "calls": 236,
-      "gameMsInfoOnly": 8,
+      "gameMsInfoOnly": 7.5,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -40,7 +40,7 @@
       "label": "support trench (Step 23), looking along it",
       "triangles": 290225,
       "calls": 182,
-      "gameMsInfoOnly": 11,
+      "gameMsInfoOnly": 4.7,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -51,7 +51,7 @@
       "label": "communication trench (Step 23), looking back up it",
       "triangles": 325016,
       "calls": 153,
-      "gameMsInfoOnly": 8,
+      "gameMsInfoOnly": 6.1,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -62,7 +62,7 @@
       "label": "HQ dugout (Step 24), from its door",
       "triangles": 201078,
       "calls": 118,
-      "gameMsInfoOnly": 6.4,
+      "gameMsInfoOnly": 4,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -71,9 +71,9 @@
     },
     "ruin": {
       "label": "ruined farm (Step 25), inside looking back at the line",
-      "triangles": 309728,
-      "calls": 189,
-      "gameMsInfoOnly": 10.9,
+      "triangles": 307776,
+      "calls": 186,
+      "gameMsInfoOnly": 12.5,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -84,7 +84,7 @@
       "label": "ruined farm (Step 25), from the wire lane",
       "triangles": 240536,
       "calls": 133,
-      "gameMsInfoOnly": 5.9,
+      "gameMsInfoOnly": 5.7,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -93,9 +93,9 @@
     },
     "over-top": {
       "label": "out of the trench at the x 24 wire lane, looking out",
-      "triangles": 333956,
-      "calls": 162,
-      "gameMsInfoOnly": 6.6,
+      "triangles": 307872,
+      "calls": 157,
+      "gameMsInfoOnly": 11.8,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -104,9 +104,9 @@
     },
     "mid5": {
       "label": "mid-wave 5, looking out",
-      "triangles": 422644,
-      "calls": 247,
-      "gameMsInfoOnly": 10.3,
+      "triangles": 471453,
+      "calls": 258,
+      "gameMsInfoOnly": 6.7,
       "budget": {
         "triangles": 480000,
         "calls": 270

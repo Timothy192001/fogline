@@ -44,3 +44,12 @@ assert.equal(v.pay, PAY.hit * 3 + PAY.headKill) // each blow pays
 assert.equal(v.earned, v.pay)
 assert.deepEqual(log, [10, 100, 10, 10])
 console.log('economy tests passed')
+{
+  // Double Pay: kills and hits count twice; a drop's own Pay doesn't
+  const w = new Wallet(0)
+  w.bonus = 2
+  w.earn(60, 'kill')
+  w.earn(400, 'drop barrage')
+  assert.equal(w.pay, 520)
+  console.log('double pay ok')
+}

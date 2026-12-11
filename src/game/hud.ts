@@ -87,6 +87,26 @@ export class Hud {
     this.tonicEl.innerHTML = list.map((t) => `<span title="${t.name}" style="--c:${t.color}">${t.short}</span>`).join('')
   }
 
+  private buffEl: HTMLElement | null = null
+  private buffKey = ''
+  /** Timed drops running (Step 31): a ring each that empties as its time runs out, top centre under the wave line. */
+  setBuffs(list: { short: string; color: string; name: string; f: number }[]): void {
+    if (!this.buffEl) {
+      if (!list.length) return
+      this.buffEl = document.createElement('div')
+      this.buffEl.className = 'buffs'
+      this.waveEl.parentElement!.append(this.buffEl)
+    }
+    const key = list.map((b) => b.short).join()
+    if (key !== this.buffKey) {
+      this.buffKey = key
+      this.buffEl.innerHTML = list.map((b) => `<span title="${b.name}" style="--c:${b.color}"><i>${b.short}</i></span>`).join('')
+    }
+    const spans = this.buffEl.children
+    list.forEach((b, i) => (spans[i] as HTMLElement).style.setProperty('--f', `${Math.round(b.f * 360)}deg`))
+    this.buffEl.hidden = !list.length
+  }
+
   private objEl: HTMLElement | null = null
   /** The current objective (Step 28: "Start the generator"), or null to hide it. */
   setObjective(text: string | null): void {
