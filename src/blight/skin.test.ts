@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import * as csmShaderModule from 'three/examples/jsm/csm/CSMShader.js'
 // the three types declare CSMShader as a type only; the module does export the object
 const CSMShader = (csmShaderModule as unknown as { CSMShader: { lights_fragment_begin: string } }).CSMShader
-import { thinness, oiliness, noGlow, smoothValues, patchSkinShader, SKIN } from './skin.ts'
+import { thinness, oiliness, noGlow, smoothValues, skinDetailData, detailStrength, patchSkinShader, SKIN } from './skin.ts'
 
 // two facing plates (a grid of points each), d apart: the front plate faces +z, the back plate -z
 function plates(d: number) {
@@ -52,4 +52,14 @@ assert.ok(!a.fragmentShader.includes('#include <lights_fragment_begin>'), 'light
 const b = src()
 assert.ok(patchSkinShader(b, CSMShader.lights_fragment_begin) >= 3, 'CSM chunk shadow lines patched')
 assert.ok(SKIN.wrap[0] > SKIN.wrap[2], 'red wraps further than blue')
+// micro detail: tighter pores on the nose, larger on the forehead; hand lines on the hand only; tiers
+const dd = skinDetailData([0, 1.57, 0.1, 0, 1.67, 0.09, 0.3, 1.0, 0], [0, 1.6, 0.08], (i) => (i === 2 ? 1 : 0), () => 0)
+assert.ok(dd[0] > 1.2 && dd[3] < 0.9 && Math.abs(dd[6] - 1) < 1e-6, `pore scales ${[...dd]}`)
+assert.ok(dd[7] === 1 && dd[1] === 0, 'hand lines only on the hand')
+assert.equal(detailStrength('low'), 0)
+assert.ok(detailStrength('medium') > 0 && detailStrength('medium') < detailStrength('ultra'))
+const c = src()
+patchSkinShader(c, THREE.ShaderChunk.lights_fragment_begin)
+assert.match(c.fragmentShader, /bfPerturb\( - vViewPosition/)
+assert.match(c.vertexShader, /attribute vec3 skinDetail;/)
 console.log('skin tests passed')

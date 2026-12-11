@@ -1,7 +1,7 @@
 // One Blighthold session in Thornwick: everything made here is tracked and freed by dispose().
 // Step 10: the first playable shell. A placeholder square, the villager with a placeholder sword,
 // five of the dead walking in through the gate. Later phases replace each piece.
-import { applySkin } from './skin.ts'
+import { applySkin, disposeSkinDetail } from './skin.ts'
 import * as THREE from 'three'
 import { Tracker } from './memory.ts'
 import { FpsPlayer } from '../engine/fps.ts'
@@ -384,5 +384,6 @@ export class World {
     this.sky.dispose()
     this.probes?.dispose()
     this.tracker.dispose()
+    disposeSkinDetail()
   }
 }

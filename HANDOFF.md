@@ -1764,3 +1764,6 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Low/Medium use the simple version (`BF_SKIN_SIMPLE`: wrap only). The Dead get a dull grey-brown glow and less oil (`applySkin(root, tier, {dead:true})`).
 - Works with both three's lights chunk and the CSM one (shadow lines regex-patched; test checks both).
 - Bench: `&light=backlit` (warm point light behind the target) and `&skindebug` (red = glow mask, green = oil mask).
+
+## Skin micro detail (Step 31)
+- One tiling height map `public/blight/textures/medium/skin_detail_h.png`, rebuilt by `python3 tools/blight/micro.py` (procedural, ~20 s). Sampled triplanar on the bind pose in `skin.ts` (`SKIN.detail` tuning), faded out by 1.2 m. Medium half strength, Low off. `disposeSkinDetail()` in `world.dispose`. Bench `&nodetail` to compare.

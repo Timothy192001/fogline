@@ -6,7 +6,9 @@
 //     from the light *before* the shadow, weighted by a per-vertex thinness
 //   - two specular lobes: the material's broad one plus a tight oily one on the forehead, nose, lips and knuckles,
 //     where the roughness is also lower
-// Phones (Low / Medium) use the simple version: wrap diffuse and one lobe.
+//   - micro detail (Step 31): pores, fine skin lines and creases from one tiling height map, sampled three ways
+//     (triplanar) on the bind pose so the scale is real-world, bumped onto the normal, faded out with distance
+// Phones (Low / Medium) use the simple version: wrap diffuse and one lobe; Medium gets weaker micro detail, Low none.
 // Per-vertex data (attribute skinData = thinness, oiliness) is worked out once per geometry from the bind pose.
 import * as THREE from 'three'
 import type { TierName } from './tiers.ts'
@@ -28,6 +30,17 @@ export const SKIN = {
   oil: 0.35,                  // strength of the tight oily lobe
   oilRoughness: 0.42,         // its roughness, as a share of the skin's own
   oilRoughnessDrop: 0.25,     // how much lower the base roughness gets where oily
+  detail: {
+    tile: 40,                 // height-map tiles per metre (one tile ~2.5 cm of skin)
+    poreDepth: 0.00013,       // m
+    lineDepth: 0.00011,       // m, the cross-hatch on the back of the hand
+    creaseDepth: 0.00014,     // m, knuckle creases
+    fadeNear: 0.35,           // full detail up to this distance (m)
+    fadeFar: 1.2,             // none from here: costs nothing to see, and no shimmer
+    poreTight: 1.4,           // pore pattern scale on the nose and cheeks (tighter)
+    poreWide: 0.75,           // and on the forehead (larger)
+    medium: 0.5,              // Medium's strength (Low has none)
+  },
   dead: { translucency: 0.35, transColor: 0x7a6a52, oil: 0.25 }, // the dead: little blood to glow, a waxy sheen
 }
 // ----------------
@@ -125,6 +138,27 @@ export function noGlow(P: ArrayLike<number>, eye: [number, number, number] | nul
   return out
 }
 
+/** Per vertex: pore pattern scale (tighter on the nose and cheeks, larger on the forehead), hand-line and crease weights. */
+export function skinDetailData(P: ArrayLike<number>, eye: [number, number, number] | null, hand: (i: number) => number, knuckle: (i: number) => number, o = SKIN.detail): Float32Array {
+  const n = P.length / 3, out = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) {
+    let scale = 1
+    if (eye) {
+      const x = Math.abs(P[i * 3] - eye[0]), y = P[i * 3 + 1] - eye[1], z = P[i * 3 + 2] - eye[2]
+      if (z > -0.04) {
+        const tight = Math.max(box(y, -0.07, -0.005, 0.01) * (1 - soft(x, 0.05, 0.065)), 0)
+        const wide = box(y, 0.03, 0.1, 0.01) * (1 - soft(x, 0.045, 0.06))
+        scale = 1 + (o.poreTight - 1) * tight + (o.poreWide - 1) * wide
+      }
+    }
+    const h = hand(i), k = knuckle(i)
+    out[i * 3] = scale
+    out[i * 3 + 1] = h * (1 - k)
+    out[i * 3 + 2] = Math.min(1, k * 2.5)
+  }
+  return out
+}
+
 /** Work out (once) and attach the skinData attribute to a skinned skin mesh. */
 export function skinData(mesh: THREE.SkinnedMesh, eye: [number, number, number] | null): void {
   const g = mesh.geometry
@@ -156,6 +190,14 @@ export function skinData(mesh: THREE.SkinnedMesh, eye: [number, number, number] 
   const data = new Float32Array(n * 2)
   for (let i = 0; i < n; i++) { data[i * 2] = thin[i]; data[i * 2 + 1] = oil[i] }
   g.setAttribute('skinData', new THREE.BufferAttribute(data, 2))
+  // micro detail: pore scale, hand lines, knuckle creases
+  const hand = (i: number) => {
+    if (!si || !sw) return 0
+    let h = 0
+    for (let k = 0; k < 4; k++) if (/^(hand|thumb|index|middle|ring|pinky|metacarpal)/.test(names[si.getComponent(i, k)] ?? '')) h += sw.getComponent(i, k)
+    return Math.min(1, h)
+  }
+  g.setAttribute('skinDetail', new THREE.BufferAttribute(skinDetailData(P, eye, hand, knuckle), 3))
 }
 
 const SHADER_HEAD = /* glsl */ `
@@ -170,6 +212,42 @@ vec3 bfSkinShadow( float s ) {
   return pow( vec3( s ), vec3( ${SKIN.shadowEdge.map((v) => v.toFixed(3)).join(', ')} ) );
 #endif
 }
+`
+
+const D = SKIN.detail
+const SHADER_DETAIL = /* glsl */ `
+#ifdef BF_SKIN_DETAIL
+uniform sampler2D bfDetail;
+uniform float bfDetailK;
+varying vec3 vBfObj;
+varying vec3 vBfObjN;
+varying vec3 vBfDetail;
+// three's perturbNormalArb (bump from screen-space height slopes), here without needing USE_BUMPMAP
+vec3 bfPerturb( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy, float faceDir ) {
+  vec3 vSigmaX = dFdx( surf_pos );
+  vec3 vSigmaY = dFdy( surf_pos );
+  vec3 R1 = cross( vSigmaY, surf_norm );
+  vec3 R2 = cross( surf_norm, vSigmaX );
+  float fDet = dot( vSigmaX, R1 ) * faceDir;
+  vec3 vGrad = sign( fDet ) * ( dHdxy.x * R1 + dHdxy.y * R2 );
+  return normalize( abs( fDet ) * surf_norm - vGrad );
+}
+#endif
+`
+const DETAIL_APPLY = /* glsl */ `
+#ifdef BF_SKIN_DETAIL
+{
+  float fade = bfDetailK * ( 1.0 - smoothstep( ${D.fadeNear.toFixed(3)}, ${D.fadeFar.toFixed(3)}, length( vViewPosition ) ) );
+  vec3 bw = pow( abs( normalize( vBfObjN ) ), vec3( 4.0 ) );
+  bw /= dot( bw, vec3( 1.0 ) );
+  vec3 p = vBfObj * ${D.tile.toFixed(1)};
+  vec3 q = p * vBfDetail.x;
+  float pr = texture2D( bfDetail, q.yz ).r * bw.x + texture2D( bfDetail, q.xz ).r * bw.y + texture2D( bfDetail, q.xy ).r * bw.z;
+  vec2 lc = texture2D( bfDetail, p.yz ).gb * bw.x + texture2D( bfDetail, p.xz ).gb * bw.y + texture2D( bfDetail, p.xy ).gb * bw.z;
+  float h = fade * ( ( pr - 0.5 ) * ${D.poreDepth.toExponential(3)} + ( lc.x - 0.5 ) * ${D.lineDepth.toExponential(3)} * vBfDetail.y + ( lc.y - 0.5 ) * ${D.creaseDepth.toExponential(3)} * vBfDetail.z );
+  normal = bfPerturb( - vViewPosition, normal, vec2( dFdx( h ), dFdy( h ) ), faceDirection );
+}
+#endif
 `
 
 const SHADER_RE = /* glsl */ `
@@ -211,11 +289,13 @@ const SHADOW_LINE = /directLight\.color \*= (\( directLight\.visible && receiveS
 export function patchSkinShader(s: { vertexShader: string; fragmentShader: string }, lightsChunk: string): number {
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec2 skinData;\nvarying vec2 vBfSkin;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBfSkin = skinData;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBfSkin = skinData;\n#ifdef BF_SKIN_DETAIL\nvBfObj = position;\nvBfObjN = normal;\nvBfDetail = skinDetail;\n#endif')
+    .replace('#include <common>', '#include <common>\n#ifdef BF_SKIN_DETAIL\nattribute vec3 skinDetail;\nvarying vec3 vBfObj;\nvarying vec3 vBfObjN;\nvarying vec3 vBfDetail;\n#endif')
   let shadows = 0
   const lights = lightsChunk.replace(SHADOW_LINE, (_m, expr: string) => { shadows++; return `bfUnshadowed = directLight.color;\n\t\tdirectLight.color *= bfSkinShadow( ${expr} );` })
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\n' + SHADER_HEAD)
+    .replace('#include <common>', '#include <common>\n' + SHADER_HEAD + SHADER_DETAIL)
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + DETAIL_APPLY)
     .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + SHADER_RE)
     .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.roughness = max( 0.0525, material.roughness * ( 1.0 - ${SKIN.oilRoughnessDrop.toFixed(3)} * vBfSkin.y ) );`)
     .replace('#include <lights_fragment_begin>', lights)
@@ -223,13 +303,36 @@ export function patchSkinShader(s: { vertexShader: string; fragmentShader: strin
   return shadows
 }
 
-/** Patch one skin material (once). simple: the phone version. */
-export function skinMaterial(m: THREE.Material, simple: boolean, dead = false): void {
+let detailTex: THREE.Texture | null = null
+/** The shared micro-detail height map (loaded on first use, Medium and up). */
+function detailTexture(): THREE.Texture {
+  if (!detailTex) {
+    detailTex = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}blight/textures/medium/skin_detail_h.png`)
+    detailTex.wrapS = detailTex.wrapT = THREE.RepeatWrapping
+    detailTex.colorSpace = THREE.NoColorSpace
+    detailTex.anisotropy = 4
+  }
+  return detailTex
+}
+/** Free the micro-detail map (on leaving Blighthold). */
+export function disposeSkinDetail(): void { detailTex?.dispose(); detailTex = null }
+
+/** Micro-detail strength per tier (0 = off). */
+export const detailStrength = (tier: TierName): number => (tier === 'low' ? 0 : tier === 'medium' ? SKIN.detail.medium : 1)
+
+/** Patch one skin material (once). simple: the phone version; detail: micro-detail strength (0 = none). */
+export function skinMaterial(m: THREE.Material, simple: boolean, dead = false, detail = 0): void {
+  // &nodetail: switch the micro detail off (to compare)
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('nodetail')) detail = 0
   if (m.userData.bfSkin || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return
   m.userData.bfSkin = true
   const d = dead ? SKIN.dead : SKIN
   const uni = { bfSkin: { value: new THREE.Vector4(1, d.translucency, d.oil, 0) }, bfTransColor: { value: new THREE.Color(d.transColor) } }
   m.userData.bfSkinUniforms = uni
+  if (detail > 0) {
+    Object.assign(uni, { bfDetail: { value: detailTexture() }, bfDetailK: { value: detail } })
+    ;(m as THREE.MeshStandardMaterial).defines = { ...(m as THREE.MeshStandardMaterial).defines, BF_SKIN_DETAIL: '' }
+  }
   if (simple) (m as THREE.MeshStandardMaterial).defines = { ...(m as THREE.MeshStandardMaterial).defines, BF_SKIN_SIMPLE: '' }
   // &skindebug: show the per-vertex data (red = thinness, green = oiliness)
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('skindebug')) (m as THREE.MeshStandardMaterial).defines = { ...(m as THREE.MeshStandardMaterial).defines, BF_SKIN_DEBUG: '' }
@@ -241,7 +344,7 @@ export function skinMaterial(m: THREE.Material, simple: boolean, dead = false): 
     patchSkinShader(s, THREE.ShaderChunk.lights_fragment_begin)
   }
   const key = m.customProgramCacheKey.bind(m)
-  m.customProgramCacheKey = () => key() + (simple ? '|bfskin-s' : '|bfskin')
+  m.customProgramCacheKey = () => key() + (simple ? '|bfskin-s' : '|bfskin') + (detail > 0 ? 'd' : '')
   m.needsUpdate = true
 }
 
@@ -267,7 +370,7 @@ export function applySkin(root: THREE.Object3D, tier: TierName, opts: { dead?: b
     const mats = Array.isArray(m.material) ? m.material : [m.material]
     if (!mats.some(isSkin)) return
     skinData(m, /_lod|_far/.test(m.name) ? null : eye)
-    for (const x of mats) if (isSkin(x)) { skinMaterial(x, simpleSkin(tier), opts.dead); n++ }
+    for (const x of mats) if (isSkin(x)) { skinMaterial(x, simpleSkin(tier), opts.dead, detailStrength(tier)); n++ }
   })
   return n
 }
