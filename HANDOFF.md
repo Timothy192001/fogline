@@ -253,6 +253,16 @@ at wave 6 (10%: 5, 90%: 9) where Dec 10 said 4-5, so the sim is about a wave kin
 holds 37-40 waves (Dec 10: 10+), good survives the 40-wave cap every time. Results file: reference/balance.md
 (Step 34).
 
+**Round scaling (Step 34):** src/game/rules/rounds.ts (in rules/ with the rest of the rules core, so the simulator
+reads it too; the plan named src/game/rounds.ts): `ROUNDS` and `roundSize`, `tanksIn`, `runnerShare`, `healthMul`,
+`maxAliveFor`, `specialsFor`, `roundMakeup` (tested for rounds 1-1000). rules/waves.ts now holds only the timing
+(WAVES) and re-exports the round functions under their old names (`waveSize`, `waveMakeup`). The horde gives each
+zombie `healthMul(round)` of its health when it comes out of the fog (limbs unchanged) and keeps at most
+`maxAliveFor(round, phone cap)` up. Health: +0.5% a round to round 10, +1.2% after; counts: +4 a round to round
+10, +1.5 after. The specials have their slots (Howler 8, Gasbag 6, Stalker 12, Brute 10; share 0 till their
+steps). `npm run sim -- report 50` writes the tables in reference/balance.md: steady median round 45, the same as
+Step 33's uncapped baseline; idle 6. Steeper health was a cliff (see balance.md).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -363,8 +373,9 @@ holds 37-40 waves (Dec 10: 10+), good survives the 40-wave cap every time. Resul
 - Tip wording and when each appears: `TIPS` and `tipText` in `src/game/rules/tips.ts`; how long they stay: `TIP`.
 - Default keys: `DEFAULT_KEYS` in `src/engine/keymap.ts`. Vibration lengths and the 8-a-second cap: `HAPTICS` in
   `src/engine/haptics.ts`. Phone button places: the `.tb.*` rules in `src/style.css` (run `npm run touch-layout` after).
-- Wave size and makeup: `WAVES` in `src/game/rules/waves.ts` (6 + 4n, big push every 5th, when crawlers and runners
-  start). Break length and spawn distance: `src/game/waves.ts` (14 s break; zombies appear 70–85 m out).
+- Wave size, health and makeup: `ROUNDS` in `src/game/rules/rounds.ts` (6 + 4n to round 10, then +1.5 a round; big push
+  every 5th; health curve; when crawlers and runners start). Break length, spawn gaps and spawn distance: `WAVES` in
+  `src/game/rules/waves.ts` (14 s break; zombies appear 70–85 m out). Run `npm run sim` after changing any of these.
 - Mounted guns: `MG_TUNE` at the top of `src/game/emplacement.ts` (where they stand, arc, how fast they heat and
   cool); damage and rate in `HMG` just below it.
 - Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m) and the `SQUAD` table in `src/game/rules/squad.ts` (fire every

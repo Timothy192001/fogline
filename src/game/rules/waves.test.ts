@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { waveSize, tanksIn, waveMakeup, WAVES } from './waves.ts'
+import { waveSize, tanksIn, waveMakeup } from './waves.ts'
+import { ROUNDS } from './rounds.ts'
 
 // sizes: 6 + 4n, +n on big waves
 assert.equal(waveSize(1), 10)
@@ -26,5 +27,5 @@ assert.equal(count(2, 'runner'), 0, 'no runners on wave 2')
 assert.ok(count(3, 'runner') > 0, 'runners from wave 3')
 assert.equal(count(4, 'tank'), 0, 'no tanks on wave 4')
 assert.equal(count(5, 'tank'), 40 * tanksIn(5), 'tanks on wave 5')
-assert.ok(WAVES.runnerMax <= 0.5)
+assert.ok(ROUNDS.runnerMax <= 0.5)
 console.log('waves tests passed')

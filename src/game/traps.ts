@@ -166,6 +166,10 @@ export class TrapsScene {
       this.blazeLoop = this.audio.play('blaze', { at: this.channelCentre(), volume: 0.9, ref: 10, loop: true })
     }
 
+    // the petrol trench is small and behind the farm's walls: drawn only from nearby
+    const cp = cam.position, p0 = TRAPS.petrol
+    this.ruinGroup.visible = Math.hypot(cp.x - (p0.x0 + p0.x1) / 2, cp.z - p0.z) < 32
+
     // switch box: lever down and the lamp red while live
     const live = this.wire.phase === 'on'
     ;(this.lamp.material as THREE.MeshBasicMaterial).color.setHex(live ? 0xff5a30 : this.wire.phase === 'cool' ? 0x60401c : 0x302820)
@@ -230,7 +234,6 @@ export class TrapsScene {
       this.flames.col.needsUpdate = true
       this.flames.spin.needsUpdate = true
     }
-    void cam
 
     // mines in the ground (and jumping)
     let n = 0
@@ -258,7 +261,6 @@ export class TrapsScene {
   reset(): void {
     this.wire.reset(); this.petrol.reset(); this.mines.reset()
     this.zapLoop?.stop(); this.blazeLoop?.stop(); this.zapLoop = this.blazeLoop = null
-    this.update(0, null as unknown as THREE.Camera)
   }
 }
 

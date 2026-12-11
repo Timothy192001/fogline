@@ -10,7 +10,7 @@ import { T, groundAt, NET_RECTS, NET_GRAPH } from './map.ts'
 import { NET, clampToNet, nearestNode, route } from './rules/trenchnet.ts'
 import { separate, weave } from '../engine/steer.ts'
 import type { Gore } from './gore.ts'
-import { WAVES, waveMakeup, isBig } from './rules/waves.ts'
+import { WAVES, waveMakeup, isBig, healthMul, maxAliveFor } from './rules/waves.ts'
 import { ZOMBIES, blowDamage } from './rules/zombies.ts'
 import { bus } from './events.ts'
 import { BARRICADE, pickBarricade, tearTime } from './rules/barricade.ts'
@@ -190,20 +190,26 @@ export class Horde {
     // someone's holed up in the ruined farm: most come out of the fog all round it instead
     if (this.ruinHot && Math.random() < RUIN.aroundShare) {
       const [rx, rz] = aroundRuin(Math.random(), Math.random())
-      z.place(rx, rz, Math.atan2((RUIN.x0 + RUIN.x1) / 2 - rx, (RUIN.z0 + RUIN.z1) / 2 - rz))
+      this.put(z, rx, rz, Math.atan2((RUIN.x0 + RUIN.x1) / 2 - rx, (RUIN.z0 + RUIN.z1) / 2 - rz))
       return
     }
     // once the support line is open, some come from behind, making for the breach in its back wall
     if (this.limits?.isOpen('support') && Math.random() < NET.behind) {
-      z.place(NET.breach.x + (Math.random() - 0.5) * 24, NET.support.z + 32 + Math.random() * 12, Math.PI)
+      this.put(z, NET.breach.x + (Math.random() - 0.5) * 24, NET.support.z + 32 + Math.random() * 12, Math.PI)
       this.behind.add(z)
       return
     }
-    z.place(x, zz, 0)
+    this.put(z, x, zz, 0)
     if (this.barricades) {
       const i = pickBarricade(x, this.barricades.xs, Math.random())
       if (i >= 0) this.goals.set(z, { i, t: 0 })
     }
+  }
+
+  /** Put a zombie down for this round: tougher as the rounds go on (rules/rounds.ts healthMul). */
+  private put(z: Zombie, x: number, zz: number, heading: number): void {
+    z.place(x, zz, heading)
+    z.hp = Math.round(z.hp * healthMul(this.wave))
   }
 
   update(dt: number, cam: THREE.Camera): void {
@@ -214,7 +220,7 @@ export class Horde {
       if (this.breakT <= 0) this.startWave()
     } else {
       this.spawnT -= dt
-      if (this.queue.length && this.spawnT <= 0 && this.aliveCount < this.maxAlive) {
+      if (this.queue.length && this.spawnT <= 0 && this.aliveCount < maxAliveFor(this.wave, this.maxAlive)) {
         this.spawnOne()
         this.spawnT = isBig(this.wave) ? WAVES.bigGap : WAVES.spawnGap[0] + Math.random() * (WAVES.spawnGap[1] - WAVES.spawnGap[0])
       }

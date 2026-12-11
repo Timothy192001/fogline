@@ -5,11 +5,14 @@
 //   npm run sim                 # every model, 200 games each
 //   npm run sim -- steady 500   # one model, 500 games
 //   npm run sim -- all 200 7    # seed 7 (the same seed gives the same results)
+//   npm run sim -- all 200 1 40 # waves capped at 40 (default 100)
+//   npm run sim -- report 50    # the tables in reference/balance.md (idle and steady)
 //
 // The line is one dimension: x along the trench, d metres out in front of it. Zombies come out of the fog
 // 70-85 m out, cross the three wire belts, pull a barricade apart or climb the parapet, then go along the
 // trench for the nearest defender (the player counts as closer: `lure`). The 24 riflemen fire every 6-11 s.
-import { WAVES, waveMakeup, isBig, type Kind } from '../src/game/rules/waves.ts'
+import { WAVES, waveMakeup, isBig, healthMul, maxAliveFor, type Kind } from '../src/game/rules/waves.ts'
+import { roundSize, tanksIn, runnerShare } from '../src/game/rules/rounds.ts'
 import { ZOMBIES, zombieSpeed, blowDamage } from '../src/game/rules/zombies.ts'
 import { SQUAD, REVIVE, squadHitChance, squadHitPart, squadDamage } from '../src/game/rules/squad.ts'
 import { GUNS, type GunId } from '../src/game/rules/guns.ts'
@@ -35,7 +38,7 @@ declare const process: { argv: string[]; exitCode?: number } // (no @types/node 
 
 const LINE = { x0: -100, x1: 100, wire: [7, 13, 22], wireDepth: 0.9, wallClimb: 1.3, crawlClimb: 0.6, runnerClimb: 1.6 }
 const DT = 0.1
-const MAX_WAVES = 40
+let MAX_WAVES = 100
 
 let seed = 1
 function rnd(): number { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
@@ -117,7 +120,7 @@ export function playGame(modelName: string): Result {
     const near = ds.length ? ds[(rnd() * ds.length) | 0].x : 0
     let x = Math.max(LINE.x0 + 4, Math.min(LINE.x1 - 4, near * 0.5 + (rnd() - 0.5) * 80))
     if (x < span[0] || x > span[1]) x = span[0] + 4 + rnd() * (span[1] - span[0] - 8)
-    const z: Z = { kind, hp: ZOMBIES.hp[kind], speed: zombieSpeed(kind, rnd()), crawling: kind === 'crawler', x, d: WAVES.spawnDist[0] + rnd() * (WAVES.spawnDist[1] - WAVES.spawnDist[0]), state: 'advance', goal: pickBarricade(x, BARRICADE.xs, rnd()), t: 0, cool: 0, blow: null }
+    const z: Z = { kind, hp: Math.round(ZOMBIES.hp[kind] * healthMul(wave)), speed: zombieSpeed(kind, rnd()), crawling: kind === 'crawler', x, d: WAVES.spawnDist[0] + rnd() * (WAVES.spawnDist[1] - WAVES.spawnDist[0]), state: 'advance', goal: pickBarricade(x, BARRICADE.xs, rnd()), t: 0, cool: 0, blow: null }
     zs.push(z)
   }
 
@@ -219,7 +222,7 @@ export function playGame(modelName: string): Result {
     } else {
       spawnT -= DT
       const alive = zs.filter((z) => z.hp > 0).length
-      if (queue.length && spawnT <= 0 && alive < maxAlive) {
+      if (queue.length && spawnT <= 0 && alive < maxAliveFor(wave, maxAlive)) {
         spawn()
         spawnT = isBig(wave) ? WAVES.bigGap : WAVES.spawnGap[0] + rnd() * (WAVES.spawnGap[1] - WAVES.spawnGap[0])
       }
@@ -303,24 +306,51 @@ export function playGame(modelName: string): Result {
 }
 
 // ------------------------------------------------------------------ the report
+interface Summary { name: string; n: number; median: number; p10: number; p90: number; min: number; max: number; earned: number; spent: number; kills: number; causes: string; reached: (r: number) => number }
+
+/** Play n games of one model and sum them up. */
+export function summarise(name: string, n: number): Summary {
+  const rs: Result[] = []
+  for (let i = 0; i < n; i++) rs.push(playGame(name))
+  const w = rs.map((r) => r.wave).sort((a, b) => a - b)
+  const q = (f: number) => w[Math.min(w.length - 1, Math.floor(f * w.length))]
+  const mean = (f: (r: Result) => number) => Math.round(rs.reduce((s, r) => s + f(r), 0) / rs.length)
+  const causes: Record<string, number> = {}
+  for (const r of rs) causes[r.cause] = (causes[r.cause] ?? 0) + 1
+  const cs = Object.entries(causes).sort((a, b) => b[1] - a[1]).map(([c, k]) => `${c} ${Math.round((k / n) * 100)}%`).join(', ')
+  return { name, n, median: q(0.5), p10: q(0.1), p90: q(0.9), min: w[0], max: w[w.length - 1], earned: mean((r) => r.earned), spent: mean((r) => r.spent), kills: mean((r) => r.kills), causes: cs, reached: (r) => rs.filter((x) => x.wave >= r).length / n }
+}
+
+/** `npm run sim -- report 50`: reference/balance.md's tables (markdown) for the idle and steady players. */
+function report(n: number): void {
+  const out: string[] = []
+  out.push(`Simulated with \`npm run sim -- report ${n}\` (${n} games per model, seed ${seed}, waves capped at ${MAX_WAVES}).`, '')
+  out.push('| model | median round reached | 10% | 90% | min-max | Pay earned | Pay spent | your kills | what got you |', '|---|---|---|---|---|---|---|---|---|')
+  const ss = ['idle', 'steady'].map((m) => summarise(m, n))
+  for (const s of ss) out.push(`| ${s.name} | ${s.median} | ${s.p10} | ${s.p90} | ${s.min}-${s.max} | ${s.earned} | ${s.spent} | ${s.kills} | ${s.causes} |`)
+  out.push('', 'Share of games still going at the start of each round (rising difficulty should make this fall off smoothly):', '')
+  const rounds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60]
+  out.push(`| round | ${rounds.join(' | ')} |`, `|---|${rounds.map(() => '---').join('|')}|`)
+  for (const s of ss) out.push(`| ${s.name} | ${rounds.map((r) => `${Math.round(s.reached(r) * 100)}%`).join(' | ')} |`)
+  out.push('', 'The rounds themselves (src/game/rules/rounds.ts):', '')
+  out.push('| round | zombies | tanks | runners | health x | shambler health | max up at once (phone: medium) |', '|---|---|---|---|---|---|---|')
+  for (const r of [1, 2, 3, 5, 8, 10, 12, 15, 20, 25, 30, 40, 50]) out.push(`| ${r} | ${roundSize(r)} | ${tanksIn(r)} | ${Math.round(runnerShare(r) * 100)}% | ${healthMul(r).toFixed(3)} | ${Math.round(ZOMBIES.hp.shambler * healthMul(r))} | ${maxAliveFor(r, WAVES.maxAlive.medium)} |`)
+  console.log(out.join('\n'))
+}
+
 function main(): void {
   const args = process.argv.slice(2)
   const which = args[0] && args[0] !== 'all' ? [args[0]] : Object.keys(PLAYER_MODELS)
   const n = Number(args[1] ?? 200)
   seed = Number(args[2] ?? 1)
+  if (args[3]) MAX_WAVES = Number(args[3])
+  if (args[0] === 'report') return report(n)
   console.log(`Hold the Line, simulated: ${n} games per model (seed ${seed}; waves are capped at ${MAX_WAVES})`)
   console.log('model    waves reached: median  [10%  90%]  min-max   | Pay earned  spent  | your kills | what got you')
   for (const name of which) {
     if (!PLAYER_MODELS[name]) { console.log(`no model "${name}" (models: ${Object.keys(PLAYER_MODELS).join(', ')})`); process.exitCode = 1; continue }
-    const rs: Result[] = []
-    for (let i = 0; i < n; i++) rs.push(playGame(name))
-    const w = rs.map((r) => r.wave).sort((a, b) => a - b)
-    const q = (f: number) => w[Math.min(w.length - 1, Math.floor(f * w.length))]
-    const mean = (f: (r: Result) => number) => Math.round(rs.reduce((s, r) => s + f(r), 0) / rs.length)
-    const causes: Record<string, number> = {}
-    for (const r of rs) causes[r.cause] = (causes[r.cause] ?? 0) + 1
-    const cs = Object.entries(causes).sort((a, b) => b[1] - a[1]).map(([c, k]) => `${c} ${Math.round((k / n) * 100)}%`).join(', ')
-    console.log(`${name.padEnd(8)} ${String(q(0.5)).padStart(21)}  [${String(q(0.1)).padStart(3)} ${String(q(0.9)).padStart(4)}]  ${String(w[0]).padStart(3)}-${String(w[w.length - 1]).padEnd(4)} | ${String(mean((r) => r.earned)).padStart(10)} ${String(mean((r) => r.spent)).padStart(6)}  | ${String(mean((r) => r.kills)).padStart(10)} | ${cs}`)
+    const s = summarise(name, n)
+    console.log(`${name.padEnd(8)} ${String(s.median).padStart(21)}  [${String(s.p10).padStart(3)} ${String(s.p90).padStart(4)}]  ${String(s.min).padStart(3)}-${String(s.max).padEnd(4)} | ${String(s.earned).padStart(10)} ${String(s.spent).padStart(6)}  | ${String(s.kills).padStart(10)} | ${s.causes}`)
   }
 }
 
