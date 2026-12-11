@@ -126,7 +126,7 @@ export const SKIES: Record<TimeOfDay, SkyLook> = {
     sunColor: 0xa9bed8, // graphics pass: a colder, stronger moon so the field reads against the warm fires
     // Realism Stage 1: readable night (walls, ground and silhouettes at 30-60 m on a phone): more cool sky fill and
     // moon, a lighter fog to stand dark shapes against, a touch more exposure. Fires stay warm against it.
-    sunIntensity: 5.4,
+    sunIntensity: 4.9,
     hemiSky: 0x56698a,
     hemiGround: 0x2c251e,
     hemiIntensity: 3.1,

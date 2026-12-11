@@ -25,7 +25,7 @@ import { Shadows } from './shadows.ts'
 import { ReflectionProbes } from './reflect.ts'
 import { Wetness, applyWet } from './wet.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
-import { applyMoon, applyTone, EyeAdapt, luxAt, READABLE, type SeenLight } from './light.ts'
+import { applyMoon, applyTone, EyeAdapt, luxAt, READABLE, setMoonBoost, type SeenLight } from './light.ts'
 import { applyRim, setRim } from '../engine/rim.ts'
 import { brightnessGain } from '../engine/settings.ts'
 
@@ -87,6 +87,7 @@ export class World {
     const scene = app.stage.scene
     ;(scene.fog as THREE.FogExp2).density = fogForWave(this.wave)
     const read = READABLE[app.tierName] // Realism Stage 1: readable night per tier
+    setMoonBoost(read.moon)
     applyMoon(app.stage.sun, app.stage.hemi, read.fill)
     this.baseExposure = applyTone(app.stage.renderer) * read.exposure
     setRim(read.rim)
@@ -124,7 +125,7 @@ export class World {
     if (pq !== '0') {
       const got = await obtainProbes(this.app.tierName, () => this.bake(), pq === 'bake')
       this.probes = new ProbeGrid(got.data)
-      this.probes.uniforms.uPrbGain.value *= READABLE[this.app.tierName].fill
+      this.probes.uniforms.uPrbGain.value *= 1 + (READABLE[this.app.tierName].fill - 1) * 0.5 // the bake holds fire bounce too: half the lift
       this.probeInfo = { from: got.from, ms: Math.round(got.ms) }
     }
     await this.placeBarrels()
@@ -381,6 +382,7 @@ export class World {
   setTier(_t: string): void { /* filled in as systems arrive */ }
 
   dispose(): void {
+    setMoonBoost(1)
     this.app.input.showTouch(false)
     this.app.input.releaseMouse()
     clearFogLights()
