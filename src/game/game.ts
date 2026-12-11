@@ -59,6 +59,7 @@ import { Dugout } from './dugout.ts'
 import { RuinDoor } from './ruin.ts'
 import { Racks } from './racks.ts'
 import { QuartermasterCrate } from './crate.ts'
+import { Generator } from './generator.ts'
 import { RACKS } from './rules/racks.ts'
 import { RUIN, inRuin } from './rules/ruin.ts'
 import { underRoof } from './rules/dugout.ts'
@@ -103,6 +104,8 @@ export class Game {
   racks!: Racks
   /** The Quartermaster's Crate (crate.ts, Step 27). */
   crate!: QuartermasterCrate
+  /** The field generator and power (generator.ts, Step 28). */
+  generator!: Generator
   private skyBase = { hemi: 1, sun: 1, env: 1 }
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
@@ -255,6 +258,8 @@ export class Game {
     this.racks = new Racks(st.scene, this.audio, (d) => d.area === 'ruin' ? outsideHeight(d.x, d.z) : 0)
     this.crate = new QuartermasterCrate(st.scene, this.audio)
     this.crate.onMoved = () => this.combat.hud.banner('', "The Quartermaster's Crate has moved", 3)
+    this.generator = new Generator(st.scene, this.map, this.audio)
+    this.generator.onLamp = (p) => this.fires.addLamp(p)
     this.skyBase = { hemi: st.hemi.intensity, sun: st.sun.intensity, env: st.scene.environmentIntensity }
     this.registerUsables()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
@@ -430,6 +435,8 @@ export class Game {
     this.dugout.update(dt)
     this.ruin.update(dt, this.player.pos)
     this.crate.update(dt, (a) => this.gates.state.isOpen(a))
+    this.generator.update(dt)
+    this.combat.hud.setObjective(this.state.inGame && this.state.mode === 'hold' && !this.over ? this.generator.power.objective() : null)
     this.horde.ruinHot = this.ruin.open && inRuin(this.player.pos.x, this.player.pos.z, 1)
     // steam hiss follows the gun you last used, as it heats and cools
     if (this.mgs.manned) this.lastMg = this.mgs.manned
@@ -492,6 +499,7 @@ export class Game {
   private registerUsables(): void {
     this.gates.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
     this.ruin.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
+    this.generator.register(this.interact)
     this.crate.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), (a) => this.gates.state.isOpen(a))
     this.racks.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), (a) => this.gates.state.isOpen(a))
     // barricades: from the fire step, hold use to put a layer of sandbags back (10 Pay each, capped per wave)

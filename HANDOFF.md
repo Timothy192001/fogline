@@ -184,6 +184,15 @@ while it rolls and on offer, a red flare sprite beside it, and the sounds (lid c
 line, a gurgle as it sinks). Taking the gun works like a rack (swaps out what you hold if you carry two). It only moves
 to spots in open areas; the HUD says when it has moved. Rare guns join the table when Steps 38-41 make them.
 
+**Field generator (Step 28):** rules in src/game/rules/power.ts (`POWER`: hold 3 s, cough time, how fast the lamps
+come on, where the lamps hang; `PowerState` with `on`, `lampOn`, `objective`; tested). src/game/generator.ts: the
+generator at `NET.slots.generator` in the support line (baked body, a spinning flywheel, a collision box), the hold-use
+START prompt, two coughs (`engine_cough`) then the running loop (`engine`; both made in code in sfx.ts), and 17
+electric lamps along the fire trench and support line (2 instanced meshes + 1 cable line, so 3 draw calls) that come on
+outward from it; each joins fires.ts's lantern list (`addLamp`) so the 2 nearest light up for real. Steps 29, 30 and
+32 check `game.generator.power.on`. HUD: `hud.setObjective` shows "Start the generator" (top left; on phones under the
+pause button) in Hold the Line until it runs; tools/touch-layout.cjs checks it too.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -276,6 +285,7 @@ to spots in open areas; the HUD says when it has moved. Rare guns join the table
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- The generator and lamps: `POWER` in src/game/rules/power.ts (how long to crank, lamp spacing).
 - The Quartermaster's Crate: price, timings, odds and spots in `CRATE` (src/game/rules/crate.ts).
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.
 - The ruined farm (`RUIN` in src/game/rules/ruin.ts): its price (`cost`), how dark it is inside (`dark`), how many

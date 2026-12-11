@@ -168,6 +168,9 @@ export class Fires {
     }
   }
 
+  /** An electric lamp that has come on (Step 28): one more light the nearest-lantern lights can go to. */
+  addLamp(p: THREE.Vector3): void { this.lanterns.push(p) }
+
   /** Where the fires are (read-only; soundscape.ts gives the big ones a crackle). */
   get spots(): readonly { p: THREE.Vector3; size: number; lit: boolean }[] { return this.fires }
 

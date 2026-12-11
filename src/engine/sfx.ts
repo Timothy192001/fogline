@@ -289,6 +289,33 @@ function whistle(ctx: BaseAudioContext, seed: number, blasts: number[]): AudioBu
   })
 }
 
+/**
+ * A small petrol generator. `run`: one second of a single-cylinder engine at ~13 firings a second (a loop:
+ * the firings fit the second exactly), each a dull thump of low noise and a 50 Hz knock, with the valve tick and
+ * a steady mechanical hum under it. Otherwise a cough: a few uneven firings that catch and die.
+ */
+function engine(ctx: BaseAudioContext, seed: number, run: boolean): AudioBuffer {
+  return buf(ctx, run ? 1 : 1.3, (d, sr) => {
+    const n = noise(d.length, seed + 700)
+    lowpass(n, sr, 380)
+    let r = seed * 2731 + 5
+    const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff }
+    const fires = run ? Array.from({ length: 13 }, (_, k) => k / 13) : [0.05, 0.31, 0.44, 0.52, 0.71, 0.95]
+    for (const [k, at] of fires.entries()) {
+      const i0 = Math.floor(at * sr), g = run ? 0.85 + rnd() * 0.3 : 0.5 + rnd() * 0.7 * (k < 4 ? 1 : 0.6)
+      for (let i = 0; i < sr * 0.07; i++) {
+        const j = (i0 + i) % d.length
+        if (!run && i0 + i >= d.length) break
+        const t = i / sr, env = Math.exp(-t / 0.018)
+        d[j] += g * env * (n[j] * 1.6 + Math.sin(2 * Math.PI * 52 * t) * 0.8)
+        if (i < sr * 0.004) d[j] += g * 0.12 * (rnd() * 2 - 1) // the valve's tick
+      }
+    }
+    if (run) for (let i = 0; i < d.length; i++) d[i] += Math.sin((2 * Math.PI * 104 * i) / sr) * 0.05
+    normalise(d, run ? 0.5 : 0.6)
+  })
+}
+
 /** A field message form being unfolded: a soft slide of paper and a scatter of crisp crackles. */
 function paper(ctx: BaseAudioContext, seed: number): AudioBuffer {
   return buf(ctx, 0.75, (d, sr) => {
@@ -553,6 +580,8 @@ export const SFX: Record<string, Maker> = {
   whistle_short: (c) => variants(2, (s) => whistle(c, s + 3, [0.45])),
   breath: (c) => variants(3, (s) => breath(c, s)),
   swing: (c) => variants(3, (s) => swoosh(c, s)),
+  engine: (c) => [engine(c, 1, true)],
+  engine_cough: (c) => variants(2, (s) => engine(c, s + 1, false)),
 }
 
 /**

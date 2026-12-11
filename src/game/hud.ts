@@ -76,6 +76,19 @@ export class Hud {
     if (this.waveEl.textContent !== txt) this.waveEl.textContent = txt
   }
 
+  private objEl: HTMLElement | null = null
+  /** The current objective (Step 28: "Start the generator"), or null to hide it. */
+  setObjective(text: string | null): void {
+    if (!this.objEl) {
+      if (!text) return
+      this.objEl = document.createElement('div')
+      this.objEl.className = 'objective'
+      this.waveEl.parentElement!.append(this.objEl)
+    }
+    this.objEl.hidden = !text
+    if (text && this.objEl.textContent !== text) this.objEl.textContent = text
+  }
+
   banner(title: string, sub = '', secs = 3): void {
     this.bannerEl.innerHTML = `<b>${title}</b>${sub ? `<span>${sub}</span>` : ''}`
     this.bannerEl.classList.add('on')
