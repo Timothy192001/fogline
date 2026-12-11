@@ -111,7 +111,7 @@ import { SignalScene } from './signal.ts'
 import { SIGNAL, dawnLift, type PartId } from './rules/signal.ts'
 import { TRAPS, buyTrap, trapLabel, inLiveWire, inPetrol, mineHurt, Ticker, type TrapId, type Mine } from './rules/traps.ts'
 import { DROPS, DropRules, Buffs, type DropKind } from './rules/drops.ts'
-import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, type CampaignData } from './rules/campaign.ts'
+import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, won, isFinale, type CampaignData } from './rules/campaign.ts'
 import { DayScreen, type DayInfo } from './dayscreen.ts'
 import { Inventory, ITEMS, gunsKg, speedFor, type ItemId } from './inventory.ts'
 import { GUNS as GUN_DEFS, type GunId } from './rules/guns.ts'
@@ -349,6 +349,8 @@ export class Game {
   private haul: { id: ItemId; n: number; who: string }[] = []
   private raidWarned = false
   private pushed = false
+  /** Step 85: the last night's Mudborn has risen. */
+  private finaleBoss = false
   /** Step 63: the supply dump in the support line (its model, and what lies in its store). */
   dumpStore = new Inventory()
   private dumpMesh!: THREE.Mesh
@@ -560,6 +562,9 @@ export class Game {
     this.nestsGone = this.campaign.nests = loadNests(this.campaign.nests) // Step 83
     if (saved && this.campaign.night > 1 && !loadOrders(this.campaign.orders).length && !this.campaign.hqNote.length) this.campaign.orders = this.offer() // Step 84: a save from before HQ rang
     this.campaignStore.save(this.campaign)
+    // Step 85 (debug): ?debug&night=14 starts a new campaign on that night (for trying the last night on a phone)
+    const jump = DEBUG && !saved ? Number(new URLSearchParams(location.search).get('night')) : 0
+    if (jump > 1) this.campaign.night = Math.min(CAMPAIGN.nights, Math.floor(jump))
     if (saved) this.toDay()
     else this.startNight()
   }
@@ -614,7 +619,8 @@ export class Game {
     this.feet.mul = w.steps
     this.phase = 'dusk'
     this.boltT = w.lightning ? w.lightning[0] : 0
-    this.combat.hud.banner(`Night ${c.night}`, `${c.night === 1 ? 'Dusk. Hold the line until dawn' : 'Dusk again. Hold until dawn'}<br>${w.name}: ${w.line}${this.raidsTonight.length ? `<br>Raid: ${this.raidsTonight.map((r) => RAIDS.sites[r].name.toLowerCase()).join(' and ')}. Back by ${clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec)} to dawn` : ''}${this.orders.some((o) => o.taken) ? `<br>Orders from HQ: ${this.orders.filter((o) => o.taken).map((o) => HQ.short[o.id].toLowerCase()).join(', ')}` : ''}`, 5)
+    this.finaleBoss = false
+    this.combat.hud.banner(isFinale(c.night) ? `Night ${c.night}: the last night` : `Night ${c.night}`, `${isFinale(c.night) ? 'They are massing out there for the Big Push. Hold till dawn and the line is relieved' : c.night === 1 ? 'Dusk. Hold the line until dawn' : 'Dusk again. Hold until dawn'}<br>${w.name}: ${w.line}${this.raidsTonight.length ? `<br>Raid: ${this.raidsTonight.map((r) => RAIDS.sites[r].name.toLowerCase()).join(' and ')}. Back by ${clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec)} to dawn` : ''}${this.orders.some((o) => o.taken) ? `<br>Orders from HQ: ${this.orders.filter((o) => o.taken).map((o) => HQ.short[o.id].toLowerCase()).join(', ')}` : ''}`, 5)
     this.squad.say('wave')
     bus.emit('nightStart', { night: c.night })
   }
@@ -627,6 +633,7 @@ export class Game {
     const lost = deadNow.filter((i) => !c.dead.includes(i)).length
     const kills = this.horde.killed - this.nightKills0
     const rec = this.hqRecord() // Step 84: what was done toward HQ's orders
+    const win = won(c.night, c.clearedOn ?? 0) // Step 85: the last night held, or the nests gone and a night held after
     // Step 61: the night's cost to the section's supplies (men alive incl. you, kills, men to patch up)
     const alive = this.squad.men.filter((m) => m.alive)
     const kitchenLv = levels(c.base).kitchen ?? 0 // Step 67: hot meals from the Field Kitchen mean less food used
@@ -722,7 +729,52 @@ export class Game {
     this.pin = null; this.knockT = 0
     this.campaignStore.save(this.campaign)
     bus.emit('dawn', { night: c.night, lost, kills })
+    if (win) { this.campaignWon(win, c.night); return }
     this.toDay()
+  }
+
+  /** Step 85: the line is relieved: the campaign is won (and over: the save goes). */
+  private campaignWon(how: 'nights' | 'nests', held: number): void {
+    const c = this.campaign!
+    this.campaignStore.wipe()
+    this.state.go('gameOver')
+    this.sound.stop()
+    this.input.enabled = false
+    this.input.releaseMouse()
+    this.input.showTouch(false)
+    this.combat.hud.setNight('')
+    this.combat.hud.setObjective(null)
+    const s = this.combat.stats
+    bus.emit('campaignWon', { how, nights: held })
+    this.combat.hud.gameOver([
+      ['Nights held', String(held)],
+      ['Won by', how === 'nights' ? 'holding to the last night' : 'blowing every nest'],
+      ['Men still standing', `${this.squad.aliveCount + 1} / ${this.squad.men.length + 1}`],
+      ['Men lost', String(c.dead.length + (c.fallen?.length ?? 0))],
+      ['Your kills', String(s.kills)],
+      ["Whole line's kills", String(c.kills)],
+      ['Raids brought home', String(c.raidsDone ?? 0)],
+      ['Nests blown', `${this.nestsGone.length} / ${NESTS.spots.length}`],
+      ['Medals', String(c.medals ?? 0)],
+    ], () => location.reload(), how === 'nights' ? 'Dawn on the last night. Fresh troops are coming up the communication trench: the section is relieved.' : 'With the nests gone the dead thin out. The section is relieved.', 'Relieved', 'Main menu')
+  }
+
+  /** Step 85 (debug): jump the campaign to night n (now, or at the next Stand to). */
+  debugNight(n: number): void {
+    const c = this.campaign
+    if (!c) return
+    c.night = Math.max(1, Math.min(CAMPAIGN.nights, Math.floor(n)))
+    this.campaignStore.save(c)
+    if (this.state.state === 'campaignNight') this.startNight()
+    else if (this.state.state === 'campaignDay') this.toDay()
+  }
+
+  /** Step 85 (debug): the whole section falls: the campaign is lost. */
+  debugLose(): void {
+    if (this.state.state !== 'campaignNight') return
+    this.squad.lose(this.squad.men.map((_, i) => i))
+    this.hp = 0
+    this.gameOver()
   }
 
   /** The day screen between nights (the game behind it stands still). */
@@ -2438,6 +2490,10 @@ export class Game {
     const left = this.nestsTonight().length
     this.combat.hud.banner('Nest destroyed', left ? `${left} still growing out there` : 'That was the last of them', 4)
     this.hq.nestsBlown++ // Step 84
+    if (this.nestsGone.length >= NESTS.spots.length && !c.clearedOn) { // Step 85: every nest gone: one more night and it's won
+      c.clearedOn = c.night
+      this.combat.hud.banner('The last nest is gone', 'Hold out tonight and one more night, and the line is relieved', 5)
+    }
     bus.emit('nestDestroyed', { nest: n.id, left })
   }
 
@@ -2561,11 +2617,12 @@ export class Game {
     }
     if (!this.pushed && f >= NIGHT.phases.smallHours) {
       this.pushed = true
-      const n = pushSize(c.night)
+      const n = isFinale(c.night) ? CAMPAIGN.finale.push : pushSize(c.night) // Step 85: the last night's is the great one
       for (let i = 0; i < n; i++) this.horde.debugSpawn(i % 5 === 4 ? 'runner' : 'shambler', -70 + Math.random() * 140, T.spawnZ + Math.random() * 10, true)
       this.combat.hud.banner('The Big Push', home(z) ? 'They are coming out of the fog all along the line' : 'They are coming, and you are still out there. Run!', 4)
       bus.emit('bigPush', { n, out: !home(z) })
     }
+    if (isFinale(c.night) && !this.finaleBoss && f >= CAMPAIGN.finale.mudbornAt) { this.finaleBoss = true; this.raiseBoss() } // Step 85
   }
 
   /** The Signal Quest (Step 35): picking up parts, the telephone. */
@@ -2961,7 +3018,7 @@ export class Game {
   raiseBoss(): void {
     if (this.boss.up || this.over) return
     const x = THREE.MathUtils.clamp(this.player.pos.x + (Math.random() - 0.5) * 16, T.x0 + 10, T.x1 - 10)
-    this.boss.start(x, T.front - MUDBORN.standOff - 9, healthMul(Math.max(1, this.horde.wave)))
+    this.boss.start(x, T.front - MUDBORN.standOff - 9, healthMul(this.state.mode === 'stand' && this.campaign ? nightWave(this.campaign.night) : Math.max(1, this.horde.wave)))
     bus.emit('bossRise', { at: { x, y: groundAt(x, T.front - 24), z: T.front - 24 } })
     this.player.shake(0.5)
     this.combat.hud.banner('The Mudborn', 'Something huge is rising out of the mud. Shoot the glowing wounds', 5)

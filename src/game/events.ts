@@ -50,6 +50,8 @@ export interface GameEvents {
   /** Step 84: an order from HQ taken (or dropped) on the day screen, and judged at dawn. */
   orderTaken: { order: string; taken: boolean }
   orderJudged: { order: string; done: boolean; reward: string }
+  /** Step 85: Last Stand won at dawn (how: 'nights' or 'nests'). */
+  campaignWon: { how: string; nights: number }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

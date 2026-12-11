@@ -23,7 +23,7 @@ properties in those files, and imports end in `.ts`.
 
 **Game state (`src/game/state.ts`):** one `StateMachine` (`game.state`) for title / modeSelect / playing / break /
 paused / gameOver (and campaignDay / campaignNight later). `game.started` and `game.over` read it. Title > Play opens
-the mode screen (Hold the Line; Last Stand, marked early, Step 56). `?mode=hold` (or `?test`) skips the menus; `?mode=stand`
+the mode screen (Hold the Line; Last Stand, Steps 56-85). `?mode=hold` (or `?test`) skips the menus; `?mode=stand`
 continues the saved Last Stand campaign (or starts one) once everything has loaded.
 
 **Save file (`src/game/save.ts`):** `gameSave()` is one versioned JSON under `fogline.save.v1` (best, tutorial tips
@@ -811,6 +811,14 @@ judging), `judgeOrders` (rewards and the knock to nerve; a man comes the way new
 `hqGun` and laid by the dump at the next dusk), `takeOrder` (day screen). Campaign `orders`, `medals`, `hqNote`,
 `hqGun`. Events `orderTaken`, `orderJudged`.
 
+**Last Stand campaign loop (Step 85):** rules/campaign.ts: `CAMPAIGN.nights` 14, `CAMPAIGN.finale` (the last night's
+Big Push size, when its Mudborn rises), `won(held, clearedOn)`, `isFinale(night)`, save `version` 2 (`migrateCampaign`
+moves version 1 saves on; campaign `clearedOn`: the night the last nest went). game.ts: the night-14 banner, the
+finale Big Push and `raiseBoss` in `updateRaids` (boss health from `nightWave`), `clearedOn` set when the fifth nest
+blows, `endNight` checks `won` and calls `campaignWon` (the Relieved screen, save wiped; event `campaignWon`); losing
+is still `gameOver` when nobody is left to take over (Step 77). Debug: `debugNight(n)`, `debugLose()`, ?debug keys G
+and X, and `?mode=stand&debug&night=N` (a new campaign starts on night N). hud.ts `gameOver` takes the button's label. The mode screen's Last Stand button lost its '(early)'.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -912,6 +920,7 @@ growing (3 s the same, 40 s at most) before it measures.
 - Defences: prices, how fast each wears, how slow wire makes them, the pit's burn, where the sockets are: `DEFENCES` (src/game/rules/defences.ts).
 - Raids: where the targets are, what they bring home, the warning time, the Big Push's size, how much a companion helps: `RAIDS` (src/game/rules/raids.ts). What they hold: `LOOT.tables` crashedPlane / artillery / officerDugout (src/game/loot.ts).
 - Compass and map: how wide the strip is, tick spacing, when the Line marker appears, what part of the field the map shows: `COMPASS` (src/game/rules/compass.ts). Map colours and label sizes: the `<style>` in src/game/fieldmap.ts.
+- The last night: how many come in its Big Push, when the Mudborn rises: `CAMPAIGN.finale` (src/game/rules/campaign.ts).
 - Orders from HQ: how many a day, what they say, the rewards, the nerve lost for failing, where the lost patrol waits: `HQ` (src/game/rules/hq.ts).
 - Nests: where they grow, how many by which night, how often they send one, the fuse and the blast: `NESTS` (src/game/rules/nests.ts).
 - Squad orders: how long to hold for the wheel, who can hear you, where a follower walks, a gunner's rate, the wheel's words: `ORDERS` (src/game/rules/orders.ts).

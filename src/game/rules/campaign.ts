@@ -5,16 +5,21 @@ import { roundMakeup, type Kind } from './rounds.ts'
 import { newBase, loadBase, type BaseData } from '../base.ts'
 import { loadHealth } from './aidpost.ts'
 import { startStock, loadStock, SUPPLY_IDS, type Stock, type Supply } from './supplies.ts'
+import { NESTS } from './nests.ts'
 
 /** Tim: change these. */
 export const CAMPAIGN = {
   /** Where the campaign is saved (its own key, apart from Hold the Line's save file). */
   key: 'fogline.campaign.v1',
-  version: 1,
+  /** Step 85: version 2 (saves from version 1 are moved on by `migrateCampaign`). */
+  version: 2,
   /** How long a night lasts, dusk to dawn (s of play). */
   nightSec: 720,
-  /** Nights in a campaign (Step 85 makes the last one the Big Push). */
+  /** Nights in a campaign. The last one is the great Big Push (Step 85). */
   nights: 14,
+  /** Step 85: the last night: how many come in its Big Push (instead of the usual), and when the Mudborn rises out of
+   *  no-man's-land (share of the night). */
+  finale: { push: 60, mudbornAt: 0.5 },
   /** The steady flow of zombies: seconds between two at the quietest (dusk, dawn) and the busiest (the small hours). */
   gap: { quiet: 7, busy: 2.2 },
   /** When the night is busiest (share of the night). */
@@ -75,10 +80,12 @@ export interface CampaignData {
   hqNote: string[]
   /** Step 84: a gun HQ sent, laid by the dump at the next dusk (rules/guns.ts id), or null. */
   hqGun: string | null
+  /** Step 85: the night the last nest was blown up (0: not yet). Hold one more night after it and the campaign is won. */
+  clearedOn: number
 }
 
 export function newCampaign(): CampaignData {
-  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0, nests: [], orders: [], medals: 0, hqNote: [], hqGun: null }
+  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0, nests: [], orders: [], medals: 0, hqNote: [], hqGun: null, clearedOn: 0 }
 }
 
 /** A night is over at dawn: the next one, the men lost so far (no repeats, sorted), and the kills added up. */
@@ -86,6 +93,17 @@ export function nightDone(c: CampaignData, deadNow: number[], kills: number): Ca
   const dead = [...new Set([...c.dead, ...deadNow])].sort((a, b) => a - b)
   return { ...c, night: c.night + 1, dead, kills: c.kills + Math.max(0, Math.floor(kills)) }
 }
+
+/** Step 85: has the campaign been won at the dawn after night `held`? By the nights (the last one held), or by the
+ *  nests (all gone, and a whole night held after the one they went on). */
+export function won(held: number, clearedOn: number): 'nights' | 'nests' | null {
+  if (held >= CAMPAIGN.nights) return 'nights'
+  if (clearedOn > 0 && held > clearedOn) return 'nests'
+  return null
+}
+
+/** Step 85: is night n the last one (the great Big Push, and the Mudborn)? */
+export function isFinale(night: number): boolean { return night >= CAMPAIGN.nights }
 
 /** Night n's toughness, as a Hold the Line wave number (rules/rounds.ts uses it for health, makeup and specials). */
 export function nightWave(night: number): number {
@@ -145,6 +163,9 @@ export function migrateCampaign(raw: unknown): CampaignData | null {
   if (typeof r.medals === 'number' && isFinite(r.medals)) c.medals = Math.max(0, Math.floor(r.medals))
   if (Array.isArray(r.hqNote)) c.hqNote = r.hqNote.filter((x): x is string => typeof x === 'string').slice(0, 5)
   if (typeof r.hqGun === 'string') c.hqGun = r.hqGun
+  if (typeof r.clearedOn === 'number' && isFinite(r.clearedOn)) c.clearedOn = Math.max(0, Math.min(c.night, Math.floor(r.clearedOn)))
+  // version 1 (Steps 56-84): no clearedOn; a save with every nest already gone counts them gone before this night
+  if ((typeof r.version === 'number' ? r.version : 1) < 2 && c.nests.length >= NESTS.spots.length) c.clearedOn = Math.max(1, c.night - 1)
   if (Array.isArray(r.raids)) c.raids = r.raids.filter((x): x is string => typeof x === 'string').slice(0, 4)
   if (typeof r.raidsDone === 'number' && isFinite(r.raidsDone)) c.raidsDone = Math.max(0, Math.floor(r.raidsDone))
   if (Array.isArray(r.defences)) c.defences = r.defences.slice(0, 20)

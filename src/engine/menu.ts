@@ -216,7 +216,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
       </div>
       <div class="page mode" hidden>
         <button data-a="mode-hold" class="big mode-btn">Hold the Line<small>Endless waves, one night. Hold as long as you can.</small></button>
-        <button data-a="mode-stand" class="mode-btn">Last Stand <em>(early)</em><small>A campaign, night after night, with a day between. ${o.onContinue ? 'Starts a new one: your saved campaign is lost.' : 'Bare bones for now.'}</small></button>
+        <button data-a="mode-stand" class="mode-btn">Last Stand<small>A campaign of 14 nights in the line, with a day between. Hold to the last night's Big Push, or blow every nest and hold one more night. ${o.onContinue ? 'Starts a new one: your saved campaign is lost.' : ''}</small></button>
       </div>
       <div class="page how" hidden>${how}
         <p>Stand on the fire step to see over the sandbags; crouch to duck. Ladders: walk into them.
