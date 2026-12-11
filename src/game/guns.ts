@@ -101,6 +101,22 @@ export function gunMats() {
   return (mats ??= makeMats())
 }
 
+/** Step 86: gun finishes (medal unlocks) tint the shared gun materials: [steel colour, wood colour, steel roughness
+ *  change]. Tim: change these. Every gun model shares the materials, so the Crate's and the racks' guns wear it too. */
+export const FINISHES: Record<string, { steel: number; wood: number; rough: number }> = {
+  fin_issue: { steel: 0xffffff, wood: 0xffffff, rough: 0 },
+  fin_blued: { steel: 0x8796c8, wood: 0xe6dccf, rough: -0.12 },
+  fin_oiled: { steel: 0xeeeeee, wood: 0x8a5a40, rough: -0.06 },
+  fin_trench: { steel: 0xb28a66, wood: 0xa8a090, rough: 0.2 },
+}
+let finishRough: Record<string, number> | null = null
+export function setGunFinish(id: string): void {
+  const f = FINISHES[id] ?? FINISHES.fin_issue, m = gunMats()
+  finishRough ??= { steel: m.steel.roughness, worn: m.worn.roughness, dark: m.dark.roughness }
+  for (const k of ['steel', 'worn', 'dark'] as const) { m[k].color.setHex(f.steel); m[k].roughness = Math.min(1, Math.max(0.05, finishRough[k] + f.rough)) }
+  m.wood.color.setHex(f.wood)
+}
+
 // ------------------------------------------------------------------ helpers
 /** Box from (z0..z1) along the gun with given width/height, centre y. */
 function bar(w: number, h: number, z0: number, z1: number, y: number, x = 0): THREE.BufferGeometry {

@@ -21,6 +21,15 @@ const mem = (): KV & { m: Map<string, string> } => {
 { const kv = mem(); kv.setItem(SAVE_KEY, '{nope'); kv.setItem('fogline.best', '3'); const s = new SaveFile(kv); assert.equal(s.data.best, 3) }
 // wrong types are dropped
 { const kv = mem(); kv.setItem(SAVE_KEY, JSON.stringify({ best: 'x', tipsDone: [1, 'aim'], records: { a: 'b', k: 2 } })); const s = new SaveFile(kv); assert.equal(s.data.best, 0); assert.deepEqual(s.data.tipsDone, ['aim']); assert.deepEqual(s.data.records, { k: 2 }) }
+// Step 86: medals and the chosen looks survive a reload; a save from before them gets empty ones; junk is dropped
+{
+  const kv = mem(); const a = new SaveFile(kv)
+  a.update({ medals: ['dead_eye'], kit: { finish: 'fin_blued' } })
+  const b = new SaveFile(kv); assert.deepEqual(b.data.medals, ['dead_eye']); assert.deepEqual(b.data.kit, { finish: 'fin_blued' })
+  kv.setItem(SAVE_KEY, JSON.stringify({ best: 3 })); const c = new SaveFile(kv); assert.deepEqual(c.data.medals, []); assert.deepEqual(c.data.kit, {})
+  kv.setItem(SAVE_KEY, JSON.stringify({ medals: ['a', 2, 'a'], kit: { face: 7, title: 'title_fog' } })); const d = new SaveFile(kv)
+  assert.deepEqual(d.data.medals, ['a']); assert.deepEqual(d.data.kit, { title: 'title_fog' })
+}
 // wipe
 { const kv = mem(); const s = new SaveFile(kv); s.update({ best: 4 }); s.wipe(); assert.equal(new SaveFile(kv).data.best, 0) }
 // blocked storage (iframe / Safari): memory only, never throws
