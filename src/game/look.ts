@@ -21,6 +21,8 @@ export const LOOK = {
   /** Far artillery: seconds between flashes (min, max), and how bright on the clouds / the field. */
   gun: { every: [2.5, 9] as [number, number], sky: 1.6, field: 0.35 },
   /** Ground mist over no-man's-land: layers (height above the ground, opacity), colour (moonlit), drift (m/s). */
+  /** Wait before the photo textures start loading (ms). */
+  texDelayMs: 3000,
   mist: { layers: [[0.45, 0.26], [1.6, 0.18]] as [number, number][], color: 0x6c7884, drift: 0.6, from: -4, to: -175, half: 150 },
 }
 
@@ -224,13 +226,15 @@ export class Look {
     const u = this.sky.uniforms
     u.uBurn?.value.set(LOOK.burn.x, LOOK.burn.glow, LOOK.burn.z)
     const M = map.mats as MapBuild['mats'] & { bark?: THREE.MeshStandardMaterial }
-    if (tier !== 'low') {
+    // the photo sets start loading a few seconds in, so the squad's lighter detail models (which stream in after
+    // Play and until then are drawn at full detail) get the bandwidth first; until then the old textures show
+    if (tier !== 'low') setTimeout(() => {
       dress(M.planks, 'rev', { tint: 0xd8ccbc, normal: 1.2 })
       dress(M.wood, 'rev', { tint: 0xb6a690, normal: 1, scale: 2 })
       dress(M.burlap, 'sack', { tint: 0xa49478, normal: 1.8, ao: 1, scale: 1.6, rough: 1, matte: true })
       M.burlap.envMapIntensity = 0.25
       dress(M.mud, 'fmud', { tint: 0xa89a8a, normal: 1.3 })
-    }
+    }, LOOK.texDelayMs)
     // standing water (crater pools, the trench sump): it was dark because the old sky was black; under the lit sky
     // it would mirror it white, so it keeps a murky, dim reflection (fires still shine in it)
     stage.scene.traverse((o) => {

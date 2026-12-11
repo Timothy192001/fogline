@@ -137,9 +137,14 @@ function makeSkyDome(look: SkyLook): THREE.Mesh {
         vec2 u = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
       }
-      float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
+      float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
+      float fbm3(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 3; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v * 1.14; }
       void main() {
         vec3 d = normalize(vDir);
+        if (d.y < -0.03) { gl_FragColor = vec4(uFog, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          return; }
         float h = max(d.y, 0.0);
         vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.25, h));
         col = mix(col, uZenith, smoothstep(0.25, 0.9, h));
@@ -153,9 +158,9 @@ function makeSkyDome(look: SkyLook): THREE.Mesh {
         float halo = pow(m, 220.0) * 0.9 + pow(m, 24.0) * 0.35 + pow(m, 5.0) * 0.12;
         // clouds: a domain-warped deck plus a faster, lower broken layer
         vec2 uv = d.xz / (d.y + 0.1) * 1.2;
-        vec2 w = vec2(fbm(uv * 0.7 + uTime * 0.006), fbm(uv * 0.7 + 4.3 - uTime * 0.004));
+        vec2 w = vec2(noise(uv * 0.7 + uTime * 0.006), noise(uv * 0.7 + 4.3 - uTime * 0.004));
         float c1 = fbm(uv + w * 1.4 + vec2(uTime * 0.008, uTime * 0.003));
-        float c2 = fbm(uv * 2.2 + w * 0.6 + vec2(uTime * 0.02, -uTime * 0.006));
+        float c2 = fbm3(uv * 2.2 + w * 0.6 + vec2(uTime * 0.02, -uTime * 0.006));
         float dens = smoothstep(1.0 - uCover, 1.05, c1 * 0.75 + c2 * 0.45);
         float thin = 1.0 - smoothstep(0.15, 0.75, dens); // thin cloud: the moon shines through the edges
         vec3 cloud = mix(uCloudShade, uCloudLit, clamp(0.25 + c2 * 0.6, 0.0, 1.0));
@@ -183,7 +188,9 @@ function makeSkyDome(look: SkyLook): THREE.Mesh {
   })
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(400, 32, 16), mat)
   mesh.frustumCulled = false
-  mesh.renderOrder = -1
+  // graphics pass: drawn after the solid world (it sits on the far plane and passes the depth test only where
+  // nothing else was drawn), so the sky shader runs only on the visible sky, not under every wall and sandbag
+  mesh.renderOrder = 1000
   mesh.name = 'sky'
   return mesh
 }

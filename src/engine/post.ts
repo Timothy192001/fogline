@@ -22,6 +22,10 @@ export const POST = {
   grain: 0.045,
   /** 0..1: shadows towards cold green-grey, highlights keep their warm colour. */
   grade: 0.55,
+  /** Graphics pass: unsharp mask on the finished frame (crisper edges, mud and cloth detail). */
+  sharpen: 0.35,
+  /** Graphics pass: gentle filmic S-curve (deeper blacks, brighter fire) 0..1. */
+  contrast: 0.22,
 }
 
 const VERT = /* glsl */ `
@@ -74,11 +78,16 @@ const UP = /* glsl */ `
 // the frame + glow, graded, to the screen (all in screen colours: the frame is already tone mapped)
 const FINAL = /* glsl */ `
   uniform sampler2D tScene, tBloom;
-  uniform float uBloom, uVignette, uGrain, uGrade, uTime, uAspect;
+  uniform float uBloom, uVignette, uGrain, uGrade, uTime, uAspect, uSharp, uContrast;
+  uniform vec2 uPx;
   varying vec2 vUv;
   float hash(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
   void main() {
     vec3 c = texture2D(tScene, vUv).rgb;
+    // sharpen (graphics pass): push each pixel away from the average of its 4 neighbours
+    vec3 nb = texture2D(tScene, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tScene, vUv - vec2(uPx.x, 0.0)).rgb
+            + texture2D(tScene, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tScene, vUv - vec2(0.0, uPx.y)).rgb;
+    c = max(c + (c - nb * 0.25) * uSharp, 0.0);
     vec3 g = texture2D(tBloom, vUv).rgb * uBloom;
     c = 1.0 - (1.0 - c) * (1.0 - min(g, vec3(1.0))); // screen blend: glows without burning to white
     // grade: cold green-grey in the shadows, warm light left alone, a little less colour overall (old film)
@@ -88,6 +97,9 @@ const FINAL = /* glsl */ `
     c = mix(c, cold, uGrade * (1.0 - smoothstep(0.04, 0.45, l)) * 0.55 * (1.0 - warm));
     // warm light (fire, lanterns) a touch richer, cold dark a touch flatter
     c = mix(vec3(l), c, 1.0 + uGrade * (0.25 * warm - 0.12 * (1.0 - warm)));
+    // filmic S-curve (graphics pass)
+    vec3 cc = clamp(c, 0.0, 1.0);
+    c = mix(c, cc * cc * (3.0 - 2.0 * cc), uContrast);
     // edges darker
     vec2 d = (vUv - 0.5) * vec2(max(uAspect, 1.0), max(1.0 / uAspect, 1.0));
     c *= 1.0 - uVignette * smoothstep(0.25, 0.95, dot(d, d) * 1.6);
@@ -127,6 +139,7 @@ export class Post {
     this.final = mat(FINAL, {
       tScene: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uVignette: { value: 0 },
       uGrain: { value: 0 }, uGrade: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 },
+      uSharp: { value: 0 }, uContrast: { value: 0 }, uPx: { value: new THREE.Vector2() },
     })
     // one triangle that covers the screen
     const g = new THREE.BufferGeometry()
@@ -171,6 +184,9 @@ export class Post {
     u.uGrade.value = POST.grade
     u.uTime.value = this.time
     u.uAspect.value = target.width / target.height
+    u.uPx.value.set(1 / target.width, 1 / target.height)
+    u.uSharp.value = POST.sharpen
+    u.uContrast.value = POST.contrast
     this.quad.material = this.final
     r.setRenderTarget(null)
     r.render(this.quad, this.cam)
