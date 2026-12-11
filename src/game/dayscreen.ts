@@ -16,6 +16,9 @@ export interface DayInfo {
   supplies: Stock
   short: Supply[]
   handIn: Stock
+  /** Step 63: what dropping off at the dump would put in its store, and what's in it. */
+  storeIn: number
+  store: { id: string; name: string; n: number }[]
   /** Step 62: the crafting list. */
   craft: CraftRow[]
 }
@@ -37,6 +40,7 @@ export class DayScreen {
   onQuit: (() => void) | null = null
   onHandIn: (() => void) | null = null
   onCraft: ((id: RecipeId) => void) | null = null
+  onTake: ((id: string) => void) | null = null
 
   constructor(root: HTMLElement) {
     this.el = document.createElement('div')
@@ -52,6 +56,7 @@ export class DayScreen {
       if (a === 'standto') this.onStandTo?.()
       else if (a === 'quit') this.onQuit?.()
       else if (a === 'handin') this.onHandIn?.()
+      else if (a.startsWith('take-')) this.onTake?.(a.slice(5))
       else if (a.startsWith('tab-')) { this.tab = a.slice(4); this.draw() }
     })
   }
@@ -77,7 +82,8 @@ export class DayScreen {
         const h = d.handIn, gain = SUPPLY_IDS.filter((k) => h[k] > 0).map((k) => `+${fmt(h[k])} ${SUPPLIES.names[k].toLowerCase()}`)
         return `<table class="sup-table">${SUPPLY_IDS.map((k) => `<tr class="${d.short.includes(k) ? 'short' : ''}"><td>${SUPPLIES.names[k]}</td><td>${fmt(d.supplies[k])}</td><td>${this.left(k)}</td></tr>`).join('')}</table>` +
           (d.short.length ? `<p class="warn">Ran short last night: ${d.short.map((k) => SUPPLIES.names[k].toLowerCase()).join(', ')}.${d.short.includes('ammo') ? ' The men are counting their rounds.' : ''}${d.short.includes('food') ? ' Hungry men start the night weak.' : ''}</p>` : '') +
-          (gain.length ? `<button data-a="handin" class="handin">Hand in your finds: ${gain.join(', ')}</button>` : '<p class="dim">Nothing you carry is worth handing in. Search the line and no-man\'s-land at night.</p>')
+          (gain.length || d.storeIn ? `<button data-a="handin" class="handin">Put your finds in the dump${gain.length ? ': ' + gain.join(', ') : ''}${d.storeIn ? `${gain.length ? ', ' : ': '}${d.storeIn} other thing${d.storeIn === 1 ? '' : 's'} into its store` : ''}</button>` : '<p class="dim">Nothing you carry for the dump. Search the line and no-man\'s-land at night, then drop off at the supply dump in the support trench.</p>') +
+          `<h3 class="day-h">In the dump</h3>` + (d.store.length ? `<div class="craft-list">${d.store.map((s) => `<div class="craft-row"><span class="craft-name">${s.name}${s.n > 1 ? ` <b>×${s.n}</b>` : ''}</span><button data-a="take-${s.id}">Take</button></div>`).join('')}</div>` : '<p class="dim">Nothing but the section\'s supplies. Crafting here uses what\'s in the dump too.</p>')
       }
       case 'make': return '<p class="dim">Make things from what you carry. Some need a facility in the line.</p>' + craftHtml(d.craft)
       case 'base': return '<p class="dim">Aid Post, Workshop, Field Kitchen and bunks: coming soon.</p>'

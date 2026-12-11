@@ -102,12 +102,15 @@ import { DayScreen } from './dayscreen.ts'
 import { Inventory, ITEMS, gunsKg, speedFor, type ItemId } from './inventory.ts'
 import type { GunId } from './rules/guns.ts'
 import { InvScreen, itemActs, type InvView } from './invscreen.ts'
-import { craft, craftList, RECIPES, type Facilities, type RecipeId } from './crafting.ts'
+import { craft, craftList, pooled, RECIPES, type Facilities, type RecipeId } from './crafting.ts'
+import { DUMP, dropOff } from './rules/dump.ts'
+import { NET } from './rules/trenchnet.ts'
+import { buildDump } from './dump.ts'
 import { Sacks } from './sacks.ts'
 import { SearchSpots } from './searchspots.ts'
 import { SEARCH, searchWay, type Spot } from './rules/search.ts'
 import { rollLoot, tableFor, guardFor } from './loot.ts'
-import { SUPPLIES, nightCost, spendNight, worthOf, addStock } from './rules/supplies.ts'
+import { SUPPLIES, nightCost, spendNight, addStock } from './rules/supplies.ts'
 import { SQUAD } from './rules/squad.ts'
 import { NIGHT, WEATHER, rollWeather, phaseAt, lookAt, type Weather, type Phase } from './rules/night.ts'
 import { SafeStore, browserStorage } from './save.ts'
@@ -291,6 +294,9 @@ export class Game {
   carrySpeed = 1
   /** Searchable spots (Step 59), Last Stand only. */
   search!: SearchSpots
+  /** Step 63: the supply dump in the support line (its model, and what lies in its store). */
+  dumpStore = new Inventory()
+  private dumpMesh!: THREE.Mesh
   private carryT = 0
   private phase: Phase = 'dusk'
   private boltT = 0
@@ -328,6 +334,7 @@ export class Game {
     this.day.onQuit = () => location.reload() // saved at the start of the day
     this.day.onHandIn = () => this.handIn()
     this.day.onCraft = (id) => this.craftItem(id)
+    this.day.onTake = (id) => this.takeFromDump(id)
     this.invScreen.onCraft = (id) => this.craftItem(id)
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
@@ -370,6 +377,7 @@ export class Game {
     this.ground?.clear()
     this.inv.load(null); this.sacks?.clear()
     this.search.group.visible = mode === 'stand'; this.search.reset()
+    this.dumpMesh.visible = mode === 'stand'
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
     ;(this.stage.scene.fog as THREE.FogExp2).color.copy(this.fogBase); (this.stage.scene.background as THREE.Color).copy(this.fogBase)
     this.drops.clear(); this.dropRules.newRound(); this.dropRules.last = -1e9; this.buffs.clear(); this.applyBuffs()
@@ -386,6 +394,7 @@ export class Game {
     const saved = resume ? this.campaignStore.load() : null
     this.campaign = saved ?? newCampaign()
     this.gates.openAll(); this.ruin.openFree() // no Pay in Last Stand: the whole line is open
+    this.dumpStore.load(this.campaign.store)
     if (saved) this.inv.load(saved.inv)
     else for (const [id, n] of STARTING_KIT) this.inv.add(id, n)
     this.squad.reinforce(this.squad.men.length)
@@ -444,6 +453,7 @@ export class Game {
     this.campaign.supplies = spent.stock
     this.campaign.short = spent.short
     this.campaign.inv = this.inv.toJSON()
+    this.campaign.store = this.dumpStore.toJSON()
     this.dismount()
     this.horde.clearField()
     this.squad.recallMedics()
@@ -466,10 +476,12 @@ export class Game {
     this.combat.hud.setObjective(null)
     this.combat.hud.banner('', '', 0)
     const men = this.squad.men
+    const drop = dropOff(this.inv.stacks, this.inv.pack)
     this.day.open({
       night: c.night, nights: CAMPAIGN.nights, kills: c.kills, supplies: c.supplies, short: c.short,
-      handIn: worthOf(this.inv.stacks).add,
-      craft: craftList(this.inv, this.facilities()),
+      handIn: drop.add, storeIn: drop.store.reduce((a, s) => a + s.n, 0),
+      store: this.dumpStore.grouped().flatMap((g) => g.items).map(({ id, n }) => ({ id, n, name: ITEMS[id].name })),
+      craft: craftList(pooled(this.dumpStore, this.inv), this.facilities()),
       menAlive: men.filter((m) => m.alive).length || men.length - c.dead.length, menAll: men.length || 24,
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
     })
@@ -618,11 +630,9 @@ export class Game {
   private handIn(): void {
     const c = this.campaign
     if (!c) return
-    const { add, used } = worthOf(this.inv.stacks)
-    if (!used.length) return
-    for (const u of used) this.inv.remove(u.id as ItemId, u.n)
-    c.supplies = addStock(c.supplies, add)
+    if (!this.dropOff()) return
     c.inv = this.inv.toJSON()
+    c.store = this.dumpStore.toJSON()
     this.campaignStore.save(c)
     this.audio.play('paper', { volume: 0.6, group: 'effects' })
     this.toDay()
@@ -634,17 +644,56 @@ export class Game {
   /** Step 62: make something from what you carry (from the Kit screen's Make tab or the day screen's). */
   private craftItem(id: RecipeId): void {
     const r = RECIPES[id]
-    if (!craft(id, this.inv, this.facilities())) return
+    const day = this.state.state === 'campaignDay' // on the day screen the dump's store counts too (Step 63)
+    if (!craft(id, day ? pooled(this.dumpStore, this.inv) : this.inv, this.facilities())) return
     bus.emit('crafted', { recipe: id, item: r.makes, n: r.n })
     this.audio.play(r.makes === 'sandbag' ? 'thud_wood' : 'paper', { volume: 0.5, group: 'effects' })
     this.carryT = 0
     if (this.state.state === 'campaignDay' && this.campaign) {
       this.campaign.inv = this.inv.toJSON()
+      this.campaign.store = this.dumpStore.toJSON()
       this.campaignStore.save(this.campaign)
       this.toDay()
     }
     if (this.invScreen.isOpen) this.invScreen.draw(this.invView())
     this.combat.hud.banner('', `Made: ${r.n > 1 ? r.n + ' × ' : ''}${ITEMS[r.makes].name.toLowerCase()}`, 2)
+  }
+
+  /** Step 63: everything you carry for the dump leaves you: supplies into the section's stock, the rest into the
+   *  dump's store (your own kit and worn pack stay). Returns how many things went. */
+  private dropOff(): number {
+    const c = this.campaign
+    if (!c) return 0
+    const d = dropOff(this.inv.stacks, this.inv.pack)
+    for (const s of d.out) this.inv.remove(s.id, s.n)
+    for (const s of d.store) this.dumpStore.add(s.id, s.n)
+    c.supplies = addStock(c.supplies, d.add)
+    this.carryT = 0
+    const n = d.out.reduce((a, s) => a + s.n, 0)
+    if (n) bus.emit('droppedOff', { items: n, stored: d.store.reduce((a, s) => a + s.n, 0) })
+    return n
+  }
+
+  /** At night, at the dump. */
+  private dropAtDump(): string {
+    const before = { ...this.campaign!.supplies }
+    const n = this.dropOff()
+    if (!n) return 'Nothing to drop off (your own kit stays with you)'
+    this.audio.play('thud_wood', { volume: 0.5, group: 'effects' })
+    const c = this.campaign!, up = (['food', 'medicine', 'ammo', 'materials', 'fuel'] as const).filter((k) => c.supplies[k] > before[k]).map((k) => `+${Math.round((c.supplies[k] - before[k]) * 10) / 10} ${SUPPLIES.names[k].toLowerCase()}`)
+    return `Dropped off${up.length ? ': ' + up.join(', ') : ''}`
+  }
+
+  /** Day screen: take something back out of the dump's store. */
+  private takeFromDump(id: string): void {
+    const c = this.campaign
+    if (!c || !(id in ITEMS)) return
+    const n = this.dumpStore.remove(id as ItemId, this.dumpStore.count(id as ItemId))
+    if (!n) return
+    this.inv.add(id as ItemId, n)
+    c.inv = this.inv.toJSON(); c.store = this.dumpStore.toJSON()
+    this.campaignStore.save(c)
+    this.toDay()
   }
 
   /** ?debug J: jump to dawn. */
@@ -1165,6 +1214,15 @@ export class Game {
       use: () => this.searchSpot(s, i),
     }))
     this.sacks.onTake = (items) => { for (const s of items) this.inv.add(s.id, s.n) }
+    // Step 63: the supply dump (Last Stand, at night): drop off what you carry
+    this.dumpMesh = buildDump()
+    this.stage.scene.add(this.dumpMesh)
+    this.interact.add({
+      id: 'dump', at: new THREE.Vector3(DUMP.at[0], NET.floor, DUMP.at[1]), radius: DUMP.reach, button: 'DUMP',
+      enabled: () => this.state.mode === 'stand' && this.state.state === 'campaignNight',
+      label: () => 'drop off your finds at the supply dump',
+      use: () => this.dropAtDump(),
+    })
     this.combat.vm.onDrop = (id, snap) => {
       const p = this.player.pos, y = this.player.yaw
       this.ground.drop(id, snap, new THREE.Vector3(p.x - Math.sin(y) * 0.6, p.y, p.z - Math.cos(y) * 0.6), y)

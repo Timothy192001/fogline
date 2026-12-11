@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { RECIPES, RECIPE_IDS, craft, canMake, craftList, timesCanMake, lacks } from './crafting.ts'
+import { RECIPES, RECIPE_IDS, craft, canMake, craftList, timesCanMake, lacks, pooled } from './crafting.ts'
 import { Inventory, ITEMS } from './inventory.ts'
 
 const ALL = { workshop: 3, aidPost: 3, kitchen: 3 }
@@ -74,3 +74,15 @@ for (const id of RECIPE_IDS) {
 }
 
 console.log('crafting ok')
+
+// Step 63: the dump's store and what you carry counted together; the store is used first, the make goes to you
+{
+  const store = new Inventory(), me = new Inventory()
+  store.add('explosive', 1); me.add('explosive', 2); me.add('timer', 1)
+  const both = pooled(store, me)
+  assert.equal(both.count('explosive'), 3)
+  assert.equal(craft('demoCharge', both, { workshop: 1 }), true)
+  assert.equal(store.count('explosive'), 0); assert.equal(me.count('explosive'), 1)
+  assert.equal(me.count('demoCharge'), 1); assert.equal(store.count('demoCharge'), 0)
+}
+console.log('crafting pool ok')

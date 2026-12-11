@@ -38,10 +38,12 @@ export interface CampaignData {
   /** The section's supplies (Step 61), and what ran short last night. */
   supplies: Stock
   short: Supply[]
+  /** Step 63: what lies in the supply dump's store (inventory.ts `toJSON()` shape). */
+  store: unknown
 }
 
 export function newCampaign(): CampaignData {
-  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [] }
+  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null }
 }
 
 /** A night is over at dawn: the next one, the men lost so far (no repeats, sorted), and the kills added up. */
@@ -94,6 +96,7 @@ export function migrateCampaign(raw: unknown): CampaignData | null {
   if (typeof r.kills === 'number' && isFinite(r.kills)) c.kills = Math.max(0, Math.floor(r.kills))
   if (r.inv && typeof r.inv === 'object') c.inv = r.inv
   c.supplies = loadStock(r.supplies)
+  if (r.store && typeof r.store === 'object') c.store = r.store
   if (Array.isArray(r.short)) c.short = r.short.filter((x): x is Supply => (SUPPLY_IDS as string[]).includes(x as string))
   return c
 }

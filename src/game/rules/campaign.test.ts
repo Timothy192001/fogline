@@ -32,7 +32,7 @@ const mem = (): KV => {
 {
   const kv = mem(); kv.setItem(CAMPAIGN.key, '{bad'); assert.equal(new CampaignStore(kv).load(), null)
   assert.equal(migrateCampaign({ night: 0 }), null)
-  assert.deepEqual(migrateCampaign({ night: 4.7, dead: [5, 5, -1, 'x', 2], kills: -3 }), { version: CAMPAIGN.version, night: 4, dead: [2, 5], kills: 0, inv: null, supplies: startStock(), short: [] })
+  assert.deepEqual(migrateCampaign({ night: 4.7, dead: [5, 5, -1, 'x', 2], kills: -3 }), { version: CAMPAIGN.version, night: 4, dead: [2, 5], kills: 0, inv: null, supplies: startStock(), short: [], store: null })
   const blocked: KV = { getItem() { throw new Error('no') }, setItem() { throw new Error('no') }, removeItem() { throw new Error('no') } }
   const st = new CampaignStore(new SafeStore(blocked)); st.save(newCampaign()); assert.equal(st.load()?.night, 1)
 }
@@ -63,3 +63,8 @@ const mem = (): KV => {
   assert.equal(clock(0), '12:00'); assert.equal(clock(CAMPAIGN.nightSec - 61), '1:01')
 }
 console.log('campaign tests passed')
+// Step 63: the dump's store survives a save round trip
+{
+  const c = newCampaign(); c.store = { stacks: [{ id: 'cloth', n: 3 }], pack: 'none' }
+  assert.deepEqual(migrateCampaign(JSON.parse(JSON.stringify(c)))!.store, c.store)
+}

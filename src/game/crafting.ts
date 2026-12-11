@@ -105,3 +105,13 @@ export function craftList(have: Stock, fac: Facilities): CraftRow[] {
   rows.sort((a, b) => (a.missing === 0 ? 0 : 1) - (b.missing === 0 ? 0 : 1) || (a.missing ? a.missing - b.missing : 0) || a.i - b.i)
   return rows.map((x) => x.row)
 }
+
+/** Two piles counted as one (Step 63: on the day screen, the dump's store and what you carry). Uses come out of
+ *  `first` before `second`; what's made goes to `second` (you). */
+export function pooled(first: Stock, second: Stock): Stock {
+  return {
+    count: (id) => first.count(id) + second.count(id),
+    add: (id, n) => second.add(id, n),
+    remove: (id, n) => { const a = first.remove(id, n); return a + (a < n ? second.remove(id, n - a) : 0) },
+  }
+}

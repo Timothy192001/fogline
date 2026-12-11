@@ -560,6 +560,17 @@ returns `{}` until Step 64's base fills it, so facility recipes show "Needs a Wo
 (`craftview.ts`, `.craft-*` in style.css) is the **Make** tab of the Kit screen (any mode) and of the day screen
 (saves the campaign after each make). Event `crafted`.
 
+**Base storage and packs (Step 63):** the supply dump (src/game/rules/dump.ts: `DUMP` place, reach and `keep`,
+the kit you never drop off; `dropOff(carried, worn)`, tested; model in src/game/dump.ts: crates, sacks, a tin box
+under a tarp on poles, one merged mesh, 1 draw call, Last Stand only) stands in the support trench at x = -12. At
+night, stand by it and press E / DUMP: food, medicine, rounds, materials and fuel go into the section's supplies,
+other things (cloth, explosive, spare packs, quest items...) into the dump's store (`game.dumpStore`, saved as
+`store` in the campaign), and your own kit (bandages, splints, serum, petrol bombs, charges, kits, manuals) and worn
+pack stay on you. The day screen's Supplies tab now does the same ("Put your finds in the dump") and lists the store
+with Take buttons; day-screen crafting uses the store and what you carry together (`pooled` in crafting.ts, the store
+first). Packs (haversack +6 kg, large pack +12 kg) were already in the loot tables, including the raid tables
+`crashedPlane` and `artillery` for Step 81. Event `droppedOff`.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -650,6 +661,7 @@ returns `{}` until Step 64's base fills it, so facility recipes show "Needs a Wo
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- The supply dump: where it stands, how close you must be, and what you always keep: `DUMP` (src/game/rules/dump.ts).
 - Crafting: every recipe (what it makes, what it uses, which facility and level): `RECIPES` (src/game/crafting.ts).
 - Loot: rarity odds, finds per search, guards and every table in `LOOT` (src/game/loot.ts).
 - Searching: times, noise, reach and every spot in `SEARCH` (src/game/rules/search.ts).

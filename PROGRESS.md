@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 63: Base storage and packs
+Next up: Step 64: Facility slots
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -67,7 +67,7 @@ Next up: Step 63: Base storage and packs
 | 60 | Loot tables | DONE | see git log | loot.ts (+test: 10,000 rolls a table, nights 1 and 14); 6 tables by place and rarity, rarer later; guns found are laid on the ground; from night 5 a special may guard field / farm spots (checked headless: none night 1, 7 on night 14 over 108 searches) |
 | 61 | Five supplies | DONE | see git log | rules/supplies.ts (+test); food, medicine, ammunition, materials, fuel spent at each dawn by men alive, kills and wounded; running out slows the squad's fire (ammo) or starts the night hurt (food); day screen supply bar + Supplies tab + hand-in of finds (checked headless desktop + portrait: 60 food → 35 after night 1, hand-in adds and empties the pack, saved) |
 | 62 | Crafting | NEEDS PHONE TEST | see git log | crafting.ts (+test: 12 recipes, each made from exactly its items, facilities and levels gate them, makeable first); Make tab in the Kit screen and the day screen; facility recipes wait for Step 64. Headless: bandage made mid-night, wire coil on the day screen (saved), Hold the Line too; touch-layout clear. PHONE: Pause > Inventory > Make, and the day screen's Make tab: rows and Make buttons easy to tap |
-| 63 | Base storage and packs | TODO | | |
+| 63 | Base storage and packs | NEEDS PHONE TEST | see git log | rules/dump.ts (+test) + supply dump model in the support trench (1 draw, Last Stand only); DUMP drops off: supplies into stock, other finds into the dump's store, own kit + worn pack kept; day screen lists the store (Take) and crafts from it; packs already in the loot tables. Headless: +5.5 food +20 rounds at night, cloth/explosive stored, Take works, saved; perf ok (support 293k/192). PHONE: in Last Stand walk back down the comm trench to the dump (left along the support trench), tap DUMP; check the pile is easy to find in the dark |
 | 64 | Facility slots | TODO | | |
 | 65 | Aid Post | TODO | | |
 | 66 | Workshop | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 63: Base storage and packs
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 62/100
+Done: 63/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.
