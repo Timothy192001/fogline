@@ -56,8 +56,23 @@ export class Body {
   }
 
   update(dt: number): void {
+    // undo last frame's extra bends first: the mixer only rewrites a bone when its animated value changes, so a
+    // bone the clips hold still (spine_01) or any bone on a dt = 0 frame would otherwise keep adding them up
+    for (const b of this.bent) b.quaternion.copy(this.unbent.get(b)!)
+    this.bent.length = 0
     this.mixer.update(dt)
     this.c.model.updateMatrixWorld(true)
+  }
+
+  private bent: THREE.Bone[] = []
+  private unbent = new Map<THREE.Bone, THREE.Quaternion>()
+  /** Remember a bone's animated rotation before it is bent this frame. */
+  private keep(b: THREE.Bone): void {
+    if (this.bent.includes(b)) return
+    this.bent.push(b)
+    const q = this.unbent.get(b)
+    if (q) q.copy(b.quaternion)
+    else this.unbent.set(b, b.quaternion.clone())
   }
 
   bone(name: string): THREE.Bone | undefined {
@@ -71,6 +86,7 @@ export class Body {
   aim(boneName: string, childName: string, dir: THREE.Vector3, w = 1): void {
     const b = this.bone(boneName), ch = this.bone(childName)
     if (!b || !ch || w <= 0) return
+    this.keep(b)
     const from = b.getWorldPosition(this._v)
     const cur = ch.getWorldPosition(this._w).sub(from).normalize()
     const delta = this._q.setFromUnitVectors(cur, this._d.copy(dir).normalize())
@@ -87,6 +103,7 @@ export class Body {
   twist(boneName: string, axis: THREE.Vector3, angle: number): void {
     const b = this.bone(boneName)
     if (!b || angle === 0) return
+    this.keep(b)
     const world = b.getWorldQuaternion(this._q2)
     world.premultiply(this._q.setFromAxisAngle(axis, angle))
     const parentQ = b.parent ? b.parent.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion()
