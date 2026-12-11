@@ -125,8 +125,13 @@ export class CharacterLod {
     return [...d.high, ...d.low, ...d.far].filter((m) => m.visible)
   }
 
+  /** Whether this figure casts a moon shadow at all (Medium: only the player does; the dead get contact blobs). */
+  casts = true
+
   update(dt: number, distance: number, lod: readonly number[]): void {
     this.catchUp()
+    // setDetail (engine) and late-loading levels turn the full model's shadow back on: keep it off when this figure casts none
+    if (!this.casts) { const d = this.c.detail; for (const m of [...d.high, ...d.low, ...d.far]) m.castShadow = false; this.c.root.traverse((o) => { if (o.castShadow) o.castShadow = false }) }
     if (this.fade?.step(dt)) this.fade = null
     const want = Math.min(2, pickLevel(distance, this.level, lod.slice(0, 2)))
     if (want === this.level) return
@@ -138,11 +143,11 @@ export class CharacterLod {
     // first switch, a pop on the ground no cross-fade can hide. Small parts (eyes, lashes) stay shadowless.
     // The .far level (beyond lod[1], deep in the fog) casts none: its shadow is too small to see and costs a
     // draw per cascade per figure.
-    if (LEVELS.indexOf(this.c.detail.level) <= 1) for (const m of this.visible()) if (!/eyes|brows|lashes/.test(((m as THREE.Mesh).material as THREE.Material).name)) m.castShadow = true
+    if (this.casts && LEVELS.indexOf(this.c.detail.level) <= 1) for (const m of this.visible()) if (!/eyes|brows|lashes/.test(((m as THREE.Mesh).material as THREE.Material).name)) m.castShadow = true
     // the outgoing level keeps its shadow while it fades only when the incoming one has none (.far); otherwise
     // the incoming level casts the same shape and two casters would double the shadow passes mid-fade
     const toFar = LEVELS.indexOf(this.c.detail.level) === 2
-    for (const m of shadowed) m.castShadow = toFar
+    for (const m of shadowed) m.castShadow = toFar && this.casts
     this.level = LEVELS.indexOf(this.c.detail.level) // a level not loaded yet falls back to a nearer one
     this.switches++
     if (!this.dither) return

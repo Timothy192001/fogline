@@ -11,8 +11,8 @@ stays out of its way: new files where possible, small and marked changes in shar
 | Stage | What | Status | Notes |
 |---|---|---|---|
 | 0 | Audit and baseline (no look changes) | DONE | Numbers and weak spots below; shots in `reference/realism/00-baseline/` |
-| 1 | Readable, moody light; Brightness slider | IN PROGRESS | |
-| 2 | Real environment for Blighthold (the village) | IN PROGRESS | |
+| 1 | Readable, moody light; Brightness slider | DONE on branch, NOT on main | `npm run perf` fails, also on untouched main (see below) |
+| 2 | Real environment for Blighthold (the village) | DONE (first pass) on branch, NOT on main | Built from code + Poly Haven textures; no outside model kits yet |
 | 3 | Surface and material quality | TODO | |
 | 4 | Better people and zombies (look) | TODO | |
 | 5 | Real movement and animation | TODO | |
@@ -78,3 +78,57 @@ over 0.3 MB.
 | h | Character models 26k-28k triangles, ~1 MB each | Yes: 26k-37k (`zombie_howler` 36.9k) and 0.86-1.10 MB |
 | + | Fogline fires on Low/Medium are large soft blobs with no shape | Seen in `ww1-fire-*`: reads as an orange cloud, not flames |
 | + | Blighthold placeholder ground is one tiling mud photo with no relief | Seen in every shot: same mud pattern from the gate to the horizon |
+
+## Stage 1: readable, moody light
+
+- New **Brightness** slider in Settings (0.6 to 1.8, default 1). It scales the picture exposure in Fogline, Last Stand
+  nights and Blighthold.
+- Fogline night: brighter blue sky-fill, slightly brighter moon and fog, exposure 1.25 to 1.34 (`src/engine/sky.ts`,
+  marked "Realism Stage 1").
+- A cool **rim light** on characters' edges (`src/engine/rim.ts`) so the dead read against dark ground. One shader
+  addition, no extra draw calls. Strength per tier.
+- Blighthold: per-tier lift (`READABLE` in `src/blight/light.ts`): Low and Medium get much more sky-fill and moon,
+  High/Ultra a little (they already have eye adaptation and real shadows). Medium gets soft contact shadows under feet.
+- Before/after: `reference/realism/01-light/before-after.jpg`.
+
+**Why it is not live yet:** `npm run perf` (Fogline, phone Medium) fails 8 of 14 views, and it fails the same way on
+untouched `main` (2437fe6): the squad is drawn at full detail for the first seconds after Play, before its lighter
+models stream in (up to 1.1M triangles). Not caused by this work; the rules say do not merge while a check fails.
+Waiting on Tim: (1) let the check wait for the lighter models, or (2) fix that start-of-play spike in the game.
+
+## Stage 2: the village of Thornwick (`src/blight/thornwick.ts`)
+
+Built to `reference/blight/THORNWICK_LAYOUT.md`, entirely from code (merged per material, instanced where repeated):
+rolling terrain with a ditch, marsh basin and plague pit; log palisade with wall-walk, ladder and gatehouse; cobbled
+square with well; 24 timber-framed thatched houses with grime; smithy; market stalls; church and yard; the Old Keep with
+tower; dead-cart, shrouds, graves, scarecrow, jetty; bare trees, firs, hedgerows; wind-swaying grass and reeds.
+Six new CC0 Poly Haven texture sets (thatch, plaster, timber, cobble, snow, bark), credited in `CREDITS.md`.
+`?village=shell` still shows the old placeholder for comparison. Light probes re-baked for the new layout.
+
+Phone Medium, one frame per spot (`reference/realism/02-village/`):
+
+| Spot | Medium phone tris / calls |
+|---|---|
+| gate | 349k / 226 |
+| square | 261k / 203 |
+| wall-walk | 257k / 140 |
+| smithy | 294k / 197 |
+| marsh | 139k / 45 |
+| churchyard | 180k / 121 |
+| keep top | 265k / 209 |
+
+Play test (bot defends the gate, phone size, 150 s): Medium peak 390k triangles / 175 calls, Low 201k / 89, no errors,
+the dead reach the gate and the sword lands hits. Fixes made to get there: palisade logs cut to 18 triangles each,
+tree and hedge shadows only on High/Ultra, Medium terrain grid 150 to 110, hedges 80 to 20 triangles on phones, and on
+Low/Medium **the dead cast no moon shadow** (they keep the contact shadow under their feet): four of them at the gate
+pushed the frame to 499k. The dead now start 8-24 m outside the gate (was 14-36 m: too long a walk).
+
+Download: Blighthold first play Low 11.4 MB / Medium and High 18.2 MB (+33.9 MB streamed on High/Ultra); WW1 first
+load unchanged. `npm run size` passes.
+
+Honest limits of this first pass:
+- No outside model kits. kenney.nl refuses automated downloads and Quaternius/KayKit hosts are blocked here, so houses,
+  carts and props are simple shapes with real textures. They read as a village at night, but up close they are blocky.
+  If Tim wants kit models, that is a download checklist for him.
+- Ground is still one mud texture with painted dirt and frost; it can look pale and flat under the moon (Stage 3).
+- The bot only proves the gate fight works; it does not walk the whole village. Collisions are boxes.

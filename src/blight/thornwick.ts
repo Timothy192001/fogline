@@ -29,7 +29,7 @@ export const THORN = {
   wallWalk: { y: 3.0, x: 30 },
   square: { r: 13 },
   /** Terrain: size (m) and grid cells along a side per tier. */
-  terrain: { size: 330, cells: { low: 90, medium: 150, high: 180, ultra: 200 } as Record<string, number> },
+  terrain: { size: 330, cells: { low: 90, medium: 110, high: 180, ultra: 200 } as Record<string, number> },
   /** Dressing multipliers per tier (grass, reeds, trees). */
   dressing: { low: 0.35, medium: 0.6, high: 1, ultra: 1.25 } as Record<string, number>,
   grass: 5200, reeds: 1600, trees: 120, firs: 90, hedges: 230,
@@ -603,7 +603,7 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     hedge(-105, -100, -12, -100); hedge(12, -100, 105, -100); hedge(-45, -70, -45, -150); hedge(45, -70, 45, -98); hedge(-105, -70, -20, -70); hedge(20, -70, 105, -70)
     hedge(-105, 66, 105, 66)
     const hedgeMat = std('hedge', { color: 0x2b2a1f, roughness: 1 })
-    inst('hedges', hedgeBlob(rnd(77)), hedgeMat, hedgeAt, bigShadows)
+    inst('hedges', hedgeBlob(rnd(77), bigShadows ? 1 : 0), hedgeMat, hedgeAt, bigShadows)
     // stubble and winter grass in the fields, reeds round the marsh (alpha cards, swaying)
     const grassAt: THREE.Matrix4[] = [], reedAt: THREE.Matrix4[] = []
     for (let i = 0; i < Math.round(THORN.grass * dress); i++) {
@@ -659,7 +659,7 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     group, walk, torches, ground: groundAt,
     gate: { x: 0, z: -P2.z, half: P2.gateHalf },
     start: { x: 0, z: -52, yaw: 0 },
-    deadSpawn: { x: [-16, 16], z: [-74, -96] },
+    deadSpawn: { x: [-14, 14], z: [-68, -84] },
     wetMats: [mats.ground, mats.cobble, mats.plaster, mats.timber, mats.thatch, mats.stone, mats.slate, mats.wood, mats.bark, mats.post],
     texSlots: [
       { set: 'mud', mats: [mats.ground], repeat: rep(1) },
@@ -832,8 +832,9 @@ function firTree(): THREE.BufferGeometry {
 }
 
 /** A hedge clump: a lumpy squashed ball. */
-function hedgeBlob(r: () => number): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(0.9, 1)
+/** detail 1 (80 tris) on High/Ultra, 0 (20 tris) on phones. */
+function hedgeBlob(r: () => number, detail = 1): THREE.BufferGeometry {
+  const g = new THREE.IcosahedronGeometry(0.9, detail)
   const p = g.getAttribute('position')
   for (let i = 0; i < p.count; i++) { const k = 0.8 + r() * 0.4; p.setXYZ(i, p.getX(i) * k, Math.max(-0.1, p.getY(i)) * k + 0.4, p.getZ(i) * k) }
   g.computeVertexNormals()

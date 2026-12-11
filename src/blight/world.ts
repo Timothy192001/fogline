@@ -149,7 +149,12 @@ export class World {
       this.shadows.setup(d.c.root)
       this.shadows.blob(d.c.root)
       // tier LOD distances; late .lod/.far meshes get the probe and shadow patches as they arrive
-      d.lod = new CharacterLod(d.c, this.app.tier.lodFade, (m) => { this.probes?.apply(m); applyRim(m); this.shadows.setup(m) })
+      // Realism Stage 2: on Medium (one shadow map) the dead cast no moon shadow, only the contact blob under
+      // their feet: four of them at the gate doubled their triangles in the shadow pass and broke the 480k budget
+      const casts = this.shadows.mode === 'csm'
+      if (!casts) d.c.root.traverse((o) => { o.castShadow = false })
+      d.lod = new CharacterLod(d.c, this.app.tier.lodFade, (m) => { this.probes?.apply(m); applyRim(m); this.shadows.setup(m); if (!casts) m.castShadow = false })
+      d.lod.casts = casts
       d.lodDist = this.app.tier.lod
       this.spawn(d, i)
       this.dead.push(d)
