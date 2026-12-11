@@ -50,6 +50,7 @@ export const DOWN = {
 }
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 import { Haptics } from '../engine/haptics.ts'
+import { Tutorial, replayTips } from './tutorial.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -81,6 +82,8 @@ export class Game {
   pickups!: Pickups
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
+  /** First-time tips (tutorial.ts, Step 18). */
+  tutorial!: Tutorial
   /** Everything you can use with E / the context button (interact.ts, Step 16). */
   readonly interact = new Interact()
   private mountT = 0
@@ -146,6 +149,8 @@ export class Game {
     this.hint.className = 'hint'
     this.hint.textContent = this.input.touch ? (settings.stickRight ? 'Right thumb: move · Left thumb: look' : 'Left thumb: move · Right thumb: look') : 'Click to play · WASD move · Mouse look · Shift sprint · C crouch · Space jump · Esc pause · ladders: walk into them'
     ui.append(this.hint)
+    this.tutorial = new Tutorial(ui, this.input)
+    this.tutorial.enabled = !new URLSearchParams(location.search).has('test') // automated tests: no tips
     this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload())
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
@@ -173,6 +178,8 @@ export class Game {
       try { void (de.requestFullscreen?.() ?? de.webkitRequestFullscreen?.())?.catch?.(() => {}) } catch { /* not allowed */ }
     }
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
+    this.tutorial.reset()
+    if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
   }
 
   private fpsEl(on: boolean): void {
@@ -258,7 +265,7 @@ export class Game {
     else {
       // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
       // difference between starting a game and standing alone in an empty trench
-      const menu = makeMainMenu(this.ui, { onPlay: (m) => this.start(m), best, touch: this.input.touch })
+      const menu = makeMainMenu(this.ui, { onPlay: (m) => this.start(m), best, touch: this.input.touch, onTipsAgain: replayTips })
       const lm = THREE.DefaultLoadingManager
       // Progress by megabytes downloaded (models are a few big files), measured against what a full load
       // took last time on this device (first visit: a typical size). Falls back to counting files where the
@@ -359,6 +366,7 @@ export class Game {
     }
     this.melee.update(dt)
     this.mgPrompt(live)
+    if (this.state.inGame && this.state.mode === 'hold' && !this.over && !this.downed) this.tutorial.update(dt, live && !mg ? c : null, this.tipCtx())
     this.mgs.update(dt)
     this.pickups.update(dt)
     // steam hiss follows the gun you last used, as it heats and cools
@@ -407,6 +415,14 @@ export class Game {
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
     this.debug?.update(dt, this.frameMs)
+  }
+
+  /** What the first-time tips look at (rules/tips.ts). */
+  private tipCtx() {
+    const p = this.player.pos, vm = this.combat.vm
+    let near = Infinity
+    for (const z of this.horde.all) if (z.alive && z.c.root.visible) near = Math.min(near, Math.hypot(z.pos.x - p.x, z.pos.z - p.z))
+    return { wave: !this.horde.inBreak, magFrac: vm.ammo / vm.gun.mag, canUse: !!this.interact.current && !this.mgs.manned, zombieDist: near }
   }
 
   /** Mounted guns, guns and ammunition lying about: all used the same way (Step 16). */

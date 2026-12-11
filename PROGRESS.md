@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 18: First-time tutorial
+Next up: Step 19: Pay (points)
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -22,7 +22,7 @@ Next up: Step 18: First-time tutorial
 | 15 | Downed and revive | NEEDS PHONE TEST | see git log | Headless: downed -> Mercer ran over and revived in ~4 s (40 hp); with the whole squad dead: bled out -> game over card with Times downed. PHONE: let zombies get you; check the red-grey screen, muffled sound and that crawling with the revolver feels right |
 | 16 | One interaction system | NEEDS PHONE TEST | see git log | MG and pick-ups go through game.interact; checked headless (MG mount/leave, Lewis gun taken). Controller use stays LB (X is reload). |
 | 17 | Controls check and phone haptics | NEEDS PHONE TEST | see git log | Key remapping (swap on clash, saved), stick-on-the-right mirror, button size, controller prompts (LB...), grenade on G / RB. npm run touch-layout: all 16 layouts at 360x640 and 430x932 clear. Haptics capped at 8/s (headless: 30 hits -> 8). Upright: crouch moved under the left thumb, context button above R. PHONE: feel the vibration (Android; iPhone Safari has none), try mirrored + large |
-| 18 | First-time tutorial | TODO | | |
+| 18 | First-time tutorial | NEEDS PHONE TEST | see git log | Headless: fresh save shows the move tip, walking clears it and saves it; fire tip at wave 1 (landscape and upright, clear of the crosshair, banner and buttons); with all tips saved nothing shows. Replay button on How to play. PHONE: first game on a fresh browser: do the tips come at sensible moments and read well? |
 | 19 | Pay (points) | TODO | | |
 | 20 | Pay on the HUD | TODO | | |
 | 21 | Sandbag barricades | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 18: First-time tutorial
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 17/100
+Done: 18/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

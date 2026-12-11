@@ -102,6 +102,11 @@ small / normal / large (`scale`, anchored to each button's corner). `npm run tou
 47330) checks 360x640 and 430x932 both ways round for overlaps; `--shots` saves pictures to reference/touch/.
 Vibration: engine/haptics.ts, at most 8 a second, on heavy guns / hits / going down / your kills; Settings > Vibration.
 
+**First-time tips (Step 18):** src/game/tutorial.ts shows the five tips in rules/tips.ts (move, fire, reload, use, melee)
+when each is useful, one at a time, each until you do the thing or 9 s pass. Seen tips are saved in `tipsDone`
+(save.ts); How to play > "Show the tips again next game" clears them. Off with ?test. Texts follow the device and the
+player's own keys. A new tip later: add it to `TIPS` and `tipText`, and mark it done where the action happens.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -194,6 +199,7 @@ Vibration: engine/haptics.ts, at most 8 a second, on heavy guns / hits / going d
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Tip wording and when each appears: `TIPS` and `tipText` in `src/game/rules/tips.ts`; how long they stay: `TIP`.
 - Default keys: `DEFAULT_KEYS` in `src/engine/keymap.ts`. Vibration lengths and the 8-a-second cap: `HAPTICS` in
   `src/engine/haptics.ts`. Phone button places: the `.tb.*` rules in `src/style.css` (run `npm run touch-layout` after).
 - Wave size and makeup: `WAVES` in `src/game/rules/waves.ts` (6 + 4n, big push every 5th, when crawlers and runners

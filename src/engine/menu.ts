@@ -187,7 +187,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
 
 /** The title screen: Play, How to play, Settings, Credits. */
 /** The title screen. Play stays greyed out with a progress readout until `ready()` is called. */
-export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean }): { close(): void; progress(f: number): void; ready(): void } {
+export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
@@ -213,7 +213,8 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
       </div>
       <div class="page how" hidden>${how}
         <p>Stand on the fire step to see over the sandbags; crouch to duck. Ladders: walk into them.
-        Head shots kill outright; shoot limbs off to slow them. Hold until the wave breaks.</p></div>
+        Head shots kill outright; shoot limbs off to slow them. Hold until the wave breaks.</p>
+        <button data-a="tips-again">Show the tips again next game</button></div>
       <div class="page settings" hidden></div>
       <div class="page credits" hidden>
         <p>Made for Tim. Code, guns, trench, weather and every sound made for Fogline.</p>
@@ -238,6 +239,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
     if (a === 'mode-hold') { el.remove(); o.onPlay('hold') }
     if (a === 'how' || a === 'settings' || a === 'credits') show(a)
     if (a === 'back') show(null)
+    if (a === 'tips-again') { o.onTipsAgain?.(); const b = el.querySelector<HTMLButtonElement>('[data-a=tips-again]')!; b.textContent = 'Done: you will see them next game'; b.disabled = true }
   })
   const play = el.querySelector<HTMLButtonElement>('[data-a=play]')!
   let shown = 0
