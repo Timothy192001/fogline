@@ -762,6 +762,22 @@ spring mines (`mineBurst`, shared with the trap mines); a pit lights when one wa
 its health; the gun wears per round and when clawed at, and is wrecked (hidden, you're put off it) at 0. Health is
 saved in the campaign's `defences` at dawn. Hold the Line has none. Events `defencePlaced`, `defenceBroke`.
 
+**Raids over the top (Step 81):** src/game/rules/raids.ts (`RAIDS`: the targets (where, radius, what they hold, their
+search spots, the supplies they bring home), targets a night, nerve, a companion's help, the warning, the Big Push's
+size, where "home" starts; `toggleRaid`, `siteAt`, `siteOf`, `looted`, `pushSize`, `home`, `loadRaids`, tested).
+Targets: a crashed observation plane (36, -71), an abandoned artillery position (-72, -77), an enemy listening post
+(62, -98) and the ruined farm. src/game/raidsites.ts builds the first three as one merged vertex-coloured mesh each
+(3 draws, Last Stand only), each piece set on the ground under its middle; their solid parts are pushed onto
+`map.walk.boxes` in Last Stand and taken off for Hold the Line. Their search spots are in rules/search.ts (area
+'raid'; places 'plane', 'artillery', 'post' → loot tables crashedPlane, artillery, officerDugout) and can only be
+searched on a night they're chosen. Day screen Raids tab (`onRaid`) picks up to 2 (campaign `raids`, kept night to
+night). game.ts: `raidSearched` (a target is done when all its spots are searched; a companion within 8 m (Orders:
+Follow me) makes searches 0.65x as long and carries a find of his own, `haul`, into the dump at dawn if he's alive),
+`updateRaids` (home in the trench: the target's supplies and +8 nerve, event `raidHome`; a lookout's warning at 45% of
+the night if you're out; at the small hours (55%) the Big Push, every night: 6 + night zombies (at most 22) out of
+the fog, event `bigPush`). Campaign `raidsDone` counts them. Church and nests aren't targets yet (Step 83's nests can
+join the list in `RAIDS.sites`).
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -855,6 +871,7 @@ saved in the campaign's `defences` at dawn. Hold the Line has none. Events `defe
 - Turned squad men: the bite chance, how long until a man turns, what treating costs: `TURNING` (src/game/rules/turning.ts); Settings has an on/off for Hold the Line.
 - Searchlight: beam width and range, sweep speed, how long zombies stay marked, fuel a night: `SEARCHLIGHT` (src/game/rules/searchlight.ts).
 - Defences: prices, how fast each wears, how slow wire makes them, the pit's burn, where the sockets are: `DEFENCES` (src/game/rules/defences.ts).
+- Raids: where the targets are, what they bring home, the warning time, the Big Push's size, how much a companion helps: `RAIDS` (src/game/rules/raids.ts). What they hold: `LOOT.tables` crashedPlane / artillery / officerDugout (src/game/loot.ts).
 - Squad orders: how long to hold for the wheel, who can hear you, where a follower walks, a gunner's rate, the wheel's words: `ORDERS` (src/game/rules/orders.ts).
 - Skills: how much each level gives, how fast they're learned, the level steps, the manual: `SKILLS`, `SKILL` (src/game/rules/skills.ts).
 - Squad traits: what they do, the name pool, how often a new man comes: `TRAITS`, `PEOPLE` (src/game/rules/people.ts).

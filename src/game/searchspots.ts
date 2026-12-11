@@ -11,6 +11,10 @@ const LOOK = {
   shelf: { box: [0.55, 0.95, 0.34], lid: [0.57, 0.03, 0.36], color: 0xd8c7a8 },
   cupboard: { box: [0.8, 1.25, 0.4], lid: [0.76, 1.15, 0.03], color: 0xb09a80 },
   pack: { box: [0.34, 0.16, 0.42], lid: [0.34, 0.03, 0.22], color: 0x8a8460 },
+  // Step 81's raid targets: a salvage locker from the wreck, shell boxes, a field desk box
+  plane: { box: [0.7, 0.4, 0.45], lid: [0.72, 0.04, 0.47], color: 0x9aa4a0 },
+  artillery: { box: [0.8, 0.3, 0.42], lid: [0.82, 0.04, 0.44], color: 0x96a074 },
+  post: { box: [0.6, 0.5, 0.4], lid: [0.62, 0.04, 0.42], color: 0xb8a888 },
 }
 const DARK = 0.42
 

@@ -33,7 +33,7 @@ const mem = (): KV => {
 {
   const kv = mem(); kv.setItem(CAMPAIGN.key, '{bad'); assert.equal(new CampaignStore(kv).load(), null)
   assert.equal(migrateCampaign({ night: 0 }), null)
-  assert.deepEqual(migrateCampaign({ night: 4.7, dead: [5, 5, -1, 'x', 2], kills: -3 }), { version: CAMPAIGN.version, night: 4, dead: [2, 5], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [] })
+  assert.deepEqual(migrateCampaign({ night: 4.7, dead: [5, 5, -1, 'x', 2], kills: -3 }), { version: CAMPAIGN.version, night: 4, dead: [2, 5], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0 })
   const blocked: KV = { getItem() { throw new Error('no') }, setItem() { throw new Error('no') }, removeItem() { throw new Error('no') } }
   const st = new CampaignStore(new SafeStore(blocked)); st.save(newCampaign()); assert.equal(st.load()?.night, 1)
 }

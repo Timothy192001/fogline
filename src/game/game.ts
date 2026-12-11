@@ -38,6 +38,8 @@ import { Soundscape } from './soundscape.ts'
 import { fitFov } from '../engine/orient.ts'
 import { Emplacements, HMG, MG_TUNE, MountedGun } from './emplacement.ts'
 import { DefenceScene } from './defences.ts'
+import { RaidSites } from './raidsites.ts'
+import { RAIDS, RAID_IDS, toggleRaid, siteOf, looted, pushSize, home, loadRaids, type RaidId } from './rules/raids.ts'
 import { DEFENCES, steer as defSteer, pushOut, wear as defWear, inPit, place as placeDefence, repair as repairDefence, repairCost as defRepairCost, whyNotPlace, where as defWhere, loadDefences, type DefenceId, type Placed } from './rules/defences.ts'
 import { ThirdPerson } from '../engine/third.ts'
 import { Pickups, PICKUPS } from './pickups.ts'
@@ -64,7 +66,7 @@ const DAWN = new THREE.Color(0xb8a48a)
 /** Last Stand's starting kit, and what using things does until wounds and needs exist (Step 58). Tim: change these. */
 const STARTING_KIT: [ItemId, number][] = [['bandage', 3], ['ration', 2], ['water', 1], ['rifleRounds', 20]]
 const USE = { bandage: 20, medicine: 45 }
-const SPOT_NAME = { crate: 'crate', shelf: 'shelf', pack: "dead man's pack", cupboard: 'cupboard' }
+const SPOT_NAME = { crate: 'crate', shelf: 'shelf', pack: "dead man's pack", cupboard: 'cupboard', plane: 'wreckage', artillery: 'shell boxes', post: 'dug-out box' }
 /** Lightning's pale blue-white on the fog (Step 57). */
 const LIGHTNING = new THREE.Color(0xc8d2e8)
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
@@ -320,6 +322,15 @@ export class Game {
   carrySpeed = 1
   /** Searchable spots (Step 59), Last Stand only. */
   search!: SearchSpots
+  /** Step 81: the raid targets out in no-man's-land; tonight's (chosen on the day screen), those searched out, those
+   *  brought home; what a companion carries; and the night's warnings. */
+  raidSites!: RaidSites
+  private raidsTonight: RaidId[] = []
+  private raidLooted = new Set<RaidId>()
+  private raidHome = new Set<RaidId>()
+  private haul: { id: ItemId; n: number; who: string }[] = []
+  private raidWarned = false
+  private pushed = false
   /** Step 63: the supply dump in the support line (its model, and what lies in its store). */
   dumpStore = new Inventory()
   private dumpMesh!: THREE.Mesh
@@ -426,6 +437,7 @@ export class Game {
     this.day.onShop = (a) => this.shopAction(a)
     this.day.onPlayAs = (i) => this.playAs(i)
     this.day.onDefence = (a) => this.defenceAct(a)
+    this.day.onRaid = (id) => this.chooseRaid(id as RaidId)
     this.invScreen.onCraft = (id) => this.craftItem(id)
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
@@ -476,6 +488,10 @@ export class Game {
     this.squad.setPeople(null) // Step 74: Hold the Line's plain riflemen (Last Stand gives them their people below)
     this.combat.vm.jams.clear(); this.combat.vm.clearTime = WORKSHOP.clearSec
     this.search.group.visible = mode === 'stand'; this.search.reset()
+    { const w = this.map.walk.boxes, rb = this.raidSites.boxes // Step 81: the raid sites stand (and are solid) in Last Stand only
+      for (const b of rb) { const i = w.indexOf(b); if (i >= 0) w.splice(i, 1) }
+      if (mode === 'stand') w.push(...rb)
+      this.raidSites.visible = mode === 'stand'; this.raidsTonight = []; this.newRaidNight() }
     this.dumpMesh.visible = mode === 'stand'
     this.facilityModels.mesh.visible = mode === 'stand'
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
@@ -554,6 +570,7 @@ export class Game {
     }
     this.facilityModels.show(c.base, true)
     this.showDefences() // Step 80: tonight's defences, mines laid fresh
+    this.raidsTonight = loadRaids(c.raids); this.newRaidNight() // Step 81
     this.horde.startFlow(nightWave(c.night), { gap: () => flowGap(this.nightT), batch: () => flowBatch(c.night) })
     // Step 57: tonight's weather
     this.weather = rollWeather(Math.random(), c.night)
@@ -562,7 +579,7 @@ export class Game {
     this.feet.mul = w.steps
     this.phase = 'dusk'
     this.boltT = w.lightning ? w.lightning[0] : 0
-    this.combat.hud.banner(`Night ${c.night}`, `${c.night === 1 ? 'Dusk. Hold the line until dawn' : 'Dusk again. Hold until dawn'}<br>${w.name}: ${w.line}`, 5)
+    this.combat.hud.banner(`Night ${c.night}`, `${c.night === 1 ? 'Dusk. Hold the line until dawn' : 'Dusk again. Hold until dawn'}<br>${w.name}: ${w.line}${this.raidsTonight.length ? `<br>Raid: ${this.raidsTonight.map((r) => RAIDS.sites[r].name.toLowerCase()).join(' and ')}. Back by ${clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec)} to dawn` : ''}`, 5)
     this.squad.say('wave')
     bus.emit('nightStart', { night: c.night })
   }
@@ -584,6 +601,11 @@ export class Game {
     const work = finishWork(c.base)
     this.campaign = nightDone(c, deadNow, kills)
     this.campaign.defences = this.defences // Step 80: worn as they were at dawn
+    // Step 81: what a companion carried home goes in the dump (if he made it); targets brought home are counted
+    { const back = this.haul.filter((h) => this.squad.men.some((m) => m.alive && m.name === h.who))
+      for (const h of back) this.dumpStore.add(h.id, h.n)
+      this.campaign.raidsDone = (this.campaign.raidsDone ?? 0) + this.raidHome.size
+      this.haul = [] }
     this.campaign.supplies = spent.stock
     this.campaign.short = spent.short
     this.campaign.inv = this.inv.toJSON()
@@ -680,6 +702,7 @@ export class Game {
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
       people: this.peopleView(), arrived: this.arrived,
       defences: this.defenceView(),
+      raids: { rows: RAID_IDS.map((id) => ({ id, name: RAIDS.sites[id].name, says: RAIDS.sites[id].says, chosen: loadRaids(c.raids).includes(id), far: Math.round(Math.hypot(RAIDS.sites[id].x, RAIDS.sites[id].z)) })), max: RAIDS.max, back: clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec), done: c.raidsDone ?? 0 },
     })
   }
 
@@ -854,6 +877,7 @@ export class Game {
       }
     }
     this.search.mark(s.id)
+    this.raidSearched(s) // Step 81
     bus.emit('searched', { spot: s.id, place: s.place, way, items: got.reduce((a, o) => a + o.n, 0) })
     // late nights: something was guarding it (60.2), and it comes out of the fog behind you
     const guard = guardFor(night, s.area, Math.random(), Math.random())
@@ -1462,6 +1486,7 @@ export class Game {
     cb.hud.setGrenades(this.grenadeBag.count, GRENADES.kinds[this.grenadeBag.kind].name)
     this.updateTraps(dt)
     this.updateDefences(dt)
+    this.updateRaids()
     this.buffs.update(dt); this.applyBuffs()
     this.combat.hud.setBuffs(this.buffs.list().map(([k, f]) => ({ short: DROPS.kinds[k].short, color: DROPS.kinds[k].color, name: DROPS.kinds[k].name, f })))
     this.tonics.update(this.generator.power.on)
@@ -1664,11 +1689,12 @@ export class Game {
     this.sacks = new Sacks(this.stage.scene, this.interact, this.audio)
     // Step 59: searching (Last Stand)
     this.search = new SearchSpots(this.stage.scene, this.map.mats.wood)
+    this.raidSites = new RaidSites(this.stage.scene) // Step 81
     this.search.spots.forEach((s, i) => this.interact.add({
       id: `search-${s.id}`, at: this.search.base[i], radius: SEARCH.reach, button: 'SEARCH',
-      enabled: () => this.state.mode === 'stand' && !this.search.searched.has(s.id),
+      enabled: () => this.state.mode === 'stand' && !this.search.searched.has(s.id) && (s.area !== 'raid' || this.raidsTonight.includes(siteOf(s.id)!)),
       label: () => `search the ${SPOT_NAME[s.place]}${this.player.crouching ? ' carefully' : ' quickly (noisy; crouch to go careful)'}`,
-      hold: () => SEARCH.time[searchWay(this.player.crouching)] * cut('scrounging', this.lv('scrounging')), // Step 75: Scrounging
+      hold: () => SEARCH.time[searchWay(this.player.crouching)] * cut('scrounging', this.lv('scrounging')) * (siteOf(s.id) && this.companion() ? RAIDS.helpTime : 1), // Step 75: Scrounging; Step 81: a companion helps
       use: () => this.searchSpot(s, i),
     }))
     this.sacks.onTake = (items) => { for (const s of items) this.inv.add(s.id, s.n) }
@@ -2227,6 +2253,66 @@ export class Game {
     this.audio.play('thud_wood', { volume: 0.5, group: 'effects' })
     bus.emit('defencePlaced', { kind: (r.list.find((p) => p.s === Number(s))!).id, socket: Number(s), repair: op !== 'p' })
     this.toDay()
+  }
+
+  /** Step 81: a raid target chosen (or dropped) on the day screen. */
+  private chooseRaid(id: RaidId): void {
+    const c = this.campaign
+    if (!c || !RAID_IDS.includes(id)) return
+    c.raids = toggleRaid(loadRaids(c.raids), id)
+    this.campaignStore.save(c)
+    this.audio.play('paper', { volume: 0.5, group: 'effects' })
+    this.toDay()
+  }
+
+  private newRaidNight(): void { this.raidLooted.clear(); this.raidHome.clear(); this.haul = []; this.raidWarned = false; this.pushed = false }
+
+  /** Step 81: the man following you (Orders: Follow me), if he's alive and near enough to help. */
+  private companion(): Squad["men"][number] | null {
+    const p = this.player.pos
+    return this.squad.men.find((m) => m.alive && m.post?.order === 'follow' && Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < RAIDS.helpReach) ?? null
+  }
+
+  /** Step 81: a spot at a raid target searched: a companion finds something of his own; the target may be done. */
+  private raidSearched(s: Spot): void {
+    const id = siteOf(s.id)
+    if (!id || !this.raidsTonight.includes(id)) return
+    const m = this.companion()
+    if (m) {
+      const got = rollLoot(tableFor(s.place), this.campaign?.night ?? 1).filter((o) => !o.id.startsWith('gun:'))[0]
+      if (got) { this.haul.push({ id: got.id as ItemId, n: got.n, who: m.name }); this.combat.hud.callout(m.name, `Got ${got.n > 1 ? got.n + ' × ' : 'a '}${ITEMS[got.id as ItemId].name.toLowerCase()}, sarge. I'll carry it.`) }
+    }
+    if (!this.raidLooted.has(id) && looted(id, (q) => this.search.searched.has(q))) {
+      this.raidLooted.add(id)
+      this.combat.hud.banner(RAIDS.sites[id].name, "That's everything. Back to the line", 3)
+    }
+  }
+
+  /** Step 81: each frame of a Last Stand night: bring raids home, warn before the small hours, and the Big Push. */
+  private updateRaids(): void {
+    const c = this.campaign
+    if (!c || this.state.state !== 'campaignNight' || this.over) return
+    const z = this.player.pos.z, f = this.nightT / CAMPAIGN.nightSec
+    if (home(z)) for (const id of this.raidLooted) {
+      if (this.raidHome.has(id)) continue
+      this.raidHome.add(id)
+      c.supplies = addStock(c.supplies, RAIDS.sites[id].bonus)
+      this.nerve = Math.min(100, this.nerve + RAIDS.nerve)
+      const got = SUPPLY_IDS.filter((k) => RAIDS.sites[id].bonus[k]).map((k) => `+${RAIDS.sites[id].bonus[k]} ${SUPPLIES.names[k].toLowerCase()}`).join(', ')
+      this.combat.hud.banner('Raid home', `${RAIDS.sites[id].name}: ${got}`, 3.5)
+      bus.emit('raidHome', { site: id })
+    }
+    if (!this.raidWarned && f >= RAIDS.warnAt && !home(z) && this.raidsTonight.length) {
+      this.raidWarned = true
+      this.combat.hud.callout('Lookout', 'Sarge! The small hours are coming. Get back in!')
+    }
+    if (!this.pushed && f >= NIGHT.phases.smallHours) {
+      this.pushed = true
+      const n = pushSize(c.night)
+      for (let i = 0; i < n; i++) this.horde.debugSpawn(i % 5 === 4 ? 'runner' : 'shambler', -70 + Math.random() * 140, T.spawnZ + Math.random() * 10, true)
+      this.combat.hud.banner('The Big Push', home(z) ? 'They are coming out of the fog all along the line' : 'They are coming, and you are still out there. Run!', 4)
+      bus.emit('bigPush', { n, out: !home(z) })
+    }
   }
 
   /** The Signal Quest (Step 35): picking up parts, the telephone. */

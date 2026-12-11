@@ -65,7 +65,7 @@ export const LOOT = {
 
 /** Which table a searched place uses. */
 export function tableFor(place: string): Table {
-  return place === 'shelf' ? 'officerDugout' : place === 'pack' ? 'deadSoldier' : place === 'cupboard' ? 'farmCupboard' : place === 'plane' ? 'crashedPlane' : place === 'artillery' ? 'artillery' : 'trenchCrate'
+  return place === 'shelf' ? 'officerDugout' : place === 'pack' ? 'deadSoldier' : place === 'cupboard' ? 'farmCupboard' : place === 'plane' ? 'crashedPlane' : place === 'artillery' ? 'artillery' : place === 'post' ? 'officerDugout' : 'trenchCrate'
 }
 
 /** The rarity odds on night n. */
@@ -110,7 +110,7 @@ export function rollLoot(table: Table, night: number, rnd: () => number = Math.r
 /** Late nights (60.2): a special guards places out in the field; which one, or null. */
 export function guardFor(night: number, area: string, roll: number, pick: number): string | null {
   const G = LOOT.guard
-  if (night < G.from || (area !== 'field' && area !== 'ruin')) return null
+  if (night < G.from || (area !== 'field' && area !== 'ruin' && area !== 'raid')) return null
   const chance = Math.min(G.max, G.chance + G.perNight * (night - G.from))
   return roll < chance ? G.kinds[Math.floor(pick * G.kinds.length) % G.kinds.length] : null
 }

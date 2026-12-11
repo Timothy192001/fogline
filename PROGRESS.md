@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 81: Raids over the top
+Next up: Step 82: Field map and compass
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -85,7 +85,7 @@ Next up: Step 81: Raids over the top
 | 78 | Turned squad men | DONE | see git log | rules/turning.ts (+test: turns after the set time, Aid Post treats from level 2 while medicine lasts). A blow on a squad man is a bite 5% of the time ("I'm bitten!"); untreated he turns 0.6 of a night later (Hold: 240 s) and a shambler stands up where he was, in the trench ("Moss has turned!"; waves.ts `rise`). At dawn the Aid Post (level 2, 2 medicine a man) treats bitten men; the day screen warns who will turn. Bites are saved with the men. Last Stand: on; Hold the Line: Settings > "Squad men can turn in Hold the Line" (off by default). Headless: bitten, turned, a zombie rose in the trench; two treated at dawn (medicine -4); an untreated man kept his bite over the save and was warned about |
 | 79 | Lookout post and searchlight | DONE | see git log | rules/searchlight.ts (+test: in-beam cone, sweep, aim direction). A lookout tower with a searchlight stands behind the right end of the line. Idle it sweeps no-man's-land; stand at the crank on the back wall below it and hold LIGHT (E): the beam follows your view (no firing while cranking), walk away to let go. Zombies in the beam get a ring over them for 1.6 s; stalkers caught in it give up and circle away. Hold the Line: on the generator. Last Stand: night only, 1 fuel a night it's used. Headless (phone): lit, crank found, 2-3 zombies marked, fuel 14→11 over dawn, no errors; screenshots show tower and beam. perf: all views in budget (mid5 469k / 259). NEEDS PHONE TEST: stand at the crank, hold LIGHT and turn; the beam should follow and rings show on zombies |
 | 80 | Defences you place | DONE | see git log | rules/defences.ts (+test: sockets take the right kinds, one each, costs, wear, repair cost and repair, slowed in wire, round a wall's ends and held at its middle, pushed out, broken walls let them through, loading). Last Stand, day screen Base tab > Defences: six sockets out between the wire lines (wire belt 6 materials, sandbag wall 8, minefield 40 ammunition + 2, petrol pit 2 materials + 3 fuel) and one on the fire step (a third mounted gun, 10 materials + 150 ammunition). They stand from that night: wire slows them and gets torn, walls turn them aside or hold them while they claw it down, mines spring, the pit lights and burns, the gun wears as it fires and when clawed. Repair with materials (80% of the price for what's lost). Headless (phone): all five placed, the third gun mannable (3 guns), wire 100→51, a mine burst (75), the pit lit and killed 3, a wall clawed 100→24, health saved at dawn; Base tab repaired the wire and placed a wall (materials 20→9), saved. Screenshots: coils, walls (fewer bags when hurt), burning pit, the gun on the parapet. perf: all in budget (mid5 469k / 262). NEEDS PHONE TEST: buy a sandbag wall on the Base tab, stand to, and watch a zombie walk round it |
-| 81 | Raids over the top | TODO | | |
+| 81 | Raids over the top | DONE | see git log | rules/raids.ts (+test: choose up to 2, every target's spots exist and sit inside it, targets apart and out past the wire, looted, Big Push size, home, loading). Last Stand, day screen Raids tab: choose up to two of a crashed observation plane, an abandoned artillery position (field gun in a sandbagged pit), an enemy listening post (sandbagged hole with a tin roof, periscope, telephone) and the ruined farm. Their boxes can only be searched on a night they're chosen. Search everything at a target and get back in the trench: the section gets supplies (plane: +4 materials +2 fuel) and +8 nerve. A lookout warns you to come in at 45% of the night; at the small hours the Big Push comes out of the fog (every night, 6 + the night's number). A man on Follow me searches with you (0.65x the time) and carries a find of his own into the dump at dawn, if he lives. The church isn't built; nests come in Step 83. Headless (phone): sites solid in Last Stand, post's boxes locked when not chosen, companion Bell helped (2 s → 1.3 s) and carried 2 finds that reached the dump at dawn, plane looted and brought home (+4 materials, +2 fuel), Big Push 7, raidsDone 1, Raids tab chose two and saved; Hold check fine. Screenshots: plane, gun pit, listening post. perf: all in budget (stand 422k / 235, stand-field 259k / 138). NEEDS PHONE TEST: choose the plane on the Raids tab, climb out at the ladder right of centre, search both boxes and come back in |
 | 82 | Field map and compass | TODO | | |
 | 83 | Nests | TODO | | |
 | 84 | Orders from HQ (daily missions) | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 81: Raids over the top
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 80/100
+Done: 81/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

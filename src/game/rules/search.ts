@@ -8,10 +8,10 @@ import { RUIN } from './ruin.ts'
 /** The fire trench's back wall (z, m): map.ts T.back (kept here so this file stays plain). */
 const TRENCH_BACK = 1.0
 
-export type Place = 'crate' | 'shelf' | 'pack' | 'cupboard'
+export type Place = 'crate' | 'shelf' | 'pack' | 'cupboard' | 'plane' | 'artillery' | 'post'
 
 /** One searchable spot: what it is, where (x, z), which way it faces, which area it's in (for Step 60's loot). */
-export interface Spot { id: string; place: Place; x: number; z: number; yaw: number; area: 'trench' | 'support' | 'dugout' | 'field' | 'ruin' }
+export interface Spot { id: string; place: Place; x: number; z: number; yaw: number; area: 'trench' | 'support' | 'dugout' | 'field' | 'ruin' | 'raid' }
 
 /** Tim: change these. */
 export const SEARCH = {
@@ -45,6 +45,14 @@ export const SEARCH = {
     { id: 'cupboard-1', place: 'cupboard', x: RUIN.x0 + 1.6, z: RUIN.z0 + 2.2, yaw: Math.PI / 2, area: 'ruin' },
     { id: 'cupboard-2', place: 'cupboard', x: RUIN.x1 - 0.7, z: RUIN.z0 + 3.5, yaw: -Math.PI / 2, area: 'ruin' },
     { id: 'cupboard-3', place: 'cupboard', x: (RUIN.x0 + RUIN.x1) / 2 + 2, z: RUIN.z0 + 0.6, yaw: 0, area: 'ruin' },
+    // Step 81: the raid targets (rules/raids.ts): searchable only on a night they're chosen
+    { id: 'plane-1', place: 'plane', x: 34.6, z: -69.6, yaw: 0.4, area: 'raid' },
+    { id: 'plane-2', place: 'plane', x: 39.5, z: -71.0, yaw: -1.2, area: 'raid' },
+    { id: 'guns-1', place: 'artillery', x: -75.2, z: -75.4, yaw: 1.3, area: 'raid' },
+    { id: 'guns-2', place: 'artillery', x: -68.8, z: -75.0, yaw: -1.4, area: 'raid' },
+    { id: 'guns-3', place: 'artillery', x: -72.0, z: -81.0, yaw: 0, area: 'raid' },
+    { id: 'post-1', place: 'post', x: 60.9, z: -97.3, yaw: 2.6, area: 'raid' },
+    { id: 'post-2', place: 'post', x: 63.0, z: -97.6, yaw: -0.6, area: 'raid' },
   ] as Spot[],
 }
 

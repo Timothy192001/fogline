@@ -64,10 +64,13 @@ export interface CampaignData {
   fallen: string[]
   /** Step 80: the defences placed in the sockets, and their health (rules/defences.ts `loadDefences`). */
   defences: unknown[]
+  /** Step 81: tonight's raid targets (rules/raids.ts `loadRaids`), and how many raids have been brought home. */
+  raids: string[]
+  raidsDone: number
 }
 
 export function newCampaign(): CampaignData {
-  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [] }
+  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0 }
 }
 
 /** A night is over at dawn: the next one, the men lost so far (no repeats, sorted), and the kills added up. */
@@ -129,6 +132,8 @@ export function migrateCampaign(raw: unknown): CampaignData | null {
   if (typeof r.nerve === 'number' && isFinite(r.nerve)) c.nerve = Math.max(-1, Math.min(100, r.nerve))
   if (Array.isArray(r.people)) c.people = r.people
   if (r.me && typeof r.me === 'object') c.me = r.me
+  if (Array.isArray(r.raids)) c.raids = r.raids.filter((x): x is string => typeof x === 'string').slice(0, 4)
+  if (typeof r.raidsDone === 'number' && isFinite(r.raidsDone)) c.raidsDone = Math.max(0, Math.floor(r.raidsDone))
   if (Array.isArray(r.defences)) c.defences = r.defences.slice(0, 20)
   if (Array.isArray(r.fallen)) c.fallen = r.fallen.filter((x): x is string => typeof x === 'string').slice(0, 100)
   if (Array.isArray(r.health)) c.health = loadHealth(r.health, Math.min(100, r.health.length))

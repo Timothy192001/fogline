@@ -41,6 +41,9 @@ export interface GameEvents {
   /** Step 80: a defence placed (or repaired) on the day screen, and one worn out in the night. */
   defencePlaced: { kind: string; socket: number; repair: boolean }
   defenceBroke: { kind: string; socket: number }
+  /** Step 81: a raid target searched out and brought home; the Big Push at the small hours (out: you were still out there). */
+  raidHome: { site: string }
+  bigPush: { n: number; out: boolean }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

@@ -41,6 +41,8 @@ export interface DayInfo {
   arrived: string
   /** Step 80: a row per defence socket: where, what stands there (pct -1: empty), and buttons [action, label, cost, why not]. */
   defences: { where: string; name: string; does: string; pct: number; acts: [string, string, string, string][] }[]
+  /** Step 81: the raid targets (chosen for tonight or not, how far out), how many may be chosen, the clock time to be back by, raids done. */
+  raids: { rows: { id: string; name: string; says: string; chosen: boolean; far: number }[]; max: number; back: string; done: number }
 }
 
 const TABS: [string, string][] = [
@@ -67,6 +69,8 @@ export class DayScreen {
   onPlayAs: ((i: number) => void) | null = null
   /** Step 80: place ('p-socket-kind') or repair ('r-socket') a defence. */
   onDefence: ((act: string) => void) | null = null
+  /** Step 81: choose or drop a raid target. */
+  onRaid: ((id: string) => void) | null = null
   /** Step 64: order work at a slot (a new facility, or the next level when `id` is missing). */
   onBuild: ((slot: number, id?: FacilityId) => void) | null = null
 
@@ -86,6 +90,7 @@ export class DayScreen {
       else if (a === 'handin') this.onHandIn?.()
       else if (a.startsWith('take-')) this.onTake?.(a.slice(5))
       else if (a.startsWith('wk-')) this.onShop?.(a.slice(3))
+      else if (a.startsWith('raid-')) this.onRaid?.(a.slice(5))
       else if (a.startsWith('def-')) this.onDefence?.(a.slice(4))
       else if (a.startsWith('play-')) this.onPlayAs?.(Number(a.slice(5)))
       else if (a.startsWith('build-')) { const [, i, id] = a.split('-'); this.onBuild?.(Number(i), (id || undefined) as FacilityId | undefined) }
@@ -128,7 +133,7 @@ export class DayScreen {
         (d.shop.rows.length ? `<div class="craft-list">${d.shop.rows.map((r) => `<div class="craft-row shop"><span class="craft-name">${r.name} <i>${r.cond}</i></span><span class="slot-opts">${r.acts.map(([a, l, why]) => `<button data-a="wk-${a}"${why ? ' disabled' : ''} title="${why}">${l}</button>`).join('')}</span></div>`).join('')}</div>` : '') +
         `<h3 class="day-h">Field Kitchen</h3><p class="dim">${d.shop.kitchenNote}</p>` + (d.shop.kitchen.length ? `<div class="slot-opts">${d.shop.kitchen.map(([a, l, why]) => `<button data-a="wk-${a}"${why ? ' disabled' : ''} title="${why}">${l}</button>`).join('')}</div>` : '')
       case 'base': return this.baseTab()
-      case 'raids': return '<p class="dim">Raids over the top: coming soon.</p>'
+      case 'raids': return this.raidsTab()
       default: return '<p class="dim">Orders from HQ on the field telephone: coming soon.</p>'
     }
   }
@@ -158,6 +163,15 @@ export class DayScreen {
     return `<p class="dim">Build in the slots along the support trench with materials. Work is done in the next night by a party of ${BASE.workers} men a job, off the fire step till dawn.</p>` +
       `<p>Beds: ${bed + KITCHEN.startBeds} for ${men} men (${KITCHEN.startBeds} in the line's dugouts)${bed + KITCHEN.startBeds < men ? ' <span class="warn">(short)</span>' : ''}${work ? ` · ${work} job${work === 1 ? '' : 's'} tonight` : ''}</p>` +
       `<div class="slots">${rows}</div>` + this.defenceRows()
+  }
+
+  /** Step 81: choose tonight's raid targets. */
+  private raidsTab(): string {
+    const R = this.info!.raids, n = R.rows.filter((r) => r.chosen).length
+    return `<p>Choose up to ${R.max} targets for tonight. Go over the top by the ladders, search everything there, and be back in the line by <b>${R.back} to dawn</b>: the small hours bring the Big Push out of the fog.</p>` +
+      '<p class="dim">Take a man with you (hold use for Orders: Follow me). He searches with you, quicker, and carries a find of his own home, if he lives.</p>' +
+      `<div class="slots">${R.rows.map((r) => `<div class="slot${r.chosen ? '' : ' empty'}"><span class="slot-name">${r.name} · ${r.far} m out<i>${r.says}</i></span><div class="slot-opts"><button data-a="raid-${r.id}"${!r.chosen && n >= R.max ? ' disabled title="Two a night"' : ''} class="${r.chosen ? 'on' : ''}">${r.chosen ? 'Chosen ✓' : 'Raid it'}</button></div></div>`).join('')}</div>` +
+      (R.done ? `<p class="dim">Raids brought home so far: ${R.done}.</p>` : '')
   }
 
   /** Step 80: the defence sockets out in no-man's-land and on the fire step. */
