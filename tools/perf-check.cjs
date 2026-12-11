@@ -16,7 +16,7 @@ const path = require('path')
 const root = path.join(__dirname, '..')
 const argv = process.argv.slice(2)
 const only = (() => { const i = argv.indexOf('--only'); return i >= 0 ? argv[i + 1].split(',') : null })()
-const PORT = 47339
+const PORT = Number(process.env.PERF_PORT || 47339) // PERF_PORT: several checks at once (parallel worktrees)
 
 /** The views. `js` runs in the page once the game is up; it may return a promise. */
 const VIEWS = [
