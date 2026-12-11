@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 65: Aid Post
+Next up: Step 66: Workshop
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -69,7 +69,7 @@ Next up: Step 65: Aid Post
 | 62 | Crafting | NEEDS PHONE TEST | see git log | crafting.ts (+test: 12 recipes, each made from exactly its items, facilities and levels gate them, makeable first); Make tab in the Kit screen and the day screen; facility recipes wait for Step 64. Headless: bandage made mid-night, wire coil on the day screen (saved), Hold the Line too; touch-layout clear. PHONE: Pause > Inventory > Make, and the day screen's Make tab: rows and Make buttons easy to tap |
 | 63 | Base storage and packs | NEEDS PHONE TEST | see git log | rules/dump.ts (+test) + supply dump model in the support trench (1 draw, Last Stand only); DUMP drops off: supplies into stock, other finds into the dump's store, own kit + worn pack kept; day screen lists the store (Take) and crafts from it; packs already in the loot tables. Headless: +5.5 food +20 rounds at night, cloth/explosive stored, Take works, saved; perf ok (support 293k/192). PHONE: in Last Stand walk back down the comm trench to the dump (left along the support trench), tap DUMP; check the pile is easy to find in the dark |
 | 64 | Facility slots | NEEDS PHONE TEST | see git log | base.ts (+test: costs, sizes, levels 1-3, upkeep, beds, slot limits, save); day screen Base tab; work party of 2 men a job hammers at a timber frame through the next night, finished at dawn; models merged (1 draw); facility recipes unlock. Headless: Workshop + Kitchen ordered (20 -> 4 materials), 4 men at the sites, both level 1 at dawn, saved; perf ok. PHONE: day screen > Base: build a Field Kitchen, Stand to, walk to the support trench and watch the men hammer; check the slot buttons are easy to tap |
-| 65 | Aid Post | TODO | | |
+| 65 | Aid Post | NEEDS PHONE TEST | see git log | rules/aidpost.ts (+test: heals 30% of a wound a day with none, 60/80/100% by level, nothing without medicine); wounds now carry over between nights (saved); Squad tab lists the wounded; serum at level 2, splints at 1 (recipes); model: stretchers, plain chest, lantern posts (lamp glass is 1 unlit mesh). Headless: 30 hp -> 51 without, -> 72 with level 1; serum made at level 2; perf ok. PHONE: build an Aid Post, look at it at night: lanterns read as lit, nothing looks like a real-world emblem |
 | 66 | Workshop | TODO | | |
 | 67 | Field Kitchen, stores and bunks | TODO | | |
 | 68 | Wounds and bandages | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 65: Aid Post
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 64/100
+Done: 65/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

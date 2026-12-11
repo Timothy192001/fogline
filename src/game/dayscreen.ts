@@ -22,6 +22,9 @@ export interface DayInfo {
   store: { id: string; name: string; n: number }[]
   /** Step 64: the base's slots and facilities. */
   base: BaseData
+  /** Step 65: wounded men (health %), and the Aid Post (level, what each level heals a day, medicine left). */
+  wounded: { name: string; pct: number }[]
+  aid: { level: number; heal: number[]; medicine: boolean }
   /** What the facilities use a day (counted into nights left). */
   upkeep: Stock
   /** Step 62: the crafting list. */
@@ -85,7 +88,9 @@ export class DayScreen {
       case 'squad':
         return `<p>${d.menAlive} of ${d.menAll} men still in the line.</p>` +
           (d.lost.length ? `<p class="dim">Lost: ${d.lost.join(', ')}.</p>` : '<p class="dim">No one lost yet.</p>') +
-          '<p class="dim">The dead stay dead. Names, traits and skills come later.</p>'
+          (d.wounded.length ? `<p>Wounded: ${d.wounded.map((w) => `${w.name} <span class="warn">${w.pct}%</span>`).join(', ')}. They start the night hurt.</p>` : '<p class="dim">No one wounded.</p>') +
+          `<p class="dim">${d.aid.level ? `Aid Post level ${d.aid.level}: wounds heal ${Math.round(d.aid.heal[d.aid.level] * 100)}% a day${d.aid.medicine ? '' : ' <span class="warn">but there is no medicine</span>'}.` : `No Aid Post: wounds heal ${Math.round(d.aid.heal[0] * 100)}% a day. Build one on the Base tab.`}</p>` +
+          '<p class="dim">The dead stay dead. Traits and skills come later.</p>'
       case 'supplies': {
         const h = d.handIn, gain = SUPPLY_IDS.filter((k) => h[k] > 0).map((k) => `+${fmt(h[k])} ${SUPPLIES.names[k].toLowerCase()}`)
         return `<table class="sup-table">${SUPPLY_IDS.map((k) => `<tr class="${d.short.includes(k) ? 'short' : ''}"><td>${SUPPLIES.names[k]}</td><td>${fmt(d.supplies[k])}</td><td>${this.left(k)}</td></tr>`).join('')}</table>` +

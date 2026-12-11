@@ -436,11 +436,12 @@ export class Squad {
     })
   }
 
-  /** Last Stand (Step 56): dawn. The dead are carried off, the living patched up and back at their posts. */
-  dawn(): void {
+  /** Last Stand (Step 56): dawn. The dead are carried off, the living patched up and back at their posts.
+   *  Step 65: `heal` gives a man's health after the day (wounds carry over; the Aid Post heals faster). */
+  dawn(heal: (hp: number) => number = () => SQUAD.hp): void {
     const dead = this.men.flatMap((s, i) => (s.alive ? [] : [i]))
     this.lose(dead)
-    for (const s of this.men) if (s.alive) { s.hp = SQUAD.hp; s.ammo = SQUAD.mag; s.reloading = 0; s.errand = null; s.target = null; s.c.root.position.copy(s.home) }
+    for (const s of this.men) if (s.alive) { s.hp = Math.max(1, heal(s.hp)); s.ammo = SQUAD.mag; s.reloading = 0; s.errand = null; s.target = null; s.c.root.position.copy(s.home) }
   }
 
   /** Report deaths for call-outs (call each frame after update). */

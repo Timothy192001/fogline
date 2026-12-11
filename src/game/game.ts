@@ -108,6 +108,7 @@ import { NET } from './rules/trenchnet.ts'
 import { buildDump } from './dump.ts'
 import { BASE, order, finishWork, upkeep, levels, jobs, slotAt, slotSize, type FacilityId } from './base.ts'
 import { FacilityModels } from './facilities.ts'
+import { healDay, isWounded, AID } from './rules/aidpost.ts'
 import { Sacks } from './sacks.ts'
 import { SearchSpots } from './searchspots.ts'
 import { SEARCH, searchWay, type Spot } from './rules/search.ts'
@@ -408,6 +409,7 @@ export class Game {
     else for (const [id, n] of STARTING_KIT) this.inv.add(id, n)
     this.squad.reinforce(this.squad.men.length)
     this.squad.lose(this.campaign.dead)
+    this.campaign.health.forEach((h, i) => { const m = this.squad.men[i]; if (m?.alive) m.hp = Math.max(1, Math.round(h * SQUAD.hp)) })
     this.campaignStore.save(this.campaign)
     if (saved) this.toDay()
     else this.startNight()
@@ -465,7 +467,7 @@ export class Game {
     const kills = this.horde.killed - this.nightKills0
     // Step 61: the night's cost to the section's supplies (men alive incl. you, kills, men to patch up)
     const alive = this.squad.men.filter((m) => m.alive)
-    const spent = spendNight(c.supplies, addStock(nightCost(alive.length + 1, kills, alive.filter((m) => m.hp < SQUAD.hp).length), upkeep(c.base)))
+    const spent = spendNight(c.supplies, addStock(nightCost(alive.length + 1, kills, alive.filter((m) => isWounded(m.hp, SQUAD.hp)).length), upkeep(c.base)))
     // Step 64: tonight's building work is finished
     const work = finishWork(c.base)
     this.campaign = nightDone(c, deadNow, kills)
@@ -480,7 +482,10 @@ export class Game {
     this.dismount()
     this.horde.clearField()
     this.squad.recallMedics()
-    this.squad.dawn()
+    // Step 65: the day's healing (an Aid Post finished tonight is ready for it; out of medicine it can't work)
+    const aidLv = levels(work.base).aidPost ?? 0, medOK = !spent.short.includes('medicine')
+    this.squad.dawn((hp) => healDay(hp, SQUAD.hp, aidLv, medOK))
+    this.campaign.health = this.squad.men.map((m) => (m.alive ? m.hp / SQUAD.hp : 1))
     if (this.downed) { this.downT = -1; this.medic = null; this.input.setCrouch(false); this.combat.hud.setDowned(0, 0); this.audio.muffle(0) }
     this.pin = null; this.knockT = 0
     this.campaignStore.save(this.campaign)
@@ -506,6 +511,8 @@ export class Game {
       store: this.dumpStore.grouped().flatMap((g) => g.items).map(({ id, n }) => ({ id, n, name: ITEMS[id].name })),
       craft: craftList(pooled(this.dumpStore, this.inv), this.facilities()),
       base: c.base, upkeep: upkeep(c.base),
+      wounded: men.flatMap((m) => (m.alive && isWounded(m.hp, SQUAD.hp) ? [{ name: m.name, pct: Math.round((m.hp / SQUAD.hp) * 100) }] : [])),
+      aid: { level: levels(c.base).aidPost ?? 0, heal: AID.heal, medicine: c.supplies.medicine > 0 },
       menAlive: men.filter((m) => m.alive).length || men.length - c.dead.length, menAll: men.length || 24,
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
     })

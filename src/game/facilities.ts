@@ -1,5 +1,5 @@
 // Facility models in the base slots (plan Step 64): simple shapes built from boxes and tubes with vertex colours,
-// all slots merged into one mesh (1 draw call), rebuilt when the base changes. Work under way tonight shows a timber
+// all slots merged into one mesh (1 draw call, plus 1 for lit lamp glass and stove fires), rebuilt when the base changes. Work under way tonight shows a timber
 // frame and a pile of planks. Steps 65-67 dress the Aid Post, Workshop and Kitchen up. Last Stand only.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -25,15 +25,20 @@ const tube = (r: number, h: number, x: number, y: number, z: number, color: numb
   const g = new THREE.CylinderGeometry(r, r, h, 8, 1); g.translate(x, y + h / 2, z); return paint(g, color)
 }
 
+/** Lanterns: where each facility hangs its lamps (slot space x, z; the glass at y 1.35-1.5). */
+const LAMPS: Partial<Record<FacilityId, [number, number][]>> = { aidPost: [[-1.95, -0.05], [1.95, -0.05]] }
+
 /** One facility's shapes, in slot space (x along the trench, +z toward the back wall, floor at y = 0). */
 function shapes(id: FacilityId, level: number): THREE.BufferGeometry[] {
   const p: THREE.BufferGeometry[] = []
   switch (id) {
-    case 'aidPost': // stretchers on trestles, a medical chest, a lamp post
+    case 'aidPost': // stretchers on trestles, a plain medical chest (no emblems), lantern posts (Step 65)
       for (const x of [-1, 0.6]) {
         p.push(box(1.9, 0.05, 0.55, x, 0.42, 0.0, C.cloth), box(0.04, 0.42, 0.5, x - 0.85, 0, 0, C.dark), box(0.04, 0.42, 0.5, x + 0.85, 0, 0, C.dark))
       }
       p.push(box(0.6, 0.45, 0.4, 1.4, 0, 0.08, C.pale), box(0.62, 0.06, 0.42, 1.4, 0.45, 0.08, C.wood))
+      p.push(box(0.6, 0.03, 0.02, 1.4, 0.25, -0.13, C.iron), box(0.08, 0.06, 0.03, 1.4, 0.3, -0.135, C.iron)) // the chest's strap and hasp
+      for (const [x, z] of LAMPS.aidPost!) p.push(box(0.05, 1.75, 0.05, x, 0, z + 0.06, C.dark), box(0.3, 0.04, 0.04, x, 1.72, z + 0.06, C.dark), box(0.14, 0.04, 0.14, x, 1.5, z, C.iron), box(0.15, 0.04, 0.15, x, 1.32, z, C.iron))
       if (level >= 2) p.push(box(0.4, 0.3, 0.3, 1.4, 0.51, 0.08, C.tin))
       if (level >= 3) p.push(box(1.9, 0.05, 0.55, -1, 1.1, 0.05, C.cloth), box(0.04, 1.1, 0.04, -1.9, 0, 0.25, C.dark), box(0.04, 1.1, 0.04, -0.1, 0, 0.25, C.dark))
       break
@@ -79,8 +84,18 @@ function frame(size: 'small' | 'large'): THREE.BufferGeometry[] {
   return p
 }
 
+/** Lit lamp glass and stove fire (the glow mesh: plain colour, unlit, so it reads as light in the dark). */
+function glows(id: FacilityId, level: number): THREE.BufferGeometry[] {
+  const p: THREE.BufferGeometry[] = []
+  for (const [x, z] of LAMPS[id] ?? []) p.push(box(0.11, 0.14, 0.11, x, 1.36, z, 0xffcf80))
+  if (id === 'kitchen' && level) p.push(box(0.22, 0.12, 0.02, -0.25, 0.12, -0.205, 0xff9a40))
+  return p
+}
+
 export class FacilityModels {
   readonly mesh: THREE.Mesh
+  /** Lamp glass and stove fires, one more draw call. */
+  readonly glow: THREE.Mesh
   private key = ''
 
   constructor(scene: THREE.Scene) {
@@ -89,6 +104,9 @@ export class FacilityModels {
     this.mesh.castShadow = false; this.mesh.receiveShadow = true
     this.mesh.visible = false
     scene.add(this.mesh)
+    this.glow = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true }))
+    this.glow.name = 'facility-lamps'
+    this.mesh.add(this.glow)
   }
 
   /** Rebuild for this base (does nothing when unchanged). `night`: work under way shows its frame. */
@@ -96,19 +114,23 @@ export class FacilityModels {
     const key = JSON.stringify(b.slots) + night
     if (key === this.key) return
     this.key = key
-    const parts: THREE.BufferGeometry[] = []
+    const parts: THREE.BufferGeometry[] = [], lit: THREE.BufferGeometry[] = []
     b.slots.forEach((s, i) => {
       if (!s) return
       const [x, z] = slotAt(i)
       const here = [...(s.level ? shapes(s.id, s.level) : []), ...(s.next && night ? frame(slotSize(i)) : [])]
       for (const g of here) { g.translate(x, NET.floor, z); parts.push(g) }
+      if (s.level) for (const g of glows(s.id, s.level)) { g.translate(x, NET.floor, z); lit.push(g) }
     })
-    this.mesh.geometry.dispose()
-    if (parts.length) {
-      const g = mergeGeometries(parts)!
-      g.computeVertexNormals(); g.computeBoundingSphere()
-      this.mesh.geometry = g
-    } else this.mesh.geometry = new THREE.BufferGeometry()
-    for (const g of parts) g.dispose()
+    for (const [m, list] of [[this.mesh, parts], [this.glow, lit]] as [THREE.Mesh, THREE.BufferGeometry[]][]) {
+      m.geometry.dispose()
+      if (list.length) {
+        const g = mergeGeometries(list)!
+        g.computeVertexNormals(); g.computeBoundingSphere()
+        m.geometry = g
+      } else m.geometry = new THREE.BufferGeometry()
+      m.visible = m === this.mesh ? m.visible : list.length > 0
+      for (const g of list) g.dispose()
+    }
   }
 }

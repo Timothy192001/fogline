@@ -585,6 +585,16 @@ with each level), Last Stand only. `game.facilities()` now returns the finished 
 Kitchen recipes unlock. Facilities so far: Aid Post, Workshop (large), Field Kitchen, Trench shelter (small), Dugout
 bunks (large); their effects come in Steps 65-67 (beds are counted on the Base tab but do nothing yet).
 
+**Aid Post (Step 65):** rules in src/game/rules/aidpost.ts (`AID`: share of a man's missing health healed each day
+with no Aid Post / levels 1-3 (30 / 60 / 80 / 100%), when a man counts as wounded, the level that treats bites;
+`healDay`, `isWounded`, `treatsBites` (for Steps 68 and 78), `loadHealth`; tested). Wounded squad men no longer
+come back full at dawn: `squad.dawn(heal)` heals each by `healDay` (an Aid Post finished that night counts; out of
+medicine it can't work), and each man's health is saved as `health` in the campaign and put back on Continue. The
+Squad tab lists the wounded with their health and says how fast wounds heal. Splints (level 1) and serum (level 2,
+from a tissue sample + medicine) are crafting recipes. The model (facilities.ts) has two stretchers on trestles, a
+plain strapped chest (no emblems) and two lantern posts; lamp glass and stove fires are a second, unlit mesh
+(`FacilityModels.glow`, 1 more draw call) so they read as light without real lights.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -675,6 +685,7 @@ bunks (large); their effects come in Steps 65-67 (beds are counted on the Base t
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Aid Post: how fast wounds heal with and without it, when a man counts as wounded: `AID` (src/game/rules/aidpost.ts).
 - Base: slot places, men per work party, each facility's cost, upkeep and beds per level: `BASE` (src/game/base.ts).
 - The supply dump: where it stands, how close you must be, and what you always keep: `DUMP` (src/game/rules/dump.ts).
 - Crafting: every recipe (what it makes, what it uses, which facility and level): `RECIPES` (src/game/crafting.ts).
