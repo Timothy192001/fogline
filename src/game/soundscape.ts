@@ -5,6 +5,7 @@
 // the breaks. Also the crackle of the burning shell holes and the pop, whoosh and fizz of the flares,
 // the thump of your own landings and bodies hitting the mud.
 import * as THREE from 'three'
+import { bus, NOISE } from './events.ts'
 import type { Audio } from '../engine/audio.ts'
 import type { MixGroup } from '../engine/mix.ts'
 import { settings } from '../engine/settings.ts'
@@ -310,6 +311,7 @@ export class Soundscape {
       const onBoom = o.onBoom
       this.later.push({ t: this.barrage ? d / 343 : 0, go: () => {
         this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5 })
+        bus.emit('noise', { at: { x: at.x, y: at.y, z: at.z }, radius: NOISE.shell[0], loudness: NOISE.shell[1], source: 'shell' })
         if (near > 0.7) onBoom?.((near - 0.7) * 0.4)
       } })
     }

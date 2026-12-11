@@ -25,6 +25,7 @@ import { FEET } from './reactions.ts'
 import { WireSnag } from './wire.ts'
 import { waveSize, isBig } from './rules/waves.ts'
 import { gameSave } from './save.ts'
+import { bus } from './events.ts'
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -74,6 +75,8 @@ export class Game {
   private hint: HTMLElement
   /** Test hooks (screenshots / automated checks). */
   frameMs = 0
+  /** The event bus (events.ts), for tests and the ?debug overlay. */
+  readonly events = bus
 
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
@@ -229,6 +232,7 @@ export class Game {
         if (bytes > 1e6) setStored('fogline.loadBytes', String(bytes))
       })
     }
+    if (new URLSearchParams(location.search).has('debug')) bus.onAny((name, e) => console.debug('[event]', name, e)) // ?debug: see every event
     this.stage.renderer.setAnimationLoop(() => this.frame())
   }
 
@@ -391,6 +395,7 @@ export class Game {
     this.player.shake(0.25 + dmg / 60)
     this.player.kick(-0.04, (Math.random() - 0.5) * 0.06)
     this.audio.play('flesh', { volume: 0.9, rate: 0.8 })
+    bus.emit('playerHurt', { dmg, hp: this.hp })
     if (this.hp <= 0) this.gameOver()
   }
 

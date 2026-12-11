@@ -2,6 +2,7 @@
 // front of them, aims (not perfectly), fires, works the bolt, reloads, shouts the odd call-out, and
 // can be pulled down and killed. Far from the camera they think less often to save the phone's CPU.
 import * as THREE from 'three'
+import { bus, at } from './events.ts'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
 import { dress } from './gear.ts'
@@ -306,7 +307,12 @@ export class Squad {
     const part: PartId = r < SQUAD.head ? 'head' : r < 0.65 ? 'torso' : r < 0.75 ? 'pelvis' : (['upperarm_l', 'upperarm_r', 'thigh_l', 'thigh_r', 'forearm_l', 'shin_r'] as PartId[])[(Math.random() * 6) | 0]
     const dir = z.pos.clone().sub(s.pos).setY(0).normalize()
     const dmg = part === 'head' ? 999 : part === 'torso' || part === 'pelvis' ? SQUAD.body : 60
+    const wasAlive = z.alive
     const hit = z.damage(part, dmg, dir)
+    if (wasAlive) {
+      bus.emit('zombieHit', { kind: z.kind, part, weapon: 'rifle', by: 'squad', result: hit.result === 'head' || hit.result === 'kill' ? hit.result : 'hit', at: at(z.pos) })
+      if (!z.alive) bus.emit('zombieKilled', { kind: z.kind, part, weapon: 'rifle', by: 'squad', head: part === 'head', at: at(z.pos) })
+    }
     const pt = z.chest(new THREE.Vector3())
     this.gore.hit(pt, dir, part === 'head', part === 'torso' && z.camDist < 20 ? z.c : undefined) // wound mark on near bodies (gore.ts)
     if (hit.severed.length) {

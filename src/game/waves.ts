@@ -10,6 +10,7 @@ import { T, groundAt } from './map.ts'
 import { separate, weave } from '../engine/steer.ts'
 import type { Gore } from './gore.ts'
 import { waveMakeup, isBig } from './rules/waves.ts'
+import { bus } from './events.ts'
 
 /** Anyone the zombies can go for (the player, and the AI soldiers in Stage 7). */
 export interface Defender {
@@ -109,6 +110,7 @@ export class Horde {
     this.inBreak = false
     this.spawnT = 0
     this.onEvent?.({ type: 'wave', n, big })
+    bus.emit('waveStart', { n, big })
   }
 
   private spawnOne(): void {
@@ -142,6 +144,7 @@ export class Horde {
         this.inBreak = true
         this.breakT = 14
         this.onEvent?.({ type: 'clear', n: this.wave, breakSec: this.breakT })
+        bus.emit('waveEnd', { n: this.wave, breakSec: this.breakT })
       }
     }
 

@@ -3,6 +3,7 @@
 // All particles are drawn with GPU instancing / shaders: a handful of draw calls, no per-frame
 // allocations. Counts follow the quality tier.
 import * as THREE from 'three'
+import { bus, NOISE } from './events.ts'
 import type { ConcreteTier } from '../engine/perf.ts'
 import { T, outsideHeight } from './map.ts'
 
@@ -207,6 +208,7 @@ export class Atmosphere {
     const fz = -30 - Math.random() * 40
     this.flare = { t: 0, life: 9 + Math.random() * 4, x: fx, z: fz, y: outsideHeight(fx, fz) + 1, vy: 26 }
     this.onFlare?.(fx, fz, outsideHeight(fx, fz)) // sound: the pop and whoosh (soundscape.ts)
+    bus.emit('noise', { at: { x: fx, y: outsideHeight(fx, fz), z: fz }, radius: NOISE.flare[0], loudness: NOISE.flare[1], source: 'flare' })
   }
 
   update(dt: number, cam: THREE.Camera): void {

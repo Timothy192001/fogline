@@ -15,6 +15,7 @@ import { groundAt, type MapBuild } from './map.ts'
 import type { Zombie } from './zombie.ts'
 import { PART, type PartId } from './limbs.ts'
 import { Gore } from './gore.ts'
+import { bus, at as atOf, gunNoise } from './events.ts'
 
 export interface ShotResult {
   zombie: Zombie | null
@@ -82,6 +83,9 @@ export class Combat {
     this.player.shake(def.id === 'rifle' ? 0.12 : 0.05)
     // world-space muzzle: smoke and a flash of light
     const muzzle = worldMuzzle ? muzzleCam.clone() : this.muzzleAt?.(new THREE.Vector3()) ?? cam.localToWorld(muzzleCam.clone())
+    const gunId = worldMuzzle ? 'hmg' : def.id // the mounted guns share the LMG's id in their GunDef
+    bus.emit('shotFired', { gun: gunId, at: atOf(muzzle), mounted: worldMuzzle })
+    bus.emit('noise', gunNoise(gunId, muzzle))
     this.muzzleLight.position.copy(muzzle)
     this.muzzleLight.intensity = def.id === 'pistol' ? 25 : def.id === 'shotgun' ? 60 : 45
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
@@ -132,6 +136,10 @@ export class Combat {
         if (wasAlive && out !== 'hit') this.stats.kills++
         if (wasAlive && out === 'head') this.stats.headshots++
         if (rank[out] > rank[best]) best = out
+        if (wasAlive) {
+          bus.emit('zombieHit', { kind: z.kind, part: res.part, weapon: gunId, by: 'player', result: out, at: atOf(res.point) })
+          if (out !== 'hit') bus.emit('zombieKilled', { kind: z.kind, part: res.part, weapon: gunId, by: 'player', head: out === 'head', at: atOf(res.point) })
+        }
         if (pellets === 1 || goreLeft >= 3) this.audio.play('flesh', { at: res.point, volume: 0.9, ref: 4 })
       } else if (res.t < Infinity) {
         r.result = 'world'

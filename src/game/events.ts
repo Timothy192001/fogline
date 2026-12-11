@@ -1,0 +1,73 @@
+// A small typed event bus (plan Step 6): systems tell each other what happened without knowing about each
+// other. Pay, noise-hearing zombies, the tutorial, medals and the debug overlay all listen here.
+// Plain code: no three, no page.
+
+export interface At { x: number; y: number; z: number }
+export type By = 'player' | 'squad' | 'trap' | 'other'
+
+export interface GameEvents {
+  /** One trigger pull (a shotgun's pellets are one shot). `mounted`: from a mounted machine gun. */
+  shotFired: { gun: string; at: At; mounted: boolean }
+  /** A bullet or blow hit a zombie. `result`: hit, or the kill it caused. */
+  zombieHit: { kind: string; part: string; weapon: string; by: By; result: 'hit' | 'kill' | 'head'; at: At }
+  zombieKilled: { kind: string; part: string; weapon: string; by: By; head: boolean; at: At }
+  waveStart: { n: number; big: boolean }
+  waveEnd: { n: number; breakSec: number }
+  playerHurt: { dmg: number; hp: number }
+  /** Something loud enough for the dead to hear. `radius` (m): how far it carries; `loudness` 0..1 decides which sound wins. */
+  noise: { at: At; radius: number; loudness: number; source: string }
+}
+export type EventName = keyof GameEvents
+
+/** How far each sound carries (m) and how loud it is (0..1). Tim: change these. Guns by gun id. */
+export const NOISE = {
+  gun: { rifle: [120, 0.9], pistol: [80, 0.6], mg: [140, 1], shotgun: [110, 0.85], hmg: [150, 1] } as Record<string, [number, number]>,
+  /** Unknown guns. */
+  gunDefault: [100, 0.8] as [number, number],
+  flare: [70, 0.5] as [number, number],
+  shell: [90, 1] as [number, number],
+}
+
+type Handler<K extends EventName> = (e: GameEvents[K]) => void
+
+export class EventBus {
+  private handlers = new Map<EventName, Set<Handler<EventName>>>()
+  private any = new Set<(name: EventName, e: unknown) => void>()
+  /** The last few events (newest last), for the ?debug overlay. */
+  readonly recent: { name: EventName; e: unknown }[] = []
+  keep = 5
+
+  on<K extends EventName>(name: K, fn: Handler<K>): () => void {
+    let s = this.handlers.get(name)
+    if (!s) { s = new Set(); this.handlers.set(name, s) }
+    s.add(fn as Handler<EventName>)
+    return () => this.off(name, fn)
+  }
+
+  off<K extends EventName>(name: K, fn: Handler<K>): void { this.handlers.get(name)?.delete(fn as Handler<EventName>) }
+
+  /** Hear every event (debug). */
+  onAny(fn: (name: EventName, e: unknown) => void): () => void { this.any.add(fn); return () => this.any.delete(fn) }
+
+  emit<K extends EventName>(name: K, e: GameEvents[K]): void {
+    this.recent.push({ name, e })
+    if (this.recent.length > this.keep) this.recent.shift()
+    const s = this.handlers.get(name)
+    if (s) for (const fn of [...s]) fn(e)
+    for (const fn of this.any) fn(name, e)
+  }
+
+  clear(): void { this.handlers.clear(); this.any.clear(); this.recent.length = 0 }
+}
+
+/** The game's one bus. */
+export const bus = new EventBus()
+
+/** Copy a position (so a listener keeping it isn't surprised when a pooled vector moves). */
+export const at = (p: At): At => ({ x: p.x, y: p.y, z: p.z })
+
+/** A gunshot's noise. */
+export function gunNoise(gun: string, p: At): GameEvents['noise'] {
+  const [radius, loudness] = NOISE.gun[gun] ?? NOISE.gunDefault
+  return { at: at(p), radius, loudness, source: gun }
+}

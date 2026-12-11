@@ -30,6 +30,11 @@ done, records). Old `fogline.best` is read in. Blocked storage (iframes, Safari)
 errors (`SafeStore`). Add fields to `SaveData` + `migrate()` and a test in `save.test.ts`. Settings stay under
 `fogline.settings.v1` (engine/settings.ts), already safe the same way.
 
+**Events (`src/game/events.ts`):** `bus.on('zombieKilled', fn)` etc. Events: `shotFired` (combat), `zombieHit` /
+`zombieKilled` (combat for the player, squad.ts for the squad; `by`, `weapon`, `part`), `waveStart` / `waveEnd` (waves.ts),
+`playerHurt` (game.ts), `noise` (every gunshot, flares, near shell bursts). `NOISE` table at the top: how far each sound
+carries. `?debug` logs every event to the console. `game.events` is the bus (test hook).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -130,6 +135,7 @@ errors (`SafeStore`). Add fields to `SaveData` + `migrate()` and a test in `save
   6–11 s, hit chance, head-shot share, body damage). Balance check (Dec 10, simulated games): a player who never
   fires is overrun at wave 4–5; a steady shot (60% hits, a third of them heads) holds 10+ waves.
 - Gun ammo / damage / reload: the `GUNS` table at the top of `src/game/guns.ts`.
+- How far sounds carry (for zombie hearing, Step 47): `NOISE` in `src/game/events.ts`.
 - Fog thickness: `src/game/game.ts` (`0.013 + gloom * 0.01`).
 
 ### Known limits / next ideas
