@@ -168,14 +168,14 @@ export class Atmosphere {
 
   constructor(private scene: THREE.Scene, lanterns: THREE.Vector3[]) {
     const fogTex = softTexture(7)
-    this.fogCount = 70
+    this.fogCount = 84 // the field is 260 m wide and 150 m deep now
     this.fog = new Billboards(this.fogCount, fogTex, new THREE.Color(0x2c332f), { opacity: 0.55, nearFade: 8, fog: true })
     let s = 3
     const r = () => { s = (s * 16807) % 2147483647; return s / 2147483647 }
     for (let i = 0; i < this.fogCount; i++) {
       // banks sit low over no-man's-land, thicker further out; a few smoke columns are darker and taller
-      const z = -10 - Math.pow(r(), 0.7) * 120
-      const x = -90 + r() * 180
+      const z = -10 - Math.pow(r(), 0.7) * 145
+      const x = -130 + r() * 260
       const w = 14 + r() * 22
       const p = new THREE.Vector3(x, outsideHeight(x, z) + 1.2 + r() * 2.2, z)
       this.fog.set(i, p, w, w * (0.28 + r() * 0.2), r() * 6.28, (r() - 0.5) * 0.4, 0.5 + r() * 0.5)

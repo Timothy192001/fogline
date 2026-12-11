@@ -308,7 +308,7 @@ export class Game {
     cb.hud.tick(dt, this.hp)
     cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
-    ;(this.stage.scene.fog as THREE.FogExp2).density = 0.013 + this.horde.gloom * 0.01
+    ;(this.stage.scene.fog as THREE.FogExp2).density = 0.011 + this.horde.gloom * 0.01 // a little thinner than before: the field is bigger
     this.atmo.thickness = 1 + this.horde.gloom * 0.8
     this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {

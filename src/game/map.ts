@@ -10,7 +10,7 @@ import type { Walkable, Box, Ladder } from '../engine/collide.ts'
 
 /** Trench layout (metres). The player looks toward -z (no-man's-land) at yaw 0. */
 export const T = {
-  x0: -60, x1: 60,
+  x0: -100, x1: 100, // a 200 m stretch of the line
   front: -1.0, // front wall (enemy side)
   back: 1.0, // back wall
   floor: -1.75,
@@ -18,11 +18,12 @@ export const T = {
   step: -0.98, // fire step top (eye ends ~20 cm above the sandbags)
   stepEdge: -0.45, // back edge of the fire step
   parapet: 0.42, // top of the front sandbags
-  ladders: [-45, -15, 15, 45],
-  over: [-21, 24], // ladders up the front wall, over the top (lined up with the wire lanes and duckboard tracks)
-  dugouts: [-30, 0, 30],
+  ladders: [-85, -45, -15, 15, 45, 85],
+  over: [-62, -21, 24, 66], // ladders up the front wall, over the top (lined up with the wire lanes and duckboard tracks)
+  dugouts: [-70, -30, 0, 30, 70],
   wire: [-7, -13, -22], // barbed wire lines (z)
   spawnZ: -95, // zombies appear in the fog this far out
+  german: -150, // the enemy's front line, far across no-man's-land
 }
 
 // ---------------------------------------------------------------- ground shape
@@ -36,8 +37,14 @@ const cell = new Map<string, Crater[]>()
     const c = { x: -80 + r() * 160, z, r: 1.6 + r() * (z < -15 ? 4.5 : 2), d: 0.4 + r() * 1.0 }
     craters.push(c)
   }
+  // the wider, deeper field (the original 140 above are kept exactly where they were)
+  for (let i = 0; i < 90; i++) {
+    const x = -130 + r() * 260, z = -5 - r() * 150
+    if (Math.abs(x) < 80 && z > -130) continue
+    craters.push({ x, z, r: 1.6 + r() * 4.5, d: 0.4 + r() * 1.0 })
+  }
   // a couple behind the lines too (shelling), small
-  for (let i = 0; i < 10; i++) craters.push({ x: -60 + r() * 120, z: 6 + r() * 30, r: 1.2 + r() * 1.5, d: 0.3 + r() * 0.4 })
+  for (let i = 0; i < 10; i++) craters.push({ x: -90 + r() * 180, z: 6 + r() * 30, r: 1.2 + r() * 1.5, d: 0.3 + r() * 0.4 })
   for (const c of craters) {
     const k = Math.ceil(c.r * 1.5 / 8)
     const cx = Math.floor(c.x / 8), cz = Math.floor(c.z / 8)
@@ -237,19 +244,21 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   const rnd = mulberry(5)
 
   // ---------- open ground (front strip and back strip), vertex rows packed close near the trench
-  const groundGeo = (zFrom: number, zTo: number): THREE.BufferGeometry => {
+  // near: 1 m columns round the trench; far (coarse = true): 3 m columns, for the field out past 90 m in the fog
+  const groundGeo = (zFrom: number, zTo: number, coarse = false, drop = 0): THREE.BufferGeometry => {
     const xs: number[] = []
-    for (let x = -200; x <= 200; x += Math.abs(x) < 80 ? 1 : 4) xs.push(x)
+    if (coarse) for (let x = -200; x <= 200; x += Math.abs(x) < 130 ? 3 : 6) xs.push(x)
+    else for (let x = -200; x <= 200; x += Math.abs(x) < 60 ? 1 : Math.abs(x) < 115 ? 1.5 : 4) xs.push(x)
     const zs: number[] = []
     const dir = Math.sign(zTo - zFrom)
-    let z = zFrom, step = 0.35
-    while ((zTo - z) * dir > 0) { zs.push(z); z += step * dir; step = Math.min(Math.abs(z) > 90 ? 8 : 3, step * 1.045) }
+    let z = zFrom, step = coarse ? 3 : 0.35
+    while ((zTo - z) * dir > 0) { zs.push(z); z += step * dir; step = Math.min(Math.abs(z) > 165 ? 8 : 3, step * 1.045) }
     zs.push(zTo)
     const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = []
     for (let j = 0; j < zs.length; j++) for (let i = 0; i < xs.length; i++) {
       const x = xs[i], zz = zs[j]
       // edge row sits exactly on the trench lip
-      const y = outsideHeight(x, zz)
+      const y = outsideHeight(x, zz) - drop
       pos.push(x, y, zz)
       uv.push(x / 3, zz / 3)
       // darker and wetter in hollows
@@ -271,9 +280,12 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     g.computeVertexNormals()
     return g
   }
-  const front = new THREE.Mesh(groundGeo(T.front, -230), M.mud)
-  const back = new THREE.Mesh(groundGeo(T.back, 160), M.mud)
-  for (const g of [front, back]) { g.receiveShadow = true; g.name = 'ground'; scene.add(g); solids.push(g) }
+  // the far pieces start 2 m inside the near ones and sit 4 cm lower, so the seam never opens a crack
+  const front = new THREE.Mesh(groundGeo(T.front, -90), M.mud)
+  const frontFar = new THREE.Mesh(groundGeo(-88, -230, true, 0.04), M.mud)
+  const back = new THREE.Mesh(groundGeo(T.back, 40), M.mud)
+  const backFar = new THREE.Mesh(groundGeo(38, 160, true, 0.04), M.mud)
+  for (const g of [front, frontFar, back, backFar]) { g.receiveShadow = true; g.name = 'ground'; scene.add(g); solids.push(g) }
   // ground beyond the trench ends (the trench stops at x0 / x1): fill the cut with a strip
   for (const ex of [T.x0 - 15, T.x1 + 15]) {
     const g = new THREE.PlaneGeometry(30, T.back - T.front + 0.2)
@@ -329,18 +341,33 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     for (const z of [-0.2, 0.66]) runners.push(boxAt(L, 0.06, 0.07, 0, T.duck - 0.075, z, 0, 1))
     add(runners, M.wood, 'duck-runners', false)
     const slat = worldUV(new THREE.BoxGeometry(0.09, 0.035, 1.08), 1)
+    // 25 m chunks, each a LOD that drops its slats past ~32 m (deep in the trench they can't be seen anyway), so
+    // looking down 200 m of trench doesn't draw thousands of slats
     const n = Math.floor(L / 0.15)
-    const im = new THREE.InstancedMesh(slat, M.wood, n)
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3()
+    const chunks = new Map<number, THREE.Matrix4[]>()
     for (let i = 0; i < n; i++) {
       p.set(T.x0 + 0.1 + i * 0.15 + (rnd() - 0.5) * 0.015, T.duck - 0.018 + (rnd() - 0.5) * 0.008, 0.23 + (rnd() - 0.5) * 0.03)
       q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.03, (rnd() - 0.5) * 0.06, (rnd() - 0.5) * 0.03))
       s.set(1, 1, 0.95 + rnd() * 0.1)
-      im.setMatrixAt(i, m4.compose(p, q, s))
+      const k = Math.floor(p.x / 25)
+      if (!chunks.has(k)) chunks.set(k, [])
+      chunks.get(k)!.push(m4.compose(p, q, s).clone())
     }
-    im.receiveShadow = true
-    im.castShadow = false
-    scene.add(im)
+    for (const [k, list] of chunks) {
+      const lod = new THREE.LOD()
+      lod.position.set(k * 25 + 12.5, T.duck, 0.23)
+      lod.name = 'duck-slats'
+      const im = new THREE.InstancedMesh(slat, M.wood, list.length)
+      const off = new THREE.Matrix4().makeTranslation(-lod.position.x, -lod.position.y, -lod.position.z)
+      list.forEach((m, i) => im.setMatrixAt(i, off.clone().multiply(m)))
+      im.computeBoundingSphere()
+      im.receiveShadow = true
+      im.castShadow = false
+      lod.addLevel(im, 0)
+      lod.addLevel(new THREE.Object3D(), 32)
+      scene.add(lod)
+    }
   }
 
   // ---------- sandbags: parapet (front, 3 layers) and parados (back, 2 layers), instanced
@@ -372,8 +399,8 @@ export function buildMap(scene: THREE.Scene): MapBuild {
       s.set(1, 1, 1)
       mats4.push(m4.compose(p, q, s).clone())
     }
-    for (let k = 0; k < 14; k++) {
-      const cx = -50 + rnd() * 100, cz = 4 + rnd() * 18
+    for (let k = 0; k < 22; k++) {
+      const cx = -90 + rnd() * 180, cz = 4 + rnd() * 18
       for (let l = 0; l < 3; l++) for (let i = 0; i < 4 - l; i++) {
         p.set(cx + (i - (3 - l) / 2) * 0.6, outsideHeight(cx, cz) + 0.08 + l * 0.14, cz)
         q.setFromEuler(new THREE.Euler(0, (rnd() - 0.5) * 0.3, 0))
@@ -517,16 +544,16 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   {
     const crates: THREE.BufferGeometry[] = []
     const tents: THREE.BufferGeometry[] = []
-    for (let k = 0; k < 18; k++) {
-      const cx = -55 + rnd() * 110, cz = 5 + rnd() * 25
+    for (let k = 0; k < 28; k++) {
+      const cx = -92 + rnd() * 184, cz = 5 + rnd() * 25
       if (T.ladders.some((l) => Math.abs(l - cx) < 3) && cz < 8) continue
       const y0 = outsideHeight(cx, cz)
       const n = 2 + Math.floor(rnd() * 5)
       for (let i = 0; i < n; i++) crates.push(boxAt(0.8, 0.5, 0.55, cx + (i % 3) * 0.82, y0 + 0.25 + Math.floor(i / 3) * 0.5, cz, (rnd() - 0.5) * 0.15, 1.6))
       boxes.push({ minX: cx - 0.45, maxX: cx + 2.1, minZ: cz - 0.35, maxZ: cz + 0.35, top: y0 + 0.5 * Math.ceil(n / 3) })
     }
-    for (let k = 0; k < 6; k++) {
-      const cx = -48 + k * 19 + rnd() * 5, cz = 22 + rnd() * 10
+    for (let k = 0; k < 9; k++) {
+      const cx = -86 + k * 21 + rnd() * 5, cz = 22 + rnd() * 10
       const y0 = outsideHeight(cx, cz)
       // ridge tent: a triangular prism (open-ended cylinder with 3 sides) lying along x, plus end flaps
       const g = new THREE.CylinderGeometry(1.5, 1.5, 4.2, 3, 1, false)
@@ -561,8 +588,8 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   {
     // dead, shell-stripped trees: tapered trunks snapped off at the top, a few broken limbs
     const trunks: THREE.BufferGeometry[] = []
-    for (let k = 0; k < 34; k++) {
-      const x = -80 + rnd() * 160, z = -12 - rnd() * 110
+    for (let k = 0; k < 46; k++) {
+      const x = -130 + rnd() * 260, z = -12 - rnd() * 140
       const y0 = outsideHeight(x, z)
       const h = 3 + rnd() * 9, r = 0.12 + rnd() * 0.18
       const g = new THREE.CylinderGeometry(r * (0.3 + rnd() * 0.3), r, h, 7, 4)
@@ -600,6 +627,32 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     }
     const pm = add(pools, M.pool, 'crater-water', false, false)
     if (pm) { pm.castShadow = false; pm.receiveShadow = false } // the water shows the sky's glow, not the crater rim's shadow
+  }
+
+  // ---------- the German line, 150 m out: a long zig-zag sandbag parapet with shelled gaps, a picket line of
+  // wire posts in front and a few lamps. Mostly seen as a dark lumpy horizon in flare light; you can walk to it.
+  {
+    const sack = (M.burlap as THREE.MeshStandardMaterial).clone()
+    sack.vertexColors = false
+    sack.color.setHex(0x7d725e)
+    const bags: THREE.BufferGeometry[] = [], posts: THREE.BufferGeometry[] = []
+    const lineZ = (x: number) => T.german + (Math.floor((x + 200) / 9) % 2 ? 1.8 : 0) + Math.sin(x * 0.031) * 3
+    for (let x = -130; x < 130; x += 1.3) {
+      if (vnoise(x * 0.07, 3.1) < 0.2) continue // shelled flat
+      const z = lineZ(x), y0 = outsideHeight(x, z)
+      const layers = 2 + (rnd() < 0.5 ? 1 : 0)
+      for (let l = 0; l < layers; l++) bags.push(boxAt(1.25, 0.3, 0.62, x + (l % 2) * 0.6, y0 + 0.12 + l * 0.27, z + (rnd() - 0.5) * 0.15, (rnd() - 0.5) * 0.12, 1))
+      boxes.push({ minX: x - 0.65, maxX: x + 1.25, minZ: z - 0.4, maxZ: z + 0.4, top: y0 + 0.3 + layers * 0.27 })
+    }
+    for (let x = -128; x < 128; x += 2.6 + rnd() * 1.4) {
+      const z = lineZ(x) + 5 + (rnd() - 0.5) * 1.2, y0 = outsideHeight(x, z)
+      if (rnd() < 0.15) continue
+      const h = 0.9 + rnd() * 0.5
+      posts.push(boxAt(0.07, h, 0.07, x, y0 + h / 2 - 0.1, z, rnd(), 1))
+    }
+    add(bags, sack, 'german-line', false, true)
+    add(posts, M.wood, 'german-pickets', false, true)
+    for (const lx of [-96, -51, -12, 31, 74, 108]) { const z = lineZ(lx) + 0.6; lanterns.push(new THREE.Vector3(lx, outsideHeight(lx, z) + 0.9, z)) }
   }
 
   const walk: Walkable = { ground: groundAt, boxes, ladders, minX: T.x0 + 0.4, maxX: T.x1 - 0.4, minZ: -200, maxZ: 120 }

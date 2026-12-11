@@ -252,6 +252,14 @@ change to a line or two, says so in its commit message, and notes it in its sect
   walk back toward the trench to drop back in. Zombies within 35 m of a defender who is out in no-man's-land go
   straight for them and attack in the open (`waves.ts`). One flagged line in `fps.ts`: step off a ladder at
   top - 0.06 (ladderAt let go at top - 0.05, so at 60 fps you could hang at the top).
+- Bigger map (Tim, 11 Dec): the trench is 200 m long (`T.x0/x1` = -100 / 100) with 6 back ladders, 5 dugouts and
+  4 over-the-top ladders (`T.over` = -62, -21, 24, 66). No-man's-land runs to the German line at `T.german` = -150: a
+  zig-zag sandbag parapet with shelled gaps, a picket line in front and 6 dim lamps (seen in flare light; you can
+  walk out to it, the bags block). Craters (90 more), dead trees, fog banks and the supply area are spread over the
+  wider field. Fog density 0.011 (was 0.013), still thickening each wave. Spawns stay 70–85 m out, so the pace is
+  the same. Cost kept flat: the ground is two meshes (1 m grid near, 3 m past 90 m, tucked 4 cm under at the seam),
+  and the duckboard slats are 25 m LOD chunks that drop out past 32 m. Phone check: front view 490k triangles
+  (same as before), looking along the trench +11k.
 
 ### Sound chat notes
 - **How recordings work:** `src/engine/sfx.ts` `RECORDED` lists each recorded sound and how many variants it has
