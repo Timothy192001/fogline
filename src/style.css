@@ -386,10 +386,11 @@ body.scoping .cross { display: none; }
 .day-body .good { color: #b8d08a; }
 .day-body ul.traits { margin: 4px 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.45; }
 .day-body .men { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2px 14px; margin: 4px 0 8px; }
-.day-body .man { display: grid; grid-template-columns: 72px 1fr auto auto auto; gap: 8px; align-items: baseline; font-size: 12px; padding: 3px 0; border-bottom: 1px solid rgba(232,226,208,0.08); }
+.day-body .man { display: grid; grid-template-columns: 72px 1fr auto auto auto auto; gap: 8px; align-items: baseline; font-size: 12px; padding: 3px 0; border-bottom: 1px solid rgba(232,226,208,0.08); }
 .day-body .man span { white-space: nowrap; }
 .day-body .man span:nth-child(2) { white-space: normal; }
 .day-body .man.dead { opacity: 0.45; grid-template-columns: 72px 1fr auto; }
 /* Step 76: the order wheel: wider, one line per order */
 .wheel.orders { width: 70vmin; height: 44vmin; --wr: 0.5; }
 .wheel.orders .slot { padding: 5px 9px; font-size: 13px; white-space: nowrap; }
+.day-body .man .play-as { font-size: 11px; padding: 2px 6px; }

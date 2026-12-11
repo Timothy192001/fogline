@@ -33,7 +33,7 @@ import { Fires } from './fires.ts'
 import { defineAll } from '../engine/sfx.ts'
 import { Combat } from './combat.ts'
 import { Horde, type Defender } from './waves.ts'
-import { Squad } from './squad.ts'
+import { Squad, modelOf } from './squad.ts'
 import { Soundscape } from './soundscape.ts'
 import { fitFov } from '../engine/orient.ts'
 import { Emplacements, HMG, type MountedGun } from './emplacement.ts'
@@ -117,7 +117,7 @@ import { fresh, rise, consume, restDay, needEffects, needWord, loadNeeds, NEED_I
 import { statusIcons } from './rules/status.ts'
 import { SKILL, SKILLS, SKILL_IDS, newSkills, loadSkills, levelOf, toNext, learn, boost, cut, weakest, best, type SkillId, type Skills } from './rules/skills.ts'
 import { ORDERS, ORDER_IDS, nearest, ahead, followSpot, orderLabels, type OrderId } from './rules/orders.ts'
-import { TRAITS, rollPerson, sectionEffects, newManDue, loadPeople, type Person } from './rules/people.ts'
+import { TRAITS, rollPerson, sectionEffects, newManDue, loadPeople, manEffects, swapWith, nextMan, MY_SHARP_SWAY, type Person } from './rules/people.ts'
 import { NERVE, settle, drift, jolt, dawnNerve, nerveEffects, nerveWord, loadNerve, type NerveEffects } from './rules/nerve.ts'
 import { WOUNDS, Wounds, woundKind, woundPart, type Part, type WoundKind } from './wounds.ts'
 import { KITCHEN, foodMul, bedShort, rumToday } from './rules/kitchen.ts'
@@ -350,6 +350,9 @@ export class Game {
   /** Step 75: your skills (Last Stand), the one a manual is teaching faster and for how many more nights, and what the
    *  tonics set (the skills scale on top). */
   skills: Skills = newSkills()
+  /** Step 77: who you are in Last Stand (a man of the section: `skills` above are his), and the body you wear. */
+  you: Person = { name: 'You', traits: [], nerve: NERVE.start, skills: this.skills }
+  private myModel = 'models/soldier_1.json'
   private study: SkillId | null = null
   private studyNights = 0
   private tonicSway = 1
@@ -402,6 +405,7 @@ export class Game {
     this.day.onTake = (id) => this.takeFromDump(id)
     this.day.onBuild = (i, id) => this.buildAt(i, id)
     this.day.onShop = (a) => this.shopAction(a)
+    this.day.onPlayAs = (i) => this.playAs(i)
     this.invScreen.onCraft = (id) => this.craftItem(id)
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
@@ -446,6 +450,7 @@ export class Game {
     this.wounds.clear(); this.bandageT = 0; this.rot.cure()
     this.nerve = NERVE.start; this.deadSeen.clear()
     this.skills = newSkills(); this.study = null; this.studyNights = 0
+    this.you = { name: 'You', traits: [], nerve: NERVE.start, skills: this.skills }; this.wearModel('models/soldier_1.json')
     this.squad.setPeople(null) // Step 74: Hold the Line's plain riflemen (Last Stand gives them their people below)
     this.combat.vm.jams.clear(); this.combat.vm.clearTime = WORKSHOP.clearSec
     this.search.group.visible = mode === 'stand'; this.search.reset()
@@ -483,8 +488,12 @@ export class Game {
     while (people.length < this.squad.men.length) people.push(rollPerson(Math.random, people.map((p) => p.name)))
     this.campaign.people = people
     this.squad.setPeople(people)
-    { const me = (this.campaign.me ?? {}) as { skills?: unknown; study?: unknown; nights?: unknown } // Step 75: your skills
-      this.skills = loadSkills(me.skills); this.study = SKILL_IDS.includes(me.study as SkillId) ? me.study as SkillId : null; this.studyNights = typeof me.nights === 'number' ? me.nights : 0 }
+    { const me = (this.campaign.me ?? {}) as { skills?: unknown; study?: unknown; nights?: unknown; person?: unknown; model?: unknown } // Step 75: your skills; Step 77: who you are
+      this.you = me.person ? loadPeople([me.person])[0]! : { ...rollPerson(Math.random, people.map((p) => p.name)), skills: loadSkills(me.skills) }
+      this.skills = this.you.skills; if (me.person) this.nerve = this.you.nerve
+      this.study = SKILL_IDS.includes(me.study as SkillId) ? me.study as SkillId : null; this.studyNights = typeof me.nights === 'number' ? me.nights : 0
+      this.wearModel(typeof me.model === 'string' && /^models\/soldier_\d\.json$/.test(me.model) ? me.model : 'models/soldier_1.json')
+      this.campaign.me = this.meJSON() }
     this.campaign.health.forEach((h, i) => { const m = this.squad.men[i]; if (m?.alive) m.hp = Math.max(1, Math.round(h * SQUAD.hp)) })
     this.campaignStore.save(this.campaign)
     if (saved) this.toDay()
@@ -587,11 +596,12 @@ export class Game {
     for (const m of this.squad.men) if (m.alive && m.person && m.errand?.phase === 'work') learn(m.person.skills, 'building', SKILL.xp.work)
     for (let i = 0; i < work.done.length; i++) this.learnMe('building', SKILL.xp.build)
     if (this.studyNights > 0 && --this.studyNights === 0) this.study = null
-    this.campaign.me = { skills: { ...this.skills }, study: this.study, nights: this.studyNights }
+    this.campaign.me = this.meJSON()
     this.squad.dawn((hp) => Math.min(SQUAD.hp, Math.round(healDay(hp, SQUAD.hp, aidLv, medOK) + (SQUAD.hp - hp) * sec.healAdd))) // Step 74: a Medic helps
     // Step 74: the men's nerve after the day (a Drinker's steadier); every few nights a new man comes up the line
     const people = this.squad.men.map((m) => m.person!).filter(Boolean)
     for (const m of this.squad.men) if (m.person) m.person.nerve = m.nerve = Math.min(100, this.nerve + m.fx.dusk)
+    this.nerve = Math.min(100, this.nerve + manEffects(this.you).dusk) // Step 77: your own traits (a Drinker)
     this.arrived = ''
     if (people.length === this.squad.men.length && newManDue(c.night, this.campaign.dead.length)) {
       const i = this.campaign.dead[0]!
@@ -652,7 +662,7 @@ export class Game {
     const living = this.squad.men.flatMap((m) => (m.alive && m.person ? [m.person] : []))
     const at = (t: Person['traits'][number]) => living.filter((p) => p.traits.includes(t)).map((p) => p.name)
     const works = (['medic', 'cook', 'miner', 'sharp', 'strong', 'drinker', 'steady', 'jumpy'] as const).flatMap((t) => { const who = at(t); return who.length ? [`${TRAITS[t].name} (${who.slice(0, 4).join(', ')}${who.length > 4 ? '…' : ''}): ${TRAITS[t].does}`] : [] })
-    return { rows, works, me: this.skillsLine() }
+    return { rows, works, me: this.skillsLine(), who: `${this.you.name}${this.you.traits.length ? ` (${this.you.traits.map((t) => TRAITS[t].name).join(', ')})` : ''}` }
   }
 
   /** Step 58: weigh what's carried every quarter second; say so once when it starts to slow you. */
@@ -2268,9 +2278,71 @@ export class Game {
    *  among them and you). */
   private sectionNow(): ReturnType<typeof sectionEffects> {
     const living = this.squad.men.flatMap((m) => (m.alive && m.person ? [m.person] : []))
+    if (this.campaign && this.state.mode === 'stand') living.push(this.you) // Step 77: you count too
     const e = sectionEffects(living)
-    const all = [this.skills, ...living.map((p) => p.skills)]
+    const all = living.map((p) => p.skills)
     return { foodMul: e.foodMul * cut('cooking', best(all, 'cooking')), upkeepMul: e.upkeepMul * cut('building', best(all, 'building')), healAdd: e.healAdd + SKILL.healPer * best(all, 'firstAid') }
+  }
+
+  /** Step 77: what's saved of you. */
+  private meJSON(): { person: Person; study: SkillId | null; nights: number; model: string } {
+    return { person: { ...this.you, skills: { ...this.skills }, nerve: this.nerve }, study: this.study, nights: this.studyNights, model: this.myModel }
+  }
+
+  /** Step 77: the body you wear (third person). */
+  private wearModel(url: string): void {
+    this.myModel = url
+    void this.third?.setModel(url).catch(() => {})
+  }
+
+  /** Step 77 (day screen): play as the man at place `i`: you take his body, name, traits, skills, nerve and health; he
+   *  takes your place in the line with yours. */
+  playAs(i: number): void {
+    const c = this.campaign, m = this.squad.men[i]
+    if (!c || !m?.alive || c.dead.includes(i) || !m.person || this.state.state !== 'campaignDay') return
+    const people = this.squad.men.map((x) => x.person!)
+    const oldMe: Person = { ...this.you, skills: this.skills, nerve: this.nerve }, myHealth = this.hp / this.maxHp, hisHealth = m.hp / SQUAD.hp
+    const r = swapWith(people, i, oldMe)
+    this.you = r.me; this.skills = this.you.skills; this.nerve = this.you.nerve
+    this.squad.setPeople(r.people)
+    m.hp = Math.max(1, Math.round(myHealth * SQUAD.hp))
+    this.hp = Math.max(1, Math.round(hisHealth * PLAYER.hp))
+    this.wounds.clear(); this.rot.cure() // (his wounds were never yours; yours stay with your old body... the Aid Post sees to them)
+    this.study = null; this.studyNights = 0
+    this.wearModel(modelOf(i))
+    c.people = r.people; c.me = this.meJSON(); c.health = this.squad.men.map((x) => (x.alive ? x.hp / SQUAD.hp : 1))
+    c.wounds = this.wounds.toJSON(); c.rot = this.rot.toJSON()
+    this.campaignStore.save(c)
+    bus.emit('playAs', { name: this.you.name })
+    this.toDay()
+  }
+
+  /** Step 77: you fell (or turned) in Last Stand: the living man nearest where you fell takes over. False when no one is
+   *  left (the campaign is over). */
+  private takeOver(): boolean {
+    const c = this.campaign
+    if (!c) return false
+    const p = this.player.pos
+    const i = nextMan(this.squad.men.map((m) => (m.alive && m.person && !m.errand ? Math.hypot(m.pos.x - p.x, m.pos.z - p.z) : Infinity)))
+    const m = this.squad.men[i]
+    if (!m?.person) return false
+    const fell = this.you.name, how = this.turned ? 'turned' : 'fell'
+    c.fallen = [...(c.fallen ?? []), fell]
+    this.you = m.person; this.skills = this.you.skills; this.nerve = this.you.nerve
+    this.study = null; this.studyNights = 0
+    const at = m.pos.clone(), yaw = m.c.root.rotation.y + Math.PI
+    this.squad.lose([i]) // he leaves the line: he's you now
+    this.wearModel(modelOf(i))
+    // up on his feet, in his place, with his health
+    this.downT = -1; this.medic = null; this.turned = false
+    this.input.setCrouch(false); this.combat.hud.setDowned(0, 0); this.audio.muffle(0)
+    this.wounds.clear(); this.bandageT = 0; this.rot.cure()
+    this.hp = Math.max(25, Math.round((m.hp / SQUAD.hp) * PLAYER.hp)); this.lastHurt = this.time
+    this.player.spawn(at.x, at.z, yaw)
+    this.combat.vm.switchTo(this.combat.vm.owned[0] ?? 'rifle')
+    this.combat.hud.banner(`You are ${this.you.name}`, `${fell} ${how}. ${this.you.name} (${this.you.traits.map((t) => TRAITS[t].name).join(', ')}) fights on`, 3.5)
+    bus.emit('tookOver', { from: fell, to: this.you.name, how })
+    return true
   }
 
   /** Step 75: your level in a skill (0 in Hold the Line). */
@@ -2315,14 +2387,14 @@ export class Game {
       for (const m of this.squad.men) if (m.alive && !m.errand && Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < NERVE.menNear) men++
       const lantern = this.map.lanterns.some((l) => Math.hypot(l.x - p.x, l.z - p.z) < NERVE.lanternNear)
       const dark = Math.max(hold ? 0.5 : this.campaign && this.state.state === 'campaignNight' ? nightDark(this.nightT) : 0, this.ruin.darkness)
-      const target = settle({ fog: this.atmo.thickness - 1, dark, howler, health: this.hp / PLAYER.hp, men, lantern, hold })
+      const target = settle({ fog: this.atmo.thickness - 1, dark, howler, health: this.hp / PLAYER.hp, men, lantern, hold, badMul: hold ? 1 : manEffects(this.you).badMul }) // (Step 77: Steady / Jumpy)
       this.nerve = drift(this.nerve, target, dt)
       this.squad.mood.fog = this.atmo.thickness - 1; this.squad.mood.dark = dark // Step 74: the men feel it too
     }
     const fx = this.nerveFx = nerveEffects(this.over ? NERVE.start : this.nerve)
     this.combat.vm.reloadMul = this.tonicReload * fx.reloadMul
     // Step 75: your skills at work
-    this.steadyMul = cut('marks', this.lv('marks'))
+    this.steadyMul = cut('marks', this.lv('marks')) * (this.lv('marks') >= 0 && this.campaign && this.you.traits.includes('sharp') ? MY_SHARP_SWAY : 1) // Step 77: a Sharpshooter's steady hands
     this.combat.vm.swayMul = this.tonicSway * this.steadyMul
     this.melee.dmgMul = boost('close', this.lv('close'))
     this.stamina.drainMul = this.tonicDrain * cut('fitness', this.lv('fitness'))
@@ -2347,6 +2419,7 @@ export class Game {
   hurt(dmg: number, quiet = false): void {
     if (this.over) return
     dmg *= this.tonics.set.effects().hurtMul // Iron Ration
+    if (this.state.mode === 'stand' && this.campaign) dmg *= manEffects(this.you).hurtMul // Step 77: a Strong man takes less
     if (this.downed) { this.downT -= dmg * DOWN.hitCost; return } // hit while down: bleeding out faster
     this.hp -= dmg
     this.lastHurt = this.time
@@ -2490,13 +2563,14 @@ export class Game {
   }
 
   private gameOver(): void {
+    if (this.state.mode === 'stand' && this.campaign && this.state.state === 'campaignNight' && this.takeOver()) return // Step 77: the next man takes over
     this.dismount()
     this.state.go('gameOver')
     this.sound.stop()
     this.input.enabled = false
     this.input.releaseMouse()
     const s = this.combat.stats
-    if (this.state.mode === 'stand' && this.campaign) { // Last Stand (Step 56): the campaign is lost (Step 77 will hand over to the next man)
+    if (this.state.mode === 'stand' && this.campaign) { // Last Stand (Step 56): the campaign is lost only when the last man falls (Step 77)
       const c = this.campaign
       this.campaignStore.wipe()
       this.combat.hud.setNight('')

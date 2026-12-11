@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 77: Play as someone else
+Next up: Step 78: Turned squad men
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -81,7 +81,7 @@ Next up: Step 77: Play as someone else
 | 74 | The squad as a community | DONE | see git log | rules/people.ts (+test): 48 names, 8 traits (Steady, Jumpy, Strong, Good Cook, Ex-Miner, Medic, Sharpshooter, Drinker), two each, never Steady+Jumpy; what each does in numbers. Last Stand men get a person each (saved as `people`): Sharpshooter hits x1.5, Strong takes x0.75, Jumpy / Steady scale the bad nerve pulls x1.6 / x0.5, a shaken man (nerve < 40) hits x0.6, a man dying shakes those within 25 m; a Good Cook cuts food x0.9, an Ex-Miner upkeep x0.8, a Medic +10% healing a day, Drinkers +15 nerve at dusk. Squad tab: everyone with traits, health, nerve, bunk; Traits at work. The dead stay dead; every 4th night a new man fills a dead man's place. Hold the Line keeps plain riflemen. Headless: 24 rolled and saved; a Strong man lost 15 of 20; in fog Jumpy 71 vs Steady 79 after 6 s; a cook 1.0 → 0.9; night 4 a new man replaced Hale |
 | 75 | Skills by doing | DONE | see git log | rules/skills.ts (+test: level curve 30/90/200/380/650, a night of shooting gives Marksmanship 1–2, manual x2, top stops, boosts). Seven skills for you and every squad man (saved in `people` and `me`): Marksmanship (less sway and nerve wander; squad men hit more), Close Combat (harder blows), Fitness (sprinting drains less), Building, First Aid (quicker bandaging; the section heals more), Scrounging (quicker searching), Cooking; the section uses its best Building / Cooking / First Aid. Learned from hits, kills, blows, sprinting, searching, crafting, repairs, facilities, bandaging; men learn Marksmanship from hits and Building from a night's work. A training manual (Read) doubles your weakest skill for 2 nights. Kit screen and Squad tab show levels. Headless: Marksmanship 3 → sway x0.82, Close Combat 2 → blows x1.16, Fitness 1 → drain x0.94, First Aid 5 → bandage 1.5 s; a man learned from 6 hits; saved |
 | 76 | Squad orders | DONE | see git log | rules/orders.ts (+test: nearest man, ahead, follow spot behind-right, catch-up pace, labels). Last Stand nights: hold use with nothing to use (phones: the button now reads ORDERS) and a wheel of 6 orders opens; push the view / drag the button to one, let go. Hold here (5 m ahead), Follow me (one companion, keeps 2.2 m behind, runs to catch up, shoots when he's up with you), Guard (the barricade nearest where you look), Man the gun (nearest machine gun: fires 4x as fast), Cease fire / Fire at will (the whole section), Back to line. Posts clear at dawn. Raids (Step 81) will use the companion; searching with you comes then. Headless (phone): wheel opens on the held button, a drag picks, all four posts reached, the follower stayed 2.8 m behind you in no-man's-land, Back to line brought all five home; touch-layout clear. NEEDS PHONE TEST: hold ORDERS, drag up to Hold here and let go; a man should jog to the spot ahead |
-| 77 | Play as someone else | TODO | | |
+| 77 | Play as someone else | DONE | see git log | In Last Stand you are a man of the section too (rolled with a name and two traits; your traits work on you: Strong, Steady / Jumpy, Drinker, Sharpshooter's steadier aim; and count for the section). Squad tab: "Play as" on every living man swaps you (body, name, traits, skills, nerve, health) with him. If you fall or turn, the living man nearest takes over where he stood; the campaign ends only when the last man falls. The third-person body swaps to that man's soldier model (third.ts `setModel`). people.ts `swapWith`, `nextMan` (+tests). Saved: `me.person`, `me.model`, `fallen`. Headless: bled out → Garrow took over, 23 men left; Play as Lamb swapped and saved, model soldier_2; with everyone dead, the fall ended the campaign. NEEDS PHONE TEST: tap Play as on the Squad tab in shoulder view; the body should change |
 | 78 | Turned squad men | TODO | | |
 | 79 | Lookout post and searchlight | TODO | | |
 | 80 | Defences you place | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 77: Play as someone else
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 76/100
+Done: 77/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

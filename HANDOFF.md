@@ -723,6 +723,15 @@ he jogs there (`walkTo`), then aims and fires from it; a follower's spot follows
 the post to his home, cleared on arrival; `squad.ceased` stops all fire; a man on a gun fires `gunRate` x faster
 with the machine gun's sound. Posts clear at dawn and in Hold the Line. Event `ordered`.
 
+**Play as someone else (Step 77, Last Stand):** `game.you` is a `Person` (the old `game.me` is still the player as
+a zombie target, a Defender: don't mix them up); `game.skills` is `you.skills`. Saved as `me` = {person, study,
+nights, model}; old Step 75 saves roll you a person and keep the skills. `playAs(i)` (day screen, `play-i`): people.ts
+`swapWith`, health swapped, your wounds / Trench Rot left behind. `gameOver()` first tries `takeOver()` in a Last
+Stand night: people.ts `nextMan` (nearest living man not on an errand), he leaves the line (`squad.lose`), you stand
+up in his place with his health; `fallen` lists the men you were. third.ts `setModel(url)` swaps the shoulder-view
+body (squad.ts `modelOf(i)`); the first-person arms stay. Your traits work on you (`manEffects(you)`: hurt, nerve
+pulls, dusk nerve; Sharpshooter `MY_SHARP_SWAY`) and you count in `sectionNow()`. Events `playAs`, `tookOver`.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.

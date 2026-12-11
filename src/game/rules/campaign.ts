@@ -60,10 +60,12 @@ export interface CampaignData {
   people: unknown
   /** Step 75: your skills, and the skill a manual is teaching faster (and for how many more nights). */
   me: unknown
+  /** Step 77: the men you were who fell (or turned), in order. */
+  fallen: string[]
 }
 
 export function newCampaign(): CampaignData {
-  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null }
+  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [] }
 }
 
 /** A night is over at dawn: the next one, the men lost so far (no repeats, sorted), and the kills added up. */
@@ -125,6 +127,7 @@ export function migrateCampaign(raw: unknown): CampaignData | null {
   if (typeof r.nerve === 'number' && isFinite(r.nerve)) c.nerve = Math.max(-1, Math.min(100, r.nerve))
   if (Array.isArray(r.people)) c.people = r.people
   if (r.me && typeof r.me === 'object') c.me = r.me
+  if (Array.isArray(r.fallen)) c.fallen = r.fallen.filter((x): x is string => typeof x === 'string').slice(0, 100)
   if (Array.isArray(r.health)) c.health = loadHealth(r.health, Math.min(100, r.health.length))
   if (Array.isArray(r.short)) c.short = r.short.filter((x): x is Supply => (SUPPLY_IDS as string[]).includes(x as string))
   return c

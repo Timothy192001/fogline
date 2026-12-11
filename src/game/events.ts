@@ -31,6 +31,9 @@ export interface GameEvents {
   skillUp: { who: string; skill: string; level: number }
   /** Step 76: an order given to a squad man (`who`). */
   ordered: { order: string; who: string }
+  /** Step 77: you play as another man (day screen), or took over when you fell / turned. */
+  playAs: { name: string }
+  tookOver: { from: string; to: string; how: string }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

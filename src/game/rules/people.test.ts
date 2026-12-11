@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { newSkills } from './skills.ts'
-import { PEOPLE, TRAITS, TRAIT_IDS, rollPerson, rollSquad, manEffects, sectionEffects, nerveHit, newManDue, loadPeople, type Person } from './people.ts'
+import { PEOPLE, TRAITS, TRAIT_IDS, rollPerson, rollSquad, manEffects, sectionEffects, nerveHit, newManDue, loadPeople, swapWith, nextMan, type Person } from './people.ts'
 
 // a seeded random source
 function seeded(s: number): () => number { return () => ((s = (s * 16807) % 2147483647) / 2147483647) }
@@ -45,3 +45,15 @@ assert.equal(newManDue(PEOPLE.newEvery + 1, 2), false)
 assert.deepEqual(loadPeople('x'), [])
 assert.deepEqual(loadPeople([{ name: 'Hale', traits: ['sharp', 'nope', 'strong'], nerve: 300 }, null]), [{ name: 'Hale', traits: ['sharp', 'strong'], nerve: 100, skills: newSkills() }, { name: 'Private', traits: [], nerve: 75, skills: newSkills() }])
 console.log('people ok')
+// Step 77: swapping places and taking over
+{
+  const line: Person[] = [{ name: 'A', traits: ['sharp', 'cook'], nerve: 60, skills: newSkills() }, { name: 'B', traits: ['medic', 'strong'], nerve: 70, skills: newSkills() }]
+  const me: Person = { name: 'Me', traits: ['steady', 'miner'], nerve: 80, skills: { ...newSkills(), marks: 50 } }
+  const r = swapWith(line, 1, me)
+  assert.equal(r.me.name, 'B'); assert.equal(r.people[1]!.name, 'Me'); assert.equal(r.people[1]!.skills.marks, 50)
+  assert.equal(line[1]!.name, 'B', 'the old line is left as it was')
+  assert.deepEqual(swapWith(line, 5, me), { people: line, me })
+}
+assert.equal(nextMan([Infinity, 12, 3, Infinity]), 2)
+assert.equal(nextMan([Infinity, Infinity]), -1)
+console.log('people takeover ok')

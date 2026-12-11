@@ -186,6 +186,7 @@ export class ThirdPerson {
 
   /** Loads even in first person (hidden), so setOn(true) can switch to it later. */
   async load(url = 'models/soldier_1.json'): Promise<void> {
+    this.modelUrl = url
     const c = await loadCharacter(url, { lod: false })
     dress(c, c.meta.gear ?? {})
     setDetail(c, 'high')
@@ -210,6 +211,23 @@ export class ThirdPerson {
     }
     this.showBody() // hidden if the game starts in first person
   }
+
+  /** Step 77: wear another man's body (another soldier model). The guns and the first-person arms stay. */
+  async setModel(url: string): Promise<void> {
+    if (url === this.modelUrl) return
+    this.modelUrl = url
+    const c = await loadCharacter(url, { lod: false })
+    if (this.modelUrl !== url) return
+    dress(c, c.meta.gear ?? {})
+    setDetail(c, 'high')
+    if (this.c) { c.root.position.copy(this.c.root.position); c.root.rotation.copy(this.c.root.rotation); this.scene.remove(this.c.root) }
+    this.c = c
+    this.body = new Body(c)
+    this.body.play('Idle_Loop')
+    this.scene.add(c.root)
+    this.showBody()
+  }
+  private modelUrl = 'models/soldier_1.json'
 
   /** World position of the held gun's muzzle (for the flash and smoke); null in first person (the view model's). */
   muzzle(out: THREE.Vector3): THREE.Vector3 | null {

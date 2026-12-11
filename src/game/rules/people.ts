@@ -101,3 +101,24 @@ export function loadPeople(raw: unknown): Person[] {
     return { name: typeof o.name === 'string' && o.name ? o.name.slice(0, 24) : 'Private', traits, nerve: typeof o.nerve === 'number' && isFinite(o.nerve) ? Math.max(0, Math.min(100, o.nerve)) : 75, skills: loadSkills(o.skills) }
   })
 }
+
+/** Step 77: you are a man of the section too. Swap places with man `i` (you take his body, name, traits, skills and
+ *  nerve; he takes your place in the line with yours). Returns the new line and the new you. */
+export function swapWith(people: Person[], i: number, me: Person): { people: Person[]; me: Person } {
+  const him = people[i]
+  if (!him) return { people, me }
+  const next = people.slice()
+  next[i] = me
+  return { people: next, me: him }
+}
+
+/** Step 77: who takes over when you fall: the living man nearest where you fell (`d`: each man's distance, Infinity for
+ *  the dead); -1 when no one is left and the campaign is over. */
+export function nextMan(d: number[]): number {
+  let best = -1
+  d.forEach((x, i) => { if (isFinite(x) && (best < 0 || x < d[best]!)) best = i })
+  return best
+}
+
+/** Step 77: what your traits do to you: Sharpshooter steadies the aim (the sway x this). */
+export const MY_SHARP_SWAY = 0.8

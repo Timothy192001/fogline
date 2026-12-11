@@ -37,7 +37,7 @@ export interface DayInfo {
   craft: CraftRow[]
   /** Step 74: everyone in the section (traits, health %, nerve word, a bunk or not), what their traits are doing, and
    *  who came up the line this dawn. */
-  people: { rows: { name: string; traits: string[]; skills: string; pct: number; nerve: string; bunk: boolean; alive: boolean }[]; works: string[]; me: string }
+  people: { rows: { name: string; traits: string[]; skills: string; pct: number; nerve: string; bunk: boolean; alive: boolean }[]; works: string[]; me: string; who: string }
   arrived: string
 }
 
@@ -61,6 +61,8 @@ export class DayScreen {
   onTake: ((id: string) => void) | null = null
   /** Step 66: a Workshop button (repair or mod). */
   onShop: ((act: string) => void) | null = null
+  /** Step 77: play as the man at place `i` in the line. */
+  onPlayAs: ((i: number) => void) | null = null
   /** Step 64: order work at a slot (a new facility, or the next level when `id` is missing). */
   onBuild: ((slot: number, id?: FacilityId) => void) | null = null
 
@@ -80,6 +82,7 @@ export class DayScreen {
       else if (a === 'handin') this.onHandIn?.()
       else if (a.startsWith('take-')) this.onTake?.(a.slice(5))
       else if (a.startsWith('wk-')) this.onShop?.(a.slice(3))
+      else if (a.startsWith('play-')) this.onPlayAs?.(Number(a.slice(5)))
       else if (a.startsWith('build-')) { const [, i, id] = a.split('-'); this.onBuild?.(Number(i), (id || undefined) as FacilityId | undefined) }
       else if (a.startsWith('tab-')) { this.tab = a.slice(4); this.draw() }
     })
@@ -104,8 +107,8 @@ export class DayScreen {
           (d.arrived ? `<p class="good">${d.arrived}</p>` : '') +
           `<p class="dim">${d.aid.level ? `Aid Post level ${d.aid.level}: wounds heal ${Math.round(d.aid.heal[d.aid.level] * 100)}% a day${d.aid.medicine ? '' : ' <span class="warn">but there is no medicine</span>'}.` : `No Aid Post: wounds heal ${Math.round(d.aid.heal[0] * 100)}% a day. Build one on the Base tab.`}${d.wounded.length ? ` ${d.wounded.length} wounded ${d.wounded.length === 1 ? 'man starts' : 'men start'} the night hurt.` : ''}</p>` +
           (P.works.length ? `<h3 class="day-h">Traits at work</h3><ul class="traits">${P.works.map((w) => `<li>${w}</li>`).join('')}</ul>` : '') +
-          `<h3 class="day-h">You</h3><p class="dim">${P.me}</p>` +
-          `<h3 class="day-h">The section</h3><div class="men">${P.rows.map((m) => `<div class="man${m.alive ? '' : ' dead'}"><b>${m.name}</b><span class="dim">${m.traits.join(' · ')}${m.skills ? `<br><i>${m.skills}</i>` : ''}</span>${m.alive ? `<span class="${m.pct < 60 ? 'warn' : ''}">${m.pct}%</span><span class="${m.nerve === 'Shaken' || m.nerve === 'Panicking' ? 'warn' : 'dim'}">${m.nerve}</span><span class="dim">${m.bunk ? 'bunk' : 'no bunk'}</span>` : '<span class="dim">fallen</span>'}</div>`).join('')}</div>` +
+          `<h3 class="day-h">You: ${P.who}</h3><p class="dim">${P.me}</p>` +
+          `<h3 class="day-h">The section</h3><div class="men">${P.rows.map((m, i) => `<div class="man${m.alive ? '' : ' dead'}"><b>${m.name}</b><span class="dim">${m.traits.join(' · ')}${m.skills ? `<br><i>${m.skills}</i>` : ''}</span>${m.alive ? `<span class="${m.pct < 60 ? 'warn' : ''}">${m.pct}%</span><span class="${m.nerve === 'Shaken' || m.nerve === 'Panicking' ? 'warn' : 'dim'}">${m.nerve}</span><span class="dim">${m.bunk ? 'bunk' : 'no bunk'}</span><button data-a="play-${i}" class="play-as" title="Play as ${m.name}: you take his place, he takes yours">Play as</button>` : '<span class="dim">fallen</span>'}</div>`).join('')}</div>` +
           '<p class="dim">A new man comes up the line every few nights to fill a dead man\'s place.</p>'
       }
       case 'supplies': {
