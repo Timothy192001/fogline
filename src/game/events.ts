@@ -29,6 +29,8 @@ export interface GameEvents {
   broke: { weapon: string }
   /** Step 75: a skill went up a level. */
   skillUp: { who: string; skill: string; level: number }
+  /** Step 76: an order given to a squad man (`who`). */
+  ordered: { order: string; who: string }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

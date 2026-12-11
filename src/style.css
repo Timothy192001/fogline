@@ -390,3 +390,6 @@ body.scoping .cross { display: none; }
 .day-body .man span { white-space: nowrap; }
 .day-body .man span:nth-child(2) { white-space: normal; }
 .day-body .man.dead { opacity: 0.45; grid-template-columns: 72px 1fr auto; }
+/* Step 76: the order wheel: wider, one line per order */
+.wheel.orders { width: 70vmin; height: 44vmin; --wr: 0.5; }
+.wheel.orders .slot { padding: 5px 9px; font-size: 13px; white-space: nowrap; }

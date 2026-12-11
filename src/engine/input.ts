@@ -73,6 +73,9 @@ export class Input {
   private touchUse = false
   private touchSwap = false
   private swapStart: { x: number; y: number } | null = null
+  /** Step 76: how far the finger has dragged the phone's use button (the order wheel). */
+  useDrag: [number, number] = [0, 0]
+  private useStart: { x: number; y: number } | null = null
   /** How far (px) the finger has dragged the phone's ⇄ button since it went down (the weapon wheel, Step 45). */
   swapDrag: [number, number] = [0, 0]
   private touchGrenade = false
@@ -363,7 +366,7 @@ export class Input {
     const on = (name: string, down: (t: Touch) => void, up?: (t: Touch) => void) => {
       const b = wrap.querySelector<HTMLElement>(`[data-btn=${name}]`)!
       b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); down(e.changedTouches[0]) }, { passive: false })
-      b.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); if (name === 'fire') this.dragLook(e.changedTouches[0]); else if (name === 'swap' && this.swapStart) { const t = e.changedTouches[0]; this.swapDrag = [t.clientX - this.swapStart.x, t.clientY - this.swapStart.y] } }, { passive: false })
+      b.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); if (name === 'fire') this.dragLook(e.changedTouches[0]); else if (name === 'swap' && this.swapStart) { const t = e.changedTouches[0]; this.swapDrag = [t.clientX - this.swapStart.x, t.clientY - this.swapStart.y] } else if (name === 'use' && this.useStart) { const t = e.changedTouches[0]; this.useDrag = [t.clientX - this.useStart.x, t.clientY - this.useStart.y] } }, { passive: false })
       const end = (e: TouchEvent) => { e.preventDefault(); e.stopPropagation(); b.classList.remove('down'); up?.(e.changedTouches[0]) }
       b.addEventListener('touchend', end, { passive: false })
       b.addEventListener('touchcancel', end, { passive: false })
@@ -376,7 +379,7 @@ export class Input {
     on('crouch', () => { this.edge.crouch = true })
     on('swap', (t) => { this.edge.swap = true; this.touchSwap = true; this.swapStart = { x: t.clientX, y: t.clientY }; this.swapDrag = [0, 0] }, () => { this.touchSwap = false; this.swapStart = null })
     on('pause', () => { this.edge.pause = true })
-    on('use', () => { this.edge.use = true; this.touchUse = true }, () => { this.touchUse = false })
+    on('use', (t) => { this.edge.use = true; this.touchUse = true; this.useStart = { x: t.clientX, y: t.clientY }; this.useDrag = [0, 0] }, () => { this.touchUse = false; this.useStart = null })
     on('melee', () => { this.edge.melee = true })
     on('grenade', () => { this.edge.grenade = true; this.touchGrenade = true }, () => { this.touchGrenade = false })
     on('shoulder', () => { this.edge.shoulder = true })

@@ -708,6 +708,16 @@ drain (tonics x Fitness) each frame; bandaging and search times are cut; `sectio
 Cooking and First Aid in the section; a man's Marksmanship raises his hit chance. A level-up shows a banner and
 emits `skillUp`. Training manuals now have a Read button.
 
+**Squad orders (Step 76, Last Stand nights):** src/game/rules/orders.ts (`ORDERS`: hold time 0.45 s, reach 16 m, how
+far ahead Hold here is, the follower's gap / side / catch-up, a gunner's fire rate, the labels; `nearest`, `ahead`,
+`followSpot`, `followPace`, `orderLabels`, tested). `game.updateOrders()` (after the weapon wheel) opens the order
+wheel when use is held with nothing to use; it reuses hud `setWheel(..., orders = true)` (`.wheel.orders` is wider,
+one line each) and wheel.ts `wheelPick`; phones drag the use button (input `useDrag`; the button shows ORDERS when
+there's nothing to use). `game.giveOrder(id)` picks the nearest free man; squad.ts `Soldier.post` {at, order, pace}:
+he jogs there (`walkTo`), then aims and fires from it; a follower's spot follows `squad.leader`; Back to line sets
+the post to his home, cleared on arrival; `squad.ceased` stops all fire; a man on a gun fires `gunRate` x faster
+with the machine gun's sound. Posts clear at dawn and in Hold the Line. Event `ordered`.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -798,6 +808,7 @@ emits `skillUp`. Training manuals now have a Read button.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Squad orders: how long to hold for the wheel, who can hear you, where a follower walks, a gunner's rate, the wheel's words: `ORDERS` (src/game/rules/orders.ts).
 - Skills: how much each level gives, how fast they're learned, the level steps, the manual: `SKILLS`, `SKILL` (src/game/rules/skills.ts).
 - Squad traits: what they do, the name pool, how often a new man comes: `TRAITS`, `PEOPLE` (src/game/rules/people.ts).
 - Jams and snapped blades: when they start, how likely, how long clearing takes, the mud's extra wear: `WORKSHOP` (src/game/rules/workshop.ts); the weather's extra wear: `WEATHER.*.wear` (src/game/rules/night.ts).

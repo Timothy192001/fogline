@@ -116,6 +116,7 @@ import { ROT, Rot, type RotSigns } from './rules/rot.ts'
 import { fresh, rise, consume, restDay, needEffects, needWord, loadNeeds, NEED_IDS, type NeedLevels } from './needs.ts'
 import { statusIcons } from './rules/status.ts'
 import { SKILL, SKILLS, SKILL_IDS, newSkills, loadSkills, levelOf, toNext, learn, boost, cut, weakest, best, type SkillId, type Skills } from './rules/skills.ts'
+import { ORDERS, ORDER_IDS, nearest, ahead, followSpot, orderLabels, type OrderId } from './rules/orders.ts'
 import { TRAITS, rollPerson, sectionEffects, newManDue, loadPeople, type Person } from './rules/people.ts'
 import { NERVE, settle, drift, jolt, dawnNerve, nerveEffects, nerveWord, loadNerve, type NerveEffects } from './rules/nerve.ts'
 import { WOUNDS, Wounds, woundKind, woundPart, type Part, type WoundKind } from './wounds.ts'
@@ -354,6 +355,12 @@ export class Game {
   private tonicSway = 1
   private tonicDrain = 1
   private steadyMul = 1
+  /** Step 76: the order wheel: how long use has been held with nothing to use (-1: not), open, and what's picked. */
+  private orderT = -1
+  private orderOpen = false
+  private orderSel = -1
+  private orderX = 0
+  private orderY = 0
   get maxHp(): number { return Math.round(PLAYER.hp * this.rotSigns.health) }
   private carryT = 0
   private phase: Phase = 'dusk'
@@ -1347,6 +1354,7 @@ export class Game {
       if (vm.state === 'reload' || vm.state === 'lower') c.aim = false
       if (c.reload) { vm.reload(); if (this.input.touch) this.input.setAim(false) }
       this.updateWheel(dt, c)
+      this.updateOrders(dt, c)
       if (this.pin) this.updatePin(dt, c)
       if (this.knockT > 0) { // flat on your back for a moment: no moving, no shooting, the view swims
         this.knockT = Math.max(0, this.knockT - dt)
@@ -1707,7 +1715,7 @@ export class Game {
     const u = live && !this.over && !this.downed ? this.interact.current : null
     hud.prompt(u ? this.interact.prompt(this.input.device, this.input.buttonName('use')) : null)
     hud.setHold(u && u.hold ? this.interact.progress : 0)
-    this.input.showUse(!!u, u?.button ?? 'USE')
+    this.input.showUse(!!u || this.canOrder(live), u?.button ?? 'ORDERS') // Step 76: with nothing to use, the phone's button gives orders
   }
 
   /** Guns carried: two, or three with Pack Mule (Step 29). */
@@ -1888,6 +1896,66 @@ export class Game {
     } else this.combat.hud.setWheel(null, -1)
     if (r === 'tap') vm.swap()
     else if (r === 'pick' && this.wheelSel >= 0 && owned[this.wheelSel] && owned[this.wheelSel] !== vm.gun.id) vm.switchTo(owned[this.wheelSel])
+  }
+
+  /** Step 76: orders can be given (Last Stand, up and about, not on a gun). */
+  private canOrder(live: boolean): boolean {
+    return live && !this.over && !this.downed && this.state.mode === 'stand' && !!this.campaign && this.state.state === 'campaignNight' && !this.mgs.manned
+  }
+
+  /** Step 76: hold use with nothing to use and the order wheel opens; push the view (or drag the phone's button) to an
+   *  order and let go. */
+  private updateOrders(dt: number, c: { useHeld: boolean; lookYaw: number; lookPitch: number }): void {
+    const p = this.player.pos, yaw = this.player.yaw
+    this.squad.leader = this.state.mode === 'stand' ? { x: p.x, z: p.z, spot: (out) => { const f = followSpot(p.x, p.z, yaw); return out.set(f.x, groundAt(f.x, f.z), f.z) } } : null
+    const ok = this.canOrder(true) && (!this.interact.current || this.orderOpen)
+    if (ok && c.useHeld) {
+      this.orderT = this.orderT < 0 ? 0 : this.orderT + dt
+      if (this.orderT >= ORDERS.hold && !this.orderOpen) { this.orderOpen = true; this.orderX = this.orderY = 0; this.orderSel = -1 }
+    } else {
+      if (this.orderOpen && this.orderSel >= 0) this.giveOrder(ORDER_IDS[this.orderSel]!)
+      this.orderT = -1; this.orderOpen = false
+    }
+    if (!this.orderOpen) { if (!this.swapHold.open) this.combat.hud.setWheel(null, -1); return }
+    let sel: number
+    if (this.input.device === 'touch') sel = wheelPick(ORDER_IDS.length, this.input.useDrag[0], this.input.useDrag[1], WHEEL.deadDrag)
+    else {
+      this.orderX += c.lookYaw; this.orderY += c.lookPitch
+      const m = Math.hypot(this.orderX, this.orderY)
+      if (m > WHEEL.maxLook) { this.orderX *= WHEEL.maxLook / m; this.orderY *= WHEEL.maxLook / m }
+      sel = wheelPick(ORDER_IDS.length, this.orderX, this.orderY, WHEEL.deadLook)
+    }
+    if (sel >= 0) this.orderSel = sel
+    c.lookYaw = 0; c.lookPitch = 0
+    this.combat.hud.setWheel(orderLabels(this.squad.ceased).map((name) => ({ name, ammo: '', held: false })), this.orderSel, true)
+  }
+
+  /** Step 76: carry out an order. Returns who took it ('' nobody). */
+  giveOrder(o: OrderId): string {
+    const sq = this.squad, p = this.player.pos, hud = this.combat.hud
+    if (o === 'cease') { sq.ceased = !sq.ceased; hud.banner('', sq.ceased ? 'Cease fire! The section holds its fire' : 'Fire at will!', 1.8); return 'all' }
+    if (o === 'back') { const n = sq.recallPosts(); hud.banner('', n.length ? `${n.length === 1 ? n[0] : `${n.length} men`} back to the line` : 'Everyone is in the line', 1.8); return n.join(', ') }
+    const i = nearest(sq.men.map((m) => ({ x: m.pos.x, z: m.pos.z, ok: m.alive && !m.errand && (!m.post || m.post.order === 'back') })), p.x, p.z, ORDERS.reach)
+    const m = sq.men[i]
+    if (!m) { hud.banner('', 'No one near enough to take the order', 1.6); return '' }
+    let at: THREE.Vector3
+    if (o === 'hold') { const a = ahead(p.x, p.z, this.player.yaw, ORDERS.ahead); at = new THREE.Vector3(a.x, groundAt(a.x, a.z), a.z) }
+    else if (o === 'follow') { const f = followSpot(p.x, p.z, this.player.yaw); at = new THREE.Vector3(f.x, groundAt(f.x, f.z), f.z) }
+    else if (o === 'guard') {
+      const a = ahead(p.x, p.z, this.player.yaw, ORDERS.ahead), xs = this.barricades.xs
+      const bx = xs[nearest(xs.map((x) => ({ x, z: T.front })), a.x, a.z)] ?? p.x
+      const z = (T.front + T.stepEdge) / 2 + 0.05
+      at = new THREE.Vector3(bx, groundAt(bx, z), z)
+    } else {
+      const guns = this.mgs.guns
+      const g = guns[nearest(guns.map((x) => ({ x: x.seat.x, z: x.seat.z })), p.x, p.z)]
+      if (!g) return ''
+      at = g.seat.clone()
+    }
+    sq.order(m, o, at)
+    hud.callout(m.name, o === 'follow' ? 'With you, sarge.' : o === 'gun' ? "On the gun!" : o === 'guard' ? 'Holding the barricade.' : 'Holding here.')
+    bus.emit('ordered', { order: o, who: m.name })
+    return m.name
   }
 
   /** A Storm Coil shot: the arc finds the body nearest the aim and jumps on down the chain; what it kills crumbles. */

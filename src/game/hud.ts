@@ -125,20 +125,21 @@ export class Hud {
   private wheelEl: HTMLElement | null = null
   private wheelKey = ''
   /** The weapon wheel (Step 45): the guns you carry round a circle, `sel` lit (-1: none); null hides it. */
-  setWheel(items: { name: string; ammo: string; held: boolean }[] | null, sel: number): void {
+  setWheel(items: { name: string; ammo: string; held: boolean }[] | null, sel: number, orders = false): void {
     if (!items) { if (this.wheelEl) this.wheelEl.classList.remove('on'); this.wheelKey = ''; return }
     if (!this.wheelEl) {
       this.wheelEl = document.createElement('div')
       this.wheelEl.className = 'wheel'
       this.waveEl.parentElement!.append(this.wheelEl)
     }
+    this.wheelEl.classList.toggle('orders', orders) // Step 76: the order wheel (wider, one line each)
     const key = JSON.stringify(items) + sel
     if (key !== this.wheelKey) {
       this.wheelKey = key
       const n = items.length
       this.wheelEl.innerHTML = '<i class="hub"></i>' + items.map((it, i) => {
         const a = (i / n) * Math.PI * 2
-        return `<div class="slot${i === sel ? ' sel' : ''}${it.held ? ' held' : ''}" style="left:calc(50% + ${(Math.sin(a) * 100).toFixed(1)}% * var(--wr));top:calc(50% - ${(Math.cos(a) * 100).toFixed(1)}% * var(--wr))"><b>${it.name}</b><span>${it.ammo}</span></div>`
+        return `<div class="slot${i === sel ? ' sel' : ''}${it.held ? ' held' : ''}" style="left:calc(50% + ${(Math.sin(a) * 100).toFixed(1)}% * var(--wr));top:calc(50% - ${(Math.cos(a) * 100).toFixed(1)}% * var(--wr))"><b>${it.name}</b>${it.ammo ? `<span>${it.ammo}</span>` : ''}</div>`
       }).join('')
     }
     this.wheelEl.classList.add('on')

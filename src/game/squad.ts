@@ -13,6 +13,7 @@ import { HitReact } from './reactions.ts'
 import { SQUAD, REVIVE, squadHitChance, squadHitPart, squadDamage } from './rules/squad.ts'
 import { manEffects, nerveHit, type Person } from './rules/people.ts'
 import { SKILL, learn, levelOf, boost } from './rules/skills.ts'
+import { ORDERS, followPace, type OrderId } from './rules/orders.ts'
 import { NERVE, settle, drift, jolt } from './rules/nerve.ts'
 import { buildGun } from './guns.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -72,6 +73,10 @@ class Soldier implements Defender {
   fx = manEffects(undefined)
   nerve = 75
   nerveT = Math.random() * 0.5
+  /** Step 76: an order: where he stands (a follower's spot is moved by the squad each frame) and which order. */
+  post: { at: THREE.Vector3; order: OrderId; pace: number } | null = null
+  /** On his post (not walking to it). */
+  get posted(): boolean { return !!this.post && Math.hypot(this.post.at.x - this.pos.x, this.post.at.z - this.pos.z) < 0.7 }
   constructor(readonly c: Character, public name: string, readonly home: THREE.Vector3) {
     dress(c, c.meta.gear ?? {})
     this.body = new Body(c)
@@ -108,6 +113,7 @@ class Soldier implements Defender {
       return
     }
     if (this.errand) { this.runErrand(dt); return }
+    if (this.post && !this.posted) { this.walkTo(this.post.at, dt, this.post.pace); return } // Step 76: going to his post
     // aim swings toward the wanted direction (not instantly)
     this.aimDir.lerp(this.wantDir, Math.min(1, dt * 3 * this.skill)).normalize()
     // turn the body (model faces +z) to the aim, flattened
@@ -129,6 +135,18 @@ class Soldier implements Defender {
     this.body.aim('neck_01', 'Head', new THREE.Vector3(this.aimDir.x * 0.3, 1, this.aimDir.z * 0.3).normalize(), 0.5)
     this.react.update(dt, this.body, this.c.root, this.c.model, false)
     poseHands(this.body, dt, this.camDist, this.reloading > 0 ? 'loose' : 'grip', 'trigger') // Characters: fingers round the rifle
+    this.placeRifle()
+  }
+
+  /** Step 76: walk (jog) toward `to`. */
+  private walkTo(to: THREE.Vector3, dt: number, pace: number): void {
+    const dx = to.x - this.pos.x, dz = to.z - this.pos.z, d = Math.hypot(dx, dz)
+    const step = Math.min(d, REVIVE.speed * pace * dt)
+    if (d > 1e-4) { this.pos.x += (dx / d) * step; this.pos.z += (dz / d) * step; this.c.root.rotation.y = Math.atan2(dx, dz) }
+    this.pos.y = groundAt(this.pos.x, this.pos.z)
+    this.body.play('Jog_Fwd_Loop', 0.2)
+    this.body.update(dt)
+    poseHands(this.body, dt, this.camDist, 'loose')
     this.placeRifle()
   }
 
@@ -284,9 +302,11 @@ export class Squad {
     this.blastK = Math.max(0, this.blastK - dt * 0.1)
     this.light.intensity = Math.max(0, this.light.intensity - dt * 600)
     for (const s of this.men) {
+      if (s.post?.order === 'follow' && this.leader) { const d = Math.hypot(s.pos.x - this.leader.x, s.pos.z - this.leader.z); this.leader.spot(s.post.at); s.post.pace = followPace(d) }
+      if (s.post?.order === 'back' && s.posted) { s.post = null; s.c.root.rotation.y = Math.PI }
       s.update(dt, cam)
       if (s.person && !s.alive && !s.mourned) { s.mourned = true; this.mourn(s) }
-      if (!s.alive || s.errand) continue
+      if (!s.alive || s.errand || (s.post && !s.posted)) continue
       if (s.person && (s.nerveT -= dt) <= 0) { s.nerveT = 0.5; this.steady(s, zombies) }
       // thinking: far soldiers less often
       s.thinkT -= dt
@@ -300,7 +320,7 @@ export class Squad {
         if (s.reloading <= 0) s.ammo = SQUAD.mag
         continue
       }
-      s.nextShot -= dt * this.fireMul
+      s.nextShot -= dt * this.fireMul * (this.ceased ? 0 : 1) * (s.post?.order === 'gun' ? ORDERS.gunRate : 1) // Step 76: cease fire; a man on a machine gun
       if (s.target && s.target.alive && s.nextShot <= 0) this.fire(s)
     }
     // rifles follow the hands (hidden for the dead)
@@ -351,7 +371,7 @@ export class Squad {
     }
     const m = s.muzzle(this.v)
     // sound (3D) and a puff of smoke; a flash of light when near the camera
-    this.audio.play('rifle', { at: m, volume: 0.75, ref: 6, reverb: 0.25 })
+    this.audio.play(s.post?.order === 'gun' ? 'mg' : 'rifle', { at: m, volume: 0.75, ref: 6, reverb: 0.25 })
     const fwd = this.v2.set(0, 0, -1).applyQuaternion(s.rifle.quaternion)
     this.puffs.burst(m, fwd, { count: 3, speed: 1.8, spread: 0.35, size: [0.1, 0.8], life: 1.8, alpha: 0.18, color: 0x6a6964, drag: 2.5, grav: 0.25 })
     if (s.camDist < 14) { this.light.position.copy(m); this.light.intensity = 30 }
@@ -380,6 +400,24 @@ export class Squad {
     }
   }
 
+  /** Step 76: the section holding its fire (Cease fire), and where you are (a follower keeps up). */
+  ceased = false
+  leader: { x: number; z: number; spot: (out: THREE.Vector3) => THREE.Vector3 } | null = null
+
+  /** Step 76: put a man on an order at `at` (follow: the squad moves his spot after you). */
+  order(s: Soldier, order: OrderId, at: THREE.Vector3): void {
+    if (order === 'follow') for (const m of this.men) if (m.post?.order === 'follow') m.post = null // one companion
+    s.post = { at: at.clone(), order, pace: 1 }
+    s.errand = null; s.target = null
+  }
+
+  /** Step 76: every man on an order walks back to his place in the line. */
+  recallPosts(): string[] {
+    const out: string[] = []
+    for (const s of this.men) if (s.post && s.alive) { s.post = { at: s.home.clone(), order: 'back', pace: 1.2 }; out.push(s.name) }
+    return out
+  }
+
   /** Step 74 (Last Stand): the fog, the dark (set by the game each frame) and the lanterns, for the men's nerve. */
   mood = { fog: 0, dark: 0 }
   lanterns: THREE.Vector3[] = []
@@ -393,7 +431,9 @@ export class Squad {
       s.fx = manEffects(p ?? undefined)
       s.nerve = p?.nerve ?? 75
       s.mourned = !s.alive
+      s.post = null
     })
+    this.ceased = false
   }
 
   /** Every half second: a man's nerve drifts toward where the fog, the dark, Howlers, his wounds, his mates and the
@@ -488,7 +528,8 @@ export class Squad {
   dawn(heal: (hp: number) => number = () => SQUAD.hp): void {
     const dead = this.men.flatMap((s, i) => (s.alive ? [] : [i]))
     this.lose(dead)
-    for (const s of this.men) if (s.alive) { s.hp = Math.max(1, heal(s.hp)); s.ammo = SQUAD.mag; s.reloading = 0; s.errand = null; s.target = null; s.c.root.position.copy(s.home) }
+    for (const s of this.men) if (s.alive) { s.hp = Math.max(1, heal(s.hp)); s.ammo = SQUAD.mag; s.reloading = 0; s.errand = null; s.post = null; s.target = null; s.c.root.position.copy(s.home) }
+    this.ceased = false
   }
 
   /** Report deaths for call-outs (call each frame after update). */
