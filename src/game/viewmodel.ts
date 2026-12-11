@@ -5,6 +5,9 @@
 // all the hand-made animations (no animation files: positions are eased along small timelines).
 import * as THREE from 'three'
 import { buildGun, caseGeometry, gunMats, GUNS, shellGeometry, type GunDef, type GunId, type GunModel } from './guns.ts'
+import type { Character } from '../engine/character.ts'
+import { Body } from '../engine/body.ts'
+import { poseHands, reach, turnHand, type HandShape } from '../engine/hands.ts'
 
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 /** 0..1 over [a, b] of t, eased. */
@@ -92,6 +95,11 @@ class Arm {
     scene.add(this.fore, this.upper)
     for (const m of [this.fore, this.upper]) m.frustumCulled = false
   }
+  /** Hide the stand-in hand and sleeves (the real arms are on). */
+  hide(): void {
+    for (const o of this.hand.children) o.visible = false
+    this.fore.visible = this.upper.visible = false
+  }
   /** Lay the sleeves from the wrist (just behind the hand) to a shoulder off-screen. */
   pose(wrist: THREE.Vector3, shoulder: THREE.Vector3): void {
     // elbow: below and outside the middle of wrist..shoulder
@@ -107,6 +115,155 @@ class Arm {
     m.position.copy(a)
     m.quaternion.copy(this.q.setFromUnitVectors(this.up, this.tmp.normalize()))
     m.scale.set(1, len, 1)
+  }
+}
+
+// ------------------------------------------------------------------ the real arms
+/**
+ * Your own soldier's arms in first person: the player's character (third.ts hands it over) stood just
+ * behind the camera with its head folded away, its arms reaching to the hand places on the gun, the
+ * hands turned and the fingers closed round the grips (hands.ts). Same hands, sleeves and skin
+ * (nails, knuckles, veins) as the body you see over the shoulder, instead of the ball-and-ring stand-ins.
+ */
+const FPARMS = {
+  /** Where the middle of the shoulders sits in view space (camera at 0, looking down -z), hip and aimed. */
+  hip: new THREE.Vector3(0.05, -0.45, 0.06),
+  ads: new THREE.Vector3(0.02, -0.47, 0.12),
+  /** How far in front of the palm the grip's centre sits (palm thickness + grip radius). */
+  palmIn: 0.024,
+  /** The view model's lights were set for the old dark stand-ins; this brings the body's own colours down to sit with the gun. */
+  tone: 0.8,
+  /**
+   * The view model's guns sit further out than a real man's arms reach (it's framed for the screen),
+   * so the arms are drawn a little bigger; first-person games all do this.
+   */
+  scale: 1.1,
+}
+const ARM_BONE = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/
+const FORE_BONE = /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/
+/**
+ * Keep only the arms of a skinned mesh (its geometry is copied first: it's shared). Skin: the forearm and
+ * hand only (the upper arm's skin is under the sleeve, and showed through where the cut left gaps);
+ * clothes: any triangle partly on an arm bone, so the sleeve stays whole up to the shoulder.
+ */
+function armsOnly(m: THREE.SkinnedMesh, side: 'l' | 'r'): THREE.BufferGeometry | null {
+  const g = m.geometry.clone()
+  const si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight')
+  if (!si || !sw) return null
+  const skin = /skin/.test((m.material as THREE.Material).name)
+  const re = skin ? FORE_BONE : ARM_BONE, need = skin ? 0.5 : 0.25
+  const arm = m.skeleton.bones.map((b) => re.test(b.name) && b.name.endsWith('_' + side))
+  const n = si.count, w = new Float32Array(n)
+  for (let v = 0; v < n; v++) {
+    let a = 0
+    for (let k = 0; k < 4; k++) if (arm[si.getComponent(v, k)]) a += sw.getComponent(v, k)
+    w[v] = a
+  }
+  const src = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i)
+  const keep: number[] = []
+  for (let t = 0; t < src.length; t += 3) {
+    if (w[src[t]] > need && w[src[t + 1]] > need && w[src[t + 2]] > need) keep.push(src[t], src[t + 1], src[t + 2])
+  }
+  if (!keep.length) return null
+  g.setIndex(keep)
+  g.clearGroups()
+  return g
+}
+
+class FpArms {
+  readonly b: Body
+  private v = new THREE.Vector3()
+  private w = new THREE.Vector3()
+  private n = new THREE.Vector3()
+  private t = new THREE.Vector3()
+  private mid0 = new THREE.Vector3()
+  private len = { l: 0, r: 0 }
+  private right: THREE.SkinnedMesh[] = []
+  constructor(scene: THREE.Scene, readonly c: Character) {
+    this.b = new Body(c)
+    c.root.rotation.y = Math.PI // the body faces +z; the view looks down -z
+    c.root.scale.setScalar(FPARMS.scale)
+    // only the arms: triangles mostly weighted to the arm, hand and finger bones are kept (the neck,
+    // shoulders and chest would crowd the camera and show their insides where it cuts them)
+    // each mesh is split in two, left arm and right arm, so the right can be put away while aiming
+    const meshes: THREE.SkinnedMesh[] = []
+    c.root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh) })
+    for (const m of meshes) {
+      const gl = armsOnly(m, 'l'), gr = armsOnly(m, 'r')
+      if (gr) { const r = m.clone(); r.geometry = gr; m.parent!.add(r); this.right.push(r) }
+      if (gl) m.geometry = gl
+      else m.visible = false
+    }
+    c.root.traverse((o) => {
+      o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      if (m && m.color) { m.color.multiplyScalar(FPARMS.tone); m.envMapIntensity *= FPARMS.tone }
+    })
+    scene.add(c.root)
+    c.root.updateMatrixWorld(true)
+    const bone = (n: string) => c.bones.get(n)!.getWorldPosition(new THREE.Vector3())
+    this.mid0.copy(bone('upperarm_l')).add(bone('upperarm_r')).multiplyScalar(0.5).sub(c.root.position)
+    for (const s of ['l', 'r'] as const) this.len[s] = bone(`upperarm_${s}`).distanceTo(bone(`lowerarm_${s}`)) + bone(`lowerarm_${s}`).distanceTo(bone(`hand_${s}`))
+  }
+
+  /**
+   * Pose for this frame. hr/hl: where the hands go (view space, the grip centres); gun: the held gun's
+   * root (for which way the grips run); onR/onL: whether each hand is on its grip (else it's working a
+   * bolt, holding a clip..., and keeps the arm's own turn); showL false lets the left arm drop away.
+   */
+  pose(dt: number, adsK: number, hr: THREE.Vector3, hl: THREE.Vector3, gun: THREE.Object3D, onR: boolean, onL: boolean, showL: boolean, pistol: boolean, shapes: [HandShape, HandShape]): void {
+    const b = this.b, c = this.c
+    b.update(dt) // puts back last frame's bends
+    // looking down the sights the firing hand is a hand's breadth from your eye: a sleeve over half the
+    // screen. The right arm is put away then (you'd see the gun and the support hand)
+    for (const m of this.right) m.visible = adsK < 0.45
+    // the shoulders where a man holding this gun would have them, moved in if the right hand can't reach
+    const want = this.v.copy(FPARMS.hip).lerp(FPARMS.ads, adsK)
+    c.root.position.copy(want).sub(this.mid0)
+    c.root.updateMatrixWorld(true)
+    const sh = c.bones.get('upperarm_r')!.getWorldPosition(this.w)
+    const far = sh.distanceTo(hr) - this.len.r * 0.93
+    if (far > 0) { c.root.position.addScaledVector(this.t.copy(hr).sub(sh).normalize(), far); c.root.updateMatrixWorld(true) }
+    // which way the gun's grips run (view space)
+    gun.updateMatrixWorld(true)
+    const X = this.n.set(1, 0, 0).transformDirection(gun.matrixWorld).clone()
+    const Y = this.n.set(0, 1, 0).transformDirection(gun.matrixWorld).clone()
+    const Fw = this.n.set(0, 0, -1).transformDirection(gun.matrixWorld).clone()
+    const fingR = Y.clone().multiplyScalar(-0.85).addScaledVector(Fw, pistol ? 0.25 : 0.45), palmR = X.clone().negate()
+    // (turnHand's palm side is index-minus-pinky x fingers, which on a left hand is the back of the hand,
+    // so the left 'palm' given is -Y to have the real palm facing up under the wood)
+    const fingL = X.clone().addScaledVector(Fw, 0.4).addScaledVector(Y, 0.05), palmL = Y.clone().negate()
+    // the right elbow comes up and out to the side when aiming (a shooter's 'wing'), so the forearm runs
+    // away to the right instead of up through the view
+    this.hand('r', hr, new THREE.Vector3(0.7, -1, 0.3).lerp(new THREE.Vector3(1, -0.1, 0.5), adsK), onR ? fingR : null, palmR)
+    if (showL) {
+      // a fore-end past the left arm's reach: the hand slides back along the gun (under the magazine)
+      const ls = c.bones.get('upperarm_l')!.getWorldPosition(this.w)
+      const back = this.n.copy(Fw).negate()
+      for (let i = 0; i < 20 && hl.distanceTo(ls) > this.len.l * 0.96 && hl.distanceTo(hr) > 0.16; i++) hl.addScaledVector(back, 0.02)
+      this.hand('l', hl, new THREE.Vector3(-0.7, -1, 0.2), onL ? fingL : null, palmL)
+    }
+    else reach(b, 'l', this.t.set(-0.32, -0.95, 0.15), new THREE.Vector3(-0.7, -1, 0.2))
+    poseHands(b, dt, 0, shapes[0], shapes[1])
+  }
+
+  /** Reach, turn the hand, then shift the wrist so the grip sits in the palm, not at the wrist. */
+  private hand(s: 'l' | 'r', grip: THREE.Vector3, pole: THREE.Vector3, fingers: THREE.Vector3 | null, palm: THREE.Vector3): void {
+    const b = this.b
+    const target = this.t.copy(grip)
+    for (let i = 0; i < 3; i++) {
+      reach(b, s, target, pole)
+      if (fingers) turnHand(b, s, fingers, palm)
+      if (i === 2) break
+      // the grip belongs in front of the palm's middle (between the wrist and the knuckles)
+      const wrist = b.bone(`hand_${s}`)!.getWorldPosition(this.v)
+      const knuckle = b.bone(`middle_01_${s}`)!.getWorldPosition(this.w)
+      const i1 = b.bone(`index_01_${s}`)!.getWorldPosition(new THREE.Vector3()), p1 = b.bone(`pinky_01_${s}`)!.getWorldPosition(new THREE.Vector3())
+      const fd = knuckle.clone().sub(wrist).normalize()
+      const pn = this.n.crossVectors(i1.sub(p1), fd).normalize().multiplyScalar(s === 'l' ? -1 : 1) // the real palm side
+      const pc = wrist.add(knuckle).multiplyScalar(0.5).addScaledVector(pn, FPARMS.palmIn)
+      target.add(this.w.copy(grip).sub(pc))
+    }
   }
 }
 
@@ -181,6 +338,9 @@ export class ViewModel {
   private wantGun: GunId | null = null
   private armR: Arm
   private armL: Arm
+  private arms: FpArms | null = null
+  /** False while over the shoulder (third.ts): the first-person arms aren't drawn, so aren't posed. */
+  drawArms = true
   private flash: THREE.Mesh
   private cases: Case[] = []
   private caseGeo = { rifle: caseGeometry(true), pistol: caseGeometry(false), shell: shellGeometry() }
@@ -223,6 +383,14 @@ export class ViewModel {
   stride = 0
   private v = new THREE.Vector3()
   private v2 = new THREE.Vector3()
+
+  /** Use the player's own character for the arms (third.ts passes a copy once loaded). */
+  useArms(c: Character): void {
+    if (this.arms) return
+    this.arms = new FpArms(this.scene, c)
+    this.armR.hide()
+    this.armL.hide()
+  }
 
   constructor(private ev: GunEvents) {
     this.scene.add(this.sun, this.sun.target, this.hemi, this.flashLight, this.rig)
@@ -290,9 +458,9 @@ export class ViewModel {
   /** 0 (hip) .. 1 (looking down the sights). */
   get ads(): number { return this.adsK }
 
-  setEnv(env: THREE.Texture | null, sunDir: THREE.Vector3, sunColor: THREE.Color, sunI: number, hemiSky: THREE.Color, hemiGround: THREE.Color, hemiI: number): void {
+  setEnv(env: THREE.Texture | null, sunDir: THREE.Vector3, sunColor: THREE.Color, sunI: number, hemiSky: THREE.Color, hemiGround: THREE.Color, hemiI: number, envI = 1): void {
     this.scene.environment = env
-    this.scene.environmentIntensity = 1.0
+    this.scene.environmentIntensity = envI // the world's (a quarter at night): skin glowed white under the full one
     this.sun.color.copy(sunColor); this.sun.intensity = sunI * 0.9
     this.hemi.color.copy(hemiSky); this.hemi.groundColor.copy(hemiGround); this.hemi.intensity = hemiI
     this.sunWorld.copy(sunDir)
@@ -550,13 +718,20 @@ export class ViewModel {
     this.flash.lookAt(this.camera.position)
     // sleeves: from each wrist to a shoulder behind and below the camera
     this.scene.updateMatrixWorld()
+    if (this.arms && this.drawArms) {
+      const onR = handR.distanceTo(model.gripR) < 0.01, onL = showL && handL.distanceTo(model.gripL) < 0.1
+      this.arms.pose(dt, this.adsK, this.armR.hand.getWorldPosition(new THREE.Vector3()), this.armL.hand.getWorldPosition(new THREE.Vector3()), model.root,
+        onR, onL, showL, id === 'pistol', [!showL ? 'loose' : onL ? (id === 'pistol' ? 'grip' : 'cradle') : 'loose', onR ? 'trigger' : 'loose'])
+    }
     const wr = this.armR.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))
     const wl = this.armL.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))
     const shR = new THREE.Vector3(0.24, -0.32, 0.2 - this.adsK * 0.05)
     const shL = new THREE.Vector3(-0.2, -0.42, 0.2)
-    this.armR.pose(wr, shR)
-    if (showL) this.armL.pose(wl, shL)
-    else this.armL.pose(new THREE.Vector3(-0.3, -0.7, 0), shL)
+    if (!this.arms) {
+      this.armR.pose(wr, shR)
+      if (showL) this.armL.pose(wl, shL)
+      else this.armL.pose(new THREE.Vector3(-0.3, -0.7, 0), shL)
+    }
 
     // ---- flying cases
     for (let i = this.cases.length - 1; i >= 0; i--) {

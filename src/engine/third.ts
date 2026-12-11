@@ -15,7 +15,7 @@ import { fitFov } from './orient.ts'
 import { loadCharacter, setDetail, type Character } from './character.ts'
 import { Body } from './body.ts'
 import { playStride, plantFeet, twoBone } from './gait.ts'
-import { handsOf } from './hands.ts'
+import { handsOf, reach, turnHand } from './hands.ts'
 import { CamFeel, easeAim } from './camfeel.ts'
 import { JumpFeel } from './landing.ts'
 import { floorAt, ladderAt, type Ladder, type Walkable } from './collide.ts'
@@ -116,6 +116,7 @@ export class ThirdPerson {
     if (this.c) this.c.root.visible = show
     for (const [id, g] of this.guns) g.root.visible = show && id === this.gunId
     if (!show) this.fx?.quench()
+    if (this.gunState) this.gunState.drawArms = !this._on
   }
   c: Character | null = null
   private body: Body | null = null
@@ -182,6 +183,8 @@ export class ThirdPerson {
     this.body.play('Idle_Loop')
     this.scene.add(c.root)
     this.fx = new GunFx(this.scene)
+    // a second copy of the same soldier for the first-person arms (real hands and sleeves)
+    void loadCharacter(url, { lod: false }).then((a) => { setDetail(a, 'high'); this.gunState?.useArms(a) }).catch(() => {})
     for (const id of ['rifle', 'pistol', 'mg', 'shotgun'] as GunId[]) {
       const g = buildGun(id)
       if (g.parts.clip) g.parts.clip.visible = id !== 'rifle' // the rifle's stripper clip only shows while reloading
@@ -194,6 +197,7 @@ export class ThirdPerson {
       this.scene.add(g.root)
       this.guns.set(id, g)
     }
+    this.showBody() // hidden if the game starts in first person
   }
 
   /** World position of the held gun's muzzle (for the flash and smoke); null in first person (the view model's). */
@@ -694,57 +698,7 @@ export class ThirdPerson {
 }
 
 const _q = new THREE.Quaternion()
-const _o = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Vector3(), _h = new THREE.Vector3(), _d = new THREE.Vector3(), _p = new THREE.Vector3()
+const _o = new THREE.Vector3(), _s = new THREE.Vector3(), _e = new THREE.Vector3(), _h = new THREE.Vector3()
 
-/**
- * Two-bone reach: bend the arm on `side` so its hand lands on `target` (world), the elbow pointing
- * toward `pole`. The bone lengths are the model's own.
- */
-const _tf = new THREE.Vector3(), _tn = new THREE.Vector3(), _ta = new THREE.Vector3(), _tx = new THREE.Vector3(), _ty = new THREE.Vector3(), _tz = new THREE.Vector3()
-const _m0 = new THREE.Matrix4(), _m1 = new THREE.Matrix4(), _tq = new THREE.Quaternion(), _tw = new THREE.Quaternion()
-function basis(f: THREE.Vector3, n: THREE.Vector3, out: THREE.Matrix4): THREE.Matrix4 {
-  _tx.copy(f).normalize()
-  _ty.copy(n).addScaledVector(_tx, -n.dot(_tx)).normalize()
-  _tz.crossVectors(_tx, _ty)
-  return out.makeBasis(_tx, _ty, _tz)
-}
-/**
- * Turn a hand about the wrist so its fingers point along `fingers` and its palm faces `palm` (world).
- * Palm side: the side the fingers curl to (hands.ts: about index minus pinky knuckle).
- */
-export function turnHand(b: Body, side: 'l' | 'r', fingers: THREE.Vector3, palm: THREE.Vector3): void {
-  const hand = b.bone(`hand_${side}`), mid = b.bone(`middle_01_${side}`), i1 = b.bone(`index_01_${side}`), p1 = b.bone(`pinky_01_${side}`)
-  if (!hand || !mid || !i1 || !p1 || !hand.parent) return
-  hand.updateMatrixWorld(true)
-  const h = hand.getWorldPosition(_s)
-  _tf.copy(mid.getWorldPosition(_e)).sub(h).normalize()
-  _ta.copy(i1.getWorldPosition(_e)).sub(p1.getWorldPosition(_h))
-  _tn.crossVectors(_ta, _tf).normalize()
-  // the turn from the hand's frame now to the wanted one
-  basis(_tf, _tn, _m0).transpose()
-  basis(fingers, palm, _m1).multiply(_m0)
-  _tq.setFromRotationMatrix(_m1)
-  hand.getWorldQuaternion(_tw).premultiply(_tq)
-  hand.quaternion.copy(hand.parent.getWorldQuaternion(_tq).invert().multiply(_tw))
-  hand.updateMatrixWorld(true)
-}
-
-export function reach(b: Body, side: 'l' | 'r', target: THREE.Vector3, pole: THREE.Vector3): void {
-  const up = b.bone(`upperarm_${side}`), lo = b.bone(`lowerarm_${side}`), hand = b.bone(`hand_${side}`)
-  if (!up || !lo || !hand) return
-  up.getWorldPosition(_s)
-  lo.getWorldPosition(_e)
-  hand.getWorldPosition(_h)
-  const l1 = _s.distanceTo(_e), l2 = _e.distanceTo(_h)
-  _d.copy(target).sub(_s)
-  const d = THREE.MathUtils.clamp(_d.length(), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3)
-  _d.normalize()
-  const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
-  const h = Math.sqrt(Math.max(0, l1 * l1 - a * a))
-  // the bend direction: the pole with its part along the reach line removed
-  _p.copy(pole).addScaledVector(_d, -pole.dot(_d)).normalize()
-  const elbow = _e.copy(_s).addScaledVector(_d, a).addScaledVector(_p, h)
-  b.aim(`upperarm_${side}`, `lowerarm_${side}`, elbow.clone().sub(_s), 1)
-  const e2 = lo.getWorldPosition(new THREE.Vector3())
-  b.aim(`lowerarm_${side}`, `hand_${side}`, _h.copy(_s).addScaledVector(_d, d).sub(e2), 1)
-}
+// reach() and turnHand() moved to hands.ts (the first-person arms use them too); re-exported here
+export { reach, turnHand } from './hands.ts'

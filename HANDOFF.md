@@ -562,6 +562,18 @@ change to a line or two, says so in its commit message, and notes it in its sect
   flash, and gives case sounds back to the view model. `third.muzzle()` returns null in first person, and
   combat.ts then uses the camera muzzle. game.ts already checks `third.on` every frame for the camera and the
   view model, so a Settings toggle only needs to call `game.third.setOn(...)`.
+- **First-person arms are the soldier's own (`viewmodel.ts` FpArms).** third.ts loads a second copy of the player's
+  soldier and gives it to `vm.useArms()`. Only the arms are kept (skin from the forearm down, the sleeves up to
+  the shoulder; split left/right) and stood behind the camera, reaching to the view model's hand places with
+  `reach`/`turnHand` (now in hands.ts) and the palm centred on the grip, with fingers from hands.ts (trigger,
+  'cradle' for a support hand under the wood). Real hands work the bolt, the pump, the clips and the pan.
+  Aiming puts the right arm away (the firing hand is a hand's breadth from the eye). Tuning in `FPARMS`
+  (shoulder place hip/ads, palmIn, tone, scale 1.1: the view model's guns sit further out than real arms reach).
+  The old ball-and-ring hands are kept as a fallback until the copy loads.
+  - Fixes: the view model's env light now follows the world's (`setEnv(..., envI)`, game.ts passes
+    `scene.environmentIntensity`, flagged); it was full strength at night and made skin glow white.
+    `third.load()` hides the body when starting in first person (it stood in the world, seen up close).
+  - Left-hand note: turnHand's 'palm' (index - pinky x fingers) is the back of a LEFT hand; pass -palm.
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).
 - Ladder and parapet sounds: soundscape.update takes `climbing` (game.ts passes player.climbing): a wooden knock per rung (every 0.314 m), a step off at the top. Zombies changing state to 'climb' (sandbag scrape) and then 'trench' (thud dropping in) are heard from zombie.state.
