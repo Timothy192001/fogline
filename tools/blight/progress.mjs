@@ -12,9 +12,10 @@ for (const line of log.split('\n')) { const m = line.match(/^(\w+) Blighthold St
 const rows = fs.readFileSync(F, 'utf8').split('\n')
 let done = 0
 const out = rows.map((r) => {
-  const m = r.match(/^\| (\d+) \| (.*?) \| (.*?) \| (.*?) \| (.*?) \|$/)
-  if (!m) return r
-  let [, n, title, st, commit, nt] = m
+  if (!/^\| \d+ \|/.test(r)) return r
+  const cells = r.split('|').slice(1, -1).map((c) => c.trim())
+  if (cells.length !== 5) return r
+  let [n, title, st, commit, nt] = cells
   if (step && n === step) {
     if (!OK.includes(status)) throw new Error('status must be one of ' + OK.join(', '))
     st = status; if (note !== undefined) nt = note.replace(/\|/g, '/')
