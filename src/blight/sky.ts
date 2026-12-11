@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { sunDirection, SKIES } from '../engine/sky.ts'
 import { moonLux } from './light.ts'
+import { FOG_UNIFORMS, fogGlsl } from './fog.ts'
 
 export const NIGHT_SKY = {
   /** Sky colours (sRGB): horizon, middle, top. */
@@ -69,6 +70,7 @@ export class NightSky {
         uCover: { value: n.cover }, uVeil: { value: 0 }, uStarFade: { value: 1 }, uTime: { value: 0 },
         uStarDensity: { value: n.starDensity }, uStarBright: { value: n.starBright },
         uMoonSize: { value: n.moonSize }, uMoonBright: { value: n.moonBright }, uHalo: { value: n.halo },
+        ...FOG_UNIFORMS,
       },
       vertexShader: /* glsl */ `
         varying vec3 vDir;
@@ -81,6 +83,7 @@ export class NightSky {
         uniform vec3 uHorizon, uMid, uZenith, uCloudLit, uCloudShade, uFog, uMoon, uMoonColor;
         uniform float uCover, uVeil, uStarFade, uTime, uStarDensity, uStarBright, uMoonSize, uMoonBright, uHalo;
         varying vec3 vDir;
+        ${fogGlsl()}
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
         float noise(vec2 p) {
@@ -129,6 +132,8 @@ export class NightSky {
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          // the fires' and moon's light in the fog toward the sky (same as on fogged surfaces, 150 m deep)
+          gl_FragColor.rgb += bfInscatter(cameraPosition, d, 150.0, 1.0 - smoothstep(0.0, 0.35, d.y) * 0.6);
         }`,
     })
     sky.material = this.material

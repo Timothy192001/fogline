@@ -13,7 +13,9 @@ import { segSegDist } from './geom.ts'
 import type { BlightApp } from './app.ts'
 import type { Controls } from '../engine/input.ts'
 import { spotById, type Spot } from './spots.ts'
-import { NightSky } from './sky.ts'
+import { NightSky, moonDim } from './sky.ts'
+import { fogForWave, setFogLights, clearFogLights } from './fog.ts'
+import { sunDirection, SKIES } from '../engine/sky.ts'
 import { Shadows } from './shadows.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, type SeenLight } from './light.ts'
@@ -22,7 +24,6 @@ export const SHELL = {
   /** How many dead walk at once, where they come from (z), their swing damage and reach. */
   dead: 5, spawnZ: [-24, -38], spawnX: 26, hitDamage: 10, reach: 1.1, hitDelay: 0.4, attackEvery: 1.6,
   playerHp: 100, regenAfter: 6, regen: 3,
-  fog: 0.032,
 }
 
 const KINDS: [string, DeadKind][] = [['stand_dead_thin', 'shambler'], ['stand_dead_thin', 'shambler'], ['stand_dead_heavy', 'tank'], ['stand_dead_runner', 'shambler'], ['stand_dead_crawler', 'crawler']]
@@ -49,6 +50,9 @@ export class World {
   debug = { minGap: 9, cuts: 0, hits: 0 }
   /** Tuning tables, reachable from tests and the console (window.blight.world.tune). */
   readonly tune = { HERO, SHELL }
+  /** Wave number (fog thickens each wave; the shell has one endless wave). */
+  wave = 1
+  private moonDir = new THREE.Vector3(...sunDirection(SKIES.blight))
   /** Eye adaptation (High/Ultra ease the exposure between dark fields and lit squares). */
   eye: EyeAdapt
   /** Stars, moon and drifting cloud (Step 15). */
@@ -65,12 +69,12 @@ export class World {
     this.root.name = 'thornwick'
     this.tracker.add(app.stage.scene, this.root)
     const scene = app.stage.scene
-    ;(scene.fog as THREE.FogExp2).density = SHELL.fog
+    ;(scene.fog as THREE.FogExp2).density = fogForWave(this.wave)
     applyMoon(app.stage.sun, app.stage.hemi)
     this.baseExposure = applyTone(app.stage.renderer)
     this.eye = new EyeAdapt(app.tier.post.eyeAdapt)
     this.sky = new NightSky(app.stage.sky, app.stage.sun)
-    this.village = buildVillage(this.tracker, app.tier.fireLights, app.tier.fireShadows)
+    this.village = buildVillage(this.tracker, app.tier.fireLights, app.tier.fireShadows, !app.tier.post.volumetric)
     this.root.add(this.village.group)
     this.shadows = new Shadows(this.tracker, app.stage, app.tier, app.tierName)
     this.shadows.setup(this.village.group)
@@ -164,7 +168,10 @@ export class World {
       if (c.firePressed) this.hero.swing()
     }
     this.village.update(dt, this.time, this.app.stage.camera.position)
-    this.sky.update(dt, (this.app.stage.scene.fog as THREE.FogExp2).density)
+    const fog = this.app.stage.scene.fog as THREE.FogExp2
+    fog.density += (fogForWave(this.wave) - fog.density) * Math.min(1, dt * 0.1) // thickens slowly between waves
+    this.sky.update(dt, fog.density)
+    setFogLights(this.village.fires.lights, this.moonDir, moonDim(this.sky.veil), this.app.tier.post.volumetric, fog.density)
     this.adaptEye(dt)
     this.hero.update(live ? dt : dt * 0.5, this.player)
     const cam = app.stage.camera
@@ -276,6 +283,7 @@ export class World {
   dispose(): void {
     this.app.input.showTouch(false)
     this.app.input.releaseMouse()
+    clearFogLights()
     this.shadows.dispose()
     this.sky.dispose()
     this.probes?.dispose()

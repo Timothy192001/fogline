@@ -727,6 +727,14 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - The Bench fits the key light's shadow box to the view (tight for hand/nails/eye/mouth). The Bench "hero" item
   shows the sword in the hand.
 
+### Blighthold: fog (Step 19)
+- `src/blight/fog.ts` patches three's fog shader chunks once, when Blighthold starts (`installFog()` in app.ts). It
+  adds height fog with thicker areas (fields, marsh) and, on High/Ultra, the real fire lights' glow in the fog plus
+  the moon's forward glow. Its uniforms are shared arrays added to every built-in material
+  (`FOG_UNIFORMS`), set once a frame by `setFogLights()`. The night sky shader uses the same GLSL (`fogGlsl()`).
+- Because the patch is global, any built-in material in Blighthold gets it. ShaderMaterials with `fog: true` must add
+  `FOG_UNIFORMS` to their uniforms.
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
@@ -736,6 +744,8 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Fire flicker and glow: `FIRE` at the top of `src/blight/fire.ts` (sway, flutter, gusts, wobble, glow size).
 - Light probes: `PROBES` at the top of `src/blight/probes.ts` (grid area, spacing, `gain` for how strong the bounce is).
 - Shadows: `SHADOWS` at the top of `src/blight/shadows.ts` (cascade reach, bias, Medium box size, blob size).
+- Fog: `FOG` at the top of `src/blight/fog.ts` (thickness, how much each wave adds, ground fog height, thick areas,
+  how much the fires and the moon glow in it). Fire glow sprites (Low/Medium): `FIRE.halo` in fire.ts.
 - Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,

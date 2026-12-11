@@ -45,7 +45,7 @@ export function paintTexture(t: Tracker, size: number, paint: (g: CanvasRenderin
 
 const rnd = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
 
-export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0): Village {
+export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0, halos = false): Village {
   const group = new THREE.Group()
   group.name = 'village'
   const r = rnd(7)
@@ -110,7 +110,7 @@ export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0): V
   })
   const postMat = new THREE.MeshStandardMaterial({ color: 0x2a1e14, roughness: 0.9 })
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x1c1b1a, roughness: 0.6, metalness: 0.8 })
-  const fires = new FireLights(t, fireLights, fireShadows)
+  const fires = new FireLights(t, fireLights, fireShadows, halos)
   group.add(fires.group)
   const torches: Torch[] = []
   const addFire = (kind: FireKind, x: number, z: number) => {

@@ -22,6 +22,9 @@ export const FIRE = {
   /** Glow decal radius (m) per kind on the ground, and how bright. */
   glow: { torch: 3.2, brazier: 5, beacon: 12, candle: 0.8, forge: 4 } as Record<FireKind, number>,
   glowStrength: 0.55,
+  /** Low/Medium (no light in the fog): a soft camera-facing glow sprite around each fire, size (m) per kind. */
+  halo: { torch: 1.8, brazier: 2.8, beacon: 9, candle: 0.5, forge: 2.4 } as Record<FireKind, number>,
+  haloStrength: 0.22,
   /** Shadow map size for fire lights that cast shadows. */
   shadowMap: 512,
 }
@@ -50,6 +53,7 @@ export interface FireSource {
   /** Current flicker (read by flame sprites). */
   f: number
   glow: THREE.Mesh | null
+  halo: THREE.Sprite | null
 }
 
 /** Indices of the `n` sources nearest `p` (stable order: nearest first). */
@@ -67,7 +71,10 @@ export class FireLights {
   private repickIn = 0
   private glowTex: THREE.Texture
 
-  constructor(t: Tracker, lights: number, shadows: number) {
+  private halos: boolean
+
+  constructor(t: Tracker, lights: number, shadows: number, halos = false) {
+    this.halos = halos
     this.group.name = 'fire-lights'
     for (let i = 0; i < lights; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 16, 2)
@@ -109,7 +116,18 @@ export class FireLights {
       glow.name = `glow-${kind}`
       this.group.add(glow)
     }
-    const s: FireSource = { pos: pos.clone(), kind, seed, f: 1, glow }
+    let halo: THREE.Sprite | null = null
+    if (this.halos) {
+      halo = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: this.glowTex, color: kelvinColor(LIGHTS[kind].kelvin), transparent: true, opacity: FIRE.haloStrength,
+        blending: THREE.AdditiveBlending, depthWrite: false, fog: true,
+      }))
+      halo.scale.setScalar(FIRE.halo[kind])
+      halo.position.copy(pos)
+      halo.name = `halo-${kind}`
+      this.group.add(halo)
+    }
+    const s: FireSource = { pos: pos.clone(), kind, seed, f: 1, glow, halo }
     this.sources.push(s)
     this.repickIn = 0
     return s
@@ -125,6 +143,9 @@ export class FireLights {
 
   /** Let the lights follow the camera again (after `focus`). */
   release(): void { this.repickIn = 0 }
+
+  /** The real lights, nearest fire first (for the light in the fog). */
+  get lights(): THREE.PointLight[] { return this.slots.map((s) => s.light) }
 
   /** What the eye sees (light.ts luxAt): every fire as a point of its candela times its flicker. */
   seen(): { position: THREE.Vector3; intensity: number }[] {
@@ -145,6 +166,7 @@ export class FireLights {
         const real = lit.get(i) ?? 0
         ;(s.glow.material as THREE.MeshBasicMaterial).opacity = FIRE.glowStrength * s.f * (1 - 0.55 * real)
       }
+      if (s.halo) (s.halo.material as THREE.SpriteMaterial).opacity = FIRE.haloStrength * s.f
     })
     this.repickIn -= dt
     if (this.repickIn <= 0) {
