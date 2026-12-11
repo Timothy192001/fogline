@@ -8,6 +8,7 @@ import type { Tracker } from './memory.ts'
 import { FireLights, type FireSource } from './fire.ts'
 import { WET } from './wet.ts'
 import type { FireKind } from './light.ts'
+import type { TexSlot } from './textures.ts'
 
 export const SQUARE = {
   /** The wall runs along z = wallZ, with the gate gap |x| < gateHalf. */
@@ -19,6 +20,8 @@ export const SQUARE = {
 
 /** Where the lean-to shelter stands (probe test spot). */
 export const SHELTER = { x: -13, z: 6 }
+/** How often each shipped texture repeats on its surfaces (ground: tiles across the 240 m plane, ~3 m each). */
+export const TEX_REPEAT = { mud: 80, stone: [4, 1] as [number, number], planks: [1, 1] as [number, number], barrel: [2, 1] as [number, number] }
 
 export interface Torch { pos: THREE.Vector3; src: FireSource; flame: THREE.Sprite; size: number }
 
@@ -27,6 +30,8 @@ export interface Village {
   walk: Walkable
   torches: Torch[]
   fires: FireLights
+  /** Material slots that wear the shipped texture sets (textures.ts); painted stand-ins until those load. */
+  texSlots: TexSlot[]
   /** Materials that get darker and shinier in rain (wet.ts). */
   wetMats: THREE.MeshStandardMaterial[]
   ground(x: number, z: number): number
@@ -145,13 +150,14 @@ export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0, ha
   addFire('torch', 11, SQUARE.wallZ + 1.4)
   addFire('brazier', -5, -1)
   addFire('brazier', 6, 5)
+  const shedMat = new THREE.MeshStandardMaterial({ map: plank, roughness: 0.9 })
   // a lean-to shelter (a roof on four posts) away from the fires: the light probe test spot (Step 17)
   {
     const x = SHELTER.x, z = SHELTER.z
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(4, 0.15, 3), new THREE.MeshStandardMaterial({ map: plank, roughness: 0.9 }))
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(4, 0.15, 3), shedMat)
     roof.position.set(x, 2.45, z); roof.rotation.x = 0.12; roof.castShadow = roof.receiveShadow = true
     group.add(roof)
-    const back = new THREE.Mesh(new THREE.BoxGeometry(4, 2.4, 0.12), new THREE.MeshStandardMaterial({ map: plank, roughness: 0.9 }))
+    const back = new THREE.Mesh(new THREE.BoxGeometry(4, 2.4, 0.12), shedMat)
     back.position.set(x, 1.2, z + 1.45); back.castShadow = back.receiveShadow = true
     group.add(back)
     boxes.push({ minX: x - 2, maxX: x + 2, minZ: z + 1.38, maxZ: z + 1.52, top: 2.4 })
@@ -194,7 +200,14 @@ export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0, ha
   const walk: Walkable = { ground: () => 0, boxes, ladders: [], minX: -110, maxX: 110, minZ: -110, maxZ: 110 }
   return {
     group, walk, torches, ground: () => 0,
-    wetMats: [ground.material as THREE.MeshStandardMaterial, wallMat, leafMat, barrelMat, postMat],
+    wetMats: [ground.material as THREE.MeshStandardMaterial, wallMat, leafMat, barrelMat, postMat, shedMat],
+    texSlots: [
+      { set: 'mud', mats: [ground.material as THREE.MeshStandardMaterial], repeat: [TEX_REPEAT.mud, TEX_REPEAT.mud] },
+      { set: 'stone', mats: [wallMat], repeat: TEX_REPEAT.stone },
+      { set: 'wood', mats: [leafMat], repeat: TEX_REPEAT.planks, turn: 1 }, // gate boards upright
+      { set: 'wood', mats: [shedMat], repeat: TEX_REPEAT.planks },
+      { set: 'wood', mats: [barrelMat], repeat: TEX_REPEAT.barrel },
+    ],
     fires,
     update(dt, _time, camera) {
       fires.update(dt, camera)

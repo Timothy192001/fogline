@@ -88,3 +88,13 @@ Photo-scanned surface detail baked into the uniform, webbing and boot textures a
 
 Tunic details, webbing, pouches, haversack, rank chevrons, puttees, zombie skin, wounds and lividity are painted
 by code (`tools/forge/kit.py`, `tools/forge/trench.py`): original.
+
+## Blighthold textures (Step 24)
+Built by `tools/blight/textures.mjs` from 2k sources (resized, ORM-packed, KTX2 + WebP); list in `tools/blight/texture-sources.json`.
+
+| Files | Source | Author | Licence |
+|---|---|---|---|
+| `public/blight/textures/*/mud_*` | https://polyhaven.com/a/brown_mud_02 | Rob Tuytel / Poly Haven | CC0 |
+| `public/blight/textures/*/stone_*` | https://polyhaven.com/a/castle_wall_varriation | Rob Tuytel / Poly Haven | CC0 |
+| `public/blight/textures/*/wood_*` | https://polyhaven.com/a/brown_planks_04 | Rob Tuytel / Poly Haven | CC0 |
+| `public/blight/basis/basis_transcoder.*` | three.js (examples/jsm/libs/basis), Binomial Basis Universal | Binomial LLC | Apache-2.0 |

@@ -20,6 +20,16 @@ export function textureBytes(w: number, h: number, bpp: number, mips = true, lay
   return Math.round(w * h * bpp * (mips ? 4 / 3 : 1) * layers)
 }
 
+/**
+ * GPU bytes of one Blighthold texture set (colour + normal + ORM, square, with mips): Basis-compressed
+ * (ETC1S colour and ORM transcode to ETC2/BC1 at 0.5 B/px; UASTC normals to ASTC/BC7 at 1 B/px, or ETC1S at 0.5)
+ * or the same maps as plain RGBA8 (4 B/px).
+ */
+export function textureSetBytes(size: number, compressed: boolean, uastcNormal = true): number {
+  if (!compressed) return 3 * textureBytes(size, size, 4)
+  return 2 * textureBytes(size, size, 0.5) + textureBytes(size, size, uastcNormal ? 1 : 0.5)
+}
+
 /** Estimated bytes for a render target (colour + optional depth). */
 export function targetBytes(w: number, h: number, bpp = 4, depth = true, samples = 0): number {
   const s = Math.max(1, samples)
@@ -87,10 +97,19 @@ export class Tracker {
   timeout(fn: () => void, ms: number): number { const id = setTimeout(() => { this.timers.delete(id as unknown as number); fn() }, ms) as unknown as number; this.timers.add(id); return id }
   interval(fn: () => void, ms: number): number { const id = setInterval(fn, ms) as unknown as number; this.intervals.add(id); return id }
 
+  /** Free one tracked texture now (a smaller texture set swapped out for a bigger one). */
+  release(tex: THREE.Texture): void {
+    tex.dispose()
+    this.texs.delete(tex)
+  }
+
   /** Estimated GPU memory of everything tracked. */
   estimate(): MemoryEstimate {
     let textures = 0, geometry = 0, targets = 0, audio = 0
+    const seen = new Set<unknown>() // clones share one upload (texture.source)
     for (const t of this.texs) {
+      if (seen.has(t.source)) continue
+      seen.add(t.source)
       const img = t.image as { width?: number; height?: number; depth?: number } | undefined
       const w = img?.width ?? 0, h = img?.height ?? 0
       if (!w || !h) continue

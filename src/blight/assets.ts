@@ -4,7 +4,7 @@ import { FILES } from './manifest.ts'
 
 export type Tier = 'low' | 'medium' | 'high' | 'ultra'
 export const TIER_ORDER: Tier[] = ['low', 'medium', 'high', 'ultra']
-export type AssetKind = 'glb' | 'texture' | 'audio' | 'json'
+export type AssetKind = 'glb' | 'texture' | 'audio' | 'json' | 'code'
 export interface AssetEntry {
   id: string
   /** Path under public/blight/. */
@@ -14,13 +14,15 @@ export interface AssetEntry {
   bytes: number
   /** Loads after the player can already play (High/Ultra sets). */
   late?: boolean
+  /** Only fetched when the main file can't be used (WebP beside each KTX2); not counted in download totals. */
+  fallback?: boolean
 }
 
 export const MANIFEST: AssetEntry[] = FILES
 
 /** Files a tier needs, split into "before play" and "stream in later". */
 export function filesFor(tier: Tier, list: AssetEntry[] = MANIFEST): { first: AssetEntry[]; late: AssetEntry[] } {
-  const mine = list.filter((f) => f.tiers.includes(tier))
+  const mine = list.filter((f) => f.tiers.includes(tier) && !f.fallback)
   return { first: mine.filter((f) => !f.late), late: mine.filter((f) => f.late) }
 }
 

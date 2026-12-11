@@ -25,8 +25,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 20 | Reflections and wet surfaces | DONE | faa0604 | Baked local reflection probe for the square; glassy puddles catch torches; rain wetness (30 s soak, 180 s dry) darkens/smooths; blade shows warm streak. SSR on Ultra deferred to post pipeline |
 | 21 | Anti-aliasing and sharpness | DONE (PARTIAL) | d84457f | Post pipeline (Low direct, Medium FXAA, High MSAA4, Ultra MSAA8) + alpha-to-coverage cutouts; crawl test built but inconclusive on software renderer (recheck with real hair/mail); TAA replaced by MSAA8 (no skinned motion vectors); sharpen off (raised crawl) |
 | 22 | Ambient occlusion and contact detail | DONE | 44ecc7b | GTAO on High/Ultra feeding ambient-only AO via patched aomap chunk (direct light untouched); contact darkening shown in AO buffer; phones unchanged; High draws double (note) |
-| 23 | Post-processing discipline | DONE |  | Mild linear bloom (fires only), per-moment grade (night/dawn/keep) with vignette, grain on High/Ultra, no flare/CA; DOF only in Bench |
-| 24 | Texture pipeline: compression and streaming | TODO |  |  |
+| 23 | Post-processing discipline | DONE | 2a8d333 | Mild linear bloom (fires only), per-moment grade (night/dawn/keep) with vignette, grain on High/Ultra, no flare/CA; DOF only in Bench |
+| 24 | Texture pipeline: compression and streaming | DONE |  | KTX2 (ETC1S colour/ORM, UASTC normals) + WebP fallback via ktx2-encoder (no basisu/toktx CLI); mud/stone/wood CC0 sets; high/ultra start on medium and upgrade after play; medium GPU textures 5x lower measured (6x estimate); fixed a reflection-probe texture leak found by memcheck |
 | 25 | Model pipeline: meshopt and LOD | TODO |  |  |
 | 26 | Light phase check | TODO |  |  |
 | 27 | Forge setup for Blighthold | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 23/130
+Done: 24/130

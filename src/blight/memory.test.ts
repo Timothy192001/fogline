@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { bytesPerPixel, textureBytes, targetBytes, Tracker } from './memory.ts'
+import { bytesPerPixel, textureBytes, textureSetBytes, targetBytes, Tracker } from './memory.ts'
 
 // RGBA8 1024 with mips: 4 MB x 4/3
 assert.equal(textureBytes(1024, 1024, bytesPerPixel(THREE.RGBAFormat)), Math.round(1024 * 1024 * 4 * 4 / 3))
@@ -30,4 +30,15 @@ t.dispose()
 assert.ok(disposed)
 assert.equal(parent.children.length, 0)
 assert.equal(t.estimate().counts.geometries, 0)
+// Step 24: phone Medium (3 sets at 1024, UASTC normals) uses at least 3x less GPU memory compressed
+const raw = 3 * textureSetBytes(1024, false), packed = 3 * textureSetBytes(1024, true, true)
+assert.ok(raw / packed >= 3, `compressed saves ${(raw / packed).toFixed(1)}x`)
+console.log(`  medium texture sets: ${(raw / 1e6).toFixed(1)} MB raw vs ${(packed / 1e6).toFixed(1)} MB compressed (${(raw / packed).toFixed(1)}x)`)
+// clones share one upload: counted once
+const t2 = new Tracker()
+const tex = new THREE.DataTexture(new Uint8Array(64 * 64 * 4), 64, 64)
+t2.track(tex); t2.track(tex.clone())
+assert.equal(t2.estimate().textures, textureBytes(64, 64, 4, false))
+t2.release(tex)
+assert.equal(t2.estimate().counts.textures, 1)
 console.log('memory tests passed')

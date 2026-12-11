@@ -29,6 +29,7 @@ export function probeFor<T extends { at: THREE.Vector3; radius: number }>(probes
 
 export class ReflectionProbes {
   readonly probes: ReflectionProbe[] = []
+  private readonly targets: THREE.WebGLRenderTarget[] = []
   private skyEnv: THREE.Texture | null
   private skyIntensity: number
   private current: ReflectionProbe | null = null
@@ -51,7 +52,9 @@ export class ReflectionProbes {
     for (const p of REFLECT.places) {
       cam.position.set(...p.at)
       cam.update(r, this.scene)
-      const tex = pm.fromCubemap(rt.texture).texture
+      const target = pm.fromCubemap(rt.texture)
+      this.targets.push(target) // dispose the render target, not just its texture, or its GPU texture stays
+      const tex = target.texture
       this.probes.push({ name: p.name, at: new THREE.Vector3(...p.at), radius: p.radius, env: tex })
     }
     this.scene.environment = env
@@ -78,7 +81,8 @@ export class ReflectionProbes {
   dispose(): void {
     this.scene.environment = this.skyEnv
     this.scene.environmentIntensity = this.skyIntensity
-    for (const p of this.probes) p.env.dispose()
+    for (const t of this.targets) t.dispose()
+    this.targets.length = 0
     this.probes.length = 0
   }
 }

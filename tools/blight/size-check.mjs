@@ -22,10 +22,13 @@ const CAPS = { low: 1024, medium: 1024, high: 2048, ultra: 2048 }
 const HERO_CAPS = { low: 2048, medium: 2048, high: 2048, ultra: 4096 }
 const rows = []
 for (const tier of ['low', 'medium', 'high', 'ultra']) {
-  const mine = FILES.filter((f) => f.tiers.includes(tier))
+  const all = FILES.filter((f) => f.tiers.includes(tier))
+  const mine = all.filter((f) => !f.fallback)
+  const spare = all.filter((f) => f.fallback).reduce((s, f) => s + real(f), 0)
   const first = mine.filter((f) => !f.late).reduce((s, f) => s + real(f), 0) + blightJs
   const late = mine.filter((f) => f.late).reduce((s, f) => s + real(f), 0)
-  rows.push([tier, (first / MB).toFixed(2), (late / MB).toFixed(2), mine.length])
+  const tex = mine.filter((f) => f.kind === 'texture').reduce((s, f) => s + real(f), 0)
+  rows.push([tier, (first / MB).toFixed(2), (late / MB).toFixed(2), mine.length, (tex / MB).toFixed(2), (spare / MB).toFixed(2)])
   if ((tier === 'low' || tier === 'medium') && first > 35 * MB) fail.push(`${tier}: first play ${(first / MB).toFixed(1)} MB (cap 35)`)
 }
 
@@ -82,8 +85,8 @@ for (const f of FILES.filter((f) => f.kind === 'glb' && !f.path.startsWith('../'
 
 console.log(`WW1 entry chunk: ${(entry / MB).toFixed(3)} MB (baseline ${(base.entryBytes / MB).toFixed(3)}, ${grow >= 0 ? '+' : ''}${(grow / 1e3).toFixed(1)} KB)`)
 console.log(`Blighthold JS chunks: ${(blightJs / 1e3).toFixed(1)} KB`)
-console.log('tier    first-play MB  streamed MB  files')
-for (const r of rows) console.log(`${r[0].padEnd(8)}${r[1].padStart(13)}${r[2].padStart(13)}${String(r[3]).padStart(7)}`)
+console.log('tier    first-play MB  streamed MB  files  textures MB  webp spare MB')
+for (const r of rows) console.log(`${r[0].padEnd(8)}${r[1].padStart(13)}${r[2].padStart(13)}${String(r[3]).padStart(7)}${r[4].padStart(13)}${r[5].padStart(15)}`)
 console.log(`checked ${textures} textures, ${models} models`)
 if (fail.length) { console.error('SIZE CHECK FAILED:\n- ' + fail.join('\n- ')); process.exit(1) }
 console.log('size check: ok')

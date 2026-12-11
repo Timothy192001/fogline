@@ -656,6 +656,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - `src/main.ts`: reads `?mode=blight` before creating `Game`.
 - `package.json`: `npm run size` (Step 6) and `npm run memcheck` (Step 7) scripts.
 - `src/engine/sky.ts`: a `blight` preset (winter moon behind Thornwick, blue-black fog); `TimeOfDay` gains `'blight'`.
+- `.gitignore`: `tools/blight/src-textures/` (Step 24 texture sources). `CREDITS.md`: a Blighthold textures section.
 
 ### Blighthold systems
 - **App** (`src/blight/app.ts`): its own renderer and loop, the Blighthold title card ("Enter Thornwick" / "Back to
@@ -759,6 +760,23 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   when the moment changes. `?grade=0` / `?bloom=0` for comparisons. Depth of field is a BokehPass enabled only while the
   Bench draws (`post.draw(scene, cam, { focus })`).
 
+### Blighthold: textures (Step 24)
+- Sources: CC0 Poly Haven 2k maps listed in `tools/blight/texture-sources.json`; `node tools/blight/fetch-textures.mjs`
+  downloads them to `tools/blight/src-textures/` (gitignored, never shipped).
+- Build: `npm --prefix tools/blight install` (its own `package.json`: `ktx2-encoder` + `sharp`, not in the game's
+  dependencies), then `node tools/blight/textures.mjs [name]` (about 3–4 minutes a set). Writes
+  `public/blight/textures/<low|medium|high>/<name>_<col|nrm|orm>.ktx2` and a `.webp` fallback beside each.
+  **No `basisu`/`toktx` CLI is installed here**, so KTX2 is made with `ktx2-encoder` (the same Basis Universal
+  encoder compiled to WASM). Colour and ORM are ETC1S; normals UASTC + zstd on medium/high (ETC1S on low).
+  Then run `node tools/blight/manifest.mjs` (WebPs are marked `fallback`, not counted in download totals).
+- Runtime: `TextureSets` in `src/blight/textures.ts` loads KTX2 with three's `KTX2Loader` (transcoder copied into
+  `public/blight/basis/`), and falls back to WebP for good if KTX2 fails or with `?ktx=0`. `?tex=0` keeps the
+  painted stand-ins. Low starts on `low/`, Medium on `medium/`; High/Ultra start on `medium/` and swap to `high/`
+  once play has begun, freeing the medium set (`Tracker.release`). `world.texInfo` says which folder and format.
+- Add a set: add it to `texture-sources.json` and `TEXTURE_SETS`, run fetch + textures + manifest, then give a
+  village material slot (`texSlots` in village.ts) that set name. Rebake probes afterwards
+  (`node tools/blight/bake-probes.cjs`, bump `PROBES.version`).
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
@@ -773,6 +791,8 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Wet look and puddles: `WET` in `src/blight/wet.ts`. Reflection probe places and strength: `REFLECT` in `src/blight/reflect.ts`.
 - Bloom and colour grades: `BLOOM` and `GRADES` at the top of `src/blight/grade.ts`.
 - Ambient occlusion: `AO` in `src/blight/post.ts` (radius, scale, strength).
+- Textures: `TEX_TIERS`, `ETC1S_QUALITY`, `RDO_UASTC` at the top of `tools/blight/textures.mjs` (size and quality per
+  folder; rerun it); `TEXTURE_SETS` in `src/blight/textures.ts` (normal strength); `TEX_REPEAT` in village.ts (tiling).
 - Anti-aliasing: `POSTFX` at the top of `src/blight/post.ts` (MSAA samples, Ultra sharpen, off by default).
 - Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at

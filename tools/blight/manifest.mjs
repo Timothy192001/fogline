@@ -7,10 +7,10 @@ import path from 'node:path'
 const ROOT = 'public/blight'
 const ALL = ['low', 'medium', 'high', 'ultra']
 const out = []
-const add = (rel, kind, tiers, late = false) => {
+const add = (rel, kind, tiers, late = false, fallback = false) => {
   const p = path.join(ROOT, rel)
   if (!fs.existsSync(p) || out.some((f) => f.path === rel)) return
-  out.push({ id: rel.replace(/\.[^.]+$/, '').replace(/^\.\.\//, 'fogline/'), path: rel, kind, tiers, bytes: fs.statSync(p).size, ...(late ? { late: true } : {}) })
+  out.push({ id: rel.replace(/\.[^.]+$/, '').replace(/^\.\.\//, 'fogline/') + (fallback ? '.fallback' : ''), path: rel, kind, tiers, bytes: fs.statSync(p).size, ...(late ? { late: true } : {}), ...(fallback ? { fallback: true } : {}) })
 }
 const walk = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir).flatMap((f) => { const p = path.join(dir, f); return fs.statSync(p).isDirectory() ? walk(p) : [p] }) : []
 for (const p of walk(ROOT)) {
@@ -25,9 +25,13 @@ for (const p of walk(ROOT)) {
       for (const k of ['model', 'lod', 'far', 'animations']) if (m[k]) add(path.posix.join('models', m[k]), 'glb', ALL)
     }
   } else if (top === 'textures') {
+    // low: low; medium: medium, and high/ultra start on it (textures.ts startTierFor); high: high + ultra, late
     const tier = rel.split('/')[1]
-    add(rel, 'texture', ALL.includes(tier) ? [tier] : ALL, tier === 'high' || tier === 'ultra')
+    const tiers = tier === 'medium' ? ['medium', 'high', 'ultra'] : tier === 'high' ? ['high', 'ultra'] : ALL.includes(tier) ? [tier] : ALL
+    const fallback = rel.endsWith('.webp') && fs.existsSync(p.replace(/\.webp$/, '.ktx2'))
+    add(rel, 'texture', tiers, tier === 'high' || tier === 'ultra', fallback)
   } else if (top === 'audio') add(rel, 'audio', ALL)
+  else if (top === 'basis') add(rel, 'code', ALL) // KTX2 transcoder (three's, copied in)
   else add(rel, rel.endsWith('.json') ? 'json' : 'texture', ALL)
 }
 out.sort((a, b) => a.path.localeCompare(b.path))

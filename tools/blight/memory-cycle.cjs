@@ -11,7 +11,7 @@ const CYCLES = Number(process.env.CYCLES || 5), PLAY = Number(process.env.PLAY_M
   const p = await b.newPage({ viewport: { width: 844, height: 390 } })
   const errs = []
   p.on('pageerror', (e) => errs.push(String(e)))
-  await p.goto(`http://localhost:${srv.port}/?mode=blight&memtest`, { waitUntil: 'load' })
+  await p.goto(`http://localhost:${srv.port}/?mode=blight&memtest${process.env.QUERY || ""}`, { waitUntil: 'load' })
   await p.waitForFunction(() => window.blightReady === true, null, { timeout: 60000 })
   const read = () => p.evaluate(() => {
     if (window.gc) window.gc()

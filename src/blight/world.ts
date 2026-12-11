@@ -6,6 +6,7 @@ import { Tracker } from './memory.ts'
 import { FpsPlayer } from '../engine/fps.ts'
 import { makePauseMenu, type PauseMenu } from '../engine/menu.ts'
 import { PARTS } from '../game/limbs.ts'
+import { startTierFor, texTierFor, TextureSets, type TexTier } from './textures.ts'
 import { buildVillage, SQUARE, type Village } from './village.ts'
 import { Hero, HERO } from './hero.ts'
 import { Dead, setDeadGround, type DeadKind } from './dead.ts'
@@ -67,6 +68,9 @@ export class World {
   reflections: ReflectionProbes
   wet = new Wetness()
   private wetShown = -1
+  private textures: TextureSets
+  /** Which texture folder the village wears, how long it took, ktx2 or webp (tools and notes read this). */
+  texInfo: { tier: TexTier; ms: number; formats: string } | null = null
   probeInfo = { from: 'none', ms: 0 }
   private baseExposure = 1
   private eyeSnapped = false
@@ -82,6 +86,7 @@ export class World {
     this.sky = new NightSky(app.stage.sky, app.stage.sun)
     this.village = buildVillage(this.tracker, app.tier.fireLights, app.tier.fireShadows, !app.tier.post.volumetric)
     this.root.add(this.village.group)
+    this.textures = new TextureSets(this.tracker, app.stage.renderer)
     this.shadows = new Shadows(this.tracker, app.stage, app.tier, app.tierName)
     this.shadows.setup(this.village.group)
     this.reflections = new ReflectionProbes(scene)
@@ -104,6 +109,9 @@ export class World {
   }
 
   private async load(): Promise<void> {
+    // shipped texture sets: the start set before the probe/reflection bakes, the tier's own set once playing
+    const tq = new URLSearchParams(location.search).get('tex') // 0 = keep the painted stand-ins
+    if (tq !== '0') await this.wearTextures(startTierFor(this.app.tierName))
     const pq = new URLSearchParams(location.search).get('probes') // 0 = off, bake = bake now (tools/blight/bake-probes.cjs)
     if (pq !== '0') {
       const got = await obtainProbes(this.app.tierName, () => this.bake(), pq === 'bake')
@@ -128,7 +136,20 @@ export class World {
       this.dead.push(d)
     }
     this.ready = true
+    if (tq !== '0' && texTierFor(this.app.tierName) !== startTierFor(this.app.tierName)) void this.wearTextures(texTierFor(this.app.tierName))
     this.msg(this.app.input.touch ? 'Left thumb: move · drag right: look · FIRE: swing' : 'Click to play · WASD move · mouse look · left click: swing · Esc: pause')
+  }
+
+  /** Put a texture folder's sets on the village; on failure keep what it wears (painted stand-ins at worst). */
+  private async wearTextures(tier: TexTier): Promise<void> {
+    const t0 = performance.now()
+    try {
+      await this.textures.apply(this.village.texSlots, tier)
+      this.wetShown = -1 // the wet look re-applies over the new roughness
+      this.texInfo = { tier, ms: Math.round(performance.now() - t0), formats: [...new Set(this.textures.formats.map((f) => f.split(': ')[1]))].join('+') }
+    } catch (e) {
+      console.warn('[blight] texture set failed to load; keeping the current one', e)
+    }
   }
 
   /** Bake the probes now: fog off, the sky dome shows the sky fill's light, the real fire lights sit at each probe. */
