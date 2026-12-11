@@ -20,6 +20,11 @@ rules with no picture (waves, Pay, loot, saves...) live in plain files that don'
 (`src/game/rules/` and similar), each with a `*.test.ts` next to it. No TS `enum`s or constructor parameter
 properties in those files, and imports end in `.ts`.
 
+**Game state (`src/game/state.ts`):** one `StateMachine` (`game.state`) for title / modeSelect / playing / break /
+paused / gameOver (and campaignDay / campaignNight later). `game.started` and `game.over` read it. Title > Play opens
+the mode screen (Hold the Line; Last Stand greyed out). `?mode=hold` (or `?test`) skips the menus; `?mode=stand` plays
+Hold the Line with a "coming soon" banner until Last Stand exists.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status

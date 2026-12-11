@@ -1,14 +1,14 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 4: Game modes and a game state machine
+Next up: Step 5: Save system
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
 | 1 | Groundwork and baseline | DONE | f28b441 | checks pass; phone Medium baseline: front 472k tris / 254 draws, along trench 498k / 281 (already over 480k / 270), portrait 445k / 236; desktop front 456k / 242, along 494k / 274; title 454k / 250. Headless game ms 7–15 (info only). Shots in reference/baseline/ |
 | 2 | Clean up known loose ends | DONE | see git log | HANDOFF wave formula fixed (real one is 6 + 4n, +n on big waves); turn-your-phone div and spine_01 leak were already fixed by earlier chats (reactions.ts bends spine_02, Body.update() resets bends); no console.log / TODO left in src; tsc with unused-locals flags is clean |
 | 3 | Test runner for game logic | DONE | see git log | npm test = tools/run-tests.mjs (runs every src/**/*.test.ts); wave makeup moved to pure src/game/rules/waves.ts (WAVES table) with waves.test.ts; game unchanged (wave 1 = 10 checked in headless phone run). No tests/ folder: tests sit next to their code |
-| 4 | Game modes and a game state machine | TODO | | |
+| 4 | Game modes and a game state machine | NEEDS PHONE TEST | see git log | state.ts + state.test.ts; mode screen; ?mode=hold/stand. Checked headless: mode screen desktop+phone, pause > resume returns to break, game over. PHONE: tap Play, check the mode screen fits and Hold the Line starts |
 | 5 | Save system | TODO | | |
 | 6 | Game events and noise events | TODO | | |
 | 7 | Debug overlay | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 4: Game modes and a game state machine
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 3/100
+Done: 4/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

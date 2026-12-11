@@ -117,7 +117,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
 
 /** The title screen: Play, How to play, Settings, Credits. */
 /** The title screen. Play stays greyed out with a progress readout until `ready()` is called. */
-export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: number; touch: boolean }): { close(): void; progress(f: number): void; ready(): void } {
+export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
@@ -136,6 +136,10 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: n
         <button data-a="how">How to play</button>
         <button data-a="settings">Settings</button>
         <button data-a="credits">Credits</button>
+      </div>
+      <div class="page mode" hidden>
+        <button data-a="mode-hold" class="big mode-btn">Hold the Line<small>Endless waves, one night. Hold as long as you can.</small></button>
+        <button data-a="mode-stand" class="mode-btn" disabled>Last Stand<small>A campaign, night after night. Coming soon.</small></button>
       </div>
       <div class="page how" hidden>${how}
         <p>Stand on the fire step to see over the sandbags; crouch to duck. Ladders: walk into them.
@@ -160,7 +164,8 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: n
   }
   el.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
-    if (a === 'play' && !play.disabled) { el.remove(); o.onPlay() }
+    if (a === 'play' && !play.disabled) show('mode')
+    if (a === 'mode-hold') { el.remove(); o.onPlay('hold') }
     if (a === 'how' || a === 'settings' || a === 'credits') show(a)
     if (a === 'back') show(null)
   })

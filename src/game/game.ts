@@ -24,6 +24,7 @@ import { Post } from '../engine/post.ts'
 import { FEET } from './reactions.ts'
 import { WireSnag } from './wire.ts'
 import { waveSize, isBig } from './rules/waves.ts'
+import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -60,9 +61,11 @@ export class Game {
   /** Counts at the start of the current wave, for the between-waves report. */
   private waveStart = { kills: 0, heads: 0, line: 0, men: 0 }
   private time = 0
-  over = false
+  /** title / modeSelect / playing / break / paused / gameOver (state.ts). */
+  readonly state = new StateMachine()
+  get over(): boolean { return this.state.over }
   /** Off while the title screen shows. */
-  started = false
+  get started(): boolean { return this.state.started }
   get zombies() { return this.horde ? this.horde.all : [] }
   private usingPad = false
   private pause!: PauseMenu
@@ -92,19 +95,20 @@ export class Game {
     this.hint.className = 'hint'
     this.hint.textContent = this.input.touch ? 'Left thumb: move · Right thumb: look' : 'Click to play · WASD move · Mouse look · Shift sprint · C crouch · Space jump · Esc pause · ladders: walk into them'
     ui.append(this.hint)
-    this.pause = makePauseMenu(ui, () => { this.input.enabled = true }, () => location.reload())
+    this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload())
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
-        if (this.started && !this.over && !this.pause.isOpen) { this.pause.open(); this.input.enabled = false }
+        if (this.started && !this.over && !this.pause.isOpen) this.openPause()
         void this.audio.ctx?.suspend()
       } else void this.audio.ctx?.resume()
     })
   }
 
   /** Leave the title screen and start the fight. */
-  private start(): void {
-    this.started = true
+  private start(mode: Mode = 'hold'): void {
+    this.state.mode = mode
+    this.state.go(this.horde.inBreak ? 'break' : 'playing')
     this.time = 0
     this.lastHurt = -99
     this.ui.classList.remove('menu-on')
@@ -193,11 +197,15 @@ export class Game {
     this.stage.renderer.info.autoReset = false
     this.ui.classList.add('menu-on')
     const best = Number(getStored('fogline.best') || 0)
-    if (new URLSearchParams(location.search).has('test')) this.start()
+    const qMode = modeFromQuery(location.search)
+    if (new URLSearchParams(location.search).has('test') || qMode) {
+      this.start('hold') // Last Stand isn't built yet (plan Step 56): ?mode=stand plays Hold the Line for now
+      if (qMode === 'stand') this.combat.hud.banner('Last Stand', 'Coming soon: holding the line instead', 4)
+    }
     else {
       // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
       // difference between starting a game and standing alone in an empty trench
-      const menu = makeMainMenu(this.ui, { onPlay: () => this.start(), best, touch: this.input.touch })
+      const menu = makeMainMenu(this.ui, { onPlay: (m) => this.start(m), best, touch: this.input.touch })
       const lm = THREE.DefaultLoadingManager
       // Progress by megabytes downloaded (models are a few big files), measured against what a full load
       // took last time on this device (first visit: a typical size). Falls back to counting files where the
@@ -229,17 +237,18 @@ export class Game {
     this.stage.renderer.info.reset()
     const c = this.input.read(dt)
     if (c.pause && !this.pause.isOpen) {
-      this.pause.open()
-      this.input.enabled = false
+      this.openPause()
       this.input.releaseMouse()
     }
+    // between waves or fighting: follow the horde (state.ts)
+    if (this.state.inGame && this.state.mode === 'hold') this.state.go(this.horde.inBreak ? 'break' : 'playing')
     // desktop: losing the mouse lock pauses
     if (!this.input.touch && !this.input.locked && !this.pause.isOpen) {
       this.hint.style.opacity = '1'
     } else {
       this.hint.style.opacity = this.input.touch ? '0.7' : '0'
     }
-    const live = this.started && !this.pause.isOpen && this.input.locked
+    const live = this.state.inGame && this.input.locked
     if (!this.started) {
       // title screen: look slowly along the line and out into the fog
       this.player.yaw = 0.6 * Math.sin(this.time * 0.06) + 0.25
@@ -324,6 +333,12 @@ export class Game {
     this.frameMs = performance.now() - t0
   }
 
+  private openPause(): void {
+    this.pause.open()
+    this.state.go('paused')
+    this.input.enabled = false
+  }
+
   /** Step up to a machine gun and take hold of it. */
   private mount(g: MountedGun): void {
     this.mgs.manned = g
@@ -398,7 +413,7 @@ export class Game {
 
   private gameOver(): void {
     this.dismount()
-    this.over = true
+    this.state.go('gameOver')
     this.sound.stop()
     this.input.enabled = false
     this.input.releaseMouse()

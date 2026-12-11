@@ -123,6 +123,10 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .panel.menu .sub { margin: 4px 0 14px; color: var(--dim); font-style: italic; }
 .panel.menu .page { text-align: left; font-size: 14px; }
 .panel.menu .best { margin: 12px 0 0; color: var(--accent); font-size: 13px; }
+/* mode screen (plan Step 4) */
+.panel.menu .page.mode:not([hidden]) { display: grid; gap: 10px; text-align: center; }
+.mode-btn small { display: block; margin-top: 4px; font-size: 12px; letter-spacing: 0.02em; color: var(--dim); font-style: italic; }
+.mode-btn:disabled { opacity: 0.45; cursor: default; }
 #ui.menu-on > :not(.overlay) { display: none !important; }
 /* Phones held upright: the game plays either way.
    Upright layout: stick lower left, buttons lower right, ammo and call-outs moved clear of them. */
