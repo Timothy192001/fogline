@@ -27,6 +27,8 @@ export interface InvView {
   wounds: { part: string; kind: string; bandaged: boolean }[]
   /** Step 70: "Hungry · Very thirsty" (Last Stand), or ''. */
   needs: string
+  /** Step 71: '' when steady. */
+  nerve: string
 }
 
 export class InvScreen {
@@ -77,6 +79,7 @@ export class InvScreen {
           <span class="inv-kg${over ? ' over' : ''}">${kg(v.kg)} / ${kg(v.limit)} kg${over ? ' · slowed' : ''}</span>
           <button data-close class="inv-x" aria-label="Close">✕</button></div>
         ${v.live ? '<p class="inv-live">The fight goes on while you look</p>' : ''}
+        ${v.nerve ? `<p class="inv-needs">Nerve: ${v.nerve}. Stay near lanterns and your men${v.live ? ', or take a tot of rum' : ''}</p>` : ''}
         ${v.needs ? `<p class="inv-needs">${v.needs}: eat a ration, drink from a water can</p>` : ''}
         <div class="inv-tabs"><button data-tab="kit" class="${this.tab === 'kit' ? 'on' : ''}">Kit</button><button data-tab="make" class="${this.tab === 'make' ? 'on' : ''}">Make${v.craft.filter((r) => !r.why).length ? ` (${v.craft.filter((r) => !r.why).length})` : ''}</button></div>
         <div class="inv-list">

@@ -114,6 +114,7 @@ import { FacilityModels } from './facilities.ts'
 import { healDay, isWounded, AID } from './rules/aidpost.ts'
 import { ROT, Rot, type RotSigns } from './rules/rot.ts'
 import { fresh, rise, consume, restDay, needEffects, needWord, loadNeeds, NEED_IDS, type NeedLevels } from './needs.ts'
+import { NERVE, settle, drift, jolt, dawnNerve, nerveEffects, nerveWord, loadNerve, type NerveEffects } from './rules/nerve.ts'
 import { WOUNDS, Wounds, woundKind, woundPart, type Part, type WoundKind } from './wounds.ts'
 import { KITCHEN, foodMul, bedShort, rumToday } from './rules/kitchen.ts'
 import { WORKSHOP, Wear, wearShot, wearBlow, repairCost, kitRepair, condWord } from './rules/workshop.ts'
@@ -333,6 +334,13 @@ export class Game {
   needs: NeedLevels = fresh()
   private aimShake = 0
   private needDrain = 0
+  /** Step 71: nerve 0..100 and what low nerve does now; the squad men already counted dead; the tonics' reload. */
+  nerve = NERVE.start
+  private nerveFx: NerveEffects = nerveEffects(NERVE.start)
+  private deadSeen = new Set<number>()
+  private nerveHeartT = 0
+  private nerveMuffle = 0
+  private tonicReload = 1
   get maxHp(): number { return Math.round(PLAYER.hp * this.rotSigns.health) }
   private carryT = 0
   private phase: Phase = 'dusk'
@@ -416,6 +424,7 @@ export class Game {
     this.ground?.clear()
     this.inv.load(null); this.sacks?.clear()
     this.wounds.clear(); this.bandageT = 0; this.rot.cure()
+    this.nerve = NERVE.start; this.deadSeen.clear()
     this.search.group.visible = mode === 'stand'; this.search.reset()
     this.dumpMesh.visible = mode === 'stand'
     this.facilityModels.mesh.visible = mode === 'stand'
@@ -440,6 +449,7 @@ export class Game {
     this.wounds.load(this.campaign.wounds)
     this.needs = saved ? loadNeeds(this.campaign.needs) : fresh()
     this.rot.load(this.campaign.rot)
+    this.nerve = loadNerve(this.campaign.nerve)
     this.facilityModels.show(this.campaign.base, false)
     if (saved) this.inv.load(saved.inv)
     else for (const [id, n] of STARTING_KIT) this.inv.add(id, n)
@@ -530,6 +540,8 @@ export class Game {
     const menNow = this.squad.men.filter((m) => m.alive).length + 1
     this.needs = restDay(!spent.short.includes('food'), bedShort(menNow, beds(work.base)) / menNow)
     this.campaign.needs = { ...this.needs }
+    // Step 71: a day's rest steadies the nerve; hot meals help, too few beds don't
+    this.nerve = this.campaign.nerve = dawnNerve(kitchenLv >= 1 && !spent.short.includes('food'), bedShort(menNow, beds(work.base)) / menNow)
     this.campaign.base = work.base
     for (const i of work.done) { const s = work.base.slots[i]!; bus.emit('built', { slot: i, facility: s.id, level: s.level }) }
     this.workSites = []
@@ -621,7 +633,7 @@ export class Game {
       rows: g.items.map(({ id, n }) => ({ key: id, name: ITEMS[id].name + (this.inv.pack === id ? ' (worn)' : ''), n, kg: ITEMS[id].kg * n, note: ITEMS[id].note, acts: itemActs(id, this.inv.pack === id) })),
     }))]
     const needs = this.state.mode === 'stand' ? NEED_IDS.map((k) => needWord(k, this.needs[k])).filter(Boolean).join(' · ') : ''
-    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand', craft: craftList(this.inv, this.facilities()), wounds: this.wounds.toJSON(), needs }
+    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand', craft: craftList(this.inv, this.facilities()), wounds: this.wounds.toJSON(), needs, nerve: nerveWord(this.nerve) }
   }
 
   private invAction(key: string, act: string): void {
@@ -693,6 +705,7 @@ export class Game {
         this.inv.remove(id); this.audio.play('cork', { volume: 0.4, group: 'effects' })
         const after = this.state.mode === 'stand' ? consume(this.needs, id) : null // Step 70
         if (after) this.needs = after
+        if (id === 'rum') this.nerve = jolt(this.nerve, 'rum') // Step 71
         return id === 'ration' ? 'You eat' : id === 'water' ? 'You drink' : 'A tot of rum. Warmer already'
       }
       case 'haversack': case 'largePack':
@@ -1156,6 +1169,9 @@ export class Game {
     })
     bus.on('shotFired', (e) => { if (e.mounted || e.gun === 'mg' || e.gun === 'shotgun') this.haptics.buzz('heavy') })
     bus.on('playerHurt', () => this.haptics.buzz('hurt'))
+    // Step 71: a hit shakes you; a kill steadies you
+    bus.on('playerHurt', () => { this.nerve = jolt(this.nerve, 'hit', this.state.mode === 'hold') })
+    bus.on('zombieKilled', (e) => { if (e.by === 'player') this.nerve = jolt(this.nerve, 'kill') })
     bus.on('playerDowned', () => this.haptics.buzz('down'))
     bus.on('zombieKilled', (e) => { if (e.by === 'player') this.haptics.buzz('kill') })
     if (DEBUG) { bus.onAny((name, e) => console.debug('[event]', name, e)); this.debug = new DebugOverlay(this, this.ui) } // ?debug: overlay, hotkeys, every event logged
@@ -1233,6 +1249,9 @@ export class Game {
       // gas (Step 51): coughing shakes the aim
       if (this.gasNow > 0 && !this.masked) { c.lookYaw += Math.sin(this.time * 5.1) * GAS.sway * this.gasNow; c.lookPitch += Math.sin(this.time * 3.3 + 1) * GAS.sway * this.gasNow }
       if (this.aimShake > 0) { c.lookYaw += Math.sin(this.time * 1.7) * this.aimShake; c.lookPitch += Math.sin(this.time * 2.3 + 2) * this.aimShake * 0.7 } // Step 70: hungry, thirsty, tired
+      const nf = this.nerveFx // Step 71: low nerve: the aim wanders; very low, the hands shake
+      if (nf.shake > 0) { c.lookYaw += Math.sin(this.time * 1.3 + 4) * nf.shake; c.lookPitch += Math.sin(this.time * 1.9 + 1) * nf.shake * 0.6 }
+      if (nf.tremor > 0) { c.lookYaw += Math.sin(this.time * 23) * nf.tremor; c.lookPitch += Math.sin(this.time * 19 + 3) * nf.tremor }
       // a Howler's scream close by (Step 50): the view swims and the aim drags
       if (this.howlStun > 0) {
         const k = Math.min(1, this.howlStun / 0.6)
@@ -1351,6 +1370,7 @@ export class Game {
     if (this.downed && this.bandageT > 0) this.bandageT = 0
     this.updateRot(dt, live)
     this.updateNeeds(dt, live)
+    this.updateNerve(dt, live)
     if (!this.downed && !this.over && !this.wounds.bleeding && this.needDrain <= 0 && this.time - this.lastHurt > PLAYER.regenAfter) this.hp = Math.min(this.maxHp, this.hp + dt * PLAYER.regen)
     cb.hud.setHealth(this.hp)
     cb.hud.setBleed(this.wounds.bleed, this.bandageT)
@@ -2015,7 +2035,8 @@ export class Game {
   private applyTonics(): void {
     const e = this.tonics.set.effects({ carry: RACKS.carry })
     const vm = this.combat.vm
-    vm.reloadMul = e.reloadMul; vm.swayMul = e.swayMul; vm.kickMul = e.kickMul
+    this.tonicReload = e.reloadMul
+    vm.reloadMul = e.reloadMul * this.nerveFx.reloadMul; vm.swayMul = e.swayMul; vm.kickMul = e.kickMul
     this.stamina.drainMul = e.drainMul; this.stamina.refillMul = e.refillMul
     this.selfRevive = e.selfRevive
     vm.dropTo(e.carry)
@@ -2071,6 +2092,37 @@ export class Game {
     this.aimShake = this.state.state === 'campaignNight' ? e.shake : 0
     this.needDrain = this.state.state === 'campaignNight' ? e.drain : 0 // (stops health coming back, like bleeding)
     if (e.drain > 0 && live && !this.over && !this.downed && this.state.state === 'campaignNight') { this.hp -= e.drain * dt; if (this.hp <= 0) this.goDown() }
+  }
+
+  /** Step 71: nerve drifts toward where what's around puts it, jumps when a squad man dies near you, and low
+   *  nerve wanders the aim, slows reloads, dulls the sound and sets the heart going. */
+  private updateNerve(dt: number, live: boolean): void {
+    const hold = this.state.mode === 'hold'
+    const p = this.player.pos
+    this.squad.men.forEach((m, i) => {
+      if (m.alive || this.deadSeen.has(i)) return
+      this.deadSeen.add(i)
+      if (live && Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < NERVE.diedNear) this.nerve = jolt(this.nerve, 'manDied', hold)
+    })
+    if (live && !this.over && this.started) {
+      let howler = Infinity
+      for (const z of this.horde.all) if (z.alive && z.kind === 'howler') howler = Math.min(howler, Math.hypot(z.pos.x - p.x, z.pos.z - p.z))
+      let men = 0
+      for (const m of this.squad.men) if (m.alive && !m.errand && Math.hypot(m.pos.x - p.x, m.pos.z - p.z) < NERVE.menNear) men++
+      const lantern = this.map.lanterns.some((l) => Math.hypot(l.x - p.x, l.z - p.z) < NERVE.lanternNear)
+      const dark = Math.max(hold ? 0.5 : this.campaign && this.state.state === 'campaignNight' ? nightDark(this.nightT) : 0, this.ruin.darkness)
+      const target = settle({ fog: this.atmo.thickness - 1, dark, howler, health: this.hp / PLAYER.hp, men, lantern, hold })
+      this.nerve = drift(this.nerve, target, dt)
+    }
+    const fx = this.nerveFx = nerveEffects(this.over ? NERVE.start : this.nerve)
+    this.combat.vm.reloadMul = this.tonicReload * fx.reloadMul
+    if (!this.downed && Math.abs(fx.muffle - this.nerveMuffle) > 0.01) { this.nerveMuffle = fx.muffle; this.audio.muffle(fx.muffle) }
+    if (this.downed) this.nerveMuffle = -1
+    this.nerveHeartT -= dt
+    if (live && fx.heart > 0 && this.hp >= 40 && !this.downed && this.nerveHeartT <= 0) { // (below 40 health the soundscape's heart is going already)
+      this.audio.play('heartbeat', { volume: 0.2 + fx.heart * 0.4, group: 'effects' })
+      this.nerveHeartT = 1.05 - fx.heart * 0.4
+    }
   }
 
   /** Step 68: the bandage is on. */

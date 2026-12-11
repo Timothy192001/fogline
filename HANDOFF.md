@@ -661,6 +661,15 @@ down. At dawn: fed from the section's food (unless it ran short) and water; tire
 bed (everyone sleeps in turns). Saved as `needs` in the campaign. The Kit screen shows them in words ("Very thirsty")
 until Step 72's icons. Hold the Line has none of this.
 
+**Nerve (Step 71):** src/game/rules/nerve.ts (`NERVE`: where it settles with nothing around (78), the pulls of fog,
+the dark, a Howler within 22 m and lost health, the lift of up to 3 squad men within 9 m and a lantern within 7 m, how
+fast it drifts, the jumps (a squad man dying within 25 m -20, a hit -3, a kill +1.2, rum +25), dawn (72, +8 for hot
+meals, up to -15 for a bed shortage), and what low nerve does: below 40 a slow aim wander, reloads up to 1.3x slower,
+sound up to 30% muffled and a heartbeat; below 15 a fast hand tremor. Hold the Line's bad pulls are 0.6 as strong).
+`game.updateNerve()` runs every frame in both modes; the reload slow-down multiplies the tonics' (`tonicReload`); the
+muffle steps aside while you're down. Saved as `nerve` in the campaign. The Kit screen shows "Uneasy / Shaken /
+Panicking" until Step 72's icons. Squad men's own nerve comes with Step 74.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -751,6 +760,7 @@ until Step 72's icons. Hold the Line has none of this.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Nerve: what pulls it down and lifts it, how fast, the jumps, dawn, when its effects start and how strong: `NERVE` (src/game/rules/nerve.ts).
 - Hunger, thirst, tiredness: how fast they rise, what eating and sleep do, when they start to cost: `NEEDS` (src/game/needs.ts).
 - Trench Rot: how long it takes, when each sign starts, how bad they get, the Aid Post's treatment, samples, the Hold the Line serum price: `ROT` (src/game/rules/rot.ts). Settings has an on/off for Hold the Line.
 - Wounds: chances, bleeding, clotting and healing, bandaging time, Hold the Line's bandage drops and price: `WOUNDS` (src/game/wounds.ts).

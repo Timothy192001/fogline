@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 71: Nerve (morale and panic)
+Next up: Step 72: Status icons
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -75,7 +75,7 @@ Next up: Step 71: Nerve (morale and panic)
 | 68 | Wounds and bandages | NEEDS PHONE TEST | see git log | wounds.ts (+test: rolls over 10,000, parts, bleed rates and cap, bandage order, clotting, healing, dawn, save); zombie blows, Stalker bites and wire wound you; cuts bleed till bandaged (3 s, no shooting); BLEEDING tag under health; body outline on the Kit screen; Hold the Line: 3% bandage drops + HQ tin 250 Pay; Last Stand keeps bites over dawn (saved). Headless: 0.5 hp/s bleed, bandage stops it, tin sells, bite back after reload; perf + touch-layout ok. PHONE: get cut, open Kit, tap Use on a bandage: check BLEEDING reads under the health bar and the body outline is big enough to see |
 | 69 | Trench Rot (infection) | NEEDS PHONE TEST | see git log | rules/rot.ts (+test: 2 nights / 6 rounds, signs in order, cure, Aid Post treatment, save); a bite starts it (Settings toggle for Hold the Line); green edge, coughs, less stamina, less max health; serum cures; Aid Post level 2 treats early bites at dawn; samples from Howlers/Gasbags (Last Stand); serum shelf at the HQ (1500 Pay); turning = game over 'Turned' (Step 77 will hand over instead). Headless: bite -> on, at 85% max health 71 and edge shown, serum cures, Aid Post treated a 20% bite, turning ends the campaign; perf + touch-layout ok. PHONE: ?debug, get bitten (or wait for a Stalker), check the green edge and coughs are clear but not annoying |
 | 70 | Hunger, thirst and tiredness (Last Stand only) | DONE | see git log | needs.ts (+test: rise over a test night as written, no health cost inside 10 minutes, eating/drinking/sleep, effects); rise in Last Stand nights; stamina, aim drift and (near 100) health drain; rations / water / rum bring them down; dawn resets by food and beds; saved; Kit screen words. Headless: thirst +6/min, at 99 health drains 0.25/s, ration -40, water -50, dawn tiredness 26 with 15 of 25 men short of a bed |
-| 71 | Nerve (morale and panic) | TODO | | |
+| 71 | Nerve (morale and panic) | DONE | see git log | rules/nerve.ts (+test: settles, drifts, jolts, milder in Hold, dawn, effects, words); fog, dark, Howlers, low health, a squad man dying near pull it down; men, lanterns, kills, rum lift it; below 40 aim wander, slower reloads, muffle, heartbeat; below 15 a hand tremor; dawn reset by meals and beds; saved; Kit screen word. Squad nerve waits for Step 74. Headless: a man dying 2.6 m away 60→40, at 5 reloads ×1.26, rum +25, dawn 63 saved |
 | 72 | Status icons | TODO | | |
 | 73 | Durability and jams (Last Stand only) | TODO | | |
 | 74 | The squad as a community | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 71: Nerve (morale and panic)
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 70/100
+Done: 71/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.
