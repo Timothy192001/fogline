@@ -9,30 +9,30 @@ import * as THREE from 'three'
 /** Tuning. Positions are metres; no-man's-land is -z from the trench (front wall at z -1). */
 export const FIELD = {
   /** Fallen men lying in the field / hung over the wire. */
-  bodies: 16,
-  onWire: 3,
-  rifles: 14,
-  helmets: 12,
+  bodies: 22,
+  onWire: 5,
+  rifles: 22,
+  helmets: 18,
   crosses: 9,
-  stumps: 40,
-  shells: 18,
+  stumps: 70,
+  shells: 28,
   /** Clutter: corrugated iron sheets, sandbag piles, loose planks, ammunition boxes, stretchers. */
-  sheets: 10,
-  sandbags: 12,
-  planks: 30,
-  ammo: 6,
-  stretchers: 2,
+  sheets: 16,
+  sandbags: 18,
+  planks: 48,
+  ammo: 9,
+  stretchers: 3,
   /** Keep props this far from a wire line (m), and out of the area right in front of the parapet. */
   wireClear: 1.4,
   nearZ: -3.5,
   /** Field extent for scattering (x across, z out). */
-  x: [-56, 56] as [number, number],
-  z: [-6, -95] as [number, number],
+  x: [-96, 96] as [number, number],
+  z: [-6, -140] as [number, number], // the German parapet starts at z -148: nothing past -144
   tank: { x: 17, z: -41, yaw: 0.7 },
   wagon: { x: -11, z: -31, yaw: -0.4 },
   wall: { x: -33, z: -58, yaw: 0.25 },
   /** Duckboard tracks out from the trench: start x, and how far they wander. */
-  tracks: [-21, 24], // the same x as the lanes cut through the wire (wire.ts WIRE.lanes)
+  tracks: [-62, -21, 24, 66], // the front ladders (map.ts T.over) and the lanes cut through the wire (WIRE.lanes)
 }
 
 export interface FieldMesh { geos: THREE.BufferGeometry[]; mat: THREE.Material; name: string; shadow: boolean; solid: boolean }
@@ -210,7 +210,7 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     if (rnd() < 0.4) put(L.cloth, capsule(0.06, 0.34).rotateY(Math.PI / 2), W, T(0, 0.27, 0.15), 0x2e2b22)
   }
   for (let i = 0; i < FIELD.bodies; i++) {
-    const [x, z] = spot(-8, -60)
+    const [x, z] = spot(-8, -95)
     // face down or on the back: flip the whole man (the shapes are nearly symmetric top and bottom)
     body(onGround(x, z, rnd() * 6.28, 0.14, 0, rnd() < 0.3 ? 0.25 : 0))
   }
@@ -224,7 +224,7 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
   const stock = new THREE.BoxGeometry(0.045, 0.07, 0.72)
   const barrel = new THREE.CylinderGeometry(0.009, 0.011, 0.62, 6).rotateX(Math.PI / 2)
   for (let i = 0; i < FIELD.rifles; i++) {
-    const [x, z] = spot(-5, -70)
+    const [x, z] = spot(-5, -105)
     const W = onGround(x, z, rnd() * 6.28, 0.01, 0, Math.PI / 2 * (rnd() < 0.5 ? 1 : 0.1))
     put(L.wood, stock, W, T(0, 0.04, 0.18), 0xa08a6a)
     put(L.iron, barrel, W, T(0, 0.06, -0.42), 0x3a3a3a)
@@ -239,7 +239,7 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     }
   }
   for (let i = 0; i < FIELD.helmets; i++) {
-    const [x, z] = spot(-4, -80)
+    const [x, z] = spot(-4, -115)
     const W = onGround(x, z, rnd() * 6.28, 0.02, rnd() < 0.3 ? Math.PI : (rnd() - 0.5) * 0.6)
     put(L.iron, helmet, W, undefined, 0x4a4a3c)
     put(L.iron, brim, W, undefined, 0x4a4a3c)
@@ -248,7 +248,7 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
   const dud = new THREE.CylinderGeometry(0.075, 0.075, 0.42, 10)
   const nose = new THREE.ConeGeometry(0.075, 0.2, 10)
   for (let i = 0; i < FIELD.shells; i++) {
-    const [x, z] = spot(-10, -90)
+    const [x, z] = spot(-10, -130)
     const W = onGround(x, z, rnd() * 6.28, 0.02, Math.PI / 2, 0)
     if (i < 2) {
       // an unexploded shell half-buried nose-down at an angle
@@ -273,7 +273,7 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
 
   // ---------------------------------------------------------------- shattered stumps
   for (let i = 0; i < FIELD.stumps; i++) {
-    const [x, z] = spot(-12, -95)
+    const [x, z] = spot(-12, -140)
     const r = 0.12 + rnd() * 0.25, h = 0.4 + rnd() * 1.6
     const g = new THREE.CylinderGeometry(r * 0.85, r * 1.15, h, 8, 2)
     const p = g.getAttribute('position') as THREE.BufferAttribute
@@ -336,7 +336,7 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     const sp = sheet.getAttribute('position') as THREE.BufferAttribute
     for (let i = 0; i < sp.count; i++) sp.setY(i, sp.getY(i) + Math.sin(sp.getZ(i) * Math.PI * 2 / 0.076) * 0.018)
     for (let i = 0; i < FIELD.sheets; i++) {
-      const [x, z] = spot(-5, -75)
+      const [x, z] = spot(-5, -115)
       const g = sheet.clone(), p = g.getAttribute('position') as THREE.BufferAttribute
       const bend = (rnd() - 0.5) * 0.8, twist = (rnd() - 0.5) * 0.5
       for (let k = 0; k < p.count; k++) { const u = p.getX(k) / 0.9; p.setY(k, p.getY(k) + bend * u * u * 0.5 + twist * u * p.getZ(k)) }
@@ -345,9 +345,9 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
       put(L.iron, g, onGround(x, z, rnd() * 6.28, lean ? -0.25 : -0.02, lean ? 0.5 + rnd() * 0.4 : (rnd() - 0.5) * 0.1, (rnd() - 0.5) * 0.2), undefined, 0x5a564e)
     }
     // sandbags: the remains of a post, slumped, some burst flat
-    const bag = new THREE.SphereGeometry(0.5, 9, 6).scale(0.62, 0.17, 0.33)
+    const bag = new THREE.SphereGeometry(0.5, 7, 4).scale(0.62, 0.17, 0.33)
     for (let i = 0; i < FIELD.sandbags; i++) {
-      const [x, z] = spot(-6, -70)
+      const [x, z] = spot(-6, -115)
       // a slumped wall: a row two or three courses high, tumbled at one end, a few bags flung off
       const n = 4 + Math.floor(rnd() * 5), yaw = rnd() * 6.28, R = onGround(x, z, yaw, 0.06)
       for (let k = 0; k < n; k++) for (let c = 0; c < (k < n - 2 ? 2 + (rnd() < 0.4 ? 1 : 0) : 1); c++) {
@@ -358,21 +358,21 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     }
     // planks and broken timbers
     for (let i = 0; i < FIELD.planks; i++) {
-      const [x, z] = spot(-4, -80)
+      const [x, z] = spot(-4, -125)
       const len = 0.6 + rnd() * 1.8
       put(L.wood, new THREE.BoxGeometry(0.2 + rnd() * 0.08, 0.035, len), onGround(x, z, rnd() * 6.28, 0.01, (rnd() - 0.5) * 0.25, (rnd() - 0.5) * 0.2), undefined, 0x6a5c48)
     }
     // small-arms ammunition boxes, lids off, one spilled
     const box = new THREE.BoxGeometry(0.45, 0.2, 0.24), lid = new THREE.BoxGeometry(0.47, 0.03, 0.26)
     for (let i = 0; i < FIELD.ammo; i++) {
-      const [x, z] = spot(-5, -55)
+      const [x, z] = spot(-5, -85)
       const W = onGround(x, z, rnd() * 6.28, 0.05, 0, rnd() < 0.3 ? Math.PI / 2 : 0)
       put(L.wood, box, W, T(0, 0.1, 0), 0x5e5038)
       put(L.wood, lid, W, T(0.1 + rnd() * 0.3, 0.02, 0.32, 0, rnd(), 0.2), 0x5e5038)
     }
     // stretchers dropped where the bearers were hit: two poles and the canvas between, sagging into the mud
     for (let i = 0; i < FIELD.stretchers; i++) {
-      const [x, z] = spot(-8, -40)
+      const [x, z] = spot(-8, -60)
       const W = onGround(x, z, rnd() * 6.28, 0.02, (rnd() - 0.5) * 0.1, 0)
       for (const sx of [-0.28, 0.28]) put(L.wood, new THREE.CylinderGeometry(0.022, 0.022, 2.3, 6).rotateX(Math.PI / 2), W, T(sx, 0.05, 0), 0x6a5a42)
       put(L.cloth, new THREE.BoxGeometry(0.54, 0.01, 1.8), W, T(0, 0.03, 0), 0x5c5642)

@@ -30,7 +30,7 @@ export const WIRE = {
   /** Picket spacing (m) and the share that are wooden posts. */
   bay: 2.6, wood: 0.35,
   /** Lanes cut through every line for our own patrols (x), zig-zagging a little line to line, and their width. */
-  lanes: [-21, 24], laneW: 3.6,
+  lanes: [-62, -21, 24, 66], laneW: 3.6, // at the front ladders (map.ts T.over)
   /** Walking into wire: how deep the belt is either side of its line (m), how much it slows you at its
    *  heart, how often it rattles while you push through (s), and the damage every `cutEvery` s of pushing. */
   belt: 0.85, slow: 0.78, rattle: 0.45, cut: 3, cutEvery: 1.1,
