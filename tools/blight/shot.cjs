@@ -22,7 +22,7 @@ async function shot(query, out, size = 'desktop', wait = 4000, js = '', opts = {
   let res
   if (js) res = await p.evaluate(js)
   if (opts.settle) await p.waitForTimeout(opts.settle)
-  await p.screenshot({ path: out })
+  await p.screenshot(out.endsWith('.jpg') ? { path: out, type: 'jpeg', quality: 85 } : { path: out })
   if (!opts.browser) await b.close(); else await p.close()
   return { errs, res }
 }

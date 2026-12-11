@@ -23,8 +23,16 @@ export async function enterBlight(ctx: BlightCtx): Promise<void> {
   app = new BlightApp({ ...ctx, quit: () => { leaveBlight(); ctx.quit() } })
   const w = window as unknown as { blight: unknown; blightReady: boolean }
   w.blight = app // test hook: tools/blight/*.cjs
+  const q = new URLSearchParams(location.search)
+  if (q.has('play')) app.enter()
+  if (q.has('bench')) {
+    app.openBench()
+    // screenshots wait for the item to be built
+    const b = app.bench!
+    await new Promise<void>((res) => { const t = () => (b.ready ? res() : setTimeout(t, 50)); t() })
+    await new Promise((r) => setTimeout(r, 300))
+  }
   w.blightReady = true
-  if (new URLSearchParams(location.search).has('play')) app.enter()
 }
 
 /** Free everything Blighthold made. */

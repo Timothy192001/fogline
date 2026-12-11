@@ -10,8 +10,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 5 | Split loading so each mode only downloads its own things | DONE | fe0518a | ?mode=blight never builds the WW1 Game: network = entry JS + CSS + mode chunk only (no models/audio). WW1 path untouched so time-to-Play unchanged. src/blight/assets.ts loader (progress, 2 retries, cancel) + manifest.ts + tests; public/blight/{models,textures,audio} READMEs |
 | 6 | Size check (`npm run size`) | DONE | 9a693cb | tools/blight/size-check.mjs: WW1 entry vs baseline (+1.1 KB), Blighthold first-play/streamed MB per tier from the manifest, texture pixel caps (PNG/JPEG/WebP/KTX2 headers), GLB triangle budgets (tools/blight/budget.json) |
 | 7 | Memory accounting and the dispose path | DONE | 123e85a | src/blight/memory.ts Tracker + GPU estimate (+tests); app/world lifecycle; npm run memcheck 5x20s: after-leave geometries 2->2, textures 2->2, heap 5.5->5.8 MB. Back to Fogline = page load on every device (0b) |
-| 8 | Quality tiers for Blighthold | DONE |  | src/blight/tiers.ts TIERS + pickTier (phones <= Medium, Ultra opt-in) + SlowWatch (40 ms/5 s); ?tier= forces; forced context loss -> restored at Medium, drawing again (tools/blight/context-loss.cjs) |
-| 9 | The Close-up Bench | TODO |  |  |
+| 8 | Quality tiers for Blighthold | DONE | a56caba | src/blight/tiers.ts TIERS + pickTier (phones <= Medium, Ultra opt-in) + SlowWatch (40 ms/5 s); ?tier= forces; forced context loss -> restored at Medium, drawing again (tools/blight/context-loss.cjs) |
+| 9 | The Close-up Bench | DONE |  | src/blight/bench.ts (?mode=blight&bench=item&view=&light=): grey studio, 3-point/moon/torch rigs, orbit+pinch to 3 cm; person/dead (Fogline stand-ins), sword/shield/cloth placeholders; views from the skeleton. tools/blight/bench-shot.cjs; pictures in reference/blight/09 (JPEG) |
 | 10 | First playable shell | TODO |  |  |
 | 11 | Look bible and reference spots | TODO |  |  |
 | 12 | Phase A check | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 8/130
+Done: 9/130

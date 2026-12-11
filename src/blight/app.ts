@@ -4,11 +4,13 @@ import * as THREE from 'three'
 import { createStage, type Stage } from '../engine/stage.ts'
 import type { BlightCtx } from './mode.ts'
 import { World } from './world.ts'
+import { Bench } from './bench.ts'
 import { TIERS, pickTier, lowerTier, SlowWatch, type TierName, type TierDef } from './tiers.ts'
 
 export class BlightApp {
   readonly stage: Stage
   world: World | null = null
+  bench: Bench | null = null
   private clock = new THREE.Clock()
   private card: HTMLElement
   frameMs = 0
@@ -92,6 +94,20 @@ export class BlightApp {
     setTimeout(() => n.remove(), 5200)
   }
 
+  /** The Close-up Bench (?bench, or Extras later). */
+  openBench(): void {
+    if (this.bench) return
+    this.leave()
+    this.card.hidden = true
+    this.bench = new Bench(this)
+  }
+
+  closeBench(): void {
+    this.bench?.dispose()
+    this.bench = null
+    this.card.hidden = false
+  }
+
   enter(): void {
     if (this.world) return
     this.card.hidden = true
@@ -122,12 +138,13 @@ export class BlightApp {
     if (this.world) this.world.update(dt)
     else { cam.position.set(Math.sin(this.clock.elapsedTime * 0.05) * 20, 6, 30); cam.lookAt(0, 2, 0) }
     if (this.world) { cam.position.set(0, 4, 22); cam.lookAt(0, 1.5, 0) }
-    r.render(this.stage.scene, cam)
+    if (this.bench) { this.bench.update(dt); this.bench.render(r) } else r.render(this.stage.scene, cam)
     this.frameMs = performance.now() - t0
   }
 
   /** Free the whole app (only used by tests; leaving Blighthold reloads the page). */
   dispose(): void {
+    this.closeBench()
     this.leave()
     this.stage.renderer.setAnimationLoop(null)
     this.card.remove()

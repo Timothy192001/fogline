@@ -1,0 +1,283 @@
+// The Close-up Bench (?mode=blight&bench): a dark studio with a neutral grey backdrop, a three-point light rig,
+// moonlight and torch presets, and an orbit camera that goes as close as 3 cm. Shows one item at a time
+// (person, dead, hand, face, weapon, shield, cloth / armour) at preset views:
+// full, bust, hand, nails, eye, mouth, fabric, edge. Later steps add items to BENCH_ITEMS.
+// Address: &bench=<item>&view=<view>&light=studio|moon|torch (tools/blight/bench-shot.cjs uses these).
+import * as THREE from 'three'
+import { Tracker } from './memory.ts'
+import { loadCharacter } from '../engine/character.ts'
+import type { BlightApp } from './app.ts'
+
+export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge'
+export const BENCH_VIEWS: BenchView[] = ['full', 'bust', 'hand', 'nails', 'eye', 'mouth', 'fabric', 'edge']
+export type BenchLight = 'studio' | 'moon' | 'torch'
+
+/** A view: where the camera looks, from which direction, how far. */
+export interface Framing { target: THREE.Vector3; dir: THREE.Vector3; dist: number }
+
+export interface BenchItem {
+  id: string
+  label: string
+  /** Build the item; return its object (placed at the origin, standing on y = 0) and its views. */
+  make(t: Tracker): Promise<{ object: THREE.Object3D; views: Partial<Record<BenchView, Framing>> }>
+}
+
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
+
+/** Views for a forge person, worked out from its own skeleton and eye mesh (bind pose). */
+function personViews(model: THREE.Object3D, bones: Map<string, THREE.Bone>): Partial<Record<BenchView, Framing>> {
+  model.updateMatrixWorld(true)
+  const p = (n: string) => bones.get(n)!.getWorldPosition(new THREE.Vector3())
+  const head = p('Head'), neck = p('neck_01'), pelvis = p('pelvis')
+  // eyes: the eye mesh's box (bind pose) tells where the face is and which way it looks
+  let eyes: THREE.Box3 | null = null
+  model.traverse((o) => {
+    const m = o as THREE.SkinnedMesh
+    if (m.isSkinnedMesh && /eyes/.test((m.material as THREE.Material).name) && !/_lod|_far/.test(m.name)) {
+      m.geometry.computeBoundingBox()
+      eyes = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld)
+    }
+  })
+  const eyeC = eyes ? (eyes as THREE.Box3).getCenter(new THREE.Vector3()) : head.clone().add(V(0, 0.08, 0.08))
+  const fwd = eyeC.clone().sub(head).setY(0).normalize()
+  const side = new THREE.Vector3().crossVectors(V(0, 1, 0), fwd).normalize()
+  const eyeL = eyes ? eyeC.clone().addScaledVector(side, ((eyes as THREE.Box3).max.x - (eyes as THREE.Box3).min.x) * 0.25) : eyeC
+  const mouth = eyeC.clone().add(V(0, -0.075, 0)).addScaledVector(fwd, -0.005)
+  const hand = p('hand_r'), tip = p('middle_04_leaf_r'), knuckle = p('middle_01_r'), idx = p('index_01_r'), pinky = p('pinky_01_r')
+  // the back of the right hand: perpendicular to the finger line and the knuckle row
+  const along = tip.clone().sub(knuckle).normalize()
+  let back = new THREE.Vector3().crossVectors(idx.clone().sub(pinky), along).normalize()
+  // the back of the hand faces away from the body (hands hang palm-in in the bind pose)
+  const out = hand.clone().sub(pelvis).setY(0)
+  if (back.dot(out) < 0) back.negate()
+  const nailAt = p('middle_03_r').lerp(tip, 0.55).addScaledVector(back, 0.006)
+  return {
+    full: { target: pelvis.clone().add(V(0, -0.05, 0)), dir: fwd.clone().add(V(0, 0.08, 0)).normalize(), dist: 2.7 },
+    bust: { target: neck.clone().lerp(head, 0.6), dir: fwd.clone().addScaledVector(side, 0.25).normalize(), dist: 0.75 },
+    eye: { target: eyeL, dir: fwd.clone().addScaledVector(side, 0.35).normalize(), dist: 0.06 },
+    mouth: { target: mouth, dir: fwd.clone().addScaledVector(side, 0.2).normalize(), dist: 0.13 },
+    hand: { target: hand.clone().lerp(tip, 0.45), dir: back.clone().addScaledVector(fwd, 0.4).normalize(), dist: 0.28 },
+    nails: { target: nailAt, dir: back.clone().addScaledVector(along, 0.3).normalize(), dist: 0.08 },
+  }
+}
+
+function forgePerson(id: string, label: string, url: string): BenchItem {
+  return {
+    id, label,
+    async make(t) {
+      const c = await loadCharacter(url, { lod: false })
+      t.track(c.root)
+      return { object: c.root, views: personViews(c.root, c.bones) }
+    },
+  }
+}
+
+/** A plain placeholder sword (Step 56 replaces it with the real arming sword). */
+function placeholderSword(): BenchItem {
+  return {
+    id: 'sword', label: 'Sword (placeholder)',
+    async make(t) {
+      const g = new THREE.Group()
+      const steel = new THREE.MeshStandardMaterial({ color: 0xb8bcc0, metalness: 1, roughness: 0.32 })
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.74, 0.006), steel); blade.position.y = 0.52
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.02, 0.025), steel); guard.position.y = 0.14
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.11, 12), new THREE.MeshStandardMaterial({ color: 0x3a2516, roughness: 0.7 })); grip.position.y = 0.075
+      const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.024, 16, 12), steel)
+      g.add(blade, guard, grip, pommel); g.position.y = 0.8
+      t.track(g)
+      return { object: g, views: { full: { target: V(0, 1.2, 0), dir: V(0, 0, 1), dist: 1.3 }, edge: { target: V(0.022, 1.45, 0), dir: V(0.5, 0, 1).normalize(), dist: 0.08 } } }
+    },
+  }
+}
+
+/** A placeholder round shield and a cloth swatch (Phase D replaces them). */
+function placeholderShield(): BenchItem {
+  return {
+    id: 'shield', label: 'Shield (placeholder)',
+    async make(t) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.025, 48), new THREE.MeshStandardMaterial({ color: 0x6b4a2e, roughness: 0.8 }))
+      m.rotation.x = Math.PI / 2; m.position.y = 1.1
+      t.track(m)
+      return { object: m, views: { full: { target: V(0, 1.1, 0), dir: V(0, 0, 1), dist: 1.4 }, edge: { target: V(0.4, 1.1, 0.012), dir: V(0.3, 0, 1).normalize(), dist: 0.1 } } }
+    },
+  }
+}
+
+function placeholderCloth(): BenchItem {
+  return {
+    id: 'cloth', label: 'Cloth (placeholder)',
+    async make(t) {
+      const geo = new THREE.PlaneGeometry(0.6, 0.6, 40, 40)
+      const pos = geo.getAttribute('position')
+      for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 18) * 0.02)
+      geo.computeVertexNormals()
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xb9ad94, roughness: 0.9, side: THREE.DoubleSide }))
+      m.position.y = 1.1
+      t.track(m)
+      return { object: m, views: { full: { target: V(0, 1.1, 0), dir: V(0, 0, 1), dist: 0.9 }, fabric: { target: V(0, 1.1, 0.02), dir: V(0.2, 0.1, 1).normalize(), dist: 0.1 } } }
+    },
+  }
+}
+
+const M = (n: string) => `${import.meta.env.BASE_URL}models/${n}.json`
+/** Items in order. Stand-ins from Fogline until the Blighthold cast is built (Step 28). */
+export const BENCH_ITEMS: BenchItem[] = [
+  forgePerson('person', 'Person (Fogline stand-in)', M('soldier_1')),
+  forgePerson('dead', 'Dead (Fogline stand-in)', M('zombie_thin')),
+  placeholderSword(),
+  placeholderShield(),
+  placeholderCloth(),
+]
+
+export class Bench {
+  readonly scene = new THREE.Scene()
+  readonly camera = new THREE.PerspectiveCamera(35, 1, 0.004, 60)
+  private t = new Tracker()
+  private item: { t: Tracker; object: THREE.Object3D; views: Partial<Record<BenchView, Framing>> } | null = null
+  private lights = new THREE.Group()
+  private torch: THREE.PointLight | null = null
+  private ui: HTMLElement
+  index = 0
+  view: BenchView = 'full'
+  light: BenchLight = 'studio'
+  private yaw = 0; private pitch = 0; private dist = 2.5
+  private target = new THREE.Vector3(0, 1, 0)
+  private baseDir = new THREE.Vector3(0, 0, 1)
+  ready = false
+  time = 0
+
+  constructor(private app: BlightApp) {
+    const q = new URLSearchParams(location.search)
+    this.scene.background = new THREE.Color(0x111214)
+    // a curved grey studio backdrop (18% grey) on a floor
+    const back = new THREE.Mesh(new THREE.SphereGeometry(12, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x5a5b5d, roughness: 0.95, side: THREE.BackSide }))
+    back.receiveShadow = true
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(12, 48), new THREE.MeshStandardMaterial({ color: 0x4a4b4d, roughness: 0.95 }))
+    floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true
+    this.t.add(this.scene, back); this.t.add(this.scene, floor)
+    this.scene.add(this.lights)
+    this.scene.environment = app.stage.scene.environment
+    this.scene.environmentIntensity = 0.25
+    this.ui = this.makeUi()
+    this.setLight((q.get('light') as BenchLight) || 'studio')
+    const want = q.get('bench') || 'person'
+    this.index = Math.max(0, BENCH_ITEMS.findIndex((i) => i.id === want))
+    const v = q.get('view') as BenchView | null
+    if (v && BENCH_VIEWS.includes(v)) this.view = v
+    void this.show(this.index)
+    this.t.listen(app.ctx.canvas, 'pointerdown', this.onDown as EventListener)
+    this.t.listen(window, 'pointermove', this.onMove as EventListener)
+    this.t.listen(window, 'pointerup', this.onUp as EventListener)
+    this.t.listen(app.ctx.canvas, 'wheel', ((e: WheelEvent) => { e.preventDefault(); this.dist = THREE.MathUtils.clamp(this.dist * Math.exp(e.deltaY * 0.0012), 0.03, 8) }) as EventListener, { passive: false })
+  }
+
+  private drag: { x: number; y: number; id: number }[] = []
+  private pinch0 = 0
+  private onDown = (e: PointerEvent) => { this.drag.push({ x: e.clientX, y: e.clientY, id: e.pointerId }); if (this.drag.length === 2) this.pinch0 = Math.hypot(this.drag[0].x - this.drag[1].x, this.drag[0].y - this.drag[1].y) }
+  private onUp = (e: PointerEvent) => { this.drag = this.drag.filter((d) => d.id !== e.pointerId) }
+  private onMove = (e: PointerEvent) => {
+    const d = this.drag.find((x) => x.id === e.pointerId)
+    if (!d) return
+    if (this.drag.length === 2) {
+      d.x = e.clientX; d.y = e.clientY
+      const p = Math.hypot(this.drag[0].x - this.drag[1].x, this.drag[0].y - this.drag[1].y)
+      if (this.pinch0 > 0) this.dist = THREE.MathUtils.clamp(this.dist * this.pinch0 / p, 0.03, 8)
+      this.pinch0 = p
+      return
+    }
+    this.yaw -= (e.clientX - d.x) * 0.006
+    this.pitch = THREE.MathUtils.clamp(this.pitch + (e.clientY - d.y) * 0.004, -1.2, 1.2)
+    d.x = e.clientX; d.y = e.clientY
+  }
+
+  private makeUi(): HTMLElement {
+    const el = document.createElement('div')
+    el.className = 'bench-ui'
+    el.style.cssText = 'position:fixed;left:8px;bottom:8px;right:8px;display:flex;flex-wrap:wrap;gap:4px;font:12px system-ui;z-index:20'
+    const b = (label: string, fn: () => void) => { const x = document.createElement('button'); x.textContent = label; x.style.cssText = 'padding:5px 8px;background:rgba(20,16,14,.8);color:#ddd;border:1px solid #555'; x.onclick = fn; el.append(x); return x }
+    b('◀', () => void this.show((this.index + BENCH_ITEMS.length - 1) % BENCH_ITEMS.length))
+    b('▶', () => void this.show((this.index + 1) % BENCH_ITEMS.length))
+    for (const v of BENCH_VIEWS) b(v, () => this.frame(v))
+    for (const l of ['studio', 'moon', 'torch'] as BenchLight[]) b(l, () => this.setLight(l))
+    for (const tr of ['low', 'medium', 'high', 'ultra']) b(tr[0].toUpperCase() + tr.slice(1), () => { const q = new URLSearchParams(location.search); q.set('tier', tr); q.set('bench', BENCH_ITEMS[this.index].id); q.set('view', this.view); location.search = q.toString() })
+    const label = document.createElement('span'); label.className = 'bench-label'; label.style.cssText = 'color:#ccc;padding:5px'; el.append(label)
+    this.t.track(el)
+    this.app.ctx.ui.append(el)
+    return el
+  }
+
+  async show(i: number): Promise<void> {
+    this.ready = false
+    this.index = i
+    if (this.item) { this.item.t.dispose(); this.item = null }
+    const t = new Tracker()
+    const made = await BENCH_ITEMS[i].make(t)
+    t.add(this.scene, made.object)
+    made.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
+    this.item = { t, ...made }
+    if (!made.views[this.view]) this.view = 'full'
+    this.frame(this.view)
+    ;(this.ui.querySelector('.bench-label') as HTMLElement).textContent = `${BENCH_ITEMS[i].label} · ${this.view} · ${this.light} · ${this.app.tierName}`
+    this.ready = true
+  }
+
+  /** Jump to a preset view (falls back to full if the item has none). */
+  frame(v: BenchView): void {
+    const f = this.item?.views[v] ?? this.item?.views.full
+    if (!f) return
+    this.view = this.item?.views[v] ? v : 'full'
+    this.target.copy(f.target); this.baseDir.copy(f.dir).normalize(); this.dist = f.dist
+    this.yaw = 0; this.pitch = 0
+    const l = this.ui.querySelector('.bench-label') as HTMLElement | null
+    if (l) l.textContent = `${BENCH_ITEMS[this.index].label} · ${this.view} · ${this.light} · ${this.app.tierName}`
+  }
+
+  setLight(l: BenchLight): void {
+    this.light = l
+    for (const c of [...this.lights.children]) { this.lights.remove(c); (c as THREE.Light).dispose?.() }
+    this.torch = null
+    const sm = Math.max(512, this.app.tier.shadowMap || 0)
+    const dl = (color: number, i: number, x: number, y: number, z: number, shadow = false) => {
+      const d = new THREE.DirectionalLight(color, i); d.position.set(x, y, z)
+      if (shadow && this.app.tier.shadowMap) { d.castShadow = true; d.shadow.mapSize.set(sm, sm); d.shadow.bias = -0.0002; d.shadow.normalBias = 0.01; const c = d.shadow.camera; c.left = c.bottom = -1.5; c.right = c.top = 1.5; c.near = 0.5; c.far = 12 }
+      this.lights.add(d); this.lights.add(d.target); d.target.position.set(0, 1.1, 0)
+    }
+    if (l === 'studio') {
+      dl(0xfff4e8, 2.6, 2.2, 3.2, 3.0, true) // key
+      dl(0xdde6ff, 0.8, -3, 1.6, 2.2) // fill
+      dl(0xffffff, 2.2, -0.8, 2.8, -3.5) // rim
+      this.lights.add(new THREE.HemisphereLight(0x8a8c90, 0x2a2622, 0.35))
+      this.scene.environmentIntensity = 0.25
+    } else if (l === 'moon') {
+      dl(0x9fb3d9, 1.1, -2, 4, -3, true)
+      this.lights.add(new THREE.HemisphereLight(0x1d2533, 0x0b0b0c, 0.25))
+      this.scene.environmentIntensity = 0.05
+    } else {
+      const p = new THREE.PointLight(0xff9a4a, 6, 6, 2); p.position.set(0.5, 1.5, 0.7)
+      if (this.app.tier.shadowMap) { p.castShadow = true; p.shadow.mapSize.set(512, 512); p.shadow.bias = -0.002 }
+      this.torch = p; this.lights.add(p)
+      this.lights.add(new THREE.HemisphereLight(0x10141c, 0x080606, 0.15))
+      this.scene.environmentIntensity = 0.03
+    }
+    const lab = this.ui?.querySelector('.bench-label') as HTMLElement | null
+    if (lab) lab.textContent = `${BENCH_ITEMS[this.index].label} · ${this.view} · ${l} · ${this.app.tierName}`
+  }
+
+  update(dt: number): void {
+    this.time += dt
+    const cam = this.camera
+    const a = this.app.stage.camera.aspect
+    if (cam.aspect !== a) { cam.aspect = a; cam.updateProjectionMatrix() }
+    const d = this.baseDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw)
+    const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), d).normalize()
+    d.applyAxisAngle(side, -this.pitch)
+    cam.near = Math.max(0.002, this.dist * 0.05); cam.updateProjectionMatrix()
+    cam.position.copy(this.target).addScaledVector(d, this.dist)
+    cam.lookAt(this.target)
+    if (this.torch) this.torch.intensity = 6 * (0.85 + 0.1 * Math.sin(this.time * 9) + 0.05 * Math.sin(this.time * 23.7))
+  }
+
+  render(r: THREE.WebGLRenderer): void { r.render(this.scene, this.camera) }
+
+  dispose(): void { this.item?.t.dispose(); this.t.dispose(); this.scene.clear() }
+}
