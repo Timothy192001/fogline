@@ -1,0 +1,82 @@
+{
+ "pop-high": {
+  "fade": true,
+  "lod": [
+   20,
+   60,
+   90
+  ],
+  "to-lod": {
+   "level": 1,
+   "still": 0.706,
+   "total": 2.334,
+   "biggestStep": 0.686,
+   "spread": 0.29
+  },
+  "to-far": {
+   "level": 2,
+   "still": 0.199,
+   "total": 0.72,
+   "biggestStep": 0.445,
+   "spread": 0.62
+  }
+ },
+ "pop-low": {
+  "fade": false,
+  "lod": [
+   10,
+   28,
+   45
+  ],
+  "to-lod": {
+   "level": 1,
+   "still": 0.197,
+   "total": 0.731,
+   "biggestStep": 0.251,
+   "spread": 0.34
+  },
+  "to-far": {
+   "level": 2,
+   "still": 0.208,
+   "total": 0.716,
+   "biggestStep": 0.504,
+   "spread": 0.7
+  }
+ },
+ "merged": {
+  "calls": [
+   [
+    "barrels",
+    810
+   ],
+   [
+    "square",
+    788
+   ],
+   [
+    "fields",
+    749
+   ]
+  ],
+  "merge": {
+   "before": 32,
+   "after": 20,
+   "merged": 18
+  },
+  "props": 6
+ },
+ "unmerged": {
+  "calls": [
+   [
+    "barrels",
+    885
+   ],
+   [
+    "square",
+    871
+   ]
+  ],
+  "merge": null,
+  "props": 6
+ }
+}

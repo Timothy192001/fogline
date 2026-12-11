@@ -147,7 +147,7 @@ export class BlightPost {
         g.scene.traverse((o) => {
           g._visibilityCache.set(o, o.visible)
           const m = (o as THREE.Mesh).material as THREE.Material | undefined
-          if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite || o.name === 'sky' || (m && !Array.isArray(m) && (m.transparent || m.blending === THREE.AdditiveBlending))) o.visible = false
+          if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite || o.name === 'sky' || o.userData.noAo || (m && !Array.isArray(m) && (m.transparent || m.blending === THREE.AdditiveBlending))) o.visible = false
         })
       }
       this.gtao.updateGtaoMaterial({ radius: AO.radius, distanceExponent: AO.distanceExponent, thickness: AO.thickness, scale: AO.scale, samples: AO.samples })

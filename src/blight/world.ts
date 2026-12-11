@@ -6,6 +6,10 @@ import { Tracker } from './memory.ts'
 import { FpsPlayer } from '../engine/fps.ts'
 import { makePauseMenu, type PauseMenu } from '../engine/menu.ts'
 import { PARTS } from '../game/limbs.ts'
+import { CharacterLod } from './lod.ts'
+import { loadPropLevels, placeProps } from './props.ts'
+import { bakeImpostor, ImpostorCrowd } from './impostor.ts'
+import { loadCharacter } from '../engine/character.ts'
 import { startTierFor, texTierFor, TextureSets, type TexTier } from './textures.ts'
 import { buildVillage, SQUARE, type Village } from './village.ts'
 import { Hero, HERO } from './hero.ts'
@@ -118,6 +122,7 @@ export class World {
       this.probes = new ProbeGrid(got.data)
       this.probeInfo = { from: got.from, ms: Math.round(got.ms) }
     }
+    await this.placeBarrels()
     this.village.fires.focus(new THREE.Vector3(0, 1.6, 0)) // real lights near the square while its reflection bakes
     this.reflections.bake(this.app.stage.renderer)
     this.village.fires.release()
@@ -132,12 +137,63 @@ export class World {
       this.probes?.apply(d.c.root)
       this.shadows.setup(d.c.root)
       this.shadows.blob(d.c.root)
+      // tier LOD distances; late .lod/.far meshes get the probe and shadow patches as they arrive
+      d.lod = new CharacterLod(d.c, this.app.tier.lodFade, (m) => { this.probes?.apply(m); this.shadows.setup(m) })
+      d.lodDist = this.app.tier.lod
       this.spawn(d, i)
       this.dead.push(d)
     }
+    const crowd = Number(new URLSearchParams(location.search).get('crowd') ?? 0)
+    if (crowd > 0) await this.makeCrowd(crowd)
     this.ready = true
     if (tq !== '0' && texTierFor(this.app.tierName) !== startTierFor(this.app.tierName)) void this.wearTextures(texTierFor(this.app.tierName))
     this.msg(this.app.input.touch ? 'Left thumb: move · drag right: look · FIRE: swing' : 'Click to play · WASD move · mouse look · left click: swing · Esc: pause')
+  }
+
+  /** Far crowd impostors walking in from the fields (`?crowd=N`; the horde system uses them from Phase F). */
+  crowd: { mesh: ImpostorCrowd; walkers: { x: number; z: number; h: number; v: number }[] } | null = null
+  private async makeCrowd(n: number): Promise<void> {
+    const c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/stand_dead_thin.json`, { lod: false })
+    const clip = c.clips.get('Walk_Loop')
+    if (clip) { const mx = new THREE.AnimationMixer(c.model); mx.clipAction(clip).play(); mx.update(0.35) }
+    const atlas = bakeImpostor(this.tracker, this.app.stage.renderer, c.root)
+    this.tracker.track(c.root)
+    const mesh = new ImpostorCrowd(this.tracker, atlas, n)
+    const walkers = Array.from({ length: n }, (_, i) => ({ x: (Math.random() - 0.5) * 160, z: -60 - Math.random() * 50, h: (Math.random() - 0.5) * 0.6, v: 0.5 + Math.random() * 0.4 + i * 0 }))
+    mesh.mesh.count = n
+    this.tracker.add(this.root, mesh.mesh)
+    this.crowd = { mesh, walkers }
+  }
+
+  private moveCrowd(dt: number): void {
+    const cr = this.crowd
+    if (!cr) return
+    cr.walkers.forEach((w, i) => {
+      w.x += Math.sin(w.h) * w.v * dt
+      w.z += Math.cos(w.h) * w.v * dt
+      if (w.z > -45 && w.v > 0) w.z = -110 // past the impostor line: in the real game they become characters here (standing ones are test poses)
+      cr.mesh.set(i, w.x, 0, w.z, w.h)
+    })
+    cr.mesh.update(dt)
+  }
+
+  /** Swap the stand-in barrels for the packed model (meshopt, three levels, cross-faded on High/Ultra). */
+  private async placeBarrels(): Promise<void> {
+    const v = this.village, b = v.barrels
+    v.lodDist = this.app.tier.lod
+    try {
+      const levels = await loadPropLevels(this.tracker, 'prop_barrel', { prop_wood: b.wood, prop_iron: b.iron })
+      const woodSlot = v.texSlots.find((s) => s.mats.includes(b.wood))
+      const lods = placeProps(levels, b.spots, this.app.tier.lodFade, (own, shared) => {
+        if (shared === b.wood) { woodSlot?.mats.push(own); v.wetMats.push(own) }
+      })
+      for (const s of b.standIns) s.removeFromParent()
+      for (const l of lods) { v.group.add(l.object); this.probes?.apply(l.object); this.shadows.setup(l.object) }
+      v.props.push(...lods)
+      this.wetShown = -1
+    } catch (e) {
+      console.warn('[blight] barrel model failed to load; keeping the stand-ins', e)
+    }
   }
 
   /** Put a texture folder's sets on the village; on failure keep what it wears (painted stand-ins at worst). */
@@ -200,6 +256,7 @@ export class World {
       if (c.firePressed) this.hero.swing()
     }
     this.village.update(dt, this.time, this.app.stage.camera.position)
+    this.moveCrowd(dt)
     const fog = this.app.stage.scene.fog as THREE.FogExp2
     fog.density += (fogForWave(this.wave) - fog.density) * Math.min(1, dt * 0.1) // thickens slowly between waves
     this.sky.update(dt, fog.density)

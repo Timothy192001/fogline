@@ -8,6 +8,7 @@
 import * as THREE from 'three'
 import { poseHands } from '../engine/hands.ts'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
+import type { CharacterLod } from './lod.ts'
 import { Body } from '../engine/body.ts'
 import { walkGait, plantFeet, settleCorpse } from '../engine/gait.ts'
 import { shamble, crawl, zombieLife } from '../game/poses.ts'
@@ -110,6 +111,10 @@ export class Dead {
 
   get pos(): THREE.Vector3 { return this.c.root.position }
 
+  /** Level of detail by the tier's distances, cross-faded on High/Ultra (lod.ts); set by the world after load. */
+  lod: CharacterLod | null = null
+  lodDist: readonly number[] = [7, 24]
+
   place(x: number, z: number, heading: number): void {
     this.pos.set(x, groundAt(x, z), z)
     this.heading = heading
@@ -151,7 +156,8 @@ export class Dead {
   update(dt: number, cam: THREE.Camera): void {
     this.time += dt
     this.camDist = this.pos.distanceTo(cam.position)
-    updateDetail(this.c, cam, 7, 24)
+    if (this.lod) this.lod.update(dt, this.camDist, this.lodDist)
+    else updateDetail(this.c, cam, 7, 24)
     const L = this.limbs.lost
     this.hitCooldown = Math.max(0, this.hitCooldown - dt)
     if (this.swing > 0) {

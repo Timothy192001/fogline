@@ -777,6 +777,24 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   village material slot (`texSlots` in village.ts) that set name. Rebake probes afterwards
   (`node tools/blight/bake-probes.cjs`, bump `PROBES.version`).
 
+### Blighthold: models, LOD, impostors, merging (Step 25)
+- Pack a model: `node tools/blight/pack-glb.mjs <in.glb> <name>` (needs `npm --prefix tools/blight install`; uses
+  gltf-transform + meshoptimizer) writes `public/blight/models/<name>.glb`, `.lod.glb` (25%) and `.far.glb` (8%),
+  all meshopt-compressed. `--barrel` makes the test prop `prop_barrel` (an original coopered barrel built in code).
+  `npm run size` now fails on a Blighthold GLB without meshopt or without its `.lod`/`.far` levels.
+- Props: `src/blight/props.ts` loads the three levels (GLTFLoader + MeshoptDecoder) and swaps materials by name
+  (`prop_wood`, `prop_iron`) for the village's shared ones. The barrels in the village are the packed model.
+- LOD: distances in `TIERS[tier].lod` = [to .lod, to .far, to impostor]; `lodFade` turns on the dither cross-fade
+  (High/Ultra). `src/blight/lod.ts`: `CharacterLod` (the dead), `PropLod` (props), `LOD_FADE` (fade time,
+  hysteresis band). Late-loading `.lod`/`.far` meshes now also get the light-probe and shadow patches.
+  Fading props need their own material per level per copy (the dither is a per-material uniform), so on High/Ultra
+  barrels clone the shared material; on Low/Medium they share it.
+- Impostors: `src/blight/impostor.ts` bakes a character into an 8-view atlas and draws far figures as one instanced
+  card mesh (`ImpostorCrowd`). `?crowd=N` shows N walking in the fields. The horde (Phase F) should hand figures
+  between characters and cards at `lod[2]`. `IMPOSTOR` table: views, cell size, tint, bob.
+- Merging: `src/blight/merge.ts` `mergeStatic(group)` merges static opaque meshes that share a material (village
+  walls and towers, posts, boards, iron). Mark a mesh `userData.dynamic = true` to keep it separate. `?merge=0` off.
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
@@ -791,6 +809,8 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Wet look and puddles: `WET` in `src/blight/wet.ts`. Reflection probe places and strength: `REFLECT` in `src/blight/reflect.ts`.
 - Bloom and colour grades: `BLOOM` and `GRADES` at the top of `src/blight/grade.ts`.
 - Ambient occlusion: `AO` in `src/blight/post.ts` (radius, scale, strength).
+- Level of detail: `lod` / `lodFade` in `TIERS`, `LOD_FADE` in `src/blight/lod.ts`, `IMPOSTOR` in `src/blight/impostor.ts`,
+  `LOD_RATIOS` in `tools/blight/pack-glb.mjs`.
 - Textures: `TEX_TIERS`, `ETC1S_QUALITY`, `RDO_UASTC` at the top of `tools/blight/textures.mjs` (size and quality per
   folder; rerun it); `TEXTURE_SETS` in `src/blight/textures.ts` (normal strength); `TEX_REPEAT` in village.ts (tiling).
 - Anti-aliasing: `POSTFX` at the top of `src/blight/post.ts` (MSAA samples, Ultra sharpen, off by default).

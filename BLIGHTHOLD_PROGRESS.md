@@ -26,8 +26,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 21 | Anti-aliasing and sharpness | DONE (PARTIAL) | d84457f | Post pipeline (Low direct, Medium FXAA, High MSAA4, Ultra MSAA8) + alpha-to-coverage cutouts; crawl test built but inconclusive on software renderer (recheck with real hair/mail); TAA replaced by MSAA8 (no skinned motion vectors); sharpen off (raised crawl) |
 | 22 | Ambient occlusion and contact detail | DONE | 44ecc7b | GTAO on High/Ultra feeding ambient-only AO via patched aomap chunk (direct light untouched); contact darkening shown in AO buffer; phones unchanged; High draws double (note) |
 | 23 | Post-processing discipline | DONE | 2a8d333 | Mild linear bloom (fires only), per-moment grade (night/dawn/keep) with vignette, grain on High/Ultra, no flare/CA; DOF only in Bench |
-| 24 | Texture pipeline: compression and streaming | DONE |  | KTX2 (ETC1S colour/ORM, UASTC normals) + WebP fallback via ktx2-encoder (no basisu/toktx CLI); mud/stone/wood CC0 sets; high/ultra start on medium and upgrade after play; medium GPU textures 5x lower measured (6x estimate); fixed a reflection-probe texture leak found by memcheck |
-| 25 | Model pipeline: meshopt and LOD | TODO |  |  |
+| 24 | Texture pipeline: compression and streaming | DONE | e1e8e63 | KTX2 (ETC1S colour/ORM, UASTC normals) + WebP fallback via ktx2-encoder (no basisu/toktx CLI); mud/stone/wood CC0 sets; high/ultra start on medium and upgrade after play; medium GPU textures 5x lower measured (6x estimate); fixed a reflection-probe texture leak found by memcheck |
+| 25 | Model pipeline: meshopt and LOD | DONE |  | pack-glb.mjs (gltf-transform+meshopt, 3 levels); test prop barrel loads meshopt; tier LOD distances; dither cross-fade on High/Ultra (pop test: switch spread over frames; fixed vanishing shadow at first switch); 8-view impostor crowd (1 draw); static merge 32->20 meshes; Medium 110 calls/183k tris |
 | 26 | Light phase check | TODO |  |  |
 | 27 | Forge setup for Blighthold | TODO |  |  |
 | 28 | The cast list (recipes) | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 24/130
+Done: 25/130

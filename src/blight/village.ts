@@ -9,6 +9,8 @@ import { FireLights, type FireSource } from './fire.ts'
 import { WET } from './wet.ts'
 import type { FireKind } from './light.ts'
 import type { TexSlot } from './textures.ts'
+import type { PropLod } from './lod.ts'
+import { mergeStatic, type MergeReport } from './merge.ts'
 
 export const SQUARE = {
   /** The wall runs along z = wallZ, with the gate gap |x| < gateHalf. */
@@ -21,7 +23,7 @@ export const SQUARE = {
 /** Where the lean-to shelter stands (probe test spot). */
 export const SHELTER = { x: -13, z: 6 }
 /** How often each shipped texture repeats on its surfaces (ground: tiles across the 240 m plane, ~3 m each). */
-export const TEX_REPEAT = { mud: 80, stone: [4, 1] as [number, number], planks: [1, 1] as [number, number], barrel: [2, 1] as [number, number] }
+export const TEX_REPEAT = { mud: 80, stone: [4, 1] as [number, number], planks: [1, 1] as [number, number], barrel: [1, 1] as [number, number] }
 
 export interface Torch { pos: THREE.Vector3; src: FireSource; flame: THREE.Sprite; size: number }
 
@@ -30,6 +32,13 @@ export interface Village {
   walk: Walkable
   torches: Torch[]
   fires: FireLights
+  /** Barrel places, their stand-in cylinders, and the shared materials the packed model's wood / iron use. */
+  barrels: { spots: { x: number; y: number; z: number; rot: number }[]; standIns: THREE.Mesh[]; wood: THREE.MeshStandardMaterial; iron: THREE.MeshStandardMaterial }
+  /** Props with levels of detail (lod.ts), updated every frame against `lodDist` (the tier's). */
+  props: PropLod[]
+  lodDist: readonly number[]
+  /** What merging static meshes did (null with ?merge=0). */
+  mergeReport: MergeReport | null
   /** Material slots that wear the shipped texture sets (textures.ts); painted stand-ins until those load. */
   texSlots: TexSlot[]
   /** Materials that get darker and shinier in rain (wet.ts). */
@@ -189,13 +198,20 @@ export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0, ha
   }
   // a few barrels and crates for scale
   const barrelMat = new THREE.MeshStandardMaterial({ map: plank, roughness: 0.8 })
+  const standIns: THREE.Mesh[] = [], spots: { x: number; y: number; z: number; rot: number }[] = []
   for (let i = 0; i < 6; i++) {
     const b = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.9, 14), barrelMat)
     const x = -9 + i * 0.7 + (i > 2 ? 14 : 0), z = -6 + (i % 2) * 0.8
     b.position.set(x, 0.45, z); b.castShadow = b.receiveShadow = true
+    b.userData.dynamic = true // a stand-in: swapped for the packed barrel model once it loads (world.ts)
     group.add(b)
+    standIns.push(b)
+    spots.push({ x, y: 0, z, rot: i * 1.7 })
     boxes.push({ minX: x - 0.33, maxX: x + 0.33, minZ: z - 0.33, maxZ: z + 0.33, top: 0.9 })
   }
+  // one mesh per material for everything static (walls + towers, posts, boards, iron): fewer draw calls
+  const noMerge = typeof location !== 'undefined' && new URLSearchParams(location.search).get('merge') === '0'
+  const mergeReport = noMerge ? null : mergeStatic(group)
   t.track(group)
   const walk: Walkable = { ground: () => 0, boxes, ladders: [], minX: -110, maxX: 110, minZ: -110, maxZ: 110 }
   return {
@@ -206,11 +222,16 @@ export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0, ha
       { set: 'stone', mats: [wallMat], repeat: TEX_REPEAT.stone },
       { set: 'wood', mats: [leafMat], repeat: TEX_REPEAT.planks, turn: 1 }, // gate boards upright
       { set: 'wood', mats: [shedMat], repeat: TEX_REPEAT.planks },
-      { set: 'wood', mats: [barrelMat], repeat: TEX_REPEAT.barrel },
+      { set: 'wood', mats: [barrelMat], repeat: TEX_REPEAT.barrel, turn: 1 }, // staves upright
     ],
     fires,
+    barrels: { spots, standIns, wood: barrelMat, iron: ironMat },
+    props: [],
+    lodDist: [14, 40, 60],
+    mergeReport,
     update(dt, _time, camera) {
       fires.update(dt, camera)
+      for (const p of this.props) p.update(dt, p.object.position.distanceTo(camera), this.lodDist)
       for (const tc of torches) {
         const f = tc.src.f
         tc.flame.scale.set((0.38 + 0.1 * f) * tc.size, (0.5 + 0.25 * f) * tc.size, 1)

@@ -80,6 +80,11 @@ for (const f of FILES.filter((f) => f.kind === 'glb' && !f.path.startsWith('../'
   if (name.includes('.lod.')) cap *= 0.275
   if (name.includes('.far.')) cap *= 0.088
   const n = tris(p)
+  const ext = JSON.parse(fs.readFileSync(p).slice(20, 20 + fs.readFileSync(p).readUInt32LE(12)).toString()).extensionsUsed ?? []
+  if (!ext.includes('EXT_meshopt_compression')) fail.push(`${f.path}: not meshopt-compressed (tools/blight/pack-glb.mjs)`)
+  // every model (not animation-only files) needs its .lod and .far levels
+  const meshes = n > 0
+  if (meshes && !/\.(lod|far)\.glb$/.test(name)) for (const lv of ['lod', 'far']) if (!fs.existsSync(p.replace(/\.glb$/, `.${lv}.glb`))) fail.push(`${f.path}: no .${lv}.glb level`)
   if (n > cap) fail.push(`${f.path}: ${Math.round(n)} triangles (budget ${Math.round(cap)})`)
 }
 

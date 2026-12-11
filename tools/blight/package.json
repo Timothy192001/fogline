@@ -4,7 +4,11 @@
   "description": "Build-time tools for Blighthold textures (not shipped). Install with: npm --prefix tools/blight install",
   "type": "module",
   "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
     "ktx2-encoder": "0.6.0",
+    "meshoptimizer": "^0.22.0",
     "sharp": "^0.35.6"
   }
 }
