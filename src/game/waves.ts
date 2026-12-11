@@ -5,7 +5,7 @@
 // start, crawlers from wave 2, runners from wave 3, tanks on waves 5, 10, 15... A short break between
 // waves (ammo topped up, the fog creeps thicker). Zombies are pooled: made once, reused forever.
 import * as THREE from 'three'
-import { SIGHT, canSee } from './rules/perception.ts'
+import { SIGHT, HEARING, canSee, heardStrength, fadedStrength, louder, heardRadius } from './rules/perception.ts'
 import { Zombie, type ZombieKind } from './zombie.ts'
 import { T, groundAt, NET_RECTS, NET_GRAPH } from './map.ts'
 import { NET, clampToNet, nearestNode, route } from './rules/trenchnet.ts'
@@ -265,6 +265,20 @@ export class Horde {
     }
   }
 
+  /** A sound (a `noise` event, Step 47): every advancing zombie in reach turns toward it if it's louder (where that
+   *  zombie stands) than what it last heard, faded. Below the parapet the walls take some off the radius. */
+  hear(n: { at: { x: number; y: number; z: number }; radius: number; loudness: number; source: string }): void {
+    if (HEARING.ignore.includes(n.source)) return
+    const below = n.at.z > T.front && n.at.y < T.step + 0.6
+    const r = heardRadius(n.radius, below)
+    for (const z of this.all) {
+      if (!z.alive || !z.c.root.visible || z.state !== 'advance') continue
+      const s = heardStrength(r, n.loudness, n.at.x - z.pos.x, n.at.z - z.pos.z)
+      if (s <= 0 || !louder(fadedStrength(z.heardS, this.time - z.heardAt), s)) continue
+      z.heardS = s; z.heardAt = this.time; z.heardX = n.at.x; z.heardZ = n.at.z
+    }
+  }
+
   /** Steering and attacking for one zombie. */
   private think(z: Zombie, dt: number, me: { x: number; z: number; r: number }, sep: { x: number; z: number; r: number }[]): void {
     const p = z.pos
@@ -280,7 +294,9 @@ export class Horde {
     const s = this.sight
     if (s && z.state === 'advance' && canSee(p.x, p.z, z.heading, s.x, s.z, s.range)) { z.aware = SIGHT.memory; z.seenX = s.x; z.seenZ = s.z }
     else if (z.aware > 0) z.aware = Math.max(0, z.aware - dt)
-    const knows = z.aware > 0 || (this.lineRange > 0 && p.z > T.front - this.lineRange) || !!tgt && !tgt.player && best < 6
+    const hearing = z.heardS > 0 && this.time - z.heardAt < HEARING.memory
+    if (hearing && Math.hypot(z.heardX - p.x, z.heardZ - p.z) < HEARING.arrive) z.heardS = 0 // found the place: listens again
+    const knows = hearing || z.aware > 0 || (this.lineRange > 0 && p.z > T.front - this.lineRange) || !!tgt && !tgt.player && best < 6
 
     if (z.state === 'climb' && hops.has(z)) {
       // clambering over the rubble of a breach into the ruin
@@ -333,9 +349,27 @@ export class Horde {
         z.manual = true
         climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y, k: this.barricades ? BARRICADE.wallClimb : 1 })
       }
+    } else if (z.state === 'advance' && hearing && z.heardS > 0 && z.aware <= 0 && z.heardZ < T.front - 2) {
+      // heard something out in the open (Step 47): go and see what it was
+      let dx = z.heardX - p.x, dz = z.heardZ - p.z
+      const dist = Math.hypot(dx, dz)
+      const [sx, szz] = separate(me, sep, 1.5)
+      dx = dx / (dist || 1) + sx + weave(this.time, z.seed, 0.2); dz = dz / (dist || 1) + szz
+      { const [kx, kz, ks] = skirtRuin(p.x, p.z); p.x = kx; p.z = kz; dx += ks * 0.5 }
+      const l = Math.hypot(dx, dz) || 1
+      z.steerX = dx / l; z.steerZ = dz / l
+      z.slow = 1
+      for (const wz of T.wire) if (Math.abs(p.z - wz) < 0.9 && !z.crawling) z.slow = z.kind === 'tank' ? ZOMBIES.wireSlow.tank : ZOMBIES.wireSlow.normal
+      if (p.z > T.front - 1.25) { z.state = 'climb'; z.manual = true; climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y, k: this.barricades ? BARRICADE.wallClimb : 1 }) }
     } else if (z.state === 'advance') {
       // head for the trench in front of the target (or for its barricade), weaving, kept apart from the others
       const goal = this.barricades ? this.goals.get(z) : undefined
+      // a sound in the trench (Step 47): make for the barricade nearest it, while still out in the open
+      if (goal && hearing && z.heardS > 0 && p.z < T.front - 6) {
+        let bi = goal.i, bd = Infinity
+        this.barricades!.xs.forEach((x, i) => { const d = Math.abs(x - z.heardX); if (d < bd) { bd = d; bi = i } })
+        goal.i = bi
+      }
       const bx = goal ? this.barricades!.xs[goal.i] : 0
       const aimX = goal ? bx : tgt && (!tgt.player || z.aware > 0) ? tgt.pos.x + Math.sin(z.seed * 40) * (Math.abs(p.z) > 25 ? 10 : 2) : p.x
       let dx = THREE.MathUtils.clamp((aimX - p.x) * (goal ? 0.12 : 0.08), -0.6, 0.6) + weave(this.time, z.seed, goal && p.z > -12 ? 0.05 : 0.3)

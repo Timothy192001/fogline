@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 47: Hearing
+Next up: Step 48: Hordes
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -51,7 +51,7 @@ Next up: Step 47: Hearing
 | 44 | Weapon mods | DONE | see git log | 5 mods at the HQ shelf; stack test; perf ok |
 | 45 | Loadout and carrying | DONE | see git log | wheel + ground drops; NEEDS PHONE TEST (wheel drag); touch-layout 0 FAIL |
 | 46 | Sight | DONE | see git log | sight cone + range; sneak/flare checked headless; no scene change (perf not rerun) |
-| 47 | Hearing | TODO | | |
+| 47 | Hearing | DONE | see git log | louder-wins hearing; shot turned all zombies 49-95 m; flares/shells ignored |
 | 48 | Hordes | TODO | | |
 | 49 | Paths in the trench network | TODO | | |
 | 50 | The Howler | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 47: Hearing
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 46/100
+Done: 47/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

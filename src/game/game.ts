@@ -441,6 +441,7 @@ export class Game {
     }
     bus.on('waveStart', () => { this.barricades.state.newWave(); this.dropRules.newRound() })
     bus.on('shotFired', () => { this.lastShot = this.time })
+    bus.on('noise', (n) => this.horde.hear(n)) // Step 47: zombies listen
     bus.on('waveEnd', (e) => { if (this.state.mode === 'hold' && !this.over && this.signal.state.roundHeld(e.n)) this.signalAnswered() })
     bus.on('zombieKilled', (e) => { // Drops (Step 31): now and then a kill by you leaves something behind
       if (e.by !== 'player' || this.state.mode !== 'hold' || this.over) return

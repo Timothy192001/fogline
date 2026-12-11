@@ -82,6 +82,11 @@ export class Zombie {
   aware = 0
   seenX = 0
   seenZ = 0
+  /** The loudest sound it has heard lately (Step 47): how loud (where it stood), when (horde time) and where. */
+  heardS = 0
+  heardAt = -99
+  heardX = 0
+  heardZ = 0
   /** The horde moves it itself (climbing over the parapet). */
   manual = false
   /** tear: outside a barricade, pulling the sandbags off (Step 21). */
@@ -138,6 +143,7 @@ export class Zombie {
     this.deadT = 0
     this.stun = 0
     this.aware = 0
+    this.heardS = 0
     this.c.model.position.z = 0
     restoreLimbs(this.c, this.limbs)
     const arm = this.kind === 'tank' ? ZOMBIES.arm.tank : ZOMBIES.arm.normal, leg = this.kind === 'tank' ? ZOMBIES.leg.tank : ZOMBIES.leg.normal

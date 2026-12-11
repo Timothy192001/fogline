@@ -68,3 +68,38 @@ export function canSee(zx: number, zz: number, heading: number, px: number, pz: 
   const c = (dx * Math.sin(heading) + dz * Math.cos(heading)) / d
   return c >= Math.cos(((cone / 2) * Math.PI) / 180)
 }
+
+// ---------------------------------------------------------------- hearing (Step 47)
+
+/** Tim: hearing. Sounds come from the `noise` events (radius and loudness in NOISE, events.ts, and each gun in GUNS). */
+export const HEARING = {
+  /** Made below the parapet (in the trenches or the dugout): the walls take this share off the radius. */
+  muffle: 0.3,
+  /** Seconds a zombie keeps going for a sound it heard; what it heard fades over that time (for "is the new one louder"). */
+  memory: 8,
+  /** Close enough to where the sound was (m): it has found the place and listens again. */
+  arrive: 3,
+  /** Sounds zombies pay no mind to: the barrage and the flares are always going on. */
+  ignore: ['flare', 'shell'] as string[],
+}
+
+/** How loud a sound is where the zombie is: loudness, falling off to nothing at the radius (0 out of range). */
+export function heardStrength(radius: number, loudness: number, dx: number, dz: number): number {
+  const d = Math.hypot(dx, dz)
+  return d >= radius ? 0 : loudness * (1 - d / radius)
+}
+
+/** What a zombie heard a while ago, faded: `strength` heard `age` seconds back. */
+export function fadedStrength(strength: number, age: number): number {
+  return age >= HEARING.memory ? 0 : strength * (1 - age / HEARING.memory)
+}
+
+/** Does a new sound of `next` strength win over the one heard (`cur`, already faded)? Louder wins; a tie goes to the new one. */
+export function louder(cur: number, next: number): boolean {
+  return next > 0 && next >= cur
+}
+
+/** A sound's radius once walls are taken into account: `below` = made below the parapet line. */
+export function heardRadius(radius: number, below: boolean): number {
+  return below ? radius * (1 - HEARING.muffle) : radius
+}

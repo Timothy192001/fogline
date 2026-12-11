@@ -378,6 +378,15 @@ so waves still arrive. ?debug: the 5 nearest zombies' sight cones on the ground 
 shows "seen from N m". Checked headless: crouched 16 m in front of a zombie, unseen; standing, seen; crouched under a
 flare, seen; crouched behind the sandbags 6 m from it, unseen. The simulator doesn't model sight (median unchanged).
 
+**Zombie hearing (Step 47):** every `noise` event (gunshots 80–150 m by gun, grenades, the flamethrower and the coil,
+footsteps) goes to `Horde.hear`. Each advancing zombie in reach works out how loud it was where it stands (loudness
+falling to nothing at the radius) and turns toward it if that beats what it heard before, faded over 8 s
+(`heardStrength`, `fadedStrength`, `louder`, `heardRadius` in rules/perception.ts, `HEARING`; tested). A sound out in
+the open: they walk to it, and listen again when they get there (within 3 m). A sound in the trench: they make for the
+barricade nearest it. Made below the parapet, a sound's radius is cut 30%; a muzzle cap cuts it 40%. Flares and shell
+bursts are ignored (`HEARING.ignore`: the barrage never stops, and they'd wander off). Checked headless: one rifle shot
+from a hidden spot out in the open turned every advancing zombie from 49–95 m away toward it.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -485,6 +494,7 @@ flare, seen; crouched behind the sandbags 6 m from it, unseen. The simulator doe
 - Weapon mods: prices, which guns each fits, what each changes: `MODS` in src/game/rules/mods.ts; the shelf's place: `SHELF`.
 - Weapon wheel: how long a hold opens it and how far to push: `WHEEL` in src/game/rules/wheel.ts; dropped guns lying about: `GROUND` in src/game/ground.ts.
 - How far zombies see, and what gives you away: `SIGHT` in src/game/rules/perception.ts.
+- Hearing (memory, walls, sounds ignored): `HEARING` in the same file; how far each sound carries: `NOISE` (events.ts) and `noise` in `GUNS`.
 - The scope: zoom, sway, the steady spell and its stamina cost: `SCOPE` in src/game/rules/scope.ts.
 - Gun numbers (damage, falloff, rate, reload, noise, rack price, Crate odds, ammo family, feel): `GUNS` in src/game/rules/guns.ts.
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.
