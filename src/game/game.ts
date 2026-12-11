@@ -196,7 +196,7 @@ export class Game {
     else {
       // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
       // difference between starting a game and standing alone in an empty trench
-      const menu = makeMainMenu(this.ui, { onPlay: () => this.start(), best, touch: this.input.touch })
+      const menu = makeMainMenu(this.ui, { onPlay: () => this.start(), best, touch: this.input.touch, onMode: (id) => location.assign(`?mode=${id}`) }) // Blighthold: mode card
       const lm = THREE.DefaultLoadingManager
       // Progress by megabytes downloaded (models are a few big files), measured against what a full load
       // took last time on this device (first visit: a typical size). Falls back to counting files where the

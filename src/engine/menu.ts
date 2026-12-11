@@ -117,7 +117,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
 
 /** The title screen: Play, How to play, Settings, Credits. */
 /** The title screen. Play stays greyed out with a progress readout until `ready()` is called. */
-export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: number; touch: boolean }): { close(): void; progress(f: number): void; ready(): void } {
+export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: number; touch: boolean; onMode?: (id: string) => void }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
@@ -136,6 +136,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: n
         <button data-a="how">How to play</button>
         <button data-a="settings">Settings</button>
         <button data-a="credits">Credits</button>
+        ${o.onMode ? `<button data-a="mode-blight" class="mode-card blight"><b>Blighthold</b><span>Hold Thornwick through the plague night</span></button>` : ''}
       </div>
       <div class="page how" hidden>${how}
         <p>Stand on the fire step to see over the sandbags; crouch to duck. Ladders: walk into them.
@@ -163,6 +164,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: n
     if (a === 'play' && !play.disabled) { el.remove(); o.onPlay() }
     if (a === 'how' || a === 'settings' || a === 'credits') show(a)
     if (a === 'back') show(null)
+    if (a?.startsWith('mode-')) o.onMode?.(a.slice(5)) // Blighthold: other game modes (one line)
   })
   const play = el.querySelector<HTMLButtonElement>('[data-a=play]')!
   let shown = 0

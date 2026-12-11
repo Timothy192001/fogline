@@ -648,7 +648,12 @@ Stage 9 notes above are lower because the headless view counts the rain and the 
 Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite preview` running.
 
 ### Blighthold: shared-file changes
-- (none yet)
+- `package.json`: `npm test` runs `tools/run-tests.mjs` (every `src/**/*.test.ts`).
+- `src/engine/menu.ts`: `makeMainMenu` takes an optional `onMode(id)`; when given, a Blighthold card shows under Credits
+  and calls it. `game.ts` passes `onMode: (id) => location.assign('?mode=' + id)` (one line).
+- `src/style.css`: the `.mode-card` styles at the end (and a 3-column title grid on short landscape screens when the card
+  is there).
+- `src/main.ts`: reads `?mode=blight` before creating `Game`.
 
 ### Blighthold: Things Tim can change easily
 - (tables are listed here as they are added)

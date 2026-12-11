@@ -17,7 +17,7 @@ $EXTRA
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01AMYuNFoCfXF3ibMrdCWpUd"
 for i in 1 2 3 4; do
-  if git pull -q --rebase origin main && git -c push.negotiate=true push -q origin main 2>&1 | grep -v negotiat; then break; fi
+  if git pull -q --rebase origin main && git -c push.negotiate=true push -q origin main 2>/dev/null; then break; fi
   sleep $((i * 4))
 done
 git log --oneline -1

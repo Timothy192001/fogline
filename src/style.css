@@ -143,3 +143,12 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 
 /* game over: new-best / best line under the title */
 .panel.over .note { margin: -4px 0 10px; color: #d9c48a; letter-spacing: 0.04em; }
+/* Blighthold mode card on the title screen (Blighthold lane; everything else lives in src/blight) */
+.panel.menu .mode-card { margin-top: 10px; display: grid; gap: 2px; padding: 12px 10px; border: 1px solid #6e2a22; background: linear-gradient(180deg, #2a1712, #160c0a); color: #e4d3b0; }
+.panel.menu .mode-card b { font: 700 22px 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; letter-spacing: 0.18em; text-transform: uppercase; color: #e9c98a; text-shadow: 0 1px 0 #000, 0 0 12px rgba(200, 80, 40, 0.35); font-variant: small-caps; }
+.panel.menu .mode-card span { font-size: 12px; font-style: italic; color: #b9a68a; letter-spacing: 0.04em; }
+@media (max-height: 480px) and (orientation: landscape) {
+  .panel.menu .main:has(.mode-card) { grid-template-columns: 1fr 1fr 1fr; }
+  .panel.menu .main:has(.mode-card) > .big, .panel.menu .main:has(.mode-card) > .mode-card { grid-column: 1 / -1; }
+  .panel.menu .mode-card { margin-top: 2px; padding: 7px 10px; }
+}
