@@ -5,8 +5,8 @@
   "tiers": {
     "low": "dead_leaper.glb",
     "medium": "dead_leaper.glb",
-    "high": "dead_leaper.glb",
-    "ultra": "dead_leaper.glb"
+    "high": "dead_leaper_2k.glb",
+    "ultra": "dead_leaper_2k.glb"
   },
   "lod": "dead_leaper.lod.glb",
   "far": "dead_leaper.far.glb",

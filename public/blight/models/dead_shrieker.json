@@ -5,8 +5,8 @@
   "tiers": {
     "low": "dead_shrieker.glb",
     "medium": "dead_shrieker.glb",
-    "high": "dead_shrieker.glb",
-    "ultra": "dead_shrieker.glb"
+    "high": "dead_shrieker_2k.glb",
+    "ultra": "dead_shrieker_2k.glb"
   },
   "lod": "dead_shrieker.lod.glb",
   "far": "dead_shrieker.far.glb",

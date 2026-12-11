@@ -1,0 +1,21 @@
+{
+  "name": "Elder (Hob)",
+  "id": "survivor_elder",
+  "model": "survivor_elder_2k.glb",
+  "tiers": {
+    "low": "survivor_elder.glb",
+    "medium": "survivor_elder.glb",
+    "high": "survivor_elder_2k.glb",
+    "ultra": "survivor_elder_2k.glb"
+  },
+  "lod": "survivor_elder.lod.glb",
+  "far": "survivor_elder.far.glb",
+  "animations": "anims.glb",
+  "height": 1.703,
+  "builtHeight": 1.703,
+  "rig": "makehuman",
+  "hipScale": 1.0004205285936922,
+  "kind": "villager",
+  "style": "blight",
+  "gear": {}
+}

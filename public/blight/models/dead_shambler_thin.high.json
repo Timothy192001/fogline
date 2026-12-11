@@ -1,0 +1,21 @@
+{
+  "name": "Shambler (thin)",
+  "id": "dead_shambler_thin",
+  "model": "dead_shambler_thin_2k.glb",
+  "tiers": {
+    "low": "dead_shambler_thin.glb",
+    "medium": "dead_shambler_thin.glb",
+    "high": "dead_shambler_thin_2k.glb",
+    "ultra": "dead_shambler_thin_2k.glb"
+  },
+  "lod": "dead_shambler_thin.lod.glb",
+  "far": "dead_shambler_thin.far.glb",
+  "animations": "anims.glb",
+  "height": 1.792,
+  "builtHeight": 1.792,
+  "rig": "makehuman",
+  "hipScale": 1.044749472320383,
+  "kind": "dead",
+  "style": "blight",
+  "gear": {}
+}

@@ -16,8 +16,12 @@ $EXTRA
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01AMYuNFoCfXF3ibMrdCWpUd"
+# Blighthold pushes go to the blighthold branch, never main: a push to main deploys the live site (pages.yml), and
+# Blighthold must never deploy. main's own changes (WW1 work) are merged in so the branch stays current.
+BR=blighthold
 for i in 1 2 3 4; do
-  if git pull -q --rebase origin main && git -c push.negotiate=true push -q origin main 2>/dev/null; then break; fi
+  if git fetch -q origin main && { git fetch -q origin $BR 2>/dev/null && git merge -q --no-edit origin/$BR || true; } \
+     && git merge -q --no-edit origin/main && git -c push.negotiate=true push -q origin HEAD:$BR 2>/dev/null; then break; fi
   sleep $((i * 4))
 done
 git log --oneline -1

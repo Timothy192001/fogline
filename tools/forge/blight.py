@@ -100,24 +100,48 @@ def seg_dist(P, a, b):
     return np.linalg.norm(P - (a + t[..., None] * ab), axis=-1)
 
 
+# Skin is painted at SKIN_SIZE (mh_body reads it): trench's painters work at 1024; their change to the skin colour
+# is carried onto the full 2048 MakeHuman source (detail transfer), so the 2k set keeps the source's real detail.
+SKIN_SIZE = 2048
+TRANSFER_MAX = 3.0   # cap on how much a painted pixel may brighten its source pixel (keeps dark source specks sane)
+
+
+def transfer(src, painted):
+    """Apply the 1024 painted change to the full-size source: src * upsampled(painted / src at 1024)."""
+    size = src.size[0]
+    s_lo = np.asarray(src.resize(painted.size, Image.LANCZOS), np.float32)
+    ratio = np.clip(np.asarray(painted, np.float32) / np.maximum(s_lo, 6.0), 0, TRANSFER_MAX)
+    up = np.stack([np.asarray(Image.fromarray(ratio[..., c], 'F').resize((size, size), Image.BILINEAR)) for c in range(3)], -1)
+    return np.clip(np.asarray(src, np.float32) * up, 0, 255)
+
+
 def skin(im, p, R, H, eye_centres):
     out = trench.skin(im, p, R, H, eye_centres)
+    src = im.convert('RGB')
+    if src.size[0] < SKIN_SIZE: src = src.resize((SKIN_SIZE, SKIN_SIZE), Image.LANCZOS)
+    elif src.size[0] > SKIN_SIZE: src = src.resize((SKIN_SIZE, SKIN_SIZE), Image.LANCZOS)
+    rgb = transfer(src, out)
+    relief = out.info.get('anat_relief')
+    if relief is not None:  # mh_body.skin_detail_normal reads it at the texture's size
+        relief = np.asarray(Image.fromarray(relief.astype(np.float32), 'F').resize((SKIN_SIZE, SKIN_SIZE), Image.BILINEAR))
     places = (R.get('blight') or {}).get('scars') or []
-    if not places or not eye_centres: return out
-    import kit
-    rgb = np.asarray(out, np.float32).copy(); size = rgb.shape[0]
-    P, T, UV = p['P'], p['T'], p['UV']
-    m, cover = kit.raster(T, UV, P, size)
-    mid = np.mean(eye_centres, axis=0)
-    for name in places:
-        a, b = ((mid + np.array(o))[:2] for o in SCAR_PLACES[name])
-        front = cover & (m[..., 2] > mid[2] - SCAR_DEPTH) & (m[..., 1] > mid[1] - 0.16) & (m[..., 1] < mid[1] + 0.12)
-        d = seg_dist(m[..., :2], a, b)
-        d[~front] = 1
-        line = np.clip(1 - d / SCAR_WIDTH, 0, 1)
-        rim = np.clip(1 - d / SCAR_RIM, 0, 1) - line
-        rgb = mix(rgb, rgb * np.array([0.72, 0.62, 0.62]), np.clip(rim, 0, 1) * 0.75)
-        rgb = mix(rgb, rgb * 0.4 + np.array([232, 196, 186]) * 0.62, np.clip(line * 1.4, 0, 0.95))
+    if places and eye_centres:
+        import kit
+        size = SKIN_SIZE
+        m, cover = kit.raster(p['T'], p['UV'], p['P'], size)
+        mid = np.mean(eye_centres, axis=0)
+        for name in places:
+            a, b = ((mid + np.array(o))[:2] for o in SCAR_PLACES[name])
+            front = cover & (m[..., 2] > mid[2] - SCAR_DEPTH) & (m[..., 1] > mid[1] - 0.16) & (m[..., 1] < mid[1] + 0.12)
+            d = seg_dist(m[..., :2], a, b)
+            d[~front] = 1
+            line = np.clip(1 - d / SCAR_WIDTH, 0, 1)
+            rim = np.clip(1 - d / SCAR_RIM, 0, 1) - line
+            rgb = mix(rgb, rgb * np.array([0.72, 0.62, 0.62]), np.clip(rim, 0, 1) * 0.75)
+            # scar tissue: lighter and pinker than the skin around it, by about the same step on any skin tone
+            pale = np.minimum(rgb * np.array([1.4, 1.3, 1.3]) + 15, rgb * 0.4 + np.array([232, 196, 186]) * 0.62)
+            rgb = mix(rgb, pale, np.clip(line * 1.4, 0, 0.95))
     res = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     res.info.update(out.info)
+    if relief is not None: res.info['anat_relief'] = relief
     return res

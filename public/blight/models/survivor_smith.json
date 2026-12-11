@@ -5,8 +5,8 @@
   "tiers": {
     "low": "survivor_smith.glb",
     "medium": "survivor_smith.glb",
-    "high": "survivor_smith.glb",
-    "ultra": "survivor_smith.glb"
+    "high": "survivor_smith_2k.glb",
+    "ultra": "survivor_smith_2k.glb"
   },
   "lod": "survivor_smith.lod.glb",
   "far": "survivor_smith.far.glb",

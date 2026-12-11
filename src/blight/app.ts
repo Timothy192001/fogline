@@ -1,5 +1,6 @@
 // The Blighthold app: its own renderer and loop, its title card, and the world's lifecycle
 // (enter Thornwick from the card, leave back to the card with everything freed).
+import { castKtx2On, castKtx2Off } from './castload.ts'
 import * as THREE from 'three'
 import { createStage, type Stage } from '../engine/stage.ts'
 import { applyTone } from './light.ts'
@@ -32,6 +33,7 @@ export class BlightApp {
     installAo()
     this.stage = createStage(ctx.canvas, 'blight')
     applyTone(this.stage.renderer)
+    castKtx2On(this.stage.renderer) // High / Ultra cast sets carry KTX2 textures
     this.input = new Input(ctx.canvas, ctx.ui) // one for the page's life (its listeners can't be removed)
     this.input.showTouch(false)
     this.stage.renderer.info.autoReset = false
@@ -162,6 +164,7 @@ export class BlightApp {
     this.leave()
     this.stage.renderer.setAnimationLoop(null)
     this.post.dispose()
+    castKtx2Off()
     this.card.remove()
   }
 }

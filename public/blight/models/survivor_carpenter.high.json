@@ -1,0 +1,21 @@
+{
+  "name": "Carpenter (Piet)",
+  "id": "survivor_carpenter",
+  "model": "survivor_carpenter_2k.glb",
+  "tiers": {
+    "low": "survivor_carpenter.glb",
+    "medium": "survivor_carpenter.glb",
+    "high": "survivor_carpenter_2k.glb",
+    "ultra": "survivor_carpenter_2k.glb"
+  },
+  "lod": "survivor_carpenter.lod.glb",
+  "far": "survivor_carpenter.far.glb",
+  "animations": "anims.glb",
+  "height": 1.849,
+  "builtHeight": 1.849,
+  "rig": "makehuman",
+  "hipScale": 1.0840546490074818,
+  "kind": "villager",
+  "style": "blight",
+  "gear": {}
+}

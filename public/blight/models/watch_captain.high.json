@@ -1,0 +1,21 @@
+{
+  "name": "Watch captain (Edda)",
+  "id": "watch_captain",
+  "model": "watch_captain_2k.glb",
+  "tiers": {
+    "low": "watch_captain.glb",
+    "medium": "watch_captain.glb",
+    "high": "watch_captain_2k.glb",
+    "ultra": "watch_captain_2k.glb"
+  },
+  "lod": "watch_captain.lod.glb",
+  "far": "watch_captain.far.glb",
+  "animations": "anims.glb",
+  "height": 1.725,
+  "builtHeight": 1.725,
+  "rig": "makehuman",
+  "hipScale": 0.9854535187575333,
+  "kind": "watch",
+  "style": "blight",
+  "gear": {}
+}

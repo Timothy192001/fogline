@@ -5,8 +5,8 @@
   "tiers": {
     "low": "dead_fevered.glb",
     "medium": "dead_fevered.glb",
-    "high": "dead_fevered.glb",
-    "ultra": "dead_fevered.glb"
+    "high": "dead_fevered_2k.glb",
+    "ultra": "dead_fevered_2k.glb"
   },
   "lod": "dead_fevered.lod.glb",
   "far": "dead_fevered.far.glb",

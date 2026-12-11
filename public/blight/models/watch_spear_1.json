@@ -5,8 +5,8 @@
   "tiers": {
     "low": "watch_spear_1.glb",
     "medium": "watch_spear_1.glb",
-    "high": "watch_spear_1.glb",
-    "ultra": "watch_spear_1.glb"
+    "high": "watch_spear_1_2k.glb",
+    "ultra": "watch_spear_1_2k.glb"
   },
   "lod": "watch_spear_1.lod.glb",
   "far": "watch_spear_1.far.glb",

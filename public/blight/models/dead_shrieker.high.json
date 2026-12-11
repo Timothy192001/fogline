@@ -1,0 +1,21 @@
+{
+  "name": "Shrieker",
+  "id": "dead_shrieker",
+  "model": "dead_shrieker_2k.glb",
+  "tiers": {
+    "low": "dead_shrieker.glb",
+    "medium": "dead_shrieker.glb",
+    "high": "dead_shrieker_2k.glb",
+    "ultra": "dead_shrieker_2k.glb"
+  },
+  "lod": "dead_shrieker.lod.glb",
+  "far": "dead_shrieker.far.glb",
+  "animations": "anims.glb",
+  "height": 1.46,
+  "builtHeight": 1.46,
+  "rig": "makehuman",
+  "hipScale": 0.8439059052432285,
+  "kind": "dead",
+  "style": "blight",
+  "gear": {}
+}

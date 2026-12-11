@@ -5,8 +5,8 @@
   "tiers": {
     "low": "dead_bloater.glb",
     "medium": "dead_bloater.glb",
-    "high": "dead_bloater.glb",
-    "ultra": "dead_bloater.glb"
+    "high": "dead_bloater_2k.glb",
+    "ultra": "dead_bloater_2k.glb"
   },
   "lod": "dead_bloater.lod.glb",
   "far": "dead_bloater.far.glb",

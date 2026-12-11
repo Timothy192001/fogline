@@ -5,8 +5,8 @@
   "tiers": {
     "low": "survivor_carpenter.glb",
     "medium": "survivor_carpenter.glb",
-    "high": "survivor_carpenter.glb",
-    "ultra": "survivor_carpenter.glb"
+    "high": "survivor_carpenter_2k.glb",
+    "ultra": "survivor_carpenter_2k.glb"
   },
   "lod": "survivor_carpenter.lod.glb",
   "far": "survivor_carpenter.far.glb",

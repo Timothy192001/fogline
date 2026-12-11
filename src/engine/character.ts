@@ -121,6 +121,8 @@ const clothKey = () => 'fogline-cloth-inside'
 
 const loader = new GLTFLoader()
 loader.setMeshoptDecoder(MeshoptDecoder) // Forge models and animations are meshopt-compressed
+/** Blighthold's High / Ultra character sets carry KTX2 textures: it passes its KTX2Loader here (null when it leaves). */
+export function setCharacterKtx2(k: Parameters<GLTFLoader['setKTX2Loader']>[0] | null): void { loader.setKTX2Loader(k as never) }
 const fittedClips = new Map<string, THREE.AnimationClip[]>()
 
 /**

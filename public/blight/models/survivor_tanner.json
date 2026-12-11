@@ -5,8 +5,8 @@
   "tiers": {
     "low": "survivor_tanner.glb",
     "medium": "survivor_tanner.glb",
-    "high": "survivor_tanner.glb",
-    "ultra": "survivor_tanner.glb"
+    "high": "survivor_tanner_2k.glb",
+    "ultra": "survivor_tanner_2k.glb"
   },
   "lod": "survivor_tanner.lod.glb",
   "far": "survivor_tanner.far.glb",

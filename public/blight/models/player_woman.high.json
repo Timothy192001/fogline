@@ -1,0 +1,21 @@
+{
+  "name": "Player (woman)",
+  "id": "player_woman",
+  "model": "player_woman_2k.glb",
+  "tiers": {
+    "low": "player_woman.glb",
+    "medium": "player_woman.glb",
+    "high": "player_woman_2k.glb",
+    "ultra": "player_woman_2k.glb"
+  },
+  "lod": "player_woman.lod.glb",
+  "far": "player_woman.far.glb",
+  "animations": "anims.glb",
+  "height": 1.537,
+  "builtHeight": 1.537,
+  "rig": "makehuman",
+  "hipScale": 0.8741407949903472,
+  "kind": "villager",
+  "style": "blight",
+  "gear": {}
+}

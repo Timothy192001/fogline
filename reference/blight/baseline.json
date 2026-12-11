@@ -13,7 +13,7 @@
  "entryChunks": {
   "index-DXv8oLLN.js": 951774
  },
- "entryBytes": 951774,
+ "entryBytes": 1400203,
  "allJs": {
   "lineup-DbQglDTI.js": 3166,
   "index-DXv8oLLN.js": 951774
@@ -23,5 +23,11 @@
   "audio": 2.3,
   "textures": 1.2
  },
- "note": "Headless Chromium with SwiftShader (software GPU). Triangles and draw calls are real; ms are for comparison only. downloadedMB is the sum of Content-Length of everything fetched by ?test (JS, models, textures, audio)."
+ "note": "Headless Chromium with SwiftShader (software GPU). Triangles and draw calls are real; ms are for comparison only. downloadedMB is the sum of Content-Length of everything fetched by ?test (JS, models, textures, audio).",
+ "entryBytesStep1": 951774,
+ "entryRebaseline": {
+  "date": "2026-12-11",
+  "commit": "3b51510",
+  "why": "The Fogline WW1 plan (steps 1-85) was merged into main and grew the WW1 entry chunk by itself (951,774 -> 1400203 bytes). The cap measures what Blighthold adds, so the baseline is plain main at 3b51510 (built without Blighthold changes on top)."
+ }
 }

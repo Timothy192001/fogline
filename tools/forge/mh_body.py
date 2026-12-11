@@ -495,8 +495,9 @@ def build(skel_path, out):
         UV = p['UV'].astype(np.float32).copy(); UV[:, 1] = 1 - UV[:, 1]
         if p['name'] == 'mh_skin':
             sim = trench.skin(Image.open(os.path.join(sd, diffuse[0])), p, R, H, eye_centres)
-            mat = {'name': 'mh_skin', 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex(sim)}, 'metallicFactor': 0, 'roughnessFactor': 0.55},
-                   'normalTexture': {'index': tex(skin_detail_normal(sim), size=1024), 'scale': 0.6}, 'extensions': dict(SKIN_SHEEN)}
+            ss = getattr(trench, 'SKIN_SIZE', 1024)   # Blighthold paints 2048 (blight.py); WW1 stays 1024
+            mat = {'name': 'mh_skin', 'pbrMetallicRoughness': {'baseColorTexture': {'index': tex(sim, size=ss)}, 'metallicFactor': 0, 'roughnessFactor': 0.55},
+                   'normalTexture': {'index': tex(skin_detail_normal(sim, size=ss), size=ss), 'scale': 0.6}, 'extensions': dict(SKIN_SHEEN)}
             if trench.settings(R)['kind'] == 'zombie':   # dead skin: waxy, a little clammy, no warm glow
                 mat['pbrMetallicRoughness']['roughnessFactor'] = 0.47
                 mat['normalTexture']['scale'] = 0.85

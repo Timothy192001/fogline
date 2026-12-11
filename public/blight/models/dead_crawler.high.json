@@ -1,0 +1,21 @@
+{
+  "name": "Crawler",
+  "id": "dead_crawler",
+  "model": "dead_crawler_2k.glb",
+  "tiers": {
+    "low": "dead_crawler.glb",
+    "medium": "dead_crawler.glb",
+    "high": "dead_crawler_2k.glb",
+    "ultra": "dead_crawler_2k.glb"
+  },
+  "lod": "dead_crawler.lod.glb",
+  "far": "dead_crawler.far.glb",
+  "animations": "anims.glb",
+  "height": 1.733,
+  "builtHeight": 1.733,
+  "rig": "makehuman",
+  "hipScale": 1.008176886996038,
+  "kind": "dead",
+  "style": "blight",
+  "gear": {}
+}

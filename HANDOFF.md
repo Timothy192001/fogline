@@ -1518,6 +1518,9 @@ change to a line or two, says so in its commit message, and notes it in its sect
 
 ## Blighthold (medieval zombie mode)
 Plan: `BLIGHTHOLD_MASTER_PLAN.md` (130 steps; section 0b has the Dec 11 review changes). Tracker: `BLIGHTHOLD_PROGRESS.md`.
+**Branch:** Blighthold work lives on the `blighthold` branch (from Step 29). Pushes to `main` deploy the live site
+(`.github/workflows/pages.yml`), so Blighthold is never pushed to `main`; `tools/blight/ship.sh` merges `origin/main` in
+and pushes `blighthold`. Steps 1–28 are already on `main` (merged by the Fogline plan session).
 Update the tracker with `node tools/blight/progress.mjs <step> <STATUS> "<note>"` (fills commit hashes and the Done line).
 
 **Lanes (Blighthold's own files):** `src/blight/**`, `public/blight/**`, `tools/blight/**`, `recipes/blight/**`,
@@ -1544,6 +1547,8 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - `package.json`: `npm run size` (Step 6) and `npm run memcheck` (Step 7) scripts.
 - `src/engine/sky.ts`: a `blight` preset (winter moon behind Thornwick, blue-black fog); `TimeOfDay` gains `'blight'`.
 - `tools/forge/forge.py`, `tools/forge/mh_body.py`: Blighthold opt-in (`"style": "blight"`), WW1 output unchanged (Step 27).
+  Step 29: `mh_body.py` reads the skin texture size from the style module (`SKIN_SIZE`, default 1024: WW1 unchanged).
+- `src/engine/character.ts`: `setCharacterKtx2()` (Step 29), used only by Blighthold.
 - `.gitignore`: `tools/blight/src-textures/` (Step 24 texture sources). `CREDITS.md`: a Blighthold textures section.
 
 ### Blighthold systems
@@ -1714,6 +1719,21 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - **Knight and company (Tim, Dec 11):** the player is a knight in armour and the Watch are the knight's company in
   matching livery. Plan sub-steps 52.5 (Knight / Watch loadouts), 55.3 (the knight's own arms), 60.3 (company lineup),
   116.4 (the Watch escort the knight). The Step 28 cast are the bodies and faces under that kit.
+
+### Blighthold: skin texture sets (Step 29)
+- Each cast member has three sets, picked by `src/blight/castload.ts` (`loadCast(id, tier)`, `castFiles` in `cast.ts`):
+  `<id>.json` (1k textures, Low / Medium), `<id>.high.json` -> `<id>_2k.glb` (2048 skin, every texture KTX2, High and
+  Ultra), and for the player `<id>.ultra.json` -> `<id>_4k.glb` (the hero set, Ultra). If a set fails (no KTX2,
+  `?ktx=0`) the next one down is used.
+- Skin is painted at 2048 (`SKIN_SIZE` in `tools/forge/blight.py`): trench's 1024 painting is carried onto the 2048
+  MakeHuman source as a colour change (`transfer`), so the source's own detail survives.
+- `tools/blight/glb-ktx2.mjs`: KTX2 inside the GLB (ETC1S colour; normals ETC1S, or UASTC for the player).
+  `tools/blight/hero-skin.mjs`: splits the player's skin into `mh_skin` (body, 2048), `mh_skin_face` (2048x4096) and
+  `mh_skin_hands` (4096x2048, a hand per half), cut by skin weights and UV islands, upscaled with added pores and
+  creases. The KTX2 encoder takes at most ~12 Mpix per image, so the hero maps are 4096 on the long side only.
+- KTX2 for characters: `setCharacterKtx2()` in `src/engine/character.ts` (shared, one function; WW1 never calls it).
+- Texel density: `node tools/blight/texel-density.mjs <glb>...` (face, hands, forearm; numbers in the look bible).
+- Build time: ~1 min per cast member, ~11 min per player (UASTC with RDO on the 4096 maps).
 
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).

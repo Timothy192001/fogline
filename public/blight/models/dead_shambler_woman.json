@@ -5,8 +5,8 @@
   "tiers": {
     "low": "dead_shambler_woman.glb",
     "medium": "dead_shambler_woman.glb",
-    "high": "dead_shambler_woman.glb",
-    "ultra": "dead_shambler_woman.glb"
+    "high": "dead_shambler_woman_2k.glb",
+    "ultra": "dead_shambler_woman_2k.glb"
   },
   "lod": "dead_shambler_woman.lod.glb",
   "far": "dead_shambler_woman.far.glb",

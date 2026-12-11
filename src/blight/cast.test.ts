@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { CAST, castByRole } from './cast.ts'
+import { CAST, castByRole, castFiles } from './cast.ts'
 
 // every cast member has a recipe with the same id, a known role, and no two share an id
 assert.equal(new Set(CAST.map((c) => c.id)).size, CAST.length)
@@ -22,4 +22,12 @@ for (const c of CAST) {
   // and the model was built
   assert.ok(fs.existsSync(`public/blight/models/${c.id}.json`), `${c.id} not built`)
 }
+// Step 29: which set each tier loads, and every set file exists
+assert.deepEqual(castFiles('player_man', 'ultra'), ['player_man.ultra.json', 'player_man.high.json', 'player_man.json'])
+assert.deepEqual(castFiles('watch_captain', 'ultra'), ['watch_captain.high.json', 'watch_captain.json'])
+assert.deepEqual(castFiles('dead_bloater', 'high'), ['dead_bloater.high.json', 'dead_bloater.json'])
+assert.deepEqual(castFiles('dead_bloater', 'medium'), ['dead_bloater.json'])
+assert.deepEqual(castFiles('player_man', 'ultra', false), ['player_man.json'])
+assert.deepEqual(castFiles('stand_villager', 'high'), ['stand_villager.json'])
+for (const c of CAST) for (const t of ['high', 'ultra'] as const) for (const f of castFiles(c.id, t)) assert.ok(fs.existsSync(`public/blight/models/${f}`), `${f} missing`)
 console.log('cast ok', CAST.length)

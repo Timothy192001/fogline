@@ -1,0 +1,21 @@
+{
+  "name": "Smith (Garrow)",
+  "id": "survivor_smith",
+  "model": "survivor_smith_2k.glb",
+  "tiers": {
+    "low": "survivor_smith.glb",
+    "medium": "survivor_smith.glb",
+    "high": "survivor_smith_2k.glb",
+    "ultra": "survivor_smith_2k.glb"
+  },
+  "lod": "survivor_smith.lod.glb",
+  "far": "survivor_smith.far.glb",
+  "animations": "anims.glb",
+  "height": 1.941,
+  "builtHeight": 1.941,
+  "rig": "makehuman",
+  "hipScale": 1.1439359047999929,
+  "kind": "villager",
+  "style": "blight",
+  "gear": {}
+}

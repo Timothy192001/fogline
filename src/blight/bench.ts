@@ -10,6 +10,8 @@ import { Hero } from './hero.ts'
 import { cutout, liveAa } from './post.ts'
 import type { BlightApp } from './app.ts'
 import { CAST } from './cast.ts'
+import { loadCast } from './castload.ts'
+import type { TierName } from './tiers.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge'
 export const BENCH_VIEWS: BenchView[] = ['full', 'bust', 'hand', 'nails', 'eye', 'mouth', 'fabric', 'edge']
@@ -22,7 +24,7 @@ export interface BenchItem {
   id: string
   label: string
   /** Build the item; return its object (placed at the origin, standing on y = 0) and its views. */
-  make(t: Tracker): Promise<{ object: THREE.Object3D; views: Partial<Record<BenchView, Framing>> }>
+  make(t: Tracker, tier: TierName): Promise<{ object: THREE.Object3D; views: Partial<Record<BenchView, Framing>>; note?: string }>
 }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
@@ -71,6 +73,18 @@ function forgePerson(id: string, label: string, url: string): BenchItem {
       const c = await loadCharacter(url, { lod: false })
       t.track(c.root)
       return { object: c.root, views: personViews(c.root, c.bones) }
+    },
+  }
+}
+
+/** A Blighthold cast member at the set this tier loads (Step 29: <id>.high.json on High, the hero set on Ultra). */
+function castPerson(id: string, label: string): BenchItem {
+  return {
+    id, label,
+    async make(t, tier) {
+      const c = await loadCast(id, tier, { lod: false })
+      t.track(c.root)
+      return { object: c.root, views: personViews(c.root, c.bones), note: c.set }
     },
   }
 }
@@ -208,7 +222,6 @@ function greyCard(): BenchItem {
 }
 
 const M = (n: string) => `${import.meta.env.BASE_URL}models/${n}.json`
-const BM = (n: string) => `${import.meta.env.BASE_URL}blight/models/${n}.json`
 /** Items in order: studio cards, the hero, Fogline stand-ins, then the Blighthold cast (Step 28, src/blight/cast.ts). */
 export const BENCH_ITEMS: BenchItem[] = [
   greyCard(),
@@ -219,7 +232,7 @@ export const BENCH_ITEMS: BenchItem[] = [
   placeholderSword(),
   placeholderShield(),
   placeholderCloth(),
-  ...CAST.map((c) => forgePerson(c.id, c.label, BM(c.id))),
+  ...CAST.map((c) => castPerson(c.id, c.label)),
 ]
 
 export class Bench {
@@ -231,6 +244,8 @@ export class Bench {
   private torch: THREE.PointLight | null = null
   private ui: HTMLElement
   index = 0
+  /** What the shown item loaded (e.g. which cast set), for the label and tests. */
+  note = ''
   /** &zoom=<k>: preset views k times further away (1 = as framed). */
   private zoom = 1
   view: BenchView = 'full'
@@ -308,13 +323,14 @@ export class Bench {
     this.index = i
     if (this.item) { this.item.t.dispose(); this.item = null }
     const t = new Tracker()
-    const made = await BENCH_ITEMS[i].make(t)
+    const made = await BENCH_ITEMS[i].make(t, this.app.tierName)
     t.add(this.scene, made.object)
     made.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
     this.item = { t, ...made }
     if (!made.views[this.view]) this.view = 'full'
     this.frame(this.view)
-    ;(this.ui.querySelector('.bench-label') as HTMLElement).textContent = `${BENCH_ITEMS[i].label} · ${this.view} · ${this.light} · ${this.app.tierName}`
+    this.note = made.note ?? ''
+    ;(this.ui.querySelector('.bench-label') as HTMLElement).textContent = `${BENCH_ITEMS[i].label} · ${this.view} · ${this.light} · ${this.app.tierName}${this.note ? ' · ' + this.note : ''}`
     this.ready = true
   }
 
@@ -327,7 +343,7 @@ export class Bench {
     this.yaw = 0; this.pitch = 0
     this.fitShadows()
     const l = this.ui.querySelector('.bench-label') as HTMLElement | null
-    if (l) l.textContent = `${BENCH_ITEMS[this.index].label} · ${this.view} · ${this.light} · ${this.app.tierName}`
+    if (l) l.textContent = `${BENCH_ITEMS[this.index].label} · ${this.view} · ${this.light} · ${this.app.tierName}${this.note ? " · " + this.note : ""}`
   }
 
   setLight(l: BenchLight): void {
@@ -359,7 +375,7 @@ export class Bench {
       this.scene.environmentIntensity = 0.03
     }
     const lab = this.ui?.querySelector('.bench-label') as HTMLElement | null
-    if (lab) lab.textContent = `${BENCH_ITEMS[this.index].label} · ${this.view} · ${l} · ${this.app.tierName}`
+    if (lab) lab.textContent = `${BENCH_ITEMS[this.index].label} · ${this.view} · ${l} · ${this.app.tierName}${this.note ? " · " + this.note : ""}`
     this.fitShadows()
   }
 

@@ -1,0 +1,21 @@
+{
+  "name": "Watch spearman (Osk)",
+  "id": "watch_spear_1",
+  "model": "watch_spear_1_2k.glb",
+  "tiers": {
+    "low": "watch_spear_1.glb",
+    "medium": "watch_spear_1.glb",
+    "high": "watch_spear_1_2k.glb",
+    "ultra": "watch_spear_1_2k.glb"
+  },
+  "lod": "watch_spear_1.lod.glb",
+  "far": "watch_spear_1.far.glb",
+  "animations": "anims.glb",
+  "height": 1.949,
+  "builtHeight": 1.949,
+  "rig": "makehuman",
+  "hipScale": 1.1523184835413212,
+  "kind": "watch",
+  "style": "blight",
+  "gear": {}
+}

@@ -4,11 +4,12 @@
 // `teeth` in each recipe (missing teeth, yellowing) is recorded here for the mouth step (38) to use.
 
 export type CastRole = 'player' | 'watch' | 'survivor' | 'dead'
-export interface CastMember { id: string; role: CastRole; label: string }
+/** hero: has the Ultra hero skin set (<id>_4k.glb: 4096 face and hands), the player only. */
+export interface CastMember { id: string; role: CastRole; label: string; hero?: boolean }
 
 export const CAST: CastMember[] = [
-  { id: 'player_man', role: 'player', label: 'Player (man)' },
-  { id: 'player_woman', role: 'player', label: 'Player (woman)' },
+  { id: 'player_man', role: 'player', label: 'Player (man)', hero: true },
+  { id: 'player_woman', role: 'player', label: 'Player (woman)', hero: true },
   { id: 'watch_archer_1', role: 'watch', label: 'Watch archer (Aldric)' },
   { id: 'watch_archer_2', role: 'watch', label: 'Watch archer (Nell)' },
   { id: 'watch_crossbow_1', role: 'watch', label: 'Watch crossbowman (Brannoc)' },
@@ -35,3 +36,14 @@ export const CAST: CastMember[] = [
 
 export const castByRole = (role: CastRole): CastMember[] => CAST.filter((c) => c.role === role)
 export const castUrl = (id: string, base = '/'): string => `${base}blight/models/${id}.json`
+
+/** The meta files to try for a cast member on a tier, best first; the base model is always last (Step 29).
+ *  High: <id>.high.json (2048 skin, KTX2); Ultra: the hero set <id>.ultra.json for the player, else the High set. */
+export function castFiles(id: string, tier: 'low' | 'medium' | 'high' | 'ultra', ktxOk = true): string[] {
+  const c = CAST.find((m) => m.id === id)
+  const base = `${id}.json`
+  if (!c || !ktxOk) return [base]
+  if (tier === 'ultra') return c.hero ? [`${id}.ultra.json`, `${id}.high.json`, base] : [`${id}.high.json`, base]
+  if (tier === 'high') return [`${id}.high.json`, base]
+  return [base]
+}

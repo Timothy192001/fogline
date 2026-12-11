@@ -75,8 +75,12 @@ def blight_budget(cid):
     return b['byPrefix'][pre] if pre else b['default']
 
 
+def blight_tool(script, *args):
+    subprocess.run(['node', os.path.join(ROOT, 'tools', 'blight', script), *args], check=True)
+
+
 def blight_fit(inp, out, cap, level):
-    subprocess.run(['node', os.path.join(ROOT, 'tools', 'blight', 'fit-budget.mjs'), inp, out, str(int(cap)), level], check=True)
+    blight_tool('fit-budget.mjs', inp, out, str(int(cap)), level)
 
 
 def build_blight(recipe_path, R):
@@ -101,7 +105,12 @@ def build_blight(recipe_path, R):
         if '2k' in tiers:
             run('optimize.py', p('pre.glb'), p('final2k.glb'), env=dict(env, FORGE_TEXLIMIT='2048'))
             blight_fit(p('final2k.glb'), p('final2kfit.glb'), cap, 'full')
-            node('compress', p('final2kfit.glb'), out(cid + '_2k.glb'))
+            blight_tool('glb-ktx2.mjs', p('final2kfit.glb'), p('final2kktx.glb'), *(['--uastc-normals'] if cid.startswith('player') else []))  # High / Ultra: KTX2
+            node('compress', p('final2kktx.glb'), out(cid + '_2k.glb'))
+            if cid.startswith('player'):   # the player's Ultra hero set: 4096 face and hands (tools/blight/hero-skin.mjs)
+                blight_tool('hero-skin.mjs', p('final2kfit.glb'), p('final4k.glb'))
+                blight_tool('glb-ktx2.mjs', p('final4k.glb'), p('final4kktx.glb'), '--uastc-normals', '--uastc-min=4096')
+                node('compress', p('final4kktx.glb'), out(cid + '_4k.glb'))
             if open(out(cid + '_2k.glb'), 'rb').read() == open(out(cid + '.glb'), 'rb').read():
                 # nothing was painted above 1024 px yet (the 2k painters come with Step 29): no duplicate file
                 os.remove(out(cid + '_2k.glb')); tiers = [t for t in tiers if t != '2k']
@@ -125,7 +134,12 @@ def build_blight(recipe_path, R):
         'gear': R.get('gear', {}),
     }
     with open(out(cid + '.json'), 'w') as f: json.dump(meta, f, indent=2)
-    names = [cid + s for s in ('.glb', '_2k.glb', '.lod.glb', '.far.glb') if os.path.exists(out(cid + s))]
+    # per-tier meta files, read by src/blight/castload.ts: High / Ultra load the 2k (KTX2) set, the player's Ultra the hero set
+    for tier, model in (('high', cid + '_2k.glb'), ('ultra', cid + '_4k.glb')):
+        if os.path.exists(out(model)):
+            with open(out(f'{cid}.{tier}.json'), 'w') as f: json.dump(dict(meta, model=model), f, indent=2)
+        elif os.path.exists(out(f'{cid}.{tier}.json')): os.remove(out(f'{cid}.{tier}.json'))
+    names = [cid + s for s in ('.glb', '_2k.glb', '_4k.glb', '.lod.glb', '.far.glb') if os.path.exists(out(cid + s))]
     print('  wrote ' + ', '.join('%s %.2f MB' % (n, os.path.getsize(out(n)) / 1e6) for n in names))
 
 

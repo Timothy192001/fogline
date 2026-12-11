@@ -5,8 +5,8 @@
   "tiers": {
     "low": "dead_shambler_broad.glb",
     "medium": "dead_shambler_broad.glb",
-    "high": "dead_shambler_broad.glb",
-    "ultra": "dead_shambler_broad.glb"
+    "high": "dead_shambler_broad_2k.glb",
+    "ultra": "dead_shambler_broad_2k.glb"
   },
   "lod": "dead_shambler_broad.lod.glb",
   "far": "dead_shambler_broad.far.glb",

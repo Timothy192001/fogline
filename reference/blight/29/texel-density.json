@@ -1,0 +1,252 @@
+{
+  "dead_bloater.glb": {
+    "face": 9.6,
+    "hands": 5.3,
+    "forearm": 3.5
+  },
+  "dead_bloater_2k.glb": {
+    "face": 19.3,
+    "hands": 10.7,
+    "forearm": 6.9
+  },
+  "dead_crawler.glb": {
+    "face": 9.6,
+    "hands": 5.6,
+    "forearm": 4.1
+  },
+  "dead_crawler_2k.glb": {
+    "face": 19.2,
+    "hands": 11.2,
+    "forearm": 8.2
+  },
+  "dead_fevered.glb": {
+    "face": 10,
+    "hands": 6.4,
+    "forearm": 4.4
+  },
+  "dead_fevered_2k.glb": {
+    "face": 20,
+    "hands": 12.8,
+    "forearm": 8.8
+  },
+  "dead_leaper.glb": {
+    "face": 9.3,
+    "hands": 6.1,
+    "forearm": 4.1
+  },
+  "dead_leaper_2k.glb": {
+    "face": 18.7,
+    "hands": 12.1,
+    "forearm": 8.3
+  },
+  "dead_shambler_broad.glb": {
+    "face": 9.4,
+    "hands": 5.2,
+    "forearm": 4.8
+  },
+  "dead_shambler_broad_2k.glb": {
+    "face": 18.7,
+    "hands": 10.4,
+    "forearm": 9.6
+  },
+  "dead_shambler_thin.glb": {
+    "face": 9.4,
+    "hands": 5.4,
+    "forearm": 3.9
+  },
+  "dead_shambler_thin_2k.glb": {
+    "face": 18.7,
+    "hands": 10.8,
+    "forearm": 7.8
+  },
+  "dead_shambler_woman.glb": {
+    "face": 10.2,
+    "hands": 6.7,
+    "forearm": 4.6
+  },
+  "dead_shambler_woman_2k.glb": {
+    "face": 20.3,
+    "hands": 13.4,
+    "forearm": 9.2
+  },
+  "dead_shrieker.glb": {
+    "face": 10.4,
+    "hands": 7.3,
+    "forearm": 5.1
+  },
+  "dead_shrieker_2k.glb": {
+    "face": 20.9,
+    "hands": 14.5,
+    "forearm": 10.1
+  },
+  "player_man.glb": {
+    "face": 9.3,
+    "hands": 5.5,
+    "forearm": 3.8
+  },
+  "player_man_2k.glb": {
+    "face": 18.6,
+    "hands": 11.1,
+    "forearm": 7.7
+  },
+  "player_man_4k.glb": {
+    "face": 51,
+    "hands": 56.8,
+    "forearm": 7.7
+  },
+  "player_woman.glb": {
+    "face": 10.1,
+    "hands": 6.9,
+    "forearm": 4.8
+  },
+  "player_woman_2k.glb": {
+    "face": 20.1,
+    "hands": 13.8,
+    "forearm": 9.5
+  },
+  "player_woman_4k.glb": {
+    "face": 54.9,
+    "hands": 70.8,
+    "forearm": 9.5
+  },
+  "survivor_carpenter.glb": {
+    "face": 8.9,
+    "hands": 5.4,
+    "forearm": 3.7
+  },
+  "survivor_carpenter_2k.glb": {
+    "face": 17.8,
+    "hands": 10.8,
+    "forearm": 7.4
+  },
+  "survivor_elder.glb": {
+    "face": 9.4,
+    "hands": 6.2,
+    "forearm": 6
+  },
+  "survivor_elder_2k.glb": {
+    "face": 18.8,
+    "hands": 12.3,
+    "forearm": 11.9
+  },
+  "survivor_farmer.glb": {
+    "face": 10.1,
+    "hands": 6.6,
+    "forearm": 4.5
+  },
+  "survivor_farmer_2k.glb": {
+    "face": 20.2,
+    "hands": 13.3,
+    "forearm": 9.1
+  },
+  "survivor_healer.glb": {
+    "face": 10.5,
+    "hands": 7.2,
+    "forearm": 5
+  },
+  "survivor_healer_2k.glb": {
+    "face": 21,
+    "hands": 14.4,
+    "forearm": 9.9
+  },
+  "survivor_smith.glb": {
+    "face": 8.9,
+    "hands": 4.9,
+    "forearm": 3.2
+  },
+  "survivor_smith_2k.glb": {
+    "face": 17.8,
+    "hands": 9.9,
+    "forearm": 6.4
+  },
+  "survivor_tanner.glb": {
+    "face": 10.2,
+    "hands": 7,
+    "forearm": 4.8
+  },
+  "survivor_tanner_2k.glb": {
+    "face": 20.5,
+    "hands": 14,
+    "forearm": 9.6
+  },
+  "watch_archer_1.glb": {
+    "face": 9.5,
+    "hands": 6.2,
+    "forearm": 4.3
+  },
+  "watch_archer_1_2k.glb": {
+    "face": 19,
+    "hands": 12.4,
+    "forearm": 8.6
+  },
+  "watch_archer_2.glb": {
+    "face": 10.5,
+    "hands": 7.1,
+    "forearm": 4.9
+  },
+  "watch_archer_2_2k.glb": {
+    "face": 21,
+    "hands": 14.2,
+    "forearm": 9.7
+  },
+  "watch_captain.glb": {
+    "face": 9.4,
+    "hands": 6.2,
+    "forearm": 4.2
+  },
+  "watch_captain_2k.glb": {
+    "face": 18.8,
+    "hands": 12.3,
+    "forearm": 8.5
+  },
+  "watch_crossbow_1.glb": {
+    "face": 9.5,
+    "hands": 5.5,
+    "forearm": 3.8
+  },
+  "watch_crossbow_1_2k.glb": {
+    "face": 19.1,
+    "hands": 11,
+    "forearm": 7.6
+  },
+  "watch_crossbow_2.glb": {
+    "face": 9.6,
+    "hands": 5.9,
+    "forearm": 5.6
+  },
+  "watch_crossbow_2_2k.glb": {
+    "face": 19.2,
+    "hands": 11.7,
+    "forearm": 11.3
+  },
+  "watch_spear_1.glb": {
+    "face": 8.7,
+    "hands": 5.2,
+    "forearm": 3.6
+  },
+  "watch_spear_1_2k.glb": {
+    "face": 17.4,
+    "hands": 10.3,
+    "forearm": 7.2
+  },
+  "watch_spear_2.glb": {
+    "face": 9.2,
+    "hands": 6,
+    "forearm": 4.1
+  },
+  "watch_spear_2_2k.glb": {
+    "face": 18.4,
+    "hands": 12,
+    "forearm": 8.2
+  },
+  "watch_spear_3.glb": {
+    "face": 10.1,
+    "hands": 7.3,
+    "forearm": 5.1
+  },
+  "watch_spear_3_2k.glb": {
+    "face": 20.2,
+    "hands": 14.7,
+    "forearm": 10.3
+  }
+}

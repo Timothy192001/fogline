@@ -84,7 +84,8 @@ for (const f of FILES.filter((f) => f.kind === 'glb' && !f.path.startsWith('../'
   if (!ext.includes('EXT_meshopt_compression')) fail.push(`${f.path}: not meshopt-compressed (tools/blight/pack-glb.mjs)`)
   // every model (not animation-only files) needs its .lod and .far levels
   const meshes = n > 0
-  if (meshes && !/\.(lod|far)\.glb$/.test(name)) for (const lv of ['lod', 'far']) if (!fs.existsSync(p.replace(/\.glb$/, `.${lv}.glb`))) fail.push(`${f.path}: no .${lv}.glb level`)
+  // (a _2k / _4k texture set shares its model's .lod and .far)
+  if (meshes && !/\.(lod|far)\.glb$/.test(name)) for (const lv of ['lod', 'far']) if (!fs.existsSync(p.replace(/(_[24]k)?\.glb$/, `.${lv}.glb`))) fail.push(`${f.path}: no .${lv}.glb level`)
   if (n > cap) fail.push(`${f.path}: ${Math.round(n)} triangles (budget ${Math.round(cap)})`)
 }
 

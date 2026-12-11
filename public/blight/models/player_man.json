@@ -5,8 +5,8 @@
   "tiers": {
     "low": "player_man.glb",
     "medium": "player_man.glb",
-    "high": "player_man.glb",
-    "ultra": "player_man.glb"
+    "high": "player_man_2k.glb",
+    "ultra": "player_man_2k.glb"
   },
   "lod": "player_man.lod.glb",
   "far": "player_man.far.glb",

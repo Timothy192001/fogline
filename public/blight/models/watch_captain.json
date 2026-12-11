@@ -5,8 +5,8 @@
   "tiers": {
     "low": "watch_captain.glb",
     "medium": "watch_captain.glb",
-    "high": "watch_captain.glb",
-    "ultra": "watch_captain.glb"
+    "high": "watch_captain_2k.glb",
+    "ultra": "watch_captain_2k.glb"
   },
   "lod": "watch_captain.lod.glb",
   "far": "watch_captain.far.glb",

@@ -35,6 +35,17 @@ Texel density = texture pixels across 1 cm of surface. A 1024 px body texture on
 | Weapon in hand | 10 | 20 | 40 (4096 hero) |
 | Mail | rings in the normal map at ~9 mm ring size; rings read at 1 m on Ultra | | |
 | Walls, ground | 2–4 + tiling detail | 4–8 | 8 + detail |
+**Measured (Step 29, `tools/blight/texel-density.mjs`, texels/cm, area-weighted median over the cast; colour map):**
+| Region | Low / Medium (1k set) | High (2k set, KTX2) | Ultra: player hero set | Ultra: everyone else |
+|---|---|---|---|---|
+| Face | 8.7 to 10.5 | 17.4 to 21 | **51 to 55** (2048x4096 face map) | 17.4 to 21 |
+| Hands | 4.9 to 7.3 | 9.9 to 14.7 | **57 to 71** (4096x2048, a hand per half) | 9.9 to 14.7 |
+| Forearm | 3.2 to 6.0 | 6.4 to 11.9 | 7.7 to 9.5 (body map, 2048) | 6.4 to 11.9 |
+Per-model numbers: `reference/blight/29/texel-density.json`. The Ultra target (40+ on the player's face and hands)
+is met. Medium hands (5 to 7) are under the 8 planned above: the body atlas gives hands little room. The hero
+set's extra pixels are upscaled from the 2048 source, plus generated pores and creases; Steps 31 to 33 add the real
+micro detail (pores, nails).
+
 What should be visible at arm's length on Ultra: skin pores and fine wrinkles, the shine and half-moon of a
 fingernail, dirt under the nails, stubble, eyelashes, wet eyes, fabric weave, stitching, mail rings at 1 m,
 hammer marks and rust pits on plate, wood grain. On phones the same detail is baked into the textures so it

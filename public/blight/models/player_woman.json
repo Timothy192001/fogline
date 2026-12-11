@@ -5,8 +5,8 @@
   "tiers": {
     "low": "player_woman.glb",
     "medium": "player_woman.glb",
-    "high": "player_woman.glb",
-    "ultra": "player_woman.glb"
+    "high": "player_woman_2k.glb",
+    "ultra": "player_woman_2k.glb"
   },
   "lod": "player_woman.lod.glb",
   "far": "player_woman.far.glb",

@@ -5,8 +5,8 @@
   "tiers": {
     "low": "survivor_farmer.glb",
     "medium": "survivor_farmer.glb",
-    "high": "survivor_farmer.glb",
-    "ultra": "survivor_farmer.glb"
+    "high": "survivor_farmer_2k.glb",
+    "ultra": "survivor_farmer_2k.glb"
   },
   "lod": "survivor_farmer.lod.glb",
   "far": "survivor_farmer.far.glb",

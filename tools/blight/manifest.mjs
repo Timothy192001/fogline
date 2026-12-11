@@ -20,11 +20,14 @@ for (const p of walk(ROOT)) {
   if (top === 'models') {
     // cast models (Step 28) are fetched when a character first appears, not before play: streamed, like late textures
     const cast = /^models\/(player|watch|survivor|dead)_/.test(rel)
-    if (rel.endsWith('.glb')) add(rel, 'glb', ALL, cast)
+    const setTiers = /_4k\.glb$/.test(rel) ? ['ultra'] : /_2k\.glb$/.test(rel) ? ['high', 'ultra'] : ALL
+    if (rel.endsWith('.glb')) add(rel, 'glb', setTiers, cast)
     if (rel.endsWith('.json')) {
-      add(rel, 'json', ALL)
+      // <id>.high.json / <id>.ultra.json (Step 29): the High / Ultra sets, loaded only by those tiers
+      const tiers = rel.endsWith('.ultra.json') ? ['ultra'] : rel.endsWith('.high.json') ? ['high', 'ultra'] : ALL
+      add(rel, 'json', tiers)
       const m = JSON.parse(fs.readFileSync(p, 'utf8'))
-      for (const k of ['model', 'lod', 'far', 'animations']) if (m[k]) add(path.posix.join('models', m[k]), 'glb', ALL)
+      for (const k of ['model', 'lod', 'far', 'animations']) if (m[k]) add(path.posix.join('models', m[k]), 'glb', k === 'model' ? tiers : ALL, cast && k !== 'animations')
     }
   } else if (top === 'textures') {
     // low: low; medium: medium, and high/ultra start on it (textures.ts startTierFor); high: high + ultra, late

@@ -5,8 +5,8 @@
   "tiers": {
     "low": "survivor_elder.glb",
     "medium": "survivor_elder.glb",
-    "high": "survivor_elder.glb",
-    "ultra": "survivor_elder.glb"
+    "high": "survivor_elder_2k.glb",
+    "ultra": "survivor_elder_2k.glb"
   },
   "lod": "survivor_elder.lod.glb",
   "far": "survivor_elder.far.glb",

@@ -1,0 +1,21 @@
+{
+  "name": "Watch crossbowman (Hesk)",
+  "id": "watch_crossbow_2",
+  "model": "watch_crossbow_2_2k.glb",
+  "tiers": {
+    "low": "watch_crossbow_2.glb",
+    "medium": "watch_crossbow_2.glb",
+    "high": "watch_crossbow_2_2k.glb",
+    "ultra": "watch_crossbow_2_2k.glb"
+  },
+  "lod": "watch_crossbow_2.lod.glb",
+  "far": "watch_crossbow_2.far.glb",
+  "animations": "anims.glb",
+  "height": 1.64,
+  "builtHeight": 1.64,
+  "rig": "makehuman",
+  "hipScale": 0.9403286781395915,
+  "kind": "watch",
+  "style": "blight",
+  "gear": {}
+}

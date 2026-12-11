@@ -5,8 +5,8 @@
   "tiers": {
     "low": "dead_crawler.glb",
     "medium": "dead_crawler.glb",
-    "high": "dead_crawler.glb",
-    "ultra": "dead_crawler.glb"
+    "high": "dead_crawler_2k.glb",
+    "ultra": "dead_crawler_2k.glb"
   },
   "lod": "dead_crawler.lod.glb",
   "far": "dead_crawler.far.glb",
