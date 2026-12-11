@@ -317,6 +317,8 @@ export class Squad {
     let best: Zombie | null = null, bestScore = Infinity
     for (const z of zombies) {
       if (!z.alive) continue
+      // behind the back wall (the trenches behind, the ground beyond): out of sight from the fire step
+      if (z.pos.z > T.back + 0.3) continue
       const dx = z.pos.x - s.pos.x, dz = z.pos.z - s.pos.z
       const d = Math.hypot(dx, dz)
       if (d > 38 || Math.abs(dx) > 22 + d * 0.3) continue

@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 23: New area 1, the communication trench and support line
+Next up: Step 24: New area 2, the HQ dugout
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -27,7 +27,7 @@ Next up: Step 23: New area 1, the communication trench and support line
 | 20 | Pay on the HUD | NEEDS PHONE TEST | see git log | Pay readout + grouped floating +/- numbers; wave report and game-over rows. touch-layout (now also checks Pay vs ammo/health) clear in all 16 layouts. Fixed: Step 18's tip box had taken the HUD's .tip class (Reloading... was invisible); renamed .coach. PHONE: is Pay readable at a glance? |
 | 21 | Sandbag barricades | NEEDS PHONE TEST | see git log | Headless: a tank tore barricade 3 down layer by layer and climbed through; holding E on the fire step rebuilt 3 layers for +30 Pay. npm run perf passes (front 381k, mid5 428-477k over 4 runs: busy waves are close to the line now that zombies gather at barricades). Sandbags dropped to 80 triangles to pay for it. PHONE: hold FIX to rebuild; do barricades read clearly in the dark? |
 | 22 | Locked areas you buy open | DONE | see git log | Gate across the fire trench at x=-52 (750 Pay): headless, walking west stops at -51.5; with 500 Pay it refuses and takes nothing; with 1500 it opens (750 left), the planks fall and you walk through. Zombies spawn only in front of open parts. |
-| 23 | New area 1, the communication trench and support line | TODO | | |
+| 23 | New area 1, the communication trench and support line | NEEDS PHONE TEST | see git log | Zig-zag comm trench (x 6 -> 1 -> 7 -> 2) to a 60 m support trench at z 40; gate 1000 Pay. Headless: bought it, walked in; zombies from behind come through the breach, down into the support trench and along the zig-zag to the fire trench. perf passes twice (front 388-434k, mid5 433k, support 285k, comm 333k) after splitting sandbag chunks to 10 m. Inside: ammo box; slots kept for rack/tonic/generator. PHONE: walk it; is it too dark; do the corners feel tight? |
 | 24 | New area 2, the HQ dugout | TODO | | |
 | 25 | New area 3, the ruined farm in no-man's-land | TODO | | |
 | 26 | Weapon racks | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 23: New area 1, the communication trench and support line
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 22/100
+Done: 23/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

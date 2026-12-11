@@ -1,13 +1,24 @@
 {
-  "when": "2026-12-11T03:52:28.035Z",
+  "when": "2026-12-11T04:24:07.753Z",
   "tier": "medium",
   "viewport": "844x390",
   "results": {
-    "mid5": {
-      "label": "mid-wave 5, looking out",
-      "triangles": 435025,
-      "calls": 230,
-      "gameMsInfoOnly": 9.8,
+    "support": {
+      "label": "support trench (Step 23), looking along it",
+      "triangles": 284571,
+      "calls": 164,
+      "gameMsInfoOnly": 7.4,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "comm": {
+      "label": "communication trench (Step 23), looking back up it",
+      "triangles": 333296,
+      "calls": 133,
+      "gameMsInfoOnly": 7.3,
       "budget": {
         "triangles": 480000,
         "calls": 270

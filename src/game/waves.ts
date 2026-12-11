@@ -6,7 +6,8 @@
 // waves (ammo topped up, the fog creeps thicker). Zombies are pooled: made once, reused forever.
 import * as THREE from 'three'
 import { Zombie, type ZombieKind } from './zombie.ts'
-import { T, groundAt } from './map.ts'
+import { T, groundAt, NET_RECTS, NET_GRAPH } from './map.ts'
+import { NET, clampToNet, nearestNode, route } from './rules/trenchnet.ts'
 import { separate, weave } from '../engine/steer.ts'
 import type { Gore } from './gore.ts'
 import { waveMakeup, isBig } from './rules/waves.ts'
@@ -61,7 +62,9 @@ export class Horde {
   private loading = new Set<string>()
   onEvent: ((e: WaveEvent) => void) | null = null
   /** Hold the Line's gates (Step 22): where zombies may come from, and the open stretch they're kept in. */
-  limits: { spawnX(roll: number): number; spanAt(x: number): [number, number] | null } | null = null
+  limits: { spawnX(roll: number): number; spanAt(x: number): [number, number] | null; isOpen(area: string): boolean } | null = null
+  /** Zombies that came from behind (through the support trench's breach, Step 23). */
+  private behind = new Set<Zombie>()
   /** Barricades on the parapet (Hold the Line, Step 21). */
   barricades: BarricadeHooks | null = null
   /** Which barricade each zombie is making for, and its tearing clock. */
@@ -132,6 +135,16 @@ export class Horde {
     return zb
   }
 
+  /** ?debug: a zombie behind the lines, making for the support trench's breach (Step 23). */
+  debugSpawnBehind(kind: ZombieKind, x = NET.breach.x + 3, z = NET.support.z + 8): Zombie | null {
+    const zb = this.take(kind)
+    if (!zb) return null
+    zb.place(x, z, Math.PI)
+    this.goals.delete(zb)
+    this.behind.add(zb)
+    return zb
+  }
+
   /** ?debug: every zombie standing drops dead. */
   debugKillAll(): void {
     const dir = new THREE.Vector3(0, 0, 1)
@@ -164,9 +177,16 @@ export class Horde {
     if (this.limits && !this.limits.spanAt(x)) x = this.limits.spawnX(Math.random())
     // just inside the fog's reach: about a minute's shamble from the parapet
     const zz = -70 - Math.random() * 15
-    z.place(x, zz, 0)
-    this.tracked.add(z)
     this.goals.delete(z)
+    this.behind.delete(z)
+    this.tracked.add(z)
+    // once the support line is open, some come from behind, making for the breach in its back wall
+    if (this.limits?.isOpen('support') && Math.random() < NET.behind) {
+      z.place(NET.breach.x + (Math.random() - 0.5) * 24, NET.support.z + 32 + Math.random() * 12, Math.PI)
+      this.behind.add(z)
+      return
+    }
+    z.place(x, zz, 0)
     if (this.barricades) {
       const i = pickBarricade(x, this.barricades.xs, Math.random())
       if (i >= 0) this.goals.set(z, { i, t: 0 })
@@ -230,6 +250,22 @@ export class Horde {
       if (dist < best) { best = dist; tgt = d }
     }
 
+    if (z.state === 'advance' && this.behind.has(z)) {
+      // from behind: across the open ground to the breach, then down into the support trench
+      const bx = NET.breach.x, bz = NET.support.z + NET.half + 0.9
+      let dx = bx - p.x, dz = bz - p.z
+      const dist = Math.hypot(dx, dz)
+      const [sx, szz] = separate(me, sep, 1.5)
+      dx = dx / (dist || 1) + sx * 0.6 + weave(this.time, z.seed, dist > 10 ? 0.25 : 0.02); dz = dz / (dist || 1) + szz * 0.6
+      const l = Math.hypot(dx, dz) || 1
+      z.steerX = dx / l; z.steerZ = dz / l; z.slow = 1
+      if (dist < 0.9) {
+        z.state = 'climb'
+        z.manual = true
+        climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y, k: 1.3, down: true })
+      }
+      return
+    }
     if (z.state === 'advance' && tgt && tgt.pos.z < T.front - 0.6 && best < 35) {
       // the target is out in no-man's-land (went over the top): go straight for them and attack in the open
       let dx = tgt.pos.x - p.x, dz = tgt.pos.z - p.z
@@ -308,6 +344,16 @@ export class Horde {
         if (z.swing <= 0) z.attack()
         this.barricades.tear(goal.i)
       }
+    } else if (z.state === 'climb' && climbs.get(z)?.down) {
+      // down the collapsed earth into the support trench
+      const c = climbs.get(z)!
+      c.t += dt * c.k
+      const u = Math.min(1, c.t / 1.2)
+      p.set(THREE.MathUtils.lerp(c.x, NET.breach.x, u), THREE.MathUtils.lerp(c.y0, NET.floor, u * u), THREE.MathUtils.lerp(c.z0, NET.support.z, u))
+      z.heading = Math.PI
+      if (u >= 1) { z.state = 'path'; z.manual = false; climbs.delete(z); this.behind.delete(z) }
+    } else if (z.state === 'path') {
+      this.followNet(z, tgt, me, sep)
     } else if (z.state === 'climb') {
       const c = climbs.get(z)!
       c.t += dt * c.k * (z.kind === 'runner' ? 1.6 : z.crawling ? 0.6 : 1)
@@ -322,9 +368,14 @@ export class Horde {
     } else {
       // in the trench: go for the target along the line (the walls keep them inside)
       if (!tgt) { z.steerX = 0; z.steerZ = 0; return }
-      const tx = tgt.pos.x, tz = THREE.MathUtils.clamp(tgt.pos.z, T.front + 0.25, T.back - 0.25)
+      let tx = tgt.pos.x, tz = THREE.MathUtils.clamp(tgt.pos.z, T.front + 0.25, T.back - 0.25)
+      // the target has gone back up the communication trench: follow it in
+      if (tgt.pos.z > T.back + 0.2 && this.limits?.isOpen('support')) {
+        tx = NET.comm[0][0]; tz = T.back - 0.4
+        if (Math.abs(p.x - tx) < 0.6) { z.state = 'path'; return }
+      }
       let dx = tx - p.x, dz = tz - p.z
-      const dist = Math.hypot(dx, dz)
+      const dist = Math.hypot(tgt.pos.x - p.x, tgt.pos.z - p.z)
       const [sx, szz] = separate(me, sep, 1.2)
       dx = dx / (dist || 1) + sx; dz = dz / (dist || 1) + szz
       const l = Math.hypot(dx, dz) || 1
@@ -346,10 +397,48 @@ export class Horde {
     }
   }
 
+  /** Through the trenches behind (Step 23): along the route graph toward the target, or out into the fire trench. */
+  private followNet(z: Zombie, tgt: Defender | null, me: { x: number; z: number; r: number }, sep: { x: number; z: number; r: number }[]): void {
+    const p = z.pos, g = NET_GRAPH
+    const inBack = !!tgt && tgt.pos.z > T.back + 0.1
+    let wx: number, wz: number
+    if (p.z < T.back + 0.35 && !inBack) {
+      // at the way into the fire trench: step down into it and carry on along the line
+      wx = g[0].x; wz = T.back - 0.6
+      if (p.z < T.back - 0.1) { z.state = 'trench'; return }
+    } else {
+      const goal = inBack ? nearestNode(g, tgt!.pos.x, tgt!.pos.z) : 0
+      const r = route(g, nearestNode(g, p.x, p.z), goal)
+      if (r.length >= 2) {
+        // skip the node behind us if we're already past it
+        const a = g[r[0]], b = g[r[1]]
+        let k = Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(b.x - a.x, b.z - a.z) ? 1 : 0
+        if (Math.hypot(g[r[k]].x - p.x, g[r[k]].z - p.z) < 0.5 && k + 1 < r.length) k++
+        wx = g[r[k]].x; wz = g[r[k]].z
+      } else if (inBack) { wx = tgt!.pos.x; wz = tgt!.pos.z } else { wx = g[0].x; wz = g[0].z }
+    }
+    let dx = wx - p.x, dz = wz - p.z
+    const d = Math.hypot(dx, dz) || 1
+    const [sx, szz] = separate(me, sep, 1.1)
+    dx = dx / d + sx * 0.5; dz = dz / d + szz * 0.5
+    const l = Math.hypot(dx, dz) || 1
+    z.steerX = dx / l; z.steerZ = dz / l
+    const dist = tgt ? Math.hypot(tgt.pos.x - p.x, tgt.pos.z - p.z) : Infinity
+    z.slow = dist < 0.9 ? 0 : 1
+    // keep inside the trenches
+    if (p.z > T.back + 0.05) { const [cx, cz] = clampToNet(NET_RECTS, p.x, p.z, 0.28); p.x = cx; p.z = cz }
+    p.y = groundAt(p.x, p.z)
+    if (tgt && dist < 1.15 && z.hitCooldown <= 0 && z.swing <= 0) {
+      z.attack()
+      z.hitCooldown = z.kind === 'runner' ? 0.9 : 1.4
+      this.blows.set(z, { t: 0.38, target: tgt })
+    }
+  }
+
   /** Thicker fog as the waves go on (0 = first wave). */
   get gloom(): number {
     return Math.min(1, (this.wave - 1) / 12)
   }
 }
 
-const climbs = new Map<Zombie, { t: number; x: number; z0: number; y0: number; k: number }>()
+const climbs = new Map<Zombie, { t: number; x: number; z0: number; y0: number; k: number; down?: boolean }>()

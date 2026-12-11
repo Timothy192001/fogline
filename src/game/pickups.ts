@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildGun, gunMats, shellGeometry, type GunId } from './guns.ts'
 import { T } from './map.ts'
+import { NET } from './rules/trenchnet.ts'
 import type { Audio } from '../engine/audio.ts'
 
 /** Tuning. */
@@ -255,7 +256,7 @@ export class Pickups {
       this.items.push({ kind: 'ammo', label: 'ammunition', at: b.root.position.clone(), root: b.root, shows: b.contents, taken: false, t: 0 })
     }
     // ---- ammunition boxes along the line
-    for (const [x, z, yaw] of [[-12.5, 0.66, -0.1], [8.5, 0.66, 0.08], [T.dugouts[2] - 1.7, 0.64, 0.12], [46, 0.66, -0.05]] as const) {
+    for (const [x, z, yaw] of [[-12.5, 0.66, -0.1], [8.5, 0.66, 0.08], [T.dugouts[2] - 1.7, 0.64, 0.12], [46, 0.66, -0.05], [NET.slots.ammo[0], NET.slots.ammo[1], 0.04]] as const) {
       const b = box(x, z, yaw, 'clips')
       this.items.push({ kind: 'ammo', label: 'ammunition', at: b.root.position.clone(), root: b.root, shows: b.contents, taken: false, t: 0 })
     }

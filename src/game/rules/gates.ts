@@ -9,8 +9,11 @@ export interface GateDef {
   cost: number
   /** Areas it opens. */
   opens: string[]
-  /** Where it stands (x along the line). */
+  /** Where it stands: x along the line (and z, for a gate across a trench running back). */
   x: number
+  z?: number
+  /** 'x': a barrier across the fire trench (facing along it); 'z': across a trench running back from it. */
+  facing?: 'x' | 'z'
 }
 
 export interface SpanDef { id: string; x0: number; x1: number }
@@ -24,6 +27,7 @@ export const GATES = {
   ] as SpanDef[],
   list: [
     { id: 'west', label: 'clear the way west', cost: 750, opens: ['line-west'], x: -52 },
+    { id: 'comm', label: 'open the communication trench', cost: 1000, opens: ['support'], x: 6, z: 1.75, facing: 'z' },
   ] as GateDef[],
 }
 

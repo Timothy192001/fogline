@@ -132,6 +132,17 @@ they open; `GateState`, tested). src/game/gates.ts builds each gate (plank barri
 `horde.limits = gates.state` in Hold the Line: zombies spawn only in front of open spans and stay inside the open stretch
 in the trench. The test gate shuts off the west end of the line at x = -52 (750 Pay). Open gates last one game.
 
+**Trenches behind (Step 23):** shape and routes in src/game/rules/trenchnet.ts (`NET`: comm-trench centre line,
+support trench, breach, floor, `slots` kept for the rack / ammo / tonic / generator, share of zombies from behind;
+`netRects`, `netWalls`, `netGraph`, `route`, `clampToNet`, tested). map.ts cuts them into the ground (the back ground
+grid gets the trench edges as grid lines, cells inside are left out), splits the fire trench's back wall at the way in,
+builds walls / posts / floor / duckboards / lanterns / the breach slope, and `groundAt` / `inTrench` know them.
+Gate `comm` (1000 Pay, rules/gates.ts, `facing: 'z'`) at the way in opens area `support`; then ~30% of zombies come
+from behind (`horde.behind`): to the breach, down the slope (`climb` with `down`), then `path` state along the route
+graph to the fire trench (or to you, if you're back there). Squad soldiers don't shoot at anything behind the back wall.
+?debug: `horde.debugSpawnBehind(kind, x, z)`. `npm run perf` has two new views (support, comm).
+Sandbag chunks are now 10 m, plain boxes past 18 m (busy-wave headroom).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -224,6 +235,7 @@ in the trench. The test gate shuts off the west end of the line at x = -52 (750 
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- The trenches behind (shape, breach, how many zombies come from behind): `NET` in `src/game/rules/trenchnet.ts`.
 - Gates, their prices and the parts of the line they open: `GATES` in `src/game/rules/gates.ts`.
 - Barricades: `BARRICADE` in `src/game/rules/barricade.ts` (where they are, how fast zombies tear them, Pay cap).
 - What everything pays and the 500 starting Pay: `PAY` in `src/game/economy.ts`.
