@@ -1,0 +1,111 @@
+# Fogline progress
+Plan: FOGLINE_MASTER_PLAN.md
+Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
+Next up: Step 2: Clean up known loose ends
+
+| Step | Title | Status | Commit | Note |
+|---|---|---|---|---|
+| 1 | Groundwork and baseline | DONE | (this commit) | checks pass; phone Medium baseline: front 472k tris / 254 draws, along trench 498k / 281 (already over 480k / 270), portrait 445k / 236; desktop front 456k / 242, along 494k / 274; title 454k / 250. Headless game ms 7–15 (info only). Shots in reference/baseline/ |
+| 2 | Clean up known loose ends | TODO | | |
+| 3 | Test runner for game logic | TODO | | |
+| 4 | Game modes and a game state machine | TODO | | |
+| 5 | Save system | TODO | | |
+| 6 | Game events and noise events | TODO | | |
+| 7 | Debug overlay | TODO | | |
+| 8 | Performance check script | TODO | | |
+| 9 | Back under the phone budget | TODO | | |
+| 10 | Stamina | TODO | | |
+| 11 | Melee | TODO | | |
+| 12 | Crouch-walk and movement noise | TODO | | |
+| 13 | Vaulting | TODO | | |
+| 14 | Camera and aiming polish | TODO | | |
+| 15 | Downed and revive | TODO | | |
+| 16 | One interaction system | TODO | | |
+| 17 | Controls check and phone haptics | TODO | | |
+| 18 | First-time tutorial | TODO | | |
+| 19 | Pay (points) | TODO | | |
+| 20 | Pay on the HUD | TODO | | |
+| 21 | Sandbag barricades | TODO | | |
+| 22 | Locked areas you buy open | TODO | | |
+| 23 | New area 1, the communication trench and support line | TODO | | |
+| 24 | New area 2, the HQ dugout | TODO | | |
+| 25 | New area 3, the ruined farm in no-man's-land | TODO | | |
+| 26 | Weapon racks | TODO | | |
+| 27 | The Quartermaster's Crate | TODO | | |
+| 28 | The field generator (power) | TODO | | |
+| 29 | Field Tonics (perks) | TODO | | |
+| 30 | The Armourer's Bench (weapon upgrade) | TODO | | |
+| 31 | Drops (power-ups) | TODO | | |
+| 32 | Traps | TODO | | |
+| 33 | Rules core and simulator | TODO | | |
+| 34 | Round scaling | TODO | | |
+| 35 | The Signal Quest (hidden story objective) | TODO | | |
+| 36 | Weapon data and ammo types | TODO | | |
+| 37 | Bullets go through zombies | TODO | | |
+| 38 | Semi-auto pistol and trench submachine gun | TODO | | |
+| 39 | Scoped sniper rifle | TODO | | |
+| 40 | Grenades | TODO | | |
+| 41 | Flamethrower | TODO | | |
+| 42 | Melee weapons | TODO | | |
+| 43 | The Storm Coil (wonder weapon) | TODO | | |
+| 44 | Weapon mods | TODO | | |
+| 45 | Loadout and carrying | TODO | | |
+| 46 | Sight | TODO | | |
+| 47 | Hearing | TODO | | |
+| 48 | Hordes | TODO | | |
+| 49 | Paths in the trench network | TODO | | |
+| 50 | The Howler | TODO | | |
+| 51 | The Gasbag | TODO | | |
+| 52 | Gas rounds (special rounds) | TODO | | |
+| 53 | The Stalker | TODO | | |
+| 54 | The Brute (tank upgrade) | TODO | | |
+| 55 | The Mudborn (boss) | TODO | | |
+| 56 | Last Stand, bare bones | TODO | | |
+| 57 | Night, dawn and weather in Last Stand | TODO | | |
+| 58 | Inventory with weight | TODO | | |
+| 59 | Searching | TODO | | |
+| 60 | Loot tables | TODO | | |
+| 61 | Five supplies | TODO | | |
+| 62 | Crafting | TODO | | |
+| 63 | Base storage and packs | TODO | | |
+| 64 | Facility slots | TODO | | |
+| 65 | Aid Post | TODO | | |
+| 66 | Workshop | TODO | | |
+| 67 | Field Kitchen, stores and bunks | TODO | | |
+| 68 | Wounds and bandages | TODO | | |
+| 69 | Trench Rot (infection) | TODO | | |
+| 70 | Hunger, thirst and tiredness (Last Stand only) | TODO | | |
+| 71 | Nerve (morale and panic) | TODO | | |
+| 72 | Status icons | TODO | | |
+| 73 | Durability and jams (Last Stand only) | TODO | | |
+| 74 | The squad as a community | TODO | | |
+| 75 | Skills by doing | TODO | | |
+| 76 | Squad orders | TODO | | |
+| 77 | Play as someone else | TODO | | |
+| 78 | Turned squad men | TODO | | |
+| 79 | Lookout post and searchlight | TODO | | |
+| 80 | Defences you place | TODO | | |
+| 81 | Raids over the top | TODO | | |
+| 82 | Field map and compass | TODO | | |
+| 83 | Nests | TODO | | |
+| 84 | Orders from HQ (daily missions) | TODO | | |
+| 85 | Last Stand campaign loop | TODO | | |
+| 86 | Medals and unlocks | TODO | | |
+| 87 | Difficulty | TODO | | |
+| 88 | End screens | TODO | | |
+| 89 | Hold the Line extras | TODO | | |
+| 90 | HUD pass | TODO | | |
+| 91 | Menus | TODO | | |
+| 92 | Accessibility | TODO | | |
+| 93 | Phone layout pass | TODO | | |
+| 94 | Sounds for the new systems | TODO | | |
+| 95 | Music that follows the fight | TODO | | |
+| 96 | Fog and light pass | TODO | | |
+| 97 | Performance pass | TODO | | |
+| 98 | Balance and bug bash | TODO | | |
+| 99 | Tests and docs | TODO | | |
+| 100 | Release candidate (no deploy) | TODO | | |
+Done: 1/100
+
+## Notes
+- Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

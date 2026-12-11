@@ -12,7 +12,10 @@ npm test           # node tests
 npm run build      # static site in dist/ (upload dist/ to any host)
 npm run package    # builds and zips dist/ into fogline-web.zip for itch.io / CrazyGames
 ```
-Screenshots for checking: `npm run build && npx vite preview --port 47330` then `node tools/shots/shot.cjs <name> [phone] [js]`.
+Screenshots for checking: `npm run build && npx vite preview --port 47330` then `node tools/shots/shot.cjs <name> [desktop|phone|portrait] [js]`
+(options at the top of the file; it also prints the frame's triangles and draw calls). Baseline shots: `reference/baseline/`.
+
+**Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
