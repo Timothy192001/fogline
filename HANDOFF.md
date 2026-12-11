@@ -748,6 +748,20 @@ beam follows your view and you can't fire; walk 1.8 m away and it lets go, other
 uses the generator; Last Stand only at night with fuel > 0, and dawn takes 1 fuel if it was lit. A stalker caught in
 the beam (not pinning or leaping) is scared back to circling (waves.ts `scare`, event `lightScared`).
 
+**Defences you place (Step 80):** src/game/rules/defences.ts (`DEFENCES`: the kinds, their prices in supplies, how
+fast they wear, the sockets; `place`, `repair`, `repairCost`, `wear`, `steer`, `pushOut`, `minesAt`, `inPit`,
+`loadDefences`, tested). Six field sockets between the wire lines take a wire belt, a sandbag wall, a minefield or a
+petrol pit; one on the fire step (x -17.6) takes a third mounted gun (game.ts `defGun`, pushed onto `mgs.guns`,
+hidden until placed: `Emplacements.near` and the Man the gun order skip hidden guns; its crate is now a child of the
+gun). Day screen Base tab, "Defences" (`onDefence`: `p-socket-kind` / `r-socket`). src/game/defences.ts draws them
+(one LineSegments for the coils, one mesh of pickets, one instanced mesh of the line's sandbags, one of pits, one
+of mines, shared flame quads); `refresh` redraws when health moves a tenth. At night (game.ts `updateDefences`):
+wire slows zombies (waves.ts `defences` hook in the crossing) and wears by the zombie-second; zombies coming at a
+wall's ends steer round it, those at the middle are held at it (`pushOut`) and claw it down; mines are the traps'
+spring mines (`mineBurst`, shared with the trap mines); a pit lights when one walks in, burns 12 s and loses half
+its health; the gun wears per round and when clawed at, and is wrecked (hidden, you're put off it) at 0. Health is
+saved in the campaign's `defences` at dawn. Hold the Line has none. Events `defencePlaced`, `defenceBroke`.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -840,6 +854,7 @@ the beam (not pinning or leaping) is scared back to circling (waves.ts `scare`, 
 ### Things Tim can change easily
 - Turned squad men: the bite chance, how long until a man turns, what treating costs: `TURNING` (src/game/rules/turning.ts); Settings has an on/off for Hold the Line.
 - Searchlight: beam width and range, sweep speed, how long zombies stay marked, fuel a night: `SEARCHLIGHT` (src/game/rules/searchlight.ts).
+- Defences: prices, how fast each wears, how slow wire makes them, the pit's burn, where the sockets are: `DEFENCES` (src/game/rules/defences.ts).
 - Squad orders: how long to hold for the wheel, who can hear you, where a follower walks, a gunner's rate, the wheel's words: `ORDERS` (src/game/rules/orders.ts).
 - Skills: how much each level gives, how fast they're learned, the level steps, the manual: `SKILLS`, `SKILL` (src/game/rules/skills.ts).
 - Squad traits: what they do, the name pool, how often a new man comes: `TRAITS`, `PEOPLE` (src/game/rules/people.ts).

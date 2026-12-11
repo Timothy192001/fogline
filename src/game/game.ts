@@ -36,7 +36,9 @@ import { Horde, type Defender } from './waves.ts'
 import { Squad, modelOf } from './squad.ts'
 import { Soundscape } from './soundscape.ts'
 import { fitFov } from '../engine/orient.ts'
-import { Emplacements, HMG, type MountedGun } from './emplacement.ts'
+import { Emplacements, HMG, MG_TUNE, MountedGun } from './emplacement.ts'
+import { DefenceScene } from './defences.ts'
+import { DEFENCES, steer as defSteer, pushOut, wear as defWear, inPit, place as placeDefence, repair as repairDefence, repairCost as defRepairCost, whyNotPlace, where as defWhere, loadDefences, type DefenceId, type Placed } from './rules/defences.ts'
 import { ThirdPerson } from '../engine/third.ts'
 import { Pickups, PICKUPS } from './pickups.ts'
 import { Interact } from './interact.ts'
@@ -98,7 +100,7 @@ import { DropItems } from './drops.ts'
 import { TrapsScene } from './traps.ts'
 import { SignalScene } from './signal.ts'
 import { SIGNAL, dawnLift, type PartId } from './rules/signal.ts'
-import { TRAPS, buyTrap, trapLabel, inLiveWire, inPetrol, mineHurt, Ticker, type TrapId } from './rules/traps.ts'
+import { TRAPS, buyTrap, trapLabel, inLiveWire, inPetrol, mineHurt, Ticker, type TrapId, type Mine } from './rules/traps.ts'
 import { DROPS, DropRules, Buffs, type DropKind } from './rules/drops.ts'
 import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, type CampaignData } from './rules/campaign.ts'
 import { DayScreen, type DayInfo } from './dayscreen.ts'
@@ -131,7 +133,7 @@ import { Sacks } from './sacks.ts'
 import { SearchSpots } from './searchspots.ts'
 import { SEARCH, searchWay, type Spot } from './rules/search.ts'
 import { rollLoot, tableFor, guardFor } from './loot.ts'
-import { SUPPLIES, SUPPLY_IDS, nightCost, spendNight, addStock } from './rules/supplies.ts'
+import { SUPPLIES, SUPPLY_IDS, nightCost, spendNight, addStock, type Stock } from './rules/supplies.ts'
 import { SQUAD } from './rules/squad.ts'
 import { NIGHT, WEATHER, rollWeather, phaseAt, lookAt, type Weather, type Phase } from './rules/night.ts'
 import { SafeStore, browserStorage } from './save.ts'
@@ -356,6 +358,11 @@ export class Game {
   searchlight!: Searchlight
   lightCtl = false
   private lightUsed = false
+  /** Step 80: defences placed on the day screen (the campaign's list), what draws them, and the third mounted gun. */
+  private defences: Placed[] = []
+  defScene!: DefenceScene
+  private defGun!: MountedGun
+  private defHeat = 0
   /** Step 75: your skills (Last Stand), the one a manual is teaching faster and for how many more nights, and what the
    *  tonics set (the skills scale on top). */
   skills: Skills = newSkills()
@@ -415,6 +422,7 @@ export class Game {
     this.day.onBuild = (i, id) => this.buildAt(i, id)
     this.day.onShop = (a) => this.shopAction(a)
     this.day.onPlayAs = (i) => this.playAs(i)
+    this.day.onDefence = (a) => this.defenceAct(a)
     this.invScreen.onCraft = (id) => this.craftItem(id)
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
@@ -451,6 +459,7 @@ export class Game {
     this.gates.reset()
     this.ruin.reset()
     this.traps.reset()
+    this.defences = []; this.showDefences() // Step 80
     this.grenadeBag.reset(); this.grenades.clear(); this.cook = null
     this.burns.clear(); this.flameFx.clear(); this.coilFx.clear()
     this.melee.owned = 'butt'; this.combat.vm.meleeTool = 'butt'
@@ -505,6 +514,7 @@ export class Game {
       this.wearModel(typeof me.model === 'string' && /^models\/soldier_\d\.json$/.test(me.model) ? me.model : 'models/soldier_1.json')
       this.campaign.me = this.meJSON() }
     this.campaign.health.forEach((h, i) => { const m = this.squad.men[i]; if (m?.alive) m.hp = Math.max(1, Math.round(h * SQUAD.hp)) })
+    this.defences = this.campaign.defences = loadDefences(this.campaign.defences) // Step 80
     this.campaignStore.save(this.campaign)
     if (saved) this.toDay()
     else this.startNight()
@@ -540,6 +550,7 @@ export class Game {
       if (names.length) this.workSites.push(at)
     }
     this.facilityModels.show(c.base, true)
+    this.showDefences() // Step 80: tonight's defences, mines laid fresh
     this.horde.startFlow(nightWave(c.night), { gap: () => flowGap(this.nightT), batch: () => flowBatch(c.night) })
     // Step 57: tonight's weather
     this.weather = rollWeather(Math.random(), c.night)
@@ -569,6 +580,7 @@ export class Game {
     // Step 64: tonight's building work is finished
     const work = finishWork(c.base)
     this.campaign = nightDone(c, deadNow, kills)
+    this.campaign.defences = this.defences // Step 80: worn as they were at dawn
     this.campaign.supplies = spent.stock
     this.campaign.short = spent.short
     this.campaign.inv = this.inv.toJSON()
@@ -664,6 +676,7 @@ export class Game {
       menAlive: men.filter((m) => m.alive).length || men.length - c.dead.length, menAll: men.length || 24,
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
       people: this.peopleView(), arrived: this.arrived,
+      defences: this.defenceView(),
     })
   }
 
@@ -1056,6 +1069,8 @@ export class Game {
     this.combat.vm.setEnv(st.scene.environment, st.sun.position.clone().normalize(), st.sun.color, st.sun.intensity, st.hemi.color, st.hemi.groundColor, st.hemi.intensity, st.scene.environmentIntensity) // Characters: + the world's env strength
     this.combat.hud.more(this.ui)
     this.mgs = new Emplacements(st.scene)
+    { const k = DEFENCES.sockets.find((q) => !q.field)! // Step 80: the third gun, shown when placed
+      this.defGun = new MountedGun(st.scene, k.x); this.defGun.root.visible = false; this.mgs.guns.push(this.defGun) }
     this.pickups = new Pickups(st.scene, this.audio) // Sound chat: guns and ammo lying in the trench (pickups.ts)
     this.third = new ThirdPerson(st.scene, this.world, this.player)
     this.barricades = new BarricadeLine(st.scene, this.map, this.audio)
@@ -1077,6 +1092,7 @@ export class Game {
     st.scene.add(this.maskHook)
     this.drops = new DropItems(st.scene)
     this.traps = new TrapsScene(st.scene, this.audio)
+    this.defScene = new DefenceScene(st.scene, this.map.mats.burlap) // Step 80
     this.signal = new SignalScene(st.scene, this.audio)
     this.grenades = new GrenadeScene(st.scene, this.combat.vm.scene)
     this.flameFx = new FlameScene(st.scene)
@@ -1098,6 +1114,7 @@ export class Game {
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
     loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
     this.horde = new Horde(st.scene, this.combat.gore)
+    this.horde.defences = (x, z) => (this.defences.length ? defSteer(this.defences, x, z) : [0, 1]) // Step 80
     this.gas = new GasFx(st.scene)
     // Step 54: the Brute's armour falls off with a clang
     this.armourFalls = new ArmourFalls(st.scene, groundAt, (at) => this.audio.play('ping', { at: at.clone(), volume: 1, ref: 5, rate: 0.55 + Math.random() * 0.15 }))
@@ -1440,6 +1457,7 @@ export class Game {
     if (this.coilFlash > 0) { this.coilFlash = Math.max(0, this.coilFlash - dt * 4); coilGlowMat().opacity = 0.55 + this.coilFlash * 0.45; coilGlowMat().color.setRGB(0.5 + this.coilFlash * 0.5, 0.78 + this.coilFlash * 0.22, 1) }
     cb.hud.setGrenades(this.grenadeBag.count, GRENADES.kinds[this.grenadeBag.kind].name)
     this.updateTraps(dt)
+    this.updateDefences(dt)
     this.buffs.update(dt); this.applyBuffs()
     this.combat.hud.setBuffs(this.buffs.list().map(([k, f]) => ({ short: DROPS.kinds[k].short, color: DROPS.kinds[k].color, name: DROPS.kinds[k].name, f })))
     this.tonics.update(this.generator.power.on)
@@ -1991,7 +2009,7 @@ export class Game {
       const z = (T.front + T.stepEdge) / 2 + 0.05
       at = new THREE.Vector3(bx, groundAt(bx, z), z)
     } else {
-      const guns = this.mgs.guns
+      const guns = this.mgs.guns.filter((q) => q.root.visible) // (the third gun only once it's placed)
       const g = guns[nearest(guns.map((x) => ({ x: x.seat.x, z: x.seat.z })), p.x, p.z)]
       if (!g) return ''
       at = g.seat.clone()
@@ -2089,19 +2107,121 @@ export class Game {
     const zs = this.horde.all.filter((z) => z.alive).map((z) => ({ x: z.pos.x, z: z.pos.z }))
     const r = tr.mines.update(dt, zs)
     for (const k of r.jumped) tr.jumped(k)
-    for (const k of r.burst) {
-      const at = new THREE.Vector3(k.x, outsideHeight(k.x, k.z), k.z)
-      const d = at.distanceTo(this.stage.camera.position)
-      this.sound.strike(at.clone(), Math.max(0.75, 1 - d / 60), d, (s) => { this.player.shake(s); this.squad.blast(s) })
-      const m = TRAPS.mines
-      for (const z of this.horde.all) {
-        if (!z.alive) continue
-        const dz = Math.hypot(z.pos.x - k.x, z.pos.z - k.z)
-        if (dz < m.kill) kill(z, 9999)
-        else if (dz < m.reach) kill(z, 150 * (1 - dz / m.reach))
-      }
-      people((x, z) => mineHurt(Math.hypot(x - k.x, z - k.z)), at)
+    for (const k of r.burst) this.mineBurst(k, kill, people)
+  }
+
+  /** A spring mine bursts (the traps' and the minefields'): the bang, and everything near it hurt or killed. */
+  private mineBurst(k: Mine, kill: (z: (typeof this.horde.all)[number], dmg: number) => void, people: (f: (x: number, z: number) => number, from: THREE.Vector3) => void): void {
+    const at = new THREE.Vector3(k.x, outsideHeight(k.x, k.z), k.z)
+    const d = at.distanceTo(this.stage.camera.position)
+    this.sound.strike(at.clone(), Math.max(0.75, 1 - d / 60), d, (s) => { this.player.shake(s); this.squad.blast(s) })
+    const m = TRAPS.mines
+    for (const z of this.horde.all) {
+      if (!z.alive) continue
+      const dz = Math.hypot(z.pos.x - k.x, z.pos.z - k.z)
+      if (dz < m.kill) kill(z, 9999)
+      else if (dz < m.reach) kill(z, 150 * (1 - dz / m.reach))
     }
+    people((x, z) => mineHurt(Math.hypot(x - k.x, z - k.z)), at)
+  }
+
+  /** Step 80: draw tonight's defences (none in Hold the Line), and the third gun if it's placed and whole. */
+  private showDefences(): void {
+    const list = this.state.mode === 'stand' ? this.defences : []
+    this.defScene.show(list)
+    this.defGun.root.visible = list.some((p) => p.id === 'gun' && p.hp > 0)
+    this.defHeat = this.defGun.heat
+  }
+
+  /** Step 80: the night's work on the defences: zombies tear the wire, claw the walls, set off the mines and the
+   *  pits; the third gun wears as it fires and as they claw at it. */
+  private updateDefences(dt: number): void {
+    const ds = this.defScene
+    ds.update(dt)
+    if (!this.defences.length || this.state.state !== 'campaignNight') return
+    const up = new THREE.Vector3(0, 1, 0), K = DEFENCES.kinds
+    const kill = (z: (typeof this.horde.all)[number], dmg: number) => {
+      if (!z.alive) return
+      z.damage('torso', dmg, up, false)
+      if (!z.alive) bus.emit('zombieKilled', { kind: z.kind, part: 'torso', weapon: 'trap', by: 'trap', head: false, at: { x: z.pos.x, y: z.pos.y, z: z.pos.z } })
+    }
+    const people = (f: (x: number, z: number) => number, from: THREE.Vector3) => {
+      if (!this.over && !this.downed) { const d = f(this.player.pos.x, this.player.pos.z); if (d > 0) this.me.hurt(d, from) }
+      for (const m of this.squad.men) if (m.alive) { const d = f(m.pos.x, m.pos.z); if (d > 0) m.hurt(d, from) }
+    }
+    const broke = (p: Placed) => { bus.emit('defenceBroke', { kind: p.id, socket: p.s }); if (p.id === 'gun') { if (this.mgs.manned === this.defGun) this.dismount(); this.defGun.root.visible = false; this.combat.hud.callout(this.squad.men.find((m) => m.alive)?.name ?? 'Sarge', "The third gun's done for!") } }
+    const zs = this.horde.all.filter((z) => z.alive)
+    for (const p of this.defences) {
+      if (p.hp <= 0) continue
+      const k = DEFENCES.sockets[p.s]
+      if (p.id === 'wire') {
+        let n = 0
+        for (const z of zs) if (Math.abs(z.pos.x - k.x) < K.wire.half[0] && Math.abs(z.pos.z - k.z) < K.wire.half[1]) n++
+        if (defWear(p, n * K.wire.wear * dt)) broke(p)
+      } else if (p.id === 'sandbags') {
+        let n = 0
+        for (const z of zs) if (pushOut([p], z.pos)) { n++; z.flinch = Math.max(z.flinch, 0.3) }
+        if (defWear(p, n * K.sandbags.wear * dt)) broke(p)
+      } else if (p.id === 'petrol') {
+        const lit = ds.fire.has(p.s)
+        if (!lit && zs.some((z) => inPit(p, z.pos.x, z.pos.z))) {
+          ds.fire.set(p.s, K.petrol.burn)
+          this.audio.play('whoosh', { at: new THREE.Vector3(k.x, outsideHeight(k.x, k.z), k.z), volume: 0.9, ref: 8 })
+          if (defWear(p, K.petrol.perLight)) broke(p)
+        }
+      } else if (p.id === 'gun') {
+        let n = 0
+        for (const z of zs) if (Math.hypot(z.pos.x - this.defGun.pivot.x, z.pos.z - this.defGun.pivot.z) < K.gun.claw) n++
+        if (defWear(p, Math.max(0, this.defGun.heat - this.defHeat) / MG_TUNE.heatPerShot * K.gun.fireWear + n * K.gun.clawWear * dt)) broke(p)
+      }
+    }
+    this.defHeat = this.defGun.heat
+    // burning pits (they burn on after the pit's worn out)
+    for (const s of ds.fire.keys()) {
+      const p = this.defences.find((q) => q.s === s)
+      if (!p) continue
+      const fp = { ...p, hp: 1 }
+      for (const z of zs) if (inPit(fp, z.pos.x, z.pos.z)) { kill(z, K.petrol.dps * dt); z.flinch = 1 }
+      people((x, z) => (inPit(fp, x, z) ? K.petrol.dps * 0.4 * dt : 0), new THREE.Vector3(DEFENCES.sockets[s].x, 0, DEFENCES.sockets[s].z))
+    }
+    // the minefields
+    const r = ds.mines.update(dt, zs.map((z) => ({ x: z.pos.x, z: z.pos.z })))
+    for (const k of r.jumped) this.traps.jumped(k)
+    for (const k of r.burst) {
+      const p = this.defences.find((q) => q.s === ds.mineOf.get(k))
+      if (p) defWear(p, 100 / K.mines.count)
+      this.mineBurst(k, kill, people)
+    }
+    ds.refresh(this.defences)
+  }
+
+  /** Step 80: the Base tab's defences: what stands in each socket (health, repair) or what could go there. */
+  private defenceView(): DayInfo['defences'] {
+    const c = this.campaign!
+    const cost = (x: Partial<Stock>) => SUPPLY_IDS.filter((k) => x[k]).map((k) => `${x[k]} ${SUPPLIES.names[k].toLowerCase()}`).join(' + ')
+    return DEFENCES.sockets.map((k, s) => {
+      const p = this.defences.find((q) => q.s === s)
+      if (p) {
+        const rc = defRepairCost(p), poor = SUPPLY_IDS.some((q) => (rc[q] ?? 0) > c.supplies[q])
+        return { where: defWhere(s), name: DEFENCES.kinds[p.id].name, does: DEFENCES.kinds[p.id].does, pct: Math.round(p.hp), acts: p.hp < 100 ? [[`r-${s}`, `${p.hp <= 0 ? 'Rebuild' : 'Repair'}`, cost(rc), poor ? 'Not enough supplies' : '']] : [] }
+      }
+      const ids = (Object.keys(DEFENCES.kinds) as DefenceId[]).filter((id) => (id === 'gun') === !k.field)
+      return { where: defWhere(s), name: '', does: '', pct: -1, acts: ids.map((id) => [`p-${s}-${id}`, DEFENCES.kinds[id].name, cost(DEFENCES.kinds[id].cost), whyNotPlace(this.defences, s, id, c.supplies)] as [string, string, string, string]) }
+    })
+  }
+
+  /** Step 80: a defence placed or repaired on the day screen. */
+  private defenceAct(a: string): void {
+    const c = this.campaign
+    if (!c) return
+    const [op, s, id] = a.split('-')
+    const r = op === 'p' ? placeDefence(this.defences, Number(s), id as DefenceId, c.supplies) : repairDefence(this.defences, Number(s), c.supplies)
+    if (!r) return
+    this.defences = c.defences = r.list; c.supplies = r.stock
+    this.campaignStore.save(c)
+    this.audio.play('thud_wood', { volume: 0.5, group: 'effects' })
+    bus.emit('defencePlaced', { kind: (r.list.find((p) => p.s === Number(s))!).id, socket: Number(s), repair: op !== 'p' })
+    this.toDay()
   }
 
   /** The Signal Quest (Step 35): picking up parts, the telephone. */

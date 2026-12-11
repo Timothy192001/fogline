@@ -38,6 +38,9 @@ export interface GameEvents {
   manTurned: { name: string }
   /** Step 79: a Stalker caught in the searchlight backed off. */
   lightScared: { kind: string }
+  /** Step 80: a defence placed (or repaired) on the day screen, and one worn out in the night. */
+  defencePlaced: { kind: string; socket: number; repair: boolean }
+  defenceBroke: { kind: string; socket: number }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

@@ -197,6 +197,9 @@ export class Horde {
     return zb
   }
 
+  /** Step 80: placed defences, for a zombie crossing at (x, z): a sideways nudge and how slow it goes (game.ts sets it). */
+  defences: ((x: number, z: number) => [number, number]) | null = null
+
   /** Step 79: a Stalker caught in the searchlight backs off: it goes back to circling for a while (not mid-leap or
    *  on someone). */
   scare(z: Zombie): boolean {
@@ -582,6 +585,8 @@ export class Horde {
       const [sx, szz] = separate(me, sep, 1.5)
       dx += sx; dz += szz
       { const [kx, kz, ks] = skirtRuin(p.x, p.z); p.x = kx; p.z = kz; dx += ks } // round the ruined farm, not through it
+      const [dn, dslow] = this.defences ? this.defences(p.x, p.z) : [0, 1] // Step 80: round sandbag walls, slowed in wire belts
+      dx += dn
       const l = Math.hypot(dx, dz) || 1
       z.steerX = dx / l
       z.steerZ = dz / l
@@ -593,6 +598,7 @@ export class Horde {
           z.flinch = Math.max(z.flinch, 0.35) // tugging at the wire
         }
       }
+      z.slow *= dslow
       if (!knows) z.slow *= SIGHT.shuffle // seen and heard no one: a slow shuffle toward the trench (Step 46)
       if (goal && p.z > T.front - 1.4) {
         // at the barricade's foot: shuffle along to it, then start pulling the bags off

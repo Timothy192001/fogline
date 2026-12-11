@@ -159,7 +159,8 @@ export class MountedGun {
     crate.position.set(x + 0.62, T.step + 0.11, T.front + 0.2)
     crate.rotation.y = 0.2
     crate.receiveShadow = true
-    scene.add(crate)
+    crate.position.sub(this.pivot) // under the gun (root sits at the pivot), so it hides with it (Step 80)
+    this.root.add(crate)
     this.aimAt(0, 0)
   }
 
@@ -246,6 +247,7 @@ export class Emplacements {
   /** The gun within reach of a standing position on the fire step, if any. */
   near(pos: THREE.Vector3): MountedGun | null {
     for (const g of this.guns) {
+      if (!g.root.visible) continue // Step 80: the third gun, until it's placed
       if (Math.abs(pos.x - g.seat.x) < MG_TUNE.reach && Math.abs(pos.z - g.seat.z) < 0.7 && Math.abs(pos.y - g.seat.y) < 0.5) return g
     }
     return null

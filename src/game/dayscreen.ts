@@ -39,6 +39,8 @@ export interface DayInfo {
    *  who came up the line this dawn. */
   people: { rows: { name: string; traits: string[]; skills: string; pct: number; nerve: string; bunk: boolean; alive: boolean }[]; works: string[]; me: string; who: string }
   arrived: string
+  /** Step 80: a row per defence socket: where, what stands there (pct -1: empty), and buttons [action, label, cost, why not]. */
+  defences: { where: string; name: string; does: string; pct: number; acts: [string, string, string, string][] }[]
 }
 
 const TABS: [string, string][] = [
@@ -63,6 +65,8 @@ export class DayScreen {
   onShop: ((act: string) => void) | null = null
   /** Step 77: play as the man at place `i` in the line. */
   onPlayAs: ((i: number) => void) | null = null
+  /** Step 80: place ('p-socket-kind') or repair ('r-socket') a defence. */
+  onDefence: ((act: string) => void) | null = null
   /** Step 64: order work at a slot (a new facility, or the next level when `id` is missing). */
   onBuild: ((slot: number, id?: FacilityId) => void) | null = null
 
@@ -82,6 +86,7 @@ export class DayScreen {
       else if (a === 'handin') this.onHandIn?.()
       else if (a.startsWith('take-')) this.onTake?.(a.slice(5))
       else if (a.startsWith('wk-')) this.onShop?.(a.slice(3))
+      else if (a.startsWith('def-')) this.onDefence?.(a.slice(4))
       else if (a.startsWith('play-')) this.onPlayAs?.(Number(a.slice(5)))
       else if (a.startsWith('build-')) { const [, i, id] = a.split('-'); this.onBuild?.(Number(i), (id || undefined) as FacilityId | undefined) }
       else if (a.startsWith('tab-')) { this.tab = a.slice(4); this.draw() }
@@ -152,7 +157,16 @@ export class DayScreen {
     }).join('')
     return `<p class="dim">Build in the slots along the support trench with materials. Work is done in the next night by a party of ${BASE.workers} men a job, off the fire step till dawn.</p>` +
       `<p>Beds: ${bed + KITCHEN.startBeds} for ${men} men (${KITCHEN.startBeds} in the line's dugouts)${bed + KITCHEN.startBeds < men ? ' <span class="warn">(short)</span>' : ''}${work ? ` · ${work} job${work === 1 ? '' : 's'} tonight` : ''}</p>` +
-      `<div class="slots">${rows}</div>`
+      `<div class="slots">${rows}</div>` + this.defenceRows()
+  }
+
+  /** Step 80: the defence sockets out in no-man's-land and on the fire step. */
+  private defenceRows(): string {
+    const btn = ([a, l, c, why]: [string, string, string, string]) => `<button data-a="def-${a}"${why ? ' disabled' : ''} title="${why}">${l}<small>${c}</small></button>`
+    return '<h3 class="day-h">Defences</h3><p class="dim">Put defences in the sockets out past the wire and on the fire step. They stand from tonight, take a beating, and cost materials to put right.</p>' +
+      `<div class="slots">${this.info!.defences.map((r) => r.pct < 0
+        ? `<div class="slot empty"><span class="slot-name">Empty · ${r.where}</span><div class="slot-opts">${r.acts.map(btn).join('')}</div></div>`
+        : `<div class="slot"><span class="slot-name">${r.name} · <span class="${r.pct < 50 ? 'warn' : ''}">${r.pct <= 0 ? 'wrecked' : r.pct + '%'}</span><i>${r.where}: ${r.does}</i></span><div class="slot-opts">${r.acts.map(btn).join('')}</div></div>`).join('')}</div>`
   }
 
   /** "3 nights" left of supply k at tonight's rate. */
