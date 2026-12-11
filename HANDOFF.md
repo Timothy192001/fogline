@@ -402,6 +402,13 @@ change to a line or two, says so in its commit message, and notes it in its sect
   (counts in `FIELD`). ~61k tris, still 7 meshes.
 - **Shell geysers (`barrage.ts`):** shells nearer than `BARRAGE.geyser` (120 m; the soundscape now lands some at
   45 m) throw up a dark fountain of earth and leave an 11 s smoke column (own 90-puff `Puffs` pool, lit smoke).
+- **Bigger map, phone cost (`field.ts`, `wire.ts`):** field props over x ±96, z -6..-140; tracks and wire lanes at
+  all four front ladders (-62, -21, 24, 66, hardcoded in `FIELD.tracks` / `WIRE.lanes`). Wire built over x ±104 in
+  42 m chunks (`built.chunks`, map.ts adds one mesh each). Field small props in 40 m tiles inside LODs (gone past
+  `FIELD.far` 75 m), big pieces single with no shadow; map.ts calls `placeField(f, scene, add)`.
+- **The fallen (`field.ts` + Characters' `corpses.ts`):** 16 lying + 4 hung on the wire, real models baked by
+  `bakeCorpses()`; capsule stand-ins until it resolves (`FIELD.realDead`). Texture colours sampled into vertex
+  colours so all share one weathered material: 1 draw call per 40 m tile, dropped past 90 m, ~70k tris.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
