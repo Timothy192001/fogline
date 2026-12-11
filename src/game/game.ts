@@ -38,6 +38,8 @@ import { DOWN, PLAYER } from './rules/player.ts'
 import { WAVES } from './rules/waves.ts'
 
 export { DOWN } from './rules/player.ts'
+/** The fog's colour at dawn (the Signal Quest's ending). */
+const DAWN = new THREE.Color(0xb8a48a)
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 import { Haptics } from '../engine/haptics.ts'
 import { Tutorial, replayTips } from './tutorial.ts'
@@ -59,6 +61,8 @@ import { RUIN, inRuin } from './rules/ruin.ts'
 import { underRoof } from './rules/dugout.ts'
 import { DropItems } from './drops.ts'
 import { TrapsScene } from './traps.ts'
+import { SignalScene } from './signal.ts'
+import { SIGNAL, dawnLift, type PartId } from './rules/signal.ts'
 import { TRAPS, buyTrap, trapLabel, inLiveWire, inPetrol, mineHurt, Ticker, type TrapId } from './rules/traps.ts'
 import { DROPS, DropRules, Buffs, type DropKind } from './rules/drops.ts'
 
@@ -119,6 +123,12 @@ export class Game {
   drops!: DropItems
   readonly dropRules = new DropRules()
   readonly buffs = new Buffs()
+  /** The Signal Quest (Step 35): the parts, the telephone, and the ending (dawnT: seconds since the guns answered). */
+  signal!: SignalScene
+  signalSent = false
+  private dawnT = -1
+  private hintT = 20
+  private fogBase = new THREE.Color()
   /** Traps (Step 32). */
   traps!: TrapsScene
   private trapTicks = { wire: new Ticker(TRAPS.wire.tick), petrol: new Ticker(TRAPS.petrol.tick), wireMe: new Ticker(TRAPS.wire.tick), petrolMe: new Ticker(TRAPS.petrol.tick) }
@@ -225,6 +235,8 @@ export class Game {
     this.gates.reset()
     this.ruin.reset()
     this.traps.reset()
+    this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
+    ;(this.stage.scene.fog as THREE.FogExp2).color.copy(this.fogBase); (this.stage.scene.background as THREE.Color).copy(this.fogBase)
     this.drops.clear(); this.dropRules.newRound(); this.dropRules.last = -1e9; this.buffs.clear(); this.applyBuffs()
     this.pickups.setFreeGuns(mode !== 'hold') // Hold the Line: guns come from the racks (Step 26)
     this.horde.limits = mode === 'hold' ? this.gates.state : null
@@ -275,12 +287,16 @@ export class Game {
     this.bench = new ArmourersBench(st.scene, this.map, this.audio)
     this.drops = new DropItems(st.scene)
     this.traps = new TrapsScene(st.scene, this.audio)
+    this.signal = new SignalScene(st.scene, this.audio)
+    this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.signal.hqHolder)
+    this.fogBase.copy((st.scene.fog as THREE.FogExp2).color)
     this.drops.onTake = (k, at) => this.takeDrop(k, at)
     // the bench and the dugout's tonic post are drawn only with the dugout room (its area is already defined by dugout.ts)
     this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.bench.group, ...this.tonics.posts.filter((p) => p.def.area === 'hq').map((p) => p.root))
     this.skyBase = { hemi: st.hemi.intensity, sun: st.sun.intensity, env: st.scene.environmentIntensity }
     this.registerUsables()
     this.registerTraps()
+    this.registerSignal()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
     const loads: Promise<unknown>[] = []
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
@@ -368,6 +384,7 @@ export class Game {
       this.combat.hud.payFloat(amount)
     }
     bus.on('waveStart', () => { this.barricades.state.newWave(); this.dropRules.newRound() })
+    bus.on('waveEnd', (e) => { if (this.state.mode === 'hold' && !this.over && this.signal.state.roundHeld(e.n)) this.signalAnswered() })
     bus.on('zombieKilled', (e) => { // Drops (Step 31): now and then a kill by you leaves something behind
       if (e.by !== 'player' || this.state.mode !== 'hold' || this.over) return
       const k = this.dropRules.onKill(this.time, Math.random(), Math.random(), inRuin(e.at.x, e.at.z) ? RUIN.dropBias : 1)
@@ -466,7 +483,8 @@ export class Game {
     this.combat.hud.setBuffs(this.buffs.list().map(([k, f]) => ({ short: DROPS.kinds[k].short, color: DROPS.kinds[k].color, name: DROPS.kinds[k].name, f })))
     this.tonics.update(this.generator.power.on)
     this.bench.update(dt, this.generator.power.on, (id) => this.combat.hud.banner('', `Nobody came for the ${GUNS[id].name.toLowerCase()}: it's gone`, 3))
-    this.combat.hud.setObjective(this.state.inGame && this.state.mode === 'hold' && !this.over ? this.generator.power.objective() : null)
+    this.combat.hud.setObjective(this.state.inGame && this.state.mode === 'hold' && !this.over ? (this.signal.state.phase === 'calling' ? 'Hold out while the operator raises the guns' : this.generator.power.objective()) : null)
+    this.updateSignal(dt)
     this.horde.ruinHot = this.ruin.open && inRuin(this.player.pos.x, this.player.pos.z, 1)
     // steam hiss follows the gun you last used, as it heats and cools
     if (this.mgs.manned) this.lastMg = this.mgs.manned
@@ -502,6 +520,7 @@ export class Game {
     // the fog creeps in as the waves go on
     ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : 0.011 + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     { const k = 1 - RUIN.dark.sky * this.ruin.darkness; this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
+    this.dawn(dt)
     this.atmo.thickness = 1 + this.horde.gloom * 0.8
     this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {
@@ -748,6 +767,79 @@ export class Game {
     }
   }
 
+  /** The Signal Quest (Step 35): picking up parts, the telephone. */
+  private registerSignal(): void {
+    const sg = this.signal
+    sg.register(this.interact, (part: PartId) => {
+      const n = sg.state.carried
+      this.combat.hud.banner(SIGNAL.parts[part].name, `${n} of 4 wireless parts`, 3)
+      if (n === 1) this.say(SIGNAL.lines.found)
+    }, () => {
+      const r = sg.state.deliver(this.horde.wave)
+      if (r === 'short') return `The wireless needs four parts: you have ${sg.state.carried}`
+      if (r !== 'calling') return ''
+      this.audio.play('ring', { at: sg.phone.position, volume: 0.8, ref: 4 })
+      this.combat.hud.callout('Operator', SIGNAL.lines.phone.replace('Operator: ', ''))
+      setTimeout(() => { if (sg.state.phase === 'calling') this.combat.hud.callout('Operator', SIGNAL.lines.calling.replace('Operator: ', '')) }, 7000)
+      return 'The operator has the wireless'
+    }, () => (sg.state.carried < 4 ? `field telephone (the wireless: ${sg.state.carried} of 4 parts)` : 'hand the wireless parts to the operator'))
+  }
+
+  /** One of the men says something (a random man still standing). */
+  private say(text: string): void {
+    const alive = this.squad.men.filter((m) => m.alive)
+    const who = alive.length ? alive[(Math.random() * alive.length) | 0].name : 'Sergeant'
+    this.squad.onCallout?.({ who, text })
+  }
+
+  /** The Signal Quest each frame: glints, and the men's hints in the breaks. */
+  private updateSignal(dt: number): void {
+    this.signal.update(dt, this.player.pos, this.stage.camera)
+    if (!this.state.inGame || this.state.mode !== 'hold' || this.over || !this.horde.inBreak || this.horde.wave < 1) return
+    this.hintT -= dt
+    if (this.hintT > 0) return
+    this.hintT = SIGNAL.hintEvery
+    const line = this.signal.state.hint(Math.random(), Math.random())
+    if (line) this.say(line)
+  }
+
+  /** The guns answer: a barrage walks across no-man's-land from the fog to the wire, everything out there dies,
+   *  and the fog lifts at dawn for a few seconds. Then the game goes on. */
+  private signalAnswered(): void {
+    this.signalSent = true
+    this.combat.hud.callout('Operator', SIGNAL.lines.answer.replace('Operator: ', ''))
+    this.combat.hud.banner('The guns answer', '', 3)
+    const S = SIGNAL, cam = this.stage.camera.position
+    for (let i = 0; i < S.shells; i++) {
+      const u = i / S.shells
+      setTimeout(() => {
+        const at = new THREE.Vector3(this.player.pos.x - 60 + Math.random() * 120, 0, -95 + u * 78 + (Math.random() - 0.5) * 8)
+        const d = at.distanceTo(cam)
+        this.sound.strike(at, Math.max(0.35, 1 - d / 80), d, (k) => { this.player.shake(k); this.squad.blast(k) })
+        // whatever stands where the shells walk dies
+        const dir = new THREE.Vector3(0, 1, 0)
+        for (const z of this.horde.all) if (z.alive && z.pos.z < T.front - 0.5 && !inRuin(z.pos.x, z.pos.z) && z.pos.z > at.z - 12) {
+          z.damage('torso', 9999, dir, false)
+          if (!z.alive) bus.emit('zombieKilled', { kind: z.kind, part: 'torso', weapon: 'barrage', by: 'squad', head: false, at: { x: z.pos.x, y: z.pos.y, z: z.pos.z } })
+        }
+      }, u * S.barrageSecs * 1000 + Math.random() * 150)
+    }
+    setTimeout(() => { this.dawnT = 0; this.combat.hud.banner('Signal sent', 'Dawn, and the fog lifts', 4); bus.emit('signalSent', {}) }, S.barrageSecs * 1000 + 600)
+  }
+
+  /** The fog lifting at dawn after the Signal Quest (dawnLift: 0..1). */
+  private dawn(dt: number): void {
+    if (this.dawnT < 0) return
+    this.dawnT += dt
+    const k = dawnLift(this.dawnT)
+    const fog = this.stage.scene.fog as THREE.FogExp2, st = this.stage
+    fog.density *= 1 - 0.85 * k
+    fog.color.copy(this.fogBase).lerp(DAWN, k * 0.7)
+    if (st.scene.background instanceof THREE.Color) st.scene.background.copy(fog.color)
+    st.hemi.intensity *= 1 + 0.8 * k; st.sun.intensity *= 1 + 0.8 * k
+    if (this.dawnT > SIGNAL.liftIn + SIGNAL.liftSecs + SIGNAL.liftOut) { this.dawnT = -1; fog.color.copy(this.fogBase); if (st.scene.background instanceof THREE.Color) st.scene.background.copy(this.fogBase) }
+  }
+
   /** Timed drops on or off. */
   private applyBuffs(): void {
     this.wallet.bonus = this.buffs.on('double') ? 2 : 1
@@ -872,6 +964,7 @@ export class Game {
       ['Times downed', String(this.timesDowned)],
       ['Pay earned', this.wallet.earned.toLocaleString('en-GB')],
       ['Accuracy', `${acc}%`],
+      ...(this.signalSent ? [['<span class="medal"></span>Signal sent', 'Mentioned in despatches'] as [string, string]] : []),
     ], () => location.reload(), note)
   }
 }

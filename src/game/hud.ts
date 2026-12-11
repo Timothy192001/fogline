@@ -68,7 +68,7 @@ export class Hud {
     }
     this.callEl.innerHTML = `<b>${who}:</b> ${text}`
     this.callEl.classList.add('on')
-    this.callT = 3.2
+    this.callT = Math.max(3.2, text.length * 0.065) // long lines (the Signal Quest's hints) stay up longer
   }
 
   setWave(n: number, left: number, breakIn: number | null): void {

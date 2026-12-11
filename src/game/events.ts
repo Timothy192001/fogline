@@ -16,6 +16,8 @@ export interface GameEvents {
   playerHurt: { dmg: number; hp: number }
   /** Down at 0 health (Hold the Line): crawling with the revolver until revived or bled out (Step 15). */
   playerDowned: { times: number }
+  /** The Signal Quest's ending (Step 35). */
+  signalSent: Record<string, never>
   /** A drop was taken (Step 31). */
   dropTaken: { kind: string; at: At }
   playerRevived: { by: string }

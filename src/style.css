@@ -221,3 +221,5 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 #ui.touch-on .buffs { top: max(78px, calc(env(safe-area-inset-top) + 68px)); }
 #ui.touch-on .buffs span { width: 30px; height: 30px; }
 #ui.touch-on .buffs i { width: 23px; height: 23px; font-size: 10px; }
+/* the Signal Quest's medal on the game-over card (Step 35): a ribbon over a bronze cross */
+.medal { display: inline-block; width: 14px; height: 22px; margin-right: 8px; vertical-align: -6px; background: linear-gradient(90deg, #7a2a2a 0 30%, #d8c890 30% 40%, #2a3a6a 40% 60%, #d8c890 60% 70%, #7a2a2a 70%) top / 100% 9px no-repeat, radial-gradient(circle at 50% 70%, #c89a4a 0 5px, #7a5a2a 6px, transparent 7px); }

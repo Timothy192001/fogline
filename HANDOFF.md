@@ -263,6 +263,19 @@ zombie `healthMul(round)` of its health when it comes out of the fog (limbs unch
 steps). `npm run sim -- report 50` writes the tables in reference/balance.md: steady median round 45, the same as
 Step 33's uncapped baseline; idle 6. Steeper health was a cliff (see balance.md).
 
+**The Signal Quest (Step 35):** rules in src/game/rules/signal.ts (`SIGNAL`: the four parts, the four places with
+their possible spots, the telephone, glint and pick-up distances, hint lines, the ending's timings; `placeParts`
+shuffles the parts over the places and picks a spot in each, every game; `SignalState`: hunting, calling,
+answered; `dawnLift`; tested). src/game/signal.ts (`SignalScene`): the parts as small baked objects (the cellar's
+stays out of sight: hold use at the farm's hatch to search), a dead officer across the wire (baked, drawn only
+within 45 m), the field telephone on the fire trench back wall (x 26.6), and a twinkling glint over a part still
+lying about when you're within 7 m. Nothing on the HUD points at the parts: in the breaks a man says a hint every
+40 s (`Game.updateSignal`). Hand all four over at the telephone (hold use) and the objective line says to hold out;
+when the next round ends the operator calls, 36 shells walk across no-man's-land over 6 s killing everything out
+past the front wall (not in the farm), then "Signal sent": the fog thins and goes a dawn grey for 10 s
+(`Game.dawn`) and the game goes on. The game-over card gets a medal row, "Signal sent / Mentioned in despatches".
+?debug I puts the next part in front of you (P is pause). Event: `signalSent`.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -356,6 +369,7 @@ Step 33's uncapped baseline; idle 6. Steeper health was a cliff (see balance.md)
 
 ### Things Tim can change easily
 - Upgrades: names, damage, magazines, price and timings in `ARMOURER` (src/game/rules/armourer.ts).
+- The Signal Quest: places, spots, hint lines and the ending's timings in `SIGNAL` (src/game/rules/signal.ts).
 - Simulated players: `PLAYER_MODELS` in tools/sim.ts (hit share, head share, aim time, what they buy). Run `npm run sim`.
 - Zombie health, pace and blows: `ZOMBIES` (src/game/rules/zombies.ts). Squad: `SQUAD` (src/game/rules/squad.ts).
 - Traps: prices, timings, the live wire's stretch, the petrol channel, mine damage in `TRAPS` (src/game/rules/traps.ts).

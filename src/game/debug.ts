@@ -21,6 +21,7 @@ debugKey('k', 'kill all', (g) => g.horde.debugKillAll())
 debugKey('y', 'all guns', (g) => { for (const id of ['rifle', 'pistol', 'shotgun', 'mg'] as GunId[]) g.combat.vm.unlock(id); g.combat.vm.resupply() })
 debugKey('m', '+5000 Pay', (g) => g.wallet.earn(5000, 'debug'))
 debugKey('f', 'fog', (g) => { g.fogOff = !g.fogOff })
+debugKey('i', 'radio part', (g) => { g.signal.debugBring(g.player.pos.x, g.player.pos.z, g.player.yaw) })
 debugKey('o', 'drop', (g) => { const p = g.player.pos, k = DROP_KINDS[Math.floor(Math.random() * DROP_KINDS.length)]; g.drops.spawn(k, p.x + Math.sin(g.player.yaw) * -3, p.z + Math.cos(g.player.yaw) * -3) })
 
 export class DebugOverlay {
