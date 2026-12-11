@@ -18,6 +18,7 @@ export const FILES: AssetEntry[] = [
   {id: 'fogline/models/zombie_thin.far',path: '../models/zombie_thin.far.glb',kind: 'glb',tiers: ['low','medium','high','ultra'],bytes: 130148},
   {id: 'fogline/models/zombie_thin',path: '../models/zombie_thin.glb',kind: 'glb',tiers: ['low','medium','high','ultra'],bytes: 1042700},
   {id: 'fogline/models/zombie_thin.lod',path: '../models/zombie_thin.lod.glb',kind: 'glb',tiers: ['low','medium','high','ultra'],bytes: 267408},
+  {id: 'light/probes',path: 'light/probes.json',kind: 'json',tiers: ['low','medium','high','ultra'],bytes: 18962},
   {id: 'models/anims',path: 'models/anims.glb',kind: 'glb',tiers: ['low','medium','high','ultra'],bytes: 1055584},
   {id: 'models/stand_dead_crawler',path: 'models/stand_dead_crawler.json',kind: 'json',tiers: ['low','medium','high','ultra'],bytes: 361},
   {id: 'models/stand_dead_heavy',path: 'models/stand_dead_heavy.json',kind: 'json',tiers: ['low','medium','high','ultra'],bytes: 350},

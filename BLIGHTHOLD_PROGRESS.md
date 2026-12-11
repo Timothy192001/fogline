@@ -18,8 +18,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 13 | Physically based light units and colour pipeline | DONE | 120fcbe | light.ts: lumens/Kelvin fires, moon in lux; data maps linear; Bench grey card; pics in reference/blight/13 |
 | 14 | Tone mapping and exposure (PICK) | DONE | 4a23c94 | AgX picked (pictures in reference/blight/14); eye adaptation on High/Ultra, fixed on Low/Medium |
 | 15 | Moonlight, sky and stars | DONE | e84354f | NightSky: stars fading in fog/cloud, moon disc+halo behind the village, cloud veil dims the moon; pics in reference/blight/15 |
-| 16 | Fire light that feels real | DONE |  | FireLights pool: nearest 2-4 real lights with fade, layered-noise flicker + wobble, glow decals for the rest, shadow slots on High/Ultra |
-| 17 | Baked "GI look" with light probes (KCD II idea) | TODO |  |  |
+| 16 | Fire light that feels real | DONE | 6247d85 | FireLights pool: nearest 2-4 real lights with fade, layered-noise flicker + wobble, glow decals for the rest, shadow slots on High/Ultra |
+| 17 | Baked "GI look" with light probes (KCD II idea) | DONE (PARTIAL) |  | SH probe grid baked (shipped JSON + browser bake cached); characters darker under roof (~3x) and warmer by fires; ~1% cost. 17.3 building AO moved to Phase E: placeholder has no building geometry |
 | 18 | Shadows | TODO |  |  |
 | 19 | Fog you can feel | TODO |  |  |
 | 20 | Reflections and wet surfaces | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 16/130
+Done: 17/130

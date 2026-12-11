@@ -16,6 +16,9 @@ export const SQUARE = {
   wallLen: 26,
 }
 
+/** Where the lean-to shelter stands (probe test spot). */
+export const SHELTER = { x: -13, z: 6 }
+
 export interface Torch { pos: THREE.Vector3; src: FireSource; flame: THREE.Sprite; size: number }
 
 export interface Village {
@@ -129,7 +132,7 @@ export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0): V
     const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }))
     flame.position.set(x, top + (brazier ? 0.25 : 0), z)
     group.add(flame)
-    const pos = new THREE.Vector3(x, top + 0.05, z)
+    const pos = new THREE.Vector3(x, top + (brazier ? 0.42 : 0.05), z) // a brazier's flames stand well above the bowl rim
     torches.push({ pos, src: fires.add(kind, pos, 0), flame, size })
   }
   // torches by the gate and along the wall, braziers in the square: pools of warm light with dark gaps
@@ -139,6 +142,22 @@ export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0): V
   addFire('torch', 11, SQUARE.wallZ + 1.4)
   addFire('brazier', -5, -1)
   addFire('brazier', 6, 5)
+  // a lean-to shelter (a roof on four posts) away from the fires: the light probe test spot (Step 17)
+  {
+    const x = SHELTER.x, z = SHELTER.z
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(4, 0.15, 3), new THREE.MeshStandardMaterial({ map: plank, roughness: 0.9 }))
+    roof.position.set(x, 2.45, z); roof.rotation.x = 0.12; roof.castShadow = roof.receiveShadow = true
+    group.add(roof)
+    const back = new THREE.Mesh(new THREE.BoxGeometry(4, 2.4, 0.12), new THREE.MeshStandardMaterial({ map: plank, roughness: 0.9 }))
+    back.position.set(x, 1.2, z + 1.45); back.castShadow = back.receiveShadow = true
+    group.add(back)
+    boxes.push({ minX: x - 2, maxX: x + 2, minZ: z + 1.38, maxZ: z + 1.52, top: 2.4 })
+    for (const [dx, dz] of [[-1.9, -1.4], [1.9, -1.4]]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 2.5, 8), postMat)
+      post.position.set(x + dx, 1.25, z + dz); post.castShadow = true
+      group.add(post)
+    }
+  }
   // a few barrels and crates for scale
   const barrelMat = new THREE.MeshStandardMaterial({ map: plank, roughness: 0.8 })
   for (let i = 0; i < 6; i++) {

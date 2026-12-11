@@ -709,6 +709,14 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   slots cast cube shadows. Lights are never hidden and their shadows never toggled, because that would recompile every material.
   Every fire gets an additive ground glow decal. `flicker(t, seed)` is the shared flame curve (sprites use `src.f`).
 
+### Blighthold: light probes (Step 17)
+- `src/blight/probes.ts`: a 16x14 grid of probes (L0+L1 spherical harmonics) over the village. Characters
+  (`ProbeGrid.apply(root)`) read it per pixel by world position, replacing the hemisphere sky fill (it fades back to
+  that fill outside the grid). Load order: `public/blight/light/probes.json` (if `PROBES.version` matches), then the
+  localStorage cache, then a bake in the browser. **After changing the village, run `node tools/blight/bake-probes.cjs`**
+  (and bump `PROBES.version`). `?probes=0` turns them off, `?probes=bake` forces a bake.
+- Not done: baked AO on buildings (17.3). Do it with the building kit (Phase E).
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
@@ -716,6 +724,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Night sky: `NIGHT_SKY` at the top of `src/blight/sky.ts` (sky colours, cloud cover, star count and brightness,
   moon size, how often and how much cloud veils the moon).
 - Fire flicker and glow: `FIRE` at the top of `src/blight/fire.ts` (sway, flutter, gusts, wobble, glow size).
+- Light probes: `PROBES` at the top of `src/blight/probes.ts` (grid area, spacing, `gain` for how strong the bounce is).
 - Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,

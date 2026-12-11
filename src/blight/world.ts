@@ -14,6 +14,7 @@ import type { BlightApp } from './app.ts'
 import type { Controls } from '../engine/input.ts'
 import { spotById, type Spot } from './spots.ts'
 import { NightSky } from './sky.ts'
+import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, type SeenLight } from './light.ts'
 
 export const SHELL = {
@@ -51,6 +52,9 @@ export class World {
   eye: EyeAdapt
   /** Stars, moon and drifting cloud (Step 15). */
   sky: NightSky
+  /** Light probes (Step 17); null with ?probes=0. `probeInfo` says where they came from and how long it took. */
+  probes: ProbeGrid | null = null
+  probeInfo = { from: 'none', ms: 0 }
   private baseExposure = 1
   private eyeSnapped = false
 
@@ -83,16 +87,42 @@ export class World {
   }
 
   private async load(): Promise<void> {
+    const pq = new URLSearchParams(location.search).get('probes') // 0 = off, bake = bake now (tools/blight/bake-probes.cjs)
+    if (pq !== '0') {
+      const got = await obtainProbes(this.app.tierName, () => this.bake(), pq === 'bake')
+      this.probes = new ProbeGrid(got.data)
+      this.probeInfo = { from: got.from, ms: Math.round(got.ms) }
+    }
     await this.hero.load()
+    this.probes?.apply(this.hero.c.root)
     for (let i = 0; i < SHELL.dead; i++) {
       const [id, kind] = KINDS[i % KINDS.length]
       const d = await Dead.load(id, kind)
       this.tracker.add(this.root, d.c.root)
+      this.probes?.apply(d.c.root)
       this.spawn(d, i)
       this.dead.push(d)
     }
     this.ready = true
     this.msg(this.app.input.touch ? 'Left thumb: move · drag right: look · FIRE: swing' : 'Click to play · WASD move · mouse look · left click: swing · Esc: pause')
+  }
+
+  /** Bake the probes now: fog off, the sky dome shows the sky fill's light, the real fire lights sit at each probe. */
+  bake(): ProbeData {
+    const st = this.app.stage, scene = st.scene
+    const fog = scene.fog, skyMat = st.sky.material
+    const fill = new THREE.MeshBasicMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, color: st.hemi.color.clone().multiplyScalar(st.hemi.intensity / Math.PI) })
+    scene.fog = null
+    st.sky.material = fill
+    scene.updateMatrixWorld(true)
+    try {
+      return bakeProbes(st.renderer, scene, (p) => this.village.fires.focus(p), this.village.ground)
+    } finally {
+      scene.fog = fog
+      st.sky.material = skyMat
+      fill.dispose()
+      this.village.fires.release()
+    }
   }
 
   private spawn(d: Dead, i = Math.random() * 10): void {
@@ -236,6 +266,7 @@ export class World {
     this.app.input.showTouch(false)
     this.app.input.releaseMouse()
     this.sky.dispose()
+    this.probes?.dispose()
     this.tracker.dispose()
   }
 }

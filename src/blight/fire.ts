@@ -115,6 +115,17 @@ export class FireLights {
     return s
   }
 
+  /** Put the real lights on the fires nearest `p` at once, at full strength (probe baking). */
+  focus(p: THREE.Vector3): void {
+    const want = nearest(this.sources, p, this.slots.length)
+    this.slots.forEach((sl, i) => { sl.src = sl.next = want[i] ?? -1; sl.fade = 1 })
+    this.repickIn = FIRE.repick
+    this.update(0, p)
+  }
+
+  /** Let the lights follow the camera again (after `focus`). */
+  release(): void { this.repickIn = 0 }
+
   /** What the eye sees (light.ts luxAt): every fire as a point of its candela times its flicker. */
   seen(): { position: THREE.Vector3; intensity: number }[] {
     return this.sources.map((s) => ({ position: s.pos, intensity: candela(LIGHTS[s.kind].lm) * s.f }))
