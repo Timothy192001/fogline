@@ -34,6 +34,9 @@ export interface GunDef {
   range: number
   /** Balls per shot (shotgun); 1 when left out. */
   pellets?: number
+  /** Upgraded at the Armourer's Bench (Step 30), and its report's pitch (1 = as recorded). */
+  upgraded?: boolean
+  pitch?: number
 }
 
 export const GUNS: Record<GunId, GunDef> = {

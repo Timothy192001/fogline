@@ -18,6 +18,8 @@ type State = 'ready' | 'cycle' | 'reload' | 'lower' | 'raise'
 
 interface Held {
   def: GunDef
+  /** The gun as issued (the Armourer's Bench, Step 30, swaps `def` for an upgraded copy). */
+  base: GunDef
   model: GunModel
   ammo: number
   spare: number
@@ -411,7 +413,7 @@ export class ViewModel {
       const model = buildGun(id)
       model.root.visible = false
       this.rig.add(model.root)
-      this.guns.set(id, { def, model, ammo: def.mag, spare: def.spare })
+      this.guns.set(id, { def, base: def, model, ammo: def.mag, spare: def.spare })
     }
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: flashTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
     this.flash.visible = false
@@ -454,8 +456,56 @@ export class ViewModel {
   /** Carry no more than `n` guns (Pack Mule lost): the extra ones are dropped; if it was in your hands, up comes the first. */
   dropTo(n: number): void {
     if (this.order.length <= n) return
+    for (const g of this.order.slice(n)) this.forget(g)
     this.order.length = n
     if (!this.order.includes(this.held.def.id)) { this.wantGun = this.order[0]; this.state = 'lower'; this.t = 0 }
+  }
+
+  // ---------------------------------------------------------------- the Armourer's Bench (Step 30)
+  isUpgraded(id: GunId): boolean { return !!this.guns.get(id)!.def.upgraded }
+  /** The gun goes onto the bench: out of your hands, up comes the next. */
+  handOver(id: GunId): void {
+    const i = this.order.indexOf(id)
+    if (i < 0 || this.order.length < 2) return
+    this.order.splice(i, 1)
+    this.wantGun = this.order[0]; this.state = 'lower'; this.t = 0
+  }
+  /** Back from the bench as `def` (upgraded), fully loaded, dark-finished, its sights glowing; carried per `order`. */
+  receive(id: GunId, def: GunDef, order: GunId[]): void {
+    const h = this.guns.get(id)!
+    h.def = def
+    this.finish(h, true)
+    this.takeGun(id, order)
+  }
+  /** A gun that has left your hands for good loses its upgrade. */
+  private forget(id: GunId): void {
+    const h = this.guns.get(id)!
+    if (!h.def.upgraded) return
+    h.def = h.base
+    h.ammo = Math.min(h.ammo, h.def.mag)
+    this.finish(h, false)
+  }
+  /** The upgraded look: every part darkened (blued and etched), and a faint glow at the front sight. */
+  private finish(h: Held, on: boolean): void {
+    h.model.root.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh || o.userData.glow || !(m.material as THREE.MeshStandardMaterial).isMeshStandardMaterial) return
+      if (on && !o.userData.plain) {
+        o.userData.plain = m.material
+        const c = (m.material as THREE.MeshStandardMaterial).clone()
+        c.color.multiplyScalar(0.42)
+        c.emissive = new THREE.Color(0x0a1c1e); c.emissiveIntensity = 1
+        m.material = c
+      } else if (!on && o.userData.plain) { m.material = o.userData.plain; delete o.userData.plain }
+    })
+    let glow = h.model.root.children.find((c) => c.userData.glow)
+    if (on && !glow) {
+      glow = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 6, 4), new THREE.MeshBasicMaterial({ color: 0x9fffe8 }))
+      glow.userData.glow = true
+      glow.position.copy(h.model.muzzle).add(new THREE.Vector3(0, 0.022, 0.03))
+      h.model.root.add(glow)
+    }
+    if (glow) glow.visible = on
   }
 
   /** The guns carried, in swap order. */
@@ -469,6 +519,7 @@ export class ViewModel {
    * loaded, and brought up at once. The gun it replaces is put down (lowered first, as in a swap).
    */
   takeGun(id: GunId, order: GunId[]): void {
+    for (const g of this.order) if (!order.includes(g)) this.forget(g)
     this.order.length = 0
     this.order.push(...order)
     this.refill(id)

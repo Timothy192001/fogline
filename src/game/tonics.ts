@@ -14,7 +14,7 @@ const FACE: Record<TonicPost['facing'], number> = { s: 0, n: Math.PI, e: Math.PI
 export class TonicPosts {
   readonly set = new TonicSet()
   readonly rolled: TonicId[] = rollPosts(Math.random)
-  readonly posts: { def: TonicPost; id: TonicId; at: THREE.Vector3; board: THREE.MeshStandardMaterial; bulb: THREE.MeshBasicMaterial }[] = []
+  readonly posts: { def: TonicPost; id: TonicId; at: THREE.Vector3; board: THREE.MeshStandardMaterial; bulb: THREE.MeshBasicMaterial; root: THREE.Object3D }[] = []
   private lit = false
 
   constructor(scene: THREE.Scene, private audio: Audio) {
@@ -65,7 +65,7 @@ export class TonicPosts {
       root.rotation.y = FACE[def.facing]
       root.name = `tonic-${id}`
       scene.add(root)
-      this.posts.push({ def, id, at: root.position.clone(), board: boardMat, bulb: bulbMat })
+      this.posts.push({ def, id, at: root.position.clone(), board: boardMat, bulb: bulbMat, root })
     })
   }
 

@@ -204,6 +204,15 @@ Mule as `game.carry` (racks and crate use it; `vm.dropTo` drops the third gun wh
 Badges sit above the health bar (beside it on phones).
 Draw calls: each post is 3 (body, board, bulb); mid5 is at ~251 of 270, so later steps should merge where they can.
 
+**Armourer's Bench (Step 30):** rules in src/game/rules/armourer.ts (`ARMOURER`: 5000 Pay, 4 s work, 15 s to take
+it back or it's gone, and one upgrade `lines` entry per gun: name, damage scale, magazine, spare, report pitch;
+`upgrade(def)` makes a new GunDef with `upgraded` and `pitch`; `BenchState`; tested). src/game/bench.ts: the bench
+against the dugout's west wall (baked; a spinning grinding wheel, sparks as Points, a lamp lit with power), drawn only
+with the dugout room (`areas`, as is the dugout's tonic post). Hand over the gun in your hands (not your only one):
+`vm.handOver`; take it back: `vm.receive` swaps in the upgraded def (combat reads damage, name, magazine from it; the
+report plays at `pitch`), darkens the gun's materials and adds a glowing front sight. A gun that leaves your hands for
+good (rack, crate, Pack Mule lost) goes back to plain (`vm.forget`).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -296,6 +305,7 @@ Draw calls: each post is 3 (body, board, bulb); mid5 is at ~251 of 270, so later
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Upgrades: names, damage, magazines, price and timings in `ARMOURER` (src/game/rules/armourer.ts).
 - Field Tonics: prices, effects and post places in `TONICS` (src/game/rules/tonics.ts).
 - The generator and lamps: `POWER` in src/game/rules/power.ts (how long to crank, lamp spacing).
 - The Quartermaster's Crate: price, timings, odds and spots in `CRATE` (src/game/rules/crate.ts).

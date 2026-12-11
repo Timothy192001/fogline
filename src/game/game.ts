@@ -61,6 +61,8 @@ import { Racks } from './racks.ts'
 import { QuartermasterCrate } from './crate.ts'
 import { Generator } from './generator.ts'
 import { TonicPosts } from './tonics.ts'
+import { GUNS } from './guns.ts'
+import { ArmourersBench } from './bench.ts'
 import { TONICS } from './rules/tonics.ts'
 import { RACKS } from './rules/racks.ts'
 import { RUIN, inRuin } from './rules/ruin.ts'
@@ -110,6 +112,8 @@ export class Game {
   generator!: Generator
   /** Field Tonics (tonics.ts, Step 29). */
   tonics!: TonicPosts
+  /** The Armourer's Bench (bench.ts, Step 30). */
+  bench!: ArmourersBench
   private skyBase = { hemi: 1, sun: 1, env: 1 }
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
@@ -265,6 +269,9 @@ export class Game {
     this.generator = new Generator(st.scene, this.map, this.audio)
     this.generator.onLamp = (p) => this.fires.addLamp(p)
     this.tonics = new TonicPosts(st.scene, this.audio)
+    this.bench = new ArmourersBench(st.scene, this.map, this.audio)
+    // the bench and the dugout's tonic post are drawn only with the dugout room (its area is already defined by dugout.ts)
+    this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.bench.group, ...this.tonics.posts.filter((p) => p.def.area === 'hq').map((p) => p.root))
     this.skyBase = { hemi: st.hemi.intensity, sun: st.sun.intensity, env: st.scene.environmentIntensity }
     this.registerUsables()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
@@ -442,6 +449,7 @@ export class Game {
     this.crate.update(dt, (a) => this.gates.state.isOpen(a))
     this.generator.update(dt)
     this.tonics.update(this.generator.power.on)
+    this.bench.update(dt, this.generator.power.on, (id) => this.combat.hud.banner('', `Nobody came for the ${GUNS[id].name.toLowerCase()}: it's gone`, 3))
     this.combat.hud.setObjective(this.state.inGame && this.state.mode === 'hold' && !this.over ? this.generator.power.objective() : null)
     this.horde.ruinHot = this.ruin.open && inRuin(this.player.pos.x, this.player.pos.z, 1)
     // steam hiss follows the gun you last used, as it heats and cools
@@ -506,6 +514,7 @@ export class Game {
     this.gates.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
     this.ruin.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
     this.generator.register(this.interact)
+    this.bench.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), () => this.generator.power.on, (a) => this.gates.state.isOpen(a), () => this.carry)
     this.tonics.register(this.interact, (cost, why) => this.wallet.spend(cost, why), () => this.generator.power.on, (a) => this.gates.state.isOpen(a), (id) => {
       this.combat.vm.drink(TONICS.list[id].color, TONICS.drink)
       this.applyTonics()

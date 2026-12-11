@@ -76,7 +76,7 @@ export class Combat {
     this.stats.shots++
     const cam = this.camera
     // gun sound with a long tail
-    if (def.sound) this.audio.play(def.sound, { volume: def.id === 'pistol' ? 0.8 : 1, reverb: 0.35, group: 'effects' }) // mounted guns: soundscape.hmg()
+    if (def.sound) this.audio.play(def.sound, { volume: def.id === 'pistol' ? 0.8 : 1, reverb: 0.35, group: 'effects', rate: def.pitch ?? 1 }) // mounted guns: soundscape.hmg()
     // camera kick
     const kick = def.kick * (this.player.aiming ? 0.75 : 1) * this.vm.kickMul // Steady Hand (Step 29) kicks less
     this.player.kick(kick, (Math.random() - 0.5) * kick * 0.5)
