@@ -670,6 +670,14 @@ sound up to 30% muffled and a heartbeat; below 15 a fast hand tremor. Hold the L
 muffle steps aside while you're down. Saved as `nerve` in the campaign. The Kit screen shows "Uneasy / Shaken /
 Panicking" until Step 72's icons. Squad men's own nerve comes with Step 74.
 
+**Status icons (Step 72):** src/game/rules/status.ts (`STATUS`: where each icon's pale / amber / red levels start;
+`STATUS_TIP`: what each means; `statusIcons()`, tested). hud.ts `setStatus()` draws them (the `ICON` table of small
+SVG line pictograms, original) and shows the tip on tap or hover (a finger lifting doesn't hide it; it fades after
+2.6 s). game.ts feeds it every frame from wounds, Trench Rot, needs (Last Stand), nerve, gas (unmasked) and the
+stamina's `winded`. Placement in style.css: desktop a column on the right edge at 30% height; phones upright a column
+under the ◧ button, sideways a row along the top between pause and Pay. tools/touch-layout.cjs now shows all 8 and
+checks `.status` too. The BLEEDING / Bandaging text by the health bar stays (it counts the bandaging down).
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -760,6 +768,7 @@ Panicking" until Step 72's icons. Squad men's own nerve comes with Step 74.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Status icons: when each turns pale, amber, red, and the words a tap shows: `STATUS`, `STATUS_TIP` (src/game/rules/status.ts); where they sit: `.status` in src/style.css.
 - Nerve: what pulls it down and lifts it, how fast, the jumps, dawn, when its effects start and how strong: `NERVE` (src/game/rules/nerve.ts).
 - Hunger, thirst, tiredness: how fast they rise, what eating and sleep do, when they start to cost: `NEEDS` (src/game/needs.ts).
 - Trench Rot: how long it takes, when each sign starts, how bad they get, the Aid Post's treatment, samples, the Hold the Line serum price: `ROT` (src/game/rules/rot.ts). Settings has an on/off for Hold the Line.

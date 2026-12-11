@@ -114,6 +114,7 @@ import { FacilityModels } from './facilities.ts'
 import { healDay, isWounded, AID } from './rules/aidpost.ts'
 import { ROT, Rot, type RotSigns } from './rules/rot.ts'
 import { fresh, rise, consume, restDay, needEffects, needWord, loadNeeds, NEED_IDS, type NeedLevels } from './needs.ts'
+import { statusIcons } from './rules/status.ts'
 import { NERVE, settle, drift, jolt, dawnNerve, nerveEffects, nerveWord, loadNerve, type NerveEffects } from './rules/nerve.ts'
 import { WOUNDS, Wounds, woundKind, woundPart, type Part, type WoundKind } from './wounds.ts'
 import { KITCHEN, foodMul, bedShort, rumToday } from './rules/kitchen.ts'
@@ -1374,6 +1375,8 @@ export class Game {
     if (!this.downed && !this.over && !this.wounds.bleeding && this.needDrain <= 0 && this.time - this.lastHurt > PLAYER.regenAfter) this.hp = Math.min(this.maxHp, this.hp + dt * PLAYER.regen)
     cb.hud.setHealth(this.hp)
     cb.hud.setBleed(this.wounds.bleed, this.bandageT)
+    // Step 72: the status icons on the right edge
+    cb.hud.setStatus(!this.started || this.over || !this.state.inGame ? [] : statusIcons({ bleed: this.wounds.bleed, rot: this.rot.p, needs: this.state.mode === 'stand' && this.campaign ? this.needs : null, nerve: this.nerve, gas: this.masked ? 0 : this.gasNow, winded: this.stamina.winded }))
     cb.hud.setStamina(this.stamina.share, this.stamina.spent)
     cb.hud.tick(dt, this.hp)
     if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)

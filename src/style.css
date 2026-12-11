@@ -358,3 +358,24 @@ body.scoping .cross { display: none; }
 .rot-edge { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.5s; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(70,110,40,0.28) 82%, rgba(50,90,25,0.55) 100%); }
 #ui.touch-on .hp .bleed { left: calc(100% + 8px); top: 9px; margin-top: 0; white-space: nowrap; }
 .inv-needs { margin: 2px 0 0; font-size: 12px; color: #e0a060; }
+/* Step 72: status icons on the right edge (pale, amber, red); a tap or hover tells what one means */
+.status { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 30%; display: flex; flex-direction: column; gap: 6px; pointer-events: none; z-index: 3; }
+.status span { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: rgba(0,0,0,0.38); border: 1px solid rgba(232,226,208,0.22); pointer-events: auto; color: #d8d2c0; opacity: 0.8; }
+.status span.l2 { color: #e0a640; opacity: 0.95; border-color: rgba(224,166,64,0.45); }
+.status span.l3 { color: #e0503a; opacity: 1; border-color: rgba(224,80,58,0.6); animation: statusPulse 1.2s ease-in-out infinite; }
+.status svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.status svg .f { fill: currentColor; fill-opacity: 0.3; }
+.status svg .d { fill: currentColor; stroke: none; }
+.status-tip { position: absolute; right: calc(100% + 8px); transform: translateY(-50%); white-space: nowrap; font: 500 11px system-ui, sans-serif; color: #e8e2d0; background: rgba(12,10,8,0.82); border: 1px solid rgba(232,226,208,0.22); padding: 4px 7px; border-radius: 3px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+.status-tip.on { opacity: 1; }
+@keyframes statusPulse { 50% { opacity: 0.55; } }
+/* phones: upright, a column down the right edge under the ◧ button; sideways, a row along the top between the pause
+   button and Pay */
+#ui.touch-on .status { gap: 4px; }
+#ui.touch-on .status span { width: 20px; height: 20px; }
+#ui.touch-on .status svg { width: 14px; height: 14px; }
+@media (orientation: portrait) { #ui.touch-on .status { top: calc(max(10px, env(safe-area-inset-top)) + 106px); right: max(6px, env(safe-area-inset-right)); } }
+@media (orientation: landscape) {
+  #ui.touch-on .status { top: max(12px, env(safe-area-inset-top)); right: calc(max(22px, env(safe-area-inset-right)) + 76px); flex-direction: row-reverse; }
+  #ui.touch-on .status-tip { top: calc(100% + 6px) !important; right: 0; transform: none; }
+}

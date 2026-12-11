@@ -1,6 +1,19 @@
 // On-screen bits: hit marker, ammo, health, wave and zombies left, wave banners, the red edge when
 // hurt, and the game-over panel.
 export type Mark = 'hit' | 'kill' | 'head'
+import { STATUS_TIP, type StatusIcon, type StatusId } from './rules/status.ts'
+
+/** Step 72: original simple pictograms (24x24, drawn in the HUD's thin line). */
+const ICON: Record<StatusId, string> = {
+  bleeding: '<path d="M12 3c3 4.5 6 8 6 11a6 6 0 0 1-12 0c0-3 3-6.5 6-11z" class="f"/>',
+  rot: '<circle cx="12" cy="12" r="7"/><circle cx="10" cy="10" r="1.3" class="d"/><circle cx="14.5" cy="12.5" r="1.6" class="d"/><circle cx="10.5" cy="15" r="1" class="d"/>',
+  hungry: '<path d="M4 12h16a8 8 0 0 1-16 0z"/><path d="M9 9c0-2 2-2 2-4M14 9c0-2 2-2 2-4"/>',
+  thirsty: '<path d="M7 5h10l-1.5 15h-7z"/><path d="M8 10c2.5 1 5.5-1 8 0"/>',
+  tired: '<path d="M15 4a8 8 0 1 0 5 13 7 7 0 0 1-5-13z"/>',
+  shaken: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5.5-7 10-7 10z"/><path d="M8 11.5h2l1-2 2 4 1-2h2"/>',
+  gassed: '<path d="M7 16h10a4 4 0 0 0 0-8 5 5 0 0 0-9.5 1A3.5 3.5 0 0 0 7 16z"/><path d="M8 19.5h.01M12 19.5h.01M16 19.5h.01"/>',
+  winded: '<path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h7"/>',
+}
 
 export class Hud {
   private mark: HTMLElement
@@ -130,6 +143,41 @@ export class Hud {
     }
     this.wheelEl.classList.add('on')
   }
+
+  /** Step 72: the small status pictograms on the right edge (rules/status.ts decides which and how bad); a tap or
+   *  hover shows what one means. */
+  setStatus(list: StatusIcon[]): void {
+    const key = list.map((s) => s.id + s.level).join()
+    if (key === this.statusKey) return
+    this.statusKey = key
+    if (!this.statusEl) {
+      this.statusEl = document.createElement('div')
+      this.statusEl.className = 'status'
+      this.statusTip = document.createElement('div')
+      this.statusTip.className = 'status-tip'
+      const show = (e: Event): void => {
+        const t = (e.target as HTMLElement).closest('[data-st]') as HTMLElement | null
+        if (!t) return
+        e.stopPropagation()
+        this.statusTip!.textContent = STATUS_TIP[t.dataset.st as StatusId]
+        this.statusTip!.style.top = `${t.offsetTop + t.offsetHeight / 2}px`
+        this.statusTip!.classList.add('on')
+        clearTimeout(this.statusTipT)
+        this.statusTipT = setTimeout(() => this.statusTip!.classList.remove('on'), 2600)
+      }
+      this.statusEl.addEventListener('pointerdown', show)
+      this.statusEl.addEventListener('pointerover', show)
+      this.statusEl.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') this.statusTip!.classList.remove('on') }) // (a finger 'leaves' as it lifts)
+      this.statusEl.append(this.statusTip)
+      this.waveEl.parentElement!.append(this.statusEl)
+    }
+    this.statusEl.querySelectorAll('[data-st]').forEach((e) => e.remove())
+    this.statusEl.insertAdjacentHTML('afterbegin', list.map((s) => `<span data-st="${s.id}" class="l${s.level}" title="${STATUS_TIP[s.id]}"><svg viewBox="0 0 24 24">${ICON[s.id]}</svg></span>`).join(''))
+  }
+  private statusEl: HTMLElement | null = null
+  private statusTip: HTMLElement | null = null
+  private statusKey = '-'
+  private statusTipT = 0 as unknown as ReturnType<typeof setTimeout>
 
   setBuffs(list: { short: string; color: string; name: string; f: number }[]): void {
     if (!this.buffEl) {

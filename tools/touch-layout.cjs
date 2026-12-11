@@ -35,12 +35,13 @@ const LAYOUTS = [
     await page.waitForTimeout(3000)
     const res = await page.evaluate(() => {
       window.fogline.input.showUse(true, 'TAKE') // the context button, as when standing by something
+      window.fogline.combat.hud.setStatus(['bleeding', 'rot', 'gassed', 'winded', 'shaken', 'hungry', 'thirsty', 'tired'].map((id) => ({ id, level: 2 }))) // every status icon (Step 72)
       window.fogline.combat.hud.setBuffs(['2×', 'SS', 'RF'].map((short) => ({ short, color: '#888', name: short, f: 0.5 }))) // three drop timers (Step 31)
       const vis = (el) => { const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && el.offsetParent !== null || cs.position === 'fixed' && cs.display !== 'none' }
       const rect = (el) => el.getBoundingClientRect()
       const items = []
       for (const b of document.querySelectorAll('.touch .tb')) if (vis(b)) items.push({ n: 'btn:' + b.dataset.btn, r: rect(b), btn: true })
-      for (const sel of ['.hp', '.ammo', '.pay', '.objective', '.buffs']) { const e = document.querySelector(sel); if (e && vis(e) && rect(e).width > 0) items.push({ n: sel, r: rect(e), btn: false }) }
+      for (const sel of ['.hp', '.ammo', '.pay', '.objective', '.buffs', '.status']) { const e = document.querySelector(sel); if (e && vis(e) && rect(e).width > 0) items.push({ n: sel, r: rect(e), btn: false }) }
       const stick = document.querySelector('.touch .stick')
       if (stick) items.push({ n: 'stick', r: rect(stick), btn: true })
       const probs = []
