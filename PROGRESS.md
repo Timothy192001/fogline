@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 43: The Storm Coil (wonder weapon)
+Next up: Step 44: Weapon mods
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -47,7 +47,7 @@ Next up: Step 43: The Storm Coil (wonder weapon)
 | 40 | Grenades | DONE | see git log | frag + stick, cook/arc/bounce, blast kills a huddle of 5; RB not LB (LB is use); perf ok |
 | 41 | Flamethrower | DONE | see git log | perf burn view 410k/229; NEEDS PHONE TEST (flame light cost) |
 | 42 | Melee weapons | DONE | see git log | club/bayonet/spade; perf mid5 467k/259; third person shows butt jab only |
-| 43 | The Storm Coil (wonder weapon) | TODO | | |
+| 43 | The Storm Coil (wonder weapon) | DONE | see git log | chains 5 (8 upgraded); perf coil 400k/219; Signal Quest reward not done (plan says or) |
 | 44 | Weapon mods | TODO | | |
 | 45 | Loadout and carrying | TODO | | |
 | 46 | Sight | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 43: The Storm Coil (wonder weapon)
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 42/100
+Done: 43/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

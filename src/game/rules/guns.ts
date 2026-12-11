@@ -3,7 +3,7 @@
 // ammunition it takes, and its look and feel (flash, smoke, shake). Plain data shared by the game (guns.ts builds
 // the models; viewmodel.ts, combat.ts, racks and the Crate read these) and the simulator (tools/sim.ts).
 
-export type GunId = 'rifle' | 'pistol' | 'mg' | 'shotgun' | 'semi' | 'smg' | 'scoped' | 'flamer'
+export type GunId = 'rifle' | 'pistol' | 'mg' | 'shotgun' | 'semi' | 'smg' | 'scoped' | 'flamer' | 'coil'
 
 /** Ammunition families. A gun only ever takes its own family (racks, crates and ammo boxes give the right one). */
 export type AmmoId = 'rifle' | 'pistol' | 'shell' | 'drum' | 'fuel' | 'cell'
@@ -138,6 +138,14 @@ export const GUNS: Record<GunId, GunDef> = {
     reload: 2.6, sound: '', range: 7,
     hold: 'two', feed: 'fuel', ammo: 'fuel', price: 2500, crate: 5, falloff: { start: 7, end: 7, min: 1 }, pen: 0, mobility: 0.9, noise: [60, 0.6],
     moveSpread: 0, fx: { volume: 0, shake: 0.01, flash: 0, smoke: 0, goreRange: 0 },
+  },
+  // Step 43: the Storm Coil, a weird-science arc gun; from the Crate only and very rare (rules/coil.ts does the arcs)
+  coil: {
+    id: 'coil', name: 'Storm Coil', mag: 12, spare: 36, interval: 0.7, auto: false,
+    damage: { head: 0, torso: 0, limb: 0 }, hipSpread: 0, adsSpread: 0, kick: 0.03, adsFov: 55,
+    reload: 2.4, sound: '', range: 32,
+    hold: 'two', feed: 'box', ammo: 'cell', price: 9000, crate: 2, falloff: { start: 32, end: 32, min: 1 }, pen: 0, mobility: 0.9, noise: [90, 0.8],
+    moveSpread: 0, fx: { volume: 0, shake: 0.18, flash: 0, smoke: 0, goreRange: 0 },
   },
 }
 

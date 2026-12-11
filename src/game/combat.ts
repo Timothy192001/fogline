@@ -43,6 +43,8 @@ export class Combat {
   onShot: ((r: ShotResult, dir: THREE.Vector3, def: GunDef) => void) | null = null
   /** The flamethrower's fire (Step 41): from the nozzle (world), along `dir`, for `dt` s. */
   onFlame: ((from: THREE.Vector3, dir: THREE.Vector3, dt: number) => void) | null = null
+  /** The Storm Coil (Step 43): game.ts throws the arcs. */
+  onCoil: ((from: THREE.Vector3, dir: THREE.Vector3) => void) | null = null
   private ray = new THREE.Raycaster()
   private walls: THREE.Object3D[]
   private snap: { yaw: number; pitch: number; t: number } | null = null
@@ -84,6 +86,16 @@ export class Combat {
       // the flamethrower (Step 41): no bullet, a gush of fire along the view (game.ts burns what's in it)
       const from = this.muzzleAt?.(new THREE.Vector3()) ?? cam.localToWorld(muzzleCam.clone())
       this.onFlame?.(from, new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), def.interval)
+      bus.emit('noise', gunNoise(def.id, from))
+      return
+    }
+    if (def.id === 'coil') {
+      // the Storm Coil (Step 43): no bullet, an arc along the view that jumps body to body
+      this.stats.shots++
+      const from = this.muzzleAt?.(new THREE.Vector3()) ?? cam.localToWorld(muzzleCam.clone())
+      this.player.kick(def.kick, (Math.random() - 0.5) * def.kick * 0.5)
+      this.player.shake(def.fx.shake)
+      this.onCoil?.(from, new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion))
       bus.emit('noise', gunNoise(def.id, from))
       return
     }

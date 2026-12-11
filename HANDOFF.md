@@ -338,6 +338,16 @@ and the melee becomes a straight thrust; with the club or spade the gun drops aw
 the tool (viewmodel.ts `poseTool`). New code-made sounds: `stab`, `chop`. Not done: third person still shows the
 rifle-butt jab for every melee weapon. In Last Stand the entrenching tool is to be found by looting (Step 59).
 
+**Storm Coil (Step 43):** `coil` in `GUNS` (12 cells, 36 spare, from the Crate only, weight 2: the rarest). Rules in
+src/game/rules/coil.ts (`COIL`: the arc goes to the zombie best lined up with your aim within 32 m, then jumps to the
+nearest one it hasn't touched within 7 m, up to 5 bodies, keeping 82% of the damage each jump; `chain`, `bolt`;
+tested). What it kills crumbles: a puff of ash and it sinks into the mud. Armourer: Thunderhead (`COIL.upgraded`: 8
+bodies, 10 m jumps, more damage). Model: `buildCoil` in guns.ts (brass frame, glass tube with a glowing core, copper
+windings, a forked emitter, a cable to the backpack, a glass battery cell as the magazine). Arcs: src/game/coil.ts
+(`CoilScene`: one line-segments draw for the cores and one points draw for the glow, re-jagged as they flicker). It
+borrows the flamethrower's single light (turned blue-white) so there is no extra light. perf-check has a `coil` view.
+Not done: the Signal Quest reward option (the plan says "or"); the backpack battery isn't drawn in third person.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -441,6 +451,7 @@ rifle-butt jab for every melee weapon. In Last Stand the entrenching tool is to 
 - The Quartermaster's Crate: price, timings, odds and spots in `CRATE` (src/game/rules/crate.ts).
 - Grenades: fuses, blast sizes, damage, how many you carry, throw speed, the stick box: `GRENADES` in src/game/rules/grenades.ts.
 - The flamethrower: reach, cone, damage, burn time, spreading: `FLAME` in src/game/rules/flame.ts.
+- The Storm Coil: reach, jumps, damage, the upgrade: `COIL` in src/game/rules/coil.ts.
 - The scope: zoom, sway, the steady spell and its stamina cost: `SCOPE` in src/game/rules/scope.ts.
 - Gun numbers (damage, falloff, rate, reload, noise, rack price, Crate odds, ammo family, feel): `GUNS` in src/game/rules/guns.ts.
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.

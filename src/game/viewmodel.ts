@@ -325,6 +325,7 @@ export const KICK: Record<GunId, { back: number; rise: number; roll: number; fla
   shotgun: { back: 1.45, rise: 2.3, roll: 0.07, flash: 0.36, flame: 0.4 },
   scoped: { back: 1.05, rise: 1.6, roll: 0.05, flash: 0.3, flame: 0.32 },
   flamer: { back: 0.02, rise: 0.03, roll: 0.01, flash: 0, flame: 0 },
+  coil: { back: 0.05, rise: 0.06, roll: 0.03, flash: 0, flame: 0 },
   semi: { back: 0.5, rise: 3.6, roll: 0.07, flash: 0.14, flame: 0.12 },
   smg: { back: 0.3, rise: 0.38, roll: 0.03, flash: 0.2, flame: 0.18 },
 }
@@ -338,6 +339,7 @@ export const HOLD: Record<GunId, { hip: [number, number, number]; sightZ: number
   smg: { hip: [0.13, -0.125, -0.2], sightZ: -0.2 },
   scoped: { hip: [0.09, -0.105, -0.3], sightZ: -0.25 },
   flamer: { hip: [0.11, -0.13, -0.18], sightZ: -0.14 },
+  coil: { hip: [0.13, -0.16, -0.26], sightZ: -0.2 },
 }
 /** Recoil spring: stiffness (1/s^2) and damping ratio (below 1 overshoots a little as it settles). */
 export const SPRING = { k: 230, zeta: 0.58 }

@@ -32,6 +32,8 @@ const VIEWS = [
   // wave 5 is a big push (tanks); each debugNextWave either ends a break or finishes a wave
   // Step 41: a full burn: mid-wave 3, every zombie on fire and the flamethrower going
   { id: 'burn', label: 'mid-wave 3, all burning, flamethrower firing', wait: 6000, js: 'new Promise((r) => { let i = 5; const go = () => { fogline.horde.debugNextWave(); if (--i > 0) setTimeout(go, 2500); else { const g = fogline, cam = g.stage.camera; g.input.forceLive = true; setInterval(() => { const d = cam.getWorldDirection(cam.position.clone()); g.combat.onFlame(cam.position.clone().addScaledVector(d, 0.6), d, 0.05); for (const z of g.horde.all) if (z.alive) g.burns.ignite(z) }, 50); setTimeout(() => r(1), 6000) } }; go() })' },
+  // Step 43: the Storm Coil firing into a crowd every 0.3 s (arcs, glow and the borrowed light)
+  { id: 'coil', label: 'mid-wave 3, Storm Coil arcs', wait: 6000, js: 'new Promise((r) => { let i = 5; const go = () => { fogline.horde.debugNextWave(); if (--i > 0) setTimeout(go, 2500); else { const g = fogline, cam = g.stage.camera; setInterval(() => { const d = cam.getWorldDirection(cam.position.clone()); g.coilShot(cam.position.clone().addScaledVector(d, 0.8), d) }, 300); setTimeout(() => r(1), 6000) } }; go() })' },
   { id: 'mid5', label: 'mid-wave 5, looking out', wait: 20000, js: 'new Promise((r) => { let i = 9; const go = () => { fogline.horde.debugNextWave(); if (--i > 0) setTimeout(go, 2500); else r(1) }; go() })' },
 ]
 

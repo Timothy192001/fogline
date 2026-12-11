@@ -1,6 +1,9 @@
 // Fogline: the game loop. Hold the trench against waves of the dead coming out of the fog.
 import { FLAME, Burns, inCone } from './rules/flame.ts'
 import { FlameScene } from './flame.ts'
+import { CoilScene } from './coil.ts'
+import { COIL, chain } from './rules/coil.ts'
+import { coilGlowMat } from './guns.ts'
 import type { Zombie } from './zombie.ts'
 /** Fog lit by burning (Step 41). */
 const FIRE_FOG = new THREE.Color(0x8a4a22)
@@ -185,6 +188,9 @@ export class Game {
   private grenWas = false
   /** The flamethrower (Step 41): its fire, who is burning. */
   flameFx!: FlameScene
+  /** The Storm Coil's arcs (Step 43). */
+  coilFx!: CoilScene
+  private coilFlash = 0
   readonly burns = new Burns<Zombie>()
   private hissT = 0
   /** Rifle-butt strikes (melee.ts, Step 11); the bayonet, club and entrenching tool (Step 42). */
@@ -254,7 +260,7 @@ export class Game {
     this.ruin.reset()
     this.traps.reset()
     this.grenadeBag.reset(); this.grenades.clear(); this.cook = null
-    this.burns.clear(); this.flameFx.clear()
+    this.burns.clear(); this.flameFx.clear(); this.coilFx.clear()
     this.melee.owned = 'butt'; this.combat.vm.meleeTool = 'butt'
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
     ;(this.stage.scene.fog as THREE.FogExp2).color.copy(this.fogBase); (this.stage.scene.background as THREE.Color).copy(this.fogBase)
@@ -311,7 +317,9 @@ export class Game {
     this.signal = new SignalScene(st.scene, this.audio)
     this.grenades = new GrenadeScene(st.scene, this.combat.vm.scene)
     this.flameFx = new FlameScene(st.scene)
+    this.coilFx = new CoilScene(st.scene, this.flameFx.light)
     this.combat.onFlame = (from, dir, dt) => this.flameTick(from, dir, dt)
+    this.combat.onCoil = (from, dir) => this.coilShot(from, dir)
     this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.signal.hqHolder)
     this.fogBase.copy((st.scene.fog as THREE.FogExp2).color)
     this.drops.onTake = (k, at) => this.takeDrop(k, at)
@@ -507,6 +515,8 @@ export class Game {
     this.drops.update(dt, this.player.pos)
     if (live) this.grenades.update(dt, groundAt, (k, at) => this.grenadeBoom(k, at))
     if (live) this.updateBurning(dt)
+    this.coilFx.update(dt)
+    if (this.coilFlash > 0) { this.coilFlash = Math.max(0, this.coilFlash - dt * 4); coilGlowMat().opacity = 0.55 + this.coilFlash * 0.45; coilGlowMat().color.setRGB(0.5 + this.coilFlash * 0.5, 0.78 + this.coilFlash * 0.22, 1) }
     cb.hud.setGrenades(this.grenadeBag.count, GRENADES.kinds[this.grenadeBag.kind].name)
     this.updateTraps(dt)
     this.buffs.update(dt); this.applyBuffs()
@@ -831,6 +841,34 @@ export class Game {
       if (first || !z.alive) bus.emit('zombieHit', { kind: z.kind, part: 'torso', weapon: 'flame', by: 'player', result: z.alive ? 'hit' : 'kill', at, target: z.uid })
       if (!z.alive) { this.combat.stats.kills++; bus.emit('zombieKilled', { kind: z.kind, part: 'torso', weapon: 'flame', by: 'player', head: false, at }) }
     }
+  }
+
+  /** A Storm Coil shot: the arc finds the body nearest the aim and jumps on down the chain; what it kills crumbles. */
+  private coilShot(from: THREE.Vector3, dir: THREE.Vector3): void {
+    const st = this.combat.vm.gun.upgraded ? COIL.upgraded : COIL.base // Thunderhead: more jumps, bigger arcs
+    const o = this.stage.camera.getWorldPosition(new THREE.Vector3())
+    const zs = this.horde.all
+    const chests = zs.map((z) => z.chest(new THREE.Vector3()))
+    const r = chain(zs.map((z, i) => ({ x: chests[i].x, y: chests[i].y, z: chests[i].z, alive: z.alive && z.c.root.visible })), o.x, o.y, o.z, dir.x, dir.y, dir.z, st)
+    this.coilFx.fire(from, r.order.map((i) => chests[i]))
+    this.coilFlash = 1
+    this.audio.play('zap', { at: from, volume: 1, ref: 6, rate: 1.5 + Math.random() * 0.2 })
+    r.order.forEach((i, n) => {
+      const z = zs[i], c = chests[i]
+      const push = n === 0 ? dir : new THREE.Vector3().subVectors(c, chests[r.order[n - 1]]).normalize()
+      z.damage('torso', r.damage[n], push, false)
+      z.flinch = 1
+      const at = { x: c.x, y: c.y, z: c.z }
+      bus.emit('zombieHit', { kind: z.kind, part: 'torso', weapon: 'coil', by: 'player', result: z.alive ? 'hit' : 'kill', at, target: z.uid })
+      if (n < 3) this.audio.play('zap', { at: c, volume: 0.7, ref: 5, rate: 1.8 + Math.random() * 0.4 })
+      if (!z.alive) {
+        // fried: a puff of ash, and it crumbles into the mud
+        this.combat.puffs.burst(c, new THREE.Vector3(0, 1, 0), { count: 6, speed: 0.9, spread: 0.8, size: [0.3, 1.1], life: 1.6, alpha: 0.35, color: 0x3a3632, drag: 1.2, grav: 0.1 })
+        z.deadT = 10 - COIL.crumble
+        this.combat.stats.kills++
+        bus.emit('zombieKilled', { kind: z.kind, part: 'torso', weapon: 'coil', by: 'player', head: false, at })
+      }
+    })
   }
 
   /** Burning zombies burn down, spread fire to the ones they touch, and light the fog. */

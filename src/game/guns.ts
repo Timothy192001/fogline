@@ -746,10 +746,57 @@ function buildFlamer(): GunModel {
   }
 }
 
+// ------------------------------------------------------------------ Storm Coil (Step 43)
+// An original weird-science gun: a wooden grip and stock under a brass frame, a glass tube along the top with a
+// blue-white core, four copper coil windings round it, a forked brass emitter at the front, a cable dropping away to
+// the backpack battery, and a glass battery cell clipped on the left (the "magazine" swapped on reload).
+let coilGlow: THREE.MeshBasicMaterial | null = null
+/** The Storm Coil's core glow (game.ts brightens it on a shot). */
+export function coilGlowMat(): THREE.MeshBasicMaterial { return (coilGlow ??= new THREE.MeshBasicMaterial({ color: 0x7fc8ff, transparent: true, opacity: 0.75 })) }
+function buildCoil(): GunModel {
+  const M = gunMats()
+  const root = new THREE.Group()
+  const copper = new THREE.MeshStandardMaterial({ color: 0xb0603a, roughness: 0.35, metalness: 0.9, envMapIntensity: 0.8 })
+  const glass = new THREE.MeshStandardMaterial({ color: 0xbfd8e0, roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.35, depthWrite: false })
+  root.add(new THREE.Mesh(merge([
+    gripLoft([[0.0, 0.016, -0.016, 0.028], [0.05, 0.018, -0.017, 0.03], [0.085, 0.016, -0.013, 0.028]], -0.03, 0.1, 0.25), // rear grip
+    bar(0.036, 0.05, 0.14, 0.34, 0.0), // a short stock
+  ]), M.wood))
+  root.add(new THREE.Mesh(merge([
+    bar(0.03, 0.022, -0.3, 0.16, 0.0), // the frame under the tube
+    bar(0.008, 0.05, -0.28, -0.26, 0.03, 0.014), bar(0.008, 0.05, -0.28, -0.26, 0.03, -0.014), // front posts
+    bar(0.008, 0.05, 0.1, 0.12, 0.03, 0.014), bar(0.008, 0.05, 0.1, 0.12, 0.03, -0.014), // rear posts
+    tube(0.004, -0.42, -0.29, 0.045, 0.012, 6), tube(0.004, -0.42, -0.29, 0.045, -0.012, 6), // the emitter's fork
+    lathe([[0, -0.3], [0.02, -0.3], [0.02, -0.28], [0, -0.28]], 0.045, 0, 12), lathe([[0, 0.1], [0.02, 0.1], [0.02, 0.12], [0, 0.12]], 0.045, 0, 12), // end caps
+    bend(0.017, 0.0022, Math.PI, -0.04, 0.11, 0, 0, 1.2), // trigger guard
+  ]), M.brass))
+  root.add(new THREE.Mesh(merge([-0.22, -0.13, -0.04, 0.05].map((z) => lathe([[0, z - 0.016], [0.019, z - 0.016], [0.0205, z - 0.008], [0.019, z], [0.0205, z + 0.008], [0.019, z + 0.016], [0, z + 0.016]], 0.045, 0, 12))), copper)) // coil windings
+  root.add(new THREE.Mesh(tube(0.015, -0.28, 0.1, 0.045, 0, 12), glass))
+  root.add(new THREE.Mesh(tube(0.006, -0.28, 0.1, 0.045, 0, 6), coilGlowMat())) // the glowing core
+  root.add(new THREE.Mesh(merge([lathe([[0, -0.43], [0.006, -0.43], [0.006, -0.42], [0, -0.42]], 0.045, 0.012, 6), lathe([[0, -0.43], [0.006, -0.43], [0.006, -0.42], [0, -0.42]], 0.045, -0.012, 6)]), M.dark)) // fork tips
+  // the cable: from under the back of the frame down out of sight
+  root.add(new THREE.Mesh(strap([new THREE.Vector3(0, -0.01, 0.14), new THREE.Vector3(0, -0.06, 0.22), new THREE.Vector3(0.02, -0.2, 0.3), new THREE.Vector3(0.05, -0.4, 0.3)], 0.016, 0.016), M.grip))
+  const mag = new THREE.Group()
+  mag.position.set(-0.034, 0.0, -0.1)
+  mag.add(new THREE.Mesh(lathe([[0, -0.05], [0.016, -0.05], [0.016, 0.05], [0, 0.05]], 0, 0, 10), glass))
+  mag.add(new THREE.Mesh(lathe([[0, -0.045], [0.009, -0.045], [0.009, 0.045], [0, 0.045]], 0, 0, 8), coilGlowMat()))
+  mag.add(new THREE.Mesh(merge([lathe([[0, -0.058], [0.018, -0.058], [0.018, -0.048], [0, -0.048]], 0, 0, 10), lathe([[0, 0.048], [0.018, 0.048], [0.018, 0.058], [0, 0.058]], 0, 0, 10)]), M.brass))
+  mag.userData.home = mag.position.clone()
+  root.add(mag)
+  finish(root)
+  return {
+    root, parts: { mag },
+    muzzle: new THREE.Vector3(0, 0.045, -0.43), ejector: new THREE.Vector3(0, 0, 0),
+    sightY: 0.075,
+    gripR: new THREE.Vector3(0, -0.07, 0.11), gripL: new THREE.Vector3(0, -0.03, -0.18),
+    magOut: new THREE.Vector3(-1, 0, 0), slideBack: 0,
+  }
+}
+
 /** `lite`: a low-detail rifle for soldiers seen at a distance (only the rifle has one). */
 export function buildGun(id: GunId, opts: { lite?: boolean } = {}): GunModel {
   if (opts.lite && id === 'rifle') return buildRifleLite()
-  return id === 'rifle' ? buildRifle() : id === 'pistol' ? buildPistol() : id === 'shotgun' ? buildShotgun() : id === 'semi' ? buildSemi() : id === 'smg' ? buildSmg() : id === 'scoped' ? buildScoped() : id === 'flamer' ? buildFlamer() : buildMg()
+  return id === 'rifle' ? buildRifle() : id === 'pistol' ? buildPistol() : id === 'shotgun' ? buildShotgun() : id === 'semi' ? buildSemi() : id === 'smg' ? buildSmg() : id === 'scoped' ? buildScoped() : id === 'flamer' ? buildFlamer() : id === 'coil' ? buildCoil() : buildMg()
 }
 
 /** A single brass case (for ejected shells): bottle-necked for the rifle and machine gun. */
