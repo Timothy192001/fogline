@@ -42,7 +42,7 @@ export interface DayInfo {
   /** Step 80: a row per defence socket: where, what stands there (pct -1: empty), and buttons [action, label, cost, why not]. */
   defences: { where: string; name: string; does: string; pct: number; acts: [string, string, string, string][] }[]
   /** Step 81: the raid targets (chosen for tonight or not, how far out), how many may be chosen, the clock time to be back by, raids done. */
-  raids: { rows: { id: string; name: string; says: string; chosen: boolean; far: number }[]; max: number; back: string; done: number }
+  raids: { rows: { id: string; name: string; says: string; chosen: boolean; far: number }[]; max: number; back: string; done: number; map: string }
 }
 
 const TABS: [string, string][] = [
@@ -169,7 +169,7 @@ export class DayScreen {
   private raidsTab(): string {
     const R = this.info!.raids, n = R.rows.filter((r) => r.chosen).length
     return `<p>Choose up to ${R.max} targets for tonight. Go over the top by the ladders, search everything there, and be back in the line by <b>${R.back} to dawn</b>: the small hours bring the Big Push out of the fog.</p>` +
-      '<p class="dim">Take a man with you (hold use for Orders: Follow me). He searches with you, quicker, and carries a find of his own home, if he lives.</p>' +
+      R.map + '<p class="dim">Take a man with you (hold use for Orders: Follow me). He searches with you, quicker, and carries a find of his own home, if he lives.</p>' +
       `<div class="slots">${R.rows.map((r) => `<div class="slot${r.chosen ? '' : ' empty'}"><span class="slot-name">${r.name} · ${r.far} m out<i>${r.says}</i></span><div class="slot-opts"><button data-a="raid-${r.id}"${!r.chosen && n >= R.max ? ' disabled title="Two a night"' : ''} class="${r.chosen ? 'on' : ''}">${r.chosen ? 'Chosen ✓' : 'Raid it'}</button></div></div>`).join('')}</div>` +
       (R.done ? `<p class="dim">Raids brought home so far: ${R.done}.</p>` : '')
   }

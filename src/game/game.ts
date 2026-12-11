@@ -39,6 +39,8 @@ import { fitFov } from '../engine/orient.ts'
 import { Emplacements, HMG, MG_TUNE, MountedGun } from './emplacement.ts'
 import { DefenceScene } from './defences.ts'
 import { RaidSites } from './raidsites.ts'
+import { FieldMapScreen, fieldMapSvg, type MapPlace } from './fieldmap.ts'
+import { COMPASS, heading, bearing, relative, stripAt, distLabel } from './rules/compass.ts'
 import { RAIDS, RAID_IDS, toggleRaid, siteOf, looted, pushSize, home, loadRaids, type RaidId } from './rules/raids.ts'
 import { DEFENCES, steer as defSteer, pushOut, wear as defWear, inPit, place as placeDefence, repair as repairDefence, repairCost as defRepairCost, whyNotPlace, where as defWhere, loadDefences, type DefenceId, type Placed } from './rules/defences.ts'
 import { ThirdPerson } from '../engine/third.ts'
@@ -325,6 +327,8 @@ export class Game {
   /** Step 81: the raid targets out in no-man's-land; tonight's (chosen on the day screen), those searched out, those
    *  brought home; what a companion carries; and the night's warnings. */
   raidSites!: RaidSites
+  /** Step 82: the field map screen. */
+  fieldMap!: FieldMapScreen
   private raidsTonight: RaidId[] = []
   private raidLooted = new Set<RaidId>()
   private raidHome = new Set<RaidId>()
@@ -423,7 +427,9 @@ export class Game {
     ui.append(this.hint)
     this.tutorial = new Tutorial(ui, this.input)
     this.tutorial.enabled = !new URLSearchParams(location.search).has('test') // automated tests: no tips
-    this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload(), () => this.openInv())
+    this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload(), () => this.openInv(), () => this.openMap())
+    this.fieldMap = new FieldMapScreen(ui) // Step 82
+    this.fieldMap.onClose = () => this.closeMap()
     this.invScreen = new InvScreen(ui)
     this.invScreen.onClose = () => this.closeInv()
     this.invScreen.onAction = (key, act) => this.invAction(key, act)
@@ -702,7 +708,7 @@ export class Game {
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
       people: this.peopleView(), arrived: this.arrived,
       defences: this.defenceView(),
-      raids: { rows: RAID_IDS.map((id) => ({ id, name: RAIDS.sites[id].name, says: RAIDS.sites[id].says, chosen: loadRaids(c.raids).includes(id), far: Math.round(Math.hypot(RAIDS.sites[id].x, RAIDS.sites[id].z)) })), max: RAIDS.max, back: clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec), done: c.raidsDone ?? 0 },
+      raids: { rows: RAID_IDS.map((id) => ({ id, name: RAIDS.sites[id].name, says: RAIDS.sites[id].says, chosen: loadRaids(c.raids).includes(id), far: Math.round(Math.hypot(RAIDS.sites[id].x, RAIDS.sites[id].z)) })), max: RAIDS.max, back: clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec), done: c.raidsDone ?? 0, map: fieldMapSvg(this.mapPlaces(loadRaids(c.raids))) },
     })
   }
 
@@ -1355,6 +1361,8 @@ export class Game {
     const c = this.input.read(dt)
     // the inventory (Step 58): I / Tab, or the pause menu; Esc closes it
     if (this.invScreen.isOpen) { if (c.inventory || c.pause) this.closeInv(); c.pause = false }
+    else if (this.fieldMap.isOpen) { if (c.map || c.pause) this.closeMap(); c.pause = false }
+    else if (c.map && this.state.inGame && !this.over && !this.mgs.manned) this.openMap()
     else if (c.inventory && this.state.inGame && !this.over && !this.mgs.manned) this.openInv()
     if (c.pause && !this.pause.isOpen && this.state.state !== 'campaignDay') {
       this.openPause()
@@ -1487,6 +1495,7 @@ export class Game {
     this.updateTraps(dt)
     this.updateDefences(dt)
     this.updateRaids()
+    this.updateCompass()
     this.buffs.update(dt); this.applyBuffs()
     this.combat.hud.setBuffs(this.buffs.list().map(([k, f]) => ({ short: DROPS.kinds[k].short, color: DROPS.kinds[k].color, name: DROPS.kinds[k].name, f })))
     this.tonics.update(this.generator.power.on)
@@ -2263,6 +2272,49 @@ export class Game {
     this.campaignStore.save(c)
     this.audio.play('paper', { volume: 0.5, group: 'effects' })
     this.toDay()
+  }
+
+  /** Step 82: the places on the field map: raid targets (tonight's in red, brought home ticked), the dump, the Crate. */
+  private mapPlaces(tonight = this.raidsTonight): MapPlace[] {
+    if (this.state.mode === 'hold') return [{ x: this.crate.at.x, z: this.crate.at.z, label: "Quartermaster's Crate", kind: 'crate' }]
+    return [
+      ...RAID_IDS.map((id): MapPlace => ({ x: RAIDS.sites[id].x, z: RAIDS.sites[id].z, label: RAIDS.sites[id].name, kind: this.raidHome.has(id) ? 'done' : tonight.includes(id) ? 'raid' : 'site' })),
+      { x: DUMP.at[0], z: DUMP.at[1], label: 'Dump', kind: 'dump' },
+    ]
+  }
+
+  openMap(): void {
+    if (this.fieldMap.isOpen || !this.started || this.over) return
+    if (this.state.mode === 'hold' && this.state.state !== 'paused') this.state.go('paused')
+    this.input.enabled = false
+    this.input.releaseMouse()
+    const p = this.player.pos
+    const note = this.state.mode === 'hold' ? 'The Crate moves when it has been used. M or Back to close.'
+      : this.raidsTonight.length ? `Red: tonight's raid targets. Back in the line by ${clock(NIGHT.phases.smallHours * CAMPAIGN.nightSec)} to dawn. M or Back to close.` : 'No raid tonight: choose targets on the Raids tab at dawn. M or Back to close.'
+    this.fieldMap.open(this.mapPlaces(), { x: p.x, z: p.z, yaw: this.player.yaw }, note)
+  }
+
+  private closeMap(): void {
+    this.fieldMap.close()
+    this.input.enabled = true
+    if (this.state.paused && !this.pause.isOpen) this.state.resume()
+  }
+
+  /** Step 82: the compass strip: the way you face, and markers for the line (when you're out), tonight's raid targets
+   *  (Last Stand) and the Crate (Hold the Line). */
+  private updateCompass(): void {
+    const show = this.started && this.state.inGame && !this.over && !this.mgs.manned && !this.state.paused
+    if (!show) { this.combat.hud.setCompass(null, []); return }
+    const p = this.player.pos, head = heading(this.player.yaw)
+    const marks: { at: number; edge: number; label: string; dist: string; kind: string }[] = []
+    const add = (x: number, z: number, label: string, kind: string) => {
+      const rel = relative(bearing(p.x, p.z, x, z), head), at = stripAt(rel)
+      marks.push({ at: at ?? (rel < 0 ? 0 : 1), edge: at === null ? Math.sign(rel) : 0, label, dist: distLabel(Math.hypot(x - p.x, z - p.z)), kind })
+    }
+    if (p.z < T.front - COMPASS.lineFrom) add(Math.max(T.x0 + 5, Math.min(T.x1 - 5, p.x)), T.front, 'Line', 'line')
+    if (this.state.mode === 'stand') { for (const id of this.raidsTonight) if (!this.raidHome.has(id)) add(RAIDS.sites[id].x, RAIDS.sites[id].z, RAIDS.sites[id].short, 'raid') }
+    else add(this.crate.at.x, this.crate.at.z, 'Crate', 'crate')
+    this.combat.hud.setCompass(head, marks)
   }
 
   private newRaidNight(): void { this.raidLooted.clear(); this.raidHome.clear(); this.haul = []; this.raidWarned = false; this.pushed = false }

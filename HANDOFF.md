@@ -778,6 +778,18 @@ the night if you're out; at the small hours (55%) the Big Push, every night: 6 +
 the fog, event `bigPush`). Campaign `raidsDone` counts them. Church and nests aren't targets yet (Step 83's nests can
 join the list in `RAIDS.sites`).
 
+**Field map and compass (Step 82):** src/game/rules/compass.ts (`COMPASS`: the strip's span and ticks, when the line
+marker shows, the map's world box and size; `heading`, `bearing`, `relative`, `stripAt`, `stripMarks`, `toMap`,
+`distLabel`, tested). North is toward the enemy (−z); the view faces (−sin yaw, −cos yaw). hud.ts `setCompass` draws
+the strip (top middle; on phones under the pause button, with the objective and buffs moved down below it); markers
+off the strip are pinned to its edge with an arrow. game.ts `updateCompass`: Line (once you're 3 m out), tonight's
+raid targets not yet home (Last Stand), the Crate (Hold the Line). src/game/fieldmap.ts draws the map as SVG (a
+seeded wobble so the sketch is the same each time): trench with traverses, wire, comm trench, support line, HQ, farm,
+shell holes, north arrow, 50 m scale; places from `mapPlaces()` (raid targets red / ticked when home / pencil when
+not chosen, the dump; the Crate in Hold); you as a red arrow turned to your heading. Opened with M (new key action
+'map' in keymap.ts, rebindable; input.ts `map` edge) or Pause > Field map (menu.ts `onMap`); pauses Hold the Line
+like the Kit screen. The day screen's Raids tab shows the same map. touch-layout now checks `.compass`.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -872,6 +884,7 @@ join the list in `RAIDS.sites`).
 - Searchlight: beam width and range, sweep speed, how long zombies stay marked, fuel a night: `SEARCHLIGHT` (src/game/rules/searchlight.ts).
 - Defences: prices, how fast each wears, how slow wire makes them, the pit's burn, where the sockets are: `DEFENCES` (src/game/rules/defences.ts).
 - Raids: where the targets are, what they bring home, the warning time, the Big Push's size, how much a companion helps: `RAIDS` (src/game/rules/raids.ts). What they hold: `LOOT.tables` crashedPlane / artillery / officerDugout (src/game/loot.ts).
+- Compass and map: how wide the strip is, tick spacing, when the Line marker appears, what part of the field the map shows: `COMPASS` (src/game/rules/compass.ts). Map colours and label sizes: the `<style>` in src/game/fieldmap.ts.
 - Squad orders: how long to hold for the wheel, who can hear you, where a follower walks, a gunner's rate, the wheel's words: `ORDERS` (src/game/rules/orders.ts).
 - Skills: how much each level gives, how fast they're learned, the level steps, the manual: `SKILLS`, `SKILL` (src/game/rules/skills.ts).
 - Squad traits: what they do, the name pool, how often a new man comes: `TRAITS`, `PEOPLE` (src/game/rules/people.ts).
