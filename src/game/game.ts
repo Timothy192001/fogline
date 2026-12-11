@@ -19,7 +19,8 @@ import { Soundscape } from './soundscape.ts'
 import { fitFov } from '../engine/orient.ts'
 import { Emplacements, HMG, type MountedGun } from './emplacement.ts'
 import { ThirdPerson } from '../engine/third.ts'
-import { Pickups } from './pickups.ts'
+import { Pickups, PICKUPS } from './pickups.ts'
+import { Interact } from './interact.ts'
 import { Post } from '../engine/post.ts'
 import { FEET } from './reactions.ts'
 import { WireSnag } from './wire.ts'
@@ -77,6 +78,8 @@ export class Game {
   mgs!: Emplacements
   private viewLater: boolean | null = null
   pickups!: Pickups
+  /** Everything you can use with E / the context button (interact.ts, Step 16). */
+  readonly interact = new Interact()
   private mountT = 0
   private lastMg: MountedGun | null = null
   hp = 100
@@ -198,6 +201,7 @@ export class Game {
     this.mgs = new Emplacements(st.scene)
     this.pickups = new Pickups(st.scene, this.audio) // Sound chat: guns and ammo lying in the trench (pickups.ts)
     this.third = new ThirdPerson(st.scene, this.world, this.player)
+    this.registerUsables()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
     const loads: Promise<unknown>[] = []
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
@@ -340,9 +344,8 @@ export class Game {
       if (c.melee && !this.over && vm.state !== 'reload') this.melee.swing()
       if (c.shoulder) updateSettings({ leftShoulder: !settings.leftShoulder }) // Step 14: saved
       if (!this.player.sprinting && !this.melee.busy) vm.trigger(c.firePressed, c.fire)
-      const near = this.mgs.near(this.player.pos)
-      if (near && c.use && !this.over) this.mount(near)
-      else if (c.use && !this.over) { const got = this.pickups.take(this.player.pos, vm); if (got) this.combat.hud.banner(got, '', 2) }
+      if (!this.over && !this.downed) { const got = this.interact.update(dt, this.player.pos, this.player.yaw, c.use, c.useHeld); if (got) this.combat.hud.banner(got, '', 2) }
+      else this.interact.current = null
     }
     this.melee.update(dt)
     this.mgPrompt(live)
@@ -394,6 +397,23 @@ export class Game {
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
     this.debug?.update(dt, this.frameMs)
+  }
+
+  /** Mounted guns, guns and ammunition lying about: all used the same way (Step 16). */
+  private registerUsables(): void {
+    this.mgs.guns.forEach((g, i) => this.interact.add({
+      id: `mg${i}`, at: g.seat, button: 'MG',
+      inReach: (p) => this.mgs.near(p) === g,
+      enabled: () => !this.mgs.manned,
+      label: () => 'man the machine gun',
+      use: () => { this.mount(g) },
+    }))
+    this.pickups.all.forEach((it, i) => this.interact.add({
+      id: `pickup${i}`, at: it.at, radius: PICKUPS.reach, button: 'TAKE',
+      enabled: () => this.pickups.ready(it),
+      label: () => it.kind === 'gun' ? `take the ${it.label}` : 'take ammunition',
+      use: () => this.pickups.takeItem(it, this.combat.vm),
+    }))
   }
 
   /** Jump in front of something low: vault over it or up onto it (rules/vault.ts, Step 13). */
@@ -451,11 +471,11 @@ export class Game {
       this.input.showUse(live, 'LEAVE')
       return
     }
-    const near = live && !this.over ? this.mgs.near(this.player.pos) : null
-    // pick-ups (pickups.ts) when no mounted gun is in reach
-    const pk = !near && live && !this.over ? this.pickups.near(this.player.pos) : null
-    hud.prompt(near ? (touch ? 'Tap MG to man the machine gun' : 'E  man the machine gun') : pk ? (touch ? `Tap TAKE: ${pk.label}` : `E  take the ${pk.label}`) : null)
-    this.input.showUse(!!near || !!pk, near ? 'MG' : 'TAKE')
+    // whatever you'd use now (interact.ts): mounted guns, pick-ups, ammunition, and everything later steps add
+    const u = live && !this.over && !this.downed ? this.interact.current : null
+    hud.prompt(u ? this.interact.prompt(touch) : null)
+    hud.setHold(u && u.hold ? this.interact.progress : 0)
+    this.input.showUse(!!u, u?.button ?? 'USE')
   }
 
   /** A zombie hit the player. */

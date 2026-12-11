@@ -163,3 +163,8 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 /* downed (Step 15): the world goes red-grey at the edges; a quiet count of how long you have */
 .downed { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 5; background: radial-gradient(ellipse at center, rgba(60,50,50,0.05) 30%, rgba(70,15,12,0.55) 75%, rgba(20,5,5,0.85) 100%); }
 .downed span { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); color: rgba(225,205,195,0.85); font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; }
+
+/* hold-to-use ring (Step 16) */
+.holdring { display: none; position: fixed; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; pointer-events: none; z-index: 6;
+  background: conic-gradient(rgba(220,212,190,0.85) calc(var(--k, 0) * 360deg), rgba(255,255,255,0.08) 0);
+  -webkit-mask: radial-gradient(circle, transparent 13px, #000 14px); mask: radial-gradient(circle, transparent 13px, #000 14px); }

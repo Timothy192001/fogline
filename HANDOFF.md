@@ -88,6 +88,11 @@ the nearest free man within 70 m: he runs over (`Soldier.errand`), kneels 4 s, y
 can come, or you bleed out: game over ("Times downed" on the card). Hits while down cost bleed time. Events:
 `playerDowned`, `playerRevived`. `game.selfRevive` = Second Wind (Step 29).
 
+**Interaction (Step 16):** everything usable registers with `game.interact.add({id, at, radius|inReach, enabled, label,
+button, cost, hold, use})` (src/game/interact.ts). Of what is in reach, the one you face wins (rules/interact.ts, tested).
+Hold-to-use shows a ring (`hud.setHold`). Mounted guns and pick-ups use it now (`registerUsables` in game.ts); doors,
+buys and the wall chalk (Steps 19-25) should too. Keys: E or F, phone context button, controller LB (X stays reload).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status

@@ -17,7 +17,7 @@ export const PICKUPS = {
   refill: 120,
 }
 
-interface Item {
+export interface Item {
   kind: 'gun' | 'ammo'
   gun?: GunId
   label: string
@@ -277,7 +277,16 @@ export class Pickups {
   /** Take what is in reach. Returns a line for the HUD banner, or null if there was nothing. */
   take(p: THREE.Vector3, vm: Armoury): string | null {
     const it = this.near(p) as Item | null
-    if (!it) return null
+    return it ? this.takeItem(it, vm) : null
+  }
+
+  /** Everything lying about (for the interaction system, Step 16). */
+  get all(): readonly Item[] { return this.items }
+  /** Can this one be taken now (not taken; a box's ammunition waits until its gun is taken)? */
+  ready(it: Item): boolean { return !it.taken && !(it.kind === 'ammo' && this.items.some((g) => g.kind === 'gun' && !g.taken && g.root === it.root)) }
+
+  /** Take this one. */
+  takeItem(it: Item, vm: Armoury): string {
     it.taken = true
     it.t = 0
     it.shows.visible = false

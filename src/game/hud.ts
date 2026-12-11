@@ -116,6 +116,14 @@ export class Hud {
     this.downEl.querySelector('span')!.textContent = k > 0 ? `Bleeding out  ${Math.max(0, Math.ceil(secs))}` : ''
   }
 
+  private holdEl: HTMLElement | null = null
+  /** Hold-to-use ring around the crosshair (Step 16): 0 hides it. */
+  setHold(k: number): void {
+    if (!this.holdEl) { this.holdEl = document.createElement('div'); this.holdEl.className = 'holdring'; this.hpEl.parentElement?.append(this.holdEl) }
+    this.holdEl.style.display = k > 0 ? 'block' : 'none'
+    this.holdEl.style.setProperty('--k', String(k))
+  }
+
   setHealth(hp: number): void {
     this.hpFill.style.width = `${Math.max(0, hp)}%`
     this.hpEl.classList.toggle('low', hp < 35)

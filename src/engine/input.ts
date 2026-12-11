@@ -30,6 +30,8 @@ export interface Controls {
   use: boolean
   /** Melee strike (V / middle mouse, phone MELEE, controller right stick click). Went down this frame. */
   melee: boolean
+  /** Use held down (hold-to-use things: barricades, the generator...). */
+  useHeld: boolean
   /** Swap the camera's shoulder (X, phone ◧ button, controller d-pad left / right). Went down this frame. */
   shoulder: boolean
 }
@@ -51,6 +53,7 @@ export class Input {
   private touchFire = false
   private touchFireId = -1
   private touchAim = false
+  private touchUse = false
   private padPrev: boolean[] = []
   private stickEl: HTMLElement | null = null
   private knobEl: HTMLElement | null = null
@@ -144,6 +147,7 @@ export class Input {
     const ed = this.edge
     let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use, melee = ed.melee, shoulder = ed.shoulder
     let lookYaw = this.lx, lookPitch = this.ly
+    let useHeld = this.touchUse || k.has('KeyE') || k.has('KeyF')
     // controller
     const pad = this.readPad()
     if (pad) {
@@ -166,6 +170,7 @@ export class Input {
       jump ||= pressed('jump')
       swap ||= pressed('swap')
       use ||= pressed('use')
+      useHeld ||= actionDown(down, 'use')
       melee ||= pressed('melee')
       shoulder ||= pressed('shoulder')
       pause ||= pressed('pause')
@@ -179,13 +184,13 @@ export class Input {
     this.edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false, melee: false, shoulder: false }
     const sens = settings.sensitivity * (aim ? settings.aimSensitivity : 1)
     if (!this.enabled) {
-      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, melee: false, shoulder: false }
+      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false }
     }
     return {
       moveX: mx, moveY: my,
       lookYaw: lookYaw * sens,
       lookPitch: lookPitch * sens * (settings.invertY ? -1 : 1),
-      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, melee, shoulder,
+      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, useHeld, melee, shoulder,
     }
   }
 
@@ -299,7 +304,7 @@ export class Input {
     on('crouch', () => { this.edge.crouch = true })
     on('swap', () => { this.edge.swap = true })
     on('pause', () => { this.edge.pause = true })
-    on('use', () => { this.edge.use = true })
+    on('use', () => { this.edge.use = true; this.touchUse = true }, () => { this.touchUse = false })
     on('melee', () => { this.edge.melee = true })
     on('shoulder', () => { this.edge.shoulder = true })
   }
