@@ -17,6 +17,8 @@ export class Mixer {
   private readonly limiter: DynamicsCompressorNode
   private readonly ceiling: WaveShaperNode
   private readonly out: GainNode
+  private readonly muffleF: BiquadFilterNode
+  private muffleK = 0
   private readonly meter: AnalyserNode
   // A short, bright room tail (MASTER_PLAN 4.3: the parry ring). Sounds send into it; it returns before the limiter.
   private readonly reverb: ConvolverNode
@@ -25,6 +27,14 @@ export class Mixer {
   private peakHold = 0
   private duckDepth = 1 // the lowest duck level currently scheduled (1 = none)
   private duckUntil = 0
+
+  /** 0 = clear, 1 = heavily muffled (as if half-conscious). */
+  setMuffle(k: number): void {
+    k = Math.max(0, Math.min(1, k))
+    if (Math.abs(k - this.muffleK) < 0.01) return
+    this.muffleK = k
+    this.muffleF.frequency.setTargetAtTime(20000 * Math.pow(600 / 20000, k), this.ctx.currentTime, 0.08)
+  }
 
   constructor(ctx: BaseAudioContext) {
     this.ctx = ctx
@@ -53,7 +63,12 @@ export class Mixer {
     this.meterData = new Float32Array(this.meter.fftSize)
     this.pre.connect(this.limiter)
     this.limiter.connect(this.ceiling)
-    this.ceiling.connect(this.out)
+    // muffle (Fogline Step 15: going down): a master low-pass, wide open normally
+    this.muffleF = ctx.createBiquadFilter()
+    this.muffleF.type = 'lowpass'
+    this.muffleF.frequency.setValueAtTime(20000, now)
+    this.ceiling.connect(this.muffleF)
+    this.muffleF.connect(this.out)
     this.out.connect(this.meter)
     this.meter.connect(ctx.destination)
 

@@ -33,6 +33,20 @@ import { Melee } from './melee.ts'
 import { FootNoise } from './footnoise.ts'
 import { findVault, vaultArc, VAULT } from './rules/vault.ts'
 import { STAMINA } from './stamina.ts'
+
+/** Going down (Step 15). Tim: change these. */
+export const DOWN = {
+  /** Seconds before you bleed out. */
+  bleed: 25,
+  /** Each point of damage taken while down costs this many seconds. */
+  hitCost: 0.25,
+  /** Crawl speed share. */
+  crawl: 0.35,
+  /** Health after being revived. */
+  reviveHp: 40,
+  /** Second Wind: seconds before you get up on your own. */
+  selfRevive: 4,
+}
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -66,6 +80,14 @@ export class Game {
   private mountT = 0
   private lastMg: MountedGun | null = null
   hp = 100
+  /** Down at 0 health (Step 15): seconds left to bleed out, or -1 when standing. */
+  downT = -1
+  /** Who is coming to pick you up. */
+  private medic: string | null = null
+  timesDowned = 0
+  /** Get up once on your own (Second Wind tonic, Step 29). */
+  selfRevive = false
+  get downed(): boolean { return this.downT >= 0 }
   private lastHurt = -99
   /** Counts at the start of the current wave, for the between-waves report. */
   private waveStart = { kills: 0, heads: 0, line: 0, men: 0 }
@@ -313,7 +335,8 @@ export class Game {
       this.player.update(dt, c)
       this.feet.update(dt)
       this.stamina.update(dt, { sprinting: this.player.sprinting && this.player.speed > 1, climbing: this.player.climbing })
-      { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = w.slow; if (w.hurt && !this.over) this.hurt(w.hurt) } // Sound chat: wire
+      { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = this.downed ? Math.min(w.slow, DOWN.crawl) : w.slow; if (w.hurt && !this.over) this.hurt(w.hurt) } // Sound chat: wire
+      if (this.downed) { c.sprint = false; c.jump = false; c.melee = false; c.use = false; c.swap = false }
       if (c.melee && !this.over && vm.state !== 'reload') this.melee.swing()
       if (c.shoulder) updateSettings({ leftShoulder: !settings.leftShoulder }) // Step 14: saved
       if (!this.player.sprinting && !this.melee.busy) vm.trigger(c.firePressed, c.fire)
@@ -350,7 +373,8 @@ export class Game {
     }
     this.time += dt
     // health comes back slowly after a few seconds out of reach
-    if (!this.over && this.time - this.lastHurt > 5) this.hp = Math.min(100, this.hp + dt * 4)
+    if (this.downed) this.updateDowned(live ? dt : 0)
+    else if (!this.over && this.time - this.lastHurt > 5) this.hp = Math.min(100, this.hp + dt * 4)
     cb.hud.setHealth(this.hp)
     cb.hud.setStamina(this.stamina.share, this.stamina.spent)
     cb.hud.tick(dt, this.hp)
@@ -360,7 +384,7 @@ export class Game {
     this.atmo.thickness = 1 + this.horde.gloom * 0.8
     this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {
-      zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded, climbing: this.player.climbing, hp: this.hp, winded: this.stamina.winded,
+      zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded, climbing: this.player.climbing, hp: this.downed ? 6 : this.hp, winded: this.stamina.winded,
       inWave: !this.horde.inBreak, cam: this.stage.camera, onBoom: (k) => { this.player.shake(k); this.squad.blast(k) },
     })
     cb.update(dt)
@@ -437,6 +461,7 @@ export class Game {
   /** A zombie hit the player. */
   hurt(dmg: number): void {
     if (this.over) return
+    if (this.downed) { this.downT -= dmg * DOWN.hitCost; return } // hit while down: bleeding out faster
     this.hp -= dmg
     this.lastHurt = this.time
     this.combat.hud.hurt(0.35 + dmg / 40)
@@ -444,7 +469,51 @@ export class Game {
     this.player.kick(-0.04, (Math.random() - 0.5) * 0.06)
     this.audio.play('flesh', { volume: 0.9, rate: 0.8 })
     bus.emit('playerHurt', { dmg, hp: this.hp })
-    if (this.hp <= 0) this.gameOver()
+    if (this.hp <= 0) this.goDown()
+  }
+
+  /** 0 health: down, not out (Hold the Line, Step 15). Crawl with the revolver and wait for help. */
+  private goDown(): void {
+    if (this.downed) return
+    if (this.state.mode !== 'hold') { this.gameOver(); return }
+    this.hp = 0
+    this.timesDowned++
+    this.downT = DOWN.bleed
+    this.dismount()
+    this.input.setCrouch(true)
+    this.input.setAim(false)
+    this.combat.vm.switchTo('pistol')
+    bus.emit('playerDowned', { times: this.timesDowned })
+    if (this.selfRevive) {
+      this.selfRevive = false
+      this.medic = 'yourself'
+      setTimeout(() => { if (this.downed) this.getUp('yourself') }, DOWN.selfRevive * 1000)
+    } else {
+      this.medic = this.squad.sendMedic(this.player.pos, () => { if (this.downed) this.getUp(this.medic ?? 'a mate') })
+    }
+    this.combat.hud.banner('You\'re down', this.medic ? (this.medic === 'yourself' ? 'Get up, soldier' : `Hold on: ${this.medic} is coming`) : 'Nobody can reach you', 3)
+    if (this.medic && this.medic !== 'yourself') this.combat.hud.callout(this.medic, 'Hold on, I\'m coming!')
+  }
+
+  private updateDowned(dt: number): void {
+    this.downT -= dt
+    const k = Math.min(1, 0.5 + (1 - this.downT / DOWN.bleed) * 0.5)
+    this.combat.hud.setDowned(k, this.downT)
+    this.audio.muffle(0.75)
+    if (this.downT <= 0) { this.downT = -1; this.squad.recallMedics(); this.combat.hud.setDowned(0, 0); this.audio.muffle(0); this.gameOver() }
+  }
+
+  /** Back on your feet. */
+  private getUp(by: string): void {
+    this.downT = -1
+    this.hp = DOWN.reviveHp
+    this.lastHurt = this.time
+    this.medic = null
+    this.input.setCrouch(false)
+    this.combat.hud.setDowned(0, 0)
+    this.audio.muffle(0)
+    bus.emit('playerRevived', { by })
+    this.combat.hud.banner('Back on your feet', by === 'yourself' ? '' : `${by} got you up`, 2)
   }
 
   /** The short report in the break: what you and the line did, who was lost, what comes next. */
@@ -486,6 +555,7 @@ export class Game {
       ['Whole line\'s kills', String(this.horde.killed)],
       ['Head shots', String(s.headshots)],
       ['Limbs shot off', String(s.limbs)],
+      ['Times downed', String(this.timesDowned)],
       ['Accuracy', `${acc}%`],
     ], () => location.reload(), note)
   }

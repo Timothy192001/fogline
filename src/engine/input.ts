@@ -197,6 +197,9 @@ export class Input {
     if (b.textContent !== label) b.textContent = label
   }
 
+  /** Force crouch on or off (going down). */
+  setCrouch(on: boolean): void { this.crouchOn = on }
+
   /** Phone: aim is a toggle; the game turns it off on reload / sprint. */
   setAim(on: boolean): void {
     this.touchAim = on

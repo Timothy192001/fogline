@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 15: Downed and revive
+Next up: Step 16: One interaction system
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -19,7 +19,7 @@ Next up: Step 15: Downed and revive
 | 12 | Crouch-walk and movement noise | DONE | see git log | footnoise.ts: noise events from footsteps (sprint 14 m / walk 6 / crouch 2 / land 8 / ladder 5, checked headless), debug ring + panel line; crouch 1.5 -> 1.8 m/s |
 | 13 | Vaulting | NEEDS PHONE TEST | see git log | rules/vault.ts (+test: crate, wall, bank, arc) + FpsPlayer.startVault. Headless: fire step -> parapet works; walking back drops into the trench. Third-person pose is a tuck (crouch) through the vault, not a hands-on-top IK pose. PHONE: face the parapet on the fire step, tap jump: you should go up and over; try a crate in the supply area |
 | 14 | Camera and aiming polish | NEEDS PHONE TEST | see git log | Shoulder swap (X / phone ◧ / d-pad), per-gun aim zoom in third person, 3 new look-speed sliders + shoulder toggle (saved). Headless: left shoulder along the narrow trench stays out of the walls. Desktop key is X (C is already crouch). PHONE: tap ◧ in the trench and on the fire step; try the aiming look-speed slider (touch aiming is now x0.7 instead of x0.5) |
-| 15 | Downed and revive | TODO | | |
+| 15 | Downed and revive | NEEDS PHONE TEST | see git log | Headless: downed -> Mercer ran over and revived in ~4 s (40 hp); with the whole squad dead: bled out -> game over card with Times downed. PHONE: let zombies get you; check the red-grey screen, muffled sound and that crawling with the revolver feels right |
 | 16 | One interaction system | TODO | | |
 | 17 | Controls check and phone haptics | TODO | | |
 | 18 | First-time tutorial | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 15: Downed and revive
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 14/100
+Done: 15/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

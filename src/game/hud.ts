@@ -102,6 +102,20 @@ export class Hud {
     this.stEl.classList.toggle('spent', spent)
   }
 
+  private downEl: HTMLElement | null = null
+  /** Downed (Step 15): red-grey edges closing in, and how long until you bleed out. 0 hides it. */
+  setDowned(k: number, secs: number): void {
+    if (!this.downEl) {
+      this.downEl = document.createElement('div')
+      this.downEl.className = 'downed'
+      this.downEl.innerHTML = '<span></span>'
+      this.hpEl.parentElement?.append(this.downEl)
+    }
+    this.downEl.style.opacity = String(k)
+    this.downEl.style.display = k > 0 ? 'block' : 'none'
+    this.downEl.querySelector('span')!.textContent = k > 0 ? `Bleeding out  ${Math.max(0, Math.ceil(secs))}` : ''
+  }
+
   setHealth(hp: number): void {
     this.hpFill.style.width = `${Math.max(0, hp)}%`
     this.hpEl.classList.toggle('low', hp < 35)

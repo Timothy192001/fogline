@@ -159,3 +159,7 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .debug pre { margin: 0; white-space: pre-wrap; font: inherit; }
 .debug-keys { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; pointer-events: auto; }
 .debug-keys button { padding: 3px 6px; font-size: 10px; }
+
+/* downed (Step 15): the world goes red-grey at the edges; a quiet count of how long you have */
+.downed { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 5; background: radial-gradient(ellipse at center, rgba(60,50,50,0.05) 30%, rgba(70,15,12,0.55) 75%, rgba(20,5,5,0.85) 100%); }
+.downed span { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); color: rgba(225,205,195,0.85); font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; }

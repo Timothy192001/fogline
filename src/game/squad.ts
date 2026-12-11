@@ -70,6 +70,8 @@ class Soldier implements Defender {
   reported = false
   /** Jolt when a zombie lands a blow (reactions.ts, Sound chat). */
   readonly react = new HitReact()
+  /** Running to revive the player (Step 15): there, kneel for `REVIVE.time`, then back to his place. */
+  errand: { to: THREE.Vector3; phase: 'go' | 'revive' | 'back'; t: number; done: () => void } | null = null
 
   constructor(readonly c: Character, readonly name: string, readonly home: THREE.Vector3) {
     dress(c, c.meta.gear ?? {})
@@ -106,6 +108,7 @@ class Soldier implements Defender {
       poseHands(this.body, dt, this.camDist, 'limp') // Characters: slack hands
       return
     }
+    if (this.errand) { this.runErrand(dt); return }
     // aim swings toward the wanted direction (not instantly)
     this.aimDir.lerp(this.wantDir, Math.min(1, dt * 3 * this.skill)).normalize()
     // turn the body (model faces +z) to the aim, flattened
@@ -130,6 +133,40 @@ class Soldier implements Defender {
     this.placeRifle()
   }
 
+  /** Run to the downed player, kneel and patch him up, run back (Step 15). */
+  private runErrand(dt: number): void {
+    const e = this.errand!
+    const goal = e.phase === 'back' ? this.home : e.to
+    const dx = goal.x - this.pos.x, dz = goal.z - this.pos.z
+    const d = Math.hypot(dx, dz)
+    const stop = e.phase === 'go' ? REVIVE.reach : 0.05
+    if (e.phase !== 'revive' && d > stop) {
+      const step = Math.min(d - stop, REVIVE.speed * dt)
+      this.pos.x += (dx / d) * step
+      this.pos.z += (dz / d) * step
+      this.pos.y = groundAt(this.pos.x, this.pos.z)
+      this.c.root.rotation.y = Math.atan2(dx, dz)
+      this.body.play('Jog_Fwd_Loop', 0.2)
+    } else if (e.phase === 'go') {
+      e.phase = 'revive'; e.t = 0
+      this.c.root.rotation.y = Math.atan2(e.to.x - this.pos.x, e.to.z - this.pos.z)
+      this.body.play('Idle_Loop', 0.25)
+    } else if (e.phase === 'revive') {
+      e.t += dt
+      if (e.t >= REVIVE.time) { e.phase = 'back'; e.done() }
+    } else {
+      this.pos.copy(this.home)
+      this.c.root.rotation.y = Math.PI
+      this.errand = null
+      this.body.play('Idle_Loop', 0.25)
+    }
+    this.body.update(dt)
+    // kneeling over him: bend down
+    if (e.phase === 'revive') { const ax = new THREE.Vector3(Math.cos(this.c.root.rotation.y), 0, -Math.sin(this.c.root.rotation.y)); this.body.twist('spine_02', ax, 0.5); this.body.twist('spine_03', ax, 0.3) }
+    poseHands(this.body, dt, this.camDist, 'loose')
+    this.placeRifle()
+  }
+
   /** The rifle sits in the right hand and points along the aim (or down while reloading). */
   private placeRifle(): void {
     const hand = this.c.bones.get('hand_r')
@@ -150,6 +187,18 @@ class Soldier implements Defender {
   setWant(dir: THREE.Vector3): void {
     this.wantDir.copy(dir).normalize()
   }
+}
+
+/** Reviving the downed player (Step 15). Tim: change these. */
+export const REVIVE = {
+  /** How far along the line (m) a man will come from. */
+  range: 70,
+  /** Run speed (m/s). */
+  speed: 4.2,
+  /** He stops this close and kneels. */
+  reach: 0.9,
+  /** Seconds to get you back on your feet. */
+  time: 4,
 }
 
 export class Squad {
@@ -233,7 +282,7 @@ export class Squad {
     this.light.intensity = Math.max(0, this.light.intensity - dt * 600)
     for (const s of this.men) {
       s.update(dt, cam)
-      if (!s.alive) continue
+      if (!s.alive || s.errand) continue
       // thinking: far soldiers less often
       s.thinkT -= dt
       if (s.thinkT <= 0) {
@@ -320,6 +369,24 @@ export class Squad {
       this.gore.sever(first, pt, dir, z.stump(first))
     }
   }
+
+  /** Send the nearest free man (within REVIVE.range along the line) to revive the player at `at`.
+   *  `done` runs when he has finished. Returns his name, or null if nobody can come. */
+  sendMedic(at: THREE.Vector3, done: () => void): string | null {
+    let best: Soldier | null = null, bestD = Infinity
+    for (const s of this.men) {
+      if (!s.alive || s.errand) continue
+      const d = Math.abs(s.pos.x - at.x) + Math.abs(s.pos.z - at.z)
+      if (d < bestD && d < REVIVE.range) { best = s; bestD = d }
+    }
+    if (!best) return null
+    best.errand = { to: at.clone(), phase: 'go', t: 0, done }
+    best.target = null
+    return best.name
+  }
+
+  /** Call a medic off (the player died or got up alone). */
+  recallMedics(): void { for (const s of this.men) if (s.errand && s.errand.phase !== 'back') s.errand.phase = 'back' }
 
   /** Between waves: the dead are carried off and up to `n` fresh men come up the line. */
   reinforce(n: number): string[] {

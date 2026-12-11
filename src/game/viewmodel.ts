@@ -511,6 +511,14 @@ export class ViewModel {
     if (P.pump) P.pump.position.z = 0
   }
 
+  /** Lower what's held and raise `id` (going down: the revolver). */
+  switchTo(id: GunId): void {
+    if (this.held.def.id === id || !this.order.includes(id)) return
+    this.wantGun = id
+    this.state = 'lower'
+    this.t = 0
+  }
+
   swap(): void {
     if (this.state === 'lower' || this.state === 'raise') return
     const i = this.order.indexOf(this.held.def.id)

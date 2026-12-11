@@ -81,6 +81,13 @@ third.ts eases `sideK` across, and its existing wall test keeps the camera out o
 zooms per gun (`HeldState.aimFov` = the gun's `adsFov` + 4, max 56). Settings: Look speed aiming (x0.7 default; replaces
 the old fixed x0.5 for touch aiming), Touch look speed, Controller look speed, Camera on left shoulder.
 
+**Downed and revive (Step 15):** at 0 health in Hold the Line you go down (`game.goDown`): crouched crawl at 35% speed,
+switched to the revolver (`vm.switchTo`), no sprint / jump / melee / use, red-grey edges and a bleed-out count
+(`hud.setDowned`), sound muffled (`audio.muffle`, a master low-pass in mixer.ts), heart pounding. `squad.sendMedic()` sends
+the nearest free man within 70 m: he runs over (`Soldier.errand`), kneels 4 s, you get up with 40 hp, he runs back. Nobody
+can come, or you bleed out: game over ("Times downed" on the card). Hits while down cost bleed time. Events:
+`playerDowned`, `playerRevived`. `game.selfRevive` = Second Wind (Step 29).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -186,6 +193,8 @@ the old fixed x0.5 for touch aiming), Touch look speed, Controller look speed, C
 - Stamina (sprint length, rest, costs of swings and vaults): `STAMINA` in `src/game/stamina.ts`.
 - Melee reach, swing speed, damage, shove: `MELEE` in `src/game/rules/melee.ts`.
 - Vaulting (how high, how far, how long): `VAULT` in `src/game/rules/vault.ts`.
+- Going down and revives: `DOWN` in `src/game/game.ts` (bleed-out 25 s, crawl speed, health after) and `REVIVE` in
+  `src/game/squad.ts` (how far a man will come, run speed, 4 s to revive).
 - Fog thickness: `src/game/game.ts` (`0.013 + gloom * 0.01`).
 
 ### Known limits / next ideas
