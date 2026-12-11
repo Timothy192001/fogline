@@ -1,10 +1,12 @@
-// Step 10 placeholder for Thornwick: flat frozen mud, a stone wall with an open timber gate, two torches.
+// Step 10 placeholder for Thornwick: flat frozen mud, a stone wall with an open timber gate, torches and braziers
+// (fire light from fire.ts: only the nearest few are real lights).
 // The dead come from the fields to the north (-z); the moon sits behind the village (+z).
 // Phase E replaces this with the real village (blockout in Step 61).
 import * as THREE from 'three'
 import type { Walkable, Box } from '../engine/collide.ts'
 import type { Tracker } from './memory.ts'
-import { fireLight } from './light.ts'
+import { FireLights, type FireSource } from './fire.ts'
+import type { FireKind } from './light.ts'
 
 export const SQUARE = {
   /** The wall runs along z = wallZ, with the gate gap |x| < gateHalf. */
@@ -14,14 +16,15 @@ export const SQUARE = {
   wallLen: 26,
 }
 
-export interface Torch { pos: THREE.Vector3; light: THREE.PointLight | null; flame: THREE.Sprite; seed: number }
+export interface Torch { pos: THREE.Vector3; src: FireSource; flame: THREE.Sprite; size: number }
 
 export interface Village {
   group: THREE.Group
   walk: Walkable
   torches: Torch[]
+  fires: FireLights
   ground(x: number, z: number): number
-  update(dt: number, t: number): void
+  update(dt: number, t: number, camera: THREE.Vector3): void
 }
 
 /** A canvas texture made from a painter; tracked so leaving frees it. */
@@ -39,7 +42,7 @@ export function paintTexture(t: Tracker, size: number, paint: (g: CanvasRenderin
 
 const rnd = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646 }
 
-export function buildVillage(t: Tracker, fireLights: number): Village {
+export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0): Village {
   const group = new THREE.Group()
   group.name = 'village'
   const r = rnd(7)
@@ -103,19 +106,39 @@ export function buildVillage(t: Tracker, fireLights: number): Village {
     g.fillStyle = gr; g.fillRect(0, 0, s, s)
   })
   const postMat = new THREE.MeshStandardMaterial({ color: 0x2a1e14, roughness: 0.9 })
+  const ironMat = new THREE.MeshStandardMaterial({ color: 0x1c1b1a, roughness: 0.6, metalness: 0.8 })
+  const fires = new FireLights(t, fireLights, fireShadows)
+  group.add(fires.group)
   const torches: Torch[] = []
-  ;[[-3.6, SQUARE.wallZ + 1.4], [3.6, SQUARE.wallZ + 1.4]].forEach(([x, z], i) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.2, 8), postMat)
-    post.position.set(x, 1.1, z); post.castShadow = true
-    group.add(post)
+  const addFire = (kind: FireKind, x: number, z: number) => {
+    const brazier = kind === 'brazier'
+    const top = brazier ? 1.05 : 2.45
+    if (brazier) {
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.3, 14, 1, true), ironMat)
+      bowl.position.set(x, 0.85, z); bowl.castShadow = true
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 0.75, 6), ironMat)
+      stand.position.set(x, 0.37, z); stand.castShadow = true
+      group.add(bowl, stand)
+      boxes.push({ minX: x - 0.42, maxX: x + 0.42, minZ: z - 0.42, maxZ: z + 0.42, top: 1.0 })
+    } else {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.2, 8), postMat)
+      post.position.set(x, 1.1, z); post.castShadow = true
+      group.add(post)
+    }
+    const size = brazier ? 1.7 : 1
     const flame = new THREE.Sprite(new THREE.SpriteMaterial({ map: flameTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }))
-    flame.scale.set(0.45, 0.7, 1)
-    flame.position.set(x, 2.45, z)
+    flame.position.set(x, top + (brazier ? 0.25 : 0), z)
     group.add(flame)
-    const light = i < fireLights ? fireLight('torch') : null
-    if (light) { light.position.set(x, 2.5, z); group.add(light) }
-    torches.push({ pos: new THREE.Vector3(x, 2.45, z), light, flame, seed: i * 3.7 })
-  })
+    const pos = new THREE.Vector3(x, top + 0.05, z)
+    torches.push({ pos, src: fires.add(kind, pos, 0), flame, size })
+  }
+  // torches by the gate and along the wall, braziers in the square: pools of warm light with dark gaps
+  addFire('torch', -3.6, SQUARE.wallZ + 1.4)
+  addFire('torch', 3.6, SQUARE.wallZ + 1.4)
+  addFire('torch', -11, SQUARE.wallZ + 1.4)
+  addFire('torch', 11, SQUARE.wallZ + 1.4)
+  addFire('brazier', -5, -1)
+  addFire('brazier', 6, 5)
   // a few barrels and crates for scale
   const barrelMat = new THREE.MeshStandardMaterial({ map: plank, roughness: 0.8 })
   for (let i = 0; i < 6; i++) {
@@ -129,11 +152,12 @@ export function buildVillage(t: Tracker, fireLights: number): Village {
   const walk: Walkable = { ground: () => 0, boxes, ladders: [], minX: -110, maxX: 110, minZ: -110, maxZ: 110 }
   return {
     group, walk, torches, ground: () => 0,
-    update(_dt, time) {
+    fires,
+    update(dt, _time, camera) {
+      fires.update(dt, camera)
       for (const tc of torches) {
-        const f = 0.82 + 0.12 * Math.sin(time * 7.3 + tc.seed) + 0.06 * Math.sin(time * 17.9 + tc.seed * 2)
-        if (tc.light) tc.light.intensity = tc.light.userData.baseIntensity * f
-        tc.flame.scale.set(0.42 + 0.06 * f, 0.62 + 0.14 * f, 1)
+        const f = tc.src.f
+        tc.flame.scale.set((0.38 + 0.1 * f) * tc.size, (0.5 + 0.25 * f) * tc.size, 1)
       }
     },
   }

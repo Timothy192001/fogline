@@ -63,7 +63,7 @@ export class World {
     this.baseExposure = applyTone(app.stage.renderer)
     this.eye = new EyeAdapt(app.tier.post.eyeAdapt)
     this.sky = new NightSky(app.stage.sky, app.stage.sun)
-    this.village = buildVillage(this.tracker, app.tier.fireLights)
+    this.village = buildVillage(this.tracker, app.tier.fireLights, app.tier.fireShadows)
     this.root.add(this.village.group)
     setDeadGround(this.village.ground)
     this.player = new FpsPlayer(this.village.walk)
@@ -106,8 +106,7 @@ export class World {
 
   /** Exposure follows how much light falls where the player stands (or where a fixed spot looks). */
   private adaptEye(dt: number): void {
-    const fires: SeenLight[] = []
-    for (const t of this.village.torches) if (t.light) fires.push(t.light)
+    const fires: SeenLight[] = this.village.fires.seen()
     const at = this.spot ? new THREE.Vector3(...this.spot.look) : this.player.pos
     const lux = luxAt(at, fires)
     const m = this.eyeSnapped ? this.eye.update(lux, dt) : this.eye.snap(lux)
@@ -125,7 +124,7 @@ export class World {
       this.player.update(dt, c)
       if (c.firePressed) this.hero.swing()
     }
-    this.village.update(dt, this.time)
+    this.village.update(dt, this.time, this.app.stage.camera.position)
     this.sky.update(dt, (this.app.stage.scene.fog as THREE.FogExp2).density)
     this.adaptEye(dt)
     this.hero.update(live ? dt : dt * 0.5, this.player)

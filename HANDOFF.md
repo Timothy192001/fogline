@@ -703,12 +703,19 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   leave). It draws the gradient, stars (fade with fog and cloud), the moon disc and halo, and drifting cloud. `moonVeil(t)` slowly
   covers the moon and dims the moon light (`moonDim`). The moon direction comes from `SKIES.blight` in `src/engine/sky.ts`.
 
+### Blighthold: fire light (Step 16)
+- `src/blight/fire.ts` `FireLights`: register every fire with `add(kind, pos, groundY)`. A small pool of real PointLights
+  (`TIERS.fireLights`) moves to the nearest fires (re-picked every 0.25 s, with a fade). The first `fireShadows`
+  slots cast cube shadows. Lights are never hidden and their shadows never toggled, because that would recompile every material.
+  Every fire gets an additive ground glow decal. `flicker(t, seed)` is the shared flame curve (sprites use `src.f`).
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
   `HERO` in `src/blight/hero.ts` (camera, swing clip, hit window, damage).
 - Night sky: `NIGHT_SKY` at the top of `src/blight/sky.ts` (sky colours, cloud cover, star count and brightness,
   moon size, how often and how much cloud veils the moon).
+- Fire flicker and glow: `FIRE` at the top of `src/blight/fire.ts` (sway, flutter, gusts, wobble, glow size).
 - Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
