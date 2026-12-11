@@ -510,6 +510,11 @@ change to a line or two, says so in its commit message, and notes it in its sect
   - Note: spine_01 never moves in any of our clips, and the mixer only rewrites a bone whose clip value changed,
     so a `twist`/`aim` on spine_01 piles up frame after frame and folds the body over. Bend spine_02 instead
     (zombieLife does). Reactions' hit bend on spine_01 has the same leak; a fix for body.ts was offered to Main.
+- **First person / over the shoulder, live (`third.setOn(bool)`).** `third.on` is now a getter (starts false with
+  ?fp). The body always loads (hidden in first person); setOn hides/shows the body and gun, puts out the world
+  flash, and gives case sounds back to the view model. `third.muzzle()` returns null in first person, and
+  combat.ts then uses the camera muzzle. game.ts already checks `third.on` every frame for the camera and the
+  view model, so a Settings toggle only needs to call `game.third.setOn(...)`.
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).
 - Ladder and parapet sounds: soundscape.update takes `climbing` (game.ts passes player.climbing): a wooden knock per rung (every 0.314 m), a step off at the top. Zombies changing state to 'climb' (sandbag scrape) and then 'trench' (thud dropping in) are heard from zombie.state.

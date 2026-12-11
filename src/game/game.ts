@@ -143,7 +143,7 @@ export class Game {
     this.third = new ThirdPerson(st.scene, this.world, this.player)
     const loads: Promise<unknown>[] = []
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
-    if (this.third.on) { loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm }
+    loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
     this.horde = new Horde(st.scene, this.combat.gore)
     this.horde.maxAlive = this.perf.tier === 'low' ? 14 : this.perf.tier === 'medium' ? 18 : 24
     this.combat.zombies = this.horde.all

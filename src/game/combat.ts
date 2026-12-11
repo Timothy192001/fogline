@@ -42,7 +42,7 @@ export class Combat {
   private wasAiming = false
   readonly muzzleLight = new THREE.PointLight(0xffb060, 0, 14, 1.6)
   /** Third person: the muzzle of the gun in the soldier's hands (world), instead of the view model's. */
-  muzzleAt: ((out: THREE.Vector3) => THREE.Vector3) | null = null
+  muzzleAt: ((out: THREE.Vector3) => THREE.Vector3 | null) | null = null // null back: first person (Characters)
 
   constructor(
     private scene: THREE.Scene,
@@ -81,7 +81,7 @@ export class Combat {
     this.player.kick(kick, (Math.random() - 0.5) * kick * 0.5)
     this.player.shake(def.id === 'rifle' ? 0.12 : 0.05)
     // world-space muzzle: smoke and a flash of light
-    const muzzle = worldMuzzle ? muzzleCam.clone() : this.muzzleAt ? this.muzzleAt(new THREE.Vector3()) : cam.localToWorld(muzzleCam.clone())
+    const muzzle = worldMuzzle ? muzzleCam.clone() : this.muzzleAt?.(new THREE.Vector3()) ?? cam.localToWorld(muzzleCam.clone())
     this.muzzleLight.position.copy(muzzle)
     this.muzzleLight.intensity = def.id === 'pistol' ? 25 : def.id === 'shotgun' ? 60 : 45
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)

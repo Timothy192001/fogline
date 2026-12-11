@@ -94,8 +94,29 @@ export interface HeldState {
 }
 
 export class ThirdPerson {
-  /** Off with ?fp in the address (the old first-person view, for comparison). */
-  readonly on = !new URLSearchParams(location.search).has('fp')
+  /** Over the shoulder (true) or first person (false). Starts off with ?fp in the address; setOn switches live. */
+  get on(): boolean { return this._on }
+  private _on = !new URLSearchParams(location.search).has('fp')
+
+  /**
+   * Switch between over the shoulder (true) and first person (false) while playing. First person hides
+   * this body and its gun; game.ts then draws the view model and player.applyCamera places the camera
+   * (both already check .on every frame). The view model makes its own case-ejection sound again.
+   */
+  setOn(on: boolean): void {
+    if (on === this._on) return
+    this._on = on
+    this.showBody()
+    if (!on && this.gunState) this.gunState.ejectSound = true
+    if (on) { this.seenShots = this.seenEjects = this.gunState ? this.gunState.shots : 0; this.seenShotsFx = -1; this.kz = this.kzv = this.kp = this.kpv = 0 }
+  }
+
+  private showBody(): void {
+    const show = this._on && !this.mounted
+    if (this.c) this.c.root.visible = show
+    for (const [id, g] of this.guns) g.root.visible = show && id === this.gunId
+    if (!show) this.fx?.quench()
+  }
   c: Character | null = null
   private body: Body | null = null
   private guns = new Map<GunId, GunModel>()
@@ -151,8 +172,8 @@ export class ThirdPerson {
 
   constructor(private scene: THREE.Scene, private world: Walkable, private player: FpsPlayer) {}
 
+  /** Loads even in first person (hidden), so setOn(true) can switch to it later. */
   async load(url = 'models/soldier_1.json'): Promise<void> {
-    if (!this.on) return
     const c = await loadCharacter(url, { lod: false })
     dress(c, c.meta.gear ?? {})
     setDetail(c, 'high')
@@ -175,8 +196,9 @@ export class ThirdPerson {
     }
   }
 
-  /** World position of the held gun's muzzle (for the flash and smoke). */
-  muzzle(out: THREE.Vector3): THREE.Vector3 {
+  /** World position of the held gun's muzzle (for the flash and smoke); null in first person (the view model's). */
+  muzzle(out: THREE.Vector3): THREE.Vector3 | null {
+    if (!this._on) return null
     const g = this.guns.get(this.gunId)
     if (!g) return out.copy(this.player.pos).setY(this.player.pos.y + 1.4)
     return g.root.localToWorld(out.copy(g.muzzle))
@@ -189,8 +211,7 @@ export class ThirdPerson {
   setMounted(on: boolean): void {
     if (on === this.mounted) return
     this.mounted = on
-    if (this.c) this.c.root.visible = !on
-    for (const [id, g] of this.guns) g.root.visible = !on && id === this.gunId
+    this.showBody()
   }
   private mounted = false
 

@@ -47,6 +47,12 @@ export class GunFx {
     for (const m of [this.star, this.flame]) { m.visible = false; m.frustumCulled = false; m.renderOrder = 5; scene.add(m) }
   }
 
+  /** Put out the world flash (switching to first person, where the view model draws its own). Cases stay. */
+  quench(): void {
+    this.flashT = 1
+    this.star.visible = this.flame.visible = false
+  }
+
   /** A shot: the flash at `muzzle` (world), the barrel pointing along `dir`. */
   fire(id: GunId, muzzle: THREE.Vector3, dir: THREE.Vector3): void {
     const K = KICK[id]
