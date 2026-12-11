@@ -63,13 +63,15 @@ export interface NerveAround {
   lantern: boolean
   /** Hold the Line (milder). */
   hold?: boolean
+  /** Step 74: a squad man's traits: the bad pulls x this (Steady 0.5, Jumpy 1.6). */
+  badMul?: number
 }
 
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x))
 
 /** Where nerve settles with this around. */
 export function settle(a: NerveAround): number {
-  const N = NERVE, k = a.hold ? N.holdMild : 1
+  const N = NERVE, k = (a.hold ? N.holdMild : 1) * (a.badMul ?? 1)
   const bad = N.fog * clamp(a.fog, 0, 1) + N.dark * clamp(a.dark, 0, 1) + (a.howler <= N.howlerNear ? N.howler * (1 - a.howler / N.howlerNear * 0.5) : 0) + N.hurt * (1 - clamp(a.health, 0, 1))
   const good = N.man * Math.min(N.menMax, Math.max(0, a.men)) + (a.lantern ? N.lantern : 0)
   return clamp(N.calm + bad * k + good, 0, 100)

@@ -379,3 +379,11 @@ body.scoping .cross { display: none; }
   #ui.touch-on .status { top: max(12px, env(safe-area-inset-top)); right: calc(max(22px, env(safe-area-inset-right)) + 76px); flex-direction: row-reverse; }
   #ui.touch-on .status-tip { top: calc(100% + 6px) !important; right: 0; transform: none; }
 }
+/* Step 74: the section's roll on the day screen's Squad tab */
+.day-body .good { color: #b8d08a; }
+.day-body ul.traits { margin: 4px 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.45; }
+.day-body .men { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2px 14px; margin: 4px 0 8px; }
+.day-body .man { display: grid; grid-template-columns: 72px 1fr auto auto auto; gap: 8px; align-items: baseline; font-size: 12px; padding: 3px 0; border-bottom: 1px solid rgba(232,226,208,0.08); }
+.day-body .man span { white-space: nowrap; }
+.day-body .man span:nth-child(2) { white-space: normal; }
+.day-body .man.dead { opacity: 0.45; grid-template-columns: 72px 1fr auto; }

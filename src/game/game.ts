@@ -115,6 +115,7 @@ import { healDay, isWounded, AID } from './rules/aidpost.ts'
 import { ROT, Rot, type RotSigns } from './rules/rot.ts'
 import { fresh, rise, consume, restDay, needEffects, needWord, loadNeeds, NEED_IDS, type NeedLevels } from './needs.ts'
 import { statusIcons } from './rules/status.ts'
+import { TRAITS, rollPerson, sectionEffects, newManDue, loadPeople, type Person } from './rules/people.ts'
 import { NERVE, settle, drift, jolt, dawnNerve, nerveEffects, nerveWord, loadNerve, type NerveEffects } from './rules/nerve.ts'
 import { WOUNDS, Wounds, woundKind, woundPart, type Part, type WoundKind } from './wounds.ts'
 import { KITCHEN, foodMul, bedShort, rumToday } from './rules/kitchen.ts'
@@ -125,7 +126,7 @@ import { Sacks } from './sacks.ts'
 import { SearchSpots } from './searchspots.ts'
 import { SEARCH, searchWay, type Spot } from './rules/search.ts'
 import { rollLoot, tableFor, guardFor } from './loot.ts'
-import { SUPPLIES, nightCost, spendNight, addStock } from './rules/supplies.ts'
+import { SUPPLIES, SUPPLY_IDS, nightCost, spendNight, addStock } from './rules/supplies.ts'
 import { SQUAD } from './rules/squad.ts'
 import { NIGHT, WEATHER, rollWeather, phaseAt, lookAt, type Weather, type Phase } from './rules/night.ts'
 import { SafeStore, browserStorage } from './save.ts'
@@ -342,6 +343,8 @@ export class Game {
   private nerveHeartT = 0
   private nerveMuffle = 0
   private tonicReload = 1
+  /** Step 74: who came up the line this dawn ('' none). */
+  private arrived = ''
   get maxHp(): number { return Math.round(PLAYER.hp * this.rotSigns.health) }
   private carryT = 0
   private phase: Phase = 'dusk'
@@ -426,6 +429,7 @@ export class Game {
     this.inv.load(null); this.sacks?.clear()
     this.wounds.clear(); this.bandageT = 0; this.rot.cure()
     this.nerve = NERVE.start; this.deadSeen.clear()
+    this.squad.setPeople(null) // Step 74: Hold the Line's plain riflemen (Last Stand gives them their people below)
     this.combat.vm.jams.clear(); this.combat.vm.clearTime = WORKSHOP.clearSec
     this.search.group.visible = mode === 'stand'; this.search.reset()
     this.dumpMesh.visible = mode === 'stand'
@@ -457,6 +461,11 @@ export class Game {
     else for (const [id, n] of STARTING_KIT) this.inv.add(id, n)
     this.squad.reinforce(this.squad.men.length)
     this.squad.lose(this.campaign.dead)
+    // Step 74: the section's men, each with a name and two traits (rolled for a new campaign)
+    const people = loadPeople(this.campaign.people)
+    while (people.length < this.squad.men.length) people.push(rollPerson(Math.random, people.map((p) => p.name)))
+    this.campaign.people = people
+    this.squad.setPeople(people)
     this.campaign.health.forEach((h, i) => { const m = this.squad.men[i]; if (m?.alive) m.hp = Math.max(1, Math.round(h * SQUAD.hp)) })
     this.campaignStore.save(this.campaign)
     if (saved) this.toDay()
@@ -516,7 +525,9 @@ export class Game {
     // Step 61: the night's cost to the section's supplies (men alive incl. you, kills, men to patch up)
     const alive = this.squad.men.filter((m) => m.alive)
     const kitchenLv = levels(c.base).kitchen ?? 0 // Step 67: hot meals from the Field Kitchen mean less food used
-    const spent = spendNight(c.supplies, addStock(nightCost(alive.length + 1, kills, alive.filter((m) => isWounded(m.hp, SQUAD.hp)).length, foodMul(kitchenLv)), upkeep(c.base)))
+    const sec = this.sectionNow() // Step 74: a Good Cook, an Ex-Miner, Drinkers
+    const up = upkeep(c.base); for (const k of SUPPLY_IDS) up[k] *= sec.upkeepMul
+    const spent = spendNight(c.supplies, addStock(nightCost(alive.length + 1, kills, alive.filter((m) => isWounded(m.hp, SQUAD.hp)).length, foodMul(kitchenLv) * sec.foodMul), up))
     // Step 64: tonight's building work is finished
     const work = finishWork(c.base)
     this.campaign = nightDone(c, deadNow, kills)
@@ -553,7 +564,20 @@ export class Game {
     this.squad.recallMedics()
     // Step 65: the day's healing (an Aid Post finished tonight is ready for it; out of medicine it can't work)
     const aidLv = levels(work.base).aidPost ?? 0, medOK = !spent.short.includes('medicine')
-    this.squad.dawn((hp) => healDay(hp, SQUAD.hp, aidLv, medOK))
+    this.squad.dawn((hp) => Math.min(SQUAD.hp, Math.round(healDay(hp, SQUAD.hp, aidLv, medOK) + (SQUAD.hp - hp) * sec.healAdd))) // Step 74: a Medic helps
+    // Step 74: the men's nerve after the day (a Drinker's steadier); every few nights a new man comes up the line
+    const people = this.squad.men.map((m) => m.person!).filter(Boolean)
+    for (const m of this.squad.men) if (m.person) m.person.nerve = m.nerve = Math.min(100, this.nerve + m.fx.dusk)
+    this.arrived = ''
+    if (people.length === this.squad.men.length && newManDue(c.night, this.campaign.dead.length)) {
+      const i = this.campaign.dead[0]!
+      this.campaign.dead = this.campaign.dead.slice(1)
+      const p = people[i] = rollPerson(Math.random, people.map((x) => x.name))
+      this.squad.reinforce(1)
+      this.squad.setPeople(people)
+      this.arrived = `${p.name} came up the line to join the section (${p.traits.map((t) => TRAITS[t].name).join(', ')}).`
+    }
+    this.campaign.people = people
     this.campaign.health = this.squad.men.map((m) => (m.alive ? m.hp / SQUAD.hp : 1))
     if (this.downed) { this.downT = -1; this.medic = null; this.input.setCrouch(false); this.combat.hud.setDowned(0, 0); this.audio.muffle(0) }
     this.pin = null; this.knockT = 0
@@ -580,14 +604,30 @@ export class Game {
       store: this.dumpStore.grouped().flatMap((g) => g.items).map(({ id, n }) => ({ id, n, name: ITEMS[id].name })),
       craft: craftList(pooled(this.dumpStore, this.inv), this.facilities()),
       shop: this.shopView(),
-      foodMul: foodMul(levels(c.base).kitchen ?? 0),
+      foodMul: foodMul(levels(c.base).kitchen ?? 0) * this.sectionNow().foodMul,
       problems: this.problems(),
       base: c.base, upkeep: upkeep(c.base),
       wounded: men.flatMap((m) => (m.alive && isWounded(m.hp, SQUAD.hp) ? [{ name: m.name, pct: Math.round((m.hp / SQUAD.hp) * 100) }] : [])),
       aid: { level: levels(c.base).aidPost ?? 0, heal: AID.heal, medicine: c.supplies.medicine > 0 },
       menAlive: men.filter((m) => m.alive).length || men.length - c.dead.length, menAll: men.length || 24,
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
+      people: this.peopleView(), arrived: this.arrived,
     })
+  }
+
+  /** Step 74: the Squad tab's roll: everyone with traits, health, nerve and bunk; and what the traits are doing. */
+  private peopleView(): DayInfo['people'] {
+    const c = this.campaign!
+    let bunks = Math.max(0, KITCHEN.startBeds + beds(c.base) - 1) // (the dugouts' beds and those built; one is yours)
+    const rows = this.squad.men.map((m) => {
+      const alive = m.alive && !c.dead.includes(this.squad.men.indexOf(m))
+      const bunk = alive && bunks > 0 ? (bunks--, true) : false
+      return { name: m.name, traits: (m.person?.traits ?? []).map((t) => TRAITS[t].name), pct: alive ? Math.round((m.hp / SQUAD.hp) * 100) : 0, nerve: alive ? nerveWord(m.nerve) || 'Steady' : '', bunk, alive }
+    })
+    const living = this.squad.men.flatMap((m) => (m.alive && m.person ? [m.person] : []))
+    const at = (t: Person['traits'][number]) => living.filter((p) => p.traits.includes(t)).map((p) => p.name)
+    const works = (['medic', 'cook', 'miner', 'sharp', 'strong', 'drinker', 'steady', 'jumpy'] as const).flatMap((t) => { const who = at(t); return who.length ? [`${TRAITS[t].name} (${who.slice(0, 4).join(', ')}${who.length > 4 ? '…' : ''}): ${TRAITS[t].does}`] : [] })
+    return { rows, works }
   }
 
   /** Step 58: weigh what's carried every quarter second; say so once when it starts to slow you. */
@@ -1073,6 +1113,7 @@ export class Game {
     this.squad = new Squad(st.scene, this.audio, this.combat.puffs, this.combat.gore)
     this.squad.onCallout = (c) => { this.combat.hud.callout(c.who, c.text); this.sound.shout(c.who) }
     this.sound.men = this.squad.men
+    this.squad.lanterns = this.map.lanterns
     this.sound.fires = this.fires.spots; this.sound.flare = this.atmo.flareLight; this.atmo.onFlare = (x, z, y) => this.sound.flareUp(x, z, y)
     loads.push(this.squad.load().then(() => {
       this.horde.defenders.push(...this.squad.men)
@@ -2121,6 +2162,11 @@ export class Game {
     }
   }
 
+  /** Step 74: what the living men's traits do for the section. */
+  private sectionNow(): ReturnType<typeof sectionEffects> {
+    return sectionEffects(this.squad.men.flatMap((m) => (m.alive && m.person ? [m.person] : [])))
+  }
+
   /** Step 73: how fast weapons wear now: the night's weather, and the mud out past the parapet. */
   private wearNow(): number {
     return wearMul(this.campaign ? WEATHER[this.weather].wear : 1, this.player.pos.z < T.front - 0.5)
@@ -2145,6 +2191,7 @@ export class Game {
       const dark = Math.max(hold ? 0.5 : this.campaign && this.state.state === 'campaignNight' ? nightDark(this.nightT) : 0, this.ruin.darkness)
       const target = settle({ fog: this.atmo.thickness - 1, dark, howler, health: this.hp / PLAYER.hp, men, lantern, hold })
       this.nerve = drift(this.nerve, target, dt)
+      this.squad.mood.fog = this.atmo.thickness - 1; this.squad.mood.dark = dark // Step 74: the men feel it too
     }
     const fx = this.nerveFx = nerveEffects(this.over ? NERVE.start : this.nerve)
     this.combat.vm.reloadMul = this.tonicReload * fx.reloadMul

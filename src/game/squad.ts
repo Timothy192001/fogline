@@ -11,6 +11,8 @@ import { poseHands } from '../engine/hands.ts'
 import { standGait, settleCorpse } from '../engine/gait.ts'
 import { HitReact } from './reactions.ts'
 import { SQUAD, REVIVE, squadHitChance, squadHitPart, squadDamage } from './rules/squad.ts'
+import { manEffects, nerveHit, type Person } from './rules/people.ts'
+import { NERVE, settle, drift, jolt } from './rules/nerve.ts'
 import { buildGun } from './guns.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { T, groundAt } from './map.ts'
@@ -57,13 +59,19 @@ class Soldier implements Defender {
   private skipDt = 0
   camDist = 0
   reported = false
+  mourned = false
   /** Jolt when a zombie lands a blow (reactions.ts, Sound chat). */
   readonly react = new HitReact()
   /** Running to revive the player (Step 15): there, kneel for `REVIVE.time`, then back to his place. */
   /** Step 64: 'work': off the line for the night, hammering at a facility being built (till dawn). */
   errand: { to: THREE.Vector3; phase: 'go' | 'revive' | 'back' | 'work'; t: number; done: () => void } | null = null
 
-  constructor(readonly c: Character, readonly name: string, readonly home: THREE.Vector3) {
+  /** Step 74 (Last Stand): who he is (null: Hold the Line's plain rifleman), what his traits do, and his nerve. */
+  person: Person | null = null
+  fx = manEffects(undefined)
+  nerve = 75
+  nerveT = Math.random() * 0.5
+  constructor(readonly c: Character, public name: string, readonly home: THREE.Vector3) {
     dress(c, c.meta.gear ?? {})
     this.body = new Body(c)
     this.body.play('Idle_Loop')
@@ -75,7 +83,7 @@ class Soldier implements Defender {
 
   hurt(dmg: number, from?: THREE.Vector3): void {
     if (!this.alive) return
-    this.hp -= dmg
+    this.hp -= dmg * this.fx.hurtMul // Step 74: a Strong man takes less
     if (from) this.react.hit(new THREE.Vector3(this.pos.x - from.x, 0, this.pos.z - from.z), dmg * 12, 'torso', 1.1)
     if (this.hp <= 0) {
       this.alive = false
@@ -276,7 +284,9 @@ export class Squad {
     this.light.intensity = Math.max(0, this.light.intensity - dt * 600)
     for (const s of this.men) {
       s.update(dt, cam)
+      if (s.person && !s.alive && !s.mourned) { s.mourned = true; this.mourn(s) }
       if (!s.alive || s.errand) continue
+      if (s.person && (s.nerveT -= dt) <= 0) { s.nerveT = 0.5; this.steady(s, zombies) }
       // thinking: far soldiers less often
       s.thinkT -= dt
       if (s.thinkT <= 0) {
@@ -346,7 +356,7 @@ export class Squad {
     if (s.camDist < 14) { this.light.position.copy(m); this.light.intensity = 30 }
     // did it hit? better close up, worse in fog, better if they've been aiming at this one a while
     const d = s.pos.distanceTo(z.pos)
-    const p = squadHitChance(d, s.skill, z.crawling)
+    const p = squadHitChance(d, s.skill, z.crawling) * s.fx.hitMul * nerveHit(s.nerve) // Step 74: a Sharpshooter hits more, a shaken man less
     if (Math.random() > p) return
     const r = Math.random()
     const where = squadHitPart(r)
@@ -366,6 +376,40 @@ export class Squad {
       const first = hit.severed[0]
       this.gore.sever(first, pt, dir, z.stump(first), z.kind === 'howler')
     }
+  }
+
+  /** Step 74 (Last Stand): the fog, the dark (set by the game each frame) and the lanterns, for the men's nerve. */
+  mood = { fog: 0, dark: 0 }
+  lanterns: THREE.Vector3[] = []
+
+  /** Give the men their people (Last Stand), or make them plain riflemen again (null: Hold the Line). */
+  setPeople(list: Person[] | null): void {
+    this.men.forEach((s, i) => {
+      const p = list?.[i] ?? null
+      s.person = p
+      s.name = p?.name ?? NAMES[i % NAMES.length]!
+      s.fx = manEffects(p ?? undefined)
+      s.nerve = p?.nerve ?? 75
+      s.mourned = !s.alive
+    })
+  }
+
+  /** Every half second: a man's nerve drifts toward where the fog, the dark, Howlers, his wounds, his mates and the
+   *  lanterns put it (his traits scale the bad). */
+  private steady(s: Soldier, zombies: Zombie[]): void {
+    let howler = Infinity
+    for (const z of zombies) if (z.alive && z.kind === 'howler') howler = Math.min(howler, Math.hypot(z.pos.x - s.pos.x, z.pos.z - s.pos.z))
+    let men = 0
+    for (const m of this.men) if (m !== s && m.alive && Math.abs(m.pos.x - s.pos.x) < NERVE.menNear && Math.abs(m.pos.z - s.pos.z) < NERVE.menNear) men++
+    const lantern = this.lanterns.some((l) => Math.hypot(l.x - s.pos.x, l.z - s.pos.z) < NERVE.lanternNear)
+    const target = settle({ fog: this.mood.fog, dark: this.mood.dark, howler, health: s.hp / SQUAD.hp, men, lantern, badMul: s.fx.badMul })
+    s.nerve = drift(s.nerve, target, 0.5)
+    s.person!.nerve = s.nerve
+  }
+
+  /** A man fell: those near him are shaken. */
+  private mourn(dead: Soldier): void {
+    for (const m of this.men) if (m.alive && m.person && m.pos.distanceTo(dead.pos) < NERVE.diedNear) { m.nerve = jolt(m.nerve, 'manDied'); m.person.nerve = m.nerve }
   }
 
   /** Send the nearest free man (within REVIVE.range along the line) to revive the player at `at`.
@@ -416,6 +460,7 @@ export class Squad {
       s.ammo = SQUAD.mag
       s.reloading = 0
       s.reported = false
+      s.mourned = false
       s.c.root.position.copy(s.home)
       s.c.root.visible = true
       s.body.current = ''
@@ -431,7 +476,7 @@ export class Squad {
     idx.forEach((i) => {
       const s = this.men[i]
       if (!s) return
-      s.alive = false; s.reported = true; s.errand = null; s.deadT = 999
+      s.alive = false; s.reported = true; s.mourned = true; s.errand = null; s.deadT = 999
       s.c.root.visible = false
     })
   }

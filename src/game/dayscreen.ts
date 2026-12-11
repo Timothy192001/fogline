@@ -35,6 +35,10 @@ export interface DayInfo {
   problems: string[]
   /** Step 62: the crafting list. */
   craft: CraftRow[]
+  /** Step 74: everyone in the section (traits, health %, nerve word, a bunk or not), what their traits are doing, and
+   *  who came up the line this dawn. */
+  people: { rows: { name: string; traits: string[]; pct: number; nerve: string; bunk: boolean; alive: boolean }[]; works: string[] }
+  arrived: string
 }
 
 const TABS: [string, string][] = [
@@ -94,12 +98,15 @@ export class DayScreen {
   private body(): string {
     const d = this.info!
     switch (this.tab) {
-      case 'squad':
-        return `<p>${d.menAlive} of ${d.menAll} men still in the line.</p>` +
-          (d.lost.length ? `<p class="dim">Lost: ${d.lost.join(', ')}.</p>` : '<p class="dim">No one lost yet.</p>') +
-          (d.wounded.length ? `<p>Wounded: ${d.wounded.map((w) => `${w.name} <span class="warn">${w.pct}%</span>`).join(', ')}. They start the night hurt.</p>` : '<p class="dim">No one wounded.</p>') +
-          `<p class="dim">${d.aid.level ? `Aid Post level ${d.aid.level}: wounds heal ${Math.round(d.aid.heal[d.aid.level] * 100)}% a day${d.aid.medicine ? '' : ' <span class="warn">but there is no medicine</span>'}.` : `No Aid Post: wounds heal ${Math.round(d.aid.heal[0] * 100)}% a day. Build one on the Base tab.`}</p>` +
-          '<p class="dim">The dead stay dead. Traits and skills come later.</p>'
+      case 'squad': {
+        const P = d.people
+        return `<p>${d.menAlive} of ${d.menAll} men still in the line.${d.lost.length ? ` <span class="dim">Lost: ${d.lost.join(', ')}. The dead stay dead.</span>` : ''}</p>` +
+          (d.arrived ? `<p class="good">${d.arrived}</p>` : '') +
+          `<p class="dim">${d.aid.level ? `Aid Post level ${d.aid.level}: wounds heal ${Math.round(d.aid.heal[d.aid.level] * 100)}% a day${d.aid.medicine ? '' : ' <span class="warn">but there is no medicine</span>'}.` : `No Aid Post: wounds heal ${Math.round(d.aid.heal[0] * 100)}% a day. Build one on the Base tab.`}${d.wounded.length ? ` ${d.wounded.length} wounded ${d.wounded.length === 1 ? 'man starts' : 'men start'} the night hurt.` : ''}</p>` +
+          (P.works.length ? `<h3 class="day-h">Traits at work</h3><ul class="traits">${P.works.map((w) => `<li>${w}</li>`).join('')}</ul>` : '') +
+          `<h3 class="day-h">The section</h3><div class="men">${P.rows.map((m) => `<div class="man${m.alive ? '' : ' dead'}"><b>${m.name}</b><span class="dim">${m.traits.join(' · ')}</span>${m.alive ? `<span class="${m.pct < 60 ? 'warn' : ''}">${m.pct}%</span><span class="${m.nerve === 'Shaken' || m.nerve === 'Panicking' ? 'warn' : 'dim'}">${m.nerve}</span><span class="dim">${m.bunk ? 'bunk' : 'no bunk'}</span>` : '<span class="dim">fallen</span>'}</div>`).join('')}</div>` +
+          '<p class="dim">A new man comes up the line every few nights to fill a dead man\'s place.</p>'
+      }
       case 'supplies': {
         const h = d.handIn, gain = SUPPLY_IDS.filter((k) => h[k] > 0).map((k) => `+${fmt(h[k])} ${SUPPLIES.names[k].toLowerCase()}`)
         return `<table class="sup-table">${SUPPLY_IDS.map((k) => `<tr class="${d.short.includes(k) ? 'short' : ''}"><td>${SUPPLIES.names[k]}</td><td>${fmt(d.supplies[k])}</td><td>${this.left(k)}</td></tr>`).join('')}</table>` +

@@ -686,6 +686,17 @@ button starts the 'clear' state (a roll-and-yank animation, bolt sounds, `clearT
 or Workshop repair frees the jam. `game.bladeBlow()` wears the blade on each landed blow and may snap it (back to the
 rifle butt, its wear reset). Events `jammed`, `broke`.
 
+**The squad as a community (Step 74, Last Stand):** src/game/rules/people.ts (`TRAITS` with what each does,
+`PEOPLE`: the numbers, the name pool, how often a new man comes (`newEvery` 4); `rollPerson`, `rollSquad`,
+`manEffects`, `sectionEffects`, `nerveHit`, `newManDue`, `loadPeople`, tested). squad.ts `Soldier` gains `person`,
+`fx` and `nerve`; `squad.setPeople(list | null)` (null: Hold the Line's plain riflemen with the old names). Each man's
+nerve is updated every half second from `squad.mood` (fog, dark: set by game.updateNerve) and the lanterns
+(nerve.ts `settle` with the new `badMul`); a death shakes the men near it (`mourn`). At dawn: the section's traits
+scale food, upkeep and healing (`game.sectionNow()`), the men's nerve resets to yours plus a Drinker's bonus, and on
+every 4th night a new man takes the first dead man's place (`arrived`, shown on the Squad tab). The Squad tab
+(`peopleView`) lists everyone, "Traits at work" and bunks (the 10 dugout beds plus built ones, one is yours). Saved
+as `people` in the campaign. Skills (Step 75) are not in yet.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -776,6 +787,7 @@ rifle butt, its wear reset). Events `jammed`, `broke`.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Squad traits: what they do, the name pool, how often a new man comes: `TRAITS`, `PEOPLE` (src/game/rules/people.ts).
 - Jams and snapped blades: when they start, how likely, how long clearing takes, the mud's extra wear: `WORKSHOP` (src/game/rules/workshop.ts); the weather's extra wear: `WEATHER.*.wear` (src/game/rules/night.ts).
 - Status icons: when each turns pale, amber, red, and the words a tap shows: `STATUS`, `STATUS_TIP` (src/game/rules/status.ts); where they sit: `.status` in src/style.css.
 - Nerve: what pulls it down and lifts it, how fast, the jumps, dawn, when its effects start and how strong: `NERVE` (src/game/rules/nerve.ts).
