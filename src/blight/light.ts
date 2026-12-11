@@ -71,3 +71,75 @@ export function applyMoon(sun: THREE.DirectionalLight, hemi: THREE.HemisphereLig
   hemi.groundColor.set(LIGHTS.skyFill.ground)
   hemi.intensity = moonLux() * LIGHTS.skyFill.share
 }
+
+// ---- Tone mapping and eye adaptation (Step 14) ----
+
+export type ToneName = 'aces' | 'agx' | 'neutral'
+export const TONE_MAPPERS: Record<ToneName, THREE.ToneMapping> = {
+  aces: THREE.ACESFilmicToneMapping,
+  agx: THREE.AgXToneMapping,
+  neutral: THREE.NeutralToneMapping,
+}
+
+/** The chosen tone mapper and how the eye adapts. `?tm=aces|agx|neutral` overrides for comparison shots. */
+export const EYE = {
+  tone: 'agx' as ToneName,
+  /** Exposure for each tone mapper at the reference brightness (each one needs a different level for the same mid grey). */
+  exposure: { aces: 1.2, agx: 1.9, neutral: 1.35 } as Record<ToneName, number>,
+  /** Illuminance (lux, after gains) at which the base exposure is used. */
+  refLux: 5,
+  /** 0 = no adaptation, 1 = full (every scene ends up the same brightness). Real eyes are partial. */
+  strength: 0.4,
+  /** Limits on the adapted exposure, as a multiple of the base. */
+  min: 0.6, max: 1.8,
+  /** Seconds to adapt (time constant). */
+  seconds: 1.5,
+}
+
+/** A light the eye sees: position plus intensity (candela). */
+export interface SeenLight { position: THREE.Vector3; intensity: number; visible?: boolean }
+
+/** Rough illuminance at point `p` (lux): moon + sky fill + the inverse-square of each fire light. */
+export function luxAt(p: THREE.Vector3, fires: SeenLight[], moon = moonLux() * (1 + LIGHTS.skyFill.share)): number {
+  let lux = moon
+  for (const f of fires) {
+    if (f.visible === false) continue
+    const d2 = Math.max(1, f.position.distanceToSquared(p))
+    lux += f.intensity / d2
+  }
+  return lux
+}
+
+/** Exposure the eye wants at `lux`, as a multiple of the base exposure. */
+export function adaptTarget(lux: number): number {
+  const m = Math.pow(EYE.refLux / Math.max(0.01, lux), EYE.strength)
+  return Math.min(EYE.max, Math.max(EYE.min, m))
+}
+
+/** Eases exposure toward the target; on tiers without adaptation it stays fixed. */
+export class EyeAdapt {
+  value = 1
+  enabled: boolean
+  constructor(enabled: boolean) { this.enabled = enabled }
+  update(lux: number, dt: number): number {
+    if (!this.enabled) return (this.value = 1)
+    const t = adaptTarget(lux)
+    this.value += (t - this.value) * (1 - Math.exp(-dt / EYE.seconds))
+    return this.value
+  }
+  /** Jump straight to the target (on entering or teleporting). */
+  snap(lux: number): number { return (this.value = this.enabled ? adaptTarget(lux) : 1) }
+}
+
+/** The tone mapper in use (address override for comparisons). */
+export function toneName(search = typeof location === 'undefined' ? '' : location.search): ToneName {
+  const q = new URLSearchParams(search).get('tm') as ToneName | null
+  return q && q in TONE_MAPPERS ? q : EYE.tone
+}
+
+/** Set the renderer's tone mapper and base exposure. */
+export function applyTone(r: THREE.WebGLRenderer, name = toneName()): number {
+  r.toneMapping = TONE_MAPPERS[name]
+  r.toneMappingExposure = EYE.exposure[name]
+  return EYE.exposure[name]
+}

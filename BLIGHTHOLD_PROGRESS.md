@@ -15,8 +15,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 10 | First playable shell | DONE | b909ac3 | Placeholder square (wall, open gate, 2 torches, blight sky), villager + placeholder sword (Sword_Attack, swept blade test, every swing lands 0.9-1.5 m), 5 dead through the gate. Bot 120 s phone: 4 kills then overrun, 0 errors, max 323k tris/133 draws. Back -> Fogline works. memcheck 5x20 s: 2 geo/2 tex after every leave |
 | 11 | Look bible and reference spots | DONE | 89c96ec | reference/blight/LOOK_BIBLE.md (palette, materials, texel-density targets, out-of-scope), THORNWICK_LAYOUT.md (fixed coordinates), src/blight/spots.ts (8 spots, ?spot=), tools/blight/spot-shots.cjs; all spots shot (reference/blight/11; places not built yet show the placeholder) |
 | 12 | Phase A check | NEEDS PHONE TEST | 4af06d0 | On your phone: open the mode screen, enter Blighthold, play 1 minute, go back, start Fogline, play 1 minute, then enter Blighthold again. It should never reload by itself or crash. (Automated: all checks + memcheck pass; WW1 matches baseline, reference/blight/12) |
-| 13 | Physically based light units and colour pipeline | DONE |  | light.ts: lumens/Kelvin fires, moon in lux; data maps linear; Bench grey card; pics in reference/blight/13 |
-| 14 | Tone mapping and exposure (PICK) | TODO |  |  |
+| 13 | Physically based light units and colour pipeline | DONE | 120fcbe | light.ts: lumens/Kelvin fires, moon in lux; data maps linear; Bench grey card; pics in reference/blight/13 |
+| 14 | Tone mapping and exposure (PICK) | DONE |  | AgX picked (pictures in reference/blight/14); eye adaptation on High/Ultra, fixed on Low/Medium |
 | 15 | Moonlight, sky and stars | TODO |  |  |
 | 16 | Fire light that feels real | TODO |  |  |
 | 17 | Baked "GI look" with light probes (KCD II idea) | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 13/130
+Done: 14/130

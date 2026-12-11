@@ -2,6 +2,7 @@
 // (enter Thornwick from the card, leave back to the card with everything freed).
 import * as THREE from 'three'
 import { createStage, type Stage } from '../engine/stage.ts'
+import { applyTone } from './light.ts'
 import { Input } from '../engine/input.ts'
 import type { BlightCtx } from './mode.ts'
 import { World } from './world.ts'
@@ -26,6 +27,7 @@ export class BlightApp {
   get tier(): TierDef { return TIERS[this.tierName] }
   constructor(readonly ctx: BlightCtx) {
     this.stage = createStage(ctx.canvas, 'blight')
+    applyTone(this.stage.renderer)
     this.input = new Input(ctx.canvas, ctx.ui) // one for the page's life (its listeners can't be removed)
     this.input.showTouch(false)
     this.stage.renderer.info.autoReset = false

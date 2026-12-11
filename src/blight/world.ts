@@ -13,7 +13,7 @@ import { segSegDist } from './geom.ts'
 import type { BlightApp } from './app.ts'
 import type { Controls } from '../engine/input.ts'
 import { spotById, type Spot } from './spots.ts'
-import { applyMoon, LIGHTS } from './light.ts'
+import { applyMoon, applyTone, EyeAdapt, luxAt, type SeenLight } from './light.ts'
 
 export const SHELL = {
   /** How many dead walk at once, where they come from (z), their swing damage and reach. */
@@ -46,6 +46,10 @@ export class World {
   debug = { minGap: 9, cuts: 0, hits: 0 }
   /** Tuning tables, reachable from tests and the console (window.blight.world.tune). */
   readonly tune = { HERO, SHELL }
+  /** Eye adaptation (High/Ultra ease the exposure between dark fields and lit squares). */
+  eye: EyeAdapt
+  private baseExposure = 1
+  private eyeSnapped = false
 
   constructor(readonly app: BlightApp) {
     this.root.name = 'thornwick'
@@ -53,7 +57,8 @@ export class World {
     const scene = app.stage.scene
     ;(scene.fog as THREE.FogExp2).density = SHELL.fog
     applyMoon(app.stage.sun, app.stage.hemi)
-    app.stage.renderer.toneMappingExposure = LIGHTS.exposure
+    this.baseExposure = applyTone(app.stage.renderer)
+    this.eye = new EyeAdapt(app.tier.post.eyeAdapt)
     this.village = buildVillage(this.tracker, app.tier.fireLights)
     this.root.add(this.village.group)
     setDeadGround(this.village.ground)
@@ -95,6 +100,17 @@ export class World {
 
   private msg(text: string): void { (this.hud.querySelector('.msg') as HTMLElement).textContent = text }
 
+  /** Exposure follows how much light falls where the player stands (or where a fixed spot looks). */
+  private adaptEye(dt: number): void {
+    const fires: SeenLight[] = []
+    for (const t of this.village.torches) if (t.light) fires.push(t.light)
+    const at = this.spot ? new THREE.Vector3(...this.spot.look) : this.player.pos
+    const lux = luxAt(at, fires)
+    const m = this.eyeSnapped ? this.eye.update(lux, dt) : this.eye.snap(lux)
+    this.eyeSnapped = true
+    this.app.stage.renderer.toneMappingExposure = this.baseExposure * m
+  }
+
   update(dt: number): void {
     this.time += dt
     const app = this.app, input = app.input
@@ -106,6 +122,7 @@ export class World {
       if (c.firePressed) this.hero.swing()
     }
     this.village.update(dt, this.time)
+    this.adaptEye(dt)
     this.hero.update(live ? dt : dt * 0.5, this.player)
     const cam = app.stage.camera
     if (this.spot) {

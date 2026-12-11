@@ -692,10 +692,17 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - The Bench has a grey card (18% grey, white, black, skin, wool, steel, fire chips, plus a chrome and a grey ball)
   for checking light and colour. Pictures are in `reference/blight/13/`.
 
+### Blighthold: tone mapping (Step 14)
+- AgX is the tone mapper (chosen from side-by-side pictures in `reference/blight/14/`). `?tm=aces|agx|neutral` in
+  the address switches it for comparisons. Set in `applyTone()` (app.ts, at stage creation).
+- Eye adaptation: the World estimates how much light falls where the player stands (moon + torches, inverse
+  square) and eases the exposure over 1.5 s on High/Ultra (`TIERS.*.post.eyeAdapt`). On Low/Medium it is fixed.
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
   `HERO` in `src/blight/hero.ts` (camera, swing clip, hit window, damage).
 - Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at
-  once, `moonGain` brightens the moon, and `exposure` brightens the whole picture.
+  once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
+  and how strongly and how fast the eye adapts.
