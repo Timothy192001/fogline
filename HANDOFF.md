@@ -41,7 +41,7 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
 
 - **Stage 6 — DONE.** Waves (`src/game/waves.ts`). Zombies come out of the fog spread along the line, weave and
   keep apart, get slowed and tangled at the 3 wire belts (crawlers slip under), climb over the sandbags onto the
-  fire step, then go for the nearest defender and swing at them. Wave n = 5 + 3n zombies; crawlers from wave 2,
+  fire step, then go for the nearest defender and swing at them. Wave n = 6 + 4n zombies (+n more on every 5th wave); crawlers from wave 2,
   runners from wave 3, every 5th wave is a big push with tanks (wave 5 also hands you the machine gun). 14 s
   break between waves, ammo topped up, the fog gets thicker. Player health 100, comes back slowly after 5 s
   out of reach; red screen edge when hurt; "Overrun" game-over panel with your stats.
@@ -62,8 +62,8 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
 - **Stage 9 — DONE. Fogline v1.** Title screen over a slow camera pan (Play / How to play / Settings / Credits,
   best score). On top during play: ammo + gun name, health bar, wave number + zombies left, break countdown,
   hit markers, red edge when hurt, wave banners, call-outs. Game over shows waves held, time, men standing,
-  kills, headshots and accuracy, and saves your best. Phones: Play goes full screen and asks for landscape; a
-  "turn your phone" note shows in portrait. Switching away from the tab pauses the game and the sound.
+  kills, headshots and accuracy, and saves your best. Phones: Play goes full screen and asks for landscape; portrait
+  works too (the old "turn your phone" note was removed). Switching away from the tab pauses the game and the sound.
   Speed pass: the 24 soldiers' rifles are drawn in one go, faraway people use simpler models (no faces/hair,
   no shadows), sandbags no longer cast shadows. Phone view went from ~800k to ~300–450k triangles and
   ~130–240 draw calls.
@@ -567,7 +567,8 @@ change to a line or two, says so in its commit message, and notes it in its sect
   - `hands.ts`: `handsOf(body).override.l/.r` forces one hand's shape (the dead arm uses 'limp').
   - Note: spine_01 never moves in any of our clips, and the mixer only rewrites a bone whose clip value changed,
     so a `twist`/`aim` on spine_01 piles up frame after frame and folds the body over. Bend spine_02 instead
-    (zombieLife does). Reactions' hit bend on spine_01 has the same leak; a fix for body.ts was offered to Main.
+    (zombieLife does). Fixed (checked Dec 11, plan Step 2): reactions.ts bends spine_02, and `Body.update()` puts every
+    bent bone back before the mixer runs, so nothing piles up.
 - **First person / over the shoulder, live (`third.setOn(bool)`).** `third.on` is now a getter (starts false with
   ?fp). The body always loads (hidden in first person); setOn hides/shows the body and gun, puts out the world
   flash, and gives case sounds back to the view model. `third.muzzle()` returns null in first person, and
