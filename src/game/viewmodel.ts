@@ -583,13 +583,33 @@ export class ViewModel {
   }
   /** Rounds in the magazine and spare for a carried gun (the weapon wheel). */
   ammoOf(id: GunId): [number, number] { const h = this.guns.get(id)!; return [h.ammo, h.spare] }
+  /** Last Stand (Step 66): carry exactly these guns with these mods, loaded (a saved campaign's kit on Continue). */
+  restoreKit(list: { id: GunId; mods: ModId[] }[]): void {
+    const ok = list.filter((g) => this.guns.has(g.id))
+    if (!ok.length) return
+    for (const { id, mods } of ok) {
+      const h = this.guns.get(id)!
+      h.plain = h.base
+      h.mods = MOD_ORDER.filter((m) => mods.includes(m) && MODS[m].fits.includes(id))
+      h.def = applyMods(h.plain, h.mods)
+      this.showMods(h)
+      this.refill(id)
+    }
+    this.order.length = 0
+    this.order.push(...ok.map((g) => g.id))
+    this.wantGun = this.order[0]; this.state = 'lower'; this.t = 0
+  }
+  /** The mods on a carried gun. */
+  modsOf(id: GunId): ModId[] { return [...(this.guns.get(id)?.mods ?? [])] }
+
   /** Its name as carried (the bench's upgrade renames it). */
   nameOf(id: GunId): string { return this.guns.get(id)!.def.name }
 
   // ---------------------------------------------------------------- weapon mods (Step 44)
-  /** Fit `mod` to the gun in your hands (the shelf has checked it fits and taken the Pay). */
-  fitMod(mod: ModId): void {
-    const h = this.held
+  /** Fit `mod` to the gun in your hands, or to carried gun `id` (the shelf / Workshop has checked it fits and taken the cost). */
+  fitMod(mod: ModId, id?: GunId): void {
+    const h = id ? this.guns.get(id) : this.held
+    if (!h) return
     if (h.mods.includes(mod)) return
     h.mods.push(mod)
     h.def = applyMods(h.plain, h.mods)

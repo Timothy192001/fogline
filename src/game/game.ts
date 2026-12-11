@@ -98,7 +98,7 @@ import { SIGNAL, dawnLift, type PartId } from './rules/signal.ts'
 import { TRAPS, buyTrap, trapLabel, inLiveWire, inPetrol, mineHurt, Ticker, type TrapId } from './rules/traps.ts'
 import { DROPS, DropRules, Buffs, type DropKind } from './rules/drops.ts'
 import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, type CampaignData } from './rules/campaign.ts'
-import { DayScreen } from './dayscreen.ts'
+import { DayScreen, type DayInfo } from './dayscreen.ts'
 import { Inventory, ITEMS, gunsKg, speedFor, type ItemId } from './inventory.ts'
 import type { GunId } from './rules/guns.ts'
 import { InvScreen, itemActs, type InvView } from './invscreen.ts'
@@ -109,6 +109,9 @@ import { buildDump } from './dump.ts'
 import { BASE, order, finishWork, upkeep, levels, jobs, slotAt, slotSize, type FacilityId } from './base.ts'
 import { FacilityModels } from './facilities.ts'
 import { healDay, isWounded, AID } from './rules/aidpost.ts'
+import { WORKSHOP, Wear, wearShot, wearBlow, repairCost, kitRepair, condWord } from './rules/workshop.ts'
+import { MODS, MOD_ORDER, canFit, type ModId } from './rules/mods.ts'
+import { MELEE, type MeleeId } from './rules/melee.ts'
 import { Sacks } from './sacks.ts'
 import { SearchSpots } from './searchspots.ts'
 import { SEARCH, searchWay, type Spot } from './rules/search.ts'
@@ -304,6 +307,8 @@ export class Game {
   private facilityModels!: FacilityModels
   private workSites: THREE.Vector3[] = []
   private hammerT = 0
+  /** Step 66: every weapon's condition in Last Stand (wears with use, mended at the Workshop or with a repair kit). */
+  readonly wear = new Wear()
   private carryT = 0
   private phase: Phase = 'dusk'
   private boltT = 0
@@ -343,6 +348,7 @@ export class Game {
     this.day.onCraft = (id) => this.craftItem(id)
     this.day.onTake = (id) => this.takeFromDump(id)
     this.day.onBuild = (i, id) => this.buildAt(i, id)
+    this.day.onShop = (a) => this.shopAction(a)
     this.invScreen.onCraft = (id) => this.craftItem(id)
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
@@ -404,6 +410,7 @@ export class Game {
     this.campaign = saved ?? newCampaign()
     this.gates.openAll(); this.ruin.openFree() // no Pay in Last Stand: the whole line is open
     this.dumpStore.load(this.campaign.store)
+    this.loadGear(saved ? this.campaign.gear : null)
     this.facilityModels.show(this.campaign.base, false)
     if (saved) this.inv.load(saved.inv)
     else for (const [id, n] of STARTING_KIT) this.inv.add(id, n)
@@ -475,6 +482,7 @@ export class Game {
     this.campaign.short = spent.short
     this.campaign.inv = this.inv.toJSON()
     this.campaign.store = this.dumpStore.toJSON()
+    this.campaign.gear = this.gearJSON()
     this.campaign.base = work.base
     for (const i of work.done) { const s = work.base.slots[i]!; bus.emit('built', { slot: i, facility: s.id, level: s.level }) }
     this.workSites = []
@@ -510,6 +518,7 @@ export class Game {
       handIn: drop.add, storeIn: drop.store.reduce((a, s) => a + s.n, 0),
       store: this.dumpStore.grouped().flatMap((g) => g.items).map(({ id, n }) => ({ id, n, name: ITEMS[id].name })),
       craft: craftList(pooled(this.dumpStore, this.inv), this.facilities()),
+      shop: this.shopView(),
       base: c.base, upkeep: upkeep(c.base),
       wounded: men.flatMap((m) => (m.alive && isWounded(m.hp, SQUAD.hp) ? [{ name: m.name, pct: Math.round((m.hp / SQUAD.hp) * 100) }] : [])),
       aid: { level: levels(c.base).aidPost ?? 0, heal: AID.heal, medicine: c.supplies.medicine > 0 },
@@ -555,7 +564,8 @@ export class Game {
       const [a, s] = vm.ammoOf(id), held = vm.gun.id === id
       const acts: [string, string][] = [held ? ['none', 'In hand'] : ['equip', 'Equip']]
       if (vm.owned.length > 1) acts.push(['drop', 'Drop'])
-      return { key: `gun:${id}`, name: GUNS[id].name, n: 1, kg: gunsKg([{ id, ammo: GUNS[id].ammo, rounds: a + s }]), note: `${a} loaded, ${s} spare`, acts }
+      const cond = this.state.mode === 'stand' ? ` · ${condWord(this.wear.get(`gun:${id}`))} (${Math.round(this.wear.get(`gun:${id}`) * 100)}%)` : ''
+      return { key: `gun:${id}`, name: GUNS[id].name, n: 1, kg: gunsKg([{ id, ammo: GUNS[id].ammo, rounds: a + s }]), note: `${a} loaded, ${s} spare${cond}`, acts }
     })
     const groups = [{ label: 'Weapons', rows: guns }, ...this.inv.grouped().map((g) => ({
       label: g.label,
@@ -607,6 +617,13 @@ export class Game {
       case 'bandage': return heal(USE.bandage, 'Bandaged')
       case 'medicine': return heal(USE.medicine, 'Patched up')
       case 'splint': return 'Nothing broken'
+      case 'repairKit': { // Step 66: patches up the gun in your hands
+        const k = `gun:${vm.gun.id}`, was = this.wear.get(k)
+        if (was >= 0.995) return `The ${vm.gun.name.toLowerCase()} is in good order`
+        this.inv.remove(id); this.wear.set(k, kitRepair(was))
+        this.audio.play('clip', { volume: 0.6, group: 'effects', rate: 0.8 })
+        return `${vm.gun.name}: ${Math.round(was * 100)}% -> ${Math.round(this.wear.get(k) * 100)}%`
+      }
       case 'serum': return 'No Trench Rot to cure'
       case 'ration': case 'water': case 'rum':
         this.inv.remove(id); this.audio.play('cork', { volume: 0.4, group: 'effects' })
@@ -671,6 +688,75 @@ export class Game {
 
   /** Step 62: the facilities the section has built, with their levels (Step 64's base fills this in). */
   facilities(): Facilities { return this.campaign ? levels(this.campaign.base) : {} }
+
+  /** Step 66: what's carried for the save: guns (with mods), the blade, and every weapon's wear. */
+  private gearJSON(): { guns: { id: GunId; mods: ModId[] }[]; melee: MeleeId; wear: Record<string, number> } {
+    const vm = this.combat.vm
+    return { guns: vm.owned.map((id) => ({ id, mods: vm.modsOf(id) })), melee: this.melee.owned, wear: this.wear.toJSON() }
+  }
+
+  private loadGear(raw: unknown): void {
+    const g = raw as { guns?: unknown; melee?: unknown; wear?: unknown } | null
+    this.wear.load(g?.wear)
+    if (!g || typeof g !== 'object') return
+    if (Array.isArray(g.guns)) this.combat.vm.restoreKit(g.guns.filter((x) => x && typeof x.id === 'string' && x.id in GUNS).map((x) => ({ id: x.id as GunId, mods: Array.isArray(x.mods) ? x.mods.filter((m: unknown) => typeof m === 'string' && m in MODS) : [] })))
+    if (typeof g.melee === 'string' && g.melee in MELEE) { this.melee.owned = g.melee as MeleeId; this.combat.vm.meleeTool = g.melee as MeleeId }
+  }
+
+  /** Step 66: the day screen's Workshop: a row per carried weapon with its condition, repair and mod buttons. */
+  private shopView(): DayInfo['shop'] {
+    const c = this.campaign!, lv = levels(c.base).workshop ?? 0, vm = this.combat.vm, mat = c.supplies.materials
+    const note = !lv ? 'Build a Workshop on the Base tab to repair weapons and make mods. A repair kit mends the gun in your hands anywhere.'
+      : `Workshop level ${lv}: repairs cost ${WORKSHOP.repairPer10[lv]} materials for each 10%.${lv >= WORKSHOP.modsFrom ? ' It makes mods too.' : ` Mods from level ${WORKSHOP.modsFrom}.`}`
+    const have = pooled(this.dumpStore, this.inv)
+    const rows: DayInfo['shop']['rows'] = []
+    const keys: [string, string][] = [...vm.owned.map((id) => [`gun:${id}`, GUNS[id].name] as [string, string])]
+    if (this.melee.owned !== 'butt') keys.push([`melee:${this.melee.owned}`, MELEE[this.melee.owned].name])
+    for (const [k, name] of keys) {
+      const cond = this.wear.get(k), cost = repairCost(cond, lv)
+      const acts: [string, string, string][] = []
+      if (lv && cost !== null) acts.push([`repair-${k}`, `Repair · ${cost} materials`, mat < cost ? 'Not enough materials' : ''])
+      if (k.startsWith('gun:') && lv >= WORKSHOP.modsFrom) {
+        const id = k.slice(4) as GunId
+        for (const m of MOD_ORDER) {
+          if (!canFit({ ...GUNS[id], mods: vm.modsOf(id) }, m)) continue
+          const r = WORKSHOP.mods[m], short = r.items.filter(([it, n]) => have.count(it) < n).map(([it]) => ITEMS[it].name.toLowerCase())
+          const why = mat < r.materials ? 'Not enough materials' : short.length ? `Short of ${short.join(', ')}` : ''
+          acts.push([`mod-${id}-${m}`, `${MODS[m].name} · ${r.materials} mat. + ${r.items.map(([it, n]) => `${n} ${ITEMS[it].name.toLowerCase()}`).join(' + ')}`, why])
+        }
+      }
+      const mods = k.startsWith('gun:') ? vm.modsOf(k.slice(4) as GunId).map((m) => MODS[m].name.toLowerCase()) : []
+      rows.push({ name, cond: `${condWord(cond)} (${Math.round(cond * 100)}%)${mods.length ? ' · ' + mods.join(', ') : ''}`, acts })
+    }
+    return { note, rows }
+  }
+
+  private shopAction(a: string): void {
+    const c = this.campaign
+    if (!c) return
+    const lv = levels(c.base).workshop ?? 0
+    if (a.startsWith('repair-')) {
+      const k = a.slice(7), cost = repairCost(this.wear.get(k), lv)
+      if (cost === null || c.supplies.materials < cost) return
+      c.supplies = addStock(c.supplies, { materials: -cost })
+      this.wear.set(k, 1)
+      this.audio.play('clip', { volume: 0.7, group: 'effects', rate: 0.8 })
+      bus.emit('repaired', { weapon: k, cost })
+    } else if (a.startsWith('mod-')) {
+      const [, gun, m] = a.split('-') as [string, GunId, ModId]
+      const r = WORKSHOP.mods[m], have = pooled(this.dumpStore, this.inv), vm = this.combat.vm
+      if (!r || lv < WORKSHOP.modsFrom || !vm.owned.includes(gun) || !canFit({ ...GUNS[gun], mods: vm.modsOf(gun) }, m)) return
+      if (c.supplies.materials < r.materials || r.items.some(([it, n]) => have.count(it) < n)) return
+      c.supplies = addStock(c.supplies, { materials: -r.materials })
+      for (const [it, n] of r.items) have.remove(it, n)
+      vm.fitMod(m, gun)
+      this.audio.play('bolt_back', { volume: 0.6, group: 'effects', rate: 1.2 })
+      bus.emit('crafted', { recipe: `mod:${m}`, item: gun, n: 1 })
+    } else return
+    c.inv = this.inv.toJSON(); c.store = this.dumpStore.toJSON(); c.gear = this.gearJSON()
+    this.campaignStore.save(c)
+    this.toDay()
+  }
 
   /** Step 64: order work at a base slot on the day screen (paid now, built in the next night). */
   private buildAt(i: number, id?: FacilityId): void {
@@ -949,7 +1035,11 @@ export class Game {
       this.combat.hud.payFloat(amount)
     }
     bus.on('waveStart', () => { this.barricades.state.newWave(); this.dropRules.newRound() })
-    bus.on('shotFired', () => { this.lastShot = this.time })
+    bus.on('shotFired', (e) => {
+      this.lastShot = this.time
+      if (this.state.mode === 'stand' && !e.mounted) this.wear.set(`gun:${e.gun}`, wearShot(this.wear.get(`gun:${e.gun}`), e.gun)) // Step 66
+    })
+    bus.on('zombieHit', (e) => { if (this.state.mode === 'stand' && e.weapon === 'melee' && e.by === 'player') this.wear.set(`melee:${this.melee.owned}`, wearBlow(this.wear.get(`melee:${this.melee.owned}`), this.melee.owned)) })
     bus.on('noise', (n) => this.horde.hear(n)) // Step 47: zombies listen
     bus.on('gasBurst', (b) => this.gas.add(b.at.x, b.at.y, b.at.z)) // Step 51: a Gasbag burst
     bus.on('roar', (r) => this.audio.play('roar', { at: new THREE.Vector3(r.at.x, r.at.y, r.at.z), ref: 10, volume: 1, group: 'voice', rate: 0.85 })) // Step 54

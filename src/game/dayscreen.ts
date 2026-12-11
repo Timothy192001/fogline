@@ -27,6 +27,8 @@ export interface DayInfo {
   aid: { level: number; heal: number[]; medicine: boolean }
   /** What the facilities use a day (counted into nights left). */
   upkeep: Stock
+  /** Step 66: the Workshop: what it says, and a row per carried weapon (condition, and buttons: [action, label, why not]). */
+  shop: { note: string; rows: { name: string; cond: string; acts: [string, string, string][] }[] }
   /** Step 62: the crafting list. */
   craft: CraftRow[]
 }
@@ -49,6 +51,8 @@ export class DayScreen {
   onHandIn: (() => void) | null = null
   onCraft: ((id: RecipeId) => void) | null = null
   onTake: ((id: string) => void) | null = null
+  /** Step 66: a Workshop button (repair or mod). */
+  onShop: ((act: string) => void) | null = null
   /** Step 64: order work at a slot (a new facility, or the next level when `id` is missing). */
   onBuild: ((slot: number, id?: FacilityId) => void) | null = null
 
@@ -67,6 +71,7 @@ export class DayScreen {
       else if (a === 'quit') this.onQuit?.()
       else if (a === 'handin') this.onHandIn?.()
       else if (a.startsWith('take-')) this.onTake?.(a.slice(5))
+      else if (a.startsWith('wk-')) this.onShop?.(a.slice(3))
       else if (a.startsWith('build-')) { const [, i, id] = a.split('-'); this.onBuild?.(Number(i), (id || undefined) as FacilityId | undefined) }
       else if (a.startsWith('tab-')) { this.tab = a.slice(4); this.draw() }
     })
@@ -98,7 +103,9 @@ export class DayScreen {
           (gain.length || d.storeIn ? `<button data-a="handin" class="handin">Put your finds in the dump${gain.length ? ': ' + gain.join(', ') : ''}${d.storeIn ? `${gain.length ? ', ' : ': '}${d.storeIn} other thing${d.storeIn === 1 ? '' : 's'} into its store` : ''}</button>` : '<p class="dim">Nothing you carry for the dump. Search the line and no-man\'s-land at night, then drop off at the supply dump in the support trench.</p>') +
           `<h3 class="day-h">In the dump</h3>` + (d.store.length ? `<div class="craft-list">${d.store.map((s) => `<div class="craft-row"><span class="craft-name">${s.name}${s.n > 1 ? ` <b>×${s.n}</b>` : ''}</span><button data-a="take-${s.id}">Take</button></div>`).join('')}</div>` : '<p class="dim">Nothing but the section\'s supplies. Crafting here uses what\'s in the dump too.</p>')
       }
-      case 'make': return '<p class="dim">Make things from what you carry. Some need a facility in the line.</p>' + craftHtml(d.craft)
+      case 'make': return '<p class="dim">Make things from what you carry and what\'s in the dump. Some need a facility in the line.</p>' + craftHtml(d.craft) +
+        `<h3 class="day-h">Workshop</h3><p class="dim">${d.shop.note}</p>` +
+        (d.shop.rows.length ? `<div class="craft-list">${d.shop.rows.map((r) => `<div class="craft-row shop"><span class="craft-name">${r.name} <i>${r.cond}</i></span><span class="slot-opts">${r.acts.map(([a, l, why]) => `<button data-a="wk-${a}"${why ? ' disabled' : ''} title="${why}">${l}</button>`).join('')}</span></div>`).join('')}</div>` : '')
       case 'base': return this.baseTab()
       case 'raids': return '<p class="dim">Raids over the top: coming soon.</p>'
       default: return '<p class="dim">Orders from HQ on the field telephone: coming soon.</p>'

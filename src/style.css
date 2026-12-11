@@ -336,3 +336,6 @@ body.scoping .cross { display: none; }
 .slot-opts button { min-height: 40px; padding: 4px 10px; font-size: 13px; line-height: 1.15; }
 .slot-opts button small { display: block; font-size: 10px; color: var(--dim); }
 .slot-opts button:disabled { opacity: 0.45; }
+.craft-row.shop { flex-wrap: wrap; padding-bottom: 8px; }
+.craft-row.shop .craft-name { flex: 1 1 100%; }
+.craft-row.shop .craft-name i { display: inline; margin-left: 6px; }

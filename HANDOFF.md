@@ -595,6 +595,19 @@ from a tissue sample + medicine) are crafting recipes. The model (facilities.ts)
 plain strapped chest (no emblems) and two lantern posts; lamp glass and stove fires are a second, unlit mesh
 (`FacilityModels.glow`, 1 more draw call) so they read as light without real lights.
 
+**Workshop (Step 66):** rules in src/game/rules/workshop.ts (`WORKSHOP`: wear per shot by gun, per blow by blade (the
+rifle butt never wears), repair cost in materials per 10% by Workshop level (1 / 0.75 / 0.5), what a repair kit puts
+back (40%), the level mods are made from (2) and each mod's cost in materials + scrap/cloth; `wearShot`, `wearBlow`,
+`repairCost`, `kitRepair`, `condWord`, `Wear` (the record of every weapon's condition), tested). In Last Stand each
+shot (not from the mounted guns) and each blade blow that lands wears the weapon (`game.wear`, from the `shotFired`
+and `zombieHit` events); the Kit screen shows a gun's condition. The day screen's **Make** tab has a Workshop part:
+a row per carried gun and blade with its condition, a Repair button (to 100%, paid in materials) and, from level 2,
+a button per mod that fits (materials from the section, scrap or cloth from you or the dump; `vm.fitMod(mod, id)`).
+A repair kit (Kit screen > Use) mends the gun in your hands by 40% anywhere. Ammunition and demolition charges are
+Workshop recipes (crafting.ts). New: the campaign saves what you carry as `gear` (guns with their mods, the blade,
+the wear); Continue puts it back (`vm.restoreKit`), so found guns and mods are no longer lost. What a worn weapon
+does (jams, a blade that breaks) is Step 73. Event `repaired`.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -685,6 +698,7 @@ plain strapped chest (no emblems) and two lantern posts; lamp glass and stove fi
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Workshop: how fast guns and blades wear, repair costs by level, the repair kit, each mod's cost: `WORKSHOP` (src/game/rules/workshop.ts).
 - Aid Post: how fast wounds heal with and without it, when a man counts as wounded: `AID` (src/game/rules/aidpost.ts).
 - Base: slot places, men per work party, each facility's cost, upkeep and beds per level: `BASE` (src/game/base.ts).
 - The supply dump: where it stands, how close you must be, and what you always keep: `DUMP` (src/game/rules/dump.ts).
