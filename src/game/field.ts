@@ -5,12 +5,14 @@
 // Everything is merged per material (7 meshes, so 7 draw calls) and handed back to map.ts, which adds them the
 // same way as its own props. Nothing here is created while playing.
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { bakeCorpses, type Corpse } from '../engine/corpses.ts'
 
 /** Tuning. Positions are metres; no-man's-land is -z from the trench (front wall at z -1). */
 export const FIELD = {
   /** Fallen men lying in the field / hung over the wire. */
-  bodies: 22,
-  onWire: 5,
+  bodies: 16,
+  onWire: 4,
   rifles: 22,
   helmets: 18,
   crosses: 9,
@@ -33,6 +35,8 @@ export const FIELD = {
   wall: { x: -33, z: -58, yaw: 0.25 },
   /** Drawn in squares this wide (m); small props not drawn past `far` (m); shadows only from squares reaching nearer than `shadowZ`. */
   tile: 40,
+  /** Replace the stand-in capsule men with the real models baked into lying poses (corpses.ts) once loaded. */
+  realDead: true,
   far: 75,
   shadowZ: -40,
   /** Duckboard tracks out from the trench: start x, and how far they wander. */
@@ -40,6 +44,9 @@ export const FIELD = {
 }
 
 export interface FieldMesh { geos: THREE.BufferGeometry[]; mat: THREE.Material; name: string; shadow: boolean; solid: boolean; centre?: THREE.Vector3; far?: number }
+/** Where a fallen man lies (x, z on the ground, turned by yaw; hung: folded over the wire line just in front). */
+export interface DeadSpot { x: number; z: number; yaw: number; hung: boolean }
+export interface FieldBuild { meshes: FieldMesh[]; boxes: FieldBox[]; dead: DeadSpot[]; height: (x: number, z: number) => number }
 export interface FieldBox { minX: number; maxX: number; minZ: number; maxZ: number; top: number }
 
 /** Materials: map.ts's textured wood and bark (so planks look like the trench's); the rest are ours. */
@@ -73,7 +80,9 @@ export interface Weather { mud: number; rust: number; soot: number; grime?: numb
  *  cakes everything up to a ragged line above the ground. */
 function weathered(m: THREE.MeshStandardMaterial, w?: Weather): THREE.MeshStandardMaterial {
   if (!w) return m
-  m.onBeforeCompile = (sh) => {
+  const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey.bind(m)
+  m.onBeforeCompile = (sh, r) => {
+    prev.call(m, sh, r)
     sh.uniforms.wMud = { value: w.mud }; sh.uniforms.wRust = { value: w.rust }; sh.uniforms.wSoot = { value: w.soot }; sh.uniforms.wGrime = { value: w.grime ?? 0 }
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float hag;\nvarying float vHag;\nvarying vec3 vWp;')
@@ -116,17 +125,20 @@ float wWet = 0.0; float wRustK = 0.0;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.68, wWet);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= (1.0 - wWet) * (1.0 - wRustK);\nroughnessFactor = max(roughnessFactor, wRustK * 0.95);')
   }
-  m.customProgramCacheKey = () => `weather-${w.mud}-${w.rust}-${w.soot}-${w.grime ?? 0}`
+  m.customProgramCacheKey = () => `${prevKey()}-weather-${w.mud}-${w.rust}-${w.soot}-${w.grime ?? 0}`
   return m
 }
 
-export function buildField(rnd: () => number, height: (x: number, z: number) => number, wireZ: number[], mats: FieldMats): { meshes: FieldMesh[]; boxes: FieldBox[] } {
+export function buildField(rnd: () => number, height: (x: number, z: number) => number, wireZ: number[], mats: FieldMats): FieldBuild {
   const L = {
     cloth: [] as THREE.BufferGeometry[], skin: [] as THREE.BufferGeometry[], leather: [] as THREE.BufferGeometry[],
     iron: [] as THREE.BufferGeometry[], rust: [] as THREE.BufferGeometry[], brass: [] as THREE.BufferGeometry[],
     wood: [] as THREE.BufferGeometry[], bark: [] as THREE.BufferGeometry[], stone: [] as THREE.BufferGeometry[],
   }
   const boxes: FieldBox[] = []
+  /** The stand-in men (capsules), drawn until the real baked bodies (corpses.ts) have loaded, and where they lie. */
+  const D = { cloth: [] as THREE.BufferGeometry[], skin: [] as THREE.BufferGeometry[], leather: [] as THREE.BufferGeometry[], iron: [] as THREE.BufferGeometry[] }
+  const dead: DeadSpot[] = []
   const vary = () => 0.8 + rnd() * 0.4
   /** Old Flemish farm brick: dull reds and browns, the odd sooty or pale one. */
   const brick = () => [0x5c3a2c, 0x66402f, 0x523428, 0x6e4a36, 0x4a3a32, 0x77584a][Math.floor(rnd() * 6)]
@@ -170,58 +182,62 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
   /** A man lying where he fell: torso along local z (head at -z), arms and legs bent at random. */
   const body = (W: THREE.Matrix4, hang = 0) => {
     const tint = rnd() < 0.5 ? 0x3a3628 : 0x2e2b22 // khaki, soaked and caked in mud
-    put(L.cloth, torso, W, T(0, 0.12, 0, 0, 0, 0, 1.3, 0.72, 1.05), tint)
-    put(L.cloth, new THREE.BoxGeometry(0.4, 0.06, 0.08), W, T(0, 0.13, 0.17), 0x3a3326) // belt
+    put(D.cloth, torso, W, T(0, 0.12, 0, 0, 0, 0, 1.3, 0.72, 1.05), tint)
+    put(D.cloth, new THREE.BoxGeometry(0.4, 0.06, 0.08), W, T(0, 0.13, 0.17), 0x3a3326) // belt
     // greatcoat skirt to the knees, collar turned up, webbing crossed over the chest and back
-    put(L.cloth, new THREE.CylinderGeometry(0.2, 0.27, 0.42, 9).rotateX(Math.PI / 2), W, T(0, 0.1, 0.38, 0, 0, 0, 1.05, 0.5, 1), tint)
-    put(L.cloth, new THREE.CylinderGeometry(0.1, 0.12, 0.08, 8).rotateX(Math.PI / 2), W, T(0, 0.13, -0.3, 0, 0, 0, 1.2, 0.85, 1), tint, 0.85)
+    put(D.cloth, new THREE.CylinderGeometry(0.2, 0.27, 0.42, 9).rotateX(Math.PI / 2), W, T(0, 0.1, 0.38, 0, 0, 0, 1.05, 0.5, 1), tint)
+    put(D.cloth, new THREE.CylinderGeometry(0.1, 0.12, 0.08, 8).rotateX(Math.PI / 2), W, T(0, 0.13, -0.3, 0, 0, 0, 1.2, 0.85, 1), tint, 0.85)
     const strap = new THREE.BoxGeometry(0.05, 0.014, 0.52)
-    for (const y of [0.235, 0.005]) for (const sx of [-1, 1]) put(L.leather, strap, W, T(sx * 0.07, y, -0.02, 0, sx * 0.42, 0), 0x3d3626, 0.9)
+    for (const y of [0.235, 0.005]) for (const sx of [-1, 1]) put(D.leather, strap, W, T(sx * 0.07, y, -0.02, 0, sx * 0.42, 0), 0x3d3626, 0.9)
     // ammunition pouches either side of the buckle, the water bottle and entrenching tool at the hip
-    for (const sx of [-1, 1]) put(L.leather, new THREE.BoxGeometry(0.14, 0.09, 0.1), W, T(sx * 0.12, rnd() < 0.5 ? 0.21 : 0.04, 0.12), 0x3a3424, 0.9)
-    put(L.cloth, capsule(0.055, 0.08).rotateX(Math.PI / 2), W, T(0.24, 0.1, 0.22), 0x2f3326)
-    put(L.leather, new THREE.BoxGeometry(0.06, 0.05, 0.24), W, T(-0.24, 0.12, 0.26), 0x3a3424)
+    for (const sx of [-1, 1]) put(D.leather, new THREE.BoxGeometry(0.14, 0.09, 0.1), W, T(sx * 0.12, rnd() < 0.5 ? 0.21 : 0.04, 0.12), 0x3a3424, 0.9)
+    put(D.cloth, capsule(0.055, 0.08).rotateX(Math.PI / 2), W, T(0.24, 0.1, 0.22), 0x2f3326)
+    put(D.leather, new THREE.BoxGeometry(0.06, 0.05, 0.24), W, T(-0.24, 0.12, 0.26), 0x3a3424)
     // head (face in the mud or turned up), helmet on or knocked off beside him
     const hz = -0.4, hx = (rnd() - 0.5) * 0.06
-    put(L.skin, head, W, T(hx, 0.11, hz, 0, 0, 0, 1, 1.05, 1.1), SKIN)
+    put(D.skin, head, W, T(hx, 0.11, hz, 0, 0, 0, 1, 1.05, 1.1), SKIN)
     const tilt = -0.4 - rnd() * 0.5, roll = (rnd() - 0.5) * 0.6
     if (rnd() < 0.65) {
-      put(L.iron, helmet, W, T(hx, 0.16, hz - 0.02, tilt, 0, roll), 0x3e3e33)
-      put(L.iron, brim, W, T(hx, 0.14, hz - 0.02, tilt, 0, roll), 0x3e3e33)
+      put(D.iron, helmet, W, T(hx, 0.16, hz - 0.02, tilt, 0, roll), 0x3e3e33)
+      put(D.iron, brim, W, T(hx, 0.14, hz - 0.02, tilt, 0, roll), 0x3e3e33)
     } else {
       const a = rnd() * 6.28, d = 0.35 + rnd() * 0.5
-      put(L.iron, helmet, W, T(Math.cos(a) * d, 0.03, hz + Math.sin(a) * d, Math.PI * (rnd() < 0.5 ? 1 : 0)), 0x3e3e33)
-      put(L.iron, brim, W, T(Math.cos(a) * d, 0.02, hz + Math.sin(a) * d), 0x3e3e33)
+      put(D.iron, helmet, W, T(Math.cos(a) * d, 0.03, hz + Math.sin(a) * d, Math.PI * (rnd() < 0.5 ? 1 : 0)), 0x3e3e33)
+      put(D.iron, brim, W, T(Math.cos(a) * d, 0.02, hz + Math.sin(a) * d), 0x3e3e33)
     }
     // arms: upper arm from the shoulder (flung out, under him, reaching), forearm bent at the elbow
     for (const sx of [-1, 1]) {
       const sh = T(sx * 0.22, 0.13, -0.24)
       const out = hang ? 0.15 * sx : sx * (0.6 + rnd() * 1.6) * (rnd() < 0.25 ? -0.4 : 1)
-      const e = seg(L.cloth, W, sh, hang ? 1.35 : (rnd() - 0.5) * 0.3, Math.PI + out, 0.27, 0.058, tint)
-      const w = seg(L.cloth, W, e, hang ? 0.2 : (rnd() - 0.5) * 0.4, sx * (rnd() * 1.4 - 0.2), 0.25, 0.05, tint)
-      put(L.skin, hand, W, new THREE.Matrix4().multiplyMatrices(w, T(0, 0, 0.04, 0, 0, 0, 1, 0.6, 1.3)), SKIN)
+      const e = seg(D.cloth, W, sh, hang ? 1.35 : (rnd() - 0.5) * 0.3, Math.PI + out, 0.27, 0.058, tint)
+      const w = seg(D.cloth, W, e, hang ? 0.2 : (rnd() - 0.5) * 0.4, sx * (rnd() * 1.4 - 0.2), 0.25, 0.05, tint)
+      put(D.skin, hand, W, new THREE.Matrix4().multiplyMatrices(w, T(0, 0, 0.04, 0, 0, 0, 1, 0.6, 1.3)), SKIN)
     }
     // legs: thigh from the hip, shin bent at the knee, a boot with puttees
     for (const sx of [-1, 1]) {
       const hip = T(sx * 0.1, 0.1, 0.24)
-      const k = seg(L.cloth, W, hip, hang ? -1.35 : (rnd() - 0.5) * 0.15, sx * (0.05 + rnd() * 0.45), 0.4, 0.078, tint)
+      const k = seg(D.cloth, W, hip, hang ? -1.35 : (rnd() - 0.5) * 0.15, sx * (0.05 + rnd() * 0.45), 0.4, 0.078, tint)
       const bend = rnd() < 0.5 ? rnd() * 1.3 : 0
-      const f = seg(L.cloth, W, k, hang ? 0.3 : (rnd() < 0.5 ? -bend : 0), sx * bend * 0.3, 0.38, 0.062, 0x34301f)
-      put(L.leather, boot, W, new THREE.Matrix4().multiplyMatrices(f, T(0, -0.02, 0.08, 0.35, 0, 0)), 0x231c15)
+      const f = seg(D.cloth, W, k, hang ? 0.3 : (rnd() < 0.5 ? -bend : 0), sx * bend * 0.3, 0.38, 0.062, 0x34301f)
+      put(D.leather, boot, W, new THREE.Matrix4().multiplyMatrices(f, T(0, -0.02, 0.08, 0.35, 0, 0)), 0x231c15)
     }
     // a pack still on his back, sometimes, and a rolled groundsheet
-    if (rnd() < 0.5) put(L.cloth, new THREE.SphereGeometry(0.16, 8, 5).scale(1, 0.45, 0.95), W, T(0, 0.22, -0.06, 0, 0, (rnd() - 0.5) * 0.4), 0x35321f)
-    if (rnd() < 0.4) put(L.cloth, capsule(0.06, 0.34).rotateY(Math.PI / 2), W, T(0, 0.27, 0.15), 0x2e2b22)
+    if (rnd() < 0.5) put(D.cloth, new THREE.SphereGeometry(0.16, 8, 5).scale(1, 0.45, 0.95), W, T(0, 0.22, -0.06, 0, 0, (rnd() - 0.5) * 0.4), 0x35321f)
+    if (rnd() < 0.4) put(D.cloth, capsule(0.06, 0.34).rotateY(Math.PI / 2), W, T(0, 0.27, 0.15), 0x2e2b22)
   }
   for (let i = 0; i < FIELD.bodies; i++) {
     const [x, z] = spot(-8, -95)
+    const yaw = rnd() * 6.28
     // face down or on the back: flip the whole man (the shapes are nearly symmetric top and bottom)
-    body(onGround(x, z, rnd() * 6.28, 0.14, 0, rnd() < 0.3 ? 0.25 : 0))
+    body(onGround(x, z, yaw, 0.14, 0, rnd() < 0.3 ? 0.25 : 0))
+    dead.push({ x, z, yaw, hung: false })
   }
   // hung over the wire: bent over a strand at the hips, head and arms down the far side
   for (let i = 0; i < FIELD.onWire && wireZ.length; i++) {
     const wz = wireZ[i % wireZ.length], x = FIELD.x[0] + 8 + rnd() * (FIELD.x[1] - FIELD.x[0] - 16)
-    body(new THREE.Matrix4().multiplyMatrices(T(x, height(x, wz) + 0.62, wz), T(0, 0, 0, 1.05, rnd() < 0.5 ? 0 : Math.PI, (rnd() - 0.5) * 0.3)), 1)
+    const flip = rnd() < 0.5
+    body(new THREE.Matrix4().multiplyMatrices(T(x, height(x, wz) + 0.62, wz), T(0, 0, 0, 1.05, flip ? Math.PI : 0, (rnd() - 0.5) * 0.3)), 1)
+    dead.push({ x, z: wz + (flip ? -0.28 : 0.28), yaw: flip ? Math.PI : 0, hung: true })
   }
 
   // ---------------------------------------------------------------- kit: rifles, helmets, shell cases, a dud
@@ -477,7 +493,7 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
 
   // ---------------------------------------------------------------- materials and meshes
   // every vertex learns how high it stands above the mud, for the caked-mud line in the weathering shader
-  for (const list of [L.cloth, L.leather, L.skin, L.iron, L.brass, L.rust, L.stone]) for (const g of list) {
+  for (const list of [L.cloth, L.leather, L.skin, L.iron, L.brass, L.rust, L.stone, D.cloth, D.leather, D.skin, D.iron]) for (const g of list) {
     const p = g.getAttribute('position'), h = new Float32Array(p.count)
     for (let i = 0; i < p.count; i++) h[i] = p.getY(i) - height(p.getX(i), p.getZ(i))
     g.setAttribute('hag', new THREE.BufferAttribute(h, 1))
@@ -491,6 +507,9 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
     { geos: L.stone, mat: std(0xffffff, 1, 0, { mud: 0.5, rust: 0, soot: 0.35 }), name: 'field-stone', shadow: true, solid: true },
     { geos: L.wood, mat: mats.wood, name: 'field-posts', shadow: false, solid: true },
     { geos: L.bark, mat: mats.bark, name: 'field-trees', shadow: true, solid: true },
+    { geos: [...D.cloth, ...D.leather], mat: std(0xffffff, 1, 0, { mud: 0.12, rust: 0, soot: 0, grime: 1 }), name: 'field-dead', shadow: false, solid: false },
+    { geos: D.skin, mat: std(0xffffff, 0.85, 0, { mud: 0.1, rust: 0, soot: 0, grime: 0.8 }), name: 'field-dead-skin', shadow: false, solid: false },
+    { geos: D.iron, mat: std(0xffffff, 0.6, 0.5, { mud: 0.12, rust: 0.55, soot: 0 }), name: 'field-dead-iron', shadow: false, solid: false },
   ]
   // cut into FIELD.tile-metre squares: the camera skips squares out of view, small props aren't drawn beyond
   // FIELD.far (the fog has them by then), and only squares near the trench cast shadows (the moon's shadow map
@@ -517,14 +536,16 @@ export function buildField(rnd: () => number, height: (x: number, z: number) => 
       out.push({ ...m, geos, centre, shadow: m.shadow && (iz + 1) * FIELD.tile > FIELD.shadowZ, far: FIELD.far })
     }
   }
-  return { meshes: out, boxes }
+  return { meshes: out, boxes, dead, height }
 }
 
 /** Put the field into the scene through map.ts's add() (merge, shadows, solids): each tile at its centre, the
  *  small-prop tiles inside an LOD that drops them beyond their `far` distance. */
-export function placeField(f: { meshes: FieldMesh[] }, scene: THREE.Scene, add: (geos: THREE.BufferGeometry[], mat: THREE.Material, name: string, shadow: boolean, solid: boolean) => THREE.Mesh | null): void {
+export function placeField(f: FieldBuild, scene: THREE.Scene, add: (geos: THREE.BufferGeometry[], mat: THREE.Material, name: string, shadow: boolean, solid: boolean) => THREE.Mesh | null): void {
+  const standIns: THREE.Mesh[] = []
   for (const x of f.meshes) {
     const m = add(x.geos, x.mat, x.name, x.shadow, x.solid)
+    if (m && x.name.startsWith('field-dead')) standIns.push(m)
     if (!m || !x.centre) continue
     if (!x.far) { m.position.copy(x.centre); m.updateMatrixWorld(); continue }
     scene.remove(m)
@@ -533,6 +554,102 @@ export function placeField(f: { meshes: FieldMesh[] }, scene: THREE.Scene, add: 
     lod.position.copy(x.centre)
     lod.addLevel(m, 0)
     lod.addLevel(new THREE.Object3D(), x.far)
+    scene.add(lod)
+    lod.updateMatrixWorld(true)
+  }
+  // the real men, baked from the soldier and zombie models, replace the stand-ins once they've loaded
+  if (FIELD.realDead) void bakeCorpses().then((cs) => {
+    if (!cs.length) return
+    placeCorpses(cs, f, scene)
+    for (const m of standIns) { scene.remove(m); m.geometry.dispose() }
+  }).catch(() => { /* keep the stand-ins */ })
+}
+
+/** Lay the baked bodies where the stand-ins lay: sunk into the mud, merged per material in FIELD.tile squares,
+ *  each in an LOD (dropped past FIELD.far + 15), with the mud and grime shader on their own materials. */
+function placeCorpses(cs: Corpse[], f: FieldBuild, scene: THREE.Scene): void {
+  const lying = cs.filter((c) => c.pose !== 'hung'), hung = cs.filter((c) => c.pose === 'hung')
+  // one material for every body: each vertex takes its colour from the model's own texture where its uv
+  // points (sampled once from a small copy), so a whole tile of dead men is one draw call
+  const mat = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 }), { mud: 0.12, rust: 0, soot: 0, grime: 0.9 })
+  const pix = new Map<THREE.Texture, ImageData | null>()
+  const sample = (tex: THREE.Texture | null, u: number, v: number, out: THREE.Color): boolean => {
+    if (!tex || !tex.image) return false
+    let d = pix.get(tex)
+    if (d === undefined) {
+      d = null
+      try {
+        const img = tex.image as CanvasImageSource & { width: number; height: number }
+        const w = Math.min(256, img.width), h = Math.min(256, img.height)
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h
+        const cx = cv.getContext('2d', { willReadFrequently: true })!
+        cx.drawImage(img, 0, 0, w, h)
+        d = cx.getImageData(0, 0, w, h)
+      } catch { d = null }
+      pix.set(tex, d)
+    }
+    if (!d) return false
+    u = u - Math.floor(u); v = v - Math.floor(v)
+    if (tex.flipY) v = 1 - v
+    const x = Math.min(d.width - 1, Math.floor(u * d.width)), y = Math.min(d.height - 1, Math.floor(v * d.height))
+    const i = (y * d.width + x) * 4
+    out.setRGB(d.data[i] / 255, d.data[i + 1] / 255, d.data[i + 2] / 255, THREE.SRGBColorSpace)
+    return true
+  }
+  const col = new THREE.Color(), base = new THREE.Color()
+  const tiles = new Map<string, { centre: THREE.Vector3; by: Map<THREE.Material, THREE.BufferGeometry[]> }>()
+  let li = 0, hi = 0
+  for (const d of f.dead) {
+    const c = d.hung ? (hung.length ? hung[hi++ % hung.length] : null) : (lying.length ? lying[li++ % lying.length] : null)
+    if (!c) continue
+    const y = f.height(d.x, d.z)
+    // lying: tilt to the slope of the ground under him and sink him in; hung: feet in the mud before the wire
+    const sx = f.height(d.x + 0.6, d.z) - f.height(d.x - 0.6, d.z), sz = f.height(d.x, d.z + 0.9) - f.height(d.x, d.z - 0.9)
+    const W = d.hung ? T(d.x, y - 0.1, d.z, 0, d.yaw, 0) : T(d.x, y - 0.07, d.z, -Math.atan2(sz, 1.8), d.yaw, Math.atan2(sx, 1.2))
+    const ix = Math.floor(d.x / FIELD.tile), iz = Math.floor(d.z / FIELD.tile), key = `${ix},${iz}`
+    let t = tiles.get(key)
+    if (!t) tiles.set(key, (t = { centre: new THREE.Vector3((ix + 0.5) * FIELD.tile, 0, (iz + 0.5) * FIELD.tile), by: new Map() }))
+    for (const p of c.parts) {
+      const g = p.geo.index ? p.geo.toNonIndexed() : p.geo.clone()
+      for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal' && a !== 'uv') g.deleteAttribute(a)
+      if (!g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count * 2), 2))
+      if (!g.getAttribute('normal')) g.computeVertexNormals()
+      g.applyMatrix4(W)
+      const pa = g.getAttribute('position'), h = new Float32Array(pa.count)
+      for (let i = 0; i < pa.count; i++) h[i] = pa.getY(i) - f.height(pa.getX(i), pa.getZ(i))
+      g.setAttribute('hag', new THREE.BufferAttribute(h, 1))
+      g.translate(-t.centre.x, 0, -t.centre.z)
+      // colours from the texture (or the plain colour), darkened as if soaked; skin goes grey
+      const sm = p.mat as THREE.MeshStandardMaterial
+      base.copy(sm.color ?? col.set(0xffffff))
+      const skin = /skin/i.test(sm.name)
+      const uv = g.getAttribute('uv'), C = new Float32Array(pa.count * 3)
+      for (let i = 0; i < pa.count; i++) {
+        if (!sample(sm.map ?? null, uv.getX(i), uv.getY(i), col)) col.setRGB(1, 1, 1)
+        col.multiply(base).multiplyScalar(skin ? 0.42 : 0.7)
+        if (skin) col.lerp(new THREE.Color(0.06, 0.065, 0.055), 0.35)
+        C[i * 3] = col.r; C[i * 3 + 1] = col.g; C[i * 3 + 2] = col.b
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(C, 3))
+      if (!t.by.has(mat)) t.by.set(mat, [])
+      t.by.get(mat)!.push(g)
+    }
+  }
+  for (const t of tiles.values()) {
+    const lod = new THREE.LOD()
+    lod.name = 'field-fallen-lod'
+    lod.position.copy(t.centre)
+    const grp = new THREE.Group()
+    for (const [m, geos] of t.by) {
+      const merged = mergeGeometries(geos, false)
+      if (!merged) continue
+      const mesh = new THREE.Mesh(merged, m)
+      mesh.name = 'field-fallen'
+      mesh.receiveShadow = true
+      grp.add(mesh)
+    }
+    lod.addLevel(grp, 0)
+    lod.addLevel(new THREE.Object3D(), FIELD.far + 15)
     scene.add(lod)
     lod.updateMatrixWorld(true)
   }
