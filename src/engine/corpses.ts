@@ -205,12 +205,14 @@ const POSES: Record<CorpsePose, (b: Body, r: number) => void> = {
   },
   // hung on the wire: standing, folded over at the hips, arms and head hanging
   hung(b, r) {
-    bend(b, 'spine_01', 1.05); bend(b, 'spine_02', 0.35); bend(b, 'spine_03', 0.25, (r - 0.5) * 0.3)
-    bend(b, 'neck_01', 0.3); bend(b, 'Head', 0.3, (r - 0.5) * 0.6)
-    arm(b, 'l', dir(0.1, -1, 0.12), dir(0.05, -1, 0.08))
-    arm(b, 'r', dir(0.2, -1, -0.15), dir(0.1, -1, -0.05))
-    leg(b, 'l', dir(-0.12, -1, 0.1), dir(0.05, -1, 0.05))
-    leg(b, 'r', dir(0.08, -1, -0.12), dir(-0.1, -1, -0.08))
+    // draped over a strand at the hips: the trunk folded down past level (hips higher than the chest),
+    // knees buckled, arms and head hanging toward the ground
+    bend(b, 'spine_01', 1.25); bend(b, 'spine_02', 0.5); bend(b, 'spine_03', 0.35, (r - 0.5) * 0.3)
+    bend(b, 'neck_01', 0.35); bend(b, 'Head', 0.35, (r - 0.5) * 0.6)
+    arm(b, 'l', dir(-0.05, -1, 0.15), dir(-0.1, -1, 0.05))
+    arm(b, 'r', dir(0.1, -1, -0.2), dir(-0.05, -1, -0.1))
+    leg(b, 'l', dir(0.35, -0.95, 0.12), dir(-0.45, -0.9, 0.05))
+    leg(b, 'r', dir(0.45, -0.9, -0.1), dir(-0.35, -0.95, -0.08))
     slackHands(b, 0.6)
   },
 }
