@@ -118,7 +118,7 @@ import { statusIcons } from './rules/status.ts'
 import { NERVE, settle, drift, jolt, dawnNerve, nerveEffects, nerveWord, loadNerve, type NerveEffects } from './rules/nerve.ts'
 import { WOUNDS, Wounds, woundKind, woundPart, type Part, type WoundKind } from './wounds.ts'
 import { KITCHEN, foodMul, bedShort, rumToday } from './rules/kitchen.ts'
-import { WORKSHOP, Wear, wearShot, wearBlow, repairCost, kitRepair, condWord } from './rules/workshop.ts'
+import { WORKSHOP, Wear, wearShot, wearBlow, repairCost, kitRepair, condWord, wearMul, jamChance, breakChance } from './rules/workshop.ts'
 import { MODS, MOD_ORDER, canFit, type ModId } from './rules/mods.ts'
 import { MELEE, type MeleeId } from './rules/melee.ts'
 import { Sacks } from './sacks.ts'
@@ -426,6 +426,7 @@ export class Game {
     this.inv.load(null); this.sacks?.clear()
     this.wounds.clear(); this.bandageT = 0; this.rot.cure()
     this.nerve = NERVE.start; this.deadSeen.clear()
+    this.combat.vm.jams.clear(); this.combat.vm.clearTime = WORKSHOP.clearSec
     this.search.group.visible = mode === 'stand'; this.search.reset()
     this.dumpMesh.visible = mode === 'stand'
     this.facilityModels.mesh.visible = mode === 'stand'
@@ -690,7 +691,7 @@ export class Game {
       case 'repairKit': { // Step 66: patches up the gun in your hands
         const k = `gun:${vm.gun.id}`, was = this.wear.get(k)
         if (was >= 0.995) return `The ${vm.gun.name.toLowerCase()} is in good order`
-        this.inv.remove(id); this.wear.set(k, kitRepair(was))
+        this.inv.remove(id); this.wear.set(k, kitRepair(was)); vm.jams.delete(vm.gun.id) // (and any jam freed)
         this.audio.play('clip', { volume: 0.6, group: 'effects', rate: 0.8 })
         return `${vm.gun.name}: ${Math.round(was * 100)}% -> ${Math.round(this.wear.get(k) * 100)}%`
       }
@@ -837,7 +838,7 @@ export class Game {
       const k = a.slice(7), cost = repairCost(this.wear.get(k), lv)
       if (cost === null || c.supplies.materials < cost) return
       c.supplies = addStock(c.supplies, { materials: -cost })
-      this.wear.set(k, 1)
+      this.wear.set(k, 1); if (k.startsWith('gun:')) this.combat.vm.jams.delete(k.slice(4) as GunId)
       this.audio.play('clip', { volume: 0.7, group: 'effects', rate: 0.8 })
       bus.emit('repaired', { weapon: k, cost })
     } else if (a.startsWith('mod-')) {
@@ -1135,9 +1136,18 @@ export class Game {
     bus.on('waveStart', () => { this.barricades.state.newWave(); this.dropRules.newRound(); if (this.state.mode === 'hold' && this.horde.wave > 1) this.rot.round() }) // Step 69: Trench Rot grows each round
     bus.on('shotFired', (e) => {
       this.lastShot = this.time
-      if (this.state.mode === 'stand' && !e.mounted) this.wear.set(`gun:${e.gun}`, wearShot(this.wear.get(`gun:${e.gun}`), e.gun)) // Step 66
+      if (this.state.mode !== 'stand' || e.mounted) return
+      // Step 66: each shot wears the gun (Step 73: faster in rain and out in the mud); a worn one can jam
+      const k = `gun:${e.gun}`
+      this.wear.set(k, wearShot(this.wear.get(k), e.gun, this.wearNow()))
+      const vm = this.combat.vm
+      if (vm.gun.id === e.gun && Math.random() < jamChance(this.wear.get(k))) {
+        vm.jam()
+        this.combat.hud.banner('', `${vm.gun.name} jammed: reload to clear it`, 1.8)
+        bus.emit('jammed', { weapon: e.gun })
+      }
     })
-    bus.on('zombieHit', (e) => { if (this.state.mode === 'stand' && e.weapon === 'melee' && e.by === 'player') this.wear.set(`melee:${this.melee.owned}`, wearBlow(this.wear.get(`melee:${this.melee.owned}`), this.melee.owned)) })
+    bus.on('zombieHit', (e) => { if (e.weapon === 'melee' && e.by === 'player') this.bladeBlow() })
     bus.on('noise', (n) => this.horde.hear(n)) // Step 47: zombies listen
     bus.on('gasBurst', (b) => this.gas.add(b.at.x, b.at.y, b.at.z)) // Step 51: a Gasbag burst
     bus.on('roar', (r) => this.audio.play('roar', { at: new THREE.Vector3(r.at.x, r.at.y, r.at.z), ref: 10, volume: 1, group: 'voice', rate: 0.85 })) // Step 54
@@ -2095,6 +2105,25 @@ export class Game {
     this.aimShake = this.state.state === 'campaignNight' ? e.shake : 0
     this.needDrain = this.state.state === 'campaignNight' ? e.drain : 0 // (stops health coming back, like bleeding)
     if (e.drain > 0 && live && !this.over && !this.downed && this.state.state === 'campaignNight') { this.hp -= e.drain * dt; if (this.hp <= 0) this.goDown() }
+  }
+
+  /** A blow of yours landed with the blade. */
+  private bladeBlow(): void {
+    if (this.state.mode !== 'stand' || this.melee.owned === 'butt') return
+    // Step 66: each blow that lands wears the blade (Step 73: faster in rain and mud); a worn one can snap
+    const id = this.melee.owned, k = `melee:${id}`
+    this.wear.set(k, wearBlow(this.wear.get(k), id, this.wearNow()))
+    if (Math.random() < breakChance(this.wear.get(k))) {
+      this.melee.owned = 'butt'; this.combat.vm.meleeTool = 'butt'; this.wear.set(k, 1)
+      this.audio.play('chop', { volume: 0.8, rate: 1.6, group: 'effects' })
+      this.combat.hud.banner('', `Your ${MELEE[id].name.toLowerCase()} snapped. Back to the rifle butt`, 2.2)
+      bus.emit('broke', { weapon: id })
+    }
+  }
+
+  /** Step 73: how fast weapons wear now: the night's weather, and the mud out past the parapet. */
+  private wearNow(): number {
+    return wearMul(this.campaign ? WEATHER[this.weather].wear : 1, this.player.pos.z < T.front - 0.5)
   }
 
   /** Step 71: nerve drifts toward where what's around puts it, jumps when a squad man dies near you, and low

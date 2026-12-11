@@ -24,6 +24,9 @@ export interface GameEvents {
   droppedOff: { items: number; stored: number }
   built: { slot: number; facility: string; level: number }
   repaired: { weapon: string; cost: number }
+  /** Step 73: a worn gun jammed; a worn blade snapped. */
+  jammed: { weapon: string }
+  broke: { weapon: string }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

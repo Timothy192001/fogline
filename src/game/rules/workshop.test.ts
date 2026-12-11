@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { WORKSHOP, wearShot, wearBlow, repairCost, kitRepair, condWord, Wear } from './workshop.ts'
+import { WORKSHOP, wearShot, wearBlow, repairCost, kitRepair, condWord, Wear, wearMul, jamChance, breakChance } from './workshop.ts'
 import { MOD_ORDER } from './mods.ts'
 import { ITEMS } from '../inventory.ts'
 
@@ -36,3 +36,15 @@ for (const m of MOD_ORDER) { const r = WORKSHOP.mods[m]; assert.ok(r && r.materi
   v.load(null); assert.deepEqual(v.toJSON(), {})
 }
 console.log('workshop ok')
+
+// Step 73: rain and mud wear faster; worn guns jam and worn blades snap, never above the line
+assert.equal(wearMul(1, false), 1)
+assert.ok(Math.abs(wearMul(1.5, true) - 1.5 * WORKSHOP.mudWear) < 1e-9)
+assert.ok(Math.abs((1 - wearShot(1, 'rifle', 2)) - 2 * WORKSHOP.wear.rifle!) < 1e-9)
+assert.ok(Math.abs((1 - wearBlow(1, 'bayonet', 1.5)) - 1.5 * WORKSHOP.meleeWear.bayonet!) < 1e-9)
+assert.equal(jamChance(1), 0); assert.equal(jamChance(WORKSHOP.jamBelow), 0)
+assert.ok(jamChance(0.15) > 0 && jamChance(0.15) < jamChance(0.05))
+assert.equal(jamChance(0), WORKSHOP.jamMax)
+assert.equal(breakChance(0.5), 0); assert.ok(breakChance(0.1) > 0); assert.equal(breakChance(0), 1)
+// a rifle in the rain, in the mud: a fresh one goes ~180 shots before it can jam
+{ let c = 1, n = 0; const m = wearMul(1.5, true); while (c >= WORKSHOP.jamBelow) { c = wearShot(c, 'rifle', m); n++ } assert.ok(n > 120 && n < 200, `shots ${n}`) }

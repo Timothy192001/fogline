@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 73: Durability and jams
+Next up: Step 74: Squad community
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -77,7 +77,7 @@ Next up: Step 73: Durability and jams
 | 70 | Hunger, thirst and tiredness (Last Stand only) | DONE | see git log | needs.ts (+test: rise over a test night as written, no health cost inside 10 minutes, eating/drinking/sleep, effects); rise in Last Stand nights; stamina, aim drift and (near 100) health drain; rations / water / rum bring them down; dawn resets by food and beds; saved; Kit screen words. Headless: thirst +6/min, at 99 health drains 0.25/s, ration -40, water -50, dawn tiredness 26 with 15 of 25 men short of a bed |
 | 71 | Nerve (morale and panic) | DONE | see git log | rules/nerve.ts (+test: settles, drifts, jolts, milder in Hold, dawn, effects, words); fog, dark, Howlers, low health, a squad man dying near pull it down; men, lanterns, kills, rum lift it; below 40 aim wander, slower reloads, muffle, heartbeat; below 15 a hand tremor; dawn reset by meals and beds; saved; Kit screen word. Squad nerve waits for Step 74. Headless: a man dying 2.6 m away 60→40, at 5 reloads ×1.26, rum +25, dawn 63 saved |
 | 72 | Status icons | DONE | see git log | rules/status.ts (+test: nothing when all is well, each level, every icon has a tip); 8 original line pictograms (bleeding, Trench Rot, gas, out of breath, shaken, hungry, thirsty, tired), pale / amber / red (red pulses); tap or hover for what it means. Desktop: a column on the right edge; phones: upright a column under the ◧ button, sideways a row along the top. touch-layout now checks them (all 16 clear). NEEDS PHONE TEST: tap the thirsty icon in a Last Stand night; the tip should read and fade after about 2.5 s without turning the view |
-| 73 | Durability and jams (Last Stand only) | TODO | | |
+| 73 | Durability and jams | DONE | see git log | Wear from Step 66 now runs faster in rain / storm (night.ts WEATHER.wear) and out in the mud past the parapet (x1.25). workshop.ts (+test): below 30% a shot can jam (up to 12% at 0), below 30% a blade can snap (certain at 0). Jammed: the trigger only clicks, reload clears it (0.8 s roll-and-yank animation); repairs free a jam. A snapped blade drops you to the rifle butt. Off in Hold the Line. Headless: a worn-out rifle jammed in 4 shots, reload cleared it, a worn bayonet snapped. NEEDS PHONE TEST: with a jammed rifle press R; the gun rolls over, the bolt clacks and it fires again |
 | 74 | The squad as a community | TODO | | |
 | 75 | Skills by doing | TODO | | |
 | 76 | Squad orders | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 73: Durability and jams
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 72/100
+Done: 73/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

@@ -1,7 +1,7 @@
 // The Workshop (plan Step 66): guns and blades wear with use in Last Stand, and the Workshop repairs them for
 // materials (cheaper each level); from level 2 it makes weapon mods from materials and scrap. A repair kit patches the
 // gun in your hands anywhere. Ammunition and demolition charges are crafting recipes (crafting.ts).
-// What a worn gun does (jams) comes in Step 73. Plain code: no three, no page, so it can be tested.
+// Worn guns jam and worn blades snap (Step 73); rain, storms and the mud out in the field wear them faster. Plain code: no three, no page, so it can be tested.
 import type { ItemId } from '../inventory.ts'
 import type { ModId } from './mods.ts'
 
@@ -16,6 +16,15 @@ export const WORKSHOP = {
   repairPer10: [0, 1, 0.75, 0.5],
   /** What a repair kit puts back (used from the Kit screen on the gun in your hands). */
   kit: 0.4,
+  /** Step 73: out in the field's mud, wear x this (the night's weather multiplies it too: night.ts WEATHER.wear). */
+  mudWear: 1.25,
+  /** Below this condition a gun can jam: the chance a shot, rising to `jamMax` at 0. Clearing takes `clearSec`. */
+  jamBelow: 0.3,
+  jamMax: 0.12,
+  clearSec: 0.8,
+  /** Below this a blade can snap on a blow that lands: the chance rising to `breakMax` just before 0 (at 0 it snaps). */
+  breakBelow: 0.3,
+  breakMax: 0.15,
   /** Mods are made from this Workshop level; each costs section materials and items you carry or have in the dump. */
   modsFrom: 2,
   mods: {
@@ -30,10 +39,24 @@ export const WORKSHOP = {
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
 
 /** Condition after one shot from `gun`. */
-export function wearShot(cond: number, gun: string): number { return clamp01(cond - (WORKSHOP.wear[gun] ?? WORKSHOP.wearDefault)) }
+export function wearShot(cond: number, gun: string, mul = 1): number { return clamp01(cond - (WORKSHOP.wear[gun] ?? WORKSHOP.wearDefault) * mul) }
 
 /** Condition after one blow that lands with `melee` (the rifle butt and anything unlisted don't wear). */
-export function wearBlow(cond: number, melee: string): number { return clamp01(cond - (WORKSHOP.meleeWear[melee] ?? 0)) }
+export function wearBlow(cond: number, melee: string, mul = 1): number { return clamp01(cond - (WORKSHOP.meleeWear[melee] ?? 0) * mul) }
+
+/** Step 73: how much faster things wear tonight (`weather`: the night's WEATHER.wear) and here (`mud`: out in the field). */
+export function wearMul(weather: number, mud: boolean): number { return weather * (mud ? WORKSHOP.mudWear : 1) }
+
+/** Step 73: the chance a shot jams the gun at this condition. */
+export function jamChance(cond: number): number {
+  return cond >= WORKSHOP.jamBelow ? 0 : WORKSHOP.jamMax * (1 - cond / WORKSHOP.jamBelow)
+}
+
+/** Step 73: the chance a blow that lands snaps the blade at this condition (worn right out: it snaps). */
+export function breakChance(cond: number): number {
+  if (cond <= 0) return 1
+  return cond >= WORKSHOP.breakBelow ? 0 : WORKSHOP.breakMax * (1 - cond / WORKSHOP.breakBelow)
+}
 
 /** Materials to put a weapon back to new at a Workshop of this level; null if there's no Workshop or nothing to mend. */
 export function repairCost(cond: number, level: number): number | null {

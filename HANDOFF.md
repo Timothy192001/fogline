@@ -678,6 +678,14 @@ stamina's `winded`. Placement in style.css: desktop a column on the right edge a
 under the ◧ button, sideways a row along the top between pause and Pay. tools/touch-layout.cjs now shows all 8 and
 checks `.status` too. The BLEEDING / Bandaging text by the health bar stays (it counts the bandaging down).
 
+**Durability and jams (Step 73, Last Stand only):** rules/workshop.ts gains `mudWear`, `jamBelow` / `jamMax`,
+`clearSec`, `breakBelow` / `breakMax` and `wearMul`, `jamChance`, `breakChance` (tested). `game.wearNow()`: the
+night's weather wear (night.ts `WEATHER.wear`: rain 1.5, storm 1.8, fog 1.2) times the mud past the parapet. Each
+shot can jam the held gun (`vm.jam()`; `vm.jams` is per gun); a jammed gun's trigger only clicks and the reload
+button starts the 'clear' state (a roll-and-yank animation, bolt sounds, `clearTime` x the reload slow-downs). A kit
+or Workshop repair frees the jam. `game.bladeBlow()` wears the blade on each landed blow and may snap it (back to the
+rifle butt, its wear reset). Events `jammed`, `broke`.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -768,6 +776,7 @@ checks `.status` too. The BLEEDING / Bandaging text by the health bar stays (it 
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Jams and snapped blades: when they start, how likely, how long clearing takes, the mud's extra wear: `WORKSHOP` (src/game/rules/workshop.ts); the weather's extra wear: `WEATHER.*.wear` (src/game/rules/night.ts).
 - Status icons: when each turns pale, amber, red, and the words a tap shows: `STATUS`, `STATUS_TIP` (src/game/rules/status.ts); where they sit: `.status` in src/style.css.
 - Nerve: what pulls it down and lifts it, how fast, the jumps, dawn, when its effects start and how strong: `NERVE` (src/game/rules/nerve.ts).
 - Hunger, thirst, tiredness: how fast they rise, what eating and sleep do, when they start to cost: `NEEDS` (src/game/needs.ts).

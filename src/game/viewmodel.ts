@@ -17,7 +17,7 @@ const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 /** 0..1 over [a, b] of t, eased. */
 const seg = (t: number, a: number, b: number) => ease((t - a) / (b - a))
 
-type State = 'ready' | 'cycle' | 'reload' | 'lower' | 'raise'
+type State = 'ready' | 'cycle' | 'reload' | 'lower' | 'raise' | 'clear'
 
 interface Held {
   def: GunDef
@@ -708,12 +708,19 @@ export class ViewModel {
   private sunWorld = new THREE.Vector3(0, 1, 0)
 
   // ---------------------------------------------------------------- controls
+  /** Step 73: guns that are jammed (the trigger only clicks until a reload press clears it), and how long clearing takes. */
+  readonly jams = new Set<GunId>()
+  clearTime = 0.8
+  get jammed(): boolean { return this.jams.has(this.held.def.id) }
+  jam(): void { this.jams.add(this.held.def.id) }
+
   trigger(pressed: boolean, held: boolean): void {
     const d = this.held.def
     // a shotgun being loaded a shell at a time can fire as soon as there's one in it
     if (this.state === 'reload' && d.id === 'shotgun' && pressed && this.held.ammo > 0) { this.endShellLoad(); this.state = 'ready'; this.cooldown = 0 }
     if (this.state !== 'ready' || this.cooldown > 0 || this.drinkT >= 0) return
     if (!(pressed || (held && d.auto))) return
+    if (this.jammed) { if (pressed) this.ev.sound('dry'); return }
     if (this.held.ammo <= 0) {
       if (pressed) { this.ev.sound('dry'); this.reload() }
       return
@@ -724,6 +731,7 @@ export class ViewModel {
   private pendingReload = false
   reload(): void {
     const h = this.held
+    if (this.jammed) { if (this.state === 'ready') { this.state = 'clear'; this.t = 0 }; return } // Step 73: clear the jam first
     if (h.ammo >= h.def.mag || h.spare <= 0) return
     // pressed while working the bolt: do it straight after
     if (this.state === 'cycle') { this.pendingReload = true; return }
@@ -988,6 +996,18 @@ export class ViewModel {
     } else if (this.state === 'reload') {
       const k = this.reloadTimeline(rdt, handR, handL, pos, rot)
       showL = k
+    } else if (this.state === 'clear') {
+      // Step 73: clearing a jam: the gun rolled over, a hard yank at the action, a shake, and back
+      const T = this.clearTime * this.reloadMul, u = Math.min(1, this.t / T)
+      const roll = Math.sin(Math.PI * u)
+      rot.z -= roll * 0.55; pos.x -= roll * 0.03; pos.y -= roll * 0.03
+      const yank = seg(u, 0.35, 0.45) - seg(u, 0.55, 0.7)
+      pos.z += yank * 0.03
+      if (u > 0.6 && u < 0.8) rot.x += Math.sin(this.t * 60) * 0.02
+      this.cue(this.t, 0.3 * T, 'bolt_up')
+      this.cue(this.t, 0.4 * T, 'bolt_back')
+      this.cue(this.t, 0.6 * T, 'bolt_fwd')
+      if (u >= 1) { this.jams.delete(id); this.state = 'ready' }
     } else if (this.state === 'lower' || this.state === 'raise') {
       const d = 0.28 * (h.def.swap ?? 1) // a sling (Step 44) brings it up faster
       const u = Math.min(1, this.t / d)
