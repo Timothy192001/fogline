@@ -75,6 +75,9 @@ export class Zombie {
   slow = 1
   /** Seconds left burning (flamethrower, Step 41): it panics, faster and lurching. */
   burn = 0
+  /** Seconds left knocked flat by a club (Step 42): it lies on its back, then gets up. */
+  stun = 0
+  private stunLen = 1
   /** The horde moves it itself (climbing over the parapet). */
   manual = false
   /** tear: outside a barricade, pulling the sandbags off (Step 21). */
@@ -129,6 +132,8 @@ export class Zombie {
     this.hitCooldown = 0
     this.slow = 1
     this.deadT = 0
+    this.stun = 0
+    this.c.model.position.z = 0
     restoreLimbs(this.c, this.limbs)
     const arm = this.kind === 'tank' ? ZOMBIES.arm.tank : ZOMBIES.arm.normal, leg = this.kind === 'tank' ? ZOMBIES.leg.tank : ZOMBIES.leg.normal
     this.limbHp = { upperarm_l: arm, upperarm_r: arm, forearm_l: arm * 0.8, forearm_r: arm * 0.8, thigh_l: leg, thigh_r: leg, shin_l: leg * 0.8, shin_r: leg * 0.8 }
@@ -139,6 +144,14 @@ export class Zombie {
     this.body.current = ''
     this.loco()
     this.c.root.visible = true
+  }
+
+  /** Knocked flat for `secs` (the trench club, Step 42): no walking or swinging until it's up again. */
+  knockDown(secs: number): void {
+    if (this.crawling) { this.hitCooldown = Math.max(this.hitCooldown, secs * 0.6); return }
+    this.stun = this.stunLen = secs
+    this.hitCooldown = Math.max(this.hitCooldown, secs)
+    this.swing = 0
   }
 
   /** Swing at whoever is in front (the horde deals the damage). */
@@ -171,6 +184,7 @@ export class Zombie {
       if (this.swing > 0) sp *= 0.15
       sp *= this.slow * this.react.slow
       if (this.burn > 0) sp *= FLAME.panic
+      if (this.stun > 0) sp = 0
       // crawlers pull in surges
       const surge = this.crawling ? 0.45 + 0.55 * Math.max(0, Math.sin(this.time * 2.2 + this.seed * 6)) : 1
       let sx = this.steerX, sz = this.steerZ
@@ -200,7 +214,7 @@ export class Zombie {
       this.c.model.position.set(0, k * 0.16, -k * 0.95)
       if (this.alive && this.swing <= 0 && this.body.current !== 'Idle_Loop') this.body.play('Idle_Loop', 0.2)
     }
-    if (this.alive && !this.manual && !this.crawling && this.swing <= 0) walkGait(this.body, Math.hypot(this.steerX, this.steerZ) * this.speed * this.slow)
+    if (this.alive && !this.manual && !this.crawling && this.swing <= 0 && this.stun <= 0) walkGait(this.body, Math.hypot(this.steerX, this.steerZ) * this.speed * this.slow)
     this.body.update(dt)
     holdSevered(this.c, this.limbs)
     const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }
@@ -213,6 +227,18 @@ export class Zombie {
       this.body.twist('spine_02', this.flinchDir, this.flinch * 0.35)
     }
     this.react.update(dt, this.body, this.c.root, this.c.model, !this.manual, !this.crawling)
+    if (this.stun > 0 && this.crawling) this.stun = 0 // lost a leg while down: it crawls (its own pose)
+    if (this.stun > 0) {
+      // knocked flat: over onto its back fast, lie there, get up over the last third
+      this.stun = Math.max(0, this.stun - dt)
+      const u = 1 - this.stun / this.stunLen
+      const k = this.alive ? Math.min(1, u / 0.12, (1 - u) / 0.32) : 0
+      const e = k * k * (3 - 2 * k)
+      this.c.model.rotation.x = -e * 1.3
+      this.c.model.position.z = e * 0.25
+      this.c.model.position.y += e * 0.1
+      if (this.stun <= 0 || !this.alive) { this.stun = 0; if (this.alive) { this.c.model.rotation.x = 0; this.c.model.position.z = 0 } }
+    }
     // feet on the uneven mud (gait.ts); close ones only, where you can see the feet
     if (!this.crawling && this.camDist < FEET.range[FEET.tier()]) plantFeet(this.body, groundAt, this.pos.y, this.react.baseY, this.alive && !this.manual ? 1 : 0, dt)
     if (!this.alive && !this.crawling) settleCorpse(this.body, groundAt, dt) // Characters: dead over a drop tip down onto the ground

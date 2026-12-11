@@ -19,8 +19,8 @@ export interface Usable {
   button?: string
   /** Pay it costs (Step 19 on); shown in the prompt. */
   cost?: () => number
-  /** Seconds to hold use (0: a press). */
-  hold?: number
+  /** Seconds to hold use (0: a press); a function where it changes (the entrenching tool digs faster, Step 42). */
+  hold?: number | (() => number)
   /** Do it. Return a line for the HUD banner, or nothing. */
   use: () => string | void
 }
@@ -48,7 +48,7 @@ export class Interact {
     if (u !== this.current) this.progress = 0
     this.current = u
     if (!u) return null
-    const hold = u.hold ?? 0
+    const hold = typeof u.hold === 'function' ? u.hold() : u.hold ?? 0
     const step = holdStep(this.progress, hold > 0 ? held : press, hold, dt)
     this.progress = step.progress
     if (!step.done) return null

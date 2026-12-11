@@ -187,7 +187,7 @@ export class Game {
   flameFx!: FlameScene
   readonly burns = new Burns<Zombie>()
   private hissT = 0
-  /** Rifle-butt strikes (melee.ts, Step 11). */
+  /** Rifle-butt strikes (melee.ts, Step 11); the bayonet, club and entrenching tool (Step 42). */
   readonly melee = new Melee(this)
   /** Footsteps, landings, ladders make noise (footnoise.ts, Step 12). */
   feet!: FootNoise
@@ -255,6 +255,7 @@ export class Game {
     this.traps.reset()
     this.grenadeBag.reset(); this.grenades.clear(); this.cook = null
     this.burns.clear(); this.flameFx.clear()
+    this.melee.owned = 'butt'; this.combat.vm.meleeTool = 'butt'
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
     ;(this.stage.scene.fog as THREE.FogExp2).color.copy(this.fogBase); (this.stage.scene.background as THREE.Color).copy(this.fogBase)
     this.drops.clear(); this.dropRules.newRound(); this.dropRules.last = -1e9; this.buffs.clear(); this.applyBuffs()
@@ -597,10 +598,11 @@ export class Game {
     })
     this.crate.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), (a) => this.gates.state.isOpen(a), () => this.carry)
     this.racks.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), (a) => this.gates.state.isOpen(a), () => this.carry)
+    this.racks.registerMelee(this.interact, () => this.melee.owned, (id) => { this.melee.owned = id; this.combat.vm.meleeTool = id }, (cost, why) => this.wallet.spend(cost, why), (a) => this.gates.state.isOpen(a))
     // barricades: from the fire step, hold use to put a layer of sandbags back (10 Pay each, capped per wave)
     const line = this.barricades
     line.xs.forEach((bx, i) => this.interact.add({
-      id: `barricade${i}`, at: line.at(i), button: 'FIX', hold: BARRICADE.repair,
+      id: `barricade${i}`, at: line.at(i), button: 'FIX', hold: () => BARRICADE.repair * this.melee.carried.dig,
       inReach: (p) => Math.abs(p.x - bx) < 1.5 && p.z < T.stepEdge + 0.35 && p.y > T.step - 0.3,
       enabled: () => this.state.mode === 'hold' && line.state.layers[i] < BARRICADE.segments,
       label: () => `rebuild the barricade (${line.state.layers[i]} / ${BARRICADE.segments})`,

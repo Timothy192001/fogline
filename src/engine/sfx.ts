@@ -256,6 +256,33 @@ function swoosh(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** A bayonet thrust (Step 42): a short, thin rush of air with a faint ring of steel. */
+function stab(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.2, (d, sr) => {
+    const n = noise(d.length, seed + 520)
+    highpass(n, sr, 1400); lowpass(n, sr, 5200)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, u = i / d.length
+      d[i] = n[i] * Math.sin(Math.PI * Math.min(1, u * 1.6)) ** 3 + Math.sin(2 * Math.PI * (3150 + seed * 140) * t) * Math.exp(-t / 0.06) * 0.08
+    }
+    normalise(d, 0.55)
+  })
+}
+
+/** The entrenching tool's blade biting in (Step 42): a wet thunk with a short clang of the steel. */
+function chop(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.3, (d, sr) => {
+    const n = noise(d.length, seed + 610)
+    lowpass(n, sr, 1700)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = n[i] * Math.exp(-t / 0.04) * 1.4 + Math.sin(2 * Math.PI * (95 - t * 90) * t) * Math.exp(-t / 0.06) * 0.7 +
+        (Math.sin(2 * Math.PI * (1870 + seed * 90) * t) + 0.6 * Math.sin(2 * Math.PI * (2930 + seed * 70) * t)) * Math.exp(-t / 0.05) * 0.12
+    }
+    normalise(d, 0.8)
+  })
+}
+
 /**
  * An officer's trench whistle (a pea whistle): a shrill ~3 kHz note with the pea's fast, uneven trill,
  * a little breath, and the blasts given (seconds, gap between). seed varies the pitch and trill.
@@ -687,6 +714,8 @@ export const SFX: Record<string, Maker> = {
   whistle_short: (c) => variants(2, (s) => whistle(c, s + 3, [0.45])),
   breath: (c) => variants(3, (s) => breath(c, s)),
   swing: (c) => variants(3, (s) => swoosh(c, s)),
+  stab: (c) => variants(3, (s) => stab(c, s)),
+  chop: (c) => variants(3, (s) => chop(c, s)),
   engine: (c) => [engine(c, 1, true)],
   cork: (c) => variants(2, (s) => cork(c, s)),
   gulp: (c) => variants(2, (s) => gulp(c, s)),

@@ -1,15 +1,24 @@
-// Melee (plan Step 11): a rifle-butt strike (the bayonet, club and entrenching tool come in Step 42).
+// Melee (plan Step 11): a rifle-butt strike. Step 42: carry one melee weapon (bayonet, trench club or
+// entrenching tool), bought or taken from its rack; each swings, sounds and hits its own way.
 // V / middle mouse, phone MELEE, controller right stick click. The blow lands a moment after the press on
 // the nearest zombie in front of you (rules/melee.ts); where the crosshair is decides head or body.
 import * as THREE from 'three'
 import type { Game } from './game.ts'
-import { MELEE, pickTarget, meleeDamage, type MeleeDef } from './rules/melee.ts'
+import { MELEE, pickTargets, meleeDamage, meleeFor, type MeleeDef, type MeleeId } from './rules/melee.ts'
+import type { Zombie } from './zombie.ts'
 import { STAMINA } from './stamina.ts'
 import { bus, at } from './events.ts'
 import type { PartId } from './limbs.ts'
 
 export class Melee {
-  def: MeleeDef = MELEE.butt
+  /** The melee weapon carried (Step 42); `butt` when none. */
+  owned: MeleeId = 'butt'
+  /** The blow you strike now (the bayonet only on a rifle that takes it). */
+  get def(): MeleeDef { return meleeFor(this.owned, this.game.combat.vm.gun.id) }
+  /** The weapon carried, whatever is in your hands (its digging help). */
+  get carried(): MeleeDef { return MELEE[this.owned] }
+  /** The swing in progress keeps its weapon even if the gun changes. */
+  private cur: MeleeDef = MELEE.butt
   /** Time into the current swing (-1: ready). */
   private t = -1
   private len = 0
@@ -27,15 +36,16 @@ export class Melee {
   swing(): boolean {
     if (this.t >= 0) return false
     const g = this.game
+    const d = (this.cur = this.def)
     const slow = 1 + 0.6 * g.stamina.winded
-    this.len = (this.def.windup + this.def.recover) * slow
-    this.landAt = this.def.windup * slow
+    this.len = (d.windup + d.recover) * slow
+    this.landAt = d.windup * slow
     this.t = 0
     this.landed = false
-    g.stamina.spend(this.def.stamina ?? STAMINA.meleeCost)
-    g.combat.vm.bash(this.len)
+    g.stamina.spend(d.stamina ?? STAMINA.meleeCost)
+    g.combat.vm.bash(this.len, d.id as MeleeId, d.windup / (d.windup + d.recover))
     g.third.bash(this.len)
-    g.audio.play('swing', { volume: 0.7, group: 'effects', rate: 0.9 + Math.random() * 0.2 })
+    g.audio.play(d.sound, { volume: 0.7, group: 'effects', rate: d.rate * (0.9 + Math.random() * 0.2) })
     return true
   }
 
@@ -48,35 +58,45 @@ export class Melee {
 
   private land(): void {
     const g = this.game
+    const d = this.cur
     const p = g.player.pos
     const zs = g.horde.all
-    const i = pickTarget(zs.map((z) => ({ x: z.pos.x, z: z.pos.z, alive: z.alive && z.c.root.visible })), p.x, p.z, g.player.yaw, this.def)
-    if (i < 0) return
-    const z = zs[i]
+    const idx = pickTargets(zs.map((z) => ({ x: z.pos.x, z: z.pos.z, alive: z.alive && z.c.root.visible })), p.x, p.z, g.player.yaw, d)
+    if (!idx.length) return
     // the crosshair decides: on the head (and close enough to swing at it) or anywhere else
     const cam = g.stage.camera
     const o = cam.getWorldPosition(new THREE.Vector3())
     const look = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
-    const tr = g.combat.trace(o, look, o.distanceTo(p) + this.def.reach + 1.5)
+    const tr = g.combat.trace(o, look, o.distanceTo(p) + d.reach + 1.5)
+    idx.forEach((i, n) => this.strike(zs[i], d, tr.zombie === zs[i] ? tr.part : undefined, n === 0))
+  }
+
+  /** One blow on z (`part`: where the crosshair is on it, if it is). The first of a swing shakes the view. */
+  private strike(z: Zombie, d: MeleeDef, aimed: PartId | null | undefined, first: boolean): void {
+    const g = this.game
+    const p = g.player.pos
     let part: PartId = 'torso'
     let kind: 'head' | 'torso' | 'limb' = 'torso'
-    if (tr.zombie === z && tr.part) {
-      part = tr.part
+    if (aimed) {
+      part = aimed
       kind = part === 'head' ? 'head' : part === 'torso' || part === 'pelvis' ? 'torso' : 'limb'
     }
     if (kind === 'head' && z.kind === 'tank') { part = 'torso'; kind = 'torso' } // a tank's head is too high and too hard
-    const md = meleeDamage(this.def, z.kind, kind)
+    const md = meleeDamage(d, z.kind, kind)
     const amount = md.amount, kills = md.kills || g.combat.sharp // Sharp Steel (Step 31)
     this.dir.set(z.pos.x - p.x, 0, z.pos.z - p.z).normalize()
     const wasAlive = z.alive
     const hit = kind === 'head' && !kills ? z.damage('torso', amount, this.dir, false) : z.damage(part, kills ? 9999 : amount, this.dir, false)
-    // shove it back a little (not tanks)
-    if (z.kind !== 'tank') z.pos.addScaledVector(this.dir, this.def.knock)
+    // shove it back (not tanks); the club knocks it flat
+    if (z.kind !== 'tank') {
+      z.pos.addScaledVector(this.dir, d.knock)
+      if (d.stun > 0 && z.alive) z.knockDown(d.stun)
+    }
     const pt = z.chest(new THREE.Vector3())
     g.combat.gore.hit(pt, this.dir, kind === 'head', z.c)
-    g.audio.play('flesh', { at: pt, volume: 1, ref: 4, rate: 0.75 })
-    g.audio.play('thud', { at: pt, volume: 0.8, ref: 4 })
-    g.player.shake(0.12)
+    g.audio.play('flesh', { at: pt, volume: 1, ref: 4, rate: d.id === 'bayonet' ? 1.1 : 0.75 })
+    g.audio.play(d.blow, { at: pt, volume: 0.8, ref: 4, rate: d.id === 'club' ? 0.8 : 1 })
+    if (first) g.player.shake(d.id === 'club' ? 0.2 : 0.12)
     g.combat.hud.hit(hit.result === 'hit' ? 'hit' : hit.result)
     if (wasAlive) {
       bus.emit('zombieHit', { kind: z.kind, part, weapon: 'melee', by: 'player', result: hit.result, at: at(pt) })

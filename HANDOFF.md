@@ -327,6 +327,17 @@ panic and lurch side to side (zombie.ts `burn`). Effects in src/game/flame.ts (`
 billboards, flames on bodies, one shared fire light, and at night the fog turns orange near a fire). Armourer
 upgrade: Dragon's Breath (double damage). perf-check has a `burn` view (a crowd all alight, stream firing).
 
+**Melee weapons (Step 42):** rules in src/game/rules/melee.ts (`MELEE`: the rifle butt plus `bayonet`, `club`, `spade`,
+each with reach, swing cone, timing, damage, stamina, `hits` (the club takes two), `stun` (the club knocks a zombie flat
+for 1.6 s: zombie.ts `knockDown`), `dig` (the entrenching tool rebuilds barricades in half the time), sounds and price;
+`pickTargets`, `meleeFor` (the bayonet only works on a gun in `BAYONET_GUNS`, otherwise you strike with the butt),
+`meleeOffer`; tested). You carry one; take another and yours goes back on its rack. Racks (`MELEE_RACKS`, drawn by
+racks.ts): bayonet 500 Pay (fire trench back wall, x 3), trench club 900 (x 16), entrenching tool free (support line
+front wall, x -11). Models in src/game/meleemodels.ts. First person: the bayonet shows fixed under the rifle's muzzle
+and the melee becomes a straight thrust; with the club or spade the gun drops away low left and the right hand swings
+the tool (viewmodel.ts `poseTool`). New code-made sounds: `stab`, `chop`. Not done: third person still shows the
+rifle-butt jab for every melee weapon. In Last Stand the entrenching tool is to be found by looting (Step 59).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -454,7 +465,8 @@ upgrade: Dragon's Breath (double damage). perf-check has a `burn` view (a crowd 
 - How far sounds carry (for zombie hearing, Step 47): `NOISE` in `src/game/events.ts` (guns, flares, shells, and
   `NOISE.move`: sprint 14 m, walk 6, crouch 2, landing 8, ladder 5).
 - Stamina (sprint length, rest, costs of swings and vaults): `STAMINA` in `src/game/stamina.ts`.
-- Melee reach, swing speed, damage, shove: `MELEE` in `src/game/rules/melee.ts`.
+- Melee weapons (reach, swing speed, damage, shove, knock-down, digging, prices) and where their racks hang: `MELEE` and
+  `MELEE_RACKS` in `src/game/rules/melee.ts`.
 - Vaulting (how high, how far, how long): `VAULT` in `src/game/rules/vault.ts`.
 - Going down and revives: `DOWN` in `src/game/game.ts` (bleed-out 25 s, crawl speed, health after) and `REVIVE` in
   `src/game/squad.ts` (how far a man will come, run speed, 4 s to revive).

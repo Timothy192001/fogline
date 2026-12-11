@@ -4,7 +4,8 @@
 // Also owns the gun "state machine": ammo, firing rate, working the bolt, reloading, swapping, and
 // all the hand-made animations (no animation files: positions are eased along small timelines).
 import * as THREE from 'three'
-import { swingCurve } from './rules/melee.ts'
+import { swingCurve, BAYONET_GUNS, type MeleeId } from './rules/melee.ts'
+import { buildBayonet, buildClub, buildSpade } from './meleemodels.ts'
 import { buildGun, caseGeometry, gunMats, GUNS, shellGeometry, type GunDef, type GunId, type GunModel } from './guns.ts'
 import type { Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
@@ -403,8 +404,15 @@ export class ViewModel {
   /** Melee (Step 11): time into the jab, and its length. */
   private bashT = -1
   private bashLen = 0.5
-  /** Start the melee jab (first person). */
-  bash(len: number): void { this.bashT = 0; this.bashLen = len }
+  /** What the swing is (Step 42): the gun's butt, the bayonet's stab, or the club / spade in the free hand; and where in it the blow lands (0..1). */
+  private bashTool: MeleeId = 'butt'
+  private bashLand = 0.25
+  /** The melee weapon carried (the game sets it): the bayonet shows on the rifles that take it. */
+  meleeTool: MeleeId = 'butt'
+  private bayonets: THREE.Object3D[] = []
+  private tools: Partial<Record<MeleeId, THREE.Group>> = {}
+  /** Start the melee swing (first person). */
+  bash(len: number, tool: MeleeId = 'butt', land = 0.25): void { this.bashT = 0; this.bashLen = len; this.bashTool = tool; this.bashLand = land }
   stride = 0
   private v = new THREE.Vector3()
   private v2 = new THREE.Vector3()
@@ -429,6 +437,20 @@ export class ViewModel {
       model.root.visible = false
       this.rig.add(model.root)
       this.guns.set(id, { def, base: def, model, ammo: def.mag, spare: def.spare })
+      if (BAYONET_GUNS.includes(id)) {
+        // Step 42: the bayonet fixed under the muzzle, shown when carried
+        const b = buildBayonet()
+        b.position.copy(model.muzzle).add(new THREE.Vector3(0, -0.004, 0.05))
+        b.visible = false
+        model.root.add(b)
+        this.bayonets.push(b)
+      }
+    }
+    for (const [k, f] of [['club', buildClub], ['spade', buildSpade]] as const) {
+      const t = f()
+      t.visible = false
+      this.scene.add(t)
+      this.tools[k] = t
     }
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: flashTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
     this.flash.visible = false
@@ -689,6 +711,24 @@ export class ViewModel {
   /** Box-magazine guns: the slide's place, 1 = all the way back; it stays back on an empty pistol. */
   private slideK = 0
 
+  /** The club or spade along its swing, u 0..1 (Step 42): up from below, raised, the blow at bashLand, through and away.
+   *  Poses in camera space: [x, y, z, tilt back (rx), tilt left (rz)]. */
+  private poseTool(t: THREE.Group, kind: MeleeId, u: number): void {
+    const L = this.bashLand
+    // the hand stays low (in camera space, x right, y up, z back); the tool's head does the travelling
+    const keys: [number, number[]][] = kind === 'club'
+      ? [[0, [0.32, -0.5, -0.4, 0, -0.3]], [L * 0.8, [0.26, -0.12, -0.42, 0.25, -0.6]], [L, [0.02, -0.2, -0.5, -0.3, 1.35]], [Math.min(0.9, L + 0.18), [-0.2, -0.32, -0.45, -0.5, 1.8]], [1, [-0.3, -0.7, -0.4, -0.6, 2]]]
+      : [[0, [0.2, -0.55, -0.4, 0, -0.1]], [L * 0.8, [0.14, -0.1, -0.42, 0.35, -0.15]], [L, [0.06, -0.2, -0.52, -0.9, 0.05]], [Math.min(0.9, L + 0.2), [0.05, -0.32, -0.48, -1.2, 0.1]], [1, [0.08, -0.75, -0.4, -1.3, 0.1]]]
+    let i = 0
+    while (i < keys.length - 2 && u > keys[i + 1][0]) i++
+    const [u0, a] = keys[i], [u1, b] = keys[i + 1]
+    let f = THREE.MathUtils.clamp((u - u0) / Math.max(1e-4, u1 - u0), 0, 1)
+    f = f * f * (3 - 2 * f)
+    const v = a.map((x, j) => x + (b[j] - x) * f)
+    t.position.set(v[0], v[1], v[2])
+    t.rotation.set(v[3], 0, v[4], 'ZXY')
+  }
+
   private ejectCase(kind: CaseKind, from?: THREE.Vector3, dir?: THREE.Vector3): void {
     let m: THREE.Object3D
     if (kind === 'shell') {
@@ -760,13 +800,29 @@ export class ViewModel {
     pos.y += -Math.abs(Math.cos(this.stride * Math.PI)) * 0.01 * bobK + Math.sin(this.time * 1.6) * 0.002 * (1 - a * 0.6) + this.sway.y * (1 - a * 0.7)
     rot.z += Math.sin(this.stride * Math.PI) * 0.02 * bobK
     // melee jab (Step 11): pulled back, driven forward and up, then home
+    for (const b of this.bayonets) b.visible = this.meleeTool === 'bayonet'
+    let tool: THREE.Group | undefined
     if (this.bashT >= 0) {
       this.bashT += dt
-      const k = swingCurve(this.bashT / this.bashLen)
+      const u = Math.min(1, this.bashT / this.bashLen)
+      const k = swingCurve(u)
       if (this.bashT >= this.bashLen) this.bashT = -1
-      pos.z -= 0.16 * k; pos.y += 0.04 * k; pos.x -= 0.05 * k
-      rot.x += 0.35 * k; rot.z += 0.3 * k
+      tool = this.tools[this.bashTool]
+      if (tool) {
+        // club / spade (Step 42): the gun drops away low left in the left hand, the right swings the tool
+        const e = Math.min(1, u / 0.12, (1 - u) / 0.2)
+        pos.y -= 0.36 * e; pos.x -= 0.16 * e; rot.x -= 0.5 * e; rot.z += 0.4 * e
+        this.poseTool(tool, this.bashTool, u)
+      } else if (this.bashTool === 'bayonet' && BAYONET_GUNS.includes(id)) {
+        // a straight thrust: further forward, the muzzle level
+        pos.z -= 0.3 * k; pos.y += 0.015 * k; pos.x -= 0.03 * k
+        rot.x += 0.06 * k; rot.z += 0.08 * k
+      } else {
+        pos.z -= 0.16 * k; pos.y += 0.04 * k; pos.x -= 0.05 * k
+        rot.x += 0.35 * k; rot.z += 0.3 * k
+      }
     }
+    for (const t of Object.values(this.tools)) t.visible = t === tool
     // out of breath: the gun heaves (Step 10)
     pos.x += Math.sin(this.time * 2.3) * 0.006 * this.winded
     pos.y += Math.sin(this.time * 4.6) * 0.007 * this.winded
@@ -873,6 +929,13 @@ export class ViewModel {
     this.armR.hand.position.copy(handR)
     this.armL.hand.position.copy(handL)
     this.armL.hand.visible = showL
+    if (tool) {
+      // the right hand holds the tool's grip
+      this.rig.updateMatrixWorld(true)
+      tool.updateMatrixWorld(true)
+      this.armR.hand.position.copy(model.root.worldToLocal(tool.localToWorld(new THREE.Vector3(0, 0, 0))))
+      handR.copy(this.armR.hand.position)
+    }
     this.gunHandR.copy(handR)
     this.gunHandL.copy(handL)
     this.gunHandLOn = showL
