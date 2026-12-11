@@ -126,6 +126,12 @@ anywhere at about half speed. Rebuild: hold use on the fire step within 1.5 m (i
 Squad shoots tearing zombies before advancing ones. ?debug shows the layers; `horde.debugSpawn(kind, x, z, goBarricade)`.
 Sandbags everywhere now use 4 lengthwise segments (80 triangles), to pay for this.
 
+**Gates (Step 22):** rules in src/game/rules/gates.ts (`GATES`: which spans start open, the gates, their cost and what
+they open; `GateState`, tested). src/game/gates.ts builds each gate (plank barrier, a collision box pushed into
+`map.walk.boxes`, removed on opening), registers a BUY usable (Pay through `wallet.spend`), and topples it when bought.
+`horde.limits = gates.state` in Hold the Line: zombies spawn only in front of open spans and stay inside the open stretch
+in the trench. The test gate shuts off the west end of the line at x = -52 (750 Pay). Open gates last one game.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -218,6 +224,7 @@ Sandbags everywhere now use 4 lengthwise segments (80 triangles), to pay for thi
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Gates, their prices and the parts of the line they open: `GATES` in `src/game/rules/gates.ts`.
 - Barricades: `BARRICADE` in `src/game/rules/barricade.ts` (where they are, how fast zombies tear them, Pay cap).
 - What everything pays and the 500 starting Pay: `PAY` in `src/game/economy.ts`.
 - Tip wording and when each appears: `TIPS` and `tipText` in `src/game/rules/tips.ts`; how long they stay: `TIP`.

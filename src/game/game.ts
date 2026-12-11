@@ -54,6 +54,7 @@ import { Tutorial, replayTips } from './tutorial.ts'
 import { Wallet, wirePay, PAY } from './economy.ts'
 import { BarricadeLine } from './barricades.ts'
 import { BARRICADE } from './rules/barricade.ts'
+import { Gates } from './gates.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -85,6 +86,8 @@ export class Game {
   pickups!: Pickups
   /** Sandbag barricades on the parapet (barricades.ts, Step 21). */
   barricades!: BarricadeLine
+  /** Gates you buy open (gates.ts, Step 22). */
+  gates!: Gates
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
   /** First-time tips (tutorial.ts, Step 18). */
@@ -191,6 +194,8 @@ export class Game {
     const line = this.barricades
     this.horde.barricades = mode === 'hold' ? { xs: line.xs, tear: (i) => line.tear(i), broken: (i) => line.state.broken(i) } : null
     line.reset()
+    this.gates.reset()
+    this.horde.limits = mode === 'hold' ? this.gates.state : null
     this.combat.hud.showPay(mode === 'hold', this.ui)
     this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
@@ -226,6 +231,7 @@ export class Game {
     this.pickups = new Pickups(st.scene, this.audio) // Sound chat: guns and ammo lying in the trench (pickups.ts)
     this.third = new ThirdPerson(st.scene, this.world, this.player)
     this.barricades = new BarricadeLine(st.scene, this.map, this.audio)
+    this.gates = new Gates(st.scene, this.map, this.audio)
     this.registerUsables()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
     const loads: Promise<unknown>[] = []
@@ -394,6 +400,7 @@ export class Game {
     this.mgs.update(dt)
     this.pickups.update(dt)
     this.barricades.update(dt)
+    this.gates.update(dt)
     // steam hiss follows the gun you last used, as it heats and cools
     if (this.mgs.manned) this.lastMg = this.mgs.manned
     if (this.lastMg && this.sound) this.sound.hmgHeat(this.lastMg.heat)
@@ -452,6 +459,7 @@ export class Game {
 
   /** Mounted guns, guns and ammunition lying about: all used the same way (Step 16). */
   private registerUsables(): void {
+    this.gates.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
     // barricades: from the fire step, hold use to put a layer of sandbags back (10 Pay each, capped per wave)
     const line = this.barricades
     line.xs.forEach((bx, i) => this.interact.add({

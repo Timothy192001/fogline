@@ -60,6 +60,8 @@ export class Horde {
   killed = 0
   private loading = new Set<string>()
   onEvent: ((e: WaveEvent) => void) | null = null
+  /** Hold the Line's gates (Step 22): where zombies may come from, and the open stretch they're kept in. */
+  limits: { spawnX(roll: number): number; spanAt(x: number): [number, number] | null } | null = null
   /** Barricades on the parapet (Hold the Line, Step 21). */
   barricades: BarricadeHooks | null = null
   /** Which barricade each zombie is making for, and its tearing clock. */
@@ -157,7 +159,9 @@ export class Horde {
     // from the fog, spread along the line, a little bunched toward the defenders
     const d = this.defenders.filter((q) => q.alive)
     const near = d.length ? d[(Math.random() * d.length) | 0].pos.x : 0
-    const x = THREE.MathUtils.clamp(near * 0.5 + (Math.random() - 0.5) * 80, T.x0 + 4, T.x1 - 4)
+    let x = THREE.MathUtils.clamp(near * 0.5 + (Math.random() - 0.5) * 80, T.x0 + 4, T.x1 - 4)
+    // only in front of the parts of the line that are open (gates, Step 22)
+    if (this.limits && !this.limits.spanAt(x)) x = this.limits.spawnX(Math.random())
     // just inside the fog's reach: about a minute's shamble from the parapet
     const zz = -70 - Math.random() * 15
     z.place(x, zz, 0)
@@ -329,7 +333,8 @@ export class Horde {
       z.slow = dist < 0.9 ? 0 : 1
       // keep inside the trench
       p.z = THREE.MathUtils.clamp(p.z, T.front + 0.25, T.back - 0.25)
-      p.x = THREE.MathUtils.clamp(p.x, T.x0 + 0.4, T.x1 - 0.4)
+      const span = this.limits?.spanAt(p.x)
+      p.x = THREE.MathUtils.clamp(p.x, (span ? span[0] : T.x0) + 0.4, (span ? span[1] : T.x1) - 0.4)
       p.y = groundAt(p.x, p.z)
       // hit when close (from the parapet the player on the fire step is in reach too)
       if (dist < 1.15 && z.hitCooldown <= 0 && z.swing <= 0) {
