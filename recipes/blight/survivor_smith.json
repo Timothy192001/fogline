@@ -1,0 +1,54 @@
+{
+ "name": "Smith (Garrow)",
+ "id": "survivor_smith",
+ "role": "survivor",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow007",
+  "shoes": "shoes03",
+  "age": 0.5,
+  "muscle": 0.9,
+  "weight": 0.7,
+  "height": 0.62,
+  "proportions": 0.6,
+  "skin": "middleage_african_male",
+  "hair": "short01",
+  "hair_color": "#1a1412",
+  "top": "male_casualsuit03",
+  "race": {
+   "african": 0.8,
+   "caucasian": 0.09999999999999998,
+   "asian": 0.09999999999999998
+  },
+  "face": {
+   "head/head-square": 0.4
+  }
+ },
+ "blight": {
+  "kind": "villager",
+  "cloth": "black",
+  "hose": "walnut",
+  "shoes": "worn",
+  "stubble": 0.8,
+  "weather": 0.55,
+  "soot": 0.8,
+  "scars": [
+   "forehead",
+   "cheek_r"
+  ],
+  "teeth": {
+   "missing": [
+    "lower_right_3"
+   ]
+  },
+  "seed": 300
+ }
+}

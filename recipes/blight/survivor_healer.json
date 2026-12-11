@@ -1,0 +1,49 @@
+{
+ "name": "Healer (Wenna)",
+ "id": "survivor_healer",
+ "role": "survivor",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 0.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow010",
+  "shoes": "shoes01",
+  "age": 0.45,
+  "muscle": 0.4,
+  "weight": 0.45,
+  "height": 0.52,
+  "proportions": 0.6,
+  "skin": "middleage_asian_female",
+  "hair": "long01",
+  "hair_color": "#1c1614",
+  "top": "female_casualsuit01",
+  "race": {
+   "asian": 0.85,
+   "caucasian": 0.10500000000000001,
+   "african": 0.045000000000000005
+  },
+  "face": {
+   "head/head-oval": 0.3
+  }
+ },
+ "blight": {
+  "kind": "villager",
+  "cloth": "linen",
+  "hose": "lichen",
+  "shoes": "tan",
+  "stubble": 0,
+  "weather": 0.55,
+  "soot": 0.1,
+  "scars": [],
+  "teeth": {
+   "missing": []
+  },
+  "seed": 301
+ }
+}

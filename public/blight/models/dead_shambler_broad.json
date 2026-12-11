@@ -1,0 +1,21 @@
+{
+  "name": "Shambler (broad)",
+  "id": "dead_shambler_broad",
+  "model": "dead_shambler_broad.glb",
+  "tiers": {
+    "low": "dead_shambler_broad.glb",
+    "medium": "dead_shambler_broad.glb",
+    "high": "dead_shambler_broad.glb",
+    "ultra": "dead_shambler_broad.glb"
+  },
+  "lod": "dead_shambler_broad.lod.glb",
+  "far": "dead_shambler_broad.far.glb",
+  "animations": "anims.glb",
+  "height": 1.846,
+  "builtHeight": 1.846,
+  "rig": "makehuman",
+  "hipScale": 1.0794848038202287,
+  "kind": "dead",
+  "style": "blight",
+  "gear": {}
+}

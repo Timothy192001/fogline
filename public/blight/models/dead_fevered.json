@@ -1,0 +1,21 @@
+{
+  "name": "Fevered",
+  "id": "dead_fevered",
+  "model": "dead_fevered.glb",
+  "tiers": {
+    "low": "dead_fevered.glb",
+    "medium": "dead_fevered.glb",
+    "high": "dead_fevered.glb",
+    "ultra": "dead_fevered.glb"
+  },
+  "lod": "dead_fevered.lod.glb",
+  "far": "dead_fevered.far.glb",
+  "animations": "anims.glb",
+  "height": 1.569,
+  "builtHeight": 1.569,
+  "rig": "makehuman",
+  "hipScale": 0.8969953583452692,
+  "kind": "dead",
+  "style": "blight",
+  "gear": {}
+}

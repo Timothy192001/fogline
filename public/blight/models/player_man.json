@@ -1,0 +1,21 @@
+{
+  "name": "Player (man)",
+  "id": "player_man",
+  "model": "player_man.glb",
+  "tiers": {
+    "low": "player_man.glb",
+    "medium": "player_man.glb",
+    "high": "player_man.glb",
+    "ultra": "player_man.glb"
+  },
+  "lod": "player_man.lod.glb",
+  "far": "player_man.far.glb",
+  "animations": "anims.glb",
+  "height": 1.76,
+  "builtHeight": 1.76,
+  "rig": "makehuman",
+  "hipScale": 1.0266981123040892,
+  "kind": "villager",
+  "style": "blight",
+  "gear": {}
+}

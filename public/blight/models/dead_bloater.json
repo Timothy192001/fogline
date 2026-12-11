@@ -1,0 +1,21 @@
+{
+  "name": "Bloater",
+  "id": "dead_bloater",
+  "model": "dead_bloater.glb",
+  "tiers": {
+    "low": "dead_bloater.glb",
+    "medium": "dead_bloater.glb",
+    "high": "dead_bloater.glb",
+    "ultra": "dead_bloater.glb"
+  },
+  "lod": "dead_bloater.lod.glb",
+  "far": "dead_bloater.far.glb",
+  "animations": "anims.glb",
+  "height": 1.733,
+  "builtHeight": 1.733,
+  "rig": "makehuman",
+  "hipScale": 0.9962009879231771,
+  "kind": "dead",
+  "style": "blight",
+  "gear": {}
+}

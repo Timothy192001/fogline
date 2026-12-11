@@ -33,6 +33,7 @@ The plan was checked against the real repo before work started. What changed and
 - **Steps 47, 121–123 assets.** ambientCG is not reachable from here; Poly Haven, opengameart.org and freesound.org are. Use those (CC0 only, credited) or make textures/sounds in code.
 - **Step 116 / 107.** "Convert Fogline's squad / waves" means **copy** the logic into `src/blight/` (`watch.ts`, `rounds.ts`); `squad.ts` and `waves.ts` are never changed for Blighthold.
 - **Honesty rule for looks.** Where a look target (4K hero textures, TAA, volumetric fog, Verlet cloth) can't be met within budget or in this browser, do the closest version, show the picture, and mark **DONE (PARTIAL)** with the reason; never claim a look that the picture doesn't show.
+- **The player is a knight, the Watch are his or her company (added Dec 11 at Tim's request).** The player looks like a knight in armour and the Watch look like that knight's armed company, kitted to match. Steps 52, 55, 60 and 116 gain sub-steps for it (52.5, 55.3, 60.3, 116.4). Step 28's cast recipes are the bodies and faces underneath; the armour goes on through the Layered Kit in Phase D.
 - **The `/goal` (section 7)** is for running on the Mac. In this cloud session the same loop is followed by hand: one step at a time, tracker updated, commit, push.
 
 ---
@@ -465,7 +466,8 @@ All character work goes through Fogline's forge, extended for Blighthold. Blight
 - 52.2 Each piece is a separate skinned mesh built for the forge body (shrink-wrapped with a small offset per layer so layers never poke through), hiding body triangles under it.
 - 52.3 Each piece has a protection value per damage type (cut, blunt, pierce) and a noise and stamina cost (feeds Phase F).
 - 52.4 `kit.test.ts`: protection sums and slot rules.
-- **Done when:** the player can wear linen → gambeson → mail → surcoat with no clipping in walk, run and swing.
+- 52.5 Loadouts in `kit.ts`: **Knight** for the player: linen → gambeson → mail shirt → coat of plates (or breastplate) → surcoat in the Thornwick livery, with a bascinet (visor up so the face shows over the shoulder), mail coif, gauntlets, chausses and sabatons. Both player looks (man and woman) wear it. **Watch** for the teammates, lighter and varied by role: archers in gambeson, kettle hat and livery tabard; crossbowmen in gambeson with a mail shirt and kettle hat; spearmen in mail, a coat of plates and a bascinet or kettle hat; the captain closest to the knight. Every loadout has the same livery colours, so the company reads as one group at a glance.
+- **Done when:** the player can wear linen → gambeson → mail → surcoat with no clipping in walk, run and swing, and the Knight and Watch loadouts go on the Step 28 cast with no clipping.
 
 **Step 53: Cloth motion**
 - 53.1 Cloaks, surcoat skirts, hoods and banners get a small Verlet cloth on High/Ultra (≤ 3 cloth pieces near the camera), wind from the weather, collision with legs as capsules.
@@ -480,7 +482,8 @@ All character work goes through Fogline's forge, extended for Blighthold. Blight
 **Step 55: Heraldry and dyes (original only)**
 - 55.1 Make an original Thornwick device (for example a black thorn branch on undyed linen with a red border) and 3 original Watch colours; no real-world or game heraldry.
 - 55.2 Painted on shields, surcoats and the gate banner with wear and fading.
-- **Done when:** the device appears on shields and banners and is credited as original.
+- 55.3 The knight's own arms: an original device of the player's choosing on the surcoat and shield (a few original charges and colours in Settings). The Watch wear the Thornwick livery with the knight's device as a small badge.
+- **Done when:** the device appears on shields and banners and is credited as original; the knight and the Watch read as one company in a lineup.
 
 **Step 56: Sword and blade materials**
 - 56.1 Model the medieval weapon set at real sizes: arming sword (~90 cm), falchion, longsword (~120 cm), messer-style long knife, dagger (rondel-style).
@@ -506,6 +509,7 @@ All character work goes through Fogline's forge, extended for Blighthold. Blight
 **Step 60: Materials phase check**
 - 60.1 Bench every material and weapon on Medium and Ultra; contact sheet in `reference/blight/60/`.
 - 60.2 All checks, size and memory; texture caps hold.
+- 60.3 A company lineup: the knight (both looks) and all 8 Watch members in their loadouts, front and back, Medium and Ultra, in `reference/blight/60/company.jpg`. A full armour set stays within its model budget (player 45k triangles, Watch 30k), and phone Medium stays within its scene budget with the knight and the Watch on screen.
 - **Done when:** all checks pass; pictures saved.
 
 ### Phase E: Thornwick: the world (Steps 61–78)
@@ -816,7 +820,8 @@ The village sits on a low rise above a river marsh. Layout from outside in: open
 - 116.1 Make the Watch from a copy of Fogline's squad logic in `src/blight/watch.ts` (`squad.ts` unchanged): archers and crossbowmen on the walls (aim, shoot, run out of arrows, call for more), spearmen at breaches; names and call-outs (original names and lines).
 - 116.2 Orders (Bannerlord idea, phone-friendly radial): Hold, Follow Me, Fall Back to the Keep.
 - 116.3 The Watch can be downed and revived; the dead can drag them off the wall.
-- **Done when:** the Watch fights and follows orders; call-outs show.
+- 116.4 The Watch appear in their Step 52.5 loadouts and walk with the knight (Follow Me keeps them in a loose escort behind the player); they salute or nod when the knight gives an order.
+- **Done when:** the Watch fights and follows orders; call-outs show; in play they look like the knight's own armed company.
 
 **Step 117: Downed, revive and the Grey Rot**
 - 117.1 Downed: crawl with a dagger for 25 s; a Watch member or Second Breath gets you up.

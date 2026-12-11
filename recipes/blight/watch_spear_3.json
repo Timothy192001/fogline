@@ -1,0 +1,50 @@
+{
+ "name": "Watch spearman (Tobin)",
+ "id": "watch_spear_3",
+ "role": "watch",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "lightblue",
+  "eyebrows": "eyebrow003",
+  "shoes": "shoes01",
+  "age": 0.22,
+  "muscle": 0.5,
+  "weight": 0.3,
+  "height": 0.48,
+  "proportions": 0.6,
+  "skin": "young_caucasian_male",
+  "hair": "short03",
+  "hair_color": "#b08a5a",
+  "top": "male_casualsuit06",
+  "race": {
+   "caucasian": 0.9,
+   "african": 0.04999999999999999,
+   "asian": 0.04999999999999999
+  },
+  "face": {
+   "head/head-oval": 0.4
+  }
+ },
+ "blight": {
+  "kind": "watch",
+  "cloth": "undyed",
+  "hose": "walnut",
+  "shoes": "worn",
+  "stubble": 0.1,
+  "weather": 0.7,
+  "soot": 0.15,
+  "mud": 0.45,
+  "scars": [],
+  "teeth": {
+   "missing": []
+  },
+  "seed": 206
+ }
+}

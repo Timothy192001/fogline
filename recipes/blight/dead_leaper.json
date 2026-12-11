@@ -1,0 +1,56 @@
+{
+ "name": "Leaper",
+ "id": "dead_leaper",
+ "role": "dead",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brownlight",
+  "eyebrows": "eyebrow008",
+  "shoes": "shoes03",
+  "age": 0.25,
+  "muscle": 0.85,
+  "weight": 0.2,
+  "height": 0.7,
+  "proportions": 0.6,
+  "skin": "young_african_male",
+  "hair": "short02",
+  "hair_color": "#0e0b0a",
+  "top": "male_casualsuit03",
+  "race": {
+   "african": 0.88,
+   "caucasian": 0.06,
+   "asian": 0.06
+  },
+  "face": {}
+ },
+ "blight": {
+  "kind": "dead",
+  "cloth": "black",
+  "hose": "grey",
+  "shoes": "worn",
+  "mud": 0.6,
+  "grime": 0.5,
+  "weather": 0.3,
+  "skin": "#6e6a5c",
+  "decay": 0.55,
+  "tears": 0.45,
+  "wounds": 7,
+  "blood": 0.8,
+  "teeth": {
+   "missing": [
+    "upper_left_3",
+    "lower_right_2"
+   ],
+   "yellow": 0.9
+  },
+  "seed": 407,
+  "scars": []
+ }
+}

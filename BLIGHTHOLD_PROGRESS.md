@@ -29,8 +29,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 24 | Texture pipeline: compression and streaming | DONE | e1e8e63 | KTX2 (ETC1S colour/ORM, UASTC normals) + WebP fallback via ktx2-encoder (no basisu/toktx CLI); mud/stone/wood CC0 sets; high/ultra start on medium and upgrade after play; medium GPU textures 5x lower measured (6x estimate); fixed a reflection-probe texture leak found by memcheck |
 | 25 | Model pipeline: meshopt and LOD | DONE | c445485 | pack-glb.mjs (gltf-transform+meshopt, 3 levels); test prop barrel loads meshopt; tier LOD distances; dither cross-fade on High/Ultra (pop test: switch spread over frames; fixed vanishing shadow at first switch); 8-view impostor crowd (1 draw); static merge 32->20 meshes; Medium 110 calls/183k tris |
 | 26 | Light phase check | NEEDS PHONE TEST | d66e71e | Enter Blighthold on your phone and walk from the gate to the square. Does the night look dark but readable, and do the torches flicker nicely? (All spots x tiers shot, contact sheet; High/Ultra were over budget from shadows drawn twice per frame: fixed, now High 917k/502, Ultra 2.5M/813 worst) |
-| 27 | Forge setup for Blighthold | DONE |  | tools/forge/blight.py medieval painters via opt-in style flag; test recipe builds into public/blight/models (full/lod/far + per-tier map, within budget); WW1 zombie_runner GLBs byte-identical before/after |
-| 28 | The cast list (recipes) | TODO |  |  |
+| 27 | Forge setup for Blighthold | DONE | c13a284 | tools/forge/blight.py medieval painters via opt-in style flag; test recipe builds into public/blight/models (full/lod/far + per-tier map, within budget); WW1 zombie_runner GLBs byte-identical before/after |
+| 28 | The cast list (recipes) | DONE |  | 24 recipes (2 player looks, 8 Watch, 6 survivors, 8 dead) with scars and teeth; budgets fitted at build time; lineup in reference/blight/28 |
 | 29 | Skin texture density and the hero set | TODO |  |  |
 | 30 | Skin shader | TODO |  |  |
 | 31 | Pores and micro detail | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 27/130
+Done: 28/130

@@ -1,0 +1,53 @@
+{
+ "name": "Player (woman)",
+ "id": "player_woman",
+ "role": "player",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 0.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow010",
+  "shoes": "shoes01",
+  "age": 0.4,
+  "muscle": 0.55,
+  "weight": 0.42,
+  "height": 0.55,
+  "proportions": 0.6,
+  "skin": "young_caucasian_female",
+  "hair": "braid01",
+  "hair_color": "#4a2c1a",
+  "top": "female_casualsuit01",
+  "race": {
+   "caucasian": 0.8,
+   "african": 0.09999999999999998,
+   "asian": 0.09999999999999998
+  },
+  "face": {
+   "head/head-oval": 0.3,
+   "cheek/l-cheek-bones-incr": 0.25,
+   "cheek/r-cheek-bones-incr": 0.25
+  }
+ },
+ "blight": {
+  "kind": "villager",
+  "cloth": "madder_faded",
+  "hose": "walnut",
+  "shoes": "dark",
+  "weather": 0.6,
+  "soot": 0.2,
+  "scars": [
+   "chin"
+  ],
+  "teeth": {
+   "missing": [],
+   "yellow": 0.25
+  },
+  "seed": 102
+ }
+}

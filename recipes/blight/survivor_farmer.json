@@ -1,0 +1,52 @@
+{
+ "name": "Farmer (Joan)",
+ "id": "survivor_farmer",
+ "role": "survivor",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 0.0,
+  "eye_color": "bluegreen",
+  "eyebrows": "eyebrow011",
+  "shoes": "shoes04",
+  "age": 0.55,
+  "muscle": 0.55,
+  "weight": 0.65,
+  "height": 0.48,
+  "proportions": 0.6,
+  "skin": "middleage_caucasian_female",
+  "hair": "ponytail01",
+  "hair_color": "#6e4a30",
+  "top": "female_casualsuit01",
+  "race": {
+   "caucasian": 0.9,
+   "african": 0.04999999999999999,
+   "asian": 0.04999999999999999
+  },
+  "face": {
+   "head/head-round": 0.35
+  }
+ },
+ "blight": {
+  "kind": "villager",
+  "cloth": "weld",
+  "hose": "walnut",
+  "shoes": "tan",
+  "stubble": 0,
+  "weather": 0.55,
+  "soot": 0.2,
+  "scars": [],
+  "teeth": {
+   "missing": [
+    "lower_left_2"
+   ],
+   "yellow": 0.4
+  },
+  "seed": 303
+ }
+}

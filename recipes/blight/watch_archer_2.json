@@ -1,0 +1,53 @@
+{
+ "name": "Watch archer (Nell)",
+ "id": "watch_archer_2",
+ "role": "watch",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 0.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow011",
+  "shoes": "shoes04",
+  "age": 0.28,
+  "muscle": 0.55,
+  "weight": 0.35,
+  "height": 0.58,
+  "proportions": 0.6,
+  "skin": "young_african_female",
+  "hair": "ponytail01",
+  "hair_color": "#120e0c",
+  "top": "female_casualsuit01",
+  "race": {
+   "african": 0.88,
+   "caucasian": 0.06,
+   "asian": 0.06
+  },
+  "face": {
+   "cheek/l-cheek-bones-incr": 0.3,
+   "cheek/r-cheek-bones-incr": 0.3
+  }
+ },
+ "blight": {
+  "kind": "watch",
+  "cloth": "weld",
+  "hose": "walnut",
+  "shoes": "dark",
+  "stubble": 0,
+  "weather": 0.7,
+  "soot": 0.15,
+  "mud": 0.45,
+  "scars": [
+   "cheek_r"
+  ],
+  "teeth": {
+   "missing": []
+  },
+  "seed": 201
+ }
+}

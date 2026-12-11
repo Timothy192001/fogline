@@ -1,0 +1,21 @@
+{
+  "name": "Leaper",
+  "id": "dead_leaper",
+  "model": "dead_leaper.glb",
+  "tiers": {
+    "low": "dead_leaper.glb",
+    "medium": "dead_leaper.glb",
+    "high": "dead_leaper.glb",
+    "ultra": "dead_leaper.glb"
+  },
+  "lod": "dead_leaper.lod.glb",
+  "far": "dead_leaper.far.glb",
+  "animations": "anims.glb",
+  "height": 1.697,
+  "builtHeight": 1.697,
+  "rig": "makehuman",
+  "hipScale": 0.9822940070752104,
+  "kind": "dead",
+  "style": "blight",
+  "gear": {}
+}

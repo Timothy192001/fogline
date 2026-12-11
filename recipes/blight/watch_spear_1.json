@@ -1,0 +1,53 @@
+{
+ "name": "Watch spearman (Osk)",
+ "id": "watch_spear_1",
+ "role": "watch",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow005",
+  "shoes": "shoes03",
+  "age": 0.35,
+  "muscle": 0.78,
+  "weight": 0.55,
+  "height": 0.78,
+  "proportions": 0.6,
+  "skin": "young_african_male",
+  "hair": "short02",
+  "hair_color": "#1e1612",
+  "top": "male_casualsuit04",
+  "race": {
+   "african": 0.88,
+   "caucasian": 0.06,
+   "asian": 0.06
+  },
+  "face": {
+   "head/head-square": 0.4,
+   "chin/chin-prominent-incr": 0.35
+  }
+ },
+ "blight": {
+  "kind": "watch",
+  "cloth": "woad",
+  "hose": "walnut",
+  "shoes": "worn",
+  "stubble": 0.4,
+  "weather": 0.7,
+  "soot": 0.15,
+  "mud": 0.45,
+  "scars": [
+   "brow_r"
+  ],
+  "teeth": {
+   "missing": []
+  },
+  "seed": 204
+ }
+}

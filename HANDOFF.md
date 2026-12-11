@@ -1646,7 +1646,23 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   Forge assets next to fogline, or `FORGE_ASSETS`), then `node tools/blight/manifest.mjs`.
 - Shared forge files touched: `mh_body.py` (one line: import blight as trench for Blighthold recipes), `forge.py`
   (`build_blight`, and the WW1 index is skipped for Blighthold-only runs). WW1 builds are byte-identical (checked).
-- Bench item `forgetest` shows the test recipe.
+- **Cast (Step 28):** 24 recipes (`src/blight/cast.ts` lists them by role: 2 player looks, 8 Watch, 6 survivors,
+  8 dead). Each sets age, build, skin, hair, stubble, `scars` (healed lines on the face; places in `SCAR_PLACES`,
+  `tools/forge/blight.py`) and `teeth` (`missing`, `yellow`: recorded for the mouth step, 38). Every cast member is a
+  Bench item (`&bench=<id>`). Lineup: `node tools/blight/cast-shots.cjs reference/blight/28` (`ONLY=id,id`,
+  `SKIP_SHOTS=1` to only remake the sheets). Rebuild all: `ls recipes/blight/*.json | xargs -P3 -n1 python3 tools/forge/forge.py`
+  (~25 s each).
+- **Budgets are enforced at build time:** `build_blight` runs `tools/blight/fit-budget.mjs` on every level (full, .lod
+  27.5%, .far 8.8% of the id-prefix budget). The full level keeps hair, brows, lashes and eyes whole and thins body and
+  clothes; .far merges hair cards with meshopt's sloppy simplifier (`meshopt-simplify` = meshoptimizer 1.3, aliased in
+  `tools/blight/package.json`; Fogline's own meshoptimizer 0.18 and pack.mjs are untouched).
+- MakeHuman `shoes02`, `shoes05`, `shoes06` fail in the forge (their .mhclo puts `vertexboneweights_file` between
+  `verts 0` and the vertex list; the shared parser reads no vertices). Blighthold recipes use shoes01/03/04 (the
+  painters re-dye them anyway) rather than change the shared parser.
+- `female_casualsuit02` is shorts and `male_casualsuit05` a pocketed jacket: not used for Blighthold.
+- **Knight and company (Tim, Dec 11):** the player is a knight in armour and the Watch are the knight's company in
+  matching livery. Plan sub-steps 52.5 (Knight / Watch loadouts), 55.3 (the knight's own arms), 60.3 (company lineup),
+  116.4 (the Watch escort the knight). The Step 28 cast are the bodies and faces under that kit.
 
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).

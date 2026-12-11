@@ -1,0 +1,54 @@
+{
+ "name": "Watch spearwoman (Maud)",
+ "id": "watch_spear_2",
+ "role": "watch",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 0.0,
+  "eye_color": "green",
+  "eyebrows": "eyebrow012",
+  "shoes": "shoes01",
+  "age": 0.48,
+  "muscle": 0.7,
+  "weight": 0.55,
+  "height": 0.66,
+  "proportions": 0.6,
+  "skin": "middleage_caucasian_female",
+  "hair": "bob02",
+  "hair_color": "#8a5a34",
+  "top": "female_casualsuit01",
+  "race": {
+   "caucasian": 0.9,
+   "african": 0.04999999999999999,
+   "asian": 0.04999999999999999
+  },
+  "face": {
+   "head/head-square": 0.2
+  }
+ },
+ "blight": {
+  "kind": "watch",
+  "cloth": "russet",
+  "hose": "grey",
+  "shoes": "dark",
+  "stubble": 0,
+  "weather": 0.7,
+  "soot": 0.15,
+  "mud": 0.45,
+  "scars": [
+   "lip"
+  ],
+  "teeth": {
+   "missing": [
+    "upper_left_2"
+   ]
+  },
+  "seed": 205
+ }
+}

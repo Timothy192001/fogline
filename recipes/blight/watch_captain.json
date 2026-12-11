@@ -1,0 +1,57 @@
+{
+ "name": "Watch captain (Edda)",
+ "id": "watch_captain",
+ "role": "watch",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 0.0,
+  "eye_color": "grey",
+  "eyebrows": "eyebrow009",
+  "shoes": "shoes03",
+  "age": 0.62,
+  "muscle": 0.62,
+  "weight": 0.5,
+  "height": 0.6,
+  "proportions": 0.6,
+  "skin": "old_caucasian_female",
+  "hair": "ponytail01",
+  "hair_color": "#9a948c",
+  "top": "female_casualsuit01",
+  "race": {
+   "caucasian": 0.9,
+   "african": 0.04999999999999999,
+   "asian": 0.04999999999999999
+  },
+  "face": {
+   "head/head-oval": 0.2,
+   "chin/chin-prominent-incr": 0.25
+  }
+ },
+ "blight": {
+  "kind": "watch",
+  "cloth": "black",
+  "hose": "black",
+  "shoes": "dark",
+  "stubble": 0,
+  "weather": 0.7,
+  "soot": 0.15,
+  "mud": 0.45,
+  "scars": [
+   "cheek_l",
+   "brow_r"
+  ],
+  "teeth": {
+   "missing": [
+    "upper_right_4"
+   ],
+   "yellow": 0.5
+  },
+  "seed": 207
+ }
+}

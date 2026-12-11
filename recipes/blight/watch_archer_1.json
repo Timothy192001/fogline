@@ -1,0 +1,50 @@
+{
+ "name": "Watch archer (Aldric)",
+ "id": "watch_archer_1",
+ "role": "watch",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "blue",
+  "eyebrows": "eyebrow002",
+  "shoes": "shoes01",
+  "age": 0.3,
+  "muscle": 0.58,
+  "weight": 0.38,
+  "height": 0.62,
+  "proportions": 0.6,
+  "skin": "young_caucasian_male2",
+  "hair": "short04",
+  "hair_color": "#6a4a2a",
+  "top": "male_casualsuit03",
+  "race": {
+   "caucasian": 0.9,
+   "african": 0.04999999999999999,
+   "asian": 0.04999999999999999
+  },
+  "face": {
+   "head/head-oval": 0.2
+  }
+ },
+ "blight": {
+  "kind": "watch",
+  "cloth": "lichen",
+  "hose": "russet",
+  "shoes": "worn",
+  "stubble": 0.3,
+  "weather": 0.7,
+  "soot": 0.15,
+  "mud": 0.45,
+  "scars": [],
+  "teeth": {
+   "missing": []
+  },
+  "seed": 200
+ }
+}

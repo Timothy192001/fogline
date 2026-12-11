@@ -1,0 +1,21 @@
+{
+  "name": "Shambler (woman)",
+  "id": "dead_shambler_woman",
+  "model": "dead_shambler_woman.glb",
+  "tiers": {
+    "low": "dead_shambler_woman.glb",
+    "medium": "dead_shambler_woman.glb",
+    "high": "dead_shambler_woman.glb",
+    "ultra": "dead_shambler_woman.glb"
+  },
+  "lod": "dead_shambler_woman.lod.glb",
+  "far": "dead_shambler_woman.far.glb",
+  "animations": "anims.glb",
+  "height": 1.601,
+  "builtHeight": 1.601,
+  "rig": "makehuman",
+  "hipScale": 0.8998300095312144,
+  "kind": "dead",
+  "style": "blight",
+  "gear": {}
+}

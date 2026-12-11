@@ -1,0 +1,53 @@
+{
+ "name": "Player (man)",
+ "id": "player_man",
+ "role": "player",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "bluegreen",
+  "eyebrows": "eyebrow004",
+  "shoes": "shoes03",
+  "age": 0.42,
+  "muscle": 0.62,
+  "weight": 0.48,
+  "height": 0.6,
+  "proportions": 0.6,
+  "skin": "young_caucasian_male",
+  "hair": "short02",
+  "hair_color": "#2e2117",
+  "top": "male_casualsuit02",
+  "race": {
+   "caucasian": 0.9,
+   "african": 0.04999999999999999,
+   "asian": 0.04999999999999999
+  },
+  "face": {
+   "head/head-square": 0.25,
+   "chin/chin-prominent-incr": 0.2
+  }
+ },
+ "blight": {
+  "kind": "villager",
+  "cloth": "woad_faded",
+  "hose": "walnut",
+  "shoes": "dark",
+  "stubble": 0.7,
+  "weather": 0.6,
+  "soot": 0.2,
+  "scars": [
+   "brow_l"
+  ],
+  "teeth": {
+   "missing": [],
+   "yellow": 0.3
+  },
+  "seed": 101
+ }
+}

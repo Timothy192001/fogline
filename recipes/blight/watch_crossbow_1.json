@@ -1,0 +1,57 @@
+{
+ "name": "Watch crossbowman (Brannoc)",
+ "id": "watch_crossbow_1",
+ "role": "watch",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "grey",
+  "eyebrows": "eyebrow006",
+  "shoes": "shoes03",
+  "age": 0.55,
+  "muscle": 0.62,
+  "weight": 0.62,
+  "height": 0.5,
+  "proportions": 0.6,
+  "skin": "middleage_caucasian_male",
+  "hair": "short01",
+  "hair_color": "#5a5048",
+  "top": "male_casualsuit03",
+  "race": {
+   "caucasian": 0.9,
+   "african": 0.04999999999999999,
+   "asian": 0.04999999999999999
+  },
+  "face": {
+   "head/head-round": 0.35,
+   "chin/chin-prominent-incr": 0.3
+  }
+ },
+ "blight": {
+  "kind": "watch",
+  "cloth": "grey",
+  "hose": "black",
+  "shoes": "worn",
+  "stubble": 0.9,
+  "weather": 0.7,
+  "soot": 0.15,
+  "mud": 0.45,
+  "scars": [
+   "nose",
+   "forehead"
+  ],
+  "teeth": {
+   "missing": [
+    "upper_right_3"
+   ],
+   "yellow": 0.6
+  },
+  "seed": 202
+ }
+}

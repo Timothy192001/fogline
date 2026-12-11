@@ -1,0 +1,56 @@
+{
+ "name": "Crawler",
+ "id": "dead_crawler",
+ "role": "dead",
+ "style": "blight",
+ "texture_tiers": [
+  "1k",
+  "2k"
+ ],
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brownlight",
+  "eyebrows": "eyebrow005",
+  "shoes": "shoes04",
+  "age": 0.6,
+  "muscle": 0.25,
+  "weight": 0.15,
+  "height": 0.5,
+  "proportions": 0.6,
+  "skin": "old_caucasian_male",
+  "hair": "short02",
+  "hair_color": "#8a847a",
+  "top": "male_casualsuit01",
+  "race": {
+   "caucasian": 0.7,
+   "african": 0.15000000000000002,
+   "asian": 0.15000000000000002
+  },
+  "face": {}
+ },
+ "blight": {
+  "kind": "dead",
+  "cloth": "grey",
+  "hose": "walnut",
+  "shoes": "worn",
+  "mud": 0.6,
+  "grime": 0.5,
+  "weather": 0.3,
+  "skin": "#8a8c78",
+  "decay": 0.85,
+  "tears": 0.55,
+  "wounds": 8,
+  "blood": 0.6,
+  "teeth": {
+   "missing": [
+    "upper_left_3"
+   ],
+   "yellow": 0.9
+  },
+  "seed": 404,
+  "hair_loss": 0.5,
+  "scars": []
+ }
+}
