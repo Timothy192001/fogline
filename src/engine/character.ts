@@ -12,6 +12,16 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 
 /** What Character Forge writes next to each model (<id>.json). */
+/** Frustum culling for a skinned mesh: a sphere around the bind pose, grown so no animation leaves it. */
+const ROOMY = 2.2
+function roomySphere(m: THREE.SkinnedMesh): void {
+  // the geometry's own sphere is the bind pose (SkinnedMesh.computeBoundingSphere would read bones not yet posed)
+  if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere()
+  m.boundingSphere = m.geometry.boundingSphere!.clone()
+  m.boundingSphere.radius *= ROOMY
+  m.frustumCulled = true
+}
+
 export interface CharacterMeta {
   name: string
   id: string
@@ -76,6 +86,9 @@ export function setDetail(c: Character, level: Detail): void {
   for (const m of c.detail.high) show(m, level === 'high')
   for (const m of c.detail.low) show(m, level === 'low')
   for (const m of c.detail.far) show(m, level === 'far')
+  // helmets, caps and scarves (gear.ts) cast a shadow only when the body does: no floating helmet shadows,
+  // and far soldiers' gear stops costing a shadow draw each (plan Step 9)
+  c.root.traverse((o) => { if (o.userData.gear && (o as THREE.Mesh).isMesh) o.castShadow = level === 'high' })
 }
 
 /** Pick the detail level from the distance to the camera (with a little slack so it doesn't flicker). */
@@ -178,8 +191,10 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
     if (!m.isSkinnedMesh) return
     m.castShadow = true
     m.receiveShadow = true
-    // Skinned bounds don't follow the animation; keep the character from popping out at screen edges.
-    m.frustumCulled = false
+    // Skinned bounds don't follow the animation, so instead of never culling (the old way: every soldier and
+    // zombie was drawn every frame, behind you too, and again into the shadow map) each body gets a roomy
+    // sphere from its bind pose, big enough for any pose: running, crawling or lying dead (plan Step 9).
+    roomySphere(m)
     // Own material per copy, so a hit flash only touches this one.
     const own = ((Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial).clone()
     shadeClothInside(own)
@@ -208,7 +223,7 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
       const m = new THREE.SkinnedMesh(s.geometry, mat)
       m.name = s.name + tag
       m.castShadow = tag === '_lod'
-      m.frustumCulled = false
+      m.boundingSphere = high[0].boundingSphere!.clone() // same skeleton, same roomy sphere
       m.visible = false
       if (high.some((h) => h.userData.hidden && (h.material as THREE.Material).name === mat.name)) m.userData.hidden = true
       high[0].parent!.add(m)

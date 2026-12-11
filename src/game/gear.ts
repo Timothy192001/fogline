@@ -142,7 +142,7 @@ export function dress(c: Character, gear: Gear): THREE.Object3D[] {
     const hp = head.getWorldPosition(new THREE.Vector3())
     const thing = gear.helmet ? new THREE.Mesh(helmetGeometry(), helmetMaterial()) : capMesh()
     if (gear.helmet) thing.add(chinStrap())
-    thing.traverse((o) => { o.castShadow = true })
+    thing.traverse((o) => { o.castShadow = true; o.userData.gear = true })
     // crown just above the top of the skull, centred over the head, a touch forward
     const local = c.root.worldToLocal(hp.clone())
     thing.position.set(local.x, top - (gear.helmet ? 0.072 : 0.06), local.z + 0.006)
@@ -156,6 +156,7 @@ export function dress(c: Character, gear: Gear): THREE.Object3D[] {
     const np = c.root.worldToLocal(neck.getWorldPosition(new THREE.Vector3()))
     s.position.set(np.x, np.y + 0.02, np.z + 0.005)
     s.castShadow = true
+    s.userData.gear = true
     c.root.add(s)
     neck.attach(s)
     out.push(s)

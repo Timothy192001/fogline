@@ -27,6 +27,7 @@ import { waveSize, isBig } from './rules/waves.ts'
 import { gameSave } from './save.ts'
 import { bus } from './events.ts'
 import { DEBUG, DebugOverlay } from './debug.ts'
+import { Areas } from './areas.ts'
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -80,6 +81,8 @@ export class Game {
   readonly events = bus
   /** ?debug overlay (debug.ts), null without ?debug. */
   private debug: DebugOverlay | null = null
+  /** Map areas drawn only when they can be seen (areas.ts, plan Step 9). */
+  readonly areas = new Areas()
   /** ?debug F: fog off. */
   fogOff = false
 
@@ -311,6 +314,7 @@ export class Game {
     else if (this.third.on) this.third.update(dt, this.stage.camera, { aiming: this.player.aiming, firing: live && c.fire, reloading: vm.state === 'reload', gun: vm.gun.id }, vm.ads)
     else this.player.applyCamera(this.stage.camera, fitFov(this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov, this.stage.camera.aspect))
     this.stage.follow(this.player.pos)
+    this.areas.update(dt, this.player.pos)
     this.atmo.update(dt, this.stage.camera)
     this.fires.update(dt, this.stage.camera)
     if (live && !this.over) {

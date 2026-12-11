@@ -44,6 +44,18 @@ trench both ways, over the top, mid-wave 5), writes `reference/perf.json`, fails
 `reference/perf-budget.json`. Judges triangles and draw calls only (headless frame times mean nothing). `--no-build`,
 `--only front,mid5`.
 
+**Phone budget (plan Step 9, Dec 11):** 480k triangles / 270 draw calls on phone Medium in every `npm run perf` view
+(`reference/perf-budget.json`). Two fixes got it there with room to spare (worst view 498k / 282 -> 443k / 223):
+- Skinned bodies used `frustumCulled = false`, so all 24 soldiers and every zombie were drawn every frame, behind
+  you too, and again into the moon's shadow map. `roomySphere()` in `engine/character.ts` gives each body a bind-pose
+  sphere x2.2 (`ROOMY`), big enough for running, crawling or lying dead, and turns culling on.
+- Helmets, caps and scarves (`userData.gear`, gear.ts) now cast a shadow only when their body does (high detail,
+  within 3.5 m for the squad); before, every soldier's helmet in the 60 m shadow box cast one on its own (~33 draws).
+- **Areas** (`src/game/areas.ts`, rules in `rules/areas.ts`, tested): new parts of the map register with
+  `game.areas.add({ id, box, enclosed, seenFrom, door }, group)` and are hidden when they can't be seen (rooms unless
+  you're in them or at the door; open areas past `AREAS.farCull` = 170 m). Nothing is registered yet: the current
+  map didn't need it once the two fixes were in.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
