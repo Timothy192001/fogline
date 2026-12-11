@@ -37,5 +37,8 @@ export class World {
 
   update(dt: number): void { this.time += dt }
 
+  /** The app changed tier: systems that hold tier-sized things rebuild them here. */
+  setTier(_t: string): void { /* filled in as systems arrive */ }
+
   dispose(): void { this.tracker.dispose() }
 }

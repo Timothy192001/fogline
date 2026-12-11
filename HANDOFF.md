@@ -668,7 +668,11 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   colour space by suffix (`_col` sRGB; `_nrm _rgh _ao _h _orm _msk _thk` linear).
 - **Size** (`npm run size`, `tools/blight/size-check.mjs`): WW1 entry chunk vs baseline, per-tier download, texture pixel
   caps, model triangle budgets (`tools/blight/budget.json`).
+- **Tiers** (`src/blight/tiers.ts`): `TIERS` (Low/Medium phones, High laptops, Ultra opt-in desktop). Start tier from
+  Settings > Graphics + a GPU check (`pickTier`, tested); `?tier=low|medium|high|ultra` forces one (and turns off the
+  automatic lowering). Safety net: frames over 40 ms for 5 s, or a WebGL context loss, drop one tier with a note.
+  Check: `node tools/blight/context-loss.cjs`.
 - **Screenshots**: `node tools/blight/shot.cjs "<query>" out.png [desktop|phone|phoneP|small|smallP|big|bigP] [waitMs] [js]`.
 
 ### Blighthold: Things Tim can change easily
-- (tables are listed here as they are added)
+- Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).

@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { createStage, type Stage } from '../engine/stage.ts'
 import type { BlightCtx } from './mode.ts'
 import { World } from './world.ts'
+import { TIERS, pickTier, lowerTier, SlowWatch, type TierName, type TierDef } from './tiers.ts'
 
 export class BlightApp {
   readonly stage: Stage
@@ -11,9 +12,27 @@ export class BlightApp {
   private clock = new THREE.Clock()
   private card: HTMLElement
   frameMs = 0
+  tierName: TierName
+  private slow = new SlowWatch()
+  private lost = false
+  /** ?tier= in the address: keep that tier (no automatic lowering). */
+  readonly forced = !!new URLSearchParams(location.search).get('tier')
+  /** Set by tests: frames drawn since the page loaded (a context loss must not stop them for good). */
+  frames = 0
+  get tier(): TierDef { return TIERS[this.tierName] }
   constructor(readonly ctx: BlightCtx) {
     this.stage = createStage(ctx.canvas)
     this.stage.renderer.info.autoReset = false
+    this.tierName = pickTier(this.device())
+    this.applyTier()
+    const canvas = ctx.canvas
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true })
+    canvas.addEventListener('webglcontextrestored', () => {
+      // three.js re-creates its GL state itself; we drop a tier (a lost context usually means memory ran out)
+      this.lost = false
+      const lower = lowerTier(this.tierName)
+      if (lower) this.setTier(lower, 'The graphics card was reset: lowered graphics to keep the game running')
+    })
     this.card = document.createElement('div')
     this.card.className = 'overlay title blight'
     this.card.innerHTML = `<section class="panel menu"><h1>Blighthold</h1><p class="sub">Hold Thornwick through the plague night.</p>
@@ -25,6 +44,52 @@ export class BlightApp {
     })
     ctx.ui.append(this.card)
     this.stage.renderer.setAnimationLoop(() => this.frame())
+  }
+
+  private device() {
+    const gl = this.stage.renderer.getContext()
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info')
+    let gpu: string | undefined
+    try { gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : undefined } catch { /* refused */ }
+    const nav = navigator as Navigator & { deviceMemory?: number }
+    return {
+      quality: this.ctx.settings.quality, phone: matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820,
+      maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE) as number, memoryGB: nav.deviceMemory, gpu,
+      forced: new URLSearchParams(location.search).get('tier'),
+    }
+  }
+
+  /** Change tier now (and tell the player why, if `why` is given). */
+  setTier(t: TierName, why?: string): void {
+    this.tierName = t
+    this.applyTier()
+    this.world?.setTier?.(t)
+    if (why) this.note(why)
+  }
+
+  private applyTier(): void {
+    const r = this.stage.renderer, d = this.tier
+    r.setPixelRatio(Math.min(devicePixelRatio || 1, d.pixelRatio))
+    r.shadowMap.enabled = d.shadowMap > 0
+    const sun = this.stage.sun
+    sun.castShadow = d.shadowMap > 0
+    if (d.shadowMap > 0 && sun.shadow.mapSize.x !== d.shadowMap) {
+      sun.shadow.mapSize.set(d.shadowMap, d.shadowMap)
+      sun.shadow.map?.dispose()
+      sun.shadow.map = null as unknown as THREE.WebGLRenderTarget
+    }
+    this.stage.resize()
+  }
+
+  /** A small note at the top of the screen that fades. */
+  note(text: string): void {
+    const n = document.createElement('div')
+    n.className = 'blight-note'
+    n.textContent = text
+    n.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);padding:6px 12px;background:rgba(20,12,10,.85);color:#e4d3b0;font:13px Georgia,serif;border:1px solid #6e2a22;z-index:50;transition:opacity 1s;pointer-events:none'
+    this.ctx.ui.append(n)
+    setTimeout(() => { n.style.opacity = '0' }, 4000)
+    setTimeout(() => n.remove(), 5200)
   }
 
   enter(): void {
@@ -42,7 +107,14 @@ export class BlightApp {
   }
 
   private frame(): void {
-    const dt = Math.min(this.clock.getDelta(), 1 / 20)
+    const raw = this.clock.getDelta()
+    const dt = Math.min(raw, 1 / 20)
+    if (this.lost) return
+    this.frames++
+    if (this.world && !this.forced && this.slow.frame(raw * 1000, dt)) { // a tier forced with ?tier= stays put
+      const lower = lowerTier(this.tierName)
+      if (lower) this.setTier(lower, 'Lowered graphics to keep the game smooth')
+    }
     const t0 = performance.now()
     const r = this.stage.renderer
     r.info.reset()
