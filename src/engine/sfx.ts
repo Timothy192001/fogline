@@ -353,6 +353,69 @@ function gulp(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** The electrified wire (Step 32, a loop): a mains hum with its buzz, and sharp crackles as it arcs. */
+function zap(ctx: BaseAudioContext): AudioBuffer {
+  return buf(ctx, 2, (d, sr) => {
+    const n = noise(d.length, 1201)
+    highpass(n, sr, 2200)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = Math.sin(2 * Math.PI * 100 * t) * 0.16 + Math.sign(Math.sin(2 * Math.PI * 50 * t)) * 0.06 + n[i] * 0.05
+    }
+    let r = 77
+    const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff }
+    for (let k = 0; k < 22; k++) {
+      const i0 = Math.floor(rnd() * (d.length - sr * 0.05)), len = Math.floor(sr * (0.005 + rnd() * 0.03)), g = 0.4 + rnd() * 0.8
+      for (let i = 0; i < len; i++) d[i0 + i] += n[(i0 + i * 3) % d.length] * g * 4 * Math.exp(-i / (len * 0.4))
+    }
+    normalise(d, 0.6)
+  })
+}
+
+/** Burning petrol (Step 32, a loop): a low roar of flame with pops and crackles. */
+function blaze(ctx: BaseAudioContext): AudioBuffer {
+  return buf(ctx, 2.5, (d, sr) => {
+    const n = noise(d.length, 1301)
+    const roar = Float32Array.from(n)
+    lowpass(roar, sr, 300); lowpass(roar, sr, 300)
+    highpass(n, sr, 1800)
+    for (let i = 0; i < d.length; i++) d[i] = roar[i] * 3 * (0.8 + 0.2 * Math.sin(i / sr * 7))
+    let r = 31
+    const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff }
+    for (let k = 0; k < 40; k++) {
+      const i0 = Math.floor(rnd() * (d.length - sr * 0.02)), len = Math.floor(sr * (0.002 + rnd() * 0.01)), g = 0.3 + rnd()
+      for (let i = 0; i < len; i++) d[i0 + i] += n[i0 + i] * g * 3 * Math.exp(-i / (len * 0.3))
+    }
+    normalise(d, 0.6)
+  })
+}
+
+/** Petrol catching (Step 32): a rising whoomph of air. */
+function whoosh(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 1.4, (d, sr) => {
+    const n = noise(d.length, seed + 1400)
+    lowpass(n, sr, 900)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = n[i] * Math.min(1, t / 0.12) * Math.exp(-Math.max(0, t - 0.12) / 0.4) + Math.sin(2 * Math.PI * (45 + t * 30) * t) * 0.3 * Math.exp(-t / 0.3)
+    }
+    normalise(d, 0.8)
+  })
+}
+
+/** A spring mine jumping out of the mud (Step 32): a sharp click and a metal twang. */
+function spring(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.45, (d, sr) => {
+    const n = noise(d.length, seed + 1500)
+    highpass(n, sr, 2500)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = n[i] * Math.exp(-t / 0.006) + Math.sin(2 * Math.PI * (880 + seed * 30) * t) * Math.exp(-t / 0.09) * 0.5 + Math.sin(2 * Math.PI * 1760 * t) * Math.exp(-t / 0.04) * 0.2
+    }
+    normalise(d, 0.7)
+  })
+}
+
 /** A field message form being unfolded: a soft slide of paper and a scatter of crisp crackles. */
 function paper(ctx: BaseAudioContext, seed: number): AudioBuffer {
   return buf(ctx, 0.75, (d, sr) => {
@@ -621,6 +684,10 @@ export const SFX: Record<string, Maker> = {
   cork: (c) => variants(2, (s) => cork(c, s)),
   gulp: (c) => variants(2, (s) => gulp(c, s)),
   engine_cough: (c) => variants(2, (s) => engine(c, s + 1, false)),
+  zap: (c) => [zap(c)],
+  blaze: (c) => [blaze(c)],
+  whoosh: (c) => variants(2, (s) => whoosh(c, s)),
+  spring: (c) => variants(2, (s) => spring(c, s)),
 }
 
 /**

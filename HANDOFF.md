@@ -224,6 +224,18 @@ every barricade for 200. Timed ones show as emptying rings top centre (`hud.setB
 of you. Perf: mid5 measured 471k / 258 this time (it was 423k / 247 at Step 30: it moves with how many zombies are
 up), so it is near the budget; later steps should merge draws.
 
+**Traps (Step 32):** rules in src/game/rules/traps.ts (`TRAPS`: prices, run and cool-down times, where each is,
+damage; `TrapTimer`, `buyTrap`, `trapLabel`, `inLiveWire`, `inPetrol`, `Ticker`, `MineField`, `mineHurt`; tested).
+src/game/traps.ts (`TrapsScene`): the electric wire's switch box on the fire trench back wall (x 12; red lamp while
+live) makes the nearest wire belt between x -16 and 16 live for 25 s (1000, needs power, 60 s cool-down): arcs
+(one LineSegments) and sparks (one Points), a crackling hum (`zap`), and every zombie in the belt dies. The petrol
+trench: a valve inside the ruined farm by its door (1000, 20 s, 60 s cool-down) floods a channel across the farm
+in front of the back breaches; after 1.2 s it burns (flame quads, `Quads` from fires.ts; `whoosh`, `blaze`) and
+burns everything standing in it. Spring mines: a box on the back wall (x -7; 750 for 4, then 60 s till the next
+box); out past the front wall a use prompt puts one down 0.8 m ahead (not in the ruin, 2 m apart, 8 at most); a
+zombie near one sets it off (`spring`), it jumps and bursts (soundscape `strike`): dead inside 2.5 m, hurt to 5 m.
+All of them hurt the player and the squad too (`Game.updateTraps`). Trap kills are `by: 'trap'` and pay nothing.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -317,6 +329,7 @@ up), so it is near the budget; later steps should merge draws.
 
 ### Things Tim can change easily
 - Upgrades: names, damage, magazines, price and timings in `ARMOURER` (src/game/rules/armourer.ts).
+- Traps: prices, timings, the live wire's stretch, the petrol channel, mine damage in `TRAPS` (src/game/rules/traps.ts).
 - Drops: how often, how long they last, and what each does in `DROPS` (src/game/rules/drops.ts).
 - Field Tonics: prices, effects and post places in `TONICS` (src/game/rules/tonics.ts).
 - The generator and lamps: `POWER` in src/game/rules/power.ts (how long to crank, lamp spacing).

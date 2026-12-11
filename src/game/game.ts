@@ -68,6 +68,8 @@ import { RACKS } from './rules/racks.ts'
 import { RUIN, inRuin } from './rules/ruin.ts'
 import { underRoof } from './rules/dugout.ts'
 import { DropItems } from './drops.ts'
+import { TrapsScene } from './traps.ts'
+import { TRAPS, buyTrap, trapLabel, inLiveWire, inPetrol, mineHurt, Ticker, type TrapId } from './rules/traps.ts'
 import { DROPS, DropRules, Buffs, type DropKind } from './rules/drops.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -127,6 +129,9 @@ export class Game {
   drops!: DropItems
   readonly dropRules = new DropRules()
   readonly buffs = new Buffs()
+  /** Traps (Step 32). */
+  traps!: TrapsScene
+  private trapTicks = { wire: new Ticker(TRAPS.wire.tick), petrol: new Ticker(TRAPS.petrol.tick), wireMe: new Ticker(TRAPS.wire.tick), petrolMe: new Ticker(TRAPS.petrol.tick) }
   /** Everything you can use with E / the context button (interact.ts, Step 16). */
   readonly interact = new Interact()
   private mountT = 0
@@ -229,6 +234,7 @@ export class Game {
     line.reset()
     this.gates.reset()
     this.ruin.reset()
+    this.traps.reset()
     this.drops.clear(); this.dropRules.newRound(); this.dropRules.last = -1e9; this.buffs.clear(); this.applyBuffs()
     this.pickups.setFreeGuns(mode !== 'hold') // Hold the Line: guns come from the racks (Step 26)
     this.horde.limits = mode === 'hold' ? this.gates.state : null
@@ -278,11 +284,13 @@ export class Game {
     this.tonics = new TonicPosts(st.scene, this.audio)
     this.bench = new ArmourersBench(st.scene, this.map, this.audio)
     this.drops = new DropItems(st.scene)
+    this.traps = new TrapsScene(st.scene, this.audio)
     this.drops.onTake = (k, at) => this.takeDrop(k, at)
     // the bench and the dugout's tonic post are drawn only with the dugout room (its area is already defined by dugout.ts)
     this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.bench.group, ...this.tonics.posts.filter((p) => p.def.area === 'hq').map((p) => p.root))
     this.skyBase = { hemi: st.hemi.intensity, sun: st.sun.intensity, env: st.scene.environmentIntensity }
     this.registerUsables()
+    this.registerTraps()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
     const loads: Promise<unknown>[] = []
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
@@ -463,6 +471,7 @@ export class Game {
     this.crate.update(dt, (a) => this.gates.state.isOpen(a))
     this.generator.update(dt)
     this.drops.update(dt, this.player.pos)
+    this.updateTraps(dt)
     this.buffs.update(dt); this.applyBuffs()
     this.combat.hud.setBuffs(this.buffs.list().map(([k, f]) => ({ short: DROPS.kinds[k].short, color: DROPS.kinds[k].color, name: DROPS.kinds[k].name, f })))
     this.tonics.update(this.generator.power.on)
@@ -664,6 +673,89 @@ export class Game {
       }
       this.wallet.earn(DROPS.barragePay, 'drop barrage')
     }, 1600)
+  }
+
+  /** Traps (Step 32): the switch, the valve, the mine box, and putting mines down out in no-man's-land. */
+  private registerTraps(): void {
+    const tr = this.traps, spend = (why: string) => (n: number) => this.wallet.spend(n, why)
+    const powered = () => this.generator.power.on
+    const trap = (id: TrapId, at: THREE.Vector3, button: string, ok: () => boolean) => this.interact.add({
+      id: `trap-${id}`, at, radius: 1.4, button,
+      enabled: ok,
+      label: () => trapLabel(id, id === 'wire' ? tr.wire : tr.petrol, powered()),
+      cost: () => ((id === 'wire' ? tr.wire : tr.petrol).phase === 'ready' && (!TRAPS[id].power || powered()) ? TRAPS[id].cost : 0),
+      use: () => {
+        const r = buyTrap(id, id === 'wire' ? tr.wire : tr.petrol, spend(`trap ${id}`), powered())
+        if (r === 'ok') { tr.started(id); return id === 'wire' ? 'The wire is live' : 'Petrol is running down the channel' }
+        if (r === 'poor') return 'Not enough Pay'
+        if (r === 'power') return 'No power: start the generator'
+        return ''
+      },
+    })
+    trap('wire', tr.switchAt, 'SWITCH', () => true)
+    trap('petrol', tr.valveAt, 'VALVE', () => this.gates.state.isOpen('ruin'))
+    this.interact.add({
+      id: 'trap-mines', at: tr.boxAt, radius: 1.4, button: 'TAKE',
+      label: () => tr.mines.label(),
+      cost: () => (tr.mines.carried === 0 && tr.mines.box.phase === 'ready' ? TRAPS.mines.cost : 0),
+      use: () => {
+        const r = tr.mines.buy(spend('trap mines'))
+        if (r === 'ok') { this.audio.play('thud_wood', { at: tr.boxAt, volume: 0.5, ref: 3 }); return `${TRAPS.mines.count} spring mines: put them down out past the wire` }
+        return r === 'poor' ? 'Not enough Pay' : ''
+      },
+    })
+    const here = new THREE.Vector3()
+    const ahead = () => { const p = this.player.pos; return [p.x - Math.sin(this.player.yaw) * 0.8, p.z - Math.cos(this.player.yaw) * 0.8] }
+    this.interact.add({
+      id: 'trap-place', at: here, button: 'MINE',
+      inReach: (p) => { here.copy(p); const [x, z] = ahead(); return tr.mines.canPlace(x, z, inRuin(x, z, 1.5)) },
+      label: () => `put down a spring mine (${tr.mines.carried} left)`,
+      use: () => { const [x, z] = ahead(); const k = tr.mines.place(x, z, inRuin(x, z, 1.5)); if (k) tr.placed(k); return '' },
+    })
+  }
+
+  /** Traps at work: the live wire and the burning petrol kill what's in them (and hurt you and the squad), mines burst. */
+  private updateTraps(dt: number): void {
+    const tr = this.traps
+    tr.update(dt, this.stage.camera)
+    const up = new THREE.Vector3(0, 1, 0)
+    const kill = (z: (typeof this.horde.all)[number], dmg: number, part: 'torso' = 'torso') => {
+      if (!z.alive) return
+      z.damage(part, dmg, up, false)
+      if (!z.alive) bus.emit('zombieKilled', { kind: z.kind, part, weapon: 'trap', by: 'trap', head: false, at: { x: z.pos.x, y: z.pos.y, z: z.pos.z } })
+    }
+    const people = (f: (x: number, z: number) => number, from: THREE.Vector3) => {
+      if (!this.over && !this.downed) { const d = f(this.player.pos.x, this.player.pos.z); if (d > 0) this.me.hurt(d, from) }
+      for (const m of this.squad.men) if (m.alive) { const d = f(m.pos.x, m.pos.z); if (d > 0) m.hurt(d, from) }
+    }
+    if (tr.wire.phase === 'on') {
+      for (const z of this.horde.all) if (z.alive && inLiveWire(z.pos.x, z.pos.z)) kill(z, 9999)
+      const n = this.trapTicks.wireMe.step(dt)
+      if (n) people((x, z) => (inLiveWire(x, z) ? TRAPS.wire.hurt * n : 0), new THREE.Vector3(this.player.pos.x, 0, TRAPS.wire.z))
+    } else this.trapTicks.wireMe.reset()
+    if (tr.burning) {
+      const n = this.trapTicks.petrol.step(dt)
+      if (n) {
+        for (const z of this.horde.all) if (z.alive && inPetrol(z.pos.x, z.pos.z)) { kill(z, TRAPS.petrol.burn * n); z.flinch = 1 }
+        people((x, z) => (inPetrol(x, z) ? TRAPS.petrol.hurt * n : 0), new THREE.Vector3(this.player.pos.x, 0, TRAPS.petrol.z))
+      }
+    } else this.trapTicks.petrol.reset()
+    const zs = this.horde.all.filter((z) => z.alive).map((z) => ({ x: z.pos.x, z: z.pos.z }))
+    const r = tr.mines.update(dt, zs)
+    for (const k of r.jumped) tr.jumped(k)
+    for (const k of r.burst) {
+      const at = new THREE.Vector3(k.x, outsideHeight(k.x, k.z), k.z)
+      const d = at.distanceTo(this.stage.camera.position)
+      this.sound.strike(at.clone(), Math.max(0.75, 1 - d / 60), d, (s) => { this.player.shake(s); this.squad.blast(s) })
+      const m = TRAPS.mines
+      for (const z of this.horde.all) {
+        if (!z.alive) continue
+        const dz = Math.hypot(z.pos.x - k.x, z.pos.z - k.z)
+        if (dz < m.kill) kill(z, 9999)
+        else if (dz < m.reach) kill(z, 150 * (1 - dz / m.reach))
+      }
+      people((x, z) => mineHurt(Math.hypot(x - k.x, z - k.z)), at)
+    }
   }
 
   /** Timed drops on or off. */

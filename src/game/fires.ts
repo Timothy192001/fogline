@@ -10,7 +10,7 @@ import { RUIN } from './rules/ruin.ts'
 interface Fire { p: THREE.Vector3; size: number; lit: boolean; light?: THREE.PointLight; phase: number }
 interface Puff { fire: number; t: number; life: number; x: number; z: number; spin: number; smoke: boolean }
 
-function flameTexture(): THREE.Texture {
+export function flameTexture(): THREE.Texture {
   const c = document.createElement('canvas')
   c.width = 64; c.height = 128
   const x = c.getContext('2d')!
@@ -88,7 +88,7 @@ function quadMaterial(map: THREE.Texture, additive: boolean): THREE.ShaderMateri
   })
 }
 
-class Quads {
+export class Quads {
   readonly mesh: THREE.InstancedMesh
   readonly col: THREE.InstancedBufferAttribute
   readonly spin: THREE.InstancedBufferAttribute

@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 32: Traps
+Next up: Step 33: Rules core and simulator
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -36,7 +36,7 @@ Next up: Step 32: Traps
 | 29 | Field Tonics (perks) | NEEDS PHONE TEST | see git log | Four tonic posts (fire trench x -38, support line, HQ dugout, ruin), each rolled per game from six: Iron Ration, Quick Hands, Second Wind, Long Legs, Pack Mule, Steady Hand; 'no power' until the generator runs; drink animation + cork, gulp, breath; HUD badges; all lost when downed. Headless: no power refused, drank Pack Mule (carry 3), all six: reload 0.5, sway 0.45, stamina drain 0.6, a 10 hit took 4, Second Wind got up; downed lost them all. PHONE: are the badges readable beside the health bar? |
 | 30 | The Armourer's Bench (weapon upgrade) | NEEDS PHONE TEST | see git log | Bench in the HQ dugout: 5000 Pay with power, 4 s of work (wheel, sparks, scraping), take it back within 15 s or it's gone; won't take your only gun. Upgrades: Kingsman's Rifle, Widow Maker, The Gravedigger, Hellfire Lewis (about 2x damage, bigger magazine and spare, deeper report, dark finish, glowing sight); lost when the gun leaves your hands. Headless: 'no power', bought, rifle on the bench, took back Kingsman's Rifle (15 rounds, torso 220). Perf mid5 423k. PHONE: is the upgraded gun's dark finish too dark to read? |
 | 31 | Drops (power-ups) | NEEDS PHONE TEST | see git log | Drops: 6 kinds, emblems, HUD rings; headless pickup/effects ok; phone: rings under objective |
-| 32 | Traps | TODO | | |
+| 32 | Traps | NEEDS PHONE TEST | see git log | Traps: live wire, petrol trench, spring mines; headless kills/hurt/cool-downs ok; phone: placing mines by button |
 | 33 | Rules core and simulator | TODO | | |
 | 34 | Round scaling | TODO | | |
 | 35 | The Signal Quest (hidden story objective) | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 32: Traps
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 31/100
+Done: 32/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.
