@@ -276,6 +276,14 @@ past the front wall (not in the farm), then "Signal sent": the fog thins and goe
 (`Game.dawn`) and the game goes on. The game-over card gets a medal row, "Signal sent / Mentioned in despatches".
 ?debug I puts the next part in front of you (P is pause). Event: `signalSent`.
 
+**Weapon data (Step 36):** everything about a gun lives in `GUNS` (src/game/rules/guns.ts): magazine, rate, damage
+by part, falloff (`start`/`end`/`min`; min 1 = none, as now), spread and the extra spread when moving, reload, range,
+penetration (`pen`, used from Step 37), mobility, noise (radius, loudness), ammunition family (`AMMO`: rifle,
+pistol, shell, drum, fuel, cell), rack price, Crate weight, and the shot's feel (`fx`: volume, shake, flash, smoke,
+gore range). `RACKS.price`, `CRATE.table` and `NOISE.gun` are built from it; combat.ts reads only the table
+(`gunDamage`); the simulator uses the same `gunDamage`. The mounted gun's numbers are `HMG` in emplacement.ts.
+Tested in guns.test.ts (every field, the right ammo, old prices and odds unchanged).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -377,6 +385,7 @@ past the front wall (not in the farm), then "Signal sent": the fog thins and goe
 - Field Tonics: prices, effects and post places in `TONICS` (src/game/rules/tonics.ts).
 - The generator and lamps: `POWER` in src/game/rules/power.ts (how long to crank, lamp spacing).
 - The Quartermaster's Crate: price, timings, odds and spots in `CRATE` (src/game/rules/crate.ts).
+- Gun numbers (damage, falloff, rate, reload, noise, rack price, Crate odds, ammo family, feel): `GUNS` in src/game/rules/guns.ts.
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.
 - The ruined farm (`RUIN` in src/game/rules/ruin.ts): its price (`cost`), how dark it is inside (`dark`), how many
   zombies come round it while you're in (`aroundShare`, `aroundR`), the breaches and how long a climb in takes.

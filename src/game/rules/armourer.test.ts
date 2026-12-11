@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { ARMOURER, BenchState, upgrade } from './armourer.ts'
-import type { GunDef } from './guns.ts'
+import { GUNS, type GunDef } from './guns.ts'
 
-// a stand-in rifle (guns.ts needs three; the rules only need the numbers)
-const rifle: GunDef = { id: 'rifle', name: 'Service rifle', mag: 10, spare: 50, interval: 1.05, auto: false, damage: { head: 999, torso: 110, limb: 70 }, hipSpread: 2.2, adsSpread: 0.08, kick: 0.05, adsFov: 40, reload: 2.9, sound: 'rifle', range: 220 }
+// the service rifle's numbers
+const rifle: GunDef = GUNS.rifle
 const up = upgrade(rifle)
 assert.equal(up.name, "Kingsman's Rifle")
 assert.equal(up.damage.torso, 220) // twice

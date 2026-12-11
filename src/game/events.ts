@@ -2,6 +2,8 @@
 // other. Pay, noise-hearing zombies, the tutorial, medals and the debug overlay all listen here.
 // Plain code: no three, no page.
 
+import { GUNS } from './rules/guns.ts'
+
 export interface At { x: number; y: number; z: number }
 export type By = 'player' | 'squad' | 'trap' | 'other'
 
@@ -30,7 +32,8 @@ export type EventName = keyof GameEvents
 
 /** How far each sound carries (m) and how loud it is (0..1). Tim: change these. Guns by gun id. */
 export const NOISE = {
-  gun: { rifle: [120, 0.9], pistol: [80, 0.6], mg: [140, 1], shotgun: [110, 0.85], hmg: [150, 1] } as Record<string, [number, number]>,
+  /** Each gun's noise lives in GUNS (Step 36); the mounted HMG's here. */
+  gun: { ...Object.fromEntries(Object.values(GUNS).map((g) => [g.id, g.noise])), hmg: [150, 1] } as Record<string, [number, number]>,
   /** Unknown guns. */
   gunDefault: [100, 0.8] as [number, number],
   flare: [70, 0.5] as [number, number],

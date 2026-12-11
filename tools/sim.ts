@@ -15,7 +15,7 @@ import { WAVES, waveMakeup, isBig, healthMul, maxAliveFor, type Kind } from '../
 import { roundSize, tanksIn, runnerShare } from '../src/game/rules/rounds.ts'
 import { ZOMBIES, zombieSpeed, blowDamage } from '../src/game/rules/zombies.ts'
 import { SQUAD, REVIVE, squadHitChance, squadHitPart, squadDamage } from '../src/game/rules/squad.ts'
-import { GUNS, type GunId } from '../src/game/rules/guns.ts'
+import { GUNS, gunDamage, type GunId } from '../src/game/rules/guns.ts'
 import { PAY, killPay } from '../src/game/rules/pay.ts'
 import { BARRICADE, Barricades, pickBarricade, tearTime } from '../src/game/rules/barricade.ts'
 import { GATES } from '../src/game/rules/gates.ts'
@@ -167,7 +167,7 @@ export function playGame(modelName: string): Result {
     const sharp = buffs.on('sharp')
     if (rnd() < M.head * (pellets > 1 ? 0.5 : 1) || sharp) return kill(best, 'head', held.id, true)
     const limb = rnd() < 0.3
-    for (let i = 0; i < hits; i++) best.hp -= limb ? def.damage.limb * ZOMBIES.limbShare : def.damage.torso
+    for (let i = 0; i < hits; i++) best.hp -= limb ? gunDamage(def, 'limb', dist) * ZOMBIES.limbShare : gunDamage(def, 'torso', dist)
     if (best.hp <= 0) kill(best, limb ? 'limb' : 'torso', held.id, true)
     else earn(PAY.hit)
   }

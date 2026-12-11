@@ -2,7 +2,7 @@
 // and its outline chalked round it. Use it to buy that gun, or, if you already carry it, a full load of
 // ammunition for half the price. You carry two guns; buying a third swaps out the one in your hands.
 
-import type { GunId } from './guns.ts'
+import { GUNS, type GunId } from './guns.ts'
 import { NET } from './trenchnet.ts'
 import { RUIN } from './ruin.ts'
 
@@ -10,7 +10,7 @@ export interface RackSpot { gun: GunId; x: number; z: number; y: number; facing:
 
 /** Tim: prices (Pay), the ammo share, how many guns you carry, what an ammunition box costs, and where racks hang. */
 export const RACKS = {
-  price: { pistol: 500, rifle: 600, shotgun: 1200, mg: 1800 } as Record<GunId, number>,
+  price: Object.fromEntries(Object.values(GUNS).map((g) => [g.id, g.price])) as Record<GunId, number>, // from GUNS (Step 36)
   /** A full load of ammunition (magazine and spare) costs this share of the gun's price. */
   ammoShare: 0.5,
   /** Guns carried at once (Pack Mule, Step 29, makes it 3). */

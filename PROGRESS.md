@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Milestone 1 gate (stopped after Step 35). Timothy plays Hold the Line on his phone; then Step 36: Weapon data and ammo types
+Next up: Step 37: Bullets go through zombies
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ Next up: Milestone 1 gate (stopped after Step 35). Timothy plays Hold the Line o
 | 33 | Rules core and simulator | DONE | see git log | Rules core (guns/zombies/squad/pay/player/waves timing) + npm run sim; idle 6 (Dec 10: 4-5), steady 37-40 |
 | 34 | Round scaling | DONE | see git log | rules/rounds.ts ROUNDS (health +0.5%/+1.2%, counts +4/+1.5 after 10, specials slots); tests; sim: steady 45 = Step 33, idle 6; reference/balance.md |
 | 35 | The Signal Quest (hidden story objective) | NEEDS PHONE TEST | see git log | Signal Quest: 4 parts (shuffled), glints, hints by call-out, telephone, hold a round, barrage + dawn, medal; ?debug I; phone: finding parts, the ending |
-| 36 | Weapon data and ammo types | TODO | | |
+| 36 | Weapon data and ammo types | DONE | see git log | GUNS holds every gun number; racks/Crate/noise read it; guns.test.ts |
 | 37 | Bullets go through zombies | TODO | | |
 | 38 | Semi-auto pistol and trench submachine gun | TODO | | |
 | 39 | Scoped sniper rifle | TODO | | |
@@ -105,7 +105,7 @@ Next up: Milestone 1 gate (stopped after Step 35). Timothy plays Hold the Line o
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 35/100
+Done: 36/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

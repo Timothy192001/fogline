@@ -1,7 +1,32 @@
-// The guns' numbers (plan Step 33: the rules core): magazine, rate, damage, spread, reload. Plain data shared by the
-// game (guns.ts builds the models; viewmodel.ts and combat.ts read these) and the simulator (tools/sim.ts).
+// The guns' numbers (plan Steps 33 and 36): one table holds everything about each gun: magazine, rate, damage
+// and falloff, spread, reload, how far it is heard, what it costs on a rack, how often the Crate gives it, what
+// ammunition it takes, and its look and feel (flash, smoke, shake). Plain data shared by the game (guns.ts builds
+// the models; viewmodel.ts, combat.ts, racks and the Crate read these) and the simulator (tools/sim.ts).
 
 export type GunId = 'rifle' | 'pistol' | 'mg' | 'shotgun'
+
+/** Ammunition families. A gun only ever takes its own family (racks, crates and ammo boxes give the right one). */
+export type AmmoId = 'rifle' | 'pistol' | 'shell' | 'drum' | 'fuel' | 'cell'
+
+export const AMMO: Record<AmmoId, { name: string }> = {
+  rifle: { name: 'rifle rounds' },
+  pistol: { name: 'pistol rounds' },
+  shell: { name: 'shotgun shells' },
+  drum: { name: 'machine-gun drums' },
+  fuel: { name: 'fuel' },
+  cell: { name: 'coil cells' },
+}
+
+/** Look and feel per shot. */
+export interface GunFx {
+  /** Report volume (0..1), screen shake, muzzle light intensity, smoke puff size (1 = rifle). */
+  volume: number
+  shake: number
+  flash: number
+  smoke: number
+  /** Hits closer than this (m) can blow off limbs and heads; 0 = never (the revolver). */
+  goreRange: number
+}
 
 export interface GunDef {
   id: GunId
@@ -30,6 +55,22 @@ export interface GunDef {
   /** Upgraded at the Armourer's Bench (Step 30), and its report's pitch (1 = as recorded). */
   upgraded?: boolean
   pitch?: number
+  /** Ammunition family. */
+  ammo: AmmoId
+  /** Rack price (Pay) and the Crate's weight for it (0 = never from the Crate). */
+  price: number
+  crate: number
+  /** Damage falloff: full to `start` m, then down to `min` (share) at `end` m. min 1 = no falloff. */
+  falloff: { start: number; end: number; min: number }
+  /** How many bodies a round can pass through after the first (Step 37). 0 for pellets. */
+  pen: number
+  /** Movement speed share while carried (1 = no slower). */
+  mobility: number
+  /** How far it is heard (m) and how loud (0..1). */
+  noise: [number, number]
+  /** Extra spread share while moving (0 = none). */
+  moveSpread: number
+  fx: GunFx
 }
 
 export const GUNS: Record<GunId, GunDef> = {
@@ -37,20 +78,41 @@ export const GUNS: Record<GunId, GunDef> = {
     id: 'rifle', name: 'Service rifle', mag: 10, spare: 50, interval: 1.05, auto: false,
     damage: { head: 999, torso: 110, limb: 70 }, hipSpread: 2.2, adsSpread: 0.08, kick: 0.05, adsFov: 40,
     reload: 2.9, sound: 'rifle', range: 220,
+    ammo: 'rifle', price: 600, crate: 18, falloff: { start: 220, end: 220, min: 1 }, pen: 2, mobility: 1, noise: [120, 0.9],
+    moveSpread: 0.8, fx: { volume: 1, shake: 0.12, flash: 45, smoke: 1, goreRange: Infinity },
   },
   pistol: {
     id: 'pistol', name: 'Revolver', mag: 6, spare: 36, interval: 0.34, auto: false,
     damage: { head: 999, torso: 55, limb: 35 }, hipSpread: 1.6, adsSpread: 0.45, kick: 0.04, adsFov: 58,
     reload: 2.4, sound: 'pistol', range: 90,
+    ammo: 'pistol', price: 500, crate: 22, falloff: { start: 90, end: 90, min: 1 }, pen: 1, mobility: 1, noise: [80, 0.6],
+    moveSpread: 0.8, fx: { volume: 0.8, shake: 0.05, flash: 25, smoke: 0.6, goreRange: 0 },
   },
   mg: {
     id: 'mg', name: 'Light machine gun', mag: 47, spare: 141, interval: 0.11, auto: true,
     damage: { head: 999, torso: 70, limb: 45 }, hipSpread: 3.2, adsSpread: 0.6, kick: 0.018, adsFov: 50,
     reload: 3.6, sound: 'mg', range: 200,
+    ammo: 'drum', price: 1800, crate: 28, falloff: { start: 200, end: 200, min: 1 }, pen: 2, mobility: 1, noise: [140, 1],
+    moveSpread: 0.8, fx: { volume: 1, shake: 0.05, flash: 45, smoke: 0.45, goreRange: Infinity },
   },
   shotgun: {
     id: 'shotgun', name: 'Trench shotgun', mag: 6, spare: 24, interval: 0.85, auto: false, pellets: 9,
     damage: { head: 999, torso: 32, limb: 24 }, hipSpread: 4.2, adsSpread: 3.0, kick: 0.11, adsFov: 52,
     reload: 0.55, sound: 'shotgun', range: 45,
+    ammo: 'shell', price: 1200, crate: 32, falloff: { start: 45, end: 45, min: 1 }, pen: 0, mobility: 1, noise: [110, 0.85],
+    moveSpread: 0, fx: { volume: 1, shake: 0.05, flash: 60, smoke: 1.6, goreRange: 9 },
   },
+}
+
+/** Damage share at distance `t` (falloff). */
+export function falloffAt(def: GunDef, t: number): number {
+  const f = def.falloff
+  if (t <= f.start || f.end <= f.start) return t <= f.start ? 1 : f.min
+  return 1 - (1 - f.min) * Math.min(1, (t - f.start) / (f.end - f.start))
+}
+
+/** Damage for a hit on `part` at `t` metres (before any upgrades: those are already in `def`). */
+export function gunDamage(def: GunDef, part: string, t: number): number {
+  const d = part === 'head' ? def.damage.head : part === 'torso' || part === 'pelvis' ? def.damage.torso : def.damage.limb
+  return part === 'head' ? d : d * falloffAt(def, t)
 }

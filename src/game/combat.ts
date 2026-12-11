@@ -8,6 +8,7 @@ import { settings } from '../engine/settings.ts'
 import type { FpsPlayer } from '../engine/fps.ts'
 import { ViewModel } from './viewmodel.ts'
 import type { GunDef } from './guns.ts'
+import { gunDamage } from './rules/guns.ts'
 import { Puffs } from './effects.ts'
 import { Hud } from './hud.ts'
 import { Impacts } from './impacts.ts' // Sound chat: bullet holes, splinters, sparks
@@ -78,22 +79,22 @@ export class Combat {
     this.stats.shots++
     const cam = this.camera
     // gun sound with a long tail
-    if (def.sound) this.audio.play(def.sound, { volume: def.id === 'pistol' ? 0.8 : 1, reverb: 0.35, group: 'effects', rate: def.pitch ?? 1 }) // mounted guns: soundscape.hmg()
+    if (def.sound) this.audio.play(def.sound, { volume: def.fx.volume, reverb: 0.35, group: 'effects', rate: def.pitch ?? 1 }) // mounted guns: soundscape.hmg()
     // camera kick
     const kick = def.kick * (this.player.aiming ? 0.75 : 1) * this.vm.kickMul // Steady Hand (Step 29) kicks less
     this.player.kick(kick, (Math.random() - 0.5) * kick * 0.5)
-    this.player.shake(def.id === 'rifle' ? 0.12 : 0.05)
+    this.player.shake(def.fx.shake)
     // world-space muzzle: smoke and a flash of light
     const muzzle = worldMuzzle ? muzzleCam.clone() : this.muzzleAt?.(new THREE.Vector3()) ?? cam.localToWorld(muzzleCam.clone())
     const gunId = worldMuzzle ? 'hmg' : def.id // the mounted guns share the LMG's id in their GunDef
     bus.emit('shotFired', { gun: gunId, at: atOf(muzzle), mounted: worldMuzzle })
     bus.emit('noise', gunNoise(gunId, muzzle))
     this.muzzleLight.position.copy(muzzle)
-    this.muzzleLight.intensity = def.id === 'pistol' ? 25 : def.id === 'shotgun' ? 60 : 45
+    this.muzzleLight.intensity = def.fx.flash
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
     // gun smoke (Characters chat): a fast grey jet out of the muzzle, then a slow cloud that grows and
     // hangs in the air, drifting up; the machine gun's builds up a little each round
-    const big = def.id === 'shotgun' ? 1.6 : def.id === 'pistol' ? 0.6 : def.id === 'mg' ? 0.45 : 1
+    const big = def.fx.smoke
     const at = muzzle.clone().addScaledVector(fwd, 0.1)
     this.puffs.burst(at, fwd, { count: Math.round(3 * big) + 1, speed: 7, spread: 0.12, size: [0.05, 0.45 * big], life: 0.55, alpha: 0.28, color: 0x8a8984, drag: 7, grav: 0.1 })
     this.puffs.burst(at.addScaledVector(fwd, 0.25), fwd, { count: Math.round(3 * big) + 1, speed: 0.8, spread: 0.6, size: [0.15, 1.1 * big], life: 3.2, alpha: 0.13, color: 0x6e6d68, drag: 1.5, grav: 0.35 })
@@ -102,7 +103,7 @@ export class Combat {
     // (Characters chat: pellets). Counted as one shot; one hit and one marker however many balls land.
     const moving = Math.min(1, this.player.speed / 3)
     const pellets = def.pellets ?? 1
-    const spread = (this.player.aiming ? def.adsSpread : def.hipSpread) * (pellets > 1 ? 1 : 1 + moving * 0.8) * DEG
+    const spread = (this.player.aiming ? def.adsSpread : def.hipSpread) * (1 + moving * def.moveSpread) * DEG
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion)
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion)
     const o = cam.getWorldPosition(new THREE.Vector3())
@@ -120,8 +121,8 @@ export class Combat {
       if (res.zombie && res.part) {
         const z = res.zombie
         const wasAlive = z.alive
-        const dmg = this.sharp ? 9999 : res.part === 'head' ? def.damage.head : res.part === 'torso' || res.part === 'pelvis' ? def.damage.torso : def.damage.limb
-        const pops = def.id !== 'pistol' && (pellets === 1 || res.t < 9)
+        const dmg = this.sharp ? 9999 : gunDamage(def, res.part, res.t)
+        const pops = res.t < def.fx.goreRange
         const hit = z.damage(res.part, dmg, dir, pops)
         const out = hit.result
         r.zombie = z; r.part = res.part; r.result = out

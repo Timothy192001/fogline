@@ -27,6 +27,8 @@ export const HMG: GunDef = {
   id: 'mg', name: 'Heavy machine gun', mag: 250, spare: 0, interval: 0.1, auto: true,
   damage: { head: 999, torso: 95, limb: 70 }, hipSpread: 0.45, adsSpread: 0.45, kick: 0, adsFov: 38,
   reload: 0, sound: '', range: 240, // its sound comes from soundscape.hmg() (game.ts)
+  ammo: 'drum', price: 0, crate: 0, falloff: { start: 240, end: 240, min: 1 }, pen: 3, mobility: 1, noise: [150, 1],
+  moveSpread: 0, fx: { volume: 1, shake: 0.05, flash: 45, smoke: 0.45, goreRange: Infinity },
 }
 
 let mats: { steel: THREE.MeshStandardMaterial; jacket: THREE.MeshStandardMaterial; box: THREE.MeshStandardMaterial; wood: THREE.MeshStandardMaterial; flash: THREE.MeshBasicMaterial } | null = null

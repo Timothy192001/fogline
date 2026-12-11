@@ -3,7 +3,7 @@
 // lost. After a few uses it "moves": the lid slams, a whistle goes down the line, it sinks into the mud and
 // turns up at another spot.
 
-import type { GunId } from './guns.ts'
+import { GUNS, type GunId } from './guns.ts'
 import { NET } from './trenchnet.ts'
 import { RUIN } from './ruin.ts'
 
@@ -20,12 +20,7 @@ export const CRATE = {
   /** Seconds to slam, sink and come up somewhere else. */
   sink: 2.5, rise: 2,
   /** The odds (weights). Rare guns (scoped rifle, flamethrower, Storm Coil) join with small weights when they exist (Steps 38-41). */
-  table: [
-    { gun: 'pistol', w: 22 },
-    { gun: 'rifle', w: 18 },
-    { gun: 'shotgun', w: 32 },
-    { gun: 'mg', w: 28 },
-  ] as CrateEntry[],
+  table: Object.values(GUNS).filter((g) => g.crate > 0).map((g) => ({ gun: g.id, w: g.crate })) as CrateEntry[], // from GUNS (Step 36)
   /** Where it can be: the fire trench, the support line, the ruined farm. The first is where it starts.
    *  yaw: the crate's back (local +z, where the lid hinges) toward the wall behind it. */
   spots: [
