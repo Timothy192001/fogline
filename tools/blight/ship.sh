@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01AMYuNFoCfXF3ibMrdCWpUd"
 # Blighthold must never deploy. main's own changes (WW1 work) are merged in so the branch stays current.
 BR=blighthold
 for i in 1 2 3 4; do
-  if git fetch -q origin main && { git fetch -q origin $BR 2>/dev/null && git merge -q --no-edit origin/$BR || true; } \
+  if git fetch -q origin main:refs/remotes/origin/main && { git fetch -q origin $BR:refs/remotes/origin/$BR 2>/dev/null && git merge -q --no-edit origin/$BR || true; } \
      && git merge -q --no-edit origin/main && git -c push.negotiate=true push -q origin HEAD:$BR 2>/dev/null; then break; fi
   sleep $((i * 4))
 done
