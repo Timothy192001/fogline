@@ -53,3 +53,15 @@ console.log('economy tests passed')
   assert.equal(w.pay, 520)
   console.log('double pay ok')
 }
+{
+  // Step 37: a round through several zombies pays once each, three at most
+  const b = new EventBus(), w = new Wallet(0)
+  wirePay(b, w)
+  b.emit('shotFired', { gun: 'rifle', at, mounted: false })
+  for (const t of [7, 7, 8, 9, 10]) b.emit('zombieHit', { kind: 'shambler', part: 'torso', weapon: 'rifle', by: 'player', result: 'hit', at, target: t })
+  assert.equal(w.pay, PAY.hit * 3)
+  b.emit('shotFired', { gun: 'rifle', at, mounted: false })
+  b.emit('zombieHit', { kind: 'shambler', part: 'torso', weapon: 'rifle', by: 'player', result: 'hit', at, target: 7 })
+  assert.equal(w.pay, PAY.hit * 4) // a new shot pays again
+  console.log('shot pay ok')
+}

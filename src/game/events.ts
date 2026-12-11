@@ -11,7 +11,7 @@ export interface GameEvents {
   /** One trigger pull (a shotgun's pellets are one shot). `mounted`: from a mounted machine gun. */
   shotFired: { gun: string; at: At; mounted: boolean }
   /** A bullet or blow hit a zombie. `result`: hit, or the kill it caused. */
-  zombieHit: { kind: string; part: string; weapon: string; by: By; result: 'hit' | 'kill' | 'head'; at: At }
+  zombieHit: { kind: string; part: string; weapon: string; by: By; result: 'hit' | 'kill' | 'head'; at: At; target?: number }
   zombieKilled: { kind: string; part: string; weapon: string; by: By; head: boolean; at: At }
   waveStart: { n: number; big: boolean }
   waveEnd: { n: number; breakSec: number }

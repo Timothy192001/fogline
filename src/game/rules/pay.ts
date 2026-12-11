@@ -5,8 +5,10 @@
 export const PAY = {
   /** A game of Hold the Line starts with this much. */
   start: 500,
-  /** A hit that doesn't kill (once per trigger pull: a shotgun's pellets count once). */
+  /** A hit that doesn't kill: once per zombie per trigger pull (a shotgun's pellets in one zombie count once). */
   hit: 10,
+  /** At most this many hit awards from one trigger pull (a bullet through a line, or a shotgun blast; Step 37). */
+  maxHitsPerShot: 3,
   /** Kills, by how. */
   bodyKill: 60,
   limbKill: 50,
@@ -29,4 +31,18 @@ export function killPay(e: { weapon: string; part: string; head: boolean }): num
   if (e.head || e.part === 'head') return PAY.headKill
   if (e.part === 'torso' || e.part === 'pelvis') return PAY.bodyKill
   return PAY.limbKill
+}
+
+/** Hit awards for one trigger pull: once per zombie, at most `PAY.maxHitsPerShot` (Step 37). */
+export class ShotPay {
+  private seen = new Set<number | string>()
+  /** Start a new trigger pull. */
+  reset(): void { this.seen.clear() }
+  /** Should this hit pay? `target`: which zombie (left out: all count as one). */
+  award(target?: number): boolean {
+    const k = target ?? 'one'
+    if (this.seen.has(k) || this.seen.size >= PAY.maxHitsPerShot) return false
+    this.seen.add(k)
+    return true
+  }
 }

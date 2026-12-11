@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 37: Bullets go through zombies
+Next up: Step 38: Semi-auto pistol and trench submachine gun
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -41,7 +41,7 @@ Next up: Step 37: Bullets go through zombies
 | 34 | Round scaling | DONE | see git log | rules/rounds.ts ROUNDS (health +0.5%/+1.2%, counts +4/+1.5 after 10, specials slots); tests; sim: steady 45 = Step 33, idle 6; reference/balance.md |
 | 35 | The Signal Quest (hidden story objective) | NEEDS PHONE TEST | see git log | Signal Quest: 4 parts (shuffled), glints, hints by call-out, telephone, hold a round, barrage + dawn, medal; ?debug I; phone: finding parts, the ending |
 | 36 | Weapon data and ammo types | DONE | see git log | GUNS holds every gun number; racks/Crate/noise read it; guns.test.ts |
-| 37 | Bullets go through zombies | TODO | | |
+| 37 | Bullets go through zombies | DONE | see git log | pen per gun, -35% per body, ShotPay caps hit awards at 3 |
 | 38 | Semi-auto pistol and trench submachine gun | TODO | | |
 | 39 | Scoped sniper rifle | TODO | | |
 | 40 | Grenades | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 37: Bullets go through zombies
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 36/100
+Done: 37/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

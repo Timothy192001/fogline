@@ -47,7 +47,11 @@ export function rayCapsule(o: THREE.Vector3, dir: THREE.Vector3, a: THREE.Vector
 
 export type ZombieKind = 'shambler' | 'runner' | 'crawler' | 'tank'
 
+let nextUid = 1
+
 export class Zombie {
+  /** Tells zombies apart (one shot pays once per zombie, Step 37). */
+  readonly uid = nextUid++
   readonly body: Body
   readonly limbs: Limbs
   hp = 150

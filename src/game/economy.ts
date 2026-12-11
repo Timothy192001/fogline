@@ -4,7 +4,7 @@
 import type { EventBus } from './events.ts'
 
 export { PAY, EXPLOSIVE, killPay } from './rules/pay.ts'
-import { PAY, killPay } from './rules/pay.ts'
+import { PAY, ShotPay, killPay } from './rules/pay.ts'
 
 export class Wallet {
   pay: number
@@ -43,13 +43,12 @@ export class Wallet {
 
 /** Earn from the event bus: the player's hits and kills. Returns a function that stops listening. */
 export function wirePay(bus: EventBus, w: Wallet, on: () => boolean = () => true): () => void {
-  let paidThisShot = false
+  const shot = new ShotPay()
   const offs = [
-    bus.on('shotFired', () => { paidThisShot = false }),
+    bus.on('shotFired', () => shot.reset()),
     bus.on('zombieHit', (e) => {
       if (!on() || e.by !== 'player' || e.result !== 'hit') return
-      if (e.weapon !== 'melee' && paidThisShot) return
-      paidThisShot = true
+      if (e.weapon !== 'melee' && !shot.award(e.target)) return
       w.earn(PAY.hit, 'hit')
     }),
     bus.on('zombieKilled', (e) => {

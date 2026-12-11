@@ -8,7 +8,7 @@ import { settings } from '../engine/settings.ts'
 import type { FpsPlayer } from '../engine/fps.ts'
 import { ViewModel } from './viewmodel.ts'
 import type { GunDef } from './guns.ts'
-import { gunDamage } from './rules/guns.ts'
+import { passDamage } from './rules/guns.ts'
 import { Puffs } from './effects.ts'
 import { Hud } from './hud.ts'
 import { Impacts } from './impacts.ts' // Sound chat: bullet holes, splinters, sparks
@@ -116,47 +116,55 @@ export class Combat {
         const r = Math.sqrt(Math.random()) * spread, a = Math.random() * Math.PI * 2
         dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize()
       }
-      const res = this.trace(o, dir, def.range)
-      const r: ShotResult = { zombie: null, part: null, point: res.point, result: 'none' }
-      if (res.zombie && res.part) {
-        const z = res.zombie
-        const wasAlive = z.alive
-        const dmg = this.sharp ? 9999 : gunDamage(def, res.part, res.t)
-        const pops = res.t < def.fx.goreRange
-        const hit = z.damage(res.part, dmg, dir, pops)
-        const out = hit.result
-        r.zombie = z; r.part = res.part; r.result = out
-        if (goreLeft-- > 0) this.gore.hit(res.point, dir, res.part === 'head', z.c) // z.c: wound mark on the body (gore.ts)
-        if (hit.severed.length) {
-          const first = hit.severed[0]
-          const bone = z.c.bones.get(PART[first].sever!)
-          const at = bone ? bone.getWorldPosition(new THREE.Vector3()) : res.point
-          this.gore.sever(first, at, dir, z.stump(first))
-          this.audio.play('flesh', { at, volume: 1, ref: 5, rate: 0.7 })
+      const skip = new Set<Zombie>()
+      for (let pass = 0; ; pass++) {
+        const res = this.trace(o, dir, def.range, skip)
+        const r: ShotResult = { zombie: null, part: null, point: res.point, result: 'none' }
+        if (res.zombie && res.part) {
+          const z = res.zombie
+          const wasAlive = z.alive
+          const dmg = this.sharp ? 9999 : passDamage(def, res.part, res.t, pass)
+          const pops = res.t < def.fx.goreRange
+          const hit = z.damage(res.part, dmg, dir, pops)
+          const out = hit.result
+          r.zombie = z; r.part = res.part; r.result = out
+          if (goreLeft-- > 0) this.gore.hit(res.point, dir, res.part === 'head', z.c) // z.c: wound mark on the body (gore.ts)
+          if (hit.severed.length) {
+            const first = hit.severed[0]
+            const bone = z.c.bones.get(PART[first].sever!)
+            const at = bone ? bone.getWorldPosition(new THREE.Vector3()) : res.point
+            this.gore.sever(first, at, dir, z.stump(first))
+            this.audio.play('flesh', { at, volume: 1, ref: 5, rate: 0.7 })
+          }
+          hitAny = true
+          this.stats.limbs += hit.severed.filter((p) => p !== 'head').length
+          if (wasAlive && out !== 'hit') this.stats.kills++
+          if (wasAlive && out === 'head') this.stats.headshots++
+          if (rank[out] > rank[best]) best = out
+          if (wasAlive) {
+            bus.emit('zombieHit', { kind: z.kind, part: res.part, weapon: gunId, by: 'player', result: out, at: atOf(res.point), target: z.uid })
+            if (out !== 'hit') bus.emit('zombieKilled', { kind: z.kind, part: res.part, weapon: gunId, by: 'player', head: out === 'head', at: atOf(res.point) })
+          }
+          if (pellets === 1 || goreLeft >= 3) this.audio.play('flesh', { at: res.point, volume: 0.9, ref: 4 })
+          this.onShot?.(r, dir, def)
+          // through it and on (rifle, machine guns, revolver), losing a share each time
+          if (pass < def.pen) { skip.add(z); continue }
+          break
+        } else if (res.t < Infinity) {
+          r.result = 'world'
+          if (best === 'none') best = 'world'
+          const n = res.normal ?? new THREE.Vector3(0, 1, 0)
+          const soft = res.what === 'ground'
+          if (puffsLeft-- > 0) {
+            this.puffs.burst(res.point, n, { count: pellets > 1 ? 3 : 5, speed: soft ? 3 : 2, spread: 0.45, size: [0.06, 0.55], life: 1.1, alpha: 0.55, color: soft ? 0x4a3d30 : 0x6b5c45, drag: 3, grav: -3 })
+            this.puffs.burst(res.point, n, { count: pellets > 1 ? 1 : 2, speed: 0.6, spread: 0.8, size: [0.2, 0.9], life: 2, alpha: 0.2, color: 0x6a6258, drag: 1, grav: 0.2 })
+          }
+          this.impacts.hit(res.point, n, res.what ?? '', dir)
+          if (!thudDone) { thudDone = true; this.audio.play(soft || /sandbags|floor|tents/.test(res.what ?? '') ? 'thud' : 'thud_wood', { at: res.point, volume: 0.7, ref: 3 }) }
         }
-        hitAny = true
-        this.stats.limbs += hit.severed.filter((p) => p !== 'head').length
-        if (wasAlive && out !== 'hit') this.stats.kills++
-        if (wasAlive && out === 'head') this.stats.headshots++
-        if (rank[out] > rank[best]) best = out
-        if (wasAlive) {
-          bus.emit('zombieHit', { kind: z.kind, part: res.part, weapon: gunId, by: 'player', result: out, at: atOf(res.point) })
-          if (out !== 'hit') bus.emit('zombieKilled', { kind: z.kind, part: res.part, weapon: gunId, by: 'player', head: out === 'head', at: atOf(res.point) })
-        }
-        if (pellets === 1 || goreLeft >= 3) this.audio.play('flesh', { at: res.point, volume: 0.9, ref: 4 })
-      } else if (res.t < Infinity) {
-        r.result = 'world'
-        if (best === 'none') best = 'world'
-        const n = res.normal ?? new THREE.Vector3(0, 1, 0)
-        const soft = res.what === 'ground'
-        if (puffsLeft-- > 0) {
-          this.puffs.burst(res.point, n, { count: pellets > 1 ? 3 : 5, speed: soft ? 3 : 2, spread: 0.45, size: [0.06, 0.55], life: 1.1, alpha: 0.55, color: soft ? 0x4a3d30 : 0x6b5c45, drag: 3, grav: -3 })
-          this.puffs.burst(res.point, n, { count: pellets > 1 ? 1 : 2, speed: 0.6, spread: 0.8, size: [0.2, 0.9], life: 2, alpha: 0.2, color: 0x6a6258, drag: 1, grav: 0.2 })
-        }
-        this.impacts.hit(res.point, n, res.what ?? '', dir)
-        if (!thudDone) { thudDone = true; this.audio.play(soft || /sandbags|floor|tents/.test(res.what ?? '') ? 'thud' : 'thud_wood', { at: res.point, volume: 0.7, ref: 3 }) }
+        this.onShot?.(r, dir, def)
+        break
       }
-      this.onShot?.(r, dir, def)
     }
     if (hitAny) {
       this.stats.hits++
@@ -166,7 +174,7 @@ export class Combat {
   }
 
   /** Follow a bullet: nearest of zombies, walls/props, ground. */
-  trace(o: THREE.Vector3, dir: THREE.Vector3, range: number): { t: number; point: THREE.Vector3; zombie?: Zombie; part?: PartId; normal?: THREE.Vector3; what?: string } {
+  trace(o: THREE.Vector3, dir: THREE.Vector3, range: number, skip?: ReadonlySet<Zombie>): { t: number; point: THREE.Vector3; zombie?: Zombie; part?: PartId; normal?: THREE.Vector3; what?: string } {
     let best = Infinity
     let hitZ: Zombie | undefined, part: PartId | undefined
     let normal: THREE.Vector3 | undefined, what = ''
@@ -202,7 +210,7 @@ export class Combat {
     }
     // zombies
     for (const zb of this.zombies) {
-      if (!zb.alive && zb.deadT > 0.4) continue
+      if ((!zb.alive && zb.deadT > 0.4) || skip?.has(zb)) continue
       const h = zb.hitTest(o, dir, Math.min(best, range))
       if (h && h.t < best) { best = h.t; hitZ = zb; part = h.part }
     }

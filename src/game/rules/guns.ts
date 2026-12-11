@@ -116,3 +116,11 @@ export function gunDamage(def: GunDef, part: string, t: number): number {
   const d = part === 'head' ? def.damage.head : part === 'torso' || part === 'pelvis' ? def.damage.torso : def.damage.limb
   return part === 'head' ? d : d * falloffAt(def, t)
 }
+
+/** Penetration (Step 37): each body a round passes through takes this share off what it does next. */
+export const PEN = { loss: 0.35 }
+
+/** Damage for the `pass`th body a round hits (0 = the first): falloff, then 35% less per body passed through. */
+export function passDamage(def: GunDef, part: string, t: number, pass: number): number {
+  return gunDamage(def, part, t) * (1 - PEN.loss) ** pass
+}

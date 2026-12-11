@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { AMMO, GUNS, falloffAt, gunDamage, type GunDef } from './guns.ts'
+import { AMMO, GUNS, PEN, falloffAt, gunDamage, passDamage, type GunDef } from './guns.ts'
+import { PAY, ShotPay } from './pay.ts'
+import { ZOMBIES, afterHit } from './zombies.ts'
 import { RACKS, ammoPrice } from './racks.ts'
 import { CRATE } from './crate.ts'
 
@@ -40,5 +42,23 @@ assert.equal(gunDamage(f, 'pelvis', 0), f.damage.torso)
 assert.equal(gunDamage(f, 'leftArm', 0), f.damage.limb)
 // the shipped guns have no falloff inside their range yet (behave as before)
 for (const g of Object.values(GUNS)) assert.equal(falloffAt(g, g.range), 1, g.id)
+
+// penetration (Step 37): rifle and LMG 2, revolver 1, pellets 0; 35% less per body passed
+assert.deepEqual([GUNS.rifle.pen, GUNS.mg.pen, GUNS.pistol.pen, GUNS.shotgun.pen], [2, 2, 1, 0])
+assert.equal(PEN.loss, 0.35)
+assert.equal(passDamage(GUNS.rifle, 'torso', 10, 0), 110)
+assert.ok(Math.abs(passDamage(GUNS.rifle, 'torso', 10, 1) - 71.5) < 1e-9)
+assert.ok(Math.abs(passDamage(GUNS.rifle, 'torso', 10, 2) - 110 * 0.65 * 0.65) < 1e-9)
+assert.ok(passDamage(GUNS.rifle, 'head', 10, 2) >= 150 * 1.5) // a head on the third body is still a kill
+// a rifle round through a line of three shamblers hurts all three (the first two at least)
+const line = [0, 1, 2].map((pass) => afterHit(ZOMBIES.hp.shambler, 'body', passDamage(GUNS.rifle, 'torso', 10, pass)))
+assert.ok(line[0] < ZOMBIES.hp.shambler && line[1] < ZOMBIES.hp.shambler && line[2] < ZOMBIES.hp.shambler)
+
+// one trigger pull pays once per zombie, at most PAY.maxHitsPerShot
+assert.equal(PAY.maxHitsPerShot, 3)
+const sp = new ShotPay()
+assert.deepEqual([1, 1, 2, 3, 4, 5].map((t) => sp.award(t)), [true, false, true, true, false, false])
+sp.reset()
+assert.deepEqual([undefined, undefined].map((t) => sp.award(t)), [true, false]) // no target: all count as one
 
 console.log('guns ok')

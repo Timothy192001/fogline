@@ -284,6 +284,12 @@ gore range). `RACKS.price`, `CRATE.table` and `NOISE.gun` are built from it; com
 (`gunDamage`); the simulator uses the same `gunDamage`. The mounted gun's numbers are `HMG` in emplacement.ts.
 Tested in guns.test.ts (every field, the right ammo, old prices and odds unchanged).
 
+**Bullets go through (Step 37):** after a body hit the round carries on if the gun's `pen` allows (rifle 2, LMG 2,
+mounted HMG 3, revolver 1, shotgun pellets 0), doing 35% less each body (`PEN.loss`, `passDamage` in rules/guns.ts;
+combat.ts re-traces skipping the bodies already hit). Pay: one trigger pull pays a hit once per zombie and at most
+`PAY.maxHitsPerShot` (3) hit awards (`ShotPay` in rules/pay.ts; `zombieHit` events carry the zombie's `uid` as
+`target`). Kills always pay.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
