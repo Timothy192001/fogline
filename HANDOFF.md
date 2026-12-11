@@ -635,6 +635,21 @@ heading has a small body outline, each part tinted by its worst wound (`bodyHtml
 250 Pay. Last Stand: bandages from loot and crafting; at dawn you're patched up (only bites stay), saved as `wounds`
 in the campaign. Bites start Trench Rot in Step 69.
 
+**Trench Rot (Step 69):** rules in src/game/rules/rot.ts (`ROT`: 2 nights of play in Last Stand / 6 rounds in Hold
+the Line from bite to turning, when each sign starts (green edge 10%, coughing 30%, less stamina 45%, less health
+65%), how low stamina and health go (50%), cough gaps, the Aid Post's treatment (level 2+, under 50% along, 2
+medicine), the tissue-sample chance (60%) and Hold the Line's serum price (1500); class `Rot` with `bite`, `cure`,
+`night`, `round`, `signs`, `aidTreats`, save; tested). A bite (Step 68) starts it unless Settings > "Trench Rot in Hold
+the Line" is off (always on in Last Stand); the banner says how long you have. `game.updateRot()` grows it with night
+time in Last Stand (Hold the Line: each new round, in the `waveStart` handler) and applies the signs: a green edge
+(`.rot-edge`), coughs, `stamina.cap`, `game.maxHp` (every heal and regen now stops there). When it runs its course you
+turn: game over titled "Turned" (`hud.gameOver` takes a title now); Step 77 will hand over to another man in Last
+Stand instead. Cures: serum from the Kit screen (the bite goes too); at dawn an Aid Post at level 2+ treats a bite
+that's not far gone (shown at the top of the day screen, where an untreated Rot is also shown). Serum is made at the
+Aid Post (level 2) from a tissue sample and medicine; Howlers and Gasbags you kill in Last Stand drop a sample in a
+sack. Hold the Line: a serum vial on the HQ dugout shelf beside the bandage tin. Saved as `rot` in the campaign.
+Events `rotStart`, `rotCured`, `turned`.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -725,6 +740,7 @@ in the campaign. Bites start Trench Rot in Step 69.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Trench Rot: how long it takes, when each sign starts, how bad they get, the Aid Post's treatment, samples, the Hold the Line serum price: `ROT` (src/game/rules/rot.ts). Settings has an on/off for Hold the Line.
 - Wounds: chances, bleeding, clotting and healing, bandaging time, Hold the Line's bandage drops and price: `WOUNDS` (src/game/wounds.ts).
 - Field Kitchen and beds: food saved by level, ration tin cost, the rum store, the line's own beds: `KITCHEN` (src/game/rules/kitchen.ts).
 - Workshop: how fast guns and blades wear, repair costs by level, the repair kit, each mod's cost: `WORKSHOP` (src/game/rules/workshop.ts).

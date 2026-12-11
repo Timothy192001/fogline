@@ -15,6 +15,7 @@ const ROWS: Row[] = [
   { kind: 'choice', key: 'view', label: 'View', options: [['shoulder', 'Over the shoulder'], ['first', 'First person']] },
   { kind: 'choice', key: 'gore', label: 'Gore', options: [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'Off']] },
   { kind: 'toggle', key: 'rain', label: 'Rain' },
+  { kind: 'toggle', key: 'trenchRot', label: 'Trench Rot in Hold the Line' },
   { kind: 'slider', key: 'sensitivity', label: 'Look speed', min: 0.3, max: 2.5, step: 0.05 },
   { kind: 'slider', key: 'aimSensitivity', label: 'Look speed aiming', min: 0.2, max: 1.5, step: 0.05 },
   { kind: 'slider', key: 'touchSensitivity', label: 'Touch look speed', min: 0.3, max: 2.5, step: 0.05 },

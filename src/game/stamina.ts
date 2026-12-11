@@ -28,6 +28,8 @@ export class Stamina {
   /** Long Legs tonic (Step 29) etc.: multipliers. */
   drainMul = 1
   refillMul = 1
+  /** Step 69: most stamina x this (Trench Rot lowers it). */
+  cap = 1
 
   get full(): boolean { return this.value >= STAMINA.max }
   get share(): number { return this.value / STAMINA.max }
@@ -42,7 +44,8 @@ export class Stamina {
       return
     }
     this.rest += dt
-    if (this.rest >= STAMINA.restDelay) this.value = Math.min(STAMINA.max, this.value + STAMINA.refill * this.refillMul * dt)
+    if (this.rest >= STAMINA.restDelay) this.value = Math.min(STAMINA.max * this.cap, this.value + STAMINA.refill * this.refillMul * dt)
+    if (this.value > STAMINA.max * this.cap) this.value = STAMINA.max * this.cap
     if (this.spent && this.value >= STAMINA.sprintAgain) this.spent = false
   }
 

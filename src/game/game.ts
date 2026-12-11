@@ -112,6 +112,7 @@ import { buildDump } from './dump.ts'
 import { BASE, order, finishWork, upkeep, levels, jobs, beds, slotAt, slotSize, type FacilityId } from './base.ts'
 import { FacilityModels } from './facilities.ts'
 import { healDay, isWounded, AID } from './rules/aidpost.ts'
+import { ROT, Rot, type RotSigns } from './rules/rot.ts'
 import { WOUNDS, Wounds, woundKind, woundPart, type Part, type WoundKind } from './wounds.ts'
 import { KITCHEN, foodMul, bedShort, rumToday } from './rules/kitchen.ts'
 import { WORKSHOP, Wear, wearShot, wearBlow, repairCost, kitRepair, condWord } from './rules/workshop.ts'
@@ -319,6 +320,15 @@ export class Game {
   private bandageT = 0
   private woundT = -99
   private wireWoundT = -99
+  /** Step 69: Trench Rot (a bite starts it), its signs this frame, the next cough, the green edge, and turning. */
+  readonly rot = new Rot()
+  private rotSigns: RotSigns = { tint: 0, cough: 0, stamina: 1, health: 1 }
+  private rotCoughT = 0
+  private rotEdge: HTMLDivElement | null = null
+  private turned = false
+  /** Most health now (Trench Rot lowers it). */
+  private aidTreated = false
+  get maxHp(): number { return Math.round(PLAYER.hp * this.rotSigns.health) }
   private carryT = 0
   private phase: Phase = 'dusk'
   private boltT = 0
@@ -400,7 +410,7 @@ export class Game {
     this.melee.owned = 'butt'; this.combat.vm.meleeTool = 'butt'
     this.ground?.clear()
     this.inv.load(null); this.sacks?.clear()
-    this.wounds.clear(); this.bandageT = 0
+    this.wounds.clear(); this.bandageT = 0; this.rot.cure()
     this.search.group.visible = mode === 'stand'; this.search.reset()
     this.dumpMesh.visible = mode === 'stand'
     this.facilityModels.mesh.visible = mode === 'stand'
@@ -423,6 +433,7 @@ export class Game {
     this.dumpStore.load(this.campaign.store)
     this.loadGear(saved ? this.campaign.gear : null)
     this.wounds.load(this.campaign.wounds)
+    this.rot.load(this.campaign.rot)
     this.facilityModels.show(this.campaign.base, false)
     if (saved) this.inv.load(saved.inv)
     else for (const [id, n] of STARTING_KIT) this.inv.add(id, n)
@@ -451,9 +462,9 @@ export class Game {
     if (c.short.includes('food')) for (const m of this.squad.men) if (m.alive) m.hp = Math.round(m.hp * SUPPLIES.hungryHp)
     this.player.spawn(0, T.front + 0.33, 0)
     this.player.pitch = 0
-    this.hp = PLAYER.hp
+    this.hp = this.maxHp
     this.lastHurt = -99
-    this.stamina.value = STAMINA.max
+    this.stamina.value = STAMINA.max * this.stamina.cap
     this.combat.vm.resupply()
     if (c.night > 1) this.grenadeBag.newRound()
     // Step 64: a work party for each job ordered on the day screen, off the line till dawn
@@ -501,6 +512,14 @@ export class Game {
     this.campaign.gear = this.gearJSON()
     this.wounds.dawn(); this.bandageT = 0
     this.campaign.wounds = this.wounds.toJSON()
+    // Step 69: the Aid Post (level 2+) treats an early bite; Trench Rot is saved
+    this.aidTreated = this.rot.aidTreats(levels(work.base).aidPost ?? 0, AID.bitesFrom, this.campaign.supplies.medicine)
+    if (this.aidTreated) {
+      this.rot.cure(); this.campaign.supplies = addStock(this.campaign.supplies, { medicine: -ROT.aidMedicine })
+      this.wounds.list = this.wounds.list.filter((w) => w.kind !== 'bite'); this.campaign.wounds = this.wounds.toJSON()
+      bus.emit('rotCured', { by: 'aidPost' })
+    }
+    this.campaign.rot = this.rot.toJSON()
     this.campaign.base = work.base
     for (const i of work.done) { const s = work.base.slots[i]!; bus.emit('built', { slot: i, facility: s.id, level: s.level }) }
     this.workSites = []
@@ -626,8 +645,8 @@ export class Game {
       return `${n} rounds into the ${GUNS[g].name.toLowerCase()}`
     }
     const heal = (hp: number, line: string): string => {
-      if (this.hp >= PLAYER.hp) return 'You are not hurt'
-      this.inv.remove(id); this.hp = Math.min(PLAYER.hp, this.hp + hp)
+      if (this.hp >= this.maxHp) return 'You are not hurt'
+      this.inv.remove(id); this.hp = Math.min(this.maxHp, this.hp + hp)
       return line
     }
     switch (id) {
@@ -637,7 +656,7 @@ export class Game {
       case 'bandage': { // Step 68: 3 s, no shooting; stops the worst open wound and heals a little
         if (this.bandageT > 0) return 'Already bandaging'
         if (this.downed) return 'Not while you are down'
-        if (!this.wounds.worst() && this.hp >= PLAYER.hp) return 'You are not hurt'
+        if (!this.wounds.worst() && this.hp >= this.maxHp) return 'You are not hurt'
         this.inv.remove(id); this.bandageT = WOUNDS.bandageTime
         this.audio.play('paper', { volume: 0.5, group: 'effects' })
         return `Bandaging (${WOUNDS.bandageTime} s, no shooting)`
@@ -651,7 +670,14 @@ export class Game {
         this.audio.play('clip', { volume: 0.6, group: 'effects', rate: 0.8 })
         return `${vm.gun.name}: ${Math.round(was * 100)}% -> ${Math.round(this.wear.get(k) * 100)}%`
       }
-      case 'serum': return 'No Trench Rot to cure'
+      case 'serum': { // Step 69: cures Trench Rot (and the bite heals)
+        if (!this.rot.on) return 'No Trench Rot to cure'
+        this.inv.remove(id); this.rot.cure()
+        this.wounds.list = this.wounds.list.filter((w) => w.kind !== 'bite')
+        this.audio.play('cork', { volume: 0.5, group: 'effects' })
+        bus.emit('rotCured', { by: 'serum' })
+        return 'Serum: the Trench Rot is gone'
+      }
       case 'ration': case 'water': case 'rum':
         this.inv.remove(id); this.audio.play('cork', { volume: 0.4, group: 'effects' })
         return id === 'ration' ? 'You eat' : id === 'water' ? 'You drink' : 'A tot of rum. Warmer already'
@@ -765,6 +791,8 @@ export class Game {
     const c = this.campaign!, out: string[] = []
     const men = this.squad.men.filter((m) => m.alive).length + 1, short = bedShort(men, beds(c.base))
     if (short) out.push(`${short} men have no bed: they'll be tired and shaken. Build bunks or shelters on the Base tab.`)
+    if (this.aidTreated) out.push('The Aid Post treated your bite before the Rot took hold.')
+    if (this.rot.on) out.push(`You have Trench Rot (${Math.round(this.rot.p * 100)}% of the way). Serum cures it: the Aid Post (level 2) makes it from a tissue sample and medicine; Howlers and Gasbags carry samples.`)
     return out
   }
 
@@ -1076,7 +1104,7 @@ export class Game {
       this.combat.hud.setPay(total)
       this.combat.hud.payFloat(amount)
     }
-    bus.on('waveStart', () => { this.barricades.state.newWave(); this.dropRules.newRound() })
+    bus.on('waveStart', () => { this.barricades.state.newWave(); this.dropRules.newRound(); if (this.state.mode === 'hold' && this.horde.wave > 1) this.rot.round() }) // Step 69: Trench Rot grows each round
     bus.on('shotFired', (e) => {
       this.lastShot = this.time
       if (this.state.mode === 'stand' && !e.mounted) this.wear.set(`gun:${e.gun}`, wearShot(this.wear.get(`gun:${e.gun}`), e.gun)) // Step 66
@@ -1306,7 +1334,8 @@ export class Game {
       if (this.bandageT > 0 && (this.bandageT -= dt) <= 0) this.finishBandage()
     }
     if (this.downed && this.bandageT > 0) this.bandageT = 0
-    if (!this.downed && !this.over && !this.wounds.bleeding && this.time - this.lastHurt > PLAYER.regenAfter) this.hp = Math.min(PLAYER.hp, this.hp + dt * PLAYER.regen)
+    this.updateRot(dt, live)
+    if (!this.downed && !this.over && !this.wounds.bleeding && this.time - this.lastHurt > PLAYER.regenAfter) this.hp = Math.min(this.maxHp, this.hp + dt * PLAYER.regen)
     cb.hud.setHealth(this.hp)
     cb.hud.setBleed(this.wounds.bleed, this.bandageT)
     cb.hud.setStamina(this.stamina.share, this.stamina.spent)
@@ -1391,7 +1420,26 @@ export class Game {
           return 'A bandage: use it from the Kit screen'
         },
       })
+      // Step 69: Hold the Line: a serum for Trench Rot from the same shelf
+      const vial = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.12, 8), new THREE.MeshStandardMaterial({ color: 0x6e8a5a, roughness: 0.2, metalness: 0.1, transparent: true, opacity: 0.85 }))
+      vial.position.set(TIN_AT[0] + 0.32, TIN_AT[1] - 0.02, TIN_AT[2] - 0.1); this.stage.scene.add(vial)
+      const vat = vial.position
+      this.interact.add({
+        id: 'serum-shelf', at: vat, button: 'BUY',
+        inReach: (q) => Math.hypot(q.x - vat.x, q.z - vat.z) < 1.3 && q.y > vat.y - 2.2 && q.y < vat.y + 0.4,
+        enabled: () => this.state.mode === 'hold' && settings.trenchRot && this.gates.state.isOpen('hq'),
+        label: () => 'a serum (cures Trench Rot)', cost: () => ROT.holdPrice,
+        use: () => {
+          if (!this.wallet.spend(ROT.holdPrice, 'serum')) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${ROT.holdPrice} needed` }
+          this.inv.add('serum', 1); this.audio.play('cork', { volume: 0.6, group: 'effects' })
+          return 'A serum: use it from the Kit screen'
+        },
+      })
       bus.on('zombieKilled', (e) => {
+        if (this.state.mode === 'stand' && e.by === 'player' && (e.kind === 'howler' || e.kind === 'gasbag') && Math.random() < ROT.sample) {
+          this.sacks.drop([{ id: 'sample', n: 1 }], new THREE.Vector3(e.at.x, groundAt(e.at.x, e.at.z), e.at.z))
+          this.combat.hud.callout('Medic', 'Get a sample off that one, sir. The Aid Post can make serum from it')
+        }
         if (this.state.mode !== 'hold' || e.by !== 'player' || Math.random() >= WOUNDS.holdDrop) return
         this.sacks.drop([{ id: 'bandage', n: 1 }], new THREE.Vector3(e.at.x, groundAt(e.at.x, e.at.z), e.at.z))
       })
@@ -1968,13 +2016,39 @@ export class Game {
     this.wounds.add(part, kind)
     bus.emit('wounded', { part, kind, by: wire ? 'wire' : stalker ? 'stalker' : 'zombie' })
     if (kind === 'cut') this.combat.hud.banner('', `A cut on your ${PART_NAME[part]}: you're bleeding. Bandage it (Kit)`, 2.5)
-    else if (kind === 'bite') this.combat.hud.banner('Bitten', `On your ${PART_NAME[part]}. Bandage it`, 3)
+    else if (kind === 'bite') {
+      const rot = (this.state.mode === 'stand' || settings.trenchRot) && this.rot.bite() // Step 69
+      if (rot) bus.emit('rotStart', { mode: this.state.mode })
+      this.combat.hud.banner('Bitten', `On your ${PART_NAME[part]}. Bandage it${rot ? `.<br>Trench Rot: you need serum within ${this.state.mode === 'stand' ? `${ROT.nights} nights` : `${ROT.rounds} rounds`}` : ''}`, 4)
+    }
+  }
+
+  /** Step 69: Trench Rot grows (Last Stand: with the night; Hold the Line: each round, in a bus handler), shows its
+   *  signs (green edge, coughs, less stamina and health), and when it has run its course you turn. */
+  private updateRot(dt: number, live: boolean): void {
+    if (live && !this.over && this.rot.on && this.state.state === 'campaignNight' && this.input.locked) this.rot.night(dt, CAMPAIGN.nightSec)
+    const s = this.rotSigns = this.rot.signs()
+    this.stamina.cap = s.stamina
+    if (this.hp > this.maxHp && !this.downed) this.hp = this.maxHp
+    const tint = Math.round(s.tint * 20) / 20
+    if (!this.rotEdge && tint > 0) { this.rotEdge = document.createElement('div'); this.rotEdge.className = 'rot-edge'; document.body.insertBefore(this.rotEdge, document.getElementById('ui')) }
+    if (this.rotEdge && this.rotEdge.dataset.k !== String(tint)) { this.rotEdge.dataset.k = String(tint); this.rotEdge.style.opacity = String(tint) }
+    if (s.cough && live && !this.over && !this.downed) {
+      this.rotCoughT -= dt
+      if (this.rotCoughT <= 0) { this.rotCoughT = s.cough * (0.8 + Math.random() * 0.4); this.audio.play('cough', { volume: 0.6, group: 'voice', rate: 0.9 }); this.player.kick(-0.02, (Math.random() - 0.5) * 0.025) }
+    }
+    if (this.rot.turned && !this.over) {
+      this.turned = true
+      bus.emit('turned', { mode: this.state.mode })
+      this.hp = 0
+      this.gameOver()
+    }
   }
 
   /** Step 68: the bandage is on. */
   private finishBandage(): void {
     const w = this.wounds.bandage()
-    this.hp = Math.min(PLAYER.hp, this.hp + USE.bandage)
+    this.hp = Math.min(this.maxHp, this.hp + USE.bandage)
     this.combat.hud.banner('', w ? `${w.kind === 'cut' ? 'Cut' : w.kind === 'bite' ? 'Bite' : 'Scratch'} on your ${PART_NAME[w.part]} bandaged` : 'Patched up', 1.8)
   }
 
@@ -2142,7 +2216,7 @@ export class Game {
         ['Your kills', String(s.kills)],
         ['Whole line\'s kills', String(c.kills + this.horde.killed - this.nightKills0)],
         ['Times downed', String(this.timesDowned)],
-      ], () => location.reload(), 'The campaign is over')
+      ], () => location.reload(), this.turned ? 'The Trench Rot took you. The campaign is over' : 'The campaign is over', this.turned ? 'Turned' : 'Overrun')
       return
     }
     const held = Math.max(0, this.horde.wave - 1)
@@ -2163,6 +2237,6 @@ export class Game {
       ['Pay earned', this.wallet.earned.toLocaleString('en-GB')],
       ['Accuracy', `${acc}%`],
       ...(this.signalSent ? [['<span class="medal"></span>Signal sent', 'Mentioned in despatches'] as [string, string]] : []),
-    ], () => location.reload(), note)
+    ], () => location.reload(), this.turned ? `The Trench Rot took you.${note ? ' ' + note : ''}` : note, this.turned ? 'Turned' : 'Overrun')
   }
 }

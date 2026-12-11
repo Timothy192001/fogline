@@ -31,6 +31,8 @@ export interface Settings {
   /** Short vibrations on phones / rumble on controllers (Step 17). */
   haptics: boolean
   rain: boolean
+  /** Hold the Line: bites give Trench Rot (Step 69; always on in Last Stand). */
+  trenchRot: boolean
   showFps: boolean
   masterVolume: number
   sfxVolume: number
@@ -55,6 +57,7 @@ export const DEFAULTS: Settings = {
   buttonSize: 'normal',
   haptics: true,
   rain: true,
+  trenchRot: true,
   showFps: false,
   masterVolume: 0.9,
   sfxVolume: 1,

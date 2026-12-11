@@ -354,3 +354,6 @@ body.scoping .cross { display: none; }
 .body .w-bite { fill: #8e44ad; }
 .body .band { fill: #e8e0d0; }
 .body .w-bite.band { fill: #b48ac7; }
+/* Step 69: Trench Rot's green edge */
+.rot-edge { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.5s; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(70,110,40,0.28) 82%, rgba(50,90,25,0.55) 100%); }
+#ui.touch-on .hp .bleed { left: calc(100% + 8px); top: 9px; margin-top: 0; white-space: nowrap; }

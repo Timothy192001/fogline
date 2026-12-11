@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 69: Trench Rot (infection)
+Next up: Step 70: Hunger, thirst and tiredness (Last Stand only)
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -73,7 +73,7 @@ Next up: Step 69: Trench Rot (infection)
 | 66 | Workshop | NEEDS PHONE TEST | see git log | rules/workshop.ts (+test); guns and blades wear in Last Stand (shots, blows); day screen Make > Workshop: repair (materials, cheaper by level), mods from level 2 (materials + scrap/cloth); repair kit mends the gun in hand anywhere; carried guns, mods, blade and wear now saved (Continue restores them). Jams from wear wait for Step 73. Headless: one shot = 99.75%, kit 42 -> 82%, repair 50 -> 100% for 4 materials, muzzle cap fitted and back after reload. PHONE: day screen > Make, scroll to Workshop: rows and buttons easy to read and tap |
 | 67 | Field Kitchen, stores and bunks | DONE | see git log | rules/kitchen.ts (+test: less food by level, beds, rum); dawn food cut by the kitchen (25 -> 16.3 a night at level 2 for 25 men, checked headless); ration tins packed from food; rum store (a tot a day into the dump); 10 beds in the line's dugouts + bunks/shelters, shortage shown at the top of the day screen. Tired/shaken effects wait for Steps 70-71 |
 | 68 | Wounds and bandages | NEEDS PHONE TEST | see git log | wounds.ts (+test: rolls over 10,000, parts, bleed rates and cap, bandage order, clotting, healing, dawn, save); zombie blows, Stalker bites and wire wound you; cuts bleed till bandaged (3 s, no shooting); BLEEDING tag under health; body outline on the Kit screen; Hold the Line: 3% bandage drops + HQ tin 250 Pay; Last Stand keeps bites over dawn (saved). Headless: 0.5 hp/s bleed, bandage stops it, tin sells, bite back after reload; perf + touch-layout ok. PHONE: get cut, open Kit, tap Use on a bandage: check BLEEDING reads under the health bar and the body outline is big enough to see |
-| 69 | Trench Rot (infection) | TODO | | |
+| 69 | Trench Rot (infection) | NEEDS PHONE TEST | see git log | rules/rot.ts (+test: 2 nights / 6 rounds, signs in order, cure, Aid Post treatment, save); a bite starts it (Settings toggle for Hold the Line); green edge, coughs, less stamina, less max health; serum cures; Aid Post level 2 treats early bites at dawn; samples from Howlers/Gasbags (Last Stand); serum shelf at the HQ (1500 Pay); turning = game over 'Turned' (Step 77 will hand over instead). Headless: bite -> on, at 85% max health 71 and edge shown, serum cures, Aid Post treated a 20% bite, turning ends the campaign; perf + touch-layout ok. PHONE: ?debug, get bitten (or wait for a Stalker), check the green edge and coughs are clear but not annoying |
 | 70 | Hunger, thirst and tiredness (Last Stand only) | TODO | | |
 | 71 | Nerve (morale and panic) | TODO | | |
 | 72 | Status icons | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 69: Trench Rot (infection)
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 68/100
+Done: 69/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

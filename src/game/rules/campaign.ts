@@ -50,10 +50,12 @@ export interface CampaignData {
   gear: unknown
   /** Step 68: the player's wounds kept over the day (only bites: wounds.ts `toJSON()`). */
   wounds: unknown
+  /** Step 69: Trench Rot (how far along; -1 none). */
+  rot: number
 }
 
 export function newCampaign(): CampaignData {
-  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [] }
+  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1 }
 }
 
 /** A night is over at dawn: the next one, the men lost so far (no repeats, sorted), and the kills added up. */
@@ -110,6 +112,7 @@ export function migrateCampaign(raw: unknown): CampaignData | null {
   c.base = loadBase(r.base)
   if (r.gear && typeof r.gear === 'object') c.gear = r.gear
   if (Array.isArray(r.wounds)) c.wounds = r.wounds
+  if (typeof r.rot === 'number' && isFinite(r.rot)) c.rot = Math.max(-1, Math.min(1, r.rot))
   if (Array.isArray(r.health)) c.health = loadHealth(r.health, Math.min(100, r.health.length))
   if (Array.isArray(r.short)) c.short = r.short.filter((x): x is Supply => (SUPPLY_IDS as string[]).includes(x as string))
   return c
