@@ -23,6 +23,8 @@ export const RACKS = {
     { gun: 'rifle', x: -9, z: 0.93, y: -0.62, facing: 'n', area: 'line' }, // fire trench, back wall, near the start
     { gun: 'shotgun', x: 21, z: 0.93, y: -0.62, facing: 'n', area: 'line' }, // fire trench, back wall
     { gun: 'pistol', x: NET.slots.rack[0], z: NET.slots.rack[1] + 0.02, y: -0.55, facing: 's', area: 'support' }, // support line, its front wall
+    { gun: 'semi', x: -27, z: 0.93, y: -0.62, facing: 'n', area: 'line' }, // fire trench, back wall (Step 38)
+    { gun: 'smg', x: -16, z: NET.slots.rack[1] + 0.02, y: -0.55, facing: 's', area: 'support' }, // support line, its front wall (Step 38)
     { gun: 'mg', x: RUIN.slots.rack[0] - 0.02, z: RUIN.slots.rack[1], y: 1.35, facing: 'e', area: 'ruin' }, // the ruined farm, its west wall (ruin y added by the game)
   ] as RackSpot[],
 }

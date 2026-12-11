@@ -90,6 +90,20 @@ export class Hud {
   private buffEl: HTMLElement | null = null
   private buffKey = ''
   /** Timed drops running (Step 31): a ring each that empties as its time runs out, top centre under the wave line. */
+  private scopeEl: HTMLElement | null = null
+  /** The scope view (Step 39): dark round the lens, a post and side bars; the crosshair goes while it's up. */
+  setScope(on: boolean): void {
+    if (!this.scopeEl) {
+      if (!on) return
+      this.scopeEl = document.createElement('div')
+      this.scopeEl.className = 'scope'
+      this.scopeEl.innerHTML = '<i class="post"></i><i class="bar l"></i><i class="bar r"></i>'
+      this.waveEl.parentElement!.prepend(this.scopeEl)
+    }
+    this.scopeEl.classList.toggle('on', on)
+    document.body.classList.toggle('scoping', on)
+  }
+
   setBuffs(list: { short: string; color: string; name: string; f: number }[]): void {
     if (!this.buffEl) {
       if (!list.length) return

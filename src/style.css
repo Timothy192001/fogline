@@ -223,3 +223,14 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 #ui.touch-on .buffs i { width: 23px; height: 23px; font-size: 10px; }
 /* the Signal Quest's medal on the game-over card (Step 35): a ribbon over a bronze cross */
 .medal { display: inline-block; width: 14px; height: 22px; margin-right: 8px; vertical-align: -6px; background: linear-gradient(90deg, #7a2a2a 0 30%, #d8c890 30% 40%, #2a3a6a 40% 60%, #d8c890 60% 70%, #7a2a2a 70%) top / 100% 9px no-repeat, radial-gradient(circle at 50% 70%, #c89a4a 0 5px, #7a5a2a 6px, transparent 7px); }
+
+/* the scope view (Step 39): a round lens, black beyond it, a post from below and thick side bars */
+.scope { position: fixed; inset: 0; pointer-events: none; display: none; --r: 44vmin;
+  background: radial-gradient(circle at 50% 50%, transparent 0, transparent calc(var(--r) - 18px), rgba(0,0,0,0.55) calc(var(--r) - 4px), #000 var(--r)); }
+.scope.on { display: block; }
+.scope i { position: absolute; background: #050505; }
+.scope .post { left: 50%; top: 50%; width: 4px; height: var(--r); transform: translateX(-50%); clip-path: polygon(50% 0, 100% 10px, 100% 100%, 0 100%, 0 10px); }
+.scope .bar { top: calc(50% - 2px); height: 4px; width: calc(var(--r) - 9vmin); }
+.scope .bar.l { left: calc(50% - var(--r)); }
+.scope .bar.r { right: calc(50% - var(--r)); }
+body.scoping .cross { display: none; }

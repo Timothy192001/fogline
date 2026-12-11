@@ -290,6 +290,24 @@ combat.ts re-traces skipping the bodies already hit). Pay: one trigger pull pays
 `PAY.maxHitsPerShot` (3) hit awards (`ShotPay` in rules/pay.ts; `zombieHit` events carry the zombie's `uid` as
 `target`). Kills always pay.
 
+**Two new guns (Step 38):** a self-loading pistol (`semi`: 7 rounds, quick reload, quieter, one-handed; its slide
+runs back each shot and stays back when empty) and a trench submachine gun (`smg`: 32 rounds, fast, falls off past
+15 m, a magazine out to the left, a cocking knob on the right). Numbers in `GUNS`; models `buildSemi`/`buildSmg`
+in guns.ts (772 and 1,600 triangles); `HOLD` in viewmodel.ts holds every gun's hip and sight places; `feed: 'box'`
+guns share one magazine reload (out, fetch, in, rack the slide if it ran dry; `mag_out`, `mag_in`, `slide_back`,
+`slide_fwd` code-made sounds); `hold: 'one'` guns are held like the revolver in both views. Racks: the pistol on
+the fire trench back wall (x -27, 750), the submachine gun on the support line front wall (x -16, 1400); both in
+the Crate (weights 16, 22). Upgrades: "Sergeant Major", "The Street Sweeper".
+
+**Scoped rifle (Step 39):** `scoped` in `GUNS` (5 rounds, clip-loaded like the rifle, 170 body damage, passes 3
+bodies), from the Crate only (weight 6, the rarest). Model: the rifle with a side-mounted telescope (`buildScoped`).
+Aiming: past `SCOPE.showAt` of the aim the gun is hidden and the HUD draws the scope (`.scope`: a round lens, black
+beyond, a post and side bars; the crosshair hides); the view zooms to 15°. It sways with breathing (`scopeSway`,
+added to the camera through `FpsPlayer.aimOffset`, so shots follow it); for 2.5 s after settling in it holds nearly
+still, costing 9 stamina a second (`ScopeSteady`), then the sway returns, bigger when winded. First person only (over
+the shoulder it zooms to 19° without the lens). Phone: the aim button. Rules and tuning: `SCOPE` in
+src/game/rules/scope.ts (tested). Upgrade name: "Long Silence".
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -391,6 +409,7 @@ combat.ts re-traces skipping the bodies already hit). Pay: one trigger pull pays
 - Field Tonics: prices, effects and post places in `TONICS` (src/game/rules/tonics.ts).
 - The generator and lamps: `POWER` in src/game/rules/power.ts (how long to crank, lamp spacing).
 - The Quartermaster's Crate: price, timings, odds and spots in `CRATE` (src/game/rules/crate.ts).
+- The scope: zoom, sway, the steady spell and its stamina cost: `SCOPE` in src/game/rules/scope.ts.
 - Gun numbers (damage, falloff, rate, reload, noise, rack price, Crate odds, ammo family, feel): `GUNS` in src/game/rules/guns.ts.
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.
 - The ruined farm (`RUIN` in src/game/rules/ruin.ts): its price (`cost`), how dark it is inside (`dark`), how many

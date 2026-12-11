@@ -6,7 +6,7 @@
 // Later steps add their own keys through `debugKey()` (J jump to dawn, spawn keys for specials...).
 import { DROP_KINDS } from './rules/drops.ts'
 import type { Game } from './game.ts'
-import type { GunId } from './guns.ts'
+import { GUNS, type GunId } from './guns.ts'
 
 export const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')
 
@@ -18,7 +18,7 @@ export function debugKey(key: string, label: string, fn: KeyFn): void { KEYS[key
 
 debugKey('n', 'next wave', (g) => g.horde.debugNextWave())
 debugKey('k', 'kill all', (g) => g.horde.debugKillAll())
-debugKey('y', 'all guns', (g) => { for (const id of ['rifle', 'pistol', 'shotgun', 'mg'] as GunId[]) g.combat.vm.unlock(id); g.combat.vm.resupply() })
+debugKey('y', 'all guns', (g) => { for (const id of Object.keys(GUNS) as GunId[]) g.combat.vm.unlock(id); g.combat.vm.resupply() })
 debugKey('m', '+5000 Pay', (g) => g.wallet.earn(5000, 'debug'))
 debugKey('f', 'fog', (g) => { g.fogOff = !g.fogOff })
 debugKey('i', 'radio part', (g) => { g.signal.debugBring(g.player.pos.x, g.player.pos.z, g.player.yaw) })

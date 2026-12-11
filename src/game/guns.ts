@@ -231,6 +231,9 @@ export interface GunModel {
   gripL: THREE.Vector3
   /** Where the right hand goes to work the action (rifle bolt knob). */
   action?: THREE.Vector3
+  /** Box-magazine guns (Step 38): the way the magazine comes out (model space, unit), and the slide's travel (m). */
+  magOut?: THREE.Vector3
+  slideBack?: number
 }
 
 function finish(root: THREE.Group): void {
@@ -578,10 +581,137 @@ function buildRifleLite(): GunModel {
   }
 }
 
+// ------------------------------------------------------------------ self-loading pistol (Step 38)
+// A generic early self-loader: a slab-sided slide over a short frame, a raked grip with wooden panels holding a
+// seven-round magazine, an exposed hammer. The slide runs back on each shot and stays back when it's empty.
+function buildSemi(): GunModel {
+  const M = gunMats()
+  const root = new THREE.Group()
+  const rake = 0.3
+  root.add(new THREE.Mesh(merge([
+    bar(0.02, 0.02, 0.068, -0.112, 0.0), // frame under the slide
+    bar(0.016, 0.012, -0.08, -0.112, -0.012), // dust cover
+    bend(0.015, 0.0022, Math.PI, -0.022, 0.02, 0, 0, 1.15), // trigger guard
+    bend(0.012, 0.002, 1.2, -0.018, 0.012, -0.6), // trigger
+    gripLoft([[0.0, 0.014, -0.014, 0.022], [0.09, 0.014, -0.014, 0.022], [0.1, 0.012, -0.012, 0.02]], -0.004, 0.06, rake), // grip frame
+  ]), M.steel))
+  // wooden grip panels either side
+  const panel = (x: number) => { const g = gripLoft([[0.012, 0.012, -0.012, 0.004], [0.08, 0.012, -0.012, 0.004]], -0.004, 0.06, rake); g.translate(x, 0, 0); return g }
+  root.add(new THREE.Mesh(merge([panel(0.012), panel(-0.012)]), M.wood))
+  // the slide: slab sides, grip grooves at the back, sights, the ejection port on the right
+  const slide = new THREE.Group()
+  slide.position.set(0, 0.022, 0)
+  slide.add(new THREE.Mesh(merge([
+    bar(0.024, 0.026, 0.072, -0.152, 0),
+    bar(0.02, 0.004, 0.072, -0.152, 0.014),
+    bar(0.003, 0.006, -0.14, -0.148, 0.019), // front sight
+    bar(0.006, 0.006, 0.058, 0.066, 0.019, -0.0045), bar(0.006, 0.006, 0.058, 0.066, 0.019, 0.0045), // rear notch
+  ]), M.steel))
+  slide.add(new THREE.Mesh(merge([
+    ...Array.from({ length: 6 }, (_, i) => bar(0.0254, 0.018, 0.05 - i * 0.006, 0.048 - i * 0.006, -0.001)),
+    bar(0.002, 0.01, -0.02, -0.05, 0.004, 0.0121), // ejection port
+  ]), M.dark))
+  slide.add(new THREE.Mesh(tube(0.0035, -0.1525, -0.151, 0.0, 0, 8), M.bore))
+  root.add(slide)
+  // hammer with a round spur
+  const hammer = new THREE.Group()
+  hammer.position.set(0, 0.014, 0.07)
+  hammer.add(new THREE.Mesh(merge([bar(0.006, 0.02, 0, 0.008, 0.008), lathe([[0, -0.004], [0.007, -0.004], [0.007, 0.004], [0, 0.004]], 0.018, 0, 10).rotateY(Math.PI / 2).translate(0, 0, 0.008)]), M.worn))
+  root.add(hammer)
+  // the magazine: inside the grip, its base plate showing at the bottom (slides out along the grip)
+  const magOut = new THREE.Vector3(0, -Math.cos(rake), Math.sin(rake))
+  const mag = new THREE.Group()
+  mag.position.set(0, -0.004, 0.06)
+  mag.add(new THREE.Mesh(merge([
+    gripLoft([[0.0, 0.009, -0.009, 0.014], [0.098, 0.009, -0.009, 0.014]], 0, 0, rake),
+    gripLoft([[0.098, 0.012, -0.012, 0.02], [0.106, 0.012, -0.012, 0.02]], 0, 0, rake), // base plate
+  ]), M.dark))
+  mag.add(new THREE.Mesh(lathe([[0, -0.009], [0.0045, -0.009], [0.0045, 0.006], [0.003, 0.009], [0, 0.0095]], 0, 0, 8).translate(0, 0.003, 0), M.brass)) // top round
+  mag.userData.home = mag.position.clone()
+  root.add(mag)
+  finish(root)
+  return {
+    root, parts: { slide, hammer, mag },
+    muzzle: new THREE.Vector3(0, 0.022, -0.153), ejector: new THREE.Vector3(0.014, 0.03, -0.035),
+    sightY: 0.044,
+    gripR: new THREE.Vector3(0, -0.045, 0.08), gripL: new THREE.Vector3(-0.01, -0.06, 0.07),
+    magOut, slideBack: 0.032,
+  }
+}
+
+// ------------------------------------------------------------------ trench submachine gun (Step 38)
+// A generic early submachine gun: a short wooden carbine stock with a pistol grip, a round receiver, a barrel in
+// a perforated cooling jacket, a long magazine sticking out to the left, a cocking knob on the right.
+function buildSmg(): GunModel {
+  const M = gunMats()
+  const root = new THREE.Group()
+  root.add(new THREE.Mesh(merge([
+    loft([[0.36, 0.0, -0.096, 0.038], [0.33, 0.006, -0.09, 0.04], [0.22, 0.008, -0.062, 0.036], [0.12, 0.004, -0.034, 0.03], [0.06, 0.004, -0.03, 0.034]]),
+    gripLoft([[0.0, 0.015, -0.015, 0.026], [0.05, 0.017, -0.016, 0.028], [0.082, 0.015, -0.012, 0.026], [0.088, 0.01, -0.008, 0.02]], -0.03, 0.105, 0.3),
+    loft([[-0.02, -0.012, -0.036, 0.034], [-0.17, -0.012, -0.03, 0.03], [-0.18, -0.014, -0.026, 0.026]]), // fore-end
+  ]), M.wood))
+  root.add(new THREE.Mesh(merge([
+    lathe([[0, -0.165], [0.0175, -0.165], [0.0185, -0.16], [0.0185, 0.05], [0.017, 0.06], [0, 0.062]], 0, 0, 16), // receiver
+    lathe([[0, -0.37], [0.0105, -0.37], [0.0155, -0.36], [0.0155, -0.165], [0, -0.165]], 0, 0, 16), // jacket
+    lathe([[0, -0.392], [0.0075, -0.392], [0.0075, -0.37], [0, -0.37]], 0, 0, 10), // muzzle
+    bar(0.028, 0.012, 0.1, -0.02, -0.022), // trigger housing
+    bend(0.017, 0.0024, Math.PI, -0.036, 0.1, 0, 0, 1.2), // trigger guard
+    bend(0.012, 0.002, 1.2, -0.036, 0.09, -0.6), // trigger
+    lathe([[0, -0.072], [0.016, -0.072], [0.016, -0.05], [0, -0.05]], 0, -0.03, 10).rotateZ(Math.PI / 2).translate(-0.008, 0.0, 0), // magazine well, left
+    bar(0.004, 0.012, -0.35, -0.356, 0.022), // front sight
+    bar(0.016, 0.01, 0.04, 0.03, 0.022), bar(0.005, 0.008, 0.032, 0.036, 0.03, -0.005), bar(0.005, 0.008, 0.032, 0.036, 0.03, 0.005), // rear sight
+    bar(0.04, 0.098, 0.36, 0.366, -0.048), // butt plate
+    bend(0.007, 0.0016, Math.PI * 2, -0.098, 0.28), // sling swivel
+  ]), M.dark))
+  // holes in the jacket: dark dots in rows round it
+  root.add(new THREE.Mesh(merge(around(6, 0, () => merge(Array.from({ length: 6 }, (_, i) => bar(0.0035, 0.002, -0.19 - i * 0.028, -0.2 - i * 0.028, 0.0153))), Math.PI / 6)), M.bore))
+  root.add(new THREE.Mesh(tube(0.0045, -0.3925, -0.391, 0, 0, 8), M.bore))
+  // the magazine, out to the left
+  const mag = new THREE.Group()
+  mag.position.set(-0.02, 0, -0.061)
+  mag.add(new THREE.Mesh(merge([new THREE.BoxGeometry(0.115, 0.026, 0.014).translate(-0.0575, 0, 0), new THREE.BoxGeometry(0.006, 0.03, 0.018).translate(-0.115, 0, 0)]), M.worn))
+  mag.userData.home = mag.position.clone()
+  root.add(mag)
+  // the cocking knob, on the right, running in a slot
+  const slide = new THREE.Group()
+  slide.position.set(0.019, 0.004, 0.02)
+  slide.add(new THREE.Mesh(merge([bar(0.008, 0.006, 0.006, -0.006, 0, 0.002), lathe([[0, -0.006], [0.007, -0.006], [0.007, 0.006], [0, 0.006]], 0, 0, 10).rotateZ(Math.PI / 2).translate(0.012, 0, 0)]), M.worn))
+  root.add(slide)
+  root.add(new THREE.Mesh(bar(0.001, 0.004, 0.05, -0.04, 0.004, 0.0186), M.bore)) // the slot
+  finish(root)
+  return {
+    root, parts: { slide, mag },
+    muzzle: new THREE.Vector3(0, 0, -0.392), ejector: new THREE.Vector3(0.02, 0.012, -0.02),
+    sightY: 0.032,
+    gripR: new THREE.Vector3(0, -0.06, 0.1), gripL: new THREE.Vector3(-0.0, -0.038, -0.12),
+    magOut: new THREE.Vector3(-1, 0, 0), slideBack: 0.05,
+  }
+}
+
+// ------------------------------------------------------------------ scoped rifle (Step 39)
+// The service rifle with a long telescope on a side mount over the left of the receiver (clear of the bolt and the
+// clips), rubber eyecup at the back, a wider objective bell at the front.
+function buildScoped(): GunModel {
+  const M = gunMats()
+  const m = buildRifle()
+  const x = -0.03, y = 0.066
+  const scope = merge([
+    lathe([[0, -0.26], [0.0165, -0.26], [0.0165, -0.215], [0.0105, -0.19], [0.0105, 0.07], [0.014, 0.09], [0.014, 0.13], [0, 0.13]], y, x, 16),
+    lathe([[0, -0.03], [0.0125, -0.03], [0.0125, 0.0], [0, 0.0]], y, x, 12), // turret ring
+    bar(0.012, 0.016, -0.026, -0.004, y + 0.012, x), bar(0.016, 0.012, -0.026, -0.004, y, x - 0.012), // turrets
+    bar(0.026, 0.008, -0.08, -0.1, y - 0.016, x + 0.012), bar(0.026, 0.008, 0.03, 0.05, y - 0.016, x + 0.012), // the side mount
+    bar(0.008, 0.04, -0.1, 0.05, 0.03, -0.022), // its plate on the receiver
+  ])
+  m.root.add(new THREE.Mesh(scope, M.dark))
+  m.root.add(new THREE.Mesh(merge([lathe([[0, 0.128], [0.0125, 0.128], [0.0125, 0.131], [0, 0.131]], y, x, 12), lathe([[0, -0.262], [0.0145, -0.262], [0.0145, -0.259], [0, -0.259]], y, x, 12)]), new THREE.MeshStandardMaterial({ color: 0x223040, roughness: 0.1, metalness: 0.5 }))) // the glass at each end
+  finish(m.root)
+  return m
+}
+
 /** `lite`: a low-detail rifle for soldiers seen at a distance (only the rifle has one). */
 export function buildGun(id: GunId, opts: { lite?: boolean } = {}): GunModel {
   if (opts.lite && id === 'rifle') return buildRifleLite()
-  return id === 'rifle' ? buildRifle() : id === 'pistol' ? buildPistol() : id === 'shotgun' ? buildShotgun() : buildMg()
+  return id === 'rifle' ? buildRifle() : id === 'pistol' ? buildPistol() : id === 'shotgun' ? buildShotgun() : id === 'semi' ? buildSemi() : id === 'smg' ? buildSmg() : id === 'scoped' ? buildScoped() : buildMg()
 }
 
 /** A single brass case (for ejected shells): bottle-necked for the rifle and machine gun. */

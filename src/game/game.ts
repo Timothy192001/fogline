@@ -1,4 +1,5 @@
 // Fogline: the game loop. Hold the trench against waves of the dead coming out of the fog.
+import { SCOPE, ScopeSteady, scopeSway } from './rules/scope.ts'
 import * as THREE from 'three'
 import { createStage, type Stage } from '../engine/stage.ts'
 import { Input } from '../engine/input.ts'
@@ -169,6 +170,7 @@ export class Game {
   readonly areas = new Areas()
   /** Sprinting, swings, vaults and climbing use it up (stamina.ts, Step 10). */
   readonly stamina = new Stamina()
+  private scopeSteady = new ScopeSteady()
   /** Rifle-butt strikes (melee.ts, Step 11). */
   readonly melee = new Melee(this)
   /** Footsteps, landings, ladders make noise (footnoise.ts, Step 12). */
@@ -496,7 +498,19 @@ export class Game {
     vm.stride = this.player.stride
     if (this.mgs.manned) this.mgs.manned.placeCamera(this.stage.camera, fitFov(this.player.aiming ? HMG.adsFov : 55, this.stage.camera.aspect))
     else if (this.third.on) this.third.update(dt, this.stage.camera, { aiming: this.player.aiming, firing: live && c.fire, reloading: vm.state === 'reload', gun: vm.gun.id, aimFov: Math.min(56, vm.gun.adsFov + 4) }, vm.ads)
-    else this.player.applyCamera(this.stage.camera, fitFov(this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov, this.stage.camera.aspect))
+    else {
+      // a scope (Step 39): its view comes up near the end of the aim; it sways with breathing, steady at first
+      const scoped = !!vm.gun.scope && this.player.aiming && vm.ads > SCOPE.showAt && !this.over
+      const st = this.scopeSteady.update(live ? dt : 0, scoped, this.stamina.value, this.stamina.winded)
+      if (st.cost > 0) this.stamina.spend(st.cost)
+      const [sy, sp] = scoped ? scopeSway(this.time, st.k) : [0, 0]
+      this.player.aimOffset.yaw = sy; this.player.aimOffset.pitch = sp
+      vm.scoped = scoped
+      cb.hud.setScope(scoped)
+      const fov = scoped ? vm.gun.adsFov : this.player.aiming && vm.ads > 0.3 ? (vm.gun.scope ? 40 : vm.gun.adsFov) : FPS.fov
+      this.player.applyCamera(this.stage.camera, fitFov(fov, this.stage.camera.aspect))
+    }
+    if (this.third.on || this.mgs.manned) { vm.scoped = false; cb.hud.setScope(false); this.player.aimOffset.yaw = this.player.aimOffset.pitch = 0 }
     this.stage.follow(this.player.pos)
     this.areas.update(dt, this.player.pos)
     this.atmo.update(dt, this.stage.camera)

@@ -8,12 +8,12 @@ Everything in Fogline is original or from free CC0 (public domain) sources.
 | Skeleton and animation clips | Quaternius Universal Animation Library (quaternius.com) | CC0 (`public/models/UAL-License.txt`) |
 | Helmet, cap, scarf, stumps, uniforms' wool / mud / puttee painting, zombie skin | Made in code for Fogline | original |
 | Burlap and plain wood textures (`tools/textures.py`) | Made in code for Fogline | original |
-| Rifle, revolver, machine gun, arms, trench, wire, trees, fog, rain, flares, blood | Made in code for Fogline | original |
+| Rifle, revolver, machine gun, self-loading pistol, submachine gun (generic period designs), arms, trench, wire, trees, fog, rain, flares, blood | Made in code for Fogline | original |
 | Rocks (rock_07 / rock_09) | Poly Haven via Elemental Bastions | CC0 |
 | Mesh compression | meshoptimizer (Arseny Kapoulkine) | MIT (build tool only) |
 
 ## Sound
-Fogline's sounds start as code-made stand-ins (`src/engine/sfx.ts`). Real CC0 recordings in `public/audio/`
+Fogline's sounds start as code-made stand-ins (`src/engine/sfx.ts`); the self-loading pistol, the submachine gun and their magazine and slide sounds are code-made only. Real CC0 recordings in `public/audio/`
 (listed below) replace them after the first tap; if a file can't load, the code-made sound plays instead.
 Still made by code: the hit-marker ticks (the code-made music drone is now only a fallback).
 

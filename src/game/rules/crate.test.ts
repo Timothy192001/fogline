@@ -7,9 +7,9 @@ for (let i = 0; i < n; i++) { const g = pickGun((i + 0.5) / n); seen[g] = (seen[
 const o = odds()
 for (const e of CRATE.table) assert.ok(Math.abs(seen[e.gun] / n - o[e.gun]!) < 0.01, e.gun)
 // never what you carry
-for (let r = 0; r < 1; r += 0.01) { const g = pickGun(r, ['rifle', 'pistol']); assert.ok(g === 'shotgun' || g === 'mg') }
+for (let r = 0; r < 1; r += 0.01) { const g = pickGun(r, ['rifle', 'pistol']); assert.ok(g !== 'rifle' && g !== 'pistol') }
 const o2 = odds(['rifle', 'pistol'])
-assert.ok(Math.abs(o2.shotgun! - 32 / 60) < 1e-9)
+assert.ok(Math.abs(o2.shotgun! - 32 / CRATE.table.filter((e) => e.gun !== 'rifle' && e.gun !== 'pistol').reduce((s, e) => s + e.w, 0)) < 1e-9)
 // carrying everything: the whole table
 assert.ok(CRATE.table.some((e) => e.gun === pickGun(0.5, ['rifle', 'pistol', 'shotgun', 'mg'])))
 // edges
@@ -36,7 +36,7 @@ let ev = step(CRATE.roll + 0.1)
 assert.ok(ev.includes('landed'))
 assert.equal(c.phase, 'offer')
 const g = c.take()
-assert.ok(g === 'shotgun' || g === 'mg')
+assert.ok(g !== null && g !== 'rifle' && g !== 'pistol')
 // not taken in time: lost
 c.open(spend, [])
 ev = step(CRATE.roll + CRATE.take + 0.2)

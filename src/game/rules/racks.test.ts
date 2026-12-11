@@ -20,8 +20,8 @@ assert.match(rackLabel('Lewis gun', rackOffer('mg', ['rifle', 'pistol'], 'rifle'
 assert.equal(rackLabel('Lewis gun', rackOffer('mg', ['rifle'], 'rifle', true)), 'buy the Lewis gun')
 // every gun has a price and a rack; racks in the places the plan names
 for (const s of RACKS.spots) assert.ok(RACKS.price[s.gun] > 0)
-assert.equal(RACKS.spots.filter((s) => s.area === 'line').length, 2)
-assert.equal(RACKS.spots.filter((s) => s.area === 'support').length, 1)
+assert.equal(RACKS.spots.filter((s) => s.area === 'line').length, 3) // rifle, shotgun, and the self-loading pistol (Step 38)
+assert.equal(RACKS.spots.filter((s) => s.area === 'support').length, 2) // revolver and the submachine gun
 assert.equal(RACKS.spots.filter((s) => s.area === 'ruin').length, 1)
 assert.ok(RACKS.boxCost > 0 && RACKS.boxCost < 100)
 console.log('racks ok')

@@ -3,7 +3,7 @@
 // ammunition it takes, and its look and feel (flash, smoke, shake). Plain data shared by the game (guns.ts builds
 // the models; viewmodel.ts, combat.ts, racks and the Crate read these) and the simulator (tools/sim.ts).
 
-export type GunId = 'rifle' | 'pistol' | 'mg' | 'shotgun'
+export type GunId = 'rifle' | 'pistol' | 'mg' | 'shotgun' | 'semi' | 'smg' | 'scoped'
 
 /** Ammunition families. A gun only ever takes its own family (racks, crates and ammo boxes give the right one). */
 export type AmmoId = 'rifle' | 'pistol' | 'shell' | 'drum' | 'fuel' | 'cell'
@@ -52,11 +52,17 @@ export interface GunDef {
   range: number
   /** Balls per shot (shotgun); 1 when left out. */
   pellets?: number
+  /** Looks through a telescopic sight when aimed (Step 39): the scope view replaces the gun. */
+  scope?: boolean
   /** Upgraded at the Armourer's Bench (Step 30), and its report's pitch (1 = as recorded). */
   upgraded?: boolean
   pitch?: number
   /** Ammunition family. */
   ammo: AmmoId
+  /** Held in one hand (pistols) or two. */
+  hold: 'one' | 'two'
+  /** How it loads: stripper clips, shells one by one, a break-open cylinder, a pan, or a box magazine. */
+  feed: 'clip' | 'tube' | 'cylinder' | 'pan' | 'box'
   /** Rack price (Pay) and the Crate's weight for it (0 = never from the Crate). */
   price: number
   crate: number
@@ -78,29 +84,52 @@ export const GUNS: Record<GunId, GunDef> = {
     id: 'rifle', name: 'Service rifle', mag: 10, spare: 50, interval: 1.05, auto: false,
     damage: { head: 999, torso: 110, limb: 70 }, hipSpread: 2.2, adsSpread: 0.08, kick: 0.05, adsFov: 40,
     reload: 2.9, sound: 'rifle', range: 220,
-    ammo: 'rifle', price: 600, crate: 18, falloff: { start: 220, end: 220, min: 1 }, pen: 2, mobility: 1, noise: [120, 0.9],
+    hold: 'two', feed: 'clip', ammo: 'rifle', price: 600, crate: 18, falloff: { start: 220, end: 220, min: 1 }, pen: 2, mobility: 1, noise: [120, 0.9],
     moveSpread: 0.8, fx: { volume: 1, shake: 0.12, flash: 45, smoke: 1, goreRange: Infinity },
   },
   pistol: {
     id: 'pistol', name: 'Revolver', mag: 6, spare: 36, interval: 0.34, auto: false,
     damage: { head: 999, torso: 55, limb: 35 }, hipSpread: 1.6, adsSpread: 0.45, kick: 0.04, adsFov: 58,
     reload: 2.4, sound: 'pistol', range: 90,
-    ammo: 'pistol', price: 500, crate: 22, falloff: { start: 90, end: 90, min: 1 }, pen: 1, mobility: 1, noise: [80, 0.6],
+    hold: 'one', feed: 'cylinder', ammo: 'pistol', price: 500, crate: 22, falloff: { start: 90, end: 90, min: 1 }, pen: 1, mobility: 1, noise: [80, 0.6],
     moveSpread: 0.8, fx: { volume: 0.8, shake: 0.05, flash: 25, smoke: 0.6, goreRange: 0 },
   },
   mg: {
     id: 'mg', name: 'Light machine gun', mag: 47, spare: 141, interval: 0.11, auto: true,
     damage: { head: 999, torso: 70, limb: 45 }, hipSpread: 3.2, adsSpread: 0.6, kick: 0.018, adsFov: 50,
     reload: 3.6, sound: 'mg', range: 200,
-    ammo: 'drum', price: 1800, crate: 28, falloff: { start: 200, end: 200, min: 1 }, pen: 2, mobility: 1, noise: [140, 1],
+    hold: 'two', feed: 'pan', ammo: 'drum', price: 1800, crate: 28, falloff: { start: 200, end: 200, min: 1 }, pen: 2, mobility: 1, noise: [140, 1],
     moveSpread: 0.8, fx: { volume: 1, shake: 0.05, flash: 45, smoke: 0.45, goreRange: Infinity },
   },
   shotgun: {
     id: 'shotgun', name: 'Trench shotgun', mag: 6, spare: 24, interval: 0.85, auto: false, pellets: 9,
     damage: { head: 999, torso: 32, limb: 24 }, hipSpread: 4.2, adsSpread: 3.0, kick: 0.11, adsFov: 52,
     reload: 0.55, sound: 'shotgun', range: 45,
-    ammo: 'shell', price: 1200, crate: 32, falloff: { start: 45, end: 45, min: 1 }, pen: 0, mobility: 1, noise: [110, 0.85],
+    hold: 'two', feed: 'tube', ammo: 'shell', price: 1200, crate: 32, falloff: { start: 45, end: 45, min: 1 }, pen: 0, mobility: 1, noise: [110, 0.85],
     moveSpread: 0, fx: { volume: 1, shake: 0.05, flash: 60, smoke: 1.6, goreRange: 9 },
+  },
+  // Step 38: a self-loading pistol (quick to reload, quieter) and a trench submachine gun (fast, weak at range)
+  semi: {
+    id: 'semi', name: 'Self-loading pistol', mag: 7, spare: 49, interval: 0.2, auto: false,
+    damage: { head: 999, torso: 50, limb: 32 }, hipSpread: 1.5, adsSpread: 0.4, kick: 0.035, adsFov: 58,
+    reload: 1.6, sound: 'semi', range: 80,
+    hold: 'one', feed: 'box', ammo: 'pistol', price: 750, crate: 16, falloff: { start: 30, end: 70, min: 0.7 }, pen: 1, mobility: 1, noise: [65, 0.5],
+    moveSpread: 0.6, fx: { volume: 0.7, shake: 0.04, flash: 22, smoke: 0.5, goreRange: 0 },
+  },
+  smg: {
+    id: 'smg', name: 'Trench sweeper', mag: 32, spare: 160, interval: 0.075, auto: true,
+    damage: { head: 999, torso: 38, limb: 26 }, hipSpread: 2.6, adsSpread: 0.9, kick: 0.012, adsFov: 54,
+    reload: 2.2, sound: 'smg', range: 120,
+    hold: 'two', feed: 'box', ammo: 'pistol', price: 1400, crate: 22, falloff: { start: 15, end: 45, min: 0.55 }, pen: 1, mobility: 1, noise: [90, 0.75],
+    moveSpread: 0.5, fx: { volume: 0.85, shake: 0.03, flash: 30, smoke: 0.4, goreRange: 12 },
+  },
+  // Step 39: the service rifle with a long side-mounted telescope; from the Crate only, and rare
+  scoped: {
+    id: 'scoped', name: 'Scoped rifle', mag: 5, spare: 30, interval: 1.25, auto: false, scope: true,
+    damage: { head: 999, torso: 170, limb: 95 }, hipSpread: 3.2, adsSpread: 0.02, kick: 0.06, adsFov: 15,
+    reload: 3.2, sound: 'rifle', range: 260, pitch: 0.92,
+    hold: 'two', feed: 'clip', ammo: 'rifle', price: 2000, crate: 6, falloff: { start: 260, end: 260, min: 1 }, pen: 3, mobility: 0.95, noise: [130, 0.95],
+    moveSpread: 1.2, fx: { volume: 1, shake: 0.14, flash: 45, smoke: 1, goreRange: Infinity },
   },
 }
 

@@ -37,6 +37,8 @@ export class FpsPlayer {
   /** Camera offsets added by weapons / hits (radians), decaying back to 0. */
   private recoilPitch = 0
   private recoilYaw = 0
+  /** Scope sway (Step 39): added to where you look (radians); set by the game each frame. */
+  readonly aimOffset = { yaw: 0, pitch: 0 }
   /** Shake level 0..1 (read by the third-person camera). */
   trauma = 0
   private bobT = 0
@@ -194,8 +196,8 @@ export class FpsPlayer {
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
     cam.position.addScaledVector(right, bobX)
     cam.rotation.order = 'YXZ'
-    cam.rotation.y = this.yaw + this.recoilYaw + sh(37, 1) * 0.02
-    cam.rotation.x = this.pitch + this.recoilPitch + sh(41, 2) * 0.02
+    cam.rotation.y = this.yaw + this.recoilYaw + this.aimOffset.yaw + sh(37, 1) * 0.02
+    cam.rotation.x = this.pitch + this.recoilPitch + this.aimOffset.pitch + sh(41, 2) * 0.02
     cam.rotation.z = sh(29, 3) * 0.015 + bobX * 0.15
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov += (fov - cam.fov) * 0.25

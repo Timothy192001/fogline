@@ -649,6 +649,13 @@ export const SFX: Record<string, Maker> = {
   ping: (c) => variants(3, (s) => ping(c, s)),
   // pump shotgun stand-ins until the recordings load: a big, low shot and loose, scrapey slide clacks
   shotgun: (c) => variants(2, (s) => gunshot(c, s + 40, 1.4)),
+  // Step 38: the self-loading pistol (smaller, sharper than the revolver), the submachine gun, magazines and slides
+  semi: (c) => variants(3, (s) => gunshot(c, s + 60, 0.22)),
+  smg: (c) => variants(4, (s) => gunshot(c, s + 70, 0.45)),
+  mag_out: (c) => variants(2, (s) => click(c, s + 80, 1300, 0.06, 0.05)),
+  mag_in: (c) => variants(2, (s) => click(c, s + 84, 1700, 0.07, 0.06)),
+  slide_back: (c) => variants(2, (s) => click(c, s + 88, 2000, 0.05, 0.05)),
+  slide_fwd: (c) => variants(2, (s) => click(c, s + 92, 2600, 0.05)),
   pump_back: (c) => variants(2, (s) => click(c, s + 44, 900, 0.07, 0.09)),
   pump_fwd: (c) => variants(2, (s) => click(c, s + 48, 1200, 0.08, 0.08)),
   shell_in: (c) => variants(2, (s) => click(c, s + 52, 1400, 0.05, 0.12)),

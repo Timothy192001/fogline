@@ -322,6 +322,19 @@ export const KICK: Record<GunId, { back: number; rise: number; roll: number; fla
   pistol: { back: 0.55, rise: 4.5, roll: 0.08, flash: 0.16, flame: 0.14 },
   mg: { back: 0.35, rise: 0.45, roll: 0.025, flash: 0.26, flame: 0.26 },
   shotgun: { back: 1.45, rise: 2.3, roll: 0.07, flash: 0.36, flame: 0.4 },
+  scoped: { back: 1.05, rise: 1.6, roll: 0.05, flash: 0.3, flame: 0.32 },
+  semi: { back: 0.5, rise: 3.6, roll: 0.07, flash: 0.14, flame: 0.12 },
+  smg: { back: 0.3, rise: 0.38, roll: 0.03, flash: 0.2, flame: 0.18 },
+}
+/** Where each gun sits at the hip (camera space) and how far out it is held on the sights (z). */
+export const HOLD: Record<GunId, { hip: [number, number, number]; sightZ: number }> = {
+  rifle: { hip: [0.09, -0.105, -0.3], sightZ: -0.25 },
+  pistol: { hip: [0.09, -0.068, -0.3], sightZ: -0.26 },
+  shotgun: { hip: [0.09, -0.1, -0.24], sightZ: -0.2 },
+  mg: { hip: [0.12, -0.15, -0.14], sightZ: -0.06 },
+  semi: { hip: [0.09, -0.07, -0.3], sightZ: -0.27 },
+  smg: { hip: [0.13, -0.125, -0.2], sightZ: -0.2 },
+  scoped: { hip: [0.09, -0.105, -0.3], sightZ: -0.25 },
 }
 /** Recoil spring: stiffness (1/s^2) and damping ratio (below 1 overshoots a little as it settles). */
 export const SPRING = { k: 230, zeta: 0.58 }
@@ -336,7 +349,7 @@ export class ViewModel {
   private rig = new THREE.Group() // the moving gun holder (sway, bob, recoil, ads)
   private guns = new Map<GunId, Held>()
   // ?guns in the address: every gun from the start (for testing; normally the LMG and shotgun are picked up)
-  private order: GunId[] = new URLSearchParams(location.search).has('guns') ? ['rifle', 'pistol', 'shotgun', 'mg'] : ['rifle', 'pistol']
+  private order: GunId[] = new URLSearchParams(location.search).has('guns') ? (Object.keys(GUNS) as GunId[]) : ['rifle', 'pistol']
   held!: Held
   private wantGun: GunId | null = null
   private armR: Arm
@@ -408,7 +421,7 @@ export class ViewModel {
     const skin = skinMat(), wool = sleeveMat()
     this.armR = new Arm(this.scene, 1, skin, wool)
     this.armL = new Arm(this.scene, -1, skin, wool)
-    for (const id of ['rifle', 'pistol', 'mg', 'shotgun'] as GunId[]) {
+    for (const id of Object.keys(GUNS) as GunId[]) {
       const def = GUNS[id]
       const model = buildGun(id)
       model.root.visible = false
@@ -543,6 +556,8 @@ export class ViewModel {
       if (P.pump) P.pump.position.z = 0
       if (P.shell) P.shell.visible = false
       if (P.hammer) P.hammer.rotation.x = 0
+      if (P.slide) P.slide.position.z = h.model.parts.slide.userData.z ??= P.slide.position.z
+      if (P.mag) { P.mag.position.copy(P.mag.userData.home); P.mag.visible = true }
     }
     this.pendingReload = false
     this.held = this.guns.get(id)!
@@ -661,11 +676,16 @@ export class ViewModel {
     this.ev.shot(h.def, this.v.clone())
     // the action: the rifle's bolt and the shotgun's pump are worked by hand after every shot
     // (Rapid Fire, Step 31: the action works itself, and quick: no hand on the bolt between shots)
-    if (this.rapid && (id === 'rifle' || id === 'shotgun')) { this.cooldown = Math.min(h.def.interval, 0.2); this.ejectCase(id === 'shotgun' ? 'shell' : 'rifle') }
-    else if (id === 'rifle' || id === 'shotgun') { this.state = 'cycle'; this.t = 0 }
+    const bolt = h.def.feed === 'clip', pump = h.def.feed === 'tube'
+    if (this.rapid && (bolt || pump)) { this.cooldown = Math.min(h.def.interval, 0.2); this.ejectCase(id === 'shotgun' ? 'shell' : 'rifle') }
+    else if (bolt || pump) { this.state = 'cycle'; this.t = 0 }
     if (id === 'mg') { this.ejectCase('rifle'); this.panTo += (Math.PI * 2) / h.def.mag; this.ev.sound('pan_click', 0.25) }
     if (id === 'pistol') { this.cylTo += Math.PI / 3; if (P.hammer) P.hammer.rotation.x = 0.5 }
+    // self-loaders (Step 38): the slide or bolt runs back and throws the case
+    if (h.def.feed === 'box') { this.slideK = 1; this.ejectCase('pistol', undefined, new THREE.Vector3(1.1 + Math.random() * 0.4, 1.0 + Math.random() * 0.4, 0.15)); if (P.hammer) P.hammer.rotation.x = 0.5 }
   }
+  /** Box-magazine guns: the slide's place, 1 = all the way back; it stays back on an empty pistol. */
+  private slideK = 0
 
   private ejectCase(kind: CaseKind, from?: THREE.Vector3, dir?: THREE.Vector3): void {
     let m: THREE.Object3D
@@ -703,7 +723,7 @@ export class ViewModel {
 
     // aiming / sprinting blends
     const canAds = this.aiming && this.state !== 'reload' && this.state !== 'lower' && this.state !== 'raise' && !this.sprinting
-    this.adsK += ((canAds ? 1 : 0) - this.adsK) * Math.min(1, dt * (id === 'pistol' ? 14 : 11))
+    this.adsK += ((canAds ? 1 : 0) - this.adsK) * Math.min(1, dt * (h.def.hold === 'one' ? 14 : 11))
     this.sprintK += ((this.sprinting && this.state !== 'reload' ? 1 : 0) - this.sprintK) * Math.min(1, dt * 8)
     // sway lags behind the look direction
     this.sway.x += (THREE.MathUtils.clamp(-lookYaw * 1.5, -0.06, 0.06) * this.swayMul - this.sway.x) * Math.min(1, dt * 10)
@@ -719,14 +739,18 @@ export class ViewModel {
     this.kr *= fade; this.ky *= fade
     // the revolver's cylinder turns a sixth and the hammer falls; the pan turns a step
     if (P.cyl) P.cyl.rotation.z += (this.cylTo - P.cyl.rotation.z) * Math.min(1, dt * 30)
-    if (P.hammer && id === 'pistol') P.hammer.rotation.x *= Math.exp(-dt * 12)
+    if (P.hammer && (id === 'pistol' || id === 'semi')) P.hammer.rotation.x *= Math.exp(-dt * 12)
+    if (P.slide && model.slideBack) {
+      const lock = h.def.hold === 'one' && h.ammo === 0 && this.state !== 'reload'
+      this.slideK = lock ? Math.max(this.slideK, 1) : this.slideK * Math.exp(-dt * 30)
+    }
     if (P.pan) P.pan.rotation.y += (this.panTo - P.pan.rotation.y) * Math.min(1, dt * 25)
 
     // ---- base placement: hip <-> sights
-    const hip = id === 'rifle' ? new THREE.Vector3(0.09, -0.105, -0.3) : id === 'pistol' ? new THREE.Vector3(0.09, -0.068, -0.3) : id === 'shotgun' ? new THREE.Vector3(0.09, -0.1, -0.24) : new THREE.Vector3(0.12, -0.15, -0.14)
-    const sights = id === 'rifle' ? new THREE.Vector3(0, -model.sightY, -0.25) : id === 'pistol' ? new THREE.Vector3(0, -model.sightY, -0.26) : id === 'shotgun' ? new THREE.Vector3(0, -model.sightY, -0.2) : new THREE.Vector3(0, -model.sightY, -0.06)
+    const hip = this.v.fromArray(HOLD[id].hip)
+    const sights = this.v2.set(0, -model.sightY, HOLD[id].sightZ)
     const a = this.adsK
-    const pos = this.v.copy(hip).lerp(sights, a)
+    const pos = hip.lerp(sights, a)
     const rot = new THREE.Euler(0, (1 - a) * 0.06, 0, 'YXZ')
     // breathing + walking bob (much less when aiming)
     const bobK = (1 - a * 0.85) * this.moving
@@ -753,7 +777,7 @@ export class ViewModel {
     rot.x += this.kp
     rot.z += this.kr
     rot.y += this.ky
-    if (id === 'mg') { const j = Math.min(1, this.kz * 30); pos.x += (Math.random() - 0.5) * 0.004 * j; pos.y += (Math.random() - 0.5) * 0.004 * j }
+    if (h.def.auto) { const j = Math.min(1, this.kz * 30); pos.x += (Math.random() - 0.5) * 0.004 * j; pos.y += (Math.random() - 0.5) * 0.004 * j }
 
     // ---- default hand places (in gun space)
     const handR = this.v2.copy(model.gripR)
@@ -840,6 +864,7 @@ export class ViewModel {
     }
 
     // ---- apply
+    if (P.slide && model.slideBack) P.slide.position.z = P.slide.userData.z + this.slideK * model.slideBack
     this.rig.position.copy(pos)
     this.rig.rotation.copy(rot)
     model.root.position.set(0, 0, 0)
@@ -862,7 +887,7 @@ export class ViewModel {
     if (this.arms && this.drawArms) {
       const onR = handR.distanceTo(model.gripR) < 0.01, onL = showL && handL.distanceTo(model.gripL) < 0.1
       this.arms.pose(dt, this.adsK, this.armR.hand.getWorldPosition(new THREE.Vector3()), this.armL.hand.getWorldPosition(new THREE.Vector3()), model.root,
-        onR, onL, showL, id === 'pistol', [!showL ? 'loose' : onL ? (id === 'pistol' ? 'grip' : 'cradle') : 'loose', onR ? 'trigger' : 'loose'])
+        onR, onL, showL, h.def.hold === 'one', [!showL ? 'loose' : onL ? (h.def.hold === 'one' ? 'grip' : 'cradle') : 'loose', onR ? 'trigger' : 'loose'])
     }
     const wr = this.armR.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))
     const wl = this.armL.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))
@@ -904,7 +929,7 @@ export class ViewModel {
     const P = h.model.parts
     const id = h.def.id
     const t = this.t
-    if (id === 'rifle') {
+    if (h.def.feed === 'clip') {
       // open bolt (0.5) -> clips (0.75 each) -> close bolt (0.5)
       const open = 0.55, per = 0.8, close = 0.5
       const nC = this.reloadPlan.clips
@@ -1031,6 +1056,42 @@ export class ViewModel {
       if (t >= total) { this.state = 'ready'; P.top.rotation.x = 0 }
       return lk > 0.02
     }
+    if (h.def.feed === 'box' && P.mag && h.model.magOut) {
+      // a box magazine (Step 38): tip the gun, the empty slides out and drops, the left hand fetches a full one
+      // and pushes it home; if it ran dry, the slide (or the cocking knob) is pulled back and let go
+      const total = h.def.reload
+      const one = h.def.hold === 'one'
+      const tilt = seg(t, 0, 0.2) - seg(t, total - 0.25, total)
+      rot.z += tilt * (one ? 0.35 : 0.3)
+      rot.x += tilt * 0.12
+      pos.x -= tilt * 0.03
+      const home = P.mag.userData.home as THREE.Vector3
+      const outT = seg(t, 0.15, 0.4), inT = seg(t, total * 0.45, total * 0.72)
+      const away = (1 - inT) * (t < total * 0.45 ? outT : 1)
+      P.mag.position.copy(home).addScaledVector(h.model.magOut, away * 0.12)
+      P.mag.visible = !(t > 0.4 && t < total * 0.45)
+      this.cue(t, 0.15, 'mag_out')
+      // the left hand: off to the pouch, back with the magazine, then (two-handed guns) back to the grip
+      const fetch = seg(t, 0.3, total * 0.45) - seg(t, total * 0.72, total * 0.85)
+      const magAt = P.mag.position.clone().addScaledVector(h.model.magOut, one ? 0.1 : 0.14)
+      const pouch = new THREE.Vector3(-0.12, -0.2, 0.1)
+      handL.lerp(t < total * 0.45 ? pouch : magAt, fetch)
+      this.cue(t, total * 0.7, 'mag_in')
+      if (t >= total * 0.72 && t - this.lastDt < total * 0.72) {
+        const n = this.reloadPlan.toAdd
+        h.ammo += n
+        h.spare -= n
+      }
+      if (this.reloadPlan.wasEmpty) {
+        const r0 = total * 0.82
+        // a pistol's slide stays locked back until it's let go; a knob is pulled back from forward
+        if (t < r0 + 0.12) this.slideK = one && t < r0 ? 1 : Math.max(this.slideK, seg(t, r0, r0 + 0.08))
+        this.cue(t, r0, 'slide_back')
+        this.cue(t, r0 + 0.12, 'slide_fwd')
+      }
+      if (t >= total) { this.state = 'ready'; P.mag.position.copy(home); P.mag.visible = true }
+      return one ? fetch > 0.02 : true
+    }
     // machine gun: lift the pan off, new one on
     const total = h.def.reload
     const tilt = seg(t, 0, 0.3) - seg(t, total - 0.3, total)
@@ -1052,7 +1113,10 @@ export class ViewModel {
     return true
   }
 
+  /** Looking through a scope (Step 39): the scope view is drawn instead of the gun. */
+  scoped = false
   render(renderer: THREE.WebGLRenderer, aspect: number): void {
+    if (this.scoped) return
     if (this.camera.aspect !== aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix() }
     renderer.autoClear = false
     renderer.clearDepth()

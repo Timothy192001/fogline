@@ -18,6 +18,9 @@ export const ARMOURER = {
     rifle: { name: "Kingsman's Rifle", damage: 2, mag: 15, spare: 90, interval: 0.85, pitch: 0.86 },
     pistol: { name: 'Widow Maker', damage: 2.2, mag: 8, spare: 64, reload: 1.8, pitch: 0.84 },
     shotgun: { name: 'The Gravedigger', damage: 2, mag: 8, spare: 48, pitch: 0.82 },
+    semi: { name: 'Sergeant Major', damage: 2.1, mag: 12, spare: 96, reload: 1.2, pitch: 0.85 },
+    smg: { name: 'The Street Sweeper', damage: 1.9, mag: 50, spare: 300, pitch: 0.86 },
+    scoped: { name: 'Long Silence', damage: 2, mag: 8, spare: 48, interval: 1.0, pitch: 0.84 },
     mg: { name: 'Hellfire Lewis', damage: 1.9, mag: 97, spare: 291, pitch: 0.85 },
   } as Record<GunId, UpgradeLine>,
 }

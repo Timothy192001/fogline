@@ -21,7 +21,7 @@ import { CamFeel, easeAim } from './camfeel.ts'
 import { JumpFeel } from './landing.ts'
 import { floorAt, ladderAt, type Ladder, type Walkable } from './collide.ts'
 import type { FpsPlayer } from './fps.ts'
-import { buildGun, type GunId, type GunModel } from '../game/guns.ts'
+import { buildGun, GUNS, type GunId, type GunModel } from '../game/guns.ts'
 import type { ViewModel } from '../game/viewmodel.ts'
 import { GunFx } from './gunfx.ts'
 import { KICK } from '../game/viewmodel.ts'
@@ -196,9 +196,9 @@ export class ThirdPerson {
     this.fx = new GunFx(this.scene)
     // a second copy of the same soldier for the first-person arms (real hands and sleeves)
     void loadCharacter(url, { lod: false }).then((a) => { setDetail(a, 'high'); this.gunState?.useArms(a) }).catch(() => {})
-    for (const id of ['rifle', 'pistol', 'mg', 'shotgun'] as GunId[]) {
+    for (const id of Object.keys(GUNS) as GunId[]) {
       const g = buildGun(id)
-      if (g.parts.clip) g.parts.clip.visible = id !== 'rifle' // the rifle's stripper clip only shows while reloading
+      if (g.parts.clip) g.parts.clip.visible = GUNS[id].feed !== 'clip' // the rifle's stripper clip only shows while reloading
       if (g.parts.shell) g.parts.shell.visible = false
       g.root.visible = id === 'rifle'
       g.root.traverse((o) => { o.castShadow = true })
@@ -518,7 +518,7 @@ export class ThirdPerson {
       // can never poke out behind the back (it did when the hands sat closer than the gun's grip)
       along.copy(look).normalize()
       // a revolver is held out in both hands instead, the grip most of an arm's length along the look
-      const pistol = this.gunId === 'pistol'
+      const pistol = GUNS[this.gunId].hold === 'one'
       const butt = pistol
         ? this.hD.copy(sh).addScaledVector(along, this.armLen(b, 'r') * 0.86).addScaledVector(R, -0.1).addScaledVector(UP, -0.05)
         : this.hD.copy(sh).addScaledVector(R, -0.07).addScaledVector(UP, 0.02)
@@ -571,7 +571,7 @@ export class ThirdPerson {
     g.root.localToWorld(hr.copy(same ? vm.gunHandR : g.gripR))
     g.root.localToWorld(hl.copy(same && vm.gunHandLOn ? vm.gunHandL : g.gripL))
     // the support hand's wrist sits below and left of the wood, so the fingers wrap up round it
-    if (this.gunId !== 'pistol') hl.addScaledVector(this.hE.set(-1, 0, 0).transformDirection(g.root.matrixWorld), 0.022).addScaledVector(this.hE.set(0, -1, 0).transformDirection(g.root.matrixWorld), 0.03)
+    if (GUNS[this.gunId].hold !== 'one') hl.addScaledVector(this.hE.set(-1, 0, 0).transformDirection(g.root.matrixWorld), 0.022).addScaledVector(this.hE.set(0, -1, 0).transformDirection(g.root.matrixWorld), 0.03)
   }
 
   /**
@@ -589,7 +589,7 @@ export class ThirdPerson {
     const Y = this.hS.set(0, 1, 0).transformDirection(g.root.matrixWorld)
     const Fw = this.hC.set(0, 0, -1).transformDirection(g.root.matrixWorld)
     if (!same || vm.gunHandR.distanceTo(g.gripR) < 0.01) {
-      const pistol = this.gunId === 'pistol'
+      const pistol = GUNS[this.gunId].hold === 'one'
       turnHand(b, 'r', this.hA.copy(Y).multiplyScalar(-0.85).addScaledVector(Fw, pistol ? 0.25 : 0.45), this.hB.copy(X).negate())
     }
     if (!same || (vm.gunHandLOn && vm.gunHandL.distanceTo(g.gripL) < 0.1)) {
@@ -646,7 +646,7 @@ export class ThirdPerson {
         const vel = right.multiplyScalar(1.4 + Math.random() * 0.8)
         vel.y += 1.3 + Math.random() * 0.8
         vel.addScaledVector(this.hF.set(0, 0, 1).transformDirection(g.root.matrixWorld), 0.4 + Math.random() * 0.3)
-        if (vm.ejectKind === 'pistol') vel.set((Math.random() - 0.5) * 0.8, 0.3, (Math.random() - 0.5) * 0.8) // tipped out of the cylinder
+        if (vm.ejectKind === 'pistol' && this.gunId === 'pistol') vel.set((Math.random() - 0.5) * 0.8, 0.3, (Math.random() - 0.5) * 0.8) // tipped out of the cylinder
         fx.eject(vm.ejectKind, at, vel)
       }
       this.seenEjects = vm.ejects
@@ -716,7 +716,7 @@ export class ThirdPerson {
     const dir = bl.clone().sub(a)
     const len = dir.length()
     dir.normalize()
-    if (id === 'pistol' || len < 0.05) dir.copy(this.aim).normalize()
+    if (GUNS[id].hold === 'one' || len < 0.05) dir.copy(this.aim).normalize()
     // gun points along -z in its own space; keep it upright (no roll)
     const m = new THREE.Matrix4().lookAt(new THREE.Vector3(), dir, UP)
     g.root.quaternion.setFromRotationMatrix(m)
