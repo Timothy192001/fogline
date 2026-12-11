@@ -85,6 +85,8 @@ export class Zombie {
   /** The loudest sound it has heard lately (Step 47): how loud (where it stood), when (horde time) and where. */
   heardS = 0
   heardAt = -99
+  /** Its pack (Step 48: waves.ts), null when it walks alone. */
+  pack: { members: Zombie[]; left: number } | null = null
   heardX = 0
   heardZ = 0
   /** The horde moves it itself (climbing over the parapet). */

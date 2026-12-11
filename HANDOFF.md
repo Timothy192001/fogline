@@ -387,6 +387,16 @@ barricade nearest it. Made below the parapet, a sound's radius is cut 30%; a muz
 bursts are ignored (`HEARING.ignore`: the barrage never stops, and they'd wander off). Checked headless: one rifle shot
 from a hidden spot out in the open turned every advancing zombie from 49–95 m away toward it.
 
+**Hordes (Step 48):** zombies from the fog now come in packs of 4–15 (rules/packs.ts `PACKS`, `packSize`, `packSlot` /
+`slotAt` (rows of 3, 1.7 m apart, behind the leader), `followPace`; tested). waves.ts: a new pack starts with a leader
+spawned as before; the next zombies spawn in their places behind it until it's full. Followers steer for their place
+and keep to the leader's pace (hurrying when out of place), take the leader's barricade, and break ranks 9 m from the
+trench or when they see you. A leader that hears something loud (0.3+ where it stands) pulls the packs whose leaders
+are within 40 m to the same sound. Steering stays constant-time per zombie (followers reuse their leader's heading).
+Measured headless (slow software CPU): the whole horde's update 0.7 ms median / 1.5 ms p95 with 15 zombies (the test
+couldn't load more than 15 bodies in time; separation grows with the square, so about 3 ms with 34). Not done: packs
+drifting between rounds is for Last Stand (Step 56+), which doesn't exist yet. The simulator doesn't model packs.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -494,6 +504,7 @@ from a hidden spot out in the open turned every advancing zombie from 49–95 m 
 - Weapon mods: prices, which guns each fits, what each changes: `MODS` in src/game/rules/mods.ts; the shelf's place: `SHELF`.
 - Weapon wheel: how long a hold opens it and how far to push: `WHEEL` in src/game/rules/wheel.ts; dropped guns lying about: `GROUND` in src/game/ground.ts.
 - How far zombies see, and what gives you away: `SIGHT` in src/game/rules/perception.ts.
+- Packs: sizes, spacing, when they break ranks, how far a loud noise pulls other packs: `PACKS` in src/game/rules/packs.ts.
 - Hearing (memory, walls, sounds ignored): `HEARING` in the same file; how far each sound carries: `NOISE` (events.ts) and `noise` in `GUNS`.
 - The scope: zoom, sway, the steady spell and its stamina cost: `SCOPE` in src/game/rules/scope.ts.
 - Gun numbers (damage, falloff, rate, reload, noise, rack price, Crate odds, ammo family, feel): `GUNS` in src/game/rules/guns.ts.

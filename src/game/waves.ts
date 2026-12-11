@@ -5,6 +5,7 @@
 // start, crawlers from wave 2, runners from wave 3, tanks on waves 5, 10, 15... A short break between
 // waves (ammo topped up, the fog creeps thicker). Zombies are pooled: made once, reused forever.
 import * as THREE from 'three'
+import { PACKS, packSize, slotAt, followPace } from './rules/packs.ts'
 import { SIGHT, HEARING, canSee, heardStrength, fadedStrength, louder, heardRadius } from './rules/perception.ts'
 import { Zombie, type ZombieKind } from './zombie.ts'
 import { T, groundAt, NET_RECTS, NET_GRAPH } from './map.ts'
@@ -55,6 +56,8 @@ export class Horde {
   sight: { x: number; z: number; range: number } | null = null
   /** How far out zombies can see the men standing on the fire step (0: no one there). */
   lineRange = 0
+  /** The pack now coming out of the fog (Step 48): the next zombies join it until it's full. */
+  private spawning: { members: Zombie[]; left: number } | null = null
   defenders: Defender[] = []
   wave = 0
   /** Zombies still to come this wave (spawned or not). */
@@ -189,6 +192,7 @@ export class Horde {
     if (this.limits && !this.limits.spanAt(x)) x = this.limits.spawnX(Math.random())
     // just inside the fog's reach: about a minute's shamble from the parapet
     const zz = -WAVES.spawnDist[0] - Math.random() * (WAVES.spawnDist[1] - WAVES.spawnDist[0])
+    z.pack = null
     this.goals.delete(z)
     this.behind.delete(z)
     this.inside.delete(z)
@@ -206,11 +210,43 @@ export class Horde {
       this.behind.add(z)
       return
     }
+    // packs (Step 48): join the pack coming out of the fog, in its place behind the leader, while there's room
+    const pk = this.spawning
+    const lead = pk && pk.left > 0 ? this.leaderOf(pk) : null
+    if (pk && lead && lead.state === 'advance' && lead.pos.z < T.front - 20) {
+      const [sx, sz] = slotAt(pk.members.length, lead.pos.x, lead.pos.z, lead.heading)
+      this.put(z, THREE.MathUtils.clamp(sx, T.x0 + 2, T.x1 - 2), sz, lead.heading)
+      pk.members.push(z); pk.left--; z.pack = pk
+      const g = this.goals.get(lead)
+      if (g) this.goals.set(z, { i: g.i, t: 0 })
+      return
+    }
+    this.spawning = { members: [z], left: packSize(Math.random(), this.queue.length + 1) - 1 }
+    z.pack = this.spawning
     this.put(z, x, zz, 0)
     if (this.barricades) {
       const i = pickBarricade(x, this.barricades.xs, Math.random())
       if (i >= 0) this.goals.set(z, { i, t: 0 })
     }
+  }
+
+  /** A pack's leader: its first member still alive and still in it. */
+  private leaderOf(pk: { members: Zombie[] }): Zombie | null {
+    for (const m of pk.members) if (m.alive && m.pack === pk) return m
+    return null
+  }
+  /** z's leader if z follows one (null if it leads or walks alone), and its place in the pack. */
+  private follows(z: Zombie): { lead: Zombie; rank: number } | null {
+    const pk = z.pack
+    if (!pk) return null
+    let rank = 0, lead: Zombie | null = null
+    for (const m of pk.members) {
+      if (!m.alive || m.pack !== pk) continue
+      if (!lead) { lead = m; if (m === z) return null; continue }
+      rank++
+      if (m === z) return { lead, rank }
+    }
+    return null
   }
 
   /** Put a zombie down for this round: tougher as the rounds go on (rules/rounds.ts healthMul). */
@@ -277,6 +313,18 @@ export class Horde {
       if (s <= 0 || !louder(fadedStrength(z.heardS, this.time - z.heardAt), s)) continue
       z.heardS = s; z.heardAt = this.time; z.heardX = n.at.x; z.heardZ = n.at.z
     }
+    // a pack whose leader heard it loud pulls the packs near it along (Step 48)
+    const loud: Zombie[] = [], leaders: Zombie[] = []
+    for (const z of this.all) {
+      if (!z.alive || !z.pack || this.leaderOf(z.pack) !== z) continue
+      leaders.push(z)
+      if (z.heardAt === this.time && z.heardS >= PACKS.loud) loud.push(z)
+    }
+    for (const a of loud) for (const b of leaders) {
+      if (b === a || b.state !== 'advance' || Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) > PACKS.pull) continue
+      if (!louder(fadedStrength(b.heardS, this.time - b.heardAt), a.heardS)) continue
+      b.heardS = a.heardS; b.heardAt = this.time; b.heardX = a.heardX; b.heardZ = a.heardZ
+    }
   }
 
   /** Steering and attacking for one zombie. */
@@ -294,6 +342,7 @@ export class Horde {
     const s = this.sight
     if (s && z.state === 'advance' && canSee(p.x, p.z, z.heading, s.x, s.z, s.range)) { z.aware = SIGHT.memory; z.seenX = s.x; z.seenZ = s.z }
     else if (z.aware > 0) z.aware = Math.max(0, z.aware - dt)
+    let fol: { lead: Zombie; rank: number } | null = null
     const hearing = z.heardS > 0 && this.time - z.heardAt < HEARING.memory
     if (hearing && Math.hypot(z.heardX - p.x, z.heardZ - p.z) < HEARING.arrive) z.heardS = 0 // found the place: listens again
     const knows = hearing || z.aware > 0 || (this.lineRange > 0 && p.z > T.front - this.lineRange) || !!tgt && !tgt.player && best < 6
@@ -349,6 +398,23 @@ export class Horde {
         z.manual = true
         climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y, k: this.barricades ? BARRICADE.wallClimb : 1 })
       }
+    } else if (z.state === 'advance' && z.aware <= 0 && p.z < T.front - PACKS.breakAt && (fol = this.follows(z))) {
+      // in a pack (Step 48): keep to its place behind the leader, at the leader's pace
+      const L = fol.lead
+      const [tx, tz] = slotAt(fol.rank, L.pos.x, L.pos.z, L.heading)
+      const ox = tx - p.x, oz = tz - p.z
+      const d = Math.hypot(ox, oz)
+      const k = Math.min(1, d / 1.5)
+      let dx = L.steerX * (1 - k * 0.6) + (ox / (d || 1)) * k, dz = L.steerZ * (1 - k * 0.6) + (oz / (d || 1)) * k
+      const [sx, szz] = separate(me, sep, 1.2)
+      dx += sx; dz += szz
+      { const [kx, kz, ks] = skirtRuin(p.x, p.z); p.x = kx; p.z = kz; dx += ks * 0.5 }
+      const l = Math.hypot(dx, dz) || 1
+      z.steerX = dx / l; z.steerZ = dz / l
+      z.slow = followPace(d, L.speed * L.slow, z.speed)
+      for (const wz of T.wire) if (Math.abs(p.z - wz) < 0.9 && !z.crawling) z.slow *= z.kind === 'tank' ? ZOMBIES.wireSlow.tank : ZOMBIES.wireSlow.normal
+      const g = this.goals.get(z), lg = this.goals.get(L)
+      if (g && lg) g.i = lg.i
     } else if (z.state === 'advance' && hearing && z.heardS > 0 && z.aware <= 0 && z.heardZ < T.front - 2) {
       // heard something out in the open (Step 47): go and see what it was
       let dx = z.heardX - p.x, dz = z.heardZ - p.z
