@@ -104,7 +104,8 @@ import type { GunId } from './rules/guns.ts'
 import { InvScreen, itemActs, type InvView } from './invscreen.ts'
 import { Sacks } from './sacks.ts'
 import { SearchSpots } from './searchspots.ts'
-import { SEARCH, searchWay, quickLoot, type Spot } from './rules/search.ts'
+import { SEARCH, searchWay, type Spot } from './rules/search.ts'
+import { rollLoot, tableFor, guardFor } from './loot.ts'
 import { NIGHT, WEATHER, rollWeather, phaseAt, lookAt, type Weather, type Phase } from './rules/night.ts'
 import { SafeStore, browserStorage } from './save.ts'
 
@@ -565,11 +566,36 @@ export class Game {
     const [radius, loudness] = SEARCH.noise[way]
     bus.emit('noise', { at: { x: at.x, y: at.y, z: at.z }, radius, loudness, source: 'search' })
     this.audio.play(s.place === 'pack' || s.place === 'cupboard' ? 'paper' : 'thud_wood', { at: at.clone(), volume: way === 'quick' ? 0.8 : 0.4, ref: 4 })
-    const got = quickLoot(s.place)
-    for (const o of got) this.inv.add(o.id as ItemId, o.n)
+    // Step 60: the place's loot table, better on later nights; a gun found is laid on the ground beside it
+    const night = this.campaign?.night ?? 1
+    const got = rollLoot(tableFor(s.place), night)
+    const names: string[] = []
+    for (const o of got) {
+      if (o.id.startsWith('gun:')) {
+        const id = o.id.slice(4) as GunId, d = GUNS[id]
+        this.ground.drop(id, { ammo: d.mag, spare: Math.round(d.spare / 2), plain: d, mods: [] }, new THREE.Vector3(at.x + 0.6, groundAt(at.x + 0.6, at.z - 0.5), at.z - 0.5), s.yaw)
+        names.push(`a ${d.name.toLowerCase()}!`)
+      } else {
+        this.inv.add(o.id as ItemId, o.n)
+        names.push(`${o.n > 1 ? o.n + ' × ' : ''}${ITEMS[o.id as ItemId].name.toLowerCase()}`)
+      }
+    }
     this.search.mark(s.id)
     bus.emit('searched', { spot: s.id, place: s.place, way, items: got.reduce((a, o) => a + o.n, 0) })
-    return got.length ? `Found: ${got.map((o) => `${o.n > 1 ? o.n + ' × ' : ''}${ITEMS[o.id as ItemId].name.toLowerCase()}`).join(', ')}` : 'Nothing worth taking'
+    // late nights: something was guarding it (60.2), and it comes out of the fog behind you
+    const guard = guardFor(night, s.area, Math.random(), Math.random())
+    if (guard) {
+      // (its kind may still be loading the first time: try again a moment later)
+      const come = (tries: number) => {
+        if (this.state.state !== 'campaignNight') return
+        const P = this.player.pos, a = this.player.yaw + Math.PI + (Math.random() - 0.5)
+        const z = this.horde.debugSpawn(guard as Parameters<Horde['debugSpawn']>[0], P.x - Math.sin(a) * 18, Math.min(P.z - Math.cos(a) * 18, T.front - 4), false)
+        if (z) this.combat.hud.callout('Lookout', guard === 'howler' ? 'Something big moving out there!' : 'Movement by the wire, sir!')
+        else if (tries > 0) setTimeout(() => come(tries - 1), 1500)
+      }
+      come(3)
+    }
+    return got.length ? `Found: ${names.join(', ')}` : 'Nothing worth taking'
   }
 
   /** ?debug J: jump to dawn. */

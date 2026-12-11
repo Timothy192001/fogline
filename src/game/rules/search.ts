@@ -62,22 +62,3 @@ export class Searched {
   get count(): number { return this.done.size }
 }
 
-
-/** Step 59's stand-in loot (Step 60's loot tables replace it): a few things fitting the place. */
-export function quickLoot(place: Place, rnd: () => number = Math.random): { id: string; n: number }[] {
-  const pick: Record<Place, [string, number, number][]> = {
-    crate: [['rifleRounds', 10, 30], ['bandage', 1, 2], ['ration', 1, 2], ['sack', 1, 3]],
-    shelf: [['medicine', 1, 1], ['bandage', 1, 3], ['rum', 1, 1], ['water', 1, 1]],
-    pack: [['ration', 1, 2], ['water', 1, 1], ['rifleRounds', 5, 15], ['cloth', 1, 3], ['bandage', 1, 1]],
-    cupboard: [['bottle', 1, 2], ['cloth', 1, 3], ['rag', 1, 2], ['ration', 1, 1]],
-  }
-  const list = pick[place], out: { id: string; n: number }[] = []
-  const k = 1 + Math.floor(rnd() * 2)
-  for (let i = 0; i < k; i++) {
-    const [id, a, b] = list[Math.floor(rnd() * list.length)]
-    const n = a + Math.floor(rnd() * (b - a + 1))
-    const have = out.find((o) => o.id === id)
-    if (have) have.n += n; else out.push({ id, n })
-  }
-  return out
-}

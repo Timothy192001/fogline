@@ -526,12 +526,19 @@ Last Stand starts with `STARTING_KIT` (top of game.ts, with `USE`) and saves the
 
 **Searching (Step 59):** rules in src/game/rules/search.ts (`SEARCH`: careful / quick times (4 s / 2 s) and noise, reach,
 the 18 spots: 5 crates on the fire trench's back wall, 2 in the support line, 2 shelf cupboards in the HQ dugout, 6
-packs on the dead in no-man's-land, 3 cupboards in the farm; `searchWay(crouched)`, `Searched`, `quickLoot` = Step 59's
-stand-in loot until Step 60; tested). src/game/searchspots.ts (`SearchSpots`): all instanced (boxes, lids / doors /
+packs on the dead in no-man's-land, 3 cupboards in the farm; `searchWay(crouched)`, `Searched`; tested). src/game/searchspots.ts (`SearchSpots`): all instanced (boxes, lids / doors /
 flaps, the bodies: 3 draw calls), hidden outside Last Stand; searched = open + darker; `reset()` at every dusk.
 Usables `search-<id>` (button SEARCH, hold): crouched = careful (quiet), standing = quick (a `noise` event that
 carries 10 m). Event `searched`. Last Stand opens every Pay gate and the farm's wire for free (`gates.openAll`,
 `ruin.openFree`). Perf check: new views `stand` (the small hours, flow busy) and `stand-field` (out by the packs).
+
+**Loot tables (Step 60):** src/game/loot.ts (`LOOT`: rarity odds on night 1 and the last night (straight line in
+between), finds per search by table, the late-night guard, and the tables `trenchCrate`, `officerDugout`,
+`deadSoldier`, `farmCupboard`, plus `crashedPlane` and `artillery` for Step 81's raids; entries are items or
+`gun:<id>`; `tableFor(place)`, `oddsFor`, `rollLoot`, `guardFor`, `isReal`; tested over 10,000 rolls per table on
+nights 1 and 14). `game.searchSpot` rolls the place's table for tonight; a gun found is laid on the ground beside the
+spot (`ground.drop`, full magazine, half its spare). From night 5, searching out in the field or the farm may bring
+a guard (Stalker, Howler or Gasbag) out of the fog behind you (12% + 2% a night, at most 35%), with a call-out.
 
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
@@ -623,6 +630,7 @@ carries 10 m). Event `searched`. Last Stand opens every Pay gate and the farm's 
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Loot: rarity odds, finds per search, guards and every table in `LOOT` (src/game/loot.ts).
 - Searching: times, noise, reach and every spot in `SEARCH` (src/game/rules/search.ts).
 - Items and carrying: `ITEMS`, `INVENTORY` (src/game/inventory.ts); Last Stand's starting kit and what a bandage heals: `STARTING_KIT`, `USE` (top of src/game/game.ts).
 - Last Stand phases and weather: `NIGHT` and `WEATHER` (src/game/rules/night.ts).
