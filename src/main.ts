@@ -1,5 +1,6 @@
 import './style.css'
 import { Game } from './game/game.ts'
+import { settings } from './engine/settings.ts'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const ui = document.querySelector<HTMLElement>('#ui')!
@@ -9,7 +10,18 @@ const mode = new URLSearchParams(location.search).get('mode')
 if (mode === 'blight') {
   // Blighthold: the WW1 game is never built on this page (BLIGHTHOLD_MASTER_PLAN 0b)
   boot.hidden = true
-  ui.innerHTML = `<div class="overlay title"><section class="panel menu"><h1>Blighthold</h1><p class="sub">Coming soon: hold Thornwick through the plague night.</p><div class="main"><button class="big" onclick="location.replace('?')">Back</button></div></section></div>`
+  const quit = () => location.replace('?')
+  const panel = document.createElement('div')
+  panel.className = 'overlay title'
+  panel.innerHTML = `<section class="panel menu"><h1>Blighthold</h1><p class="sub">Opening the gates of Thornwick…</p><div class="main"><button class="big" disabled style="--p:0">Loading… 0%</button><button data-a="back">Back</button></div></section>`
+  const bar = panel.querySelector<HTMLButtonElement>('.big')!
+  const progress = (f: number) => { bar.textContent = `Loading… ${Math.round(f * 100)}%`; bar.style.setProperty('--p', String(f)) }
+  panel.querySelector('[data-a=back]')!.addEventListener('click', quit)
+  ui.append(panel)
+  void import('./blight/mode.ts').then((m) => m.enterBlight({ canvas, ui, settings, progress, quit })).then(() => panel.remove(), (err) => {
+    bar.textContent = 'Blighthold could not load. Tap Back.'
+    throw err
+  })
 } else if (new URLSearchParams(location.search).has('lineup')) {
   void import('./game/lineup.ts').then((m) => m.runLineup(canvas, ui)).then(() => { boot.hidden = true })
 } else try {

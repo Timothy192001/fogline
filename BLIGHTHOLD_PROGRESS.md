@@ -5,8 +5,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 |---|---|---|---|---|
 | 1 | Groundwork and baseline | DONE | a20029a | Fogline plan not in repo (no mode screen/save/test runner/debug/perf yet). WW1 baseline headless Medium: 537k tris / 271 draws / entry chunk 952 KB / ~27.8 MB fetched by ?test |
 | 2 | Test runner (reuse or add) | DONE | 259ba01 | tools/run-tests.mjs runs every src/**/*.test.ts; npm test = 2/2 files |
-| 3 | The mode card | DONE |  | Blighthold card under Credits on the title (phone portrait/landscape/desktop shots in reference/blight/03); ?mode=blight shows Coming soon + Back; WW1 Play unchanged |
-| 4 | The lazy-loaded Blighthold chunk | TODO |  |  |
+| 3 | The mode card | DONE | ee120b9 | Blighthold card under Credits on the title (phone portrait/landscape/desktop shots in reference/blight/03); ?mode=blight shows Coming soon + Back; WW1 Play unchanged |
+| 4 | The lazy-loaded Blighthold chunk | DONE |  | src/blight/mode.ts (enterBlight/leaveBlight) builds to its own mode-*.js chunk; entry 951.8 -> 952.9 KB; loading panel with Back; npm test runs no-static-import check |
 | 5 | Split loading so each mode only downloads its own things | TODO |  |  |
 | 6 | Size check (`npm run size`) | TODO |  |  |
 | 7 | Memory accounting and the dispose path | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 3/130
+Done: 4/130
