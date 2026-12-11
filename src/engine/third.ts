@@ -26,6 +26,14 @@ import { GunFx } from './gunfx.ts'
 import { KICK } from '../game/viewmodel.ts'
 import { dress } from '../game/gear.ts'
 
+/** The melee swing's shape, u = 0..1 (same as game/rules/melee.ts swingCurve). */
+function bashCurve(u: number): number {
+  if (u <= 0 || u >= 1) return 0
+  if (u < 0.25) return -0.5 * Math.sin((u / 0.25) * Math.PI / 2)
+  if (u < 0.42) return -0.5 + 1.5 * ((u - 0.25) / 0.17)
+  return (1 - (u - 0.42) / 0.58) ** 2
+}
+
 export const TPS = {
   /** Camera distance behind the shoulder (m): normal, aiming. */
   dist: 2.15,
@@ -212,6 +220,12 @@ export class ThirdPerson {
    * On a mounted gun (emplacement.ts owns that view): hide the body and the held gun, and leave the camera
    * alone, so the caller places it behind the sights. update() does nothing while this is on.
    */
+  /** Melee (Step 11): time into the swing and its length; the torso drives the rifle butt round. */
+  private bashT = -1
+  private bashLen = 0.5
+  private readonly bashAxis = new THREE.Vector3()
+  bash(len: number): void { this.bashT = 0; this.bashLen = len }
+
   setMounted(on: boolean): void {
     if (on === this.mounted) return
     this.mounted = on
@@ -317,6 +331,15 @@ export class ThirdPerson {
     // flinch spring: the torso tips away from the blow, the head a little more
     this.flinchV += (-TPS.flinchStiff * this.flinch - TPS.flinchDamp * this.flinchV) * dt
     this.flinch += this.flinchV * dt
+    if (this.bashT >= 0) {
+      this.bashT += dt
+      const k = bashCurve(this.bashT / this.bashLen)
+      if (this.bashT >= this.bashLen) this.bashT = -1
+      const up = this.bashAxis.set(0, 1, 0)
+      b.twist('spine_02', up, 0.55 * k)
+      b.twist('spine_03', up, 0.35 * k)
+      b.twist('spine_02', this.bashAxis.set(Math.cos(this.bodyYaw), 0, -Math.sin(this.bodyYaw)), 0.25 * k)
+    }
     if (Math.abs(this.flinch) > 1e-3) {
       b.twist('spine_02', this.flinchAxis, this.flinch * 0.6)
       b.twist('spine_03', this.flinchAxis, this.flinch * 0.4)

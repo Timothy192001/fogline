@@ -3,7 +3,8 @@
 // re-shaped for a shooter: move, look, fire, aim, reload, jump, crouch, sprint, swap, pause.
 //
 // Desktop: WASD move, mouse look (click the game to capture the mouse), left click fire,
-//          right click aim, R reload, Space jump, C / Ctrl crouch, Shift sprint, Q / 1 / 2 swap, Esc / P pause.
+//          right click aim, R reload, Space jump, C / Ctrl crouch, Shift sprint, Q / 1 / 2 swap, Esc / P pause,
+//          V / middle mouse melee.
 // Phone:   left side = movement stick (push to the edge to sprint), drag the right side to look,
 //          buttons: FIRE (hold), AIM (toggle), RELOAD, JUMP, CROUCH, SWAP.
 import { PAD, actionDown, deadzone, isDown, lookCurve, type PadAction } from './gamepad.ts'
@@ -27,6 +28,8 @@ export interface Controls {
   pause: boolean
   /** Man / leave a mounted machine gun (E, phone MG button, controller LB). Went down this frame. */
   use: boolean
+  /** Melee strike (V / middle mouse, phone MELEE, controller right stick click). Went down this frame. */
+  melee: boolean
 }
 
 /** Radians of turn per mouse pixel (Elemental Bastions used 0.0026 for its orbit camera). */
@@ -35,7 +38,7 @@ const TOUCH_RAD = 0.0055
 
 export class Input {
   private keys = new Set<string>()
-  private edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false }
+  private edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false, melee: false }
   private mouseFire = false
   private mouseAim = false
   private lx = 0
@@ -72,6 +75,7 @@ export class Input {
       if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2') this.edge.swap = true
       if (e.code === 'KeyC' || e.code === 'ControlLeft') this.edge.crouch = true
       if (e.code === 'Escape' || e.code === 'KeyP') this.edge.pause = true
+      if (e.code === 'KeyV') this.edge.melee = true
     })
     addEventListener('keyup', (e) => this.keys.delete(e.code))
     addEventListener('blur', () => { this.keys.clear(); this.mouseFire = false; this.mouseAim = false })
@@ -85,6 +89,7 @@ export class Input {
       }
       if (e.button === 0) { this.mouseFire = true; this.edge.fire = true }
       if (e.button === 2) this.mouseAim = true
+      if (e.button === 1) { this.edge.melee = true; e.preventDefault() }
     })
     addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouseFire = false
@@ -134,7 +139,7 @@ export class Input {
     let fire = this.mouseFire || this.touchFire || k.has('Mouse0')
     let aim = this.mouseAim || this.touchAim || k.has('Mouse2')
     const ed = this.edge
-    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use
+    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use, melee = ed.melee
     let lookYaw = this.lx, lookPitch = this.ly
     // controller
     const pad = this.readPad()
@@ -158,6 +163,7 @@ export class Input {
       jump ||= pressed('jump')
       swap ||= pressed('swap')
       use ||= pressed('use')
+      melee ||= pressed('melee')
       pause ||= pressed('pause')
       crouchEdge ||= pressed('crouch')
       this.padPrev = down
@@ -166,16 +172,16 @@ export class Input {
     if (sprint && my > 0.3) this.crouchOn = false
     this.lx = 0
     this.ly = 0
-    this.edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false }
+    this.edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false, melee: false }
     const sens = settings.sensitivity
     if (!this.enabled) {
-      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false }
+      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, melee: false }
     }
     return {
       moveX: mx, moveY: my,
       lookYaw: lookYaw * sens,
       lookPitch: lookPitch * sens * (settings.invertY ? -1 : 1),
-      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use,
+      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, melee,
     }
   }
 
@@ -264,7 +270,8 @@ export class Input {
       <button data-btn="crouch" class="tb crouch">▾</button>
       <button data-btn="swap" class="tb swap">⇄</button>
       <button data-btn="pause" class="tb pause">❚❚</button>
-      <button data-btn="use" class="tb use">MG</button>`
+      <button data-btn="use" class="tb use">MG</button>
+      <button data-btn="melee" class="tb melee">MELEE</button>`
     this.ui.append(wrap)
     this.stickEl = wrap.querySelector('.stick')
     this.knobEl = wrap.querySelector('.knob')
@@ -285,5 +292,6 @@ export class Input {
     on('swap', () => { this.edge.swap = true })
     on('pause', () => { this.edge.pause = true })
     on('use', () => { this.edge.use = true })
+    on('melee', () => { this.edge.melee = true })
   }
 }

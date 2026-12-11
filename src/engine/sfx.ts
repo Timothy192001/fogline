@@ -246,6 +246,16 @@ function breath(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** A melee swing through the air (Step 11): a short band of noise that rises and falls. */
+function swoosh(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.32, (d, sr) => {
+    const n = noise(d.length, seed + 400)
+    highpass(n, sr, 500 + seed * 60); lowpass(n, sr, 2600 + seed * 200)
+    for (let i = 0; i < d.length; i++) { const u = i / d.length; d[i] = n[i] * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 2.2 }
+    normalise(d, 0.6)
+  })
+}
+
 /**
  * An officer's trench whistle (a pea whistle): a shrill ~3 kHz note with the pea's fast, uneven trill,
  * a little breath, and the blasts given (seconds, gap between). seed varies the pitch and trill.
@@ -542,6 +552,7 @@ export const SFX: Record<string, Maker> = {
   paper: (c) => variants(2, (s) => paper(c, s)),
   whistle_short: (c) => variants(2, (s) => whistle(c, s + 3, [0.45])),
   breath: (c) => variants(3, (s) => breath(c, s)),
+  swing: (c) => variants(3, (s) => swoosh(c, s)),
 }
 
 /**

@@ -54,6 +54,7 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .tb.swap { right: max(110px, calc(env(safe-area-inset-right) + 84px)); bottom: 200px; width: 46px; height: 46px; }
 .tb.use { display: none; left: 50%; transform: translateX(-50%); bottom: max(64px, calc(env(safe-area-inset-bottom) + 48px)); width: 64px; height: 40px; border-radius: 8px; font-size: 13px; }
 .tb.use.show { display: block; }
+.tb.melee { right: max(204px, calc(env(safe-area-inset-right) + 178px)); bottom: 108px; width: 58px; height: 46px; font-size: 11px; letter-spacing: 0.05em; }
 .tb.pause { top: max(10px, env(safe-area-inset-top)); right: 50%; transform: translateX(50%); width: 44px; height: 34px; border-radius: 6px; font-size: 11px; }
 
 /* ---------- Stage 4: hit marker + ammo */
@@ -145,6 +146,7 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
   .tb.swap { bottom: max(250px, calc(env(safe-area-inset-bottom) + 234px)); }
   .tb.jump { bottom: max(40px, calc(env(safe-area-inset-bottom) + 24px)); }
   .tb.crouch { bottom: max(34px, calc(env(safe-area-inset-bottom) + 18px)); }
+  .tb.melee { bottom: max(108px, calc(env(safe-area-inset-bottom) + 92px)); }
   .panel.menu h1 { font-size: 34px; letter-spacing: 0.22em; }
 }
 

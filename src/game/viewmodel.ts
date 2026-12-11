@@ -4,6 +4,7 @@
 // Also owns the gun "state machine": ammo, firing rate, working the bolt, reloading, swapping, and
 // all the hand-made animations (no animation files: positions are eased along small timelines).
 import * as THREE from 'three'
+import { swingCurve } from './rules/melee.ts'
 import { buildGun, caseGeometry, gunMats, GUNS, shellGeometry, type GunDef, type GunId, type GunModel } from './guns.ts'
 import type { Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
@@ -382,6 +383,11 @@ export class ViewModel {
   moving = 0
   /** Out of breath 0..1 (stamina.ts): the gun heaves with each breath. */
   winded = 0
+  /** Melee (Step 11): time into the jab, and its length. */
+  private bashT = -1
+  private bashLen = 0.5
+  /** Start the melee jab (first person). */
+  bash(len: number): void { this.bashT = 0; this.bashLen = len }
   stride = 0
   private v = new THREE.Vector3()
   private v2 = new THREE.Vector3()
@@ -621,6 +627,14 @@ export class ViewModel {
     pos.x += Math.sin(this.stride * Math.PI) * 0.012 * bobK + this.sway.x * (1 - a * 0.7)
     pos.y += -Math.abs(Math.cos(this.stride * Math.PI)) * 0.01 * bobK + Math.sin(this.time * 1.6) * 0.002 * (1 - a * 0.6) + this.sway.y * (1 - a * 0.7)
     rot.z += Math.sin(this.stride * Math.PI) * 0.02 * bobK
+    // melee jab (Step 11): pulled back, driven forward and up, then home
+    if (this.bashT >= 0) {
+      this.bashT += dt
+      const k = swingCurve(this.bashT / this.bashLen)
+      if (this.bashT >= this.bashLen) this.bashT = -1
+      pos.z -= 0.16 * k; pos.y += 0.04 * k; pos.x -= 0.05 * k
+      rot.x += 0.35 * k; rot.z += 0.3 * k
+    }
     // out of breath: the gun heaves (Step 10)
     pos.x += Math.sin(this.time * 2.3) * 0.006 * this.winded
     pos.y += Math.sin(this.time * 4.6) * 0.007 * this.winded

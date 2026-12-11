@@ -107,6 +107,14 @@ export class Horde {
     this.debugKillAll()
   }
 
+  /** ?debug and tests: put a zombie of `kind` at (x, z), outside the wave count. */
+  debugSpawn(kind: ZombieKind, x: number, z: number): Zombie | null {
+    const zb = this.take(kind)
+    if (!zb) return null
+    zb.place(x, z, 0)
+    return zb
+  }
+
   /** ?debug: every zombie standing drops dead. */
   debugKillAll(): void {
     const dir = new THREE.Vector3(0, 0, 1)

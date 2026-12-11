@@ -29,6 +29,7 @@ import { bus } from './events.ts'
 import { DEBUG, DebugOverlay } from './debug.ts'
 import { Areas } from './areas.ts'
 import { Stamina } from './stamina.ts'
+import { Melee } from './melee.ts'
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -86,6 +87,8 @@ export class Game {
   readonly areas = new Areas()
   /** Sprinting, swings, vaults and climbing use it up (stamina.ts, Step 10). */
   readonly stamina = new Stamina()
+  /** Rifle-butt strikes (melee.ts, Step 11). */
+  readonly melee = new Melee(this)
   /** ?debug F: fog off. */
   fogOff = false
 
@@ -303,11 +306,13 @@ export class Game {
       this.player.update(dt, c)
       this.stamina.update(dt, { sprinting: this.player.sprinting && this.player.speed > 1, climbing: this.player.climbing })
       { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = w.slow; if (w.hurt && !this.over) this.hurt(w.hurt) } // Sound chat: wire
-      if (!this.player.sprinting) vm.trigger(c.firePressed, c.fire)
+      if (c.melee && !this.over && vm.state !== 'reload') this.melee.swing()
+      if (!this.player.sprinting && !this.melee.busy) vm.trigger(c.firePressed, c.fire)
       const near = this.mgs.near(this.player.pos)
       if (near && c.use && !this.over) this.mount(near)
       else if (c.use && !this.over) { const got = this.pickups.take(this.player.pos, vm); if (got) this.combat.hud.banner(got, '', 2) }
     }
+    this.melee.update(dt)
     this.mgPrompt(live)
     this.mgs.update(dt)
     this.pickups.update(dt)

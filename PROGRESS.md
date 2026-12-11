@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 11: Melee
+Next up: Step 12: Crouch-walk and movement noise
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -15,7 +15,7 @@ Next up: Step 11: Melee
 | 8 | Performance check script | DONE | see git log | npm run perf passes: front 468k/256, along L 498k/282, along R 494k/277, over-top 458k/243, mid-wave 5 514k/317 (budget = baseline +3% until Step 9). Game ms info only |
 | 9 | Back under the phone budget | DONE | see git log | Budget now 480k/270 for every view (reference/perf-budget.json). Worst view 498k/282 -> 443k/223: skinned bodies get real frustum culling (roomy bind-pose spheres), gear casts shadows only with its body. areas.ts + rules/areas.ts (tested) ready for Steps 23-25; nothing registered yet. Screenshots match the baseline |
 | 10 | Stamina | NEEDS PHONE TEST | see git log | stamina.ts (+test: sprint lasts ~7.2 s). PHONE: sprint (push stick to the edge) until it stops; check the thin bar under health, the breathing and the aim shake feel right, and that normal play without much sprinting feels the same |
-| 11 | Melee | TODO | | |
+| 11 | Melee | NEEDS PHONE TEST | see git log | melee.ts + rules/melee.ts (tested). Headless: a crawler dies to 2 strikes, events fire. PHONE: tap MELEE next to a zombie on the fire step; check the swing reads in both views and the button is easy to reach |
 | 12 | Crouch-walk and movement noise | TODO | | |
 | 13 | Vaulting | TODO | | |
 | 14 | Camera and aiming polish | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 11: Melee
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 10/100
+Done: 11/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

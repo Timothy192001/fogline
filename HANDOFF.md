@@ -60,6 +60,13 @@ trench both ways, over the top, mid-wave 5), writes `reference/perf.json`, fails
 call `spend()`. Empty: no sprint until 30, aim drifts with each breath (look offset in game.ts), the view-model gun heaves
 (`vm.winded`), heavy breathing (soundscape `winded`). Hairline bar under health (`hud.setStamina`), hidden when full.
 
+**Melee (`src/game/melee.ts`, rules in `rules/melee.ts`, Step 11):** rifle-butt strike on V / middle mouse, phone MELEE
+(`.tb.melee`), controller right stick click (crouch is B only now). Lands `windup` s after the press on the nearest live
+zombie within `reach` and `cone` of where you face; the crosshair on its head = head blow (kills shamblers, runners,
+crawlers; never tanks). Shoves it back, `swing` sound (code-made, sfx.ts), view-model jab (`vm.bash`) and a torso twist in
+third person (`third.bash`). Emits zombieHit / zombieKilled with weapon 'melee'. `horde.debugSpawn(kind, x, z)` puts a
+zombie anywhere (tests, debug).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -162,6 +169,7 @@ call `spend()`. Empty: no sprint until 30, aim drifts with each breath (look off
 - Gun ammo / damage / reload: the `GUNS` table at the top of `src/game/guns.ts`.
 - How far sounds carry (for zombie hearing, Step 47): `NOISE` in `src/game/events.ts`.
 - Stamina (sprint length, rest, costs of swings and vaults): `STAMINA` in `src/game/stamina.ts`.
+- Melee reach, swing speed, damage, shove: `MELEE` in `src/game/rules/melee.ts`.
 - Fog thickness: `src/game/game.ts` (`0.013 + gloom * 0.01`).
 
 ### Known limits / next ideas
