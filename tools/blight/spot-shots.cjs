@@ -2,7 +2,7 @@
 const { chromium } = require('playwright')
 const { serve } = require('./serve.cjs')
 const fs = require('fs')
-const SIZES = { desktop: [1280, 720], phone: [844, 390] }
+const SIZES = { desktop: [1280, 720], phone: [844, 390], small: [960, 540] }
 async function spotShots(outDir, tier = 'medium', size = 'desktop', only = null, extra = '') {
   const srv = await serve()
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
@@ -14,9 +14,15 @@ async function spotShots(outDir, tier = 'medium', size = 'desktop', only = null,
     const p = await b.newPage({ viewport: { width: w, height: h } })
     p.on('pageerror', (e) => errs.push(`${id}: ${e}`))
     await p.goto(`http://localhost:${srv.port}/?mode=blight&play&tier=${tier}&spot=${id}${extra}`)
-    await p.waitForFunction(() => window.blight?.world?.ready, null, { timeout: 120000 })
+    await p.waitForFunction(() => window.blight?.world?.ready, null, { timeout: 600000 })
     await p.waitForTimeout(2500)
-    stats[id] = await p.evaluate(() => { const i = window.blight.stage.renderer.info.render; return { tris: i.triangles, calls: i.calls } })
+    // one frame exactly: sum what every renderer.render call adds between two animation frames
+    stats[id] = await p.evaluate(() => new Promise((done) => {
+      const r = window.blight.stage.renderer, i = r.info.render, orig = r.render.bind(r)
+      let on = false, tris = 0, calls = 0
+      r.render = (s, c) => { const t0 = i.triangles, c0 = i.calls; orig(s, c); if (on) { tris += i.triangles - t0; calls += i.calls - c0 } }
+      requestAnimationFrame(() => { on = true; requestAnimationFrame(() => { on = false; r.render = orig; done({ tris, calls }) }) })
+    }))
     const f = `${outDir}/${id}-${tier}-${size}.jpg`
     await p.screenshot({ path: f, type: 'jpeg', quality: 85 })
     saved.push(f)

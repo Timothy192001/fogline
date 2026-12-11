@@ -154,6 +154,10 @@ export class BlightPost {
       // ?aoview shows the AO buffer itself (checks); normally it only feeds the materials
       this.gtao.output = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).has('aoview') ? GTAOPass.OUTPUT.Denoise : GTAOPass.OUTPUT.Off
       this.composer.addPass(this.gtao)
+      // the normal/depth pass is a full scene render, and every scene render redraws the shadow maps: let it draw
+      // them, then hold them for the main render of the same frame (draw() restores autoUpdate). Halves shadow cost.
+      const gtao = this.gtao, gRender = gtao.render.bind(gtao)
+      gtao.render = (...a: Parameters<GTAOPass['render']>) => { gRender(...a); this.renderer.shadowMap.autoUpdate = false }
     }
     if (!this.gtao || this.gtao.output === GTAOPass.OUTPUT.Off) this.composer.addPass(this.render)
     // depth of field: only the Close-up Bench turns it on (draw(..., { focus }))
@@ -223,7 +227,9 @@ export class BlightPost {
       AO_UNIFORMS.bfAoTex.value[0] = this.gtao.pdRenderTarget.texture
       AO_UNIFORMS.bfAoParams.value[0].set(1 / w, 1 / h, this.aoOn ? AO.strength : 0, 0)
     }
+    const autoShadows = r.shadowMap.autoUpdate
     c.render()
+    r.shadowMap.autoUpdate = autoShadows
   }
 
   dispose(): void {

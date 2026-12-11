@@ -1,0 +1,9 @@
+{"gate":{"tris":2109452,"calls":776},"wallwalk":{"tris":2109882,"calls":714},"square":{"tris":2136438,"calls":808},"smithy":{"tris":2124004,"calls":740},"churchyard":{"tris":2110344,"calls":720},"marsh":{"tris":1814108,"calls":531},"keeptop":{"tris":1823715,"calls":645},"shell":{"tris":2147052,"calls":789}}
+reference/blight/26/gate-high-small.jpg
+reference/blight/26/wallwalk-high-small.jpg
+reference/blight/26/square-high-small.jpg
+reference/blight/26/smithy-high-small.jpg
+reference/blight/26/churchyard-high-small.jpg
+reference/blight/26/marsh-high-small.jpg
+reference/blight/26/keeptop-high-small.jpg
+reference/blight/26/shell-high-small.jpg

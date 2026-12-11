@@ -139,7 +139,10 @@ export class CharacterLod {
     // The .far level (beyond lod[1], deep in the fog) casts none: its shadow is too small to see and costs a
     // draw per cascade per figure.
     if (LEVELS.indexOf(this.c.detail.level) <= 1) for (const m of this.visible()) if (!/eyes|brows|lashes/.test(((m as THREE.Mesh).material as THREE.Material).name)) m.castShadow = true
-    for (const m of shadowed) m.castShadow = true // the outgoing level keeps its shadow while it fades
+    // the outgoing level keeps its shadow while it fades only when the incoming one has none (.far); otherwise
+    // the incoming level casts the same shape and two casters would double the shadow passes mid-fade
+    const toFar = LEVELS.indexOf(this.c.detail.level) === 2
+    for (const m of shadowed) m.castShadow = toFar
     this.level = LEVELS.indexOf(this.c.detail.level) // a level not loaded yet falls back to a nearer one
     this.switches++
     if (!this.dither) return

@@ -1,0 +1,12 @@
+high square settled {'tris': 775493, 'calls': 479}
+high square at-load {'tris': 906642, 'calls': 502}
+high shell settled {'tris': 704458, 'calls': 426}
+high shell at-load {'tris': 917256, 'calls': 483}
+high smithy settled {'tris': 681626, 'calls': 378}
+high smithy at-load {'tris': 894208, 'calls': 434}
+ultra square settled {'tris': 1110690, 'calls': 662}
+ultra square at-load {'tris': 1323488, 'calls': 719}
+ultra shell settled {'tris': 1102854, 'calls': 642}
+ultra shell at-load {'tris': 1614436, 'calls': 739}
+ultra smithy settled {'tris': 2151842, 'calls': 759}
+ultra smithy at-load {'tris': 2496128, 'calls': 813}

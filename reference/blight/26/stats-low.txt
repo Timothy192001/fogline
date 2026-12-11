@@ -1,0 +1,9 @@
+{"gate":{"tris":40372,"calls":77},"wallwalk":{"tris":43774,"calls":25},"square":{"tris":41644,"calls":77},"smithy":{"tris":53182,"calls":47},"churchyard":{"tris":38942,"calls":24},"marsh":{"tris":38942,"calls":24},"keeptop":{"tris":40372,"calls":77},"shell":{"tris":44510,"calls":69}}
+reference/blight/26/gate-low-phone.jpg
+reference/blight/26/wallwalk-low-phone.jpg
+reference/blight/26/square-low-phone.jpg
+reference/blight/26/smithy-low-phone.jpg
+reference/blight/26/churchyard-low-phone.jpg
+reference/blight/26/marsh-low-phone.jpg
+reference/blight/26/keeptop-low-phone.jpg
+reference/blight/26/shell-low-phone.jpg

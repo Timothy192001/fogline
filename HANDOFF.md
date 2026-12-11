@@ -795,6 +795,14 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Merging: `src/blight/merge.ts` `mergeStatic(group)` merges static opaque meshes that share a material (village
   walls and towers, posts, boards, iron). Mark a mesh `userData.dynamic = true` to keep it separate. `?merge=0` off.
 
+### Blighthold: light phase check (Step 26)
+- `node tools/blight/frame-profile.cjs <tier> <spot> [query]` lists one frame's renders (pass, triangles, calls).
+  Use it for budgets: it waits until LOD fades end (`NOWAIT=1` to measure mid-fade).
+- `post.ts`: the GTAO pass draws the shadow maps and the main render of the same frame reuses them
+  (`shadowMap.autoUpdate` held off for the rest of the frame, restored after). If a pass is added that needs fresh
+  shadows after GTAO, release it there.
+- Spot shots: `tools/blight/spot-shots.cjs <out> <tier> phone|small|desktop`; stats are one frame.
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
