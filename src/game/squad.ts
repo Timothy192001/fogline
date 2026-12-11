@@ -10,6 +10,7 @@ import { rifleReady } from './poses.ts'
 import { poseHands } from '../engine/hands.ts'
 import { standGait, settleCorpse } from '../engine/gait.ts'
 import { HitReact } from './reactions.ts'
+import { SQUAD, REVIVE, squadHitChance, squadHitPart, squadDamage } from './rules/squad.ts'
 import { buildGun } from './guns.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { T, groundAt } from './map.ts'
@@ -19,19 +20,7 @@ import type { PartId } from './limbs.ts'
 import type { Audio } from '../engine/audio.ts'
 import type { Puffs } from './effects.ts'
 
-/** How good the AI riflemen are (difficulty). They should thin a wave, not stop it: the player has to matter.
- *  Tested with an idle player: the line falls around wave 4-5 on its own. */
-export const SQUAD = {
-  /** seconds between shots (bolt, re-aim, settle) */
-  interval: [6, 11] as [number, number],
-  /** hit chance = (aim - metres / 100) * skill, capped at maxHit */
-  aim: 0.45,
-  maxHit: 0.6,
-  /** share of hits that are head shots (instant kill) */
-  head: 0.06,
-  /** damage of a body hit (a shambler has 150) */
-  body: 80,
-}
+export { SQUAD, REVIVE } from './rules/squad.ts'
 import type { Gore } from './gore.ts'
 
 const MODELS = ['soldier_1', 'soldier_2', 'soldier_3', 'soldier_4', 'soldier_5', 'soldier_6']
@@ -53,16 +42,16 @@ class Soldier implements Defender {
   readonly body: Body
   /** Where the rifle is (no meshes: all 24 rifles are drawn together by the squad). */
   readonly rifle = new THREE.Object3D()
-  hp = 100
+  hp = SQUAD.hp
   alive = true
   target: Zombie | null = null
   private aimDir = new THREE.Vector3(0, 0, -1)
   private wantDir = new THREE.Vector3(0, 0, -1)
-  ammo = 10
+  ammo = SQUAD.mag
   nextShot = 2 + Math.random() * 4
   reloading = 0
   thinkT = Math.random() * 0.3
-  readonly skill = 0.75 + Math.random() * 0.5
+  readonly skill = SQUAD.skill[0] + Math.random() * (SQUAD.skill[1] - SQUAD.skill[0])
   deadT = 0
   private frameNo = Math.floor(Math.random() * 3)
   private skipDt = 0
@@ -190,16 +179,6 @@ class Soldier implements Defender {
 }
 
 /** Reviving the downed player (Step 15). Tim: change these. */
-export const REVIVE = {
-  /** How far along the line (m) a man will come from. */
-  range: 70,
-  /** Run speed (m/s). */
-  speed: 4.2,
-  /** He stops this close and kneels. */
-  reach: 0.9,
-  /** Seconds to get you back on your feet. */
-  time: 4,
-}
 
 export class Squad {
   readonly men: Soldier[] = []
@@ -246,7 +225,7 @@ export class Squad {
   }
 
   /** Load the line: 24 soldiers along the fire step, leaving a gap round the player at x = 0. */
-  async load(count = 24): Promise<void> {
+  async load(count = SQUAD.men): Promise<void> {
     const xs: number[] = []
     // a little more crowded near the middle, gaps by the ladders
     for (let i = 0; i < count; i++) {
@@ -292,7 +271,7 @@ export class Squad {
       // reloading
       if (s.reloading > 0) {
         s.reloading -= dt
-        if (s.reloading <= 0) s.ammo = 10
+        if (s.reloading <= 0) s.ammo = SQUAD.mag
         continue
       }
       s.nextShot -= dt
@@ -321,7 +300,7 @@ export class Squad {
       if (z.pos.z > T.back + 0.3) continue
       const dx = z.pos.x - s.pos.x, dz = z.pos.z - s.pos.z
       const d = Math.hypot(dx, dz)
-      if (d > 38 || Math.abs(dx) > 22 + d * 0.3) continue
+      if (d > SQUAD.range || Math.abs(dx) > 22 + d * 0.3) continue
       // in the trench and close counts first
       const score = d + (z.state === 'trench' ? -20 : z.state === 'tear' ? -10 : 0) + (z.kind === 'tank' ? -6 : 0) + (z === s.target ? -3 : 0)
       if (score < bestScore) { bestScore = score; best = z }
@@ -341,7 +320,7 @@ export class Squad {
     s.ammo--
     s.nextShot = SQUAD.interval[0] + Math.random() * (SQUAD.interval[1] - SQUAD.interval[0])
     if (s.ammo <= 0) {
-      s.reloading = 3.4
+      s.reloading = SQUAD.reload
       if (Math.random() < 0.25) this.say('reload', s)
     }
     const m = s.muzzle(this.v)
@@ -352,12 +331,13 @@ export class Squad {
     if (s.camDist < 14) { this.light.position.copy(m); this.light.intensity = 30 }
     // did it hit? better close up, worse in fog, better if they've been aiming at this one a while
     const d = s.pos.distanceTo(z.pos)
-    const p = THREE.MathUtils.clamp((SQUAD.aim - d / 100) * s.skill * (z.crawling ? 0.6 : 1), 0.08, SQUAD.maxHit)
+    const p = squadHitChance(d, s.skill, z.crawling)
     if (Math.random() > p) return
     const r = Math.random()
-    const part: PartId = r < SQUAD.head ? 'head' : r < 0.65 ? 'torso' : r < 0.75 ? 'pelvis' : (['upperarm_l', 'upperarm_r', 'thigh_l', 'thigh_r', 'forearm_l', 'shin_r'] as PartId[])[(Math.random() * 6) | 0]
+    const where = squadHitPart(r)
+    const part: PartId = where === 'limb' ? (['upperarm_l', 'upperarm_r', 'thigh_l', 'thigh_r', 'forearm_l', 'shin_r'] as PartId[])[(Math.random() * 6) | 0] : where
     const dir = z.pos.clone().sub(s.pos).setY(0).normalize()
-    const dmg = part === 'head' ? 999 : part === 'torso' || part === 'pelvis' ? SQUAD.body : 60
+    const dmg = squadDamage(where)
     const wasAlive = z.alive
     const hit = z.damage(part, dmg, dir)
     if (wasAlive) {
@@ -397,9 +377,9 @@ export class Squad {
       if (s.alive || n <= 0) continue
       n--
       s.alive = true
-      s.hp = 100
+      s.hp = SQUAD.hp
       s.deadT = 0
-      s.ammo = 10
+      s.ammo = SQUAD.mag
       s.reloading = 0
       s.reported = false
       s.c.root.position.copy(s.home)

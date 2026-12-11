@@ -13,6 +13,7 @@ import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs
 import { settings } from '../engine/settings.ts'
 import { groundAt } from './map.ts'
 import { HitReact, FEET } from './reactions.ts'
+import { ZOMBIES, zombieSpeed } from './rules/zombies.ts'
 
 export interface Hit {
   part: PartId
@@ -113,8 +114,8 @@ export class Zombie {
     this.heading = heading
     this.c.root.rotation.y = heading
     this.alive = true
-    this.hp = this.kind === 'tank' ? 420 : this.kind === 'runner' ? 110 : 150
-    this.speed = this.kind === 'runner' ? 3.1 + Math.random() * 0.6 : this.kind === 'tank' ? 0.8 : 0.8 + Math.random() * 0.4
+    this.hp = ZOMBIES.hp[this.kind]
+    this.speed = zombieSpeed(this.kind, Math.random())
     this.state = 'advance'
     this.manual = false
     this.swing = 0
@@ -122,7 +123,7 @@ export class Zombie {
     this.slow = 1
     this.deadT = 0
     restoreLimbs(this.c, this.limbs)
-    const arm = this.kind === 'tank' ? 140 : 60, leg = this.kind === 'tank' ? 160 : 65
+    const arm = this.kind === 'tank' ? ZOMBIES.arm.tank : ZOMBIES.arm.normal, leg = this.kind === 'tank' ? ZOMBIES.leg.tank : ZOMBIES.leg.normal
     this.limbHp = { upperarm_l: arm, upperarm_r: arm, forearm_l: arm * 0.8, forearm_r: arm * 0.8, thigh_l: leg, thigh_r: leg, shin_l: leg * 0.8, shin_r: leg * 0.8 }
     this.setCrawl(this.kind === 'crawler')
     this.fallT = 1
@@ -159,7 +160,7 @@ export class Zombie {
     if (this.alive && !this.manual) {
       // walk (or crawl) where the horde steers it (model faces +z; heading turns it)
       const legs = (L.has('thigh_l') || L.has('shin_l') ? 0 : 1) + (L.has('thigh_r') || L.has('shin_r') ? 0 : 1)
-      let sp = this.crawling ? (this.kind === 'crawler' ? 0.95 : 0.55) * (legs === 0 ? 0.8 : 1) : this.speed
+      let sp = this.crawling ? (this.kind === 'crawler' ? ZOMBIES.crawl.crawler : ZOMBIES.crawl.other) * (legs === 0 ? 0.8 : 1) : this.speed
       if (this.swing > 0) sp *= 0.15
       sp *= this.slow * this.react.slow
       // crawlers pull in surges
@@ -273,7 +274,7 @@ export class Zombie {
       return { result: 'head', severed }
     }
     if (part === 'torso' || part === 'pelvis') this.hp -= amount
-    else { this.hp -= amount * 0.45; this.hurtLimb(part, amount, severed) }
+    else { this.hp -= amount * ZOMBIES.limbShare; this.hurtLimb(part, amount, severed) }
     if (this.hp <= 0) { this.die(); return { result: 'kill', severed } }
     return { result: 'hit', severed }
   }

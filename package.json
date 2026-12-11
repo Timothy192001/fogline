@@ -11,6 +11,7 @@
     "test": "node tools/run-tests.mjs",
     "perf": "node tools/perf-check.cjs",
     "touch-layout": "node tools/touch-layout.cjs",
+    "sim": "node --experimental-strip-types --no-warnings tools/sim.ts",
     "package": "vite build && cd dist && rm -f ../fogline-web.zip && zip -qr ../fogline-web.zip ."
   },
   "dependencies": {

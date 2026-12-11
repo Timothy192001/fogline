@@ -34,20 +34,10 @@ import { Melee } from './melee.ts'
 import { FootNoise } from './footnoise.ts'
 import { findVault, vaultArc, VAULT } from './rules/vault.ts'
 import { STAMINA } from './stamina.ts'
+import { DOWN, PLAYER } from './rules/player.ts'
+import { WAVES } from './rules/waves.ts'
 
-/** Going down (Step 15). Tim: change these. */
-export const DOWN = {
-  /** Seconds before you bleed out. */
-  bleed: 25,
-  /** Each point of damage taken while down costs this many seconds. */
-  hitCost: 0.25,
-  /** Crawl speed share. */
-  crawl: 0.35,
-  /** Health after being revived. */
-  reviveHp: 40,
-  /** Second Wind: seconds before you get up on your own. */
-  selfRevive: 4,
-}
+export { DOWN } from './rules/player.ts'
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 import { Haptics } from '../engine/haptics.ts'
 import { Tutorial, replayTips } from './tutorial.ts'
@@ -296,7 +286,7 @@ export class Game {
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
     loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
     this.horde = new Horde(st.scene, this.combat.gore)
-    this.horde.maxAlive = this.perf.tier === 'low' ? 14 : this.perf.tier === 'medium' ? 18 : 24
+    this.horde.maxAlive = WAVES.maxAlive[this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high']
     this.combat.zombies = this.horde.all
     const player = this.player
     this.me = {
@@ -504,7 +494,7 @@ export class Game {
     this.time += dt
     // health comes back slowly after a few seconds out of reach
     if (this.downed) this.updateDowned(live ? dt : 0)
-    else if (!this.over && this.time - this.lastHurt > 5) this.hp = Math.min(100, this.hp + dt * 4)
+    else if (!this.over && this.time - this.lastHurt > PLAYER.regenAfter) this.hp = Math.min(PLAYER.hp, this.hp + dt * PLAYER.regen)
     cb.hud.setHealth(this.hp)
     cb.hud.setStamina(this.stamina.share, this.stamina.spent)
     cb.hud.tick(dt, this.hp)

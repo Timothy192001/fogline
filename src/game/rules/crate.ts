@@ -3,7 +3,7 @@
 // lost. After a few uses it "moves": the lid slams, a whistle goes down the line, it sinks into the mud and
 // turns up at another spot.
 
-import type { GunId } from '../guns.ts'
+import type { GunId } from './guns.ts'
 import { NET } from './trenchnet.ts'
 import { RUIN } from './ruin.ts'
 

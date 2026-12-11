@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 33: Rules core and simulator
+Next up: Step 34: Round scaling
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -37,7 +37,7 @@ Next up: Step 33: Rules core and simulator
 | 30 | The Armourer's Bench (weapon upgrade) | NEEDS PHONE TEST | see git log | Bench in the HQ dugout: 5000 Pay with power, 4 s of work (wheel, sparks, scraping), take it back within 15 s or it's gone; won't take your only gun. Upgrades: Kingsman's Rifle, Widow Maker, The Gravedigger, Hellfire Lewis (about 2x damage, bigger magazine and spare, deeper report, dark finish, glowing sight); lost when the gun leaves your hands. Headless: 'no power', bought, rifle on the bench, took back Kingsman's Rifle (15 rounds, torso 220). Perf mid5 423k. PHONE: is the upgraded gun's dark finish too dark to read? |
 | 31 | Drops (power-ups) | NEEDS PHONE TEST | see git log | Drops: 6 kinds, emblems, HUD rings; headless pickup/effects ok; phone: rings under objective |
 | 32 | Traps | NEEDS PHONE TEST | see git log | Traps: live wire, petrol trench, spring mines; headless kills/hurt/cool-downs ok; phone: placing mines by button |
-| 33 | Rules core and simulator | TODO | | |
+| 33 | Rules core and simulator | DONE | see git log | Rules core (guns/zombies/squad/pay/player/waves timing) + npm run sim; idle 6 (Dec 10: 4-5), steady 37-40 |
 | 34 | Round scaling | TODO | | |
 | 35 | The Signal Quest (hidden story objective) | TODO | | |
 | 36 | Weapon data and ammo types | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 33: Rules core and simulator
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 32/100
+Done: 33/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

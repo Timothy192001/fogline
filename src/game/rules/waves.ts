@@ -17,6 +17,14 @@ export const WAVES = {
   /** Runner share grows by this much per wave after runnersFrom - 1, up to runnerMax. */
   runnerStep: 0.06,
   runnerMax: 0.32,
+  /** Seconds before wave 1, and the break between waves. */
+  firstBreak: 4, breakSec: 14,
+  /** Seconds between zombies coming out of the fog [min, max]; on a big push, this. */
+  spawnGap: [0.6, 1.2] as [number, number], bigGap: 0.4,
+  /** How far out (m from the trench) they appear [min, max]. */
+  spawnDist: [70, 85] as [number, number],
+  /** At most this many up at once, by the phone's speed (perf tier). */
+  maxAlive: { low: 14, medium: 18, high: 24 },
 }
 
 export const isBig = (n: number): boolean => n % WAVES.bigEvery === 0

@@ -2,7 +2,7 @@
 // and its outline chalked round it. Use it to buy that gun, or, if you already carry it, a full load of
 // ammunition for half the price. You carry two guns; buying a third swaps out the one in your hands.
 
-import type { GunId } from '../guns.ts'
+import type { GunId } from './guns.ts'
 import { NET } from './trenchnet.ts'
 import { RUIN } from './ruin.ts'
 

@@ -3,7 +3,7 @@
 // damage, a bigger magazine, more spare, a new name and a deeper report. Once per gun; kept until it leaves
 // your hands for good (swapped out at a rack or the crate, or Pack Mule's third gun dropped).
 
-import type { GunDef, GunId } from '../guns.ts'
+import type { GunDef, GunId } from './guns.ts'
 import { DUGOUT } from './dugout.ts'
 
 export interface UpgradeLine { name: string; damage: number; mag: number; spare: number; interval?: number; reload?: number; pitch: number }

@@ -9,6 +9,7 @@ npm install
 npm run dev        # http://localhost:47330 (phone on same Wi-Fi: http://<computer-ip>:47330)
 npm run check      # type-check
 npm test           # node tests
+npm run sim        # Hold the Line with no graphics: how far each simulated player gets (tools/sim.ts)
 npm run build      # static site in dist/ (upload dist/ to any host)
 npm run package    # builds and zips dist/ into fogline-web.zip for itch.io / CrazyGames
 ```
@@ -236,6 +237,22 @@ box); out past the front wall a use prompt puts one down 0.8 m ahead (not in the
 zombie near one sets it off (`spring`), it jumps and bursts (soundscape `strike`): dead inside 2.5 m, hurt to 5 m.
 All of them hurt the player and the squad too (`Game.updateTraps`). Trap kills are `by: 'trap'` and pay nothing.
 
+**Rules core and simulator (Step 33):** the game's numbers now live in plain files under src/game/rules/ that the
+game reads and the simulator shares: `guns.ts` (GUNS, GunDef; src/game/guns.ts re-exports them and builds the
+models), `zombies.ts` (ZOMBIES: health, limb health, pace, crawl pace, blow damage and rate, wire slow),
+`squad.ts` (SQUAD: men, range, rate, aim, magazine, reload, head share, damage; REVIVE; `squadHitChance`,
+`squadHitPart`, `squadDamage`), `pay.ts` (PAY, killPay), `player.ts` (PLAYER health and regen, DOWN), `waves.ts`
+(WAVES gained break lengths, spawn gaps, spawn distance and `maxAlive` per perf tier), plus the barricade, drops,
+tonics, racks and gates rules from earlier steps. Nothing in the game changed. `npm run sim` (tools/sim.ts) plays
+Hold the Line with no graphics: `npm run sim -- steady 500 7` = one model, 500 games, seed 7. Models are in
+`PLAYER_MODELS` at its top (idle, steady, good). It is one-dimensional (x along the line, metres out front), with
+the real wave makeup, wire, barricades, climb, the squad's shooting, blows, going down and being revived, Pay,
+buying (racks, the farm, tonics), repairs in the breaks and drops; it doesn't model walking about, gates other
+than the farm, the crate, traps or mounted guns. Check against Dec 10 (200 games each, seed 1): idle is overrun
+at wave 6 (10%: 5, 90%: 9) where Dec 10 said 4-5, so the sim is about a wave kinder to an idle player; steady
+holds 37-40 waves (Dec 10: 10+), good survives the 40-wave cap every time. Results file: reference/balance.md
+(Step 34).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -329,6 +346,8 @@ All of them hurt the player and the squad too (`Game.updateTraps`). Trap kills a
 
 ### Things Tim can change easily
 - Upgrades: names, damage, magazines, price and timings in `ARMOURER` (src/game/rules/armourer.ts).
+- Simulated players: `PLAYER_MODELS` in tools/sim.ts (hit share, head share, aim time, what they buy). Run `npm run sim`.
+- Zombie health, pace and blows: `ZOMBIES` (src/game/rules/zombies.ts). Squad: `SQUAD` (src/game/rules/squad.ts).
 - Traps: prices, timings, the live wire's stretch, the petrol channel, mine damage in `TRAPS` (src/game/rules/traps.ts).
 - Drops: how often, how long they last, and what each does in `DROPS` (src/game/rules/drops.ts).
 - Field Tonics: prices, effects and post places in `TONICS` (src/game/rules/tonics.ts).
@@ -348,10 +367,10 @@ All of them hurt the player and the squad too (`Game.updateTraps`). Trap kills a
   start). Break length and spawn distance: `src/game/waves.ts` (14 s break; zombies appear 70–85 m out).
 - Mounted guns: `MG_TUNE` at the top of `src/game/emplacement.ts` (where they stand, arc, how fast they heat and
   cool); damage and rate in `HMG` just below it.
-- Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m) and the `SQUAD` table at its top (fire every
+- Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m) and the `SQUAD` table in `src/game/rules/squad.ts` (fire every
   6–11 s, hit chance, head-shot share, body damage). Balance check (Dec 10, simulated games): a player who never
   fires is overrun at wave 4–5; a steady shot (60% hits, a third of them heads) holds 10+ waves.
-- Gun ammo / damage / reload: the `GUNS` table at the top of `src/game/guns.ts`.
+- Gun ammo / damage / reload: the `GUNS` table in `src/game/rules/guns.ts`.
 - How far sounds carry (for zombie hearing, Step 47): `NOISE` in `src/game/events.ts` (guns, flares, shells, and
   `NOISE.move`: sprint 14 m, walk 6, crouch 2, landing 8, ladder 5).
 - Stamina (sprint length, rest, costs of swings and vaults): `STAMINA` in `src/game/stamina.ts`.

@@ -10,7 +10,8 @@ import { T, groundAt, NET_RECTS, NET_GRAPH } from './map.ts'
 import { NET, clampToNet, nearestNode, route } from './rules/trenchnet.ts'
 import { separate, weave } from '../engine/steer.ts'
 import type { Gore } from './gore.ts'
-import { waveMakeup, isBig } from './rules/waves.ts'
+import { WAVES, waveMakeup, isBig } from './rules/waves.ts'
+import { ZOMBIES, blowDamage } from './rules/zombies.ts'
 import { bus } from './events.ts'
 import { BARRICADE, pickBarricade, tearTime } from './rules/barricade.ts'
 import { RUIN, inRuin, nearestBreach, aroundRuin, skirtRuin, keepInRuin, doorIn, doorOut, ruinWaypoint, offInnerWalls } from './rules/ruin.ts'
@@ -39,7 +40,6 @@ const MODELS: Record<ZombieKind, string[]> = {
   tank: ['zombie_heavy'],
 }
 
-const HIT: Record<ZombieKind, number> = { shambler: 12, runner: 9, crawler: 8, tank: 30 }
 
 export type WaveEvent =
   | { type: 'wave'; n: number; big: boolean }
@@ -54,7 +54,7 @@ export class Horde {
   left = 0
   private queue: ZombieKind[] = []
   private spawnT = 0
-  breakT = 4
+  breakT = WAVES.firstBreak
   inBreak = true
   /** At most this many alive at once (phones: fewer). */
   maxAlive = 22
@@ -181,7 +181,7 @@ export class Horde {
     // only in front of the parts of the line that are open (gates, Step 22)
     if (this.limits && !this.limits.spanAt(x)) x = this.limits.spawnX(Math.random())
     // just inside the fog's reach: about a minute's shamble from the parapet
-    const zz = -70 - Math.random() * 15
+    const zz = -WAVES.spawnDist[0] - Math.random() * (WAVES.spawnDist[1] - WAVES.spawnDist[0])
     this.goals.delete(z)
     this.behind.delete(z)
     this.inside.delete(z)
@@ -216,11 +216,11 @@ export class Horde {
       this.spawnT -= dt
       if (this.queue.length && this.spawnT <= 0 && this.aliveCount < this.maxAlive) {
         this.spawnOne()
-        this.spawnT = this.wave % 5 === 0 ? 0.4 : 0.6 + Math.random() * 0.6
+        this.spawnT = isBig(this.wave) ? WAVES.bigGap : WAVES.spawnGap[0] + Math.random() * (WAVES.spawnGap[1] - WAVES.spawnGap[0])
       }
       if (!this.queue.length && this.aliveCount === 0) {
         this.inBreak = true
-        this.breakT = 14
+        this.breakT = WAVES.breakSec
         this.onEvent?.({ type: 'clear', n: this.wave, breakSec: this.breakT })
         bus.emit('waveEnd', { n: this.wave, breakSec: this.breakT })
       }
@@ -232,7 +232,7 @@ export class Horde {
       if (b.t > 0) continue
       this.blows.delete(z)
       const t = b.target
-      if (z.alive && t.alive && Math.hypot(t.pos.x - z.pos.x, t.pos.z - z.pos.z) < 1.5) t.hurt(HIT[z.kind] * (z.crawling ? 0.7 : 1), z.pos)
+      if (z.alive && t.alive && Math.hypot(t.pos.x - z.pos.x, t.pos.z - z.pos.z) < 1.5) t.hurt(blowDamage(z.kind, z.crawling), z.pos)
     }
 
     // ---- each zombie's mind
@@ -302,10 +302,10 @@ export class Horde {
       z.steerX = dx / l
       z.steerZ = dz / l
       z.slow = dist < 0.9 ? 0 : 1
-      for (const wz of T.wire) if (Math.abs(p.z - wz) < 0.9 && !z.crawling && dist > 0.9) z.slow = z.kind === 'tank' ? 0.55 : 0.28
+      for (const wz of T.wire) if (Math.abs(p.z - wz) < 0.9 && !z.crawling && dist > 0.9) z.slow = z.kind === 'tank' ? ZOMBIES.wireSlow.tank : ZOMBIES.wireSlow.normal
       if (dist < 1.15 && z.hitCooldown <= 0 && z.swing <= 0) {
         z.attack()
-        z.hitCooldown = z.kind === 'runner' ? 0.9 : 1.4
+        z.hitCooldown = ZOMBIES.hitEvery[z.kind]
         this.blows.set(z, { t: 0.38, target: tgt })
       }
       // carried up against the parapet by the chase: climb in as usual
@@ -331,7 +331,7 @@ export class Horde {
       z.slow = 1
       for (const wz of T.wire) {
         if (Math.abs(p.z - wz) < 0.9 && !z.crawling) {
-          z.slow = z.kind === 'tank' ? 0.55 : 0.28
+          z.slow = z.kind === 'tank' ? ZOMBIES.wireSlow.tank : ZOMBIES.wireSlow.normal
           z.flinch = Math.max(z.flinch, 0.35) // tugging at the wire
         }
       }
@@ -356,7 +356,7 @@ export class Horde {
       if (!goal || !this.barricades) { z.state = 'advance'; return }
       if (tgt && best < 1.7 && z.hitCooldown <= 0 && z.swing <= 0) {
         z.attack()
-        z.hitCooldown = z.kind === 'runner' ? 0.9 : 1.4
+        z.hitCooldown = ZOMBIES.hitEvery[z.kind]
         this.blows.set(z, { t: 0.38, target: tgt })
         return
       }
@@ -417,7 +417,7 @@ export class Horde {
       // hit when close (from the parapet the player on the fire step is in reach too)
       if (dist < 1.15 && z.hitCooldown <= 0 && z.swing <= 0) {
         z.attack()
-        z.hitCooldown = z.kind === 'runner' ? 0.9 : 1.4
+        z.hitCooldown = ZOMBIES.hitEvery[z.kind]
         // the blow lands part-way through the swing
         this.blows.set(z, { t: 0.38, target: tgt })
       }
@@ -470,7 +470,7 @@ export class Horde {
     if (this.inside.has(z)) { const [kx, kz] = keepInRuin(p.x, p.z); [p.x, p.z] = offInnerWalls(kx, kz) }
     if (tgt && dist < 1.15 && best < 40 && z.hitCooldown <= 0 && z.swing <= 0) {
       z.attack()
-      z.hitCooldown = z.kind === 'runner' ? 0.9 : 1.4
+      z.hitCooldown = ZOMBIES.hitEvery[z.kind]
       this.blows.set(z, { t: 0.38, target: tgt })
     }
   }
@@ -508,7 +508,7 @@ export class Horde {
     p.y = groundAt(p.x, p.z)
     if (tgt && dist < 1.15 && z.hitCooldown <= 0 && z.swing <= 0) {
       z.attack()
-      z.hitCooldown = z.kind === 'runner' ? 0.9 : 1.4
+      z.hitCooldown = ZOMBIES.hitEvery[z.kind]
       this.blows.set(z, { t: 0.38, target: tgt })
     }
   }
