@@ -76,6 +76,11 @@ export class Hud {
     if (this.waveEl.textContent !== txt) this.waveEl.textContent = txt
   }
 
+  /** Last Stand (Step 56): the night's line in place of the wave line ("Night 2 · 7:41 to dawn"). */
+  setNight(txt: string): void {
+    if (this.waveEl.textContent !== txt) this.waveEl.textContent = txt
+  }
+
   private tonicEl: HTMLElement | null = null
   /** Field Tonic badges (Step 29): small coloured tags beside the health bar. */
   setTonics(list: { short: string; color: string; name: string }[]): void {

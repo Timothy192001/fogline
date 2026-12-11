@@ -15,6 +15,9 @@ export interface GameEvents {
   zombieKilled: { kind: string; part: string; weapon: string; by: By; head: boolean; at: At }
   waveStart: { n: number; big: boolean; gas?: boolean }
   waveEnd: { n: number; breakSec: number }
+  /** Last Stand (Step 56): a night begins at dusk / ends at dawn (`lost`: squad men lost that night). */
+  nightStart: { night: number }
+  dawn: { night: number; lost: number; kills: number }
   playerHurt: { dmg: number; hp: number }
   /** Down at 0 health (Hold the Line): crawling with the revolver until revived or bled out (Step 15). */
   playerDowned: { times: number }

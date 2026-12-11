@@ -187,7 +187,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
 
 /** The title screen: Play, How to play, Settings, Credits. */
 /** The title screen. Play stays greyed out with a progress readout until `ready()` is called. */
-export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void }): { close(): void; progress(f: number): void; ready(): void } {
+export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
@@ -202,6 +202,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
       <h1>Fogline</h1>
       <p class="sub">1917. The line must hold. Something is coming out of the fog.</p>
       <div class="main">
+        ${o.onContinue ? `<button data-a="continue" class="big" disabled>${o.continueLabel ?? 'Continue'}</button>` : ''}
         <button data-a="play" class="big" disabled>Getting the line ready… 0%</button>
         <button data-a="how">How to play</button>
         <button data-a="settings">Settings</button>
@@ -209,7 +210,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
       </div>
       <div class="page mode" hidden>
         <button data-a="mode-hold" class="big mode-btn">Hold the Line<small>Endless waves, one night. Hold as long as you can.</small></button>
-        <button data-a="mode-stand" class="mode-btn" disabled>Last Stand<small>A campaign, night after night. Coming soon.</small></button>
+        <button data-a="mode-stand" class="mode-btn">Last Stand <em>(early)</em><small>A campaign, night after night, with a day between. ${o.onContinue ? 'Starts a new one: your saved campaign is lost.' : 'Bare bones for now.'}</small></button>
       </div>
       <div class="page how" hidden>${how}
         <p>Stand on the fire step to see over the sandbags; crouch to duck. Ladders: walk into them.
@@ -237,6 +238,8 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
     if (a === 'play' && !play.disabled) show('mode')
     if (a === 'mode-hold') { el.remove(); o.onPlay('hold') }
+    if (a === 'mode-stand') { el.remove(); o.onPlay('stand') }
+    if (a === 'continue' && !play.disabled) { el.remove(); o.onContinue?.() }
     if (a === 'how' || a === 'settings' || a === 'credits') show(a)
     if (a === 'back') show(null)
     if (a === 'tips-again') { o.onTipsAgain?.(); const b = el.querySelector<HTMLButtonElement>('[data-a=tips-again]')!; b.textContent = 'Done: you will see them next game'; b.disabled = true }
@@ -251,6 +254,9 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
       play.textContent = `Getting the line ready… ${Math.round(shown * 100)}%`
       play.style.setProperty('--p', String(shown))
     },
-    ready: () => { play.disabled = false; play.textContent = 'Play'; play.style.removeProperty('--p') },
+    ready: () => {
+      play.disabled = false; play.textContent = 'Play'; play.style.removeProperty('--p')
+      const c = el.querySelector<HTMLButtonElement>('[data-a=continue]'); if (c) c.disabled = false
+    },
   }
 }

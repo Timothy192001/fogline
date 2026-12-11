@@ -23,8 +23,8 @@ properties in those files, and imports end in `.ts`.
 
 **Game state (`src/game/state.ts`):** one `StateMachine` (`game.state`) for title / modeSelect / playing / break /
 paused / gameOver (and campaignDay / campaignNight later). `game.started` and `game.over` read it. Title > Play opens
-the mode screen (Hold the Line; Last Stand greyed out). `?mode=hold` (or `?test`) skips the menus; `?mode=stand` plays
-Hold the Line with a "coming soon" banner until Last Stand exists.
+the mode screen (Hold the Line; Last Stand, marked early, Step 56). `?mode=hold` (or `?test`) skips the menus; `?mode=stand`
+continues the saved Last Stand campaign (or starts one) once everything has loaded.
 
 **Save file (`src/game/save.ts`):** `gameSave()` is one versioned JSON under `fogline.save.v1` (best, tutorial tips
 done, records). Old `fogline.best` is read in. Blocked storage (iframes, Safari) falls back to memory with no
@@ -479,6 +479,26 @@ Storm Coil don't. Sharp Steel does x3 to it (it doesn't kill it outright). The m
 sinks back into the crater, and a Resupply crate and Sharp Steel come down beside you, with 2000 Pay. `?debug` key Z
 raises it now. Sim: shot at whenever nothing's close, bombs and lashes (ducked 65% of the time), crawlers; median 46.
 
+**Last Stand, bare bones (Step 56):** rules in src/game/rules/campaign.ts (`CAMPAIGN`: night length 720 s, 14 nights,
+flow gaps quiet/busy, when the night peaks, toughness per night, calm start, dawn; `newCampaign`, `nightDone`,
+`nightWave`, `flowGap`, `flowBatch`, `nightDark`, `clock`, `migrateCampaign`, `CampaignStore`; tested). The campaign
+is saved under its own key `fogline.campaign.v1` (version 1) at the start of each day (and when a new one starts):
+`{ night (next to fight), dead (squad places lost for good), kills }`. Game over in Last Stand wipes it.
+- Mode screen: Last Stand (early) starts a new campaign at dusk on night 1. Title: **Continue · Last Stand, night N**
+  when a save exists (opens that day's screen). The pause menu's Main menu just reloads; the day's save is kept.
+- Nights: `horde.startFlow(wave, { gap, batch })` replaces numbered waves with a steady flow (no wave events, no
+  gas rounds, no boss); `nightWave(night)` sets toughness (health, makeup, specials) as a Hold the Line wave number.
+  `horde.clearField()` empties the field at dawn. `game.nightT` counts only while playing (paused / unlocked mouse
+  stops it). The HUD's wave line shows "Night 2 · 7:41 to dawn" (`hud.setNight`). Simple light change:
+  `game.nightLight()` (fog thinner and dawn-coloured, light up near dusk and dawn; Step 57 replaces it).
+- Dawn (`endNight`): squad dead counted into the campaign, `squad.dawn()` carries them off (`squad.lose`) and
+  patches up the living, the player stands up if down, save, day screen. Events `nightStart`, `dawn`.
+- Day screen: src/game/dayscreen.ts (`DayScreen`), placeholder tabs Supplies / Squad (who's left, who's lost) /
+  Base / Raids / Orders, **Stand to · Night N of 14**, Main menu (saved). State `campaignDay`: no pause menu there.
+- Losing: in Last Stand you go down and can be revived like Hold the Line; bleeding out ends the campaign (Step 77
+  will hand over to the next man instead). Pay is hidden and not earned in Last Stand; guns lie free (pickups).
+- ?debug J: jump to dawn (`game.debugDawn()`).
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -569,6 +589,7 @@ raises it now. Sim: shot at whenever nothing's close, bombs and lashes (ducked 6
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Last Stand nights: length, number of nights, how fast they come, toughness per night in `CAMPAIGN` (src/game/rules/campaign.ts).
 - Upgrades: names, damage, magazines, price and timings in `ARMOURER` (src/game/rules/armourer.ts).
 - The Signal Quest: places, spots, hint lines and the ending's timings in `SIGNAL` (src/game/rules/signal.ts).
 - Simulated players: `PLAYER_MODELS` in tools/sim.ts (hit share, head share, aim time, what they buy). Run `npm run sim`.

@@ -115,6 +115,9 @@ export class Horde {
   private burst = new Set<Zombie>()
   /** Blows that land part-way through a swing. */
   private blows = new Map<Zombie, { t: number; target: Defender }>()
+  /** Last Stand (Step 56): a steady flow instead of numbered waves. `gap()`: seconds to the next zombie
+   *  (Infinity: none for now); `batch()`: more kinds when the queue runs dry. Null in Hold the Line. */
+  flow: { gap: () => number; batch: () => ZombieKind[] } | null = null
 
   constructor(private scene: THREE.Scene, private gore: Gore) {}
 
@@ -200,6 +203,32 @@ export class Horde {
     this.goals.delete(zb)
     this.behind.add(zb)
     return zb
+  }
+
+  /** Last Stand (Step 56): clear the field and start a night's steady flow, as tough as wave `wave`. */
+  startFlow(wave: number, flow: { gap: () => number; batch: () => ZombieKind[] }): void {
+    this.clearField()
+    this.wave = wave
+    this.flow = flow
+    this.inBreak = false
+    this.spawnT = 0
+  }
+
+  /** Every zombie gone from the field (dawn in Last Stand, Step 56), nothing waiting to come. */
+  clearField(): void {
+    for (const z of this.all) {
+      z.alive = false; z.deadT = 999; z.c.root.visible = false; z.pack = null
+      hops.delete(z); climbs.delete(z)
+    }
+    this.queue.length = 0
+    this.called.length = 0
+    this.spawning = null
+    this.tracked.clear(); this.goals.clear(); this.behind.clear(); this.inside.clear()
+    this.howls.clear(); this.stalks.clear(); this.burst.clear(); this.blows.clear(); this.paths.clear()
+    this.left = 0
+    this.flow = null
+    this.inBreak = true
+    this.breakT = Infinity
   }
 
   /** ?debug: every zombie standing drops dead. */
@@ -319,8 +348,20 @@ export class Horde {
 
   update(dt: number, cam: THREE.Camera): void {
     this.time += dt
-    // ---- waves
-    if (this.inBreak) {
+    // ---- waves (Last Stand: a steady flow, Step 56)
+    if (this.flow) {
+      this.spawnT -= dt
+      if (this.spawnT <= 0) {
+        const g = this.flow.gap()
+        if (g === Infinity) this.spawnT = 1
+        else if (this.aliveCount < maxAliveFor(this.wave, this.maxAlive)) {
+          if (!this.queue.length) this.queue = this.flow.batch()
+          this.spawnOne()
+          this.spawnT = g
+        }
+      }
+      this.left = 0
+    } else if (this.inBreak) {
       this.breakT -= dt
       if (this.breakT <= 0) this.startWave()
     } else {

@@ -270,3 +270,15 @@ body.scoping .cross { display: none; }
 .boss-bar b { display: block; height: 100%; width: 100%; background: linear-gradient(#e08a3a, #9a4c1c); box-shadow: 0 0 8px rgba(255,140,50,0.6); transition: width 0.15s; }
 #ui.touch-on .boss-bar { top: max(50px, calc(env(safe-area-inset-top) + 40px)); width: min(300px, 46vw); font-size: 11px; }
 #ui.touch-on.boss-on .objective { display: none; } /* phones: the boss bar takes its place while the Mudborn stands */
+/* Last Stand's day screen (Step 56) */
+.overlay.day { background: linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.7)); }
+.day-panel { background: rgba(20,21,19,0.94); display: grid; gap: 10px; width: min(520px, 94vw); max-height: 94vh; overflow: auto; }
+.day-panel h2 { margin: 0; font-family: Georgia, serif; }
+.day-sub { margin: 0; color: var(--dim); font-style: italic; }
+.day-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.day-tabs button { flex: 1 1 0; min-width: 72px; padding: 9px 4px; font-size: 13px; }
+.day-tabs button.on { background: rgba(185,165,106,0.28); color: #efe6cc; }
+.day-body { min-height: 96px; font-size: 14px; }
+.day-body p { margin: 6px 0; }
+.day-body .dim { color: var(--dim); }
+.day-quit { font-size: 13px; opacity: 0.85; }

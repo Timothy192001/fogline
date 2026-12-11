@@ -91,6 +91,9 @@ import { SignalScene } from './signal.ts'
 import { SIGNAL, dawnLift, type PartId } from './rules/signal.ts'
 import { TRAPS, buyTrap, trapLabel, inLiveWire, inPetrol, mineHurt, Ticker, type TrapId } from './rules/traps.ts'
 import { DROPS, DropRules, Buffs, type DropKind } from './rules/drops.ts'
+import { CAMPAIGN, CampaignStore, newCampaign, nightDone, nightWave, flowGap, flowBatch, nightDark, clock, type CampaignData } from './rules/campaign.ts'
+import { DayScreen } from './dayscreen.ts'
+import { SafeStore, browserStorage } from './save.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -255,6 +258,13 @@ export class Game {
   feet!: FootNoise
   /** ?debug F: fog off. */
   fogOff = false
+  /** Last Stand (Step 56): the campaign being played (null in Hold the Line), where it's saved, the day screen,
+   *  seconds into tonight, and the line's kill count when tonight began. */
+  campaign: CampaignData | null = null
+  readonly campaignStore = new CampaignStore(new SafeStore(browserStorage()))
+  private day!: DayScreen
+  nightT = 0
+  private nightKills0 = 0
 
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
@@ -280,19 +290,22 @@ export class Game {
     this.tutorial = new Tutorial(ui, this.input)
     this.tutorial.enabled = !new URLSearchParams(location.search).has('test') // automated tests: no tips
     this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload())
+    this.day = new DayScreen(ui)
+    this.day.onStandTo = () => this.startNight()
+    this.day.onQuit = () => location.reload() // saved at the start of the day
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
-        if (this.started && !this.over && !this.pause.isOpen) this.openPause()
+        if (this.started && !this.over && !this.pause.isOpen && this.state.state !== 'campaignDay') this.openPause()
         void this.audio.ctx?.suspend()
       } else void this.audio.ctx?.resume()
     })
   }
 
   /** Leave the title screen and start the fight. */
-  private start(mode: Mode = 'hold'): void {
+  private start(mode: Mode = 'hold', resume = false): void {
     this.state.mode = mode
-    this.state.go(this.horde.inBreak ? 'break' : 'playing')
+    if (mode === 'hold') this.state.go(this.horde.inBreak ? 'break' : 'playing')
     this.time = 0
     this.lastHurt = -99
     this.ui.classList.remove('menu-on')
@@ -327,7 +340,83 @@ export class Game {
     this.combat.hud.showPay(mode === 'hold', this.ui)
     this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
+    if (mode === 'stand') this.beginCampaign(resume)
   }
+
+  /** Last Stand (Step 56): a new campaign starts at dusk on night 1; a saved one at its day screen. */
+  private beginCampaign(resume: boolean): void {
+    const saved = resume ? this.campaignStore.load() : null
+    this.campaign = saved ?? newCampaign()
+    this.squad.reinforce(this.squad.men.length)
+    this.squad.lose(this.campaign.dead)
+    this.campaignStore.save(this.campaign)
+    if (saved) this.toDay()
+    else this.startNight()
+  }
+
+  /** Stand to: dusk, and the dead start coming. */
+  private startNight(): void {
+    const c = this.campaign
+    if (!c) return
+    this.day.close()
+    this.state.go('campaignNight')
+    this.input.enabled = true
+    this.input.showTouch(true)
+    this.ui.classList.remove('menu-on')
+    this.nightT = 0
+    this.nightKills0 = this.horde.killed
+    this.player.spawn(0, T.front + 0.33, 0)
+    this.player.pitch = 0
+    this.hp = PLAYER.hp
+    this.lastHurt = -99
+    this.stamina.value = STAMINA.max
+    this.combat.vm.resupply()
+    if (c.night > 1) this.grenadeBag.newRound()
+    this.horde.startFlow(nightWave(c.night), { gap: () => flowGap(this.nightT), batch: () => flowBatch(c.night) })
+    this.combat.hud.banner(`Night ${c.night}`, c.night === 1 ? 'Dusk. Hold the line until dawn' : 'Dusk again. Hold until dawn', 4)
+    this.squad.say('wave')
+    bus.emit('nightStart', { night: c.night })
+  }
+
+  /** Dawn: the dead fall back into the fog, the night is counted and the campaign saved; then the day screen. */
+  private endNight(): void {
+    const c = this.campaign
+    if (!c || this.state.state !== 'campaignNight') return
+    const deadNow = this.squad.men.flatMap((m, i) => (m.alive ? [] : [i]))
+    const lost = deadNow.filter((i) => !c.dead.includes(i)).length
+    const kills = this.horde.killed - this.nightKills0
+    this.campaign = nightDone(c, deadNow, kills)
+    this.dismount()
+    this.horde.clearField()
+    this.squad.recallMedics()
+    this.squad.dawn()
+    if (this.downed) { this.downT = -1; this.medic = null; this.input.setCrouch(false); this.combat.hud.setDowned(0, 0); this.audio.muffle(0) }
+    this.pin = null; this.knockT = 0
+    this.campaignStore.save(this.campaign)
+    bus.emit('dawn', { night: c.night, lost, kills })
+    this.toDay()
+  }
+
+  /** The day screen between nights (the game behind it stands still). */
+  private toDay(): void {
+    const c = this.campaign!
+    this.state.go('campaignDay')
+    this.input.enabled = false
+    this.input.releaseMouse()
+    this.input.showTouch(false)
+    this.combat.hud.setNight('')
+    this.combat.hud.setObjective(null)
+    this.combat.hud.banner('', '', 0)
+    const men = this.squad.men
+    this.day.open({
+      night: c.night, nights: CAMPAIGN.nights, kills: c.kills,
+      menAlive: men.filter((m) => m.alive).length || men.length - c.dead.length, menAll: men.length || 24,
+      lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
+    })
+  }
+
+  /** ?debug J: jump to dawn. */
+  debugDawn(): void { if (this.state.state === 'campaignNight') this.endNight() }
 
   private fpsEl(on: boolean): void {
     const el = this.perf.fpsElement()
@@ -492,14 +581,17 @@ export class Game {
     this.ui.classList.add('menu-on')
     const best = gameSave().data.best
     const qMode = modeFromQuery(location.search)
-    if (new URLSearchParams(location.search).has('test') || qMode) {
-      this.start('hold') // Last Stand isn't built yet (plan Step 56): ?mode=stand plays Hold the Line for now
-      if (qMode === 'stand') this.combat.hud.banner('Last Stand', 'Coming soon: holding the line instead', 4)
-    }
+    const savedCampaign = this.campaignStore.load()
+    if (qMode === 'stand') void Promise.allSettled(loads).then(() => this.start('stand', true)) // ?mode=stand: the saved campaign, or a new one (once the squad is in)
+    else if (new URLSearchParams(location.search).has('test') || qMode) this.start('hold')
     else {
       // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
       // difference between starting a game and standing alone in an empty trench
-      const menu = makeMainMenu(this.ui, { onPlay: (m) => this.start(m), best, touch: this.input.touch, onTipsAgain: replayTips })
+      const menu = makeMainMenu(this.ui, {
+        onPlay: (m) => this.start(m), best, touch: this.input.touch, onTipsAgain: replayTips,
+        onContinue: savedCampaign ? () => this.start('stand', true) : undefined,
+        continueLabel: savedCampaign ? `Continue · Last Stand, night ${savedCampaign.night}` : undefined,
+      })
       const lm = THREE.DefaultLoadingManager
       // Progress by megabytes downloaded (models are a few big files), measured against what a full load
       // took last time on this device (first visit: a typical size). Falls back to counting files where the
@@ -577,12 +669,18 @@ export class Game {
     const t0 = performance.now()
     this.stage.renderer.info.reset()
     const c = this.input.read(dt)
-    if (c.pause && !this.pause.isOpen) {
+    if (c.pause && !this.pause.isOpen && this.state.state !== 'campaignDay') {
       this.openPause()
       this.input.releaseMouse()
     }
     // between waves or fighting: follow the horde (state.ts)
     if (this.state.inGame && this.state.mode === 'hold') this.state.go(this.horde.inBreak ? 'break' : 'playing')
+    // Last Stand (Step 56): the night runs on to dawn
+    if (this.state.state === 'campaignNight' && this.campaign) {
+      if (this.state.inGame && this.input.locked) this.nightT += dt
+      this.combat.hud.setNight(`Night ${this.campaign.night} · ${clock(this.nightT)} to dawn`)
+      if (this.nightT >= CAMPAIGN.nightSec) this.endNight()
+    }
     // desktop: losing the mouse lock pauses
     if (!this.input.touch && !this.input.locked && !this.pause.isOpen) {
       this.hint.style.opacity = '1'
@@ -728,11 +826,12 @@ export class Game {
     cb.hud.setHealth(this.hp)
     cb.hud.setStamina(this.stamina.share, this.stamina.spent)
     cb.hud.tick(dt, this.hp)
-    cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
+    if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
     ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : 0.011 + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     { const k = 1 - RUIN.dark.sky * this.ruin.darkness; this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
     this.dawn(dt)
+    this.nightLight()
     this.atmo.thickness = 1 + this.horde.gloom * 0.8
     this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {
@@ -1255,6 +1354,18 @@ export class Game {
   }
 
   /** The fog lifting at dawn after the Signal Quest (dawnLift: 0..1). */
+  /** Last Stand (Step 56): a simple light change, lighter at dusk and dawn, darkest in the small hours (Step 57 makes it beautiful). */
+  private nightLight(): void {
+    if (this.state.mode !== 'stand' || !this.campaign || this.dawnT >= 0) return
+    const k = 1 - nightDark(this.nightT), st = this.stage
+    if (k <= 0) return
+    const fog = st.scene.fog as THREE.FogExp2
+    fog.density *= 1 - 0.45 * k
+    fog.color.copy(this.fogBase).lerp(DAWN, k * 0.55)
+    if (st.scene.background instanceof THREE.Color) st.scene.background.copy(fog.color)
+    st.hemi.intensity *= 1 + 0.7 * k; st.sun.intensity *= 1 + 0.7 * k
+  }
+
   private dawn(dt: number): void {
     if (this.dawnT < 0) return
     this.dawnT += dt
@@ -1372,7 +1483,6 @@ export class Game {
   /** 0 health: down, not out (Hold the Line, Step 15). Crawl with the revolver and wait for help. */
   private goDown(): void {
     if (this.downed) return
-    if (this.state.mode !== 'hold') { this.gameOver(); return }
     this.hp = 0
     this.timesDowned++
     this.downT = DOWN.bleed
@@ -1441,6 +1551,20 @@ export class Game {
     this.input.enabled = false
     this.input.releaseMouse()
     const s = this.combat.stats
+    if (this.state.mode === 'stand' && this.campaign) { // Last Stand (Step 56): the campaign is lost (Step 77 will hand over to the next man)
+      const c = this.campaign
+      this.campaignStore.wipe()
+      this.combat.hud.setNight('')
+      this.combat.hud.gameOver([
+        ['Nights held', String(c.night - 1)],
+        ['Fell on night', `${c.night} at ${clock(this.nightT)} to dawn`],
+        ['Men still standing', `${this.squad.aliveCount} / ${this.squad.men.length}`],
+        ['Your kills', String(s.kills)],
+        ['Whole line\'s kills', String(c.kills + this.horde.killed - this.nightKills0)],
+        ['Times downed', String(this.timesDowned)],
+      ], () => location.reload(), 'The campaign is over')
+      return
+    }
     const held = Math.max(0, this.horde.wave - 1)
     const best = gameSave().data.best
     if (held > best) gameSave().update({ best: held })

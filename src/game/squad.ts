@@ -384,12 +384,30 @@ export class Squad {
       s.reloading = 0
       s.reported = false
       s.c.root.position.copy(s.home)
+      s.c.root.visible = true
       s.body.current = ''
       s.body.mixer.stopAllAction()
       s.body.play('Idle_Loop')
       back.push(s.name)
     }
     return back
+  }
+
+  /** Last Stand (Step 56): the men at these places in the squad are gone for good (carried off, not drawn). */
+  lose(idx: readonly number[]): void {
+    idx.forEach((i) => {
+      const s = this.men[i]
+      if (!s) return
+      s.alive = false; s.reported = true; s.errand = null; s.deadT = 999
+      s.c.root.visible = false
+    })
+  }
+
+  /** Last Stand (Step 56): dawn. The dead are carried off, the living patched up and back at their posts. */
+  dawn(): void {
+    const dead = this.men.flatMap((s, i) => (s.alive ? [] : [i]))
+    this.lose(dead)
+    for (const s of this.men) if (s.alive) { s.hp = SQUAD.hp; s.ammo = SQUAD.mag; s.reloading = 0; s.errand = null; s.target = null; s.c.root.position.copy(s.home) }
   }
 
   /** Report deaths for call-outs (call each frame after update). */
