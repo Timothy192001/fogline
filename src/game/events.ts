@@ -19,6 +19,8 @@ export interface GameEvents {
   playerRevived: { by: string }
   /** Something loud enough for the dead to hear. `radius` (m): how far it carries; `loudness` 0..1 decides which sound wins. */
   noise: { at: At; radius: number; loudness: number; source: string }
+  /** Pay changed (economy.ts): + earned, - spent; `total` after it. */
+  pay: { amount: number; total: number; why: string }
 }
 export type EventName = keyof GameEvents
 

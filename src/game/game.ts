@@ -51,6 +51,7 @@ export const DOWN = {
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 import { Haptics } from '../engine/haptics.ts'
 import { Tutorial, replayTips } from './tutorial.ts'
+import { Wallet, wirePay } from './economy.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -84,6 +85,8 @@ export class Game {
   readonly haptics = new Haptics()
   /** First-time tips (tutorial.ts, Step 18). */
   tutorial!: Tutorial
+  /** Pay (economy.ts, Step 19): Hold the Line's points. */
+  readonly wallet = new Wallet()
   /** Everything you can use with E / the context button (interact.ts, Step 16). */
   readonly interact = new Interact()
   private mountT = 0
@@ -179,6 +182,7 @@ export class Game {
     }
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.tutorial.reset()
+    this.wallet.reset()
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
   }
 
@@ -291,6 +295,9 @@ export class Game {
     // short vibrations (phones) / rumble (controllers): heavy guns, hits, going down, kills (Step 17)
     this.haptics.enabled = settings.haptics
     onSettings((s) => { this.haptics.enabled = s.haptics })
+    // Pay: your hits and kills in Hold the Line (economy.ts)
+    wirePay(bus, this.wallet, () => this.state.inGame && this.state.mode === 'hold' && !this.over)
+    this.wallet.onChange = (amount, total, why) => bus.emit('pay', { amount, total, why })
     bus.on('shotFired', (e) => { if (e.mounted || e.gun === 'mg' || e.gun === 'shotgun') this.haptics.buzz('heavy') })
     bus.on('playerHurt', () => this.haptics.buzz('hurt'))
     bus.on('playerDowned', () => this.haptics.buzz('down'))

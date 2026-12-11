@@ -107,6 +107,11 @@ when each is useful, one at a time, each until you do the thing or 9 s pass. See
 (save.ts); How to play > "Show the tips again next game" clears them. Off with ?test. Texts follow the device and the
 player's own keys. A new tip later: add it to `TIPS` and `tipText`, and mark it done where the action happens.
 
+**Pay (Step 19):** src/game/economy.ts. `game.wallet` (`Wallet`: pay, earned, spent; `earn`, `spend`, `canAfford`).
+Every purchase must go through `wallet.spend(cost, why)`, which returns false and takes nothing if you can't afford it.
+`wirePay` pays your own hits (once per trigger pull) and kills from the bus in Hold the Line; each change is a `pay`
+event. ?debug: M gives +5000 Pay (P is pause, so not P as the plan said).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -199,6 +204,7 @@ player's own keys. A new tip later: add it to `TIPS` and `tipText`, and mark it 
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- What everything pays and the 500 starting Pay: `PAY` in `src/game/economy.ts`.
 - Tip wording and when each appears: `TIPS` and `tipText` in `src/game/rules/tips.ts`; how long they stay: `TIP`.
 - Default keys: `DEFAULT_KEYS` in `src/engine/keymap.ts`. Vibration lengths and the 8-a-second cap: `HAPTICS` in
   `src/engine/haptics.ts`. Phone button places: the `.tb.*` rules in `src/style.css` (run `npm run touch-layout` after).

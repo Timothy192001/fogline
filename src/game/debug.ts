@@ -2,7 +2,7 @@
 // last 5 events, plus test hotkeys. Nothing here is made (and it costs nothing) without ?debug.
 //
 // Hotkeys (desktop; phones get small buttons in the panel):
-//   N next wave   K kill all   Y give all guns   P +5000 Pay (once Pay exists, Step 19)   F fog on/off
+//   N next wave   K kill all   Y give all guns   M +5000 Pay (P is pause)   F fog on/off
 // Later steps add their own keys through `debugKey()` (J jump to dawn, spawn keys for specials...).
 import type { Game } from './game.ts'
 import type { GunId } from './guns.ts'
@@ -18,6 +18,7 @@ export function debugKey(key: string, label: string, fn: KeyFn): void { KEYS[key
 debugKey('n', 'next wave', (g) => g.horde.debugNextWave())
 debugKey('k', 'kill all', (g) => g.horde.debugKillAll())
 debugKey('y', 'all guns', (g) => { for (const id of ['rifle', 'pistol', 'shotgun', 'mg'] as GunId[]) g.combat.vm.unlock(id); g.combat.vm.resupply() })
+debugKey('m', '+5000 Pay', (g) => g.wallet.earn(5000, 'debug'))
 debugKey('f', 'fog', (g) => { g.fogOff = !g.fogOff })
 
 export class DebugOverlay {
@@ -70,7 +71,7 @@ export class DebugOverlay {
       `zombies ${alive} alive / ${h ? h.all.length : 0} pooled   squad ${g.squad ? g.squad.aliveCount : 0}\n` +
       `state ${g.state.state} (${g.state.mode})   wave ${h ? h.wave : 0}${h?.inBreak ? ` break ${h.breakT.toFixed(0)}s` : ''}   hp ${g.hp.toFixed(0)}\n` +
       `pos ${g.player.pos.x.toFixed(1)}, ${g.player.pos.y.toFixed(1)}, ${g.player.pos.z.toFixed(1)}${g.fogOff ? '   FOG OFF' : ''}\n` +
-      `stamina ${g.stamina.value.toFixed(0)}   noise ${g.feet?.kind || '-'} ${g.feet?.radius ?? 0} m\n` +
+      `pay ${g.wallet.pay} (earned ${g.wallet.earned})   stamina ${g.stamina.value.toFixed(0)}   noise ${g.feet?.kind || '-'} ${g.feet?.radius ?? 0} m\n` +
       `events:\n${ev}`
   }
 }
