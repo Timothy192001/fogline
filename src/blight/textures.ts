@@ -34,6 +34,13 @@ export const TEXTURE_SETS = {
   mud: { normalScale: 1.0, aoIntensity: 1.0, tint: 0x9a948c },
   stone: { normalScale: 1.2, aoIntensity: 1.0, tint: 0x8c8a88 },
   wood: { normalScale: 0.9, aoIntensity: 1.0, tint: 0x8a7a6c },
+  // Realism Stage 2: the village's own surfaces (vertex colours add per-building weathering on top of the tint)
+  cobble: { normalScale: 1.1, aoIntensity: 1.0, tint: 0x8a857e },
+  plaster: { normalScale: 0.8, aoIntensity: 1.0, tint: 0xa39b8e },
+  timber: { normalScale: 1.0, aoIntensity: 1.0, tint: 0x7a6656 },
+  thatch: { normalScale: 1.2, aoIntensity: 1.0, tint: 0x8c7d62 },
+  bark: { normalScale: 1.1, aoIntensity: 1.0, tint: 0x7c7068 },
+  snow: { normalScale: 0.7, aoIntensity: 0.8, tint: 0xb4bcc8 },
 } as const
 export type SetName = keyof typeof TEXTURE_SETS
 export type TexTier = 'low' | 'medium' | 'high'

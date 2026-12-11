@@ -1,6 +1,39 @@
 {
-  "_note": "CC0 source textures from Poly Haven (polyhaven.com, CC0). fetch-textures.mjs downloads 2k JPEGs into tools/blight/src-textures/ (gitignored); textures.mjs builds public/blight/textures/<tier>/ from them. Name -> Poly Haven id.",
-  "mud": { "id": "brown_mud_02", "author": "Rob Tuytel" },
-  "stone": { "id": "castle_wall_varriation", "author": "Rob Tuytel" },
-  "wood": { "id": "brown_planks_04", "author": "Rob Tuytel" }
+ "_note": "CC0 source textures from Poly Haven (polyhaven.com, CC0). fetch-textures.mjs downloads 2k JPEGs into tools/blight/src-textures/ (gitignored); textures.mjs builds public/blight/textures/<tier>/ from them. Name -> Poly Haven id.",
+ "mud": {
+  "id": "brown_mud_02",
+  "author": "Rob Tuytel"
+ },
+ "stone": {
+  "id": "castle_wall_varriation",
+  "author": "Rob Tuytel"
+ },
+ "wood": {
+  "id": "brown_planks_04",
+  "author": "Rob Tuytel"
+ },
+ "thatch": {
+  "id": "thatch_roof_angled",
+  "author": "Rob Tuytel, Dimitrios Savva"
+ },
+ "plaster": {
+  "id": "white_plaster_rough_02",
+  "author": "Rob Tuytel"
+ },
+ "timber": {
+  "id": "rough_wood",
+  "author": "Rob Tuytel"
+ },
+ "cobble": {
+  "id": "cobblestone_floor_05",
+  "author": "Rob Tuytel"
+ },
+ "snow": {
+  "id": "snow_03",
+  "author": "Rob Tuytel"
+ },
+ "bark": {
+  "id": "bark_brown_02",
+  "author": "Rob Tuytel"
+ }
 }

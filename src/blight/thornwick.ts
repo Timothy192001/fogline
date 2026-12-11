@@ -24,7 +24,7 @@ import { cutout, type AaMode } from './post.ts'
 
 /** Sizes and counts. Counts are scaled per tier (`dressing`). */
 export const THORN = {
-  palisade: { x: 70, z: 60, gateHalf: 3, logR: [0.16, 0.21] as [number, number], logH: [4.2, 4.8] as [number, number] },
+  palisade: { x: 70, z: 60, gateHalf: 3, logR: [0.16, 0.21] as [number, number], logH: [3.7, 4.1] as [number, number] },
   ditch: { from: 2.5, to: 8, depth: 1.1 },
   wallWalk: { y: 3.0, x: 30 },
   square: { r: 13 },
@@ -307,7 +307,7 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     const aw = new THREE.PlaneGeometry(3.1, 1.9, 4, 2); aw.rotateX(-Math.PI / 2 + 0.22)
     const ap = aw.getAttribute('position'); for (let i = 0; i < ap.count; i++) ap.setY(i, ap.getY(i) + Math.sin(ap.getX(i) * 2.2) * 0.03)
     aw.computeVertexNormals()
-    village.add(mats.cloth, plain(metreUV(aw, 1), mul(dye, 0.8)), new THREE.Matrix4().multiplyMatrices(m, at(0, 2.05, 0)))
+    village.add(mats.cloth, plain(metreUV(aw, 1), mul(dye, 0.55)), new THREE.Matrix4().multiplyMatrices(m, at(0, 2.05, 0)))
     solid(x, z, 1.4, 0.8, 0.9)
   }
 
@@ -367,13 +367,15 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
 
   // ---- the palisade, wall-walk, gatehouse, ditch stakes ----
   const P = THORN.palisade
-  const logs: THREE.Matrix4[] = [], stakes: THREE.Matrix4[] = []
+  const logs: THREE.Matrix4[][] = [], stakes: THREE.Matrix4[] = []
   const side = (x0: number, z0: number, x1: number, z1: number) => {
     const len = Math.hypot(x1 - x0, z1 - z0), n2 = Math.floor(len / 0.38)
+    const run: THREE.Matrix4[] = [] // one instanced mesh per run, so runs out of view (and out of the shadow box) are culled
+    logs.push(run)
     for (let i = 0; i <= n2; i++) {
       const f = i / n2, x = x0 + (x1 - x0) * f, z = z0 + (z1 - z0) * f
       const rad = P.logR[0] + r() * (P.logR[1] - P.logR[0]), h = P.logH[0] + r() * (P.logH[1] - P.logH[0])
-      logs.push(at(x + (r() - 0.5) * 0.06, groundAt(x, z) - 0.3, z + (r() - 0.5) * 0.06, r() * 6, (r() - 0.5) * 0.04, (r() - 0.5) * 0.04, rad / 0.19, h / 4.5, rad / 0.19))
+      run.push(at(x + (r() - 0.5) * 0.06, groundAt(x, z) - 0.3, z + (r() - 0.5) * 0.06, r() * 6, (r() - 0.5) * 0.04, (r() - 0.5) * 0.04, rad / 0.19, h / 4.5, rad / 0.19))
     }
     const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2
     solid(mx, mz, Math.abs(x1 - x0) / 2 + 0.3, Math.abs(z1 - z0) / 2 + 0.3, 99)
@@ -547,11 +549,13 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
   }
   {
     // palisade log: a 6-sided split log with a sharpened top
-    const lg = new THREE.CylinderGeometry(0.19, 0.19, 4.5, 6, 3); lg.translate(0, 2.25, 0)
-    const lp = lg.getAttribute('position'); for (let i = 0; i < lp.count; i++) if (lp.getY(i) > 4.4) lp.setXYZ(i, lp.getX(i) * 0.08, lp.getY(i) + 0.35, lp.getZ(i) * 0.08)
-    lg.computeVertexNormals(); metreUV(lg, THORN.tile.bark)
+    // 18 triangles: an open 6-sided shaft and a sharpened tip (no caps: nobody sees the bottom)
+    const shaft = new THREE.CylinderGeometry(0.19, 0.19, 4.5, 6, 1, true); shaft.translate(0, 2.25, 0)
+    const tip = new THREE.ConeGeometry(0.19, 0.4, 6, 1, true); tip.translate(0, 4.7, 0)
+    const lg = mergeGeometries([shaft, tip], false)!; shaft.dispose(); tip.dispose()
+    metreUV(lg, THORN.tile.bark)
     shade(lg, (_x, y) => 0.55 + 0.4 * smooth(0.2, 1.6, y) - 0.15 * smooth(4.2, 4.9, y))
-    inst('palisade', lg, mats.bark, logs)
+    logs.forEach((run, i) => inst(`palisade${i}`, i === 0 ? lg : lg.clone(), mats.bark, run))
     const sg = new THREE.CylinderGeometry(0.01, 0.09, 2.0, 5); sg.translate(0, 1.0, 0); metreUV(sg, THORN.tile.bark); shade(sg, (_x, y) => 0.5 + 0.35 * smooth(0, 1.4, y))
     inst('stakes', sg, mats.bark, stakes)
     // grave markers (headstones and crosses) in the church yard
@@ -582,12 +586,14 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
       const s = 0.8 + r() * 0.6
       treeAt[i % 3].push(at(x, groundAt(x, z) - 0.2, z, r() * 6, (r() - 0.5) * 0.06, (r() - 0.5) * 0.06, s, s * (0.9 + r() * 0.25), s))
     }
-    for (let v = 0; v < 3; v++) { const m = inst(`trees${v}`, bareTree(rnd(31 + v * 17), tier), mats.bark, treeAt[v]); if (m) sway(m.material as THREE.Material, mats) }
+    // far vegetation casts moon shadows only on High/Ultra (on phones that would draw every tree twice)
+    const bigShadows = tier === 'high' || tier === 'ultra'
+    for (let v = 0; v < 3; v++) { const m = inst(`trees${v}`, bareTree(rnd(31 + v * 17), tier), mats.bark, treeAt[v], bigShadows); if (m) sway(m.material as THREE.Material, mats) }
     // firs at the forest edge
     const firAt: THREE.Matrix4[] = []
     for (let i = 0; i < Math.round(THORN.firs * dress); i++) { const x = -118 - r() * 40, z = -150 + r() * 250, s = 0.8 + r() * 0.7; firAt.push(at(x, groundAt(x, z) - 0.2, z, r() * 6, 0, 0, s, s * (0.9 + r() * 0.3), s)) }
     const firMat = std('fir', { color: 0x1d241b, roughness: 0.95 })
-    inst('firs', firTree(), firMat, firAt)
+    inst('firs', firTree(), firMat, firAt, bigShadows)
     // hedgerows along the field edges
     const hedgeAt: THREE.Matrix4[] = []
     const hedge = (x0: number, z0: number, x1: number, z1: number) => {
@@ -597,7 +603,7 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     hedge(-105, -100, -12, -100); hedge(12, -100, 105, -100); hedge(-45, -70, -45, -150); hedge(45, -70, 45, -98); hedge(-105, -70, -20, -70); hedge(20, -70, 105, -70)
     hedge(-105, 66, 105, 66)
     const hedgeMat = std('hedge', { color: 0x2b2a1f, roughness: 1 })
-    inst('hedges', hedgeBlob(rnd(77)), hedgeMat, hedgeAt)
+    inst('hedges', hedgeBlob(rnd(77)), hedgeMat, hedgeAt, bigShadows)
     // stubble and winter grass in the fields, reeds round the marsh (alpha cards, swaying)
     const grassAt: THREE.Matrix4[] = [], reedAt: THREE.Matrix4[] = []
     for (let i = 0; i < Math.round(THORN.grass * dress); i++) {
@@ -616,17 +622,17 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     }
     for (let i = 0; i < Math.round(THORN.reeds * dress); i++) {
       const a = r() * Math.PI * 2, d = 14 + r() * 18, x = 70 + Math.cos(a) * d, z = -115 + Math.sin(a) * d
-      const s = 0.8 + r() * 0.6
+      const s = 0.7 + r() * 0.5
       reedAt.push(at(x, Math.max(-0.6, groundAt(x, z)) - 0.05, z, r() * 6, 0, 0, s, s * (0.8 + r() * 0.5), s))
     }
     const grassMat = std('grass', { color: 0x8a8060, side: THREE.DoubleSide, roughness: 1, alphaMap: bladeTexture(t, r, 0.5), vertexColors: true })
     cutout(grassMat, aa, 0.45)
     sway(grassMat, mats)
     inst('grass', cards(0.9, 0.55, (_x, y) => [0.45 + 0.45 * y, 0.42 + 0.4 * y, 0.32 + 0.28 * y]), grassMat, grassAt, false)
-    const reedMat = std('reeds', { color: 0x9a8c64, side: THREE.DoubleSide, roughness: 1, alphaMap: bladeTexture(t, r, 0.95), vertexColors: true })
+    const reedMat = std('reeds', { color: 0x8a7c58, side: THREE.DoubleSide, roughness: 1, alphaMap: bladeTexture(t, r, 0.95), vertexColors: true })
     cutout(reedMat, aa, 0.45)
     sway(reedMat, mats)
-    inst('reeds', cards(1.0, 1.7, (_x, y) => [0.4 + 0.45 * y, 0.38 + 0.4 * y, 0.26 + 0.3 * y]), reedMat, reedAt, false)
+    inst('reeds', cards(0.8, 1.25, (_x, y) => [0.18 + 0.32 * y, 0.17 + 0.28 * y, 0.12 + 0.18 * y]), reedMat, reedAt, false)
   }
 
   village.build(group, 'village'); north.build(group, 'north'); keep.build(group, 'keep'); church.build(group, 'church'); south.build(group, 'south'); fields.build(group, 'fields')

@@ -12,6 +12,7 @@ import { bakeImpostor, ImpostorCrowd } from './impostor.ts'
 import { loadCharacter } from '../engine/character.ts'
 import { startTierFor, texTierFor, TextureSets, type TexTier } from './textures.ts'
 import { buildVillage, type Village } from './village.ts'
+import { buildThornwick } from './thornwick.ts'
 import { Hero, HERO } from './hero.ts'
 import { Dead, setDeadGround, type DeadKind } from './dead.ts'
 import { segSegDist } from './geom.ts'
@@ -93,7 +94,10 @@ export class World {
     setRim(read.rim)
     this.eye = new EyeAdapt(app.tier.post.eyeAdapt)
     this.sky = new NightSky(app.stage.sky, app.stage.sun)
-    this.village = buildVillage(this.tracker, app.tier.fireLights, app.tier.fireShadows, !app.tier.post.volumetric)
+    // Realism Stage 2: the real village; ?village=shell keeps the Step 10 placeholder square for comparisons
+    this.village = new URLSearchParams(location.search).get('village') === 'shell'
+      ? buildVillage(this.tracker, app.tier.fireLights, app.tier.fireShadows, !app.tier.post.volumetric)
+      : buildThornwick(this.tracker, app.tierName, app.tier.fireLights, app.tier.fireShadows, !app.tier.post.volumetric, app.tier.post.aa)
     this.root.add(this.village.group)
     this.textures = new TextureSets(this.tracker, app.stage.renderer)
     this.shadows = new Shadows(this.tracker, app.stage, app.tier, app.tierName)
