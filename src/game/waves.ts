@@ -1,7 +1,7 @@
 // The horde: waves of zombies out of the fog, how they cross no-man's-land, snag on the wire, climb
 // over the sandbags, and go for the nearest defender in the trench.
 //
-// Waves: wave n has 6 + 4n zombies (every 5th wave is a big one with tanks). Shamblers from the
+// Waves (numbers in rules/waves.ts, WAVES): wave n has 6 + 4n zombies (every 5th wave is a big one with tanks). Shamblers from the
 // start, crawlers from wave 2, runners from wave 3, tanks on waves 5, 10, 15... A short break between
 // waves (ammo topped up, the fog creeps thicker). Zombies are pooled: made once, reused forever.
 import * as THREE from 'three'
@@ -9,6 +9,7 @@ import { Zombie, type ZombieKind } from './zombie.ts'
 import { T, groundAt } from './map.ts'
 import { separate, weave } from '../engine/steer.ts'
 import type { Gore } from './gore.ts'
+import { waveMakeup, isBig } from './rules/waves.ts'
 
 /** Anyone the zombies can go for (the player, and the AI soldiers in Stage 7). */
 export interface Defender {
@@ -101,20 +102,8 @@ export class Horde {
   private startWave(): void {
     this.wave++
     const n = this.wave
-    const big = n % 5 === 0
-    let count = 6 + n * 4 + (big ? n : 0)
-    const q: ZombieKind[] = []
-    const tanks = big ? 1 + Math.floor(n / 5) : 0
-    for (let i = 0; i < tanks; i++) q.push('tank')
-    count -= tanks
-    for (let i = 0; i < count; i++) {
-      const r = Math.random()
-      if (n >= 3 && r < Math.min(0.32, (n - 2) * 0.06)) q.push('runner')
-      else if (n >= 2 && r > 0.85) q.push('crawler')
-      else q.push('shambler')
-    }
-    // tanks come in the middle of the wave, not first
-    q.sort(() => Math.random() - 0.5)
+    const big = isBig(n)
+    const q: ZombieKind[] = waveMakeup(n)
     this.queue = q
     this.left = q.length
     this.inBreak = false

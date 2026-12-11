@@ -23,6 +23,7 @@ import { Pickups } from './pickups.ts'
 import { Post } from '../engine/post.ts'
 import { FEET } from './reactions.ts'
 import { WireSnag } from './wire.ts'
+import { waveSize, isBig } from './rules/waves.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -383,8 +384,8 @@ export class Game {
     const kills = st.kills - w.kills, heads = st.headshots - w.heads
     const line = this.horde.killed - w.line
     const lost = Math.max(0, w.men - this.squad.men.filter((m) => m.alive).length)
-    const m = n + 1, big = m % 5 === 0
-    const next = 6 + m * 4 + (big ? m : 0)
+    const m = n + 1, big = isBig(m)
+    const next = waveSize(m)
     const warn = m === 2 ? 'Crawlers in the mud from now on' : m === 3 ? 'Runners from now on: they come fast' : big ? 'A big push: tanks among them' : ''
     this.sound.paper(3) // Sound chat: paper rustle as the report card appears (hud.report's default wait)
     this.combat.hud.report(`Wave ${n} report`, [

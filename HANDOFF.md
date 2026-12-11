@@ -15,6 +15,11 @@ npm run package    # builds and zips dist/ into fogline-web.zip for itch.io / Cr
 Screenshots for checking: `npm run build && npx vite preview --port 47330` then `node tools/shots/shot.cjs <name> [desktop|phone|portrait] [js]`
 (options at the top of the file; it also prints the frame's triangles and draw calls). Baseline shots: `reference/baseline/`.
 
+**Tests:** `npm test` runs every `*.test.ts` under `src/` (`tools/run-tests.mjs`, Node 22.6+ type stripping). Game
+rules with no picture (waves, Pay, loot, saves...) live in plain files that don't import `three` or touch the page
+(`src/game/rules/` and similar), each with a `*.test.ts` next to it. No TS `enum`s or constructor parameter
+properties in those files, and imports end in `.ts`.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -107,7 +112,8 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
-- Wave size and break: `src/game/waves.ts` (`6 + 4 * n`, 14 s break; zombies appear 70–85 m out).
+- Wave size and makeup: `WAVES` in `src/game/rules/waves.ts` (6 + 4n, big push every 5th, when crawlers and runners
+  start). Break length and spawn distance: `src/game/waves.ts` (14 s break; zombies appear 70–85 m out).
 - Mounted guns: `MG_TUNE` at the top of `src/game/emplacement.ts` (where they stand, arc, how fast they heat and
   cool); damage and rate in `HMG` just below it.
 - Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m) and the `SQUAD` table at its top (fire every
