@@ -109,6 +109,9 @@ function makeSkyDome(look: SkyLook): THREE.Mesh {
       uHaze: { value: look.haze },
       uSun: { value: new THREE.Vector3(sx, sy, sz).normalize() },
       uTime: { value: 0 },
+      uFlash: { value: new THREE.Vector4(0, 0, -1, 0) },
+      uBurn: { value: new THREE.Vector3(0.3, 0, -1) },
+      uStars: { value: 1 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -117,9 +120,16 @@ function makeSkyDome(look: SkyLook): THREE.Mesh {
         vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         gl_Position = p.xyww; // always at the far plane
       }`,
+    // Graphics pass (Dec 11): a real night sky. Two drifting cloud layers lit silver by the moon at their thin edges,
+    // the moon and its halo, stars in the gaps, a warm glow low on the far horizon (the burning line) and artillery
+    // flashes that light the cloud base from below (uFlash, driven by game/look.ts). Same uniforms as before, so the
+    // Last Stand night (game.ts nightLight) still recolours it.
     fragmentShader: /* glsl */ `
       uniform vec3 uHorizon, uMid, uZenith, uGlow, uCloudLit, uCloudShade, uFog, uSun;
       uniform float uCover, uHaze, uTime;
+      uniform vec4 uFlash; // xyz: direction of the flash on the horizon, w: brightness
+      uniform vec3 uBurn; // warm glow low on the horizon toward no-man's-land
+      uniform float uStars;
       varying vec3 vDir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
@@ -127,21 +137,44 @@ function makeSkyDome(look: SkyLook): THREE.Mesh {
         vec2 u = f * f * (3.0 - 2.0 * f);
         return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
       }
-      float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+      float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
       void main() {
         vec3 d = normalize(vDir);
         float h = max(d.y, 0.0);
         vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.25, h));
         col = mix(col, uZenith, smoothstep(0.25, 0.9, h));
-        float sunAmt = max(dot(d, uSun), 0.0);
-        col += uGlow * pow(sunAmt, 6.0) * 0.35;
-        // cloud deck projected on a plane
-        vec2 uv = d.xz / (d.y + 0.12) * 1.4 + vec2(uTime * 0.004, uTime * 0.002);
-        float c = smoothstep(1.0 - uCover, 1.0, fbm(uv) + 0.25);
-        vec3 cloud = mix(uCloudShade, uCloudLit, pow(sunAmt, 3.0) * 0.6 + fbm(uv * 2.0) * 0.4);
-        col = mix(col, cloud, c * smoothstep(0.0, 0.08, d.y));
+        // stars (only where the cloud is thin, see below)
+        vec2 sg2 = d.xz / (d.y + 0.35) * 260.0;
+        float st = hash(floor(sg2));
+        float star = step(0.993, st) * (1.0 - smoothstep(0.0, 0.22, length(fract(sg2) - 0.5))) * (0.55 + 0.45 * sin(uTime * (1.0 + st * 3.0) + st * 40.0)) * 0.45;
+        // the moon: a small disc with a soft halo and a wide glow
+        float m = max(dot(d, uSun), 0.0);
+        float disc = smoothstep(0.99955, 0.9997, m);
+        float halo = pow(m, 220.0) * 0.9 + pow(m, 24.0) * 0.35 + pow(m, 5.0) * 0.12;
+        // clouds: a domain-warped deck plus a faster, lower broken layer
+        vec2 uv = d.xz / (d.y + 0.1) * 1.2;
+        vec2 w = vec2(fbm(uv * 0.7 + uTime * 0.006), fbm(uv * 0.7 + 4.3 - uTime * 0.004));
+        float c1 = fbm(uv + w * 1.4 + vec2(uTime * 0.008, uTime * 0.003));
+        float c2 = fbm(uv * 2.2 + w * 0.6 + vec2(uTime * 0.02, -uTime * 0.006));
+        float dens = smoothstep(1.0 - uCover, 1.05, c1 * 0.75 + c2 * 0.45);
+        float thin = 1.0 - smoothstep(0.15, 0.75, dens); // thin cloud: the moon shines through the edges
+        vec3 cloud = mix(uCloudShade, uCloudLit, clamp(0.25 + c2 * 0.6, 0.0, 1.0));
+        cloud += uGlow * (pow(m, 6.0) * 1.6 + pow(m, 2.0) * 0.3) * (0.35 + thin * 1.4); // silver lining near the moon
+        float horizonFade = smoothstep(-0.02, 0.1, d.y);
+        float cov = dens * horizonFade;
+        col += vec3(0.75, 0.8, 0.9) * star * uStars * (1.0 - smoothstep(0.05, 0.4, dens)) * smoothstep(0.08, 0.3, d.y);
+        col += uGlow * halo * (1.0 - cov * 0.55);
+        col = mix(col, cloud, cov);
+        col += vec3(1.0, 0.96, 0.86) * disc * (1.0 - smoothstep(0.35, 0.9, dens)) * 3.0;
+        // the burning line far off: warm light low on the horizon and on the underside of the clouds above it
+        float burnDir = pow(max(dot(normalize(vec3(d.x, 0.0, d.z) + 1e-4), normalize(vec3(uBurn.x, 0.0, uBurn.z))), 0.0), 3.0);
+        float low = 1.0 - smoothstep(0.0, 0.18, d.y);
+        col += vec3(0.55, 0.22, 0.07) * uBurn.y * burnDir * (low * 0.6 + cov * 0.35 * (1.0 - smoothstep(0.1, 0.45, d.y)));
+        // artillery: a flash on the horizon lights the cloud base above it
+        float fl = pow(max(dot(normalize(vec3(d.x, 0.0, d.z) + 1e-4), normalize(vec3(uFlash.x, 0.0, uFlash.z))), 0.0), 18.0);
+        col += vec3(1.0, 0.72, 0.42) * uFlash.w * fl * (low * 1.2 + cov * 0.8 * (1.0 - smoothstep(0.05, 0.5, d.y)));
         // haze/fog toward the horizon and below it
-        col = mix(col, uFog, uHaze * (1.0 - smoothstep(0.0, 0.22, d.y)));
+        col = mix(col, uFog, uHaze * (1.0 - smoothstep(0.0, 0.16, d.y)) * 0.85);
         if (d.y < 0.0) col = uFog;
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>

@@ -43,6 +43,7 @@ import { ThirdPerson } from '../engine/third.ts'
 import { Pickups, PICKUPS } from './pickups.ts'
 import { Interact } from './interact.ts'
 import { Post } from '../engine/post.ts'
+import { Look } from './look.ts' // graphics pass (GRAPHICS_PLAN.md)
 import { FEET } from './reactions.ts'
 import { WireSnag } from './wire.ts'
 import { waveSize, isBig, healthMul } from './rules/waves.ts'
@@ -199,6 +200,8 @@ export class Game {
   private wheelY = 0
   private wheelSel = -1
   private skyBase = { hemi: 1, sun: 1, env: 1 }
+  /** Graphics pass (GRAPHICS_PLAN.md): surfaces, wet, sky. */
+  look!: Look
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
   /** First-time tips (tutorial.ts, Step 18). */
@@ -1053,6 +1056,7 @@ export class Game {
     this.world = this.map.walk
     this.snag = new WireSnag(this.map.wire, (n, v) => this.audio.play(n, { volume: v, group: 'effects' })) // Sound chat: wire snags the player
     ;(this.stage.scene.fog as THREE.FogExp2).density = 0.013
+    this.look = new Look(this.stage, this.map, this.perf.tier) // graphics pass
     this.atmo = new Atmosphere(this.stage.scene, this.map.lanterns)
     this.atmo.setTier(this.perf.tier)
     this.applyRain()
@@ -1527,7 +1531,8 @@ export class Game {
     if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
     ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : 0.011 + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
-    { const k = 1 - RUIN.dark.sky * this.ruin.darkness; this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
+    this.look.update(dt) // graphics pass: sky clock, far guns, wet
+    { const k = (1 - RUIN.dark.sky * this.ruin.darkness) * (1 + this.look.fieldFlash); this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
     this.dawn(dt)
     this.nightLight(dt)
     this.atmo.thickness = (1 + this.horde.gloom * 0.8) * (this.state.mode === 'stand' && this.campaign ? WEATHER[this.weather].fog : 1)
@@ -2327,6 +2332,7 @@ export class Game {
   private applyRain(): void {
     const level = this.state.mode === 'stand' && this.campaign ? WEATHER[this.weather].rain : 1
     if (this.atmo) this.atmo.rainOn = settings.rain && level > 0
+    if (this.look) this.look.wetTarget = settings.rain && level > 0 ? 0.65 * Math.min(1, level) + 0.1 : 0.15 // graphics pass: the mud never quite dries
     if (this.sound) this.sound.rainLevel = level
   }
 

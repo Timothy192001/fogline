@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { buildField, placeField } from './field.ts'
 import { buildWire, wireMaterial } from './wire.ts'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Walkable, Box, Ladder } from '../engine/collide.ts'
 
 /** Trench layout (metres). The player looks toward -z (no-man's-land) at yaw 0. */
@@ -203,7 +203,11 @@ export function boxAt(w: number, h: number, d: number, x: number, y: number, z: 
  *  Vertex colours darken the damp underside and the gathered ends so it reads as a filled sack. */
 export function sandbagGeometry(): THREE.BufferGeometry {
   // 4 lengthwise segments (80 triangles): 5 looked the same from the fire step and cost 20k more on phones (Step 21)
-  const g = new THREE.BoxGeometry(0.62, 0.16, 0.34, 4, 2, 2)
+  // graphics pass (GRAPHICS_PLAN.md): weld the box's faces so the normals run smooth over the edges (a round,
+  // soft sack instead of a faceted block, same 80 triangles)
+  const box = new THREE.BoxGeometry(0.62, 0.16, 0.34, 4, 2, 2)
+  box.deleteAttribute('normal'); box.deleteAttribute('uv')
+  const g = mergeVertices(box, 1e-4)
   const p = g.getAttribute('position') as THREE.BufferAttribute
   const col = new Float32Array(p.count * 3)
   for (let i = 0; i < p.count; i++) {
