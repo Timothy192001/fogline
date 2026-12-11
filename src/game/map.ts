@@ -132,10 +132,14 @@ function mats() {
   const bark = new THREE.MeshStandardMaterial({ map: tex('./textures/ph_bark_col.jpg', [1, 1]), normalMap: tex('./textures/ph_bark_nor.jpg', [1, 1], false), roughness: 0.95, color: 0x9a9690 })
   const wood = new THREE.MeshStandardMaterial({ map: tex('./textures/planks_col.jpg', [1, 1]), roughness: 0.9, color: 0xb8a890 })
   const water = new THREE.MeshStandardMaterial({ color: 0x1d1c18, roughness: 0.04, metalness: 0.0, envMapIntensity: 1.6 })
+  // crater pools: murky silt-brown water. Seen from straight above the mirror sky is black, so the silty bottom
+  // (the mud photo, dimmed) shows through; a hint of the mud's relief breaks up the reflection like ripples.
+  const pool = new THREE.MeshStandardMaterial({ map: mud.map, normalMap: mud.normalMap, color: 0xb8a688, roughness: 0.16, metalness: 0, envMapIntensity: 1.6 })
+  pool.normalScale.set(0.12, 0.12)
   const iron = new THREE.MeshStandardMaterial({ color: 0x3a342e, roughness: 0.75, metalness: 0.4 })
   const dark = new THREE.MeshBasicMaterial({ color: 0x050403 })
   const canvas = new THREE.MeshStandardMaterial({ color: 0x4e4a3a, roughness: 0.95, side: THREE.DoubleSide })
-  return { planks, burlap, mud, bark, wood, water, iron, dark, canvas }
+  return { planks, burlap, mud, bark, wood, water, pool, iron, dark, canvas }
 }
 
 // ---------------------------------------------------------------- geometry helpers
@@ -592,10 +596,10 @@ export function buildMap(scene: THREE.Scene): MapBuild {
       const g = new THREE.CircleGeometry(c.r * Math.sqrt(1 - Math.min(0.95, (c.d * 0.35) / c.d)) * 0.95, 20)
       g.rotateX(-Math.PI / 2)
       g.translate(c.x, lvl, c.z)
-      pools.push(g)
+      pools.push(worldUV(g, 1))
     }
-    const pm = add(pools, M.water, 'crater-water', false, false)
-    if (pm) pm.castShadow = false
+    const pm = add(pools, M.pool, 'crater-water', false, false)
+    if (pm) { pm.castShadow = false; pm.receiveShadow = false } // the water shows the sky's glow, not the crater rim's shadow
   }
 
   const walk: Walkable = { ground: groundAt, boxes, ladders, minX: T.x0 + 0.4, maxX: T.x1 - 0.4, minZ: -200, maxZ: 120 }
