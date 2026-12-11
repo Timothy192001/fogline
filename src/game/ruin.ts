@@ -112,6 +112,13 @@ export class RuinDoor {
     this.darkness += (inside - this.darkness) * Math.min(1, dt * 1.5)
   }
 
+  /** Last Stand (Step 59): the farm's wire is already cut. */
+  openFree(): void {
+    if (this.gates.openGates.has('ruin')) return
+    this.gates.open('ruin', () => true)
+    this.cut()
+  }
+
   /** A new game: wired shut again. */
   reset(): void {
     this.cutT = -1

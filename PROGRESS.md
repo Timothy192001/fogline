@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 59: Searching
+Next up: Step 60: Loot tables
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -63,7 +63,7 @@ Next up: Step 59: Searching
 | 56 | Last Stand, bare bones | NEEDS PHONE TEST | see git log | rules/campaign.ts (+test), steady flow, day screen, Continue, ?debug J; headless: night > J > day > Stand to > reload > Continue. PHONE: Play > Last Stand, hold a while, pause > Main menu, Continue; check the day screen fits upright and sideways |
 | 57 | Night, dawn and weather in Last Stand | NEEDS PHONE TEST | see git log | rules/night.ts (+test, light never jumps); dusk/night/small hours/dawn looks, 4 weathers, lightning, dawn retreat; headless shots at 4 times. PHONE: play a Last Stand night (?debug, J skips): check the dusk and dawn light look right on the phone and a storm's flash isn't too harsh |
 | 58 | Inventory with weight | NEEDS PHONE TEST | see git log | inventory.ts (+test), screen (I / Tab / Pause > Inventory), use / load / wear / equip / drop (sack), weight slows; saved in the campaign; touch-layout clear. PHONE: Pause > Inventory in Last Stand: rows easy to tap, list scrolls, Drop leaves a sack you can TAKE |
-| 59 | Searching | TODO | | |
+| 59 | Searching | NEEDS PHONE TEST | see git log | 18 spots (crates, dugout shelves, packs on the dead, farm cupboards); hold SEARCH, crouched = careful/quiet, standing = quick/loud; marked open + dark till dusk; Last Stand opens all gates; perf ok incl. new stand views. PHONE: in Last Stand find a crate on the back wall, hold SEARCH standing and crouched; check the ring and the opened lid read in the dark |
 | 60 | Loot tables | TODO | | |
 | 61 | Five supplies | TODO | | |
 | 62 | Crafting | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 59: Searching
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 58/100
+Done: 59/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

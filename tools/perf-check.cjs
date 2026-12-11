@@ -35,6 +35,9 @@ const VIEWS = [
   // Step 43: the Storm Coil firing into a crowd every 0.3 s (arcs, glow and the borrowed light)
   { id: 'coil', label: 'mid-wave 3, Storm Coil arcs', wait: 6000, js: 'new Promise((r) => { let i = 5; const go = () => { fogline.horde.debugNextWave(); if (--i > 0) setTimeout(go, 2500); else { const g = fogline, cam = g.stage.camera; setInterval(() => { const d = cam.getWorldDirection(cam.position.clone()); g.coilShot(cam.position.clone().addScaledVector(d, 0.8), d) }, 300); setTimeout(() => r(1), 6000) } }; go() })' },
   { id: 'mid5', label: 'mid-wave 5, looking out', wait: 20000, js: 'new Promise((r) => { let i = 9; const go = () => { fogline.horde.debugNextWave(); if (--i > 0) setTimeout(go, 2500); else r(1) }; go() })' },
+  // Last Stand (Steps 56-59): a night's small hours, the flow busy, searchable spots out; and from the farm (cupboards, packs)
+  { id: 'stand', q: '?mode=stand', label: 'Last Stand, the small hours, looking out', wait: 20000, js: 'fogline.input.forceLive = true; fogline.nightT = 520' },
+  { id: 'stand-field', q: '?mode=stand', label: 'Last Stand, out by the packs, looking at the farm', wait: 4000, js: 'fogline.input.forceLive = true; fogline.player.pos.set(-28, 0.3, -36); fogline.player.yaw = 0.5' },
 ]
 
 function sh(cmd) { execSync(cmd, { cwd: root, stdio: 'inherit' }) }
@@ -57,9 +60,10 @@ function sh(cmd) { execSync(cmd, { cwd: root, stdio: 'inherit' }) }
     const page = await ctx.newPage()
     const errors = []
     page.on('pageerror', (e) => errors.push(String(e)))
-    await page.goto(`http://localhost:${PORT}/?mode=hold`, { timeout: 90000 })
+    await page.goto(`http://localhost:${PORT}/${v.q ?? '?mode=hold'}`, { timeout: 90000 })
     await page.waitForFunction(() => window.fogline && document.querySelector('#boot')?.hidden, null, { timeout: 90000 })
     await page.waitForTimeout(6000)
+    if (v.q === '?mode=stand') await page.waitForFunction(() => window.fogline.state.state === 'campaignNight', null, { timeout: 60000 })
     await page.evaluate(v.js)
     await page.waitForTimeout(v.wait ?? 2500)
     // the heaviest of a few frames

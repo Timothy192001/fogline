@@ -90,6 +90,17 @@ export class Gates {
     }
   }
 
+  /** Last Stand (Step 59): no Pay there, so every gate is already down (no sound, already fallen). */
+  openAll(): void {
+    for (const b of this.built) {
+      if (this.state.openGates.has(b.def.id)) continue
+      this.state.open(b.def.id, () => true)
+      b.fallT = 9; b.panel.rotation.z = (Math.PI / 2) * 0.96
+      const i = this.map.walk.boxes.indexOf(b.box)
+      if (i >= 0) this.map.walk.boxes.splice(i, 1)
+    }
+  }
+
   /** A new game: every gate shut again. */
   reset(): void {
     this.state.reset()

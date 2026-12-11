@@ -61,6 +61,7 @@ const DAWN = new THREE.Color(0xb8a48a)
 /** Last Stand's starting kit, and what using things does until wounds and needs exist (Step 58). Tim: change these. */
 const STARTING_KIT: [ItemId, number][] = [['bandage', 3], ['ration', 2], ['water', 1], ['rifleRounds', 20]]
 const USE = { bandage: 20, medicine: 45 }
+const SPOT_NAME = { crate: 'crate', shelf: 'shelf', pack: "dead man's pack", cupboard: 'cupboard' }
 /** Lightning's pale blue-white on the fog (Step 57). */
 const LIGHTNING = new THREE.Color(0xc8d2e8)
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
@@ -102,6 +103,8 @@ import { Inventory, ITEMS, gunsKg, speedFor, type ItemId } from './inventory.ts'
 import type { GunId } from './rules/guns.ts'
 import { InvScreen, itemActs, type InvView } from './invscreen.ts'
 import { Sacks } from './sacks.ts'
+import { SearchSpots } from './searchspots.ts'
+import { SEARCH, searchWay, quickLoot, type Spot } from './rules/search.ts'
 import { NIGHT, WEATHER, rollWeather, phaseAt, lookAt, type Weather, type Phase } from './rules/night.ts'
 import { SafeStore, browserStorage } from './save.ts'
 
@@ -282,6 +285,8 @@ export class Game {
   private invScreen!: InvScreen
   sacks!: Sacks
   carrySpeed = 1
+  /** Searchable spots (Step 59), Last Stand only. */
+  search!: SearchSpots
   private carryT = 0
   private phase: Phase = 'dusk'
   private boltT = 0
@@ -357,6 +362,7 @@ export class Game {
     this.melee.owned = 'butt'; this.combat.vm.meleeTool = 'butt'
     this.ground?.clear()
     this.inv.load(null); this.sacks?.clear()
+    this.search.group.visible = mode === 'stand'; this.search.reset()
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
     ;(this.stage.scene.fog as THREE.FogExp2).color.copy(this.fogBase); (this.stage.scene.background as THREE.Color).copy(this.fogBase)
     this.drops.clear(); this.dropRules.newRound(); this.dropRules.last = -1e9; this.buffs.clear(); this.applyBuffs()
@@ -372,6 +378,7 @@ export class Game {
   private beginCampaign(resume: boolean): void {
     const saved = resume ? this.campaignStore.load() : null
     this.campaign = saved ?? newCampaign()
+    this.gates.openAll(); this.ruin.openFree() // no Pay in Last Stand: the whole line is open
     if (saved) this.inv.load(saved.inv)
     else for (const [id, n] of STARTING_KIT) this.inv.add(id, n)
     this.squad.reinforce(this.squad.men.length)
@@ -392,6 +399,7 @@ export class Game {
     this.ui.classList.remove('menu-on')
     this.nightT = 0
     this.nightKills0 = this.horde.killed
+    this.search.reset() // everything can be searched again
     this.player.spawn(0, T.front + 0.33, 0)
     this.player.pitch = 0
     this.hp = PLAYER.hp
@@ -548,6 +556,20 @@ export class Game {
         return this.inv.pack === id ? `${ITEMS[id].name} on: you can carry ${this.inv.limit} kg` : `${ITEMS[id].name} off`
       default: return ''
     }
+  }
+
+  /** Search a spot (Step 59): it makes a noise (quick: loud), gives what's in it, and is marked till dusk. */
+  private searchSpot(s: Spot, i: number): string {
+    const way = searchWay(this.player.crouching)
+    const at = this.search.base[i]
+    const [radius, loudness] = SEARCH.noise[way]
+    bus.emit('noise', { at: { x: at.x, y: at.y, z: at.z }, radius, loudness, source: 'search' })
+    this.audio.play(s.place === 'pack' || s.place === 'cupboard' ? 'paper' : 'thud_wood', { at: at.clone(), volume: way === 'quick' ? 0.8 : 0.4, ref: 4 })
+    const got = quickLoot(s.place)
+    for (const o of got) this.inv.add(o.id as ItemId, o.n)
+    this.search.mark(s.id)
+    bus.emit('searched', { spot: s.id, place: s.place, way, items: got.reduce((a, o) => a + o.n, 0) })
+    return got.length ? `Found: ${got.map((o) => `${o.n > 1 ? o.n + ' × ' : ''}${ITEMS[o.id as ItemId].name.toLowerCase()}`).join(', ')}` : 'Nothing worth taking'
   }
 
   /** ?debug J: jump to dawn. */
@@ -915,6 +937,7 @@ export class Game {
     this.crate.update(dt, (a) => this.gates.state.isOpen(a))
     this.generator.update(dt)
     this.drops.update(dt, this.player.pos)
+    this.search.update(dt)
     if (live) this.grenades.update(dt, groundAt, (k, at) => this.grenadeBoom(k, at))
     if (live) this.updateBurning(dt)
     this.coilFx.update(dt)
@@ -1057,6 +1080,15 @@ export class Game {
     }
     this.ground = new GroundGuns(this.stage.scene, this.interact, this.audio, this.combat.vm, () => this.carry)
     this.sacks = new Sacks(this.stage.scene, this.interact, this.audio)
+    // Step 59: searching (Last Stand)
+    this.search = new SearchSpots(this.stage.scene, this.map.mats.wood)
+    this.search.spots.forEach((s, i) => this.interact.add({
+      id: `search-${s.id}`, at: this.search.base[i], radius: SEARCH.reach, button: 'SEARCH',
+      enabled: () => this.state.mode === 'stand' && !this.search.searched.has(s.id),
+      label: () => `search the ${SPOT_NAME[s.place]}${this.player.crouching ? ' carefully' : ' quickly (noisy; crouch to go careful)'}`,
+      hold: () => SEARCH.time[searchWay(this.player.crouching)],
+      use: () => this.searchSpot(s, i),
+    }))
     this.sacks.onTake = (items) => { for (const s of items) this.inv.add(s.id, s.n) }
     this.combat.vm.onDrop = (id, snap) => {
       const p = this.player.pos, y = this.player.yaw

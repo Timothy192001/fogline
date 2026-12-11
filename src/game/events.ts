@@ -18,6 +18,8 @@ export interface GameEvents {
   /** Last Stand (Step 56): a night begins at dusk / ends at dawn (`lost`: squad men lost that night). */
   nightStart: { night: number }
   dawn: { night: number; lost: number; kills: number }
+  /** Step 59: a spot searched (`way`: careful or quick), and how many things were found. */
+  searched: { spot: string; place: string; way: string; items: number }
   playerHurt: { dmg: number; hp: number }
   /** Down at 0 health (Hold the Line): crawling with the revolver until revived or bled out (Step 15). */
   playerDowned: { times: number }

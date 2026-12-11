@@ -524,6 +524,15 @@ Wear / Take off. Drop puts a sack at your feet (src/game/sacks.ts, `Sacks`; TAKE
 weighs items + guns + their rounds every 0.25 s; over the limit `player.slow` drops (banner "Overloaded" once).
 Last Stand starts with `STARTING_KIT` (top of game.ts, with `USE`) and saves the inventory in the campaign (`inv`).
 
+**Searching (Step 59):** rules in src/game/rules/search.ts (`SEARCH`: careful / quick times (4 s / 2 s) and noise, reach,
+the 18 spots: 5 crates on the fire trench's back wall, 2 in the support line, 2 shelf cupboards in the HQ dugout, 6
+packs on the dead in no-man's-land, 3 cupboards in the farm; `searchWay(crouched)`, `Searched`, `quickLoot` = Step 59's
+stand-in loot until Step 60; tested). src/game/searchspots.ts (`SearchSpots`): all instanced (boxes, lids / doors /
+flaps, the bodies: 3 draw calls), hidden outside Last Stand; searched = open + darker; `reset()` at every dusk.
+Usables `search-<id>` (button SEARCH, hold): crouched = careful (quiet), standing = quick (a `noise` event that
+carries 10 m). Event `searched`. Last Stand opens every Pay gate and the farm's wire for free (`gates.openAll`,
+`ruin.openFree`). Perf check: new views `stand` (the small hours, flow busy) and `stand-field` (out by the packs).
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -614,6 +623,7 @@ Last Stand starts with `STARTING_KIT` (top of game.ts, with `USE`) and saves the
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Searching: times, noise, reach and every spot in `SEARCH` (src/game/rules/search.ts).
 - Items and carrying: `ITEMS`, `INVENTORY` (src/game/inventory.ts); Last Stand's starting kit and what a bandage heals: `STARTING_KIT`, `USE` (top of src/game/game.ts).
 - Last Stand phases and weather: `NIGHT` and `WEATHER` (src/game/rules/night.ts).
 - Last Stand nights: length, number of nights, how fast they come, toughness per night in `CAMPAIGN` (src/game/rules/campaign.ts).
