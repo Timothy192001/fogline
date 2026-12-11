@@ -67,7 +67,7 @@ function tris(p) {
   return n
 }
 let models = 0
-for (const f of FILES.filter((f) => f.kind === 'glb')) {
+for (const f of FILES.filter((f) => f.kind === 'glb' && !f.path.startsWith('../'))) { // Fogline stand-ins keep Fogline's budget (tools/forge/tri-budget.json)
   const p = path.join('public/blight', f.path)
   if (!fs.existsSync(p)) continue
   models++
