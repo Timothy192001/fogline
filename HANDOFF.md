@@ -582,6 +582,12 @@ change to a line or two, says so in its commit message, and notes it in its sect
     `scene.environmentIntensity`, flagged); it was full strength at night and made skin glow white.
     `third.load()` hides the body when starting in first person (it stood in the world, seen up close).
   - Left-hand note: turnHand's 'palm' (index - pinky x fingers) is the back of a LEFT hand; pass -palm.
+- **Battlefield dead (`src/engine/corpses.ts`, new, mine).** `bakeCorpses({ models?, perModel?, poses? })` loads the
+  real models' simplest level, poses each ('back', 'face', 'curled', 'reach', 'hung' over wire) and bakes the
+  skinned vertices into static geometry: `Corpse { id, pose, parts: {geo, mat}[], tris }`, lying along z with
+  the head toward -z, lowest point y = 0, centred. 2.4k-3.6k triangles each (eyes/lashes/brows dropped);
+  materials are shared per model and helmets share one, so many merge into a few draw calls. No mixer, no
+  skeleton. Baking 15 took ~2 s in the slow test browser; do it after the game has started, not before Play.
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).
 - Ladder and parapet sounds: soundscape.update takes `climbing` (game.ts passes player.climbing): a wooden knock per rung (every 0.314 m), a step off at the top. Zombies changing state to 'climb' (sandbag scrape) and then 'trench' (thud dropping in) are heard from zombie.state.
