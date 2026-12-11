@@ -204,6 +204,25 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 
 /* game over: new-best / best line under the title */
 .panel.over .note { margin: -4px 0 10px; color: #d9c48a; letter-spacing: 0.04em; }
+/* Step 88: end card headline, epitaph, Share beside the main button; never taller than the screen */
+.panel.over { max-height: calc(100dvh - 16px); overflow-y: auto; box-sizing: border-box; max-width: 96vw; }
+.panel.over .head { margin: -2px 0 8px; font: 600 20px Georgia, serif; letter-spacing: 0.04em; }
+.panel.over .epitaph { margin: 0 auto 8px; max-width: 30em; font: italic 14px Georgia, serif; color: var(--dim); }
+.panel.over td:first-child { white-space: nowrap; }
+.panel.over td:last-child { max-width: 16em; }
+.over-buttons { display: flex; gap: 8px; }
+.over-buttons .again { flex: 2; }
+.over-buttons .share { flex: 1; }
+@media (max-height: 480px) and (orientation: landscape) { /* phones on their side: the rows in two columns */
+  .panel.over .head { font-size: 16px; margin: 0 0 2px; }
+  .panel.over .epitaph { font-size: 12px; margin: 0 auto 2px; }
+  .panel.over table, .panel.over tbody { display: block; }
+  .panel.over tbody { columns: 2; column-gap: 28px; }
+  .panel.over tr { display: flex; justify-content: space-between; gap: 10px; break-inside: avoid; }
+  .panel.over td { padding: 1px 0; }
+  .panel.over td:last-child { max-width: 13em; }
+  .over-buttons .big { padding: 8px; font-size: 15px; }
+}
 /* Blighthold mode card on the title screen (Blighthold lane; everything else lives in src/blight) */
 .panel.menu .mode-card { margin-top: 10px; display: grid; gap: 2px; padding: 12px 10px; border: 1px solid #6e2a22; background: linear-gradient(180deg, #2a1712, #160c0a); color: #e4d3b0; }
 .panel.menu .mode-card b { font: 700 22px 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif; letter-spacing: 0.18em; text-transform: uppercase; color: #e9c98a; text-shadow: 0 1px 0 #000, 0 0 12px rgba(200, 80, 40, 0.35); font-variant: small-caps; }

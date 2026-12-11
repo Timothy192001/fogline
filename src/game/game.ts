@@ -57,6 +57,8 @@ import { WireSnag } from './wire.ts'
 import { waveSize, isBig, healthMul } from './rules/waves.ts'
 import { gameSave } from './save.ts'
 import { MedalKeeper } from './medals.ts'
+import { holdCard, standCard, hudRows, menLost, type EndCard, type StandEnd } from './rules/endcard.ts' // Step 88
+import { shareCard } from './endshare.ts'
 import { DIFFICULTY, DIFFICULTY_IDS, difficulty, setDifficulty } from './rules/difficulty.ts'
 import { bus } from './events.ts'
 import { Areas } from './areas.ts'
@@ -319,6 +321,8 @@ export class Game {
   /** Last Stand (Step 56): the campaign being played (null in Hold the Line), where it's saved, the day screen,
    *  seconds into tonight, and the line's kill count when tonight began. */
   campaign: CampaignData | null = null
+  /** Step 88: the end card on screen (for ?debug checks). */
+  lastCard: EndCard | null = null
   readonly campaignStore = new CampaignStore(new SafeStore(browserStorage()))
   private day!: DayScreen
   nightT = 0
@@ -638,6 +642,7 @@ export class Game {
     if (!c || this.state.state !== 'campaignNight') return
     const deadNow = this.squad.men.flatMap((m, i) => (m.alive ? [] : [i]))
     const lost = deadNow.filter((i) => !c.dead.includes(i)).length
+    const lostNames = this.lostTonight(c) // Step 88: for the end card
     const kills = this.horde.killed - this.nightKills0
     const rec = this.hqRecord() // Step 84: what was done toward HQ's orders
     const win = won(c.night, c.clearedOn ?? 0) // Step 85: the last night held, or the nests gone and a night held after
@@ -650,6 +655,7 @@ export class Game {
     // Step 64: tonight's building work is finished
     const work = finishWork(c.base)
     this.campaign = nightDone(c, deadNow, kills)
+    this.campaign.lost = menLost(this.lostBefore(c), lostNames, [])
     this.campaign.defences = this.defences // Step 80: worn as they were at dawn
     // Step 81: what a companion carried home goes in the dump (if he made it); targets brought home are counted
     { const back = this.haul.filter((h) => this.squad.men.some((m) => m.alive && m.name === h.who))
@@ -742,7 +748,6 @@ export class Game {
 
   /** Step 85: the line is relieved: the campaign is won (and over: the save goes). */
   private campaignWon(how: 'nights' | 'nests', held: number): void {
-    const c = this.campaign!
     this.campaignStore.wipe()
     this.state.go('gameOver')
     this.sound.stop()
@@ -751,19 +756,8 @@ export class Game {
     this.input.showTouch(false)
     this.combat.hud.setNight('')
     this.combat.hud.setObjective(null)
-    const s = this.combat.stats
     bus.emit('campaignWon', { how, nights: held })
-    this.combat.hud.gameOver([
-      ['Nights held', String(held)],
-      ['Won by', how === 'nights' ? 'holding to the last night' : 'blowing every nest'],
-      ['Men still standing', `${this.squad.aliveCount + 1} / ${this.squad.men.length + 1}`],
-      ['Men lost', String(c.dead.length + (c.fallen?.length ?? 0))],
-      ['Your kills', String(s.kills)],
-      ["Whole line's kills", String(c.kills)],
-      ['Raids brought home', String(c.raidsDone ?? 0)],
-      ['Nests blown', `${this.nestsGone.length} / ${NESTS.spots.length}`],
-      ['Medals', String(c.medals ?? 0)],
-    ], () => location.reload(), how === 'nights' ? 'Dawn on the last night. Fresh troops are coming up the communication trench: the section is relieved.' : 'With the nests gone the dead thin out. The section is relieved.', 'Relieved', 'Main menu')
+    this.showEnd(standCard(this.standEnd(how, held, 0)), 'Main menu') // Step 88
   }
 
   /** Step 85 (debug): jump the campaign to night n (now, or at the next Stand to). */
@@ -2568,6 +2562,7 @@ export class Game {
         this.nerve = c.nerve = Math.min(100, this.nerve + HQ.rewards.medal.nerve)
         c.hqNote.push(`${t}: done. A medal for the section! (nerve +${HQ.rewards.medal.nerve})`)
       } else { man = true; c.hqNote.push(`${t}: done.`) }
+      if (done) c.ordersDone = (c.ordersDone ?? 0) + 1 // Step 88
       bus.emit('orderJudged', { order: o.id, done, reward: done ? o.reward : '' })
     }
     this.orders = []
@@ -3168,43 +3163,53 @@ export class Game {
     this.input.releaseMouse()
     const s = this.combat.stats
     this.medalKeeper.flush() // Step 86
-    const medalRow: [string, string][] = this.medalKeeper.earned.length ? [['<span class="medal"></span>Medals earned', this.medalKeeper.earned.map((m) => m.name).join(', ')]] : []
     if (this.state.mode === 'stand' && this.campaign) { // Last Stand (Step 56): the campaign is lost only when the last man falls (Step 77)
       const c = this.campaign
       this.campaignStore.wipe()
       this.combat.hud.setNight('')
-      this.combat.hud.gameOver([
-        ['Nights held', String(c.night - 1)],
-        ['Difficulty', difficulty().name],
-        ['Fell on night', `${c.night} at ${clock(this.nightT)} to dawn`],
-        ['Men still standing', `${this.squad.aliveCount} / ${this.squad.men.length}`],
-        ['Your kills', String(s.kills)],
-        ['Whole line\'s kills', String(c.kills + this.horde.killed - this.nightKills0)],
-        ['Times downed', String(this.timesDowned)],
-        ...medalRow,
-      ], () => location.reload(), this.turned ? 'The Trench Rot took you. The campaign is over' : 'The campaign is over', this.turned ? 'Turned' : 'Overrun')
+      this.showEnd(standCard(this.standEnd(null, c.night - 1, this.horde.killed - this.nightKills0)), 'Try again') // Step 88
       return
     }
     const held = Math.max(0, this.horde.wave - 1)
     const best = gameSave().data.best
     if (held > best) gameSave().update({ best: held })
-    const note = held > best && best > 0 ? `New best: ${held} waves held (was ${best})` : held > best ? '' : `Your best: ${best} wave${best === 1 ? '' : 's'} held`
-    const mins = Math.floor(this.time / 60), secs = Math.floor(this.time % 60)
-    const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0
-    this.combat.hud.gameOver([
-      ['Waves held', String(held)],
-      ['Difficulty', difficulty().name],
-      ['Time in the line', `${mins}:${String(secs).padStart(2, '0')}`],
-      ['Men still standing', `${this.squad.aliveCount} / ${this.squad.men.length}`],
-      ['Your kills', String(s.kills)],
-      ['Whole line\'s kills', String(this.horde.killed)],
-      ['Head shots', String(s.headshots)],
-      ['Limbs shot off', String(s.limbs)],
-      ['Times downed', String(this.timesDowned)],
-      ['Pay earned', this.wallet.earned.toLocaleString('en-GB')],
-      ['Accuracy', `${acc}%`],
-      ...(this.signalSent ? [['<span class="medal"></span>Signal sent', 'Mentioned in despatches'] as [string, string]] : []),
-      ...medalRow,
-    ], () => location.reload(), this.turned ? `The Trench Rot took you.${note ? ' ' + note : ''}` : note, this.turned ? 'Turned' : 'Overrun')
+    const q = this.signal.state // Step 88: the end card (rules/endcard.ts)
+    this.showEnd(holdCard({
+      rounds: held, difficulty: difficulty().name, seconds: this.time, alive: this.squad.aliveCount, squad: this.squad.men.length,
+      kills: s.kills, lineKills: this.horde.killed, headshots: s.headshots, limbs: s.limbs, downed: this.timesDowned,
+      pay: this.wallet.earned, hits: s.hits, shots: s.shots,
+      quest: this.signalSent ? 'sent' : q.phase === 'hunting' ? 'hunting' : 'calling', parts: q.carried, partsOf: q.parts.length,
+      medals: this.medalKeeper.earned.map((m) => m.name), turned: this.turned, best,
+    }), 'Try again')
+  }
+
+  /** Step 88: show an end card (rules/endcard.ts) with its Share button (endshare.ts). */
+  private showEnd(card: EndCard, again: string): void {
+    this.lastCard = card
+    this.combat.hud.gameOver(hudRows(card), () => location.reload(), card.note, card.title, again, { headline: card.headline, epitaph: card.epitaph, onShare: () => shareCard(card) })
+  }
+
+  /** Step 88: the men lost on earlier nights, by name (a save from before Step 88: the dead still in their places). */
+  private lostBefore(c: CampaignData): string[] {
+    return c.lost ?? c.dead.flatMap((i) => { const p = this.squad.men[i]?.person; return p ? [p.name] : [] })
+  }
+
+  /** Step 88: the men of the section who died tonight (not counting the man you are now), by name. */
+  private lostTonight(c: CampaignData): string[] {
+    return this.squad.men.flatMap((m, i) => (!m.alive && !c.dead.includes(i) && m.person && m.person.name !== this.you.name ? [m.person.name] : []))
+  }
+
+  /** Step 88: Last Stand's end, won (how) or lost (null); `tonight`: kills tonight not yet counted in the campaign. */
+  private standEnd(how: 'nights' | 'nests' | null, held: number, tonight: number): StandEnd {
+    const c = this.campaign!, s = this.combat.stats
+    const lost = how ? this.lostBefore(c) : menLost(this.lostBefore(c), this.lostTonight(c), [...(c.fallen ?? []), this.you.name])
+    return {
+      won: how, turned: this.turned, nights: held, fellOn: c.night, fellAt: clock(this.nightT), difficulty: difficulty().name,
+      alive: this.squad.aliveCount + (how ? 1 : 0), squad: this.squad.men.length + (how ? 1 : 0),
+      lost: how ? menLost(lost, [], c.fallen ?? []) : lost,
+      nests: this.nestsGone.length, nestsOf: NESTS.spots.length, orders: c.ordersDone ?? 0, hqMedals: c.medals ?? 0,
+      kills: s.kills, lineKills: c.kills + tonight, raids: c.raidsDone ?? 0, downed: this.timesDowned,
+      medals: this.medalKeeper.earned.map((m) => m.name),
+    }
   }
 }

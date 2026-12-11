@@ -85,6 +85,9 @@ export interface CampaignData {
   clearedOn: number
   /** Step 87: the difficulty the campaign was started on (kept for its whole run). */
   difficulty: DifficultyId
+  /** Step 88: the section's men lost, by name, in order (for the end card), and HQ orders done. */
+  lost?: string[]
+  ordersDone?: number
 }
 
 export function newCampaign(): CampaignData {
@@ -175,6 +178,8 @@ export function migrateCampaign(raw: unknown): CampaignData | null {
   if (Array.isArray(r.defences)) c.defences = r.defences.slice(0, 20)
   if (Array.isArray(r.fallen)) c.fallen = r.fallen.filter((x): x is string => typeof x === 'string').slice(0, 100)
   if (Array.isArray(r.health)) c.health = loadHealth(r.health, Math.min(100, r.health.length))
+  if (Array.isArray(r.lost)) c.lost = r.lost.filter((x): x is string => typeof x === 'string').slice(0, 100) // Step 88
+  if (typeof r.ordersDone === 'number' && isFinite(r.ordersDone)) c.ordersDone = Math.max(0, Math.floor(r.ordersDone))
   if (Array.isArray(r.short)) c.short = r.short.filter((x): x is Supply => (SUPPLY_IDS as string[]).includes(x as string))
   return c
 }

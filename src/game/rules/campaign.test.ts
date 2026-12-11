@@ -97,3 +97,11 @@ console.log('campaign tests passed')
   const c = newCampaign(); c.store = { stacks: [{ id: 'cloth', n: 3 }], pack: 'none' }
   assert.deepEqual(migrateCampaign(JSON.parse(JSON.stringify(c)))!.store, c.store)
 }
+// Step 88: the men lost by name and the orders done are kept (and cleaned); older saves have neither
+{
+  const c = migrateCampaign({ night: 5, lost: ['Hale', 3, 'Lin'], ordersDone: 2.8 })!
+  assert.deepEqual(c.lost, ['Hale', 'Lin']); assert.equal(c.ordersDone, 2)
+  const old = migrateCampaign({ night: 5 })!
+  assert.equal(old.lost, undefined); assert.equal(old.ordersDone, undefined)
+  assert.deepEqual(nightDone({ ...old, lost: ['Hale'] }, [], 0).lost, ['Hale'])
+}

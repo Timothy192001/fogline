@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 88: End screens
+Next up: Step 89: Hold the Line extras
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -92,7 +92,7 @@ Next up: Step 88: End screens
 | 85 | Last Stand campaign loop | DONE | see git log | rules/campaign.ts (+test: won at the dawn after night 14, or a whole night held after the night the last nest went; night 14 is the finale; save version 2: a version 1 save moves on with the new fields, and one with every nest gone counts them cleared the night before). The day screen's six tabs are all real (Supplies, Squad, Make, Base with the build queue and defences, Raids with nests, Orders). Night 14: 'the last night' banner, a Big Push of 60 at the small hours and the Mudborn rising halfway through the night (health for night 14). Won: a Relieved screen (nights held, how, men standing and lost, kills, raids, nests, medals; the save goes). Lost: the last man falls (Step 77) as before. Blow the fifth nest and the banner says to hold one more night. The mode screen's '(early)' and 'Bare bones' are gone. ?debug: G jumps to night 14, `?mode=stand&debug&night=14` starts a new campaign on night 14, X makes the whole section fall; `fogline.debugNight(n)` and `debugLose()`. Headless (phone): night 14 banner, Mudborn up and the Big Push in by the small hours, dawn → Relieved by holding, save wiped; a version 1 save at night 9 with every nest gone loaded as version 2 (cleared on night 8), Stand to, dawn → Relieved by the nests; debugLose → Overrun, save wiped; no console errors. The Mudborn's bar now sits under the compass (it covered it) and the end screen fits a sideways phone. perf (full run, waiting for the LODs): all in budget, worst burn 458k / 238, along-right 448k / 249, mid5 428k / 246, stand 433k / 239; touch-layout all clear. NEEDS PHONE TEST: open the game with ?mode=stand&debug&night=14 (no saved campaign) and play out the last night: check the Mudborn's bar, the Big Push, and the Relieved screen fit |
 | 86 | Medals and unlocks | NEEDS PHONE TEST | see git log | rules/medals.ts (+test): 9 medals (plan's 5 + First Night, Twenty Rounds, A Thousand Dead, Sapper) unlocking looks only: 6 faces, 4 helmet covers, 4 gun finishes, 3 title scenes; saved (`medals`, `kit`) with lifetime records; Records and medals page on the title. Headless: Stood Fast earned at round 10 (call-out, saved), Back to the Mud by a melee kill on the Mudborn (melee can now hit it), locked looks can't be chosen, chosen face / cover / finish worn in game. PHONE: Title > Records and medals: scroll, tap a look; check the medal call-out reads in a fight |
 | 87 | Difficulty | DONE | see git log | rules/difficulty.ts (+test): DIFFICULTY table (Quiet Sector, Hot Sector = as tuned, The Salient) multiplying zombie health, specials (and their caps), Last Stand supplies, Trench Rot speed, squad aim, read inside the rules so the sim follows; mode screen picker with one-line descriptions (saved; a campaign keeps its own). Headless: first shambler 150 hp Hot / 203 Salient; picker fits upright and sideways. Sim (`npm run sim -- diffs 100`) steady median 70 / 46 / 30, idle 10 / 7 / 3 |
-| 88 | End screens | TODO | | |
+| 88 | End screens | NEEDS PHONE TEST | see git log | PHONE: lose a Hold the Line run, tap Share: the share sheet should offer a picture of the card that looks right in Photos / Messages. rules/endcard.ts (+test: rows, order, number formats, men lost by name "Hale, Lin and 3 more", epitaph picked the same for the same ending) and endshare.ts (1080-wide dark-paper PNG; share sheet where files can be shared, else download). Headless: Hold, Last Stand lost and won cards on phone + portrait; Share gave real PNGs on both paths |
 | 89 | Hold the Line extras | TODO | | |
 | 90 | HUD pass | TODO | | |
 | 91 | Menus | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 88: End screens
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 87/100
+Done: 88/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

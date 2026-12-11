@@ -843,6 +843,16 @@ for all three; results in reference/balance.md). Chosen on the mode screen (engi
 save file's `difficulty`; a Last Stand campaign keeps its own (`CampaignData.difficulty`, older saves = hot) and Continue
 uses it. `?diff=quiet|hot|salient` in the address for testing. Game-over cards show it.
 
+**End screens (Step 88):** rules/endcard.ts (+test): `ENDCARD` (maxNames 6, shortStand 2, `epitaphs` won / fell /
+short / turned, original wording, file name), `holdCard(HoldEnd)` / `standCard(StandEnd)` -> `EndCard` (title,
+headline, note, epitaph, rows with a medal flag), `pickEpitaph(kind, seed)` (seed = nights*31 + line kills + men lost),
+`namesLine`, `hudRows`, `shareText`, `fileName`. game/endshare.ts: `SHARE_LOOK`, `drawCard(card)` on a 2D canvas,
+`shareCard(card)` -> navigator.share({files}) if canShare, else an `<a download>`; returns shared / saved / cancelled /
+failed. game.ts `showEnd(card, again)` used by Hold `gameOver()`, the Last Stand loss and `campaignWon()`; `lastCard`;
+`standEnd()`, `lostTonight()`, `lostBefore()`. Campaign save: optional `lost` (names, at each dawn) and `ordersDone`
+(judgeOrders). hud.ts `gameOver(..., { headline, epitaph, onShare })`. Test: `?test` then `fogline.gameOver()`;
+`?mode=stand&debug` then X; `fogline.campaignWon('nests', 11)`. Old saves only list the dead still in their places.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -939,6 +949,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- End cards: epitaph lines, names listed before "and N more", short-stand nights, share file name: `ENDCARD` (src/game/rules/endcard.ts); the shared picture's size, colours and fonts: `SHARE_LOOK` (src/game/endshare.ts).
 - Difficulty levels: names, lines and every multiplier: `DIFFICULTY` (src/game/rules/difficulty.ts).
 - Medals: what each takes and unlocks: `MEDALS` and `MEDAL_RULES` (src/game/rules/medals.ts); the looks: `COSMETICS`; helmet cover colours `HELMET_COVERS` (gear.ts); gun finish tints `FINISHES` (guns.ts); melee on the Mudborn `MELEE_ON_BOSS` (rules/melee.ts).
 - Turned squad men: the bite chance, how long until a man turns, what treating costs: `TURNING` (src/game/rules/turning.ts); Settings has an on/off for Hold the Line.

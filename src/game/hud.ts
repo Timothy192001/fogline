@@ -321,15 +321,24 @@ export class Hud {
     this.hurtEl.style.opacity = String(Math.min(1, this.hurtK + steady))
   }
 
-  gameOver(lines: [string, string][], onRestart: () => void, note = '', title = 'Overrun', again = 'Try again'): void {
+  gameOver(lines: [string, string][], onRestart: () => void, note = '', title = 'Overrun', again = 'Try again', end?: { headline?: string; epitaph?: string; onShare?: () => Promise<string> }): void {
     // clear anything still on screen so it doesn't show through the panel
     this.bannerEl.classList.remove('on'); this.bannerT = 0
     this.hideReport()
     this.callEl?.classList.remove('on'); this.callT = 0
     const o = document.createElement('div')
     o.className = 'overlay'
-    o.innerHTML = `<div class="panel over"><h2>${title}</h2>${note ? `<p class="note">${note}</p>` : ''}<table>${lines.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table><button class="big">${again}</button></div>`
-    o.querySelector('button')!.addEventListener('click', onRestart)
+    // Step 88: a headline ("You held for 6 nights"), an epitaph, and a Share button beside the main one
+    o.innerHTML = `<div class="panel over"><h2>${title}</h2>${end?.headline ? `<p class="head">${end.headline}</p>` : ''}${note ? `<p class="note">${note}</p>` : ''}${end?.epitaph ? `<p class="epitaph">“${end.epitaph}”</p>` : ''}<table>${lines.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table><div class="over-buttons"><button class="big again">${again}</button>${end?.onShare ? '<button class="big share">Share</button>' : ''}</div></div>`
+    o.querySelector('button.again')!.addEventListener('click', onRestart)
+    const sh = o.querySelector<HTMLButtonElement>('button.share')
+    if (sh && end?.onShare) {
+      const share = end.onShare
+      sh.addEventListener('click', () => {
+        sh.disabled = true
+        void share().then((r) => { sh.textContent = r === 'saved' ? 'Saved' : r === 'shared' ? 'Shared' : r === 'failed' ? 'Could not share' : 'Share' }).finally(() => { sh.disabled = false; setTimeout(() => { sh.textContent = 'Share' }, 2500) })
+      })
+    }
     this.hurtEl.parentElement!.append(o)
   }
 
