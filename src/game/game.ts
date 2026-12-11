@@ -106,6 +106,8 @@ import { craft, craftList, pooled, RECIPES, type Facilities, type RecipeId } fro
 import { DUMP, dropOff } from './rules/dump.ts'
 import { NET } from './rules/trenchnet.ts'
 import { buildDump } from './dump.ts'
+import { BASE, order, finishWork, upkeep, levels, jobs, slotAt, slotSize, type FacilityId } from './base.ts'
+import { FacilityModels } from './facilities.ts'
 import { Sacks } from './sacks.ts'
 import { SearchSpots } from './searchspots.ts'
 import { SEARCH, searchWay, type Spot } from './rules/search.ts'
@@ -297,6 +299,10 @@ export class Game {
   /** Step 63: the supply dump in the support line (its model, and what lies in its store). */
   dumpStore = new Inventory()
   private dumpMesh!: THREE.Mesh
+  /** Step 64: the facility models in the base slots, and where work goes on tonight (for the hammering). */
+  private facilityModels!: FacilityModels
+  private workSites: THREE.Vector3[] = []
+  private hammerT = 0
   private carryT = 0
   private phase: Phase = 'dusk'
   private boltT = 0
@@ -335,6 +341,7 @@ export class Game {
     this.day.onHandIn = () => this.handIn()
     this.day.onCraft = (id) => this.craftItem(id)
     this.day.onTake = (id) => this.takeFromDump(id)
+    this.day.onBuild = (i, id) => this.buildAt(i, id)
     this.invScreen.onCraft = (id) => this.craftItem(id)
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
@@ -378,6 +385,7 @@ export class Game {
     this.inv.load(null); this.sacks?.clear()
     this.search.group.visible = mode === 'stand'; this.search.reset()
     this.dumpMesh.visible = mode === 'stand'
+    this.facilityModels.mesh.visible = mode === 'stand'
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
     ;(this.stage.scene.fog as THREE.FogExp2).color.copy(this.fogBase); (this.stage.scene.background as THREE.Color).copy(this.fogBase)
     this.drops.clear(); this.dropRules.newRound(); this.dropRules.last = -1e9; this.buffs.clear(); this.applyBuffs()
@@ -395,6 +403,7 @@ export class Game {
     this.campaign = saved ?? newCampaign()
     this.gates.openAll(); this.ruin.openFree() // no Pay in Last Stand: the whole line is open
     this.dumpStore.load(this.campaign.store)
+    this.facilityModels.show(this.campaign.base, false)
     if (saved) this.inv.load(saved.inv)
     else for (const [id, n] of STARTING_KIT) this.inv.add(id, n)
     this.squad.reinforce(this.squad.men.length)
@@ -426,6 +435,14 @@ export class Game {
     this.stamina.value = STAMINA.max
     this.combat.vm.resupply()
     if (c.night > 1) this.grenadeBag.newRound()
+    // Step 64: a work party for each job ordered on the day screen, off the line till dawn
+    this.workSites = []
+    for (const i of jobs(c.base)) {
+      const [x, z] = slotAt(i), at = new THREE.Vector3(x, NET.floor, z)
+      const names = this.squad.sendWorkers(at, BASE.workers, slotSize(i) === 'large' ? 1.8 : 0.7)
+      if (names.length) this.workSites.push(at)
+    }
+    this.facilityModels.show(c.base, true)
     this.horde.startFlow(nightWave(c.night), { gap: () => flowGap(this.nightT), batch: () => flowBatch(c.night) })
     // Step 57: tonight's weather
     this.weather = rollWeather(Math.random(), c.night)
@@ -448,12 +465,18 @@ export class Game {
     const kills = this.horde.killed - this.nightKills0
     // Step 61: the night's cost to the section's supplies (men alive incl. you, kills, men to patch up)
     const alive = this.squad.men.filter((m) => m.alive)
-    const spent = spendNight(c.supplies, nightCost(alive.length + 1, kills, alive.filter((m) => m.hp < SQUAD.hp).length))
+    const spent = spendNight(c.supplies, addStock(nightCost(alive.length + 1, kills, alive.filter((m) => m.hp < SQUAD.hp).length), upkeep(c.base)))
+    // Step 64: tonight's building work is finished
+    const work = finishWork(c.base)
     this.campaign = nightDone(c, deadNow, kills)
     this.campaign.supplies = spent.stock
     this.campaign.short = spent.short
     this.campaign.inv = this.inv.toJSON()
     this.campaign.store = this.dumpStore.toJSON()
+    this.campaign.base = work.base
+    for (const i of work.done) { const s = work.base.slots[i]!; bus.emit('built', { slot: i, facility: s.id, level: s.level }) }
+    this.workSites = []
+    this.facilityModels.show(work.base, false)
     this.dismount()
     this.horde.clearField()
     this.squad.recallMedics()
@@ -482,6 +505,7 @@ export class Game {
       handIn: drop.add, storeIn: drop.store.reduce((a, s) => a + s.n, 0),
       store: this.dumpStore.grouped().flatMap((g) => g.items).map(({ id, n }) => ({ id, n, name: ITEMS[id].name })),
       craft: craftList(pooled(this.dumpStore, this.inv), this.facilities()),
+      base: c.base, upkeep: upkeep(c.base),
       menAlive: men.filter((m) => m.alive).length || men.length - c.dead.length, menAll: men.length || 24,
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
     })
@@ -639,7 +663,19 @@ export class Game {
   }
 
   /** Step 62: the facilities the section has built, with their levels (Step 64's base fills this in). */
-  facilities(): Facilities { return {} }
+  facilities(): Facilities { return this.campaign ? levels(this.campaign.base) : {} }
+
+  /** Step 64: order work at a base slot on the day screen (paid now, built in the next night). */
+  private buildAt(i: number, id?: FacilityId): void {
+    const c = this.campaign
+    if (!c) return
+    const r = order(c.base, i, c.supplies, id)
+    if (!r) return
+    c.base = r.base; c.supplies = r.stock
+    this.campaignStore.save(c)
+    this.audio.play('thud_wood', { volume: 0.5, group: 'effects' })
+    this.toDay()
+  }
 
   /** Step 62: make something from what you carry (from the Kit screen's Make tab or the day screen's). */
   private craftItem(id: RecipeId): void {
@@ -962,6 +998,12 @@ export class Game {
     // Last Stand (Step 56): the night runs on to dawn
     if (this.state.state === 'campaignNight' && this.campaign) {
       if (this.state.inGame && this.input.locked) this.nightT += dt
+      // Step 64: hammering at tonight's work sites (heard when you're near)
+      if (this.workSites.length && (this.hammerT -= dt) <= 0) {
+        this.hammerT = 0.45 + Math.random() * 0.5
+        const at = this.workSites[Math.floor(Math.random() * this.workSites.length)]
+        if (at.distanceTo(this.player.pos) < 30) this.audio.play('thud_wood', { at: at.clone(), volume: 0.35, ref: 3 })
+      }
       this.combat.hud.setNight(`Night ${this.campaign.night} · ${WEATHER[this.weather].name} · ${clock(this.nightT)} to dawn`)
       // Step 57: the phases of the night; at dawn they fall back into the fog
       const ph = phaseAt(this.nightT)
@@ -1217,6 +1259,7 @@ export class Game {
     // Step 63: the supply dump (Last Stand, at night): drop off what you carry
     this.dumpMesh = buildDump()
     this.stage.scene.add(this.dumpMesh)
+    this.facilityModels = new FacilityModels(this.stage.scene)
     this.interact.add({
       id: 'dump', at: new THREE.Vector3(DUMP.at[0], NET.floor, DUMP.at[1]), radius: DUMP.reach, button: 'DUMP',
       enabled: () => this.state.mode === 'stand' && this.state.state === 'campaignNight',

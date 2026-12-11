@@ -60,7 +60,8 @@ class Soldier implements Defender {
   /** Jolt when a zombie lands a blow (reactions.ts, Sound chat). */
   readonly react = new HitReact()
   /** Running to revive the player (Step 15): there, kneel for `REVIVE.time`, then back to his place. */
-  errand: { to: THREE.Vector3; phase: 'go' | 'revive' | 'back'; t: number; done: () => void } | null = null
+  /** Step 64: 'work': off the line for the night, hammering at a facility being built (till dawn). */
+  errand: { to: THREE.Vector3; phase: 'go' | 'revive' | 'back' | 'work'; t: number; done: () => void } | null = null
 
   constructor(readonly c: Character, readonly name: string, readonly home: THREE.Vector3) {
     dress(c, c.meta.gear ?? {})
@@ -129,6 +130,18 @@ class Soldier implements Defender {
     const dx = goal.x - this.pos.x, dz = goal.z - this.pos.z
     const d = Math.hypot(dx, dz)
     const stop = e.phase === 'go' ? REVIVE.reach : 0.05
+    if (e.phase === 'work') {
+      // Step 64: kneel at the job and hammer (a bob of the back, a beat of the hammer every ~0.6 s)
+      e.t += dt
+      this.body.play('Idle_Loop', 0.25)
+      this.body.update(dt)
+      const ax = new THREE.Vector3(Math.cos(this.c.root.rotation.y), 0, -Math.sin(this.c.root.rotation.y))
+      const beat = Math.max(0, Math.sin(e.t * 10.5))
+      this.body.twist('spine_02', ax, 0.45 + beat * 0.18); this.body.twist('spine_03', ax, 0.25 + beat * 0.12)
+      poseHands(this.body, dt, this.camDist, 'grip')
+      this.placeRifle()
+      return
+    }
     if (e.phase !== 'revive' && d > stop) {
       const step = Math.min(d - stop, REVIVE.speed * dt)
       this.pos.x += (dx / d) * step
@@ -370,8 +383,26 @@ export class Squad {
     return best.name
   }
 
+  /** Step 64: take `n` men off the line for the night to build at `at` (facing the back wall, spread along it).
+   *  They're there at once (sent back at dusk) and come back to the line at dawn. Returns their names. */
+  sendWorkers(at: THREE.Vector3, n: number, wide: number): string[] {
+    const free = this.men.filter((s) => s.alive && !s.errand)
+    // the men furthest along the line go (the middle stays strong)
+    free.sort((a, b) => Math.abs(b.home.x) - Math.abs(a.home.x))
+    const out: string[] = []
+    free.slice(0, n).forEach((s, k) => {
+      const x = at.x + (n > 1 ? (k / (n - 1) - 0.5) * wide : 0)
+      s.errand = { to: new THREE.Vector3(x, at.y, at.z), phase: 'work', t: k * 0.27, done: () => {} }
+      s.target = null
+      s.pos.set(x, at.y, at.z - 0.55)
+      s.c.root.rotation.y = 0 // facing +z, the back wall
+      out.push(s.name)
+    })
+    return out
+  }
+
   /** Call a medic off (the player died or got up alone). */
-  recallMedics(): void { for (const s of this.men) if (s.errand && s.errand.phase !== 'back') s.errand.phase = 'back' }
+  recallMedics(): void { for (const s of this.men) if (s.errand && s.errand.phase !== 'back' && s.errand.phase !== 'work') s.errand.phase = 'back' }
 
   /** Between waves: the dead are carried off and up to `n` fresh men come up the line. */
   reinforce(n: number): string[] {

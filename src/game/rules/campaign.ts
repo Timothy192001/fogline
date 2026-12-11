@@ -2,6 +2,7 @@
 // Plain code: no three, no page; the store is handed in (save.ts's SafeStore), so it can be tested.
 import type { KV } from '../save.ts'
 import { roundMakeup, type Kind } from './rounds.ts'
+import { newBase, loadBase, type BaseData } from '../base.ts'
 import { startStock, loadStock, SUPPLY_IDS, type Stock, type Supply } from './supplies.ts'
 
 /** Tim: change these. */
@@ -40,10 +41,12 @@ export interface CampaignData {
   short: Supply[]
   /** Step 63: what lies in the supply dump's store (inventory.ts `toJSON()` shape). */
   store: unknown
+  /** Step 64: the facilities in the base slots. */
+  base: BaseData
 }
 
 export function newCampaign(): CampaignData {
-  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null }
+  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase() }
 }
 
 /** A night is over at dawn: the next one, the men lost so far (no repeats, sorted), and the kills added up. */
@@ -97,6 +100,7 @@ export function migrateCampaign(raw: unknown): CampaignData | null {
   if (r.inv && typeof r.inv === 'object') c.inv = r.inv
   c.supplies = loadStock(r.supplies)
   if (r.store && typeof r.store === 'object') c.store = r.store
+  c.base = loadBase(r.base)
   if (Array.isArray(r.short)) c.short = r.short.filter((x): x is Supply => (SUPPLY_IDS as string[]).includes(x as string))
   return c
 }

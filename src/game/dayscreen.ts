@@ -2,6 +2,7 @@
 // Raids, Orders; Steps 61-85 fill them) and Stand to, which starts the next night. Plain DOM, styled in style.css.
 import type { CraftRow, RecipeId } from './crafting.ts'
 import { craftHtml } from './craftview.ts'
+import { BASE, FACILITY_IDS, slotSize, slotAt, whyNot, nextCost, beds, jobs, type BaseData, type FacilityId } from './base.ts'
 import { SUPPLIES, SUPPLY_IDS, nightsLeft, type Stock, type Supply } from './rules/supplies.ts'
 
 export interface DayInfo {
@@ -19,6 +20,10 @@ export interface DayInfo {
   /** Step 63: what dropping off at the dump would put in its store, and what's in it. */
   storeIn: number
   store: { id: string; name: string; n: number }[]
+  /** Step 64: the base's slots and facilities. */
+  base: BaseData
+  /** What the facilities use a day (counted into nights left). */
+  upkeep: Stock
   /** Step 62: the crafting list. */
   craft: CraftRow[]
 }
@@ -41,6 +46,8 @@ export class DayScreen {
   onHandIn: (() => void) | null = null
   onCraft: ((id: RecipeId) => void) | null = null
   onTake: ((id: string) => void) | null = null
+  /** Step 64: order work at a slot (a new facility, or the next level when `id` is missing). */
+  onBuild: ((slot: number, id?: FacilityId) => void) | null = null
 
   constructor(root: HTMLElement) {
     this.el = document.createElement('div')
@@ -57,6 +64,7 @@ export class DayScreen {
       else if (a === 'quit') this.onQuit?.()
       else if (a === 'handin') this.onHandIn?.()
       else if (a.startsWith('take-')) this.onTake?.(a.slice(5))
+      else if (a.startsWith('build-')) { const [, i, id] = a.split('-'); this.onBuild?.(Number(i), (id || undefined) as FacilityId | undefined) }
       else if (a.startsWith('tab-')) { this.tab = a.slice(4); this.draw() }
     })
   }
@@ -86,16 +94,43 @@ export class DayScreen {
           `<h3 class="day-h">In the dump</h3>` + (d.store.length ? `<div class="craft-list">${d.store.map((s) => `<div class="craft-row"><span class="craft-name">${s.name}${s.n > 1 ? ` <b>×${s.n}</b>` : ''}</span><button data-a="take-${s.id}">Take</button></div>`).join('')}</div>` : '<p class="dim">Nothing but the section\'s supplies. Crafting here uses what\'s in the dump too.</p>')
       }
       case 'make': return '<p class="dim">Make things from what you carry. Some need a facility in the line.</p>' + craftHtml(d.craft)
-      case 'base': return '<p class="dim">Aid Post, Workshop, Field Kitchen and bunks: coming soon.</p>'
+      case 'base': return this.baseTab()
       case 'raids': return '<p class="dim">Raids over the top: coming soon.</p>'
       default: return '<p class="dim">Orders from HQ on the field telephone: coming soon.</p>'
     }
   }
 
+  /** Step 64: the slots along the support trench: what stands in each, what it does, and work to order. */
+  private baseTab(): string {
+    const d = this.info!, b = d.base
+    const cost = (c: Partial<Stock> | null) => (c ? SUPPLY_IDS.filter((k) => c[k]).map((k) => `${c[k]} ${SUPPLIES.names[k].toLowerCase()}`).join(' + ') : '')
+    const up = (u: Partial<Stock>) => SUPPLY_IDS.filter((k) => u[k]).map((k) => `${u[k]} ${SUPPLIES.names[k].toLowerCase()}`).join(' + ')
+    const where = (i: number) => { const x = slotAt(i)[0]; return x < -10 ? 'west end' : x > 10 ? 'east end' : 'by the comm trench' }
+    const work = jobs(b).length, men = this.info!.menAlive + 1, bed = beds(b)
+    const rows = b.slots.map((s, i) => {
+      const size = slotSize(i)
+      if (!s) {
+        const opts = FACILITY_IDS.filter((id) => BASE.facilities[id].size === size).map((id) => {
+          const why = whyNot(b, i, d.supplies, id)
+          return `<button data-a="build-${i}-${id}"${why ? ' disabled' : ''} title="${why}">${BASE.facilities[id].name}<small>${cost(nextCost(b, i, id))}</small></button>`
+        }).join('')
+        return `<div class="slot empty"><span class="slot-name">${size === 'large' ? 'Large' : 'Small'} slot · ${where(i)}</span><div class="slot-opts">${opts}</div></div>`
+      }
+      const f = BASE.facilities[s.id], lv = s.level ? f.levels[s.level - 1] : null
+      const nxt = s.next ? `<em>Being built tonight${s.level ? ` (to level ${s.next})` : ''}: ${BASE.workers} men off the line</em>` : ''
+      const why = s.next ? '' : whyNot(b, i, d.supplies)
+      const upBtn = s.next || s.level >= f.levels.length ? '' : `<button data-a="build-${i}"${why ? ' disabled' : ''} title="${why}">Level ${s.level + 1}<small>${cost(nextCost(b, i))}</small></button>`
+      return `<div class="slot"><span class="slot-name">${f.name}${s.level ? ` · level ${s.level}` : ''}<i>${lv ? lv.does + (up(lv.upkeep) ? ` · uses ${up(lv.upkeep)} a day` : '') : f.levels[0].does}</i>${nxt}</span><div class="slot-opts">${upBtn}</div></div>`
+    }).join('')
+    return `<p class="dim">Build in the slots along the support trench with materials. Work is done in the next night by a party of ${BASE.workers} men a job, off the fire step till dawn.</p>` +
+      `<p>Beds: ${bed} for ${men} men${work ? ` · ${work} job${work === 1 ? '' : 's'} tonight` : ''}</p>` +
+      `<div class="slots">${rows}</div>`
+  }
+
   /** "3 nights" left of supply k at tonight's rate. */
   private left(k: Supply): string {
     const d = this.info!, men = d.menAlive + 1
-    const per = k === 'food' ? men * SUPPLIES.foodPerMan : k === 'fuel' ? SUPPLIES.fuelPerNight : k === 'ammo' ? men * SUPPLIES.ammoPerMan : 0
+    const per = (k === 'food' ? men * SUPPLIES.foodPerMan : k === 'fuel' ? SUPPLIES.fuelPerNight : k === 'ammo' ? men * SUPPLIES.ammoPerMan : 0) + (d.upkeep[k] ?? 0)
     if (!per) return k === 'materials' ? 'for building' : 'for the wounded'
     const n = nightsLeft(d.supplies[k], per)
     return n === 0 ? 'none left' : `${n} night${n === 1 ? '' : 's'}`

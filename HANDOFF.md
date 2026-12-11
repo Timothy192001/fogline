@@ -571,6 +571,20 @@ with Take buttons; day-screen crafting uses the store and what you carry togethe
 first). Packs (haversack +6 kg, large pack +12 kg) were already in the loot tables, including the raid tables
 `crashedPlane` and `artillery` for Step 81. Event `droppedOff`.
 
+**Facility slots (Step 64):** src/game/base.ts (`BASE`: 6 small and 3 large slot places along the support trench's
+back wall, men per work party, and the five facilities with 3 levels each: build cost, daily upkeep and what the level
+does; beds per level for bunks and shelters. `order`, `whyNot`, `nextCost`, `jobs`, `finishWork`, `upkeep`,
+`levels`, `beds`, `loadBase`, tested: costs, sizes, upgrades to 3, upkeep and beds of finished levels only, save
+round trip). Saved as `base` in the campaign. The day screen's **Base** tab lists the slots: build on an empty one
+(only the facilities that fit its size), or order the next level; paid at once. In the next night a work party of
+2 men a job leaves the fire step (`squad.sendWorkers`, errand phase `work`: kneeling and hammering at the slot, back
+at dawn; `recallMedics` leaves them), a timber frame stands there and you hear the hammering when near. At dawn the
+work is finished (event `built`) and its upkeep is added to each night's cost from then on. Models: src/game/
+facilities.ts, every slot merged into one mesh (1 draw call; stretchers, bench, stove, bunks, a tin lean-to, more
+with each level), Last Stand only. `game.facilities()` now returns the finished levels, so Workshop / Aid Post /
+Kitchen recipes unlock. Facilities so far: Aid Post, Workshop (large), Field Kitchen, Trench shelter (small), Dugout
+bunks (large); their effects come in Steps 65-67 (beds are counted on the Base tab but do nothing yet).
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -661,6 +675,7 @@ first). Packs (haversack +6 kg, large pack +12 kg) were already in the loot tabl
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Base: slot places, men per work party, each facility's cost, upkeep and beds per level: `BASE` (src/game/base.ts).
 - The supply dump: where it stands, how close you must be, and what you always keep: `DUMP` (src/game/rules/dump.ts).
 - Crafting: every recipe (what it makes, what it uses, which facility and level): `RECIPES` (src/game/crafting.ts).
 - Loot: rarity odds, finds per search, guards and every table in `LOOT` (src/game/loot.ts).
