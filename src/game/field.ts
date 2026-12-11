@@ -37,6 +37,8 @@ export const FIELD = {
   tile: 40,
   /** Replace the stand-in capsule men with the real models baked into lying poses (corpses.ts) once loaded. */
   realDead: true,
+  /** Seconds after the map is built before the bake starts. */
+  deadDelay: 4,
   far: 75,
   shadowZ: -40,
   /** Duckboard tracks out from the trench: start x, and how far they wander. */
@@ -558,11 +560,12 @@ export function placeField(f: FieldBuild, scene: THREE.Scene, add: (geos: THREE.
     lod.updateMatrixWorld(true)
   }
   // the real men, baked from the soldier and zombie models, replace the stand-ins once they've loaded
-  if (FIELD.realDead) void bakeCorpses().then((cs) => {
+  // a few seconds after loading (the bake loads the far models and takes a second or two), not during it
+  if (FIELD.realDead) setTimeout(() => void bakeCorpses().then((cs) => {
     if (!cs.length) return
     placeCorpses(cs, f, scene)
     for (const m of standIns) { scene.remove(m); m.geometry.dispose() }
-  }).catch(() => { /* keep the stand-ins */ })
+  }).catch(() => { /* keep the stand-ins */ }), FIELD.deadDelay * 1000)
 }
 
 /** Lay the baked bodies where the stand-ins lay: sunk into the mud, merged per material in FIELD.tile squares,
