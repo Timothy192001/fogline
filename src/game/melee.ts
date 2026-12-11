@@ -13,6 +13,8 @@ import type { PartId } from './limbs.ts'
 export class Melee {
   /** The melee weapon carried (Step 42); `butt` when none. */
   owned: MeleeId = 'butt'
+  /** Step 75: blows land this much harder (the Close Combat skill). */
+  dmgMul = 1
   /** The blow you strike now (the bayonet only on a rifle that takes it). */
   get def(): MeleeDef { const g = this.game.combat.vm.gun; return meleeFor(this.owned, g.id, !!g.lug) }
   /** The weapon carried, whatever is in your hands (its digging help). */
@@ -83,7 +85,7 @@ export class Melee {
     }
     if (kind === 'head' && z.kind === 'tank') { part = 'torso'; kind = 'torso' } // a tank's head is too high and too hard
     const md = meleeDamage(d, z.kind, kind)
-    const amount = md.amount, kills = md.kills || g.combat.sharp // Sharp Steel (Step 31)
+    const amount = md.amount * this.dmgMul, kills = md.kills || g.combat.sharp // Sharp Steel (Step 31); Close Combat skill (Step 75)
     this.dir.set(z.pos.x - p.x, 0, z.pos.z - p.z).normalize()
     const wasAlive = z.alive
     // the Brute's steel (Step 54): the blow rings off it

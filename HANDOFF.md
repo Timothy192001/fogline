@@ -695,7 +695,18 @@ nerve is updated every half second from `squad.mood` (fog, dark: set by game.upd
 scale food, upkeep and healing (`game.sectionNow()`), the men's nerve resets to yours plus a Drinker's bonus, and on
 every 4th night a new man takes the first dead man's place (`arrived`, shown on the Squad tab). The Squad tab
 (`peopleView`) lists everyone, "Traits at work" and bunks (the 10 dugout beds plus built ones, one is yours). Saved
-as `people` in the campaign. Skills (Step 75) are not in yet.
+as `people` in the campaign.
+
+**Skills by doing (Step 75, Last Stand):** src/game/rules/skills.ts (`SKILLS`: name, the boost per level, what it
+says; `SKILL`: the level thresholds, experience per deed, First Aid's healing per level, the manual's x2 for 2 nights;
+`levelOf`, `toNext`, `learn`, `boost`, `cut`, `weakest`, `best`, `loadSkills`, tested). Every `Person` has `skills`;
+yours are `game.skills`, saved as `me` (with the manual's `study` and nights left). `game.learnMe()` (nothing in
+Hold the Line) is fed by the bus (hits, kills, blows, searches, crafting: kitchen → Cooking, else Building; repairs),
+sprinting, bandaging and facilities finished at dawn; squad men learn Marksmanship from hits (squad.ts `fire`) and
+Building from a night's work. Effects: `updateNerve` sets the sway (tonics x Marksmanship), `melee.dmgMul`, stamina
+drain (tonics x Fitness) each frame; bandaging and search times are cut; `sectionNow()` folds in the best Building,
+Cooking and First Aid in the section; a man's Marksmanship raises his hit chance. A level-up shows a banner and
+emits `skillUp`. Training manuals now have a Read button.
 
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
@@ -787,6 +798,7 @@ as `people` in the campaign. Skills (Step 75) are not in yet.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Skills: how much each level gives, how fast they're learned, the level steps, the manual: `SKILLS`, `SKILL` (src/game/rules/skills.ts).
 - Squad traits: what they do, the name pool, how often a new man comes: `TRAITS`, `PEOPLE` (src/game/rules/people.ts).
 - Jams and snapped blades: when they start, how likely, how long clearing takes, the mud's extra wear: `WORKSHOP` (src/game/rules/workshop.ts); the weather's extra wear: `WEATHER.*.wear` (src/game/rules/night.ts).
 - Status icons: when each turns pale, amber, red, and the words a tap shows: `STATUS`, `STATUS_TIP` (src/game/rules/status.ts); where they sit: `.status` in src/style.css.

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { newSkills } from './skills.ts'
 import { PEOPLE, TRAITS, TRAIT_IDS, rollPerson, rollSquad, manEffects, sectionEffects, nerveHit, newManDue, loadPeople, type Person } from './people.ts'
 
 // a seeded random source
@@ -21,14 +22,14 @@ function seeded(s: number): () => number { return () => ((s = (s * 16807) % 2147
 }
 // traits change numbers
 {
-  const sharp: Person = { name: 'A', traits: ['sharp', 'strong'], nerve: 75 }
-  const plain: Person = { name: 'B', traits: ['cook', 'miner'], nerve: 75 }
+  const sharp: Person = { name: 'A', traits: ['sharp', 'strong'], nerve: 75, skills: newSkills() }
+  const plain: Person = { name: 'B', traits: ['cook', 'miner'], nerve: 75, skills: newSkills() }
   assert.equal(manEffects(sharp).hitMul, PEOPLE.sharpHit); assert.equal(manEffects(plain).hitMul, 1)
   assert.equal(manEffects(sharp).hurtMul, PEOPLE.strongHurt)
-  assert.equal(manEffects({ name: 'C', traits: ['jumpy', 'cook'], nerve: 75 }).badMul, PEOPLE.jumpyMul)
-  assert.equal(manEffects({ name: 'D', traits: ['steady', 'cook'], nerve: 75 }).badMul, PEOPLE.steadyMul)
-  assert.equal(manEffects({ name: 'E', traits: ['drinker', 'cook'], nerve: 75 }).dusk, PEOPLE.drinkerNerve)
-  const s = sectionEffects([sharp, plain, { name: 'F', traits: ['medic', 'drinker'], nerve: 75 }])
+  assert.equal(manEffects({ name: 'C', traits: ['jumpy', 'cook'], nerve: 75, skills: newSkills() }).badMul, PEOPLE.jumpyMul)
+  assert.equal(manEffects({ name: 'D', traits: ['steady', 'cook'], nerve: 75, skills: newSkills() }).badMul, PEOPLE.steadyMul)
+  assert.equal(manEffects({ name: 'E', traits: ['drinker', 'cook'], nerve: 75, skills: newSkills() }).dusk, PEOPLE.drinkerNerve)
+  const s = sectionEffects([sharp, plain, { name: 'F', traits: ['medic', 'drinker'], nerve: 75, skills: newSkills() }])
   assert.ok(Math.abs(s.foodMul - PEOPLE.cookFood * PEOPLE.drinkerFood) < 1e-9)
   assert.equal(s.upkeepMul, PEOPLE.minerUpkeep); assert.equal(s.healAdd, PEOPLE.medicHeal)
   assert.deepEqual(sectionEffects([sharp]), { foodMul: 1, upkeepMul: 1, healAdd: 0 })
@@ -42,5 +43,5 @@ assert.equal(newManDue(PEOPLE.newEvery + 1, 2), false)
 { const p = rollPerson(seeded(5), PEOPLE.names.slice(0, PEOPLE.names.length - 1)); assert.equal(p.name, PEOPLE.names[PEOPLE.names.length - 1]) }
 // loading
 assert.deepEqual(loadPeople('x'), [])
-assert.deepEqual(loadPeople([{ name: 'Hale', traits: ['sharp', 'nope', 'strong'], nerve: 300 }, null]), [{ name: 'Hale', traits: ['sharp', 'strong'], nerve: 100 }, { name: 'Private', traits: [], nerve: 75 }])
+assert.deepEqual(loadPeople([{ name: 'Hale', traits: ['sharp', 'nope', 'strong'], nerve: 300 }, null]), [{ name: 'Hale', traits: ['sharp', 'strong'], nerve: 100, skills: newSkills() }, { name: 'Private', traits: [], nerve: 75, skills: newSkills() }])
 console.log('people ok')

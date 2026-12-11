@@ -2,6 +2,7 @@
 // change things you can count (hits, nerve, healing, food, upkeep). The dead stay dead; a new man comes up the line
 // only every few nights (or when rescued, Step 81). Hold the Line keeps the simple squad.
 // Plain code: no three, no page.
+import { newSkills, loadSkills, type Skills } from './skills.ts'
 
 export type TraitId = 'steady' | 'jumpy' | 'strong' | 'cook' | 'miner' | 'medic' | 'sharp' | 'drinker'
 
@@ -41,7 +42,8 @@ export const PEOPLE = {
     'Ellis', 'Foyle', 'Garrow', 'Hart', 'Irwin', 'Jory', 'Keane', 'Lamb', 'Moss', 'Nash', 'Orme', 'Pike', 'Reid', 'Shaw', 'Toft', 'Ward'],
 }
 
-export interface Person { name: string; traits: TraitId[]; nerve: number }
+/** Step 75: `skills`: experience in each skill (skills.ts). */
+export interface Person { name: string; traits: TraitId[]; nerve: number; skills: Skills }
 
 /** A new man (`r`: a random 0..1 source), not reusing a name in `taken`. */
 export function rollPerson(r: () => number, taken: string[]): Person {
@@ -51,7 +53,7 @@ export function rollPerson(r: () => number, taken: string[]): Person {
   const a = TRAIT_IDS[Math.floor(r() * TRAIT_IDS.length) % TRAIT_IDS.length]!
   const ok = TRAIT_IDS.filter((t) => t !== a && !PEOPLE.clash.some(([x, y]) => (x === a && y === t) || (y === a && x === t)))
   const b = ok[Math.floor(r() * ok.length) % ok.length]!
-  return { name, traits: [a, b], nerve: 75 }
+  return { name, traits: [a, b], nerve: 75, skills: newSkills() }
 }
 
 /** A whole squad of `n`. */
@@ -96,6 +98,6 @@ export function loadPeople(raw: unknown): Person[] {
   return raw.slice(0, 100).map((x) => {
     const o = (x && typeof x === 'object' ? x : {}) as Partial<Person>
     const traits = Array.isArray(o.traits) ? o.traits.filter((t): t is TraitId => TRAIT_IDS.includes(t as TraitId)).slice(0, 2) : []
-    return { name: typeof o.name === 'string' && o.name ? o.name.slice(0, 24) : 'Private', traits, nerve: typeof o.nerve === 'number' && isFinite(o.nerve) ? Math.max(0, Math.min(100, o.nerve)) : 75 }
+    return { name: typeof o.name === 'string' && o.name ? o.name.slice(0, 24) : 'Private', traits, nerve: typeof o.nerve === 'number' && isFinite(o.nerve) ? Math.max(0, Math.min(100, o.nerve)) : 75, skills: loadSkills(o.skills) }
   })
 }

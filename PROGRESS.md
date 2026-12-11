@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 75: Skills by doing
+Next up: Step 76: Squad orders
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -79,7 +79,7 @@ Next up: Step 75: Skills by doing
 | 72 | Status icons | DONE | see git log | rules/status.ts (+test: nothing when all is well, each level, every icon has a tip); 8 original line pictograms (bleeding, Trench Rot, gas, out of breath, shaken, hungry, thirsty, tired), pale / amber / red (red pulses); tap or hover for what it means. Desktop: a column on the right edge; phones: upright a column under the ◧ button, sideways a row along the top. touch-layout now checks them (all 16 clear). NEEDS PHONE TEST: tap the thirsty icon in a Last Stand night; the tip should read and fade after about 2.5 s without turning the view |
 | 73 | Durability and jams | DONE | see git log | Wear from Step 66 now runs faster in rain / storm (night.ts WEATHER.wear) and out in the mud past the parapet (x1.25). workshop.ts (+test): below 30% a shot can jam (up to 12% at 0), below 30% a blade can snap (certain at 0). Jammed: the trigger only clicks, reload clears it (0.8 s roll-and-yank animation); repairs free a jam. A snapped blade drops you to the rifle butt. Off in Hold the Line. Headless: a worn-out rifle jammed in 4 shots, reload cleared it, a worn bayonet snapped. NEEDS PHONE TEST: with a jammed rifle press R; the gun rolls over, the bolt clacks and it fires again |
 | 74 | The squad as a community | DONE | see git log | rules/people.ts (+test): 48 names, 8 traits (Steady, Jumpy, Strong, Good Cook, Ex-Miner, Medic, Sharpshooter, Drinker), two each, never Steady+Jumpy; what each does in numbers. Last Stand men get a person each (saved as `people`): Sharpshooter hits x1.5, Strong takes x0.75, Jumpy / Steady scale the bad nerve pulls x1.6 / x0.5, a shaken man (nerve < 40) hits x0.6, a man dying shakes those within 25 m; a Good Cook cuts food x0.9, an Ex-Miner upkeep x0.8, a Medic +10% healing a day, Drinkers +15 nerve at dusk. Squad tab: everyone with traits, health, nerve, bunk; Traits at work. The dead stay dead; every 4th night a new man fills a dead man's place. Hold the Line keeps plain riflemen. Headless: 24 rolled and saved; a Strong man lost 15 of 20; in fog Jumpy 71 vs Steady 79 after 6 s; a cook 1.0 → 0.9; night 4 a new man replaced Hale |
-| 75 | Skills by doing | TODO | | |
+| 75 | Skills by doing | DONE | see git log | rules/skills.ts (+test: level curve 30/90/200/380/650, a night of shooting gives Marksmanship 1–2, manual x2, top stops, boosts). Seven skills for you and every squad man (saved in `people` and `me`): Marksmanship (less sway and nerve wander; squad men hit more), Close Combat (harder blows), Fitness (sprinting drains less), Building, First Aid (quicker bandaging; the section heals more), Scrounging (quicker searching), Cooking; the section uses its best Building / Cooking / First Aid. Learned from hits, kills, blows, sprinting, searching, crafting, repairs, facilities, bandaging; men learn Marksmanship from hits and Building from a night's work. A training manual (Read) doubles your weakest skill for 2 nights. Kit screen and Squad tab show levels. Headless: Marksmanship 3 → sway x0.82, Close Combat 2 → blows x1.16, Fitness 1 → drain x0.94, First Aid 5 → bandage 1.5 s; a man learned from 6 hits; saved |
 | 76 | Squad orders | TODO | | |
 | 77 | Play as someone else | TODO | | |
 | 78 | Turned squad men | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 75: Skills by doing
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 74/100
+Done: 75/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

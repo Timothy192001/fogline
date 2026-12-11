@@ -12,6 +12,7 @@ import { standGait, settleCorpse } from '../engine/gait.ts'
 import { HitReact } from './reactions.ts'
 import { SQUAD, REVIVE, squadHitChance, squadHitPart, squadDamage } from './rules/squad.ts'
 import { manEffects, nerveHit, type Person } from './rules/people.ts'
+import { SKILL, learn, levelOf, boost } from './rules/skills.ts'
 import { NERVE, settle, drift, jolt } from './rules/nerve.ts'
 import { buildGun } from './guns.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -356,8 +357,9 @@ export class Squad {
     if (s.camDist < 14) { this.light.position.copy(m); this.light.intensity = 30 }
     // did it hit? better close up, worse in fog, better if they've been aiming at this one a while
     const d = s.pos.distanceTo(z.pos)
-    const p = squadHitChance(d, s.skill, z.crawling) * s.fx.hitMul * nerveHit(s.nerve) // Step 74: a Sharpshooter hits more, a shaken man less
+    const p = squadHitChance(d, s.skill, z.crawling) * s.fx.hitMul * nerveHit(s.nerve) * (s.person ? boost('marks', levelOf(s.person.skills.marks)) : 1) // Step 74: a Sharpshooter hits more, a shaken man less; Step 75: Marksmanship
     if (Math.random() > p) return
+    if (s.person) learn(s.person.skills, 'marks', SKILL.xp.squadHit) // Step 75: better with practice
     const r = Math.random()
     const where = squadHitPart(r)
     const part: PartId = where === 'limb' ? (['upperarm_l', 'upperarm_r', 'thigh_l', 'thigh_r', 'forearm_l', 'shin_r'] as PartId[])[(Math.random() * 6) | 0] : where

@@ -29,6 +29,8 @@ export interface InvView {
   needs: string
   /** Step 71: '' when steady. */
   nerve: string
+  /** Step 75: your skills ('' none yet). */
+  skills: string
 }
 
 export class InvScreen {
@@ -79,6 +81,7 @@ export class InvScreen {
           <span class="inv-kg${over ? ' over' : ''}">${kg(v.kg)} / ${kg(v.limit)} kg${over ? ' · slowed' : ''}</span>
           <button data-close class="inv-x" aria-label="Close">✕</button></div>
         ${v.live ? '<p class="inv-live">The fight goes on while you look</p>' : ''}
+        ${v.skills ? `<p class="inv-skills">${v.skills}</p>` : ''}
         ${v.nerve ? `<p class="inv-needs">Nerve: ${v.nerve}. Stay near lanterns and your men${v.live ? ', or take a tot of rum' : ''}</p>` : ''}
         ${v.needs ? `<p class="inv-needs">${v.needs}: eat a ration, drink from a water can</p>` : ''}
         <div class="inv-tabs"><button data-tab="kit" class="${this.tab === 'kit' ? 'on' : ''}">Kit</button><button data-tab="make" class="${this.tab === 'make' ? 'on' : ''}">Make${v.craft.filter((r) => !r.why).length ? ` (${v.craft.filter((r) => !r.why).length})` : ''}</button></div>
@@ -117,6 +120,7 @@ export function itemActs(id: ItemId, worn: boolean): [string, string][] {
   if (t === 'ammo') acts.push(['use', 'Load'])
   else if (t === 'medical' && id !== 'sample') acts.push(['use', 'Use'])
   else if (t === 'food') acts.push(['use', id === 'water' ? 'Drink' : id === 'rum' ? 'Drink' : 'Eat'])
+  else if (id === 'manual') acts.push(['use', 'Read'])
   else if (id === 'haversack' || id === 'largePack') acts.push(['use', worn ? 'Take off' : 'Wear'])
   acts.push(['drop', 'Drop'])
   return acts

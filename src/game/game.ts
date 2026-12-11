@@ -115,6 +115,7 @@ import { healDay, isWounded, AID } from './rules/aidpost.ts'
 import { ROT, Rot, type RotSigns } from './rules/rot.ts'
 import { fresh, rise, consume, restDay, needEffects, needWord, loadNeeds, NEED_IDS, type NeedLevels } from './needs.ts'
 import { statusIcons } from './rules/status.ts'
+import { SKILL, SKILLS, SKILL_IDS, newSkills, loadSkills, levelOf, toNext, learn, boost, cut, weakest, best, type SkillId, type Skills } from './rules/skills.ts'
 import { TRAITS, rollPerson, sectionEffects, newManDue, loadPeople, type Person } from './rules/people.ts'
 import { NERVE, settle, drift, jolt, dawnNerve, nerveEffects, nerveWord, loadNerve, type NerveEffects } from './rules/nerve.ts'
 import { WOUNDS, Wounds, woundKind, woundPart, type Part, type WoundKind } from './wounds.ts'
@@ -345,6 +346,14 @@ export class Game {
   private tonicReload = 1
   /** Step 74: who came up the line this dawn ('' none). */
   private arrived = ''
+  /** Step 75: your skills (Last Stand), the one a manual is teaching faster and for how many more nights, and what the
+   *  tonics set (the skills scale on top). */
+  skills: Skills = newSkills()
+  private study: SkillId | null = null
+  private studyNights = 0
+  private tonicSway = 1
+  private tonicDrain = 1
+  private steadyMul = 1
   get maxHp(): number { return Math.round(PLAYER.hp * this.rotSigns.health) }
   private carryT = 0
   private phase: Phase = 'dusk'
@@ -429,6 +438,7 @@ export class Game {
     this.inv.load(null); this.sacks?.clear()
     this.wounds.clear(); this.bandageT = 0; this.rot.cure()
     this.nerve = NERVE.start; this.deadSeen.clear()
+    this.skills = newSkills(); this.study = null; this.studyNights = 0
     this.squad.setPeople(null) // Step 74: Hold the Line's plain riflemen (Last Stand gives them their people below)
     this.combat.vm.jams.clear(); this.combat.vm.clearTime = WORKSHOP.clearSec
     this.search.group.visible = mode === 'stand'; this.search.reset()
@@ -466,6 +476,8 @@ export class Game {
     while (people.length < this.squad.men.length) people.push(rollPerson(Math.random, people.map((p) => p.name)))
     this.campaign.people = people
     this.squad.setPeople(people)
+    { const me = (this.campaign.me ?? {}) as { skills?: unknown; study?: unknown; nights?: unknown } // Step 75: your skills
+      this.skills = loadSkills(me.skills); this.study = SKILL_IDS.includes(me.study as SkillId) ? me.study as SkillId : null; this.studyNights = typeof me.nights === 'number' ? me.nights : 0 }
     this.campaign.health.forEach((h, i) => { const m = this.squad.men[i]; if (m?.alive) m.hp = Math.max(1, Math.round(h * SQUAD.hp)) })
     this.campaignStore.save(this.campaign)
     if (saved) this.toDay()
@@ -564,6 +576,11 @@ export class Game {
     this.squad.recallMedics()
     // Step 65: the day's healing (an Aid Post finished tonight is ready for it; out of medicine it can't work)
     const aidLv = levels(work.base).aidPost ?? 0, medOK = !spent.short.includes('medicine')
+    // Step 75: the men who built tonight learned Building; the facilities you ordered taught you; a manual's nights run down
+    for (const m of this.squad.men) if (m.alive && m.person && m.errand?.phase === 'work') learn(m.person.skills, 'building', SKILL.xp.work)
+    for (let i = 0; i < work.done.length; i++) this.learnMe('building', SKILL.xp.build)
+    if (this.studyNights > 0 && --this.studyNights === 0) this.study = null
+    this.campaign.me = { skills: { ...this.skills }, study: this.study, nights: this.studyNights }
     this.squad.dawn((hp) => Math.min(SQUAD.hp, Math.round(healDay(hp, SQUAD.hp, aidLv, medOK) + (SQUAD.hp - hp) * sec.healAdd))) // Step 74: a Medic helps
     // Step 74: the men's nerve after the day (a Drinker's steadier); every few nights a new man comes up the line
     const people = this.squad.men.map((m) => m.person!).filter(Boolean)
@@ -622,12 +639,13 @@ export class Game {
     const rows = this.squad.men.map((m) => {
       const alive = m.alive && !c.dead.includes(this.squad.men.indexOf(m))
       const bunk = alive && bunks > 0 ? (bunks--, true) : false
-      return { name: m.name, traits: (m.person?.traits ?? []).map((t) => TRAITS[t].name), pct: alive ? Math.round((m.hp / SQUAD.hp) * 100) : 0, nerve: alive ? nerveWord(m.nerve) || 'Steady' : '', bunk, alive }
+      const sk = m.person ? SKILL_IDS.filter((k) => levelOf(m.person!.skills[k]) > 0).sort((a, b) => m.person!.skills[b] - m.person!.skills[a]).slice(0, 2).map((k) => `${SKILLS[k].name} ${levelOf(m.person!.skills[k])}`).join(', ') : ''
+      return { skills: sk, name: m.name, traits: (m.person?.traits ?? []).map((t) => TRAITS[t].name), pct: alive ? Math.round((m.hp / SQUAD.hp) * 100) : 0, nerve: alive ? nerveWord(m.nerve) || 'Steady' : '', bunk, alive }
     })
     const living = this.squad.men.flatMap((m) => (m.alive && m.person ? [m.person] : []))
     const at = (t: Person['traits'][number]) => living.filter((p) => p.traits.includes(t)).map((p) => p.name)
     const works = (['medic', 'cook', 'miner', 'sharp', 'strong', 'drinker', 'steady', 'jumpy'] as const).flatMap((t) => { const who = at(t); return who.length ? [`${TRAITS[t].name} (${who.slice(0, 4).join(', ')}${who.length > 4 ? '…' : ''}): ${TRAITS[t].does}`] : [] })
-    return { rows, works }
+    return { rows, works, me: this.skillsLine() }
   }
 
   /** Step 58: weigh what's carried every quarter second; say so once when it starts to slow you. */
@@ -675,7 +693,7 @@ export class Game {
       rows: g.items.map(({ id, n }) => ({ key: id, name: ITEMS[id].name + (this.inv.pack === id ? ' (worn)' : ''), n, kg: ITEMS[id].kg * n, note: ITEMS[id].note, acts: itemActs(id, this.inv.pack === id) })),
     }))]
     const needs = this.state.mode === 'stand' ? NEED_IDS.map((k) => needWord(k, this.needs[k])).filter(Boolean).join(' · ') : ''
-    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand', craft: craftList(this.inv, this.facilities()), wounds: this.wounds.toJSON(), needs, nerve: nerveWord(this.nerve) }
+    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand', craft: craftList(this.inv, this.facilities()), wounds: this.wounds.toJSON(), needs, nerve: nerveWord(this.nerve), skills: this.skillsLine() }
   }
 
   private invAction(key: string, act: string): void {
@@ -722,9 +740,9 @@ export class Game {
         if (this.bandageT > 0) return 'Already bandaging'
         if (this.downed) return 'Not while you are down'
         if (!this.wounds.worst() && this.hp >= this.maxHp) return 'You are not hurt'
-        this.inv.remove(id); this.bandageT = WOUNDS.bandageTime
+        this.inv.remove(id); this.bandageT = WOUNDS.bandageTime * cut('firstAid', this.lv('firstAid')) // Step 75: First Aid
         this.audio.play('paper', { volume: 0.5, group: 'effects' })
-        return `Bandaging (${WOUNDS.bandageTime} s, no shooting)`
+        return `Bandaging (${Math.round(this.bandageT * 10) / 10} s, no shooting)`
       }
       case 'medicine': return heal(USE.medicine, 'Patched up')
       case 'splint': return 'Nothing broken'
@@ -742,6 +760,12 @@ export class Game {
         this.audio.play('cork', { volume: 0.5, group: 'effects' })
         bus.emit('rotCured', { by: 'serum' })
         return 'Serum: the Trench Rot is gone'
+      }
+      case 'manual': { // Step 75: learn your weakest skill twice as fast for two nights
+        if (this.state.mode !== 'stand') return 'Nothing to learn here'
+        this.inv.remove(id); this.audio.play('paper', { volume: 0.5, group: 'effects' })
+        this.study = weakest(this.skills); this.studyNights = SKILL.manualNights
+        return `You read up on ${SKILLS[this.study].name}: you learn it twice as fast for ${SKILL.manualNights} nights`
       }
       case 'ration': case 'water': case 'rum': {
         this.inv.remove(id); this.audio.play('cork', { volume: 0.4, group: 'effects' })
@@ -1189,6 +1213,15 @@ export class Game {
       }
     })
     bus.on('zombieHit', (e) => { if (e.weapon === 'melee' && e.by === 'player') this.bladeBlow() })
+    // Step 75: learning by doing (Last Stand: learnMe does nothing in Hold the Line)
+    bus.on('zombieHit', (e) => {
+      if (e.by !== 'player') return
+      if (e.weapon === 'melee') this.learnMe('close', SKILL.xp.blow)
+      else this.learnMe('marks', SKILL.xp.hit + (e.result === 'head' ? SKILL.xp.head : 0) + (e.result !== 'hit' ? SKILL.xp.kill : 0))
+    })
+    bus.on('searched', (e) => this.learnMe('scrounging', e.items * SKILL.xp.find))
+    bus.on('crafted', (e) => { const at = RECIPES[e.recipe as RecipeId]?.at; if (at === 'kitchen') this.learnMe('cooking', SKILL.xp.cook); else this.learnMe('building', SKILL.xp.craft) })
+    bus.on('repaired', () => this.learnMe('building', SKILL.xp.repair))
     bus.on('noise', (n) => this.horde.hear(n)) // Step 47: zombies listen
     bus.on('gasBurst', (b) => this.gas.add(b.at.x, b.at.y, b.at.z)) // Step 51: a Gasbag burst
     bus.on('roar', (r) => this.audio.play('roar', { at: new THREE.Vector3(r.at.x, r.at.y, r.at.z), ref: 10, volume: 1, group: 'voice', rate: 0.85 })) // Step 54
@@ -1302,7 +1335,7 @@ export class Game {
       if (this.gasNow > 0 && !this.masked) { c.lookYaw += Math.sin(this.time * 5.1) * GAS.sway * this.gasNow; c.lookPitch += Math.sin(this.time * 3.3 + 1) * GAS.sway * this.gasNow }
       if (this.aimShake > 0) { c.lookYaw += Math.sin(this.time * 1.7) * this.aimShake; c.lookPitch += Math.sin(this.time * 2.3 + 2) * this.aimShake * 0.7 } // Step 70: hungry, thirsty, tired
       const nf = this.nerveFx // Step 71: low nerve: the aim wanders; very low, the hands shake
-      if (nf.shake > 0) { c.lookYaw += Math.sin(this.time * 1.3 + 4) * nf.shake; c.lookPitch += Math.sin(this.time * 1.9 + 1) * nf.shake * 0.6 }
+      if (nf.shake > 0) { c.lookYaw += Math.sin(this.time * 1.3 + 4) * nf.shake * this.steadyMul; c.lookPitch += Math.sin(this.time * 1.9 + 1) * nf.shake * 0.6 * this.steadyMul } // (Step 75: Marksmanship steadies it)
       if (nf.tremor > 0) { c.lookYaw += Math.sin(this.time * 23) * nf.tremor; c.lookPitch += Math.sin(this.time * 19 + 3) * nf.tremor }
       // a Howler's scream close by (Step 50): the view swims and the aim drags
       if (this.howlStun > 0) {
@@ -1329,6 +1362,7 @@ export class Game {
       this.player.update(dt, c)
       this.feet.update(dt)
       this.stamina.update(dt, { sprinting: this.player.sprinting && this.player.speed > 1, climbing: this.player.climbing })
+      if (this.player.sprinting && this.player.speed > 1) this.learnMe('fitness', SKILL.xp.sprintSec * dt) // Step 75
       { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = this.downed ? Math.min(w.slow, DOWN.crawl) : w.slow; if (w.hurt && !this.over) { this.hurt(w.hurt); if (this.time - this.wireWoundT > 3) { this.wireWoundT = this.time; this.wound(false, true) } } } // Sound chat: wire; Step 68: it scratches and cuts
       if (this.muddyT > 0) { this.muddyT -= dt; this.player.slow = Math.min(this.player.slow, MUDBORN.bomb.slow) } // Step 55: covered in the Mudborn's mud
       this.updateCarry(dt)
@@ -1559,7 +1593,7 @@ export class Game {
       id: `search-${s.id}`, at: this.search.base[i], radius: SEARCH.reach, button: 'SEARCH',
       enabled: () => this.state.mode === 'stand' && !this.search.searched.has(s.id),
       label: () => `search the ${SPOT_NAME[s.place]}${this.player.crouching ? ' carefully' : ' quickly (noisy; crouch to go careful)'}`,
-      hold: () => SEARCH.time[searchWay(this.player.crouching)],
+      hold: () => SEARCH.time[searchWay(this.player.crouching)] * cut('scrounging', this.lv('scrounging')), // Step 75: Scrounging
       use: () => this.searchSpot(s, i),
     }))
     this.sacks.onTake = (items) => { for (const s of items) this.inv.add(s.id, s.n) }
@@ -2089,7 +2123,7 @@ export class Game {
   private applyTonics(): void {
     const e = this.tonics.set.effects({ carry: RACKS.carry })
     const vm = this.combat.vm
-    this.tonicReload = e.reloadMul
+    this.tonicReload = e.reloadMul; this.tonicSway = e.swayMul; this.tonicDrain = e.drainMul
     vm.reloadMul = e.reloadMul * this.nerveFx.reloadMul; vm.swayMul = e.swayMul; vm.kickMul = e.kickMul
     this.stamina.drainMul = e.drainMul; this.stamina.refillMul = e.refillMul
     this.selfRevive = e.selfRevive
@@ -2162,9 +2196,33 @@ export class Game {
     }
   }
 
-  /** Step 74: what the living men's traits do for the section. */
+  /** Step 74: what the living men's traits do for the section (Step 75: and the best Building, Cooking and First Aid
+   *  among them and you). */
   private sectionNow(): ReturnType<typeof sectionEffects> {
-    return sectionEffects(this.squad.men.flatMap((m) => (m.alive && m.person ? [m.person] : [])))
+    const living = this.squad.men.flatMap((m) => (m.alive && m.person ? [m.person] : []))
+    const e = sectionEffects(living)
+    const all = [this.skills, ...living.map((p) => p.skills)]
+    return { foodMul: e.foodMul * cut('cooking', best(all, 'cooking')), upkeepMul: e.upkeepMul * cut('building', best(all, 'building')), healAdd: e.healAdd + SKILL.healPer * best(all, 'firstAid') }
+  }
+
+  /** Step 75: your level in a skill (0 in Hold the Line). */
+  private lv(id: SkillId): number { return this.state.mode === 'stand' && this.campaign ? levelOf(this.skills[id]) : 0 }
+
+  /** Step 75: you learn by doing (Last Stand); a manual doubles what you learn of the skill it teaches. */
+  private learnMe(id: SkillId, n: number): void {
+    if (this.state.mode !== 'stand' || !this.campaign) return
+    const up = learn(this.skills, id, n, this.study === id && this.studyNights > 0 ? SKILL.manual : 1)
+    if (up) {
+      this.combat.hud.banner(`${SKILLS[id].name} ${up}`, SKILLS[id].does, 2.2)
+      bus.emit('skillUp', { who: 'you', skill: id, level: up })
+    }
+  }
+
+  /** Step 75: what your skills say on the Kit screen. */
+  private skillsLine(): string {
+    if (this.state.mode !== 'stand') return ''
+    const got = SKILL_IDS.filter((k) => this.skills[k] > 0).map((k) => `${SKILLS[k].name} ${levelOf(this.skills[k])} <i>(${Math.round(toNext(this.skills[k]) * 100)}%)</i>`)
+    return (got.length ? `Skills: ${got.join(' · ')}` : 'Skills: none yet. You learn by doing') + (this.study && this.studyNights > 0 ? `. Studying ${SKILLS[this.study].name} (x${SKILL.manual}, ${this.studyNights} night${this.studyNights === 1 ? '' : 's'})` : '')
   }
 
   /** Step 73: how fast weapons wear now: the night's weather, and the mud out past the parapet. */
@@ -2195,6 +2253,11 @@ export class Game {
     }
     const fx = this.nerveFx = nerveEffects(this.over ? NERVE.start : this.nerve)
     this.combat.vm.reloadMul = this.tonicReload * fx.reloadMul
+    // Step 75: your skills at work
+    this.steadyMul = cut('marks', this.lv('marks'))
+    this.combat.vm.swayMul = this.tonicSway * this.steadyMul
+    this.melee.dmgMul = boost('close', this.lv('close'))
+    this.stamina.drainMul = this.tonicDrain * cut('fitness', this.lv('fitness'))
     if (!this.downed && Math.abs(fx.muffle - this.nerveMuffle) > 0.01) { this.nerveMuffle = fx.muffle; this.audio.muffle(fx.muffle) }
     if (this.downed) this.nerveMuffle = -1
     this.nerveHeartT -= dt
@@ -2206,6 +2269,7 @@ export class Game {
 
   /** Step 68: the bandage is on. */
   private finishBandage(): void {
+    this.learnMe('firstAid', SKILL.xp.bandage)
     const w = this.wounds.bandage()
     this.hp = Math.min(this.maxHp, this.hp + USE.bandage)
     this.combat.hud.banner('', w ? `${w.kind === 'cut' ? 'Cut' : w.kind === 'bite' ? 'Bite' : 'Scratch'} on your ${PART_NAME[w.part]} bandaged` : 'Patched up', 1.8)

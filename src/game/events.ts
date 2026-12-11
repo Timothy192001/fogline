@@ -27,6 +27,8 @@ export interface GameEvents {
   /** Step 73: a worn gun jammed; a worn blade snapped. */
   jammed: { weapon: string }
   broke: { weapon: string }
+  /** Step 75: a skill went up a level. */
+  skillUp: { who: string; skill: string; level: number }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

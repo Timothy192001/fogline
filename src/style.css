@@ -359,6 +359,8 @@ body.scoping .cross { display: none; }
 .rot-edge { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.5s; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(70,110,40,0.28) 82%, rgba(50,90,25,0.55) 100%); }
 #ui.touch-on .hp .bleed { left: calc(100% + 8px); top: 9px; margin-top: 0; white-space: nowrap; }
 .inv-needs { margin: 2px 0 0; font-size: 12px; color: #e0a060; }
+.inv-skills { margin: 2px 0 0; font-size: 12px; color: var(--dim, #a8a290); }
+.inv-skills i { opacity: 0.7; font-style: normal; }
 /* Step 72: status icons on the right edge (pale, amber, red); a tap or hover tells what one means */
 .status { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 30%; display: flex; flex-direction: column; gap: 6px; pointer-events: none; z-index: 3; }
 .status span { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: rgba(0,0,0,0.38); border: 1px solid rgba(232,226,208,0.22); pointer-events: auto; color: #d8d2c0; opacity: 0.8; }

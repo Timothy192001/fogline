@@ -37,7 +37,7 @@ export interface DayInfo {
   craft: CraftRow[]
   /** Step 74: everyone in the section (traits, health %, nerve word, a bunk or not), what their traits are doing, and
    *  who came up the line this dawn. */
-  people: { rows: { name: string; traits: string[]; pct: number; nerve: string; bunk: boolean; alive: boolean }[]; works: string[] }
+  people: { rows: { name: string; traits: string[]; skills: string; pct: number; nerve: string; bunk: boolean; alive: boolean }[]; works: string[]; me: string }
   arrived: string
 }
 
@@ -104,7 +104,8 @@ export class DayScreen {
           (d.arrived ? `<p class="good">${d.arrived}</p>` : '') +
           `<p class="dim">${d.aid.level ? `Aid Post level ${d.aid.level}: wounds heal ${Math.round(d.aid.heal[d.aid.level] * 100)}% a day${d.aid.medicine ? '' : ' <span class="warn">but there is no medicine</span>'}.` : `No Aid Post: wounds heal ${Math.round(d.aid.heal[0] * 100)}% a day. Build one on the Base tab.`}${d.wounded.length ? ` ${d.wounded.length} wounded ${d.wounded.length === 1 ? 'man starts' : 'men start'} the night hurt.` : ''}</p>` +
           (P.works.length ? `<h3 class="day-h">Traits at work</h3><ul class="traits">${P.works.map((w) => `<li>${w}</li>`).join('')}</ul>` : '') +
-          `<h3 class="day-h">The section</h3><div class="men">${P.rows.map((m) => `<div class="man${m.alive ? '' : ' dead'}"><b>${m.name}</b><span class="dim">${m.traits.join(' · ')}</span>${m.alive ? `<span class="${m.pct < 60 ? 'warn' : ''}">${m.pct}%</span><span class="${m.nerve === 'Shaken' || m.nerve === 'Panicking' ? 'warn' : 'dim'}">${m.nerve}</span><span class="dim">${m.bunk ? 'bunk' : 'no bunk'}</span>` : '<span class="dim">fallen</span>'}</div>`).join('')}</div>` +
+          `<h3 class="day-h">You</h3><p class="dim">${P.me}</p>` +
+          `<h3 class="day-h">The section</h3><div class="men">${P.rows.map((m) => `<div class="man${m.alive ? '' : ' dead'}"><b>${m.name}</b><span class="dim">${m.traits.join(' · ')}${m.skills ? `<br><i>${m.skills}</i>` : ''}</span>${m.alive ? `<span class="${m.pct < 60 ? 'warn' : ''}">${m.pct}%</span><span class="${m.nerve === 'Shaken' || m.nerve === 'Panicking' ? 'warn' : 'dim'}">${m.nerve}</span><span class="dim">${m.bunk ? 'bunk' : 'no bunk'}</span>` : '<span class="dim">fallen</span>'}</div>`).join('')}</div>` +
           '<p class="dim">A new man comes up the line every few nights to fill a dead man\'s place.</p>'
       }
       case 'supplies': {
