@@ -14,6 +14,7 @@ import { SQUAD, REVIVE, squadHitChance, squadHitPart, squadDamage } from './rule
 import { manEffects, nerveHit, type Person } from './rules/people.ts'
 import { SKILL, learn, levelOf, boost } from './rules/skills.ts'
 import { ORDERS, followPace, type OrderId } from './rules/orders.ts'
+import { TURNING, turnStep } from './rules/turning.ts'
 import { NERVE, settle, drift, jolt } from './rules/nerve.ts'
 import { buildGun } from './guns.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -39,6 +40,7 @@ const LINES = {
   tank: ['Big one coming!', "That one's huge — pour it on!", 'Brute in the fog!'],
   reload: ['Reloading!', 'Changing clips!', 'Cover me, reloading!'],
   down: ['Man down!', "They've got {n}!", '{n}’s down!'],
+  turned: ['{n} has turned!', "{n}'s turned! Shoot him!", "It's {n} — he's one of them!"],
   close: ["They're in the trench!", 'In the trench! On your left!', 'Bayonets — they’re in!'],
 }
 
@@ -75,6 +77,10 @@ class Soldier implements Defender {
   fx = manEffects(undefined)
   nerve = 75
   nerveT = Math.random() * 0.5
+  /** Step 78: bitten (0..1 to turning; -1 no); the chance a blow is a bite (set by the squad); bitten just now. */
+  bitten = -1
+  biteOdds = 0
+  bitNow = false
   /** Step 76: an order: where he stands (a follower's spot is moved by the squad each frame) and which order. */
   post: { at: THREE.Vector3; order: OrderId; pace: number } | null = null
   /** On his post (not walking to it). */
@@ -92,6 +98,7 @@ class Soldier implements Defender {
   hurt(dmg: number, from?: THREE.Vector3): void {
     if (!this.alive) return
     this.hp -= dmg * this.fx.hurtMul // Step 74: a Strong man takes less
+    if (this.hp > 0 && this.bitten < 0 && Math.random() < this.biteOdds) { this.bitten = 0; this.bitNow = true } // Step 78
     if (from) this.react.hit(new THREE.Vector3(this.pos.x - from.x, 0, this.pos.z - from.z), dmg * 12, 'torso', 1.1)
     if (this.hp <= 0) {
       this.alive = false
@@ -307,6 +314,7 @@ export class Squad {
       if (s.post?.order === 'follow' && this.leader) { const d = Math.hypot(s.pos.x - this.leader.x, s.pos.z - this.leader.z); this.leader.spot(s.post.at); s.post.pace = followPace(d) }
       if (s.post?.order === 'back' && s.posted) { s.post = null; s.c.root.rotation.y = Math.PI }
       s.update(dt, cam)
+      if (s.alive) this.bite(s, dt)
       if (s.person && !s.alive && !s.mourned) { s.mourned = true; this.mourn(s) }
       if (!s.alive || s.errand || (s.post && !s.posted)) continue
       if (s.person && (s.nerveT -= dt) <= 0) { s.nerveT = 0.5; this.steady(s, zombies) }
@@ -402,6 +410,26 @@ export class Squad {
     }
   }
 
+  /** Step 78: bitten men turn (null: off). `nightSec`: Last Stand's night length; `stand`: Last Stand. */
+  turning: { stand: boolean; nightSec: number } | null = null
+  onTurn: ((at: THREE.Vector3, name: string) => void) | null = null
+
+  /** Step 78: a bitten man's bite runs on; when it's done he turns. */
+  private bite(s: Soldier, dt: number): void {
+    s.biteOdds = this.turning ? TURNING.bite : 0
+    if (s.bitNow) { s.bitNow = false; this.onCallout?.({ who: s.name, text: "I'm bitten!" }) }
+    if (!this.turning || s.bitten < 0 || !s.alive) return
+    s.bitten = turnStep(s.bitten, dt, this.turning.stand, this.turning.nightSec)
+    if (s.person) s.person.bitten = s.bitten
+    if (s.bitten < 1) return
+    s.alive = false; s.hp = 0; s.reported = true; s.errand = null; s.post = null; s.deadT = 999
+    s.c.root.visible = false
+    if (s.person) delete s.person.bitten
+    s.bitten = -1
+    { const l = LINES.turned; this.onCallout?.({ who: this.men.find((m) => m.alive)?.name ?? s.name, text: l[(Math.random() * l.length) | 0]!.replace('{n}', s.name) }) }
+    this.onTurn?.(s.pos.clone(), s.name)
+  }
+
   /** Step 76: the section holding its fire (Cease fire), and where you are (a follower keeps up). */
   ceased = false
   leader: { x: number; z: number; spot: (out: THREE.Vector3) => THREE.Vector3 } | null = null
@@ -434,6 +462,7 @@ export class Squad {
       s.nerve = p?.nerve ?? 75
       s.mourned = !s.alive
       s.post = null
+      s.bitten = p?.bitten ?? -1
     })
     this.ceased = false
   }
@@ -505,6 +534,7 @@ export class Squad {
       s.reloading = 0
       s.reported = false
       s.mourned = false
+      s.bitten = -1
       s.c.root.position.copy(s.home)
       s.c.root.visible = true
       s.body.current = ''

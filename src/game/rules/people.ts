@@ -43,7 +43,7 @@ export const PEOPLE = {
 }
 
 /** Step 75: `skills`: experience in each skill (skills.ts). */
-export interface Person { name: string; traits: TraitId[]; nerve: number; skills: Skills }
+export interface Person { name: string; traits: TraitId[]; nerve: number; skills: Skills; /** Step 78: bitten (0..1 to turning; absent: no) */ bitten?: number }
 
 /** A new man (`r`: a random 0..1 source), not reusing a name in `taken`. */
 export function rollPerson(r: () => number, taken: string[]): Person {
@@ -98,7 +98,7 @@ export function loadPeople(raw: unknown): Person[] {
   return raw.slice(0, 100).map((x) => {
     const o = (x && typeof x === 'object' ? x : {}) as Partial<Person>
     const traits = Array.isArray(o.traits) ? o.traits.filter((t): t is TraitId => TRAIT_IDS.includes(t as TraitId)).slice(0, 2) : []
-    return { name: typeof o.name === 'string' && o.name ? o.name.slice(0, 24) : 'Private', traits, nerve: typeof o.nerve === 'number' && isFinite(o.nerve) ? Math.max(0, Math.min(100, o.nerve)) : 75, skills: loadSkills(o.skills) }
+    return { name: typeof o.name === 'string' && o.name ? o.name.slice(0, 24) : 'Private', traits, nerve: typeof o.nerve === 'number' && isFinite(o.nerve) ? Math.max(0, Math.min(100, o.nerve)) : 75, skills: loadSkills(o.skills), ...(typeof o.bitten === 'number' && o.bitten >= 0 && o.bitten < 1 ? { bitten: o.bitten } : {}) }
   })
 }
 

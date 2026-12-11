@@ -33,6 +33,8 @@ export interface Settings {
   rain: boolean
   /** Hold the Line: bites give Trench Rot (Step 69; always on in Last Stand). */
   trenchRot: boolean
+  /** Step 78: bitten squad men can turn in Hold the Line (always on in Last Stand). */
+  turnedMen: boolean
   showFps: boolean
   masterVolume: number
   sfxVolume: number
@@ -58,6 +60,7 @@ export const DEFAULTS: Settings = {
   haptics: true,
   rain: true,
   trenchRot: true,
+  turnedMen: false,
   showFps: false,
   masterVolume: 0.9,
   sfxVolume: 1,

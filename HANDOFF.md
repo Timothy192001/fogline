@@ -732,6 +732,13 @@ up in his place with his health; `fallen` lists the men you were. third.ts `setM
 body (squad.ts `modelOf(i)`); the first-person arms stay. Your traits work on you (`manEffects(you)`: hurt, nerve
 pulls, dusk nerve; Sharpshooter `MY_SHARP_SWAY`) and you count in `sectionNow()`. Events `playAs`, `tookOver`.
 
+**Turned squad men (Step 78):** src/game/rules/turning.ts (`TURNING`: bite chance per blow, how long to turn, the
+Aid Post's medicine per man; `turnStep`, `treatBitten`, tested). squad.ts `Soldier.bitten` (-1 none; also
+`person.bitten`, saved with `people`), `biteOdds` set from `squad.turning` (game sets it: Last Stand on, Hold the Line
+with `settings.turnedMen`); `Squad.bite()` runs it on and turns the man (hidden, counted dead, a call-out, then
+`onTurn` → waves.ts `rise('shambler', x, z)` in the trench). Dawn: `treatBitten` before the healing; `menTreated`
+and the bitten are listed in `problems()`. Event `manTurned`.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -822,6 +829,7 @@ pulls, dusk nerve; Sharpshooter `MY_SHARP_SWAY`) and you count in `sectionNow()`
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Turned squad men: the bite chance, how long until a man turns, what treating costs: `TURNING` (src/game/rules/turning.ts); Settings has an on/off for Hold the Line.
 - Squad orders: how long to hold for the wheel, who can hear you, where a follower walks, a gunner's rate, the wheel's words: `ORDERS` (src/game/rules/orders.ts).
 - Skills: how much each level gives, how fast they're learned, the level steps, the manual: `SKILLS`, `SKILL` (src/game/rules/skills.ts).
 - Squad traits: what they do, the name pool, how often a new man comes: `TRAITS`, `PEOPLE` (src/game/rules/people.ts).

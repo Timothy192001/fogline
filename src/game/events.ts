@@ -34,6 +34,8 @@ export interface GameEvents {
   /** Step 77: you play as another man (day screen), or took over when you fell / turned. */
   playAs: { name: string }
   tookOver: { from: string; to: string; how: string }
+  /** Step 78: a bitten squad man turned. */
+  manTurned: { name: string }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

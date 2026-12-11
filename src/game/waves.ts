@@ -197,6 +197,19 @@ export class Horde {
     return zb
   }
 
+  /** Step 78: a squad man turned: one of them stands up where he was, in the trench, part of the wave. */
+  rise(kind: ZombieKind, x: number, z: number): Zombie | null {
+    const zb = this.take(kind)
+    if (!zb) return null
+    zb.place(x, z, Math.PI)
+    zb.pack = null
+    this.goals.delete(zb); this.behind.delete(zb); this.inside.delete(zb)
+    hops.delete(zb)
+    if (zb.pos.z > T.front && zb.pos.z < T.back) zb.state = 'trench'
+    if (!this.inBreak) { this.tracked.add(zb); this.left++ }
+    return zb
+  }
+
   /** ?debug: a zombie behind the lines, making for the support trench's breach (Step 23). */
   debugSpawnBehind(kind: ZombieKind, x = NET.breach.x + 3, z = NET.support.z + 8): Zombie | null {
     const zb = this.take(kind)

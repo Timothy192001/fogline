@@ -116,6 +116,7 @@ import { ROT, Rot, type RotSigns } from './rules/rot.ts'
 import { fresh, rise, consume, restDay, needEffects, needWord, loadNeeds, NEED_IDS, type NeedLevels } from './needs.ts'
 import { statusIcons } from './rules/status.ts'
 import { SKILL, SKILLS, SKILL_IDS, newSkills, loadSkills, levelOf, toNext, learn, boost, cut, weakest, best, type SkillId, type Skills } from './rules/skills.ts'
+import { TURNING, treatBitten } from './rules/turning.ts'
 import { ORDERS, ORDER_IDS, nearest, ahead, followSpot, orderLabels, type OrderId } from './rules/orders.ts'
 import { TRAITS, rollPerson, sectionEffects, newManDue, loadPeople, manEffects, swapWith, nextMan, MY_SHARP_SWAY, type Person } from './rules/people.ts'
 import { NERVE, settle, drift, jolt, dawnNerve, nerveEffects, nerveWord, loadNerve, type NerveEffects } from './rules/nerve.ts'
@@ -347,6 +348,8 @@ export class Game {
   private tonicReload = 1
   /** Step 74: who came up the line this dawn ('' none). */
   private arrived = ''
+  /** Step 78: bitten men the Aid Post treated this dawn. */
+  private menTreated: string[] = []
   /** Step 75: your skills (Last Stand), the one a manual is teaching faster and for how many more nights, and what the
    *  tonics set (the skills scale on top). */
   skills: Skills = newSkills()
@@ -592,6 +595,12 @@ export class Game {
     this.squad.recallMedics()
     // Step 65: the day's healing (an Aid Post finished tonight is ready for it; out of medicine it can't work)
     const aidLv = levels(work.base).aidPost ?? 0, medOK = !spent.short.includes('medicine')
+    // Step 78: the Aid Post (level 2, with medicine) treats bitten men; the rest will turn
+    { const bit = this.squad.men.flatMap((m, i) => (m.alive && m.bitten >= 0 ? [i] : []))
+      const t = treatBitten(bit, aidLv, AID.bitesFrom, this.campaign.supplies.medicine)
+      for (const i of t.treated) { const m = this.squad.men[i]!; m.bitten = -1; if (m.person) delete m.person.bitten }
+      if (t.used) this.campaign.supplies = addStock(this.campaign.supplies, { medicine: -t.used })
+      this.menTreated = t.treated.map((i) => this.squad.men[i]!.name) }
     // Step 75: the men who built tonight learned Building; the facilities you ordered taught you; a manual's nights run down
     for (const m of this.squad.men) if (m.alive && m.person && m.errand?.phase === 'work') learn(m.person.skills, 'building', SKILL.xp.work)
     for (let i = 0; i < work.done.length; i++) this.learnMe('building', SKILL.xp.build)
@@ -902,6 +911,9 @@ export class Game {
     const men = this.squad.men.filter((m) => m.alive).length + 1, short = bedShort(men, beds(c.base))
     if (short) out.push(`${short} men have no bed: they'll be tired and shaken. Build bunks or shelters on the Base tab.`)
     if (this.aidTreated) out.push('The Aid Post treated your bite before the Rot took hold.')
+    if (this.menTreated.length) out.push(`The Aid Post treated ${this.menTreated.join(', ')} for ${this.menTreated.length === 1 ? 'a bite' : 'bites'}.`)
+    const bit = this.squad.men.filter((m) => m.alive && m.bitten >= 0).map((m) => m.name)
+    if (bit.length) out.push(`${bit.join(', ')} ${bit.length === 1 ? 'is' : 'are'} bitten and will turn tonight. Only the Aid Post (level ${AID.bitesFrom}, ${TURNING.medicine} medicine a man) can treat a bite.`)
     if (this.rot.on) out.push(`You have Trench Rot (${Math.round(this.rot.p * 100)}% of the way). Serum cures it: the Aid Post (level 2) makes it from a tissue sample and medicine; Howlers and Gasbags carry samples.`)
     return out
   }
@@ -1155,6 +1167,7 @@ export class Game {
     this.squad.onCallout = (c) => { this.combat.hud.callout(c.who, c.text); this.sound.shout(c.who) }
     this.sound.men = this.squad.men
     this.squad.lanterns = this.map.lanterns
+    this.squad.onTurn = (at, name) => { this.horde.rise('shambler', at.x, at.z); bus.emit('manTurned', { name }) } // Step 78
     this.sound.fires = this.fires.spots; this.sound.flare = this.atmo.flareLight; this.atmo.onFlare = (x, z, y) => this.sound.flareUp(x, z, y)
     loads.push(this.squad.load().then(() => {
       this.horde.defenders.push(...this.squad.men)
@@ -2390,6 +2403,7 @@ export class Game {
       const target = settle({ fog: this.atmo.thickness - 1, dark, howler, health: this.hp / PLAYER.hp, men, lantern, hold, badMul: hold ? 1 : manEffects(this.you).badMul }) // (Step 77: Steady / Jumpy)
       this.nerve = drift(this.nerve, target, dt)
       this.squad.mood.fog = this.atmo.thickness - 1; this.squad.mood.dark = dark // Step 74: the men feel it too
+      this.squad.turning = !hold && this.campaign ? { stand: true, nightSec: CAMPAIGN.nightSec } : hold && settings.turnedMen ? { stand: false, nightSec: 0 } : null // Step 78
     }
     const fx = this.nerveFx = nerveEffects(this.over ? NERVE.start : this.nerve)
     this.combat.vm.reloadMul = this.tonicReload * fx.reloadMul
