@@ -11,6 +11,14 @@ import { separate, weave } from '../engine/steer.ts'
 import type { Gore } from './gore.ts'
 import { waveMakeup, isBig } from './rules/waves.ts'
 import { bus } from './events.ts'
+import { BARRICADE, pickBarricade, tearTime } from './rules/barricade.ts'
+
+/** What the horde needs of the barricades (barricades.ts; null: none, zombies climb anywhere). */
+export interface BarricadeHooks {
+  readonly xs: readonly number[]
+  tear(i: number): boolean
+  broken(i: number): boolean
+}
 
 /** Anyone the zombies can go for (the player, and the AI soldiers in Stage 7). */
 export interface Defender {
@@ -52,6 +60,10 @@ export class Horde {
   killed = 0
   private loading = new Set<string>()
   onEvent: ((e: WaveEvent) => void) | null = null
+  /** Barricades on the parapet (Hold the Line, Step 21). */
+  barricades: BarricadeHooks | null = null
+  /** Which barricade each zombie is making for, and its tearing clock. */
+  private goals = new Map<Zombie, { i: number; t: number }>()
   private sep: { x: number; z: number; r: number }[] = []
   private time = 0
   /** Zombies of this wave still standing (so a kill is counted once, whoever made it). */
@@ -108,10 +120,13 @@ export class Horde {
   }
 
   /** ?debug and tests: put a zombie of `kind` at (x, z), outside the wave count. */
-  debugSpawn(kind: ZombieKind, x: number, z: number): Zombie | null {
+  /** ?debug: a zombie at (x, z), making for the nearest barricade unless `goBarricade` is false. */
+  debugSpawn(kind: ZombieKind, x: number, z: number, goBarricade = true): Zombie | null {
     const zb = this.take(kind)
     if (!zb) return null
     zb.place(x, z, 0)
+    this.goals.delete(zb)
+    if (this.barricades) { const i = pickBarricade(x, this.barricades.xs, goBarricade ? 0 : 1); if (i >= 0) this.goals.set(zb, { i, t: 0 }) }
     return zb
   }
 
@@ -147,6 +162,11 @@ export class Horde {
     const zz = -70 - Math.random() * 15
     z.place(x, zz, 0)
     this.tracked.add(z)
+    this.goals.delete(z)
+    if (this.barricades) {
+      const i = pickBarricade(x, this.barricades.xs, Math.random())
+      if (i >= 0) this.goals.set(z, { i, t: 0 })
+    }
   }
 
   update(dt: number, cam: THREE.Camera): void {
@@ -226,12 +246,14 @@ export class Horde {
       if (p.z > T.front - 1.25 && tgt.pos.z > T.front - 3) {
         z.state = 'climb'
         z.manual = true
-        climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y })
+        climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y, k: this.barricades ? BARRICADE.wallClimb : 1 })
       }
     } else if (z.state === 'advance') {
-      // head for the trench in front of the target, weaving, kept apart from the others
-      const aimX = tgt ? tgt.pos.x + Math.sin(z.seed * 40) * (Math.abs(p.z) > 25 ? 10 : 2) : p.x
-      let dx = THREE.MathUtils.clamp((aimX - p.x) * 0.08, -0.6, 0.6) + weave(this.time, z.seed, 0.3)
+      // head for the trench in front of the target (or for its barricade), weaving, kept apart from the others
+      const goal = this.barricades ? this.goals.get(z) : undefined
+      const bx = goal ? this.barricades!.xs[goal.i] : 0
+      const aimX = goal ? bx : tgt ? tgt.pos.x + Math.sin(z.seed * 40) * (Math.abs(p.z) > 25 ? 10 : 2) : p.x
+      let dx = THREE.MathUtils.clamp((aimX - p.x) * (goal ? 0.12 : 0.08), -0.6, 0.6) + weave(this.time, z.seed, goal && p.z > -12 ? 0.05 : 0.3)
       let dz = 1
       const [sx, szz] = separate(me, sep, 1.5)
       dx += sx; dz += szz
@@ -246,15 +268,45 @@ export class Horde {
           z.flinch = Math.max(z.flinch, 0.35) // tugging at the wire
         }
       }
-      // reached the parapet: climb over
+      if (goal && p.z > T.front - 1.4) {
+        // at the barricade's foot: shuffle along to it, then start pulling the bags off
+        if (Math.abs(p.x - bx) > 0.55) { z.steerX = Math.sign(bx - p.x); z.steerZ = 0; z.slow = 0.6 }
+        else { z.state = 'tear'; goal.t = 0; z.steerX = 0; z.steerZ = 0 }
+        return
+      }
+      // reached the parapet: climb over (with barricades about, slowly: the barricades are the way in)
       if (p.z > T.front - 1.25) {
         z.state = 'climb'
         z.manual = true
-        climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y })
+        climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y, k: this.barricades ? BARRICADE.wallClimb : 1 })
+      }
+    } else if (z.state === 'tear') {
+      // pulling sandbags off a barricade, one layer at a time; through the gap once it's down.
+      // Someone standing right behind it gets a swipe instead.
+      const goal = this.goals.get(z)
+      z.steerX = 0; z.steerZ = 0; z.slow = 0
+      z.heading = 0
+      if (!goal || !this.barricades) { z.state = 'advance'; return }
+      if (tgt && best < 1.7 && z.hitCooldown <= 0 && z.swing <= 0) {
+        z.attack()
+        z.hitCooldown = z.kind === 'runner' ? 0.9 : 1.4
+        this.blows.set(z, { t: 0.38, target: tgt })
+        return
+      }
+      goal.t += dt
+      if (this.barricades.broken(goal.i)) {
+        z.state = 'climb'
+        z.manual = true
+        climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y, k: BARRICADE.gapClimb })
+        this.goals.delete(z)
+      } else if (goal.t >= tearTime(z.crawling ? 'crawler' : z.kind)) {
+        goal.t = 0
+        if (z.swing <= 0) z.attack()
+        this.barricades.tear(goal.i)
       }
     } else if (z.state === 'climb') {
       const c = climbs.get(z)!
-      c.t += dt * (z.kind === 'runner' ? 1.6 : z.crawling ? 0.6 : 1)
+      c.t += dt * c.k * (z.kind === 'runner' ? 1.6 : z.crawling ? 0.6 : 1)
       const u = Math.min(1, c.t / 1.3)
       // up onto the sandbags, then drop down onto the fire step
       const topY = T.parapet + 0.1
@@ -295,4 +347,4 @@ export class Horde {
   }
 }
 
-const climbs = new Map<Zombie, { t: number; x: number; z0: number; y0: number }>()
+const climbs = new Map<Zombie, { t: number; x: number; z0: number; y0: number; k: number }>()

@@ -51,7 +51,9 @@ export const DOWN = {
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 import { Haptics } from '../engine/haptics.ts'
 import { Tutorial, replayTips } from './tutorial.ts'
-import { Wallet, wirePay } from './economy.ts'
+import { Wallet, wirePay, PAY } from './economy.ts'
+import { BarricadeLine } from './barricades.ts'
+import { BARRICADE } from './rules/barricade.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -81,6 +83,8 @@ export class Game {
   mgs!: Emplacements
   private viewLater: boolean | null = null
   pickups!: Pickups
+  /** Sandbag barricades on the parapet (barricades.ts, Step 21). */
+  barricades!: BarricadeLine
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
   /** First-time tips (tutorial.ts, Step 18). */
@@ -183,6 +187,10 @@ export class Game {
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.tutorial.reset()
     this.wallet.reset()
+    // Hold the Line: zombies make for the barricades (rules/barricade.ts)
+    const line = this.barricades
+    this.horde.barricades = mode === 'hold' ? { xs: line.xs, tear: (i) => line.tear(i), broken: (i) => line.state.broken(i) } : null
+    line.reset()
     this.combat.hud.showPay(mode === 'hold', this.ui)
     this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
@@ -217,6 +225,7 @@ export class Game {
     this.mgs = new Emplacements(st.scene)
     this.pickups = new Pickups(st.scene, this.audio) // Sound chat: guns and ammo lying in the trench (pickups.ts)
     this.third = new ThirdPerson(st.scene, this.world, this.player)
+    this.barricades = new BarricadeLine(st.scene, this.map, this.audio)
     this.registerUsables()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
     const loads: Promise<unknown>[] = []
@@ -304,6 +313,7 @@ export class Game {
       this.combat.hud.setPay(total)
       this.combat.hud.payFloat(amount)
     }
+    bus.on('waveStart', () => this.barricades.state.newWave())
     bus.on('shotFired', (e) => { if (e.mounted || e.gun === 'mg' || e.gun === 'shotgun') this.haptics.buzz('heavy') })
     bus.on('playerHurt', () => this.haptics.buzz('hurt'))
     bus.on('playerDowned', () => this.haptics.buzz('down'))
@@ -383,6 +393,7 @@ export class Game {
     if (this.state.inGame && this.state.mode === 'hold' && !this.over && !this.downed) this.tutorial.update(dt, live && !mg ? c : null, this.tipCtx())
     this.mgs.update(dt)
     this.pickups.update(dt)
+    this.barricades.update(dt)
     // steam hiss follows the gun you last used, as it heats and cools
     if (this.mgs.manned) this.lastMg = this.mgs.manned
     if (this.lastMg && this.sound) this.sound.hmgHeat(this.lastMg.heat)
@@ -441,6 +452,15 @@ export class Game {
 
   /** Mounted guns, guns and ammunition lying about: all used the same way (Step 16). */
   private registerUsables(): void {
+    // barricades: from the fire step, hold use to put a layer of sandbags back (10 Pay each, capped per wave)
+    const line = this.barricades
+    line.xs.forEach((bx, i) => this.interact.add({
+      id: `barricade${i}`, at: line.at(i), button: 'FIX', hold: BARRICADE.repair,
+      inReach: (p) => Math.abs(p.x - bx) < 1.5 && p.z < T.stepEdge + 0.35 && p.y > T.step - 0.3,
+      enabled: () => this.state.mode === 'hold' && line.state.layers[i] < BARRICADE.segments,
+      label: () => `rebuild the barricade (${line.state.layers[i]} / ${BARRICADE.segments})`,
+      use: () => { const got = line.repair(i, Math.max(1, this.horde.wave), PAY.board); if (got > 0) this.wallet.earn(got, 'barricade') },
+    }))
     this.mgs.guns.forEach((g, i) => this.interact.add({
       id: `mg${i}`, at: g.seat, button: 'MG',
       inReach: (p) => this.mgs.near(p) === g,

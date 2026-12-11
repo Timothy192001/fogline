@@ -117,6 +117,15 @@ top right on sideways phones, under the health bar upright (under the ammo when 
 close together add into one floating number; spends float red. Wave report and game-over card show Pay earned.
 The tutorial's tip box is `.coach` (`.tip` is the HUD's own "Reloading…" line).
 
+**Barricades (Step 21):** rules in src/game/rules/barricade.ts (`BARRICADE`: where, layers, tear times by kind, repair
+time, share of zombies that go for one, climb speeds, Pay cap per wave; `Barricades` state, tested). Looks and falling
+bags: src/game/barricades.ts (`game.barricades`; 2 draw calls: instanced bags, merged frames). The horde gets
+`horde.barricades` hooks in Hold the Line: zombies pick one at spawn (`goals`), shuffle to it, `tear` state pulls a
+layer every few seconds (or swipes at someone right behind it), then climb through fast; others climb the parapet
+anywhere at about half speed. Rebuild: hold use on the fire step within 1.5 m (interact usable `barricade<i>`).
+Squad shoots tearing zombies before advancing ones. ?debug shows the layers; `horde.debugSpawn(kind, x, z, goBarricade)`.
+Sandbags everywhere now use 4 lengthwise segments (80 triangles), to pay for this.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -209,6 +218,7 @@ The tutorial's tip box is `.coach` (`.tip` is the HUD's own "Reloading…" line)
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Barricades: `BARRICADE` in `src/game/rules/barricade.ts` (where they are, how fast zombies tear them, Pay cap).
 - What everything pays and the 500 starting Pay: `PAY` in `src/game/economy.ts`.
 - Tip wording and when each appears: `TIPS` and `tipText` in `src/game/rules/tips.ts`; how long they stay: `TIP`.
 - Default keys: `DEFAULT_KEYS` in `src/engine/keymap.ts`. Vibration lengths and the 8-a-second cap: `HAPTICS` in

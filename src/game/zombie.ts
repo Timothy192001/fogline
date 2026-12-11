@@ -69,7 +69,8 @@ export class Zombie {
   slow = 1
   /** The horde moves it itself (climbing over the parapet). */
   manual = false
-  state: 'advance' | 'climb' | 'trench' = 'advance'
+  /** tear: outside a barricade, pulling the sandbags off (Step 21). */
+  state: 'advance' | 'tear' | 'climb' | 'trench' = 'advance'
   /** Time left in an attack swing. */
   swing = 0
   /** Seconds until it can hit again. */

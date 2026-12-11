@@ -177,8 +177,9 @@ function boxAt(w: number, h: number, d: number, x: number, y: number, z: number,
 
 /** A plump sandbag: a subdivided box pushed out in the middle, squashed, with one end tied off.
  *  Vertex colours darken the damp underside and the gathered ends so it reads as a filled sack. */
-function sandbagGeometry(): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(0.62, 0.16, 0.34, 5, 2, 2)
+export function sandbagGeometry(): THREE.BufferGeometry {
+  // 4 lengthwise segments (80 triangles): 5 looked the same from the fire step and cost 20k more on phones (Step 21)
+  const g = new THREE.BoxGeometry(0.62, 0.16, 0.34, 4, 2, 2)
   const p = g.getAttribute('position') as THREE.BufferAttribute
   const col = new Float32Array(p.count * 3)
   for (let i = 0; i < p.count; i++) {
@@ -222,6 +223,8 @@ export interface MapBuild {
   lanterns: THREE.Vector3[]
   /** Barbed-wire segments (for slowing zombies): z line, and gaps where there's no wire. */
   wire: { z: number; gaps: [number, number][] }[]
+  /** Shared materials for things built later on the line (barricades...). */
+  mats: { burlap: THREE.MeshStandardMaterial; planks: THREE.MeshStandardMaterial; wood: THREE.MeshStandardMaterial }
 }
 
 export function buildMap(scene: THREE.Scene): MapBuild {
@@ -659,5 +662,5 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   }
 
   const walk: Walkable = { ground: groundAt, boxes, ladders, minX: T.x0 + 0.4, maxX: T.x1 - 0.4, minZ: -200, maxZ: 120 }
-  return { walk, solids, lanterns, wire }
+  return { walk, solids, lanterns, wire, mats: { burlap: M.burlap, planks: M.planks, wood: M.wood } }
 }

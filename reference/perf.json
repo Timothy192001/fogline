@@ -1,57 +1,13 @@
 {
-  "when": "2026-12-11T02:53:02.666Z",
+  "when": "2026-12-11T03:52:28.035Z",
   "tier": "medium",
   "viewport": "844x390",
   "results": {
-    "front": {
-      "label": "start, looking out at x 0",
-      "triangles": 434586,
-      "calls": 170,
-      "gameMsInfoOnly": 8.6,
-      "budget": {
-        "triangles": 480000,
-        "calls": 270
-      },
-      "ok": true
-    },
-    "along-left": {
-      "label": "along the trench, left",
-      "triangles": 442568,
-      "calls": 212,
-      "gameMsInfoOnly": 12.1,
-      "budget": {
-        "triangles": 480000,
-        "calls": 270
-      },
-      "ok": true
-    },
-    "along-right": {
-      "label": "along the trench, right",
-      "triangles": 431320,
-      "calls": 202,
-      "gameMsInfoOnly": 7.7,
-      "budget": {
-        "triangles": 480000,
-        "calls": 270
-      },
-      "ok": true
-    },
-    "over-top": {
-      "label": "out of the trench at the x 24 wire lane, looking out",
-      "triangles": 325870,
-      "calls": 134,
-      "gameMsInfoOnly": 7.1,
-      "budget": {
-        "triangles": 480000,
-        "calls": 270
-      },
-      "ok": true
-    },
     "mid5": {
       "label": "mid-wave 5, looking out",
-      "triangles": 435713,
-      "calls": 225,
-      "gameMsInfoOnly": 8.6,
+      "triangles": 435025,
+      "calls": 230,
+      "gameMsInfoOnly": 9.8,
       "budget": {
         "triangles": 480000,
         "calls": 270

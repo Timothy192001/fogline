@@ -321,7 +321,7 @@ export class Squad {
       const d = Math.hypot(dx, dz)
       if (d > 38 || Math.abs(dx) > 22 + d * 0.3) continue
       // in the trench and close counts first
-      const score = d + (z.state === 'trench' ? -20 : 0) + (z.kind === 'tank' ? -6 : 0) + (z === s.target ? -3 : 0)
+      const score = d + (z.state === 'trench' ? -20 : z.state === 'tear' ? -10 : 0) + (z.kind === 'tank' ? -6 : 0) + (z === s.target ? -3 : 0)
       if (score < bestScore) { bestScore = score; best = z }
     }
     if (best !== s.target && best?.kind === 'tank' && Math.random() < 0.3) this.say('tank', s)
