@@ -14,7 +14,7 @@ export class Melee {
   /** The melee weapon carried (Step 42); `butt` when none. */
   owned: MeleeId = 'butt'
   /** The blow you strike now (the bayonet only on a rifle that takes it). */
-  get def(): MeleeDef { return meleeFor(this.owned, this.game.combat.vm.gun.id) }
+  get def(): MeleeDef { const g = this.game.combat.vm.gun; return meleeFor(this.owned, g.id, !!g.lug) }
   /** The weapon carried, whatever is in your hands (its digging help). */
   get carried(): MeleeDef { return MELEE[this.owned] }
   /** The swing in progress keeps its weapon even if the gun changes. */

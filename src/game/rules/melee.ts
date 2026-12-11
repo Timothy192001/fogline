@@ -74,9 +74,9 @@ export const MELEE_RACKS: MeleeRack[] = [
 /** Guns with a bayonet lug: with any other gun in your hands the bayonet isn't on and you strike with the butt. */
 export const BAYONET_GUNS: readonly GunId[] = ['rifle', 'scoped']
 
-/** The blow you strike carrying melee weapon `owned` with `gun` in your hands. */
-export function meleeFor(owned: MeleeId, gun: GunId): MeleeDef {
-  if (owned === 'bayonet' && !BAYONET_GUNS.includes(gun)) return MELEE.butt
+/** The blow you strike carrying melee weapon `owned` with `gun` in your hands (`lug`: a bayonet lug mod is fitted, Step 44). */
+export function meleeFor(owned: MeleeId, gun: GunId, lug = false): MeleeDef {
+  if (owned === 'bayonet' && !BAYONET_GUNS.includes(gun) && !lug) return MELEE.butt
   return MELEE[owned]
 }
 

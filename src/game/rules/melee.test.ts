@@ -36,6 +36,7 @@ assert.ok(meleeDamage(bayonet, 'shambler', 'torso').amount * 2 >= 150)
 // the bayonet is only on a rifle
 assert.equal(meleeFor('bayonet', 'rifle').id, 'bayonet')
 assert.equal(meleeFor('bayonet', 'pistol').id, 'butt')
+assert.equal(meleeFor('bayonet', 'smg', true).id, 'bayonet', 'with a bayonet lug fitted')
 assert.equal(meleeFor('club', 'pistol').id, 'club')
 // racks: one melee weapon carried
 assert.deepEqual(meleeOffer('club', 'club'), { kind: 'have' })

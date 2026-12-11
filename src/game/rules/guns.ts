@@ -54,6 +54,13 @@ export interface GunDef {
   pellets?: number
   /** Looks through a telescopic sight when aimed (Step 39): the scope view replaces the gun. */
   scope?: boolean
+  /** Weapon mods fitted (Step 44, rules/mods.ts) and what they change: a bayonet lug, gun swaps take this share of the
+   *  time, the muzzle flash and the noise (radius) this share. */
+  mods?: string[]
+  lug?: boolean
+  swap?: number
+  flashMul?: number
+  noiseMul?: number
   /** Upgraded at the Armourer's Bench (Step 30), and its report's pitch (1 = as recorded). */
   upgraded?: boolean
   pitch?: number

@@ -66,6 +66,7 @@ import { Generator } from './generator.ts'
 import { TonicPosts } from './tonics.ts'
 import { GUNS } from './guns.ts'
 import { ArmourersBench } from './bench.ts'
+import { ModShelf } from './mods.ts'
 import { TONICS } from './rules/tonics.ts'
 import { RACKS } from './rules/racks.ts'
 import { RUIN, inRuin } from './rules/ruin.ts'
@@ -123,6 +124,8 @@ export class Game {
   tonics!: TonicPosts
   /** The Armourer's Bench (bench.ts, Step 30). */
   bench!: ArmourersBench
+  /** The weapon mod shelf beside it (mods.ts, Step 44). */
+  modShelf!: ModShelf
   private skyBase = { hemi: 1, sun: 1, env: 1 }
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
@@ -312,6 +315,7 @@ export class Game {
     this.generator.onLamp = (p) => this.fires.addLamp(p)
     this.tonics = new TonicPosts(st.scene, this.audio)
     this.bench = new ArmourersBench(st.scene, this.map, this.audio)
+    this.modShelf = new ModShelf(st.scene, this.audio)
     this.drops = new DropItems(st.scene)
     this.traps = new TrapsScene(st.scene, this.audio)
     this.signal = new SignalScene(st.scene, this.audio)
@@ -324,7 +328,7 @@ export class Game {
     this.fogBase.copy((st.scene.fog as THREE.FogExp2).color)
     this.drops.onTake = (k, at) => this.takeDrop(k, at)
     // the bench and the dugout's tonic post are drawn only with the dugout room (its area is already defined by dugout.ts)
-    this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.bench.group, ...this.tonics.posts.filter((p) => p.def.area === 'hq').map((p) => p.root))
+    this.areas.add({ id: 'hq', box: { x0: 0, x1: 0, z0: 0, z1: 0 }, enclosed: true }, this.bench.group, this.modShelf.root, ...this.tonics.posts.filter((p) => p.def.area === 'hq').map((p) => p.root))
     this.skyBase = { hemi: st.hemi.intensity, sun: st.sun.intensity, env: st.scene.environmentIntensity }
     this.registerUsables()
     this.registerTraps()
@@ -602,6 +606,7 @@ export class Game {
     this.ruin.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
     this.generator.register(this.interact)
     this.bench.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), () => this.generator.power.on, (a) => this.gates.state.isOpen(a), () => this.carry)
+    this.modShelf.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), () => this.gates.state.isOpen('hq'))
     this.tonics.register(this.interact, (cost, why) => this.wallet.spend(cost, why), () => this.generator.power.on, (a) => this.gates.state.isOpen(a), (id) => {
       this.combat.vm.drink(TONICS.list[id].color, TONICS.drink)
       this.applyTonics()

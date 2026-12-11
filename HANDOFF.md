@@ -348,6 +348,16 @@ windings, a forked emitter, a cable to the backpack, a glass battery cell as the
 borrows the flamethrower's single light (turned blue-white) so there is no extra light. perf-check has a `coil` view.
 Not done: the Signal Quest reward option (the plan says "or"); the backpack battery isn't drawn in third person.
 
+**Weapon mods (Step 44):** rules in src/game/rules/mods.ts (`MODS`: bayonet lug 400 (shotgun, SMG: lets the bayonet
+fix on), short scope 1200 (rifle, SMG: aim zoom ×0.7, aimed spread halved), larger magazine 1000 (semi-auto pistol, SMG,
+LMG, Storm Coil: ×1.5 rounds, more spare), sling 500 (most guns but the slung rifles: swaps in 55% of the time), muzzle
+cap 800 (most guns: 30% of the flash, 60% of the noise radius, quieter); `applyMods` stacks them in a fixed order, each
+once, on top of the bench's upgrade; tested). Bought at the mod shelf on the HQ dugout's back wall right of the
+bench (src/game/mods.ts `ModShelf`, one item per mod, use it with the gun you want them on in your hands). Each shows on
+the gun (`buildModPart`: a lug and bayonet, a side-mounted scope, a slung strap, a cap over the muzzle; the larger
+magazine makes the magazine / pan / cell bigger). Mods stay until the gun leaves your hands for good. The shelf needs no
+power (the bench does).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -452,6 +462,7 @@ Not done: the Signal Quest reward option (the plan says "or"); the backpack batt
 - Grenades: fuses, blast sizes, damage, how many you carry, throw speed, the stick box: `GRENADES` in src/game/rules/grenades.ts.
 - The flamethrower: reach, cone, damage, burn time, spreading: `FLAME` in src/game/rules/flame.ts.
 - The Storm Coil: reach, jumps, damage, the upgrade: `COIL` in src/game/rules/coil.ts.
+- Weapon mods: prices, which guns each fits, what each changes: `MODS` in src/game/rules/mods.ts; the shelf's place: `SHELF`.
 - The scope: zoom, sway, the steady spell and its stamina cost: `SCOPE` in src/game/rules/scope.ts.
 - Gun numbers (damage, falloff, rate, reload, noise, rack price, Crate odds, ammo family, feel): `GUNS` in src/game/rules/guns.ts.
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.

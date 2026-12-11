@@ -6,6 +6,8 @@
 import * as THREE from 'three'
 import { swingCurve, BAYONET_GUNS, type MeleeId } from './rules/melee.ts'
 import { buildBayonet, buildClub, buildSpade } from './meleemodels.ts'
+import { buildModPart } from './mods.ts'
+import { MODS, MOD_ORDER, applyMods, type ModId } from './rules/mods.ts'
 import { buildGun, caseGeometry, gunMats, GUNS, shellGeometry, type GunDef, type GunId, type GunModel } from './guns.ts'
 import type { Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
@@ -24,6 +26,10 @@ interface Held {
   model: GunModel
   ammo: number
   spare: number
+  /** Step 44: the gun before its mods (the base, or the bench's upgrade), the mods fitted, and their parts on the model. */
+  plain: GunDef
+  mods: ModId[]
+  modParts: Partial<Record<ModId, THREE.Object3D>>
 }
 
 interface Case { m: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; t: number }
@@ -438,7 +444,16 @@ export class ViewModel {
       const model = buildGun(id)
       model.root.visible = false
       this.rig.add(model.root)
-      this.guns.set(id, { def, base: def, model, ammo: def.mag, spare: def.spare })
+      const modParts: Partial<Record<ModId, THREE.Object3D>> = {}
+      for (const m of MOD_ORDER) {
+        if (!MODS[m].fits.includes(id)) continue
+        const part = buildModPart(m, id, model)
+        if (!part) continue
+        model.root.add(part)
+        modParts[m] = part
+        part.traverse((o) => { if (o.userData.bayonet) this.bayonets.push(o) })
+      }
+      this.guns.set(id, { def, base: def, model, ammo: def.mag, spare: def.spare, plain: def, mods: [], modParts })
       if (BAYONET_GUNS.includes(id)) {
         // Step 42: the bayonet fixed under the muzzle, shown when carried
         const b = buildBayonet()
@@ -514,17 +529,39 @@ export class ViewModel {
   /** Back from the bench as `def` (upgraded), fully loaded, dark-finished, its sights glowing; carried per `order`. */
   receive(id: GunId, def: GunDef, order: GunId[]): void {
     const h = this.guns.get(id)!
-    h.def = def
+    h.plain = def
+    h.def = applyMods(def, h.mods)
     this.finish(h, true)
     this.takeGun(id, order)
   }
   /** A gun that has left your hands for good loses its upgrade. */
   private forget(id: GunId): void {
     const h = this.guns.get(id)!
-    if (!h.def.upgraded) return
-    h.def = h.base
+    if (!h.def.upgraded && !h.mods.length) return
+    const was = h.def.upgraded
+    h.def = h.plain = h.base
+    h.mods = []
+    this.showMods(h)
     h.ammo = Math.min(h.ammo, h.def.mag)
-    this.finish(h, false)
+    if (was) this.finish(h, false)
+  }
+
+  // ---------------------------------------------------------------- weapon mods (Step 44)
+  /** Fit `mod` to the gun in your hands (the shelf has checked it fits and taken the Pay). */
+  fitMod(mod: ModId): void {
+    const h = this.held
+    if (h.mods.includes(mod)) return
+    h.mods.push(mod)
+    h.def = applyMods(h.plain, h.mods)
+    this.showMods(h)
+  }
+  /** Each fitted mod's part shown; the larger magazine makes the magazine (drum, cell) bigger. */
+  private showMods(h: Held): void {
+    for (const [m, p] of Object.entries(h.modParts)) p!.visible = h.mods.includes(m as ModId)
+    const big = h.mods.includes('mag')
+    const P = h.model.parts
+    if (P.mag) { if (h.def.id === 'coil') P.mag.scale.set(1, 1, big ? 1.35 : 1); else P.mag.scale.set(1, big ? 1.45 : 1, 1) }
+    if (P.pan) P.pan.scale.set(1, big ? 1.6 : 1, 1)
   }
   /** The upgraded look: every part darkened (blued and etched), and a faint glow at the front sight. */
   private finish(h: Held, on: boolean): void {
@@ -691,12 +728,12 @@ export class ViewModel {
     this.flashT = 0
     this.flash.visible = K.flash > 0
     this.flash.rotation.z = Math.random() * 6.28
-    this.flash.scale.setScalar(K.flash * (0.8 + Math.random() * 0.5))
+    this.flash.scale.setScalar(K.flash * (h.def.flashMul ?? 1) * (0.8 + Math.random() * 0.5)) // the muzzle cap (Step 44) hides most of it
     this.flame.visible = K.flame > 0
     this.flame.rotation.z = Math.random() * 6.28
-    const fl = K.flame * (0.75 + Math.random() * 0.5)
+    const fl = K.flame * (h.def.flashMul ?? 1) * (0.75 + Math.random() * 0.5)
     this.flame.scale.set(fl * 0.45, fl * 0.45, fl)
-    this.flashLight.intensity = 6
+    this.flashLight.intensity = 6 * (h.def.flashMul ?? 1)
     // muzzle position in camera space for smoke / tracer
     this.flash.getWorldPosition(this.v)
     this.ev.shot(h.def, this.v.clone())
@@ -815,7 +852,7 @@ export class ViewModel {
         const e = Math.min(1, u / 0.12, (1 - u) / 0.2)
         pos.y -= 0.36 * e; pos.x -= 0.16 * e; rot.x -= 0.5 * e; rot.z += 0.4 * e
         this.poseTool(tool, this.bashTool, u)
-      } else if (this.bashTool === 'bayonet' && BAYONET_GUNS.includes(id)) {
+      } else if (this.bashTool === 'bayonet' && (BAYONET_GUNS.includes(id) || h.def.lug)) {
         // a straight thrust: further forward, the muzzle level
         pos.z -= 0.3 * k; pos.y += 0.015 * k; pos.x -= 0.03 * k
         rot.x += 0.06 * k; rot.z += 0.08 * k
@@ -892,7 +929,7 @@ export class ViewModel {
       const k = this.reloadTimeline(rdt, handR, handL, pos, rot)
       showL = k
     } else if (this.state === 'lower' || this.state === 'raise') {
-      const d = 0.28
+      const d = 0.28 * (h.def.swap ?? 1) // a sling (Step 44) brings it up faster
       const u = Math.min(1, this.t / d)
       const down = this.state === 'lower' ? seg(u, 0, 1) : 1 - seg(u, 0, 1)
       pos.y -= down * 0.3

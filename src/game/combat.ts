@@ -110,7 +110,9 @@ export class Combat {
     const muzzle = worldMuzzle ? muzzleCam.clone() : this.muzzleAt?.(new THREE.Vector3()) ?? cam.localToWorld(muzzleCam.clone())
     const gunId = worldMuzzle ? 'hmg' : def.id // the mounted guns share the LMG's id in their GunDef
     bus.emit('shotFired', { gun: gunId, at: atOf(muzzle), mounted: worldMuzzle })
-    bus.emit('noise', gunNoise(gunId, muzzle))
+    const nz = gunNoise(gunId, muzzle)
+    nz.radius *= def.noiseMul ?? 1 // the muzzle cap (Step 44): heard from less far
+    bus.emit('noise', nz)
     this.muzzleLight.position.copy(muzzle)
     this.muzzleLight.intensity = def.fx.flash
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
