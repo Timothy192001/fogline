@@ -801,7 +801,21 @@ sends a shambler (later a runner too) every 40 s from beside it, every 2.2 s whi
 `nests`). Day screen Raids tab: how many grow, the extra a night they send, charges you have; the map marks them.
 Events `chargePlanted`, `nestDestroyed`. Step 85 uses "all nests gone" as a win.
 
-**perf spikes (seen Steps 82-83):** a full `npm run perf` now and then puts one Hold the Line view far over (support 759k / 321, front 721k / 296) and a rerun with `--only <view>` gives the usual figure (299k / 195, 387k / 193). It happens on commits before Steps 81-83 too. Rerun the view before chasing it; if it keeps happening, look at what spawns or flashes in the first seconds of Hold.
+**Orders from HQ (Step 84):** src/game/rules/hq.ts (`HQ`: how many orders a day, their words, the rewards, the
+nerve lost, the lost patrol's spots and reach, the guns HQ sends; `offerOrders`, `judge`, `stateNow`, `objectiveLine`,
+`loadOrders`, tested). src/game/hqscene.ts draws the lost patrol (three huddled men round a lamp; `goHome` walks them
+to the line) and the dispatch case in the plane (`DISPATCH_AT`). game.ts: `orders`, `hq` (what's done tonight),
+interacts `hq-patrol` (GO) and `hq-dispatch` (TAKE; the case counts once you're back in the trench), `hqRecord`,
+`hqObjective` (the objective line in Last Stand), `hqMarks` (compass and map), `offer` (new orders each dawn, after
+judging), `judgeOrders` (rewards and the knock to nerve; a man comes the way new men do; a gun is saved in campaign
+`hqGun` and laid by the dump at the next dusk), `takeOrder` (day screen). Campaign `orders`, `medals`, `hqNote`,
+`hqGun`. Events `orderTaken`, `orderJudged`.
+
+**perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
+_lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
+sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
+193). Since Step 84, tools/perf-check.cjs waits until the count of `_lod`/`_far` meshes in the scene has stopped
+growing (3 s the same, 40 s at most) before it measures.
 
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
@@ -898,6 +912,7 @@ Events `chargePlanted`, `nestDestroyed`. Step 85 uses "all nests gone" as a win.
 - Defences: prices, how fast each wears, how slow wire makes them, the pit's burn, where the sockets are: `DEFENCES` (src/game/rules/defences.ts).
 - Raids: where the targets are, what they bring home, the warning time, the Big Push's size, how much a companion helps: `RAIDS` (src/game/rules/raids.ts). What they hold: `LOOT.tables` crashedPlane / artillery / officerDugout (src/game/loot.ts).
 - Compass and map: how wide the strip is, tick spacing, when the Line marker appears, what part of the field the map shows: `COMPASS` (src/game/rules/compass.ts). Map colours and label sizes: the `<style>` in src/game/fieldmap.ts.
+- Orders from HQ: how many a day, what they say, the rewards, the nerve lost for failing, where the lost patrol waits: `HQ` (src/game/rules/hq.ts).
 - Nests: where they grow, how many by which night, how often they send one, the fuse and the blast: `NESTS` (src/game/rules/nests.ts).
 - Squad orders: how long to hold for the wheel, who can hear you, where a follower walks, a gunner's rate, the wheel's words: `ORDERS` (src/game/rules/orders.ts).
 - Skills: how much each level gives, how fast they're learned, the level steps, the manual: `SKILLS`, `SKILL` (src/game/rules/skills.ts).

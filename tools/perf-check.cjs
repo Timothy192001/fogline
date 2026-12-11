@@ -63,6 +63,13 @@ function sh(cmd) { execSync(cmd, { cwd: root, stdio: 'inherit' }) }
     await page.goto(`http://localhost:${PORT}/${v.q ?? '?mode=hold'}`, { timeout: 90000 })
     await page.waitForFunction(() => window.fogline && document.querySelector('#boot')?.hidden, null, { timeout: 90000 })
     await page.waitForTimeout(6000)
+    // the characters' simpler models (_lod/_far) stream in after Play: until they're in, setDetail draws the full
+    // model, so wait till their count stops growing (3 s the same, at most 40 s) before measuring
+    await page.evaluate(() => new Promise((res) => {
+      const count = () => { let n = 0; window.fogline.stage.scene.traverse((o) => { if (/_(lod|far)$/.test(o.name)) n++ }); return n }
+      let last = -1, same = 0, t = 0
+      const iv = setInterval(() => { const n = count(); same = n === last ? same + 1 : 0; last = n; t++; if (same >= 3 || t >= 40) { clearInterval(iv); res(n) } }, 1000)
+    }))
     if (v.q === '?mode=stand') await page.waitForFunction(() => window.fogline.state.state === 'campaignNight', null, { timeout: 60000 })
     await page.evaluate(v.js)
     await page.waitForTimeout(v.wait ?? 2500)

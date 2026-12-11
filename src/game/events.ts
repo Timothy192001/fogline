@@ -47,6 +47,9 @@ export interface GameEvents {
   /** Step 83: a charge planted on a nest, and a nest blown up (`left`: how many still grow). */
   chargePlanted: { nest: string }
   nestDestroyed: { nest: string; left: number }
+  /** Step 84: an order from HQ taken (or dropped) on the day screen, and judged at dawn. */
+  orderTaken: { order: string; taken: boolean }
+  orderJudged: { order: string; done: boolean; reward: string }
   wounded: { part: string; kind: string; by: string }
   rotStart: { mode: string }
   rotCured: { by: string }

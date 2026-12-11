@@ -69,10 +69,16 @@ export interface CampaignData {
   raidsDone: number
   /** Step 83: the nests blown up (rules/nests.ts ids). */
   nests: string[]
+  /** Step 84: today's orders from HQ (rules/hq.ts), medals won, and what HQ said at the last dawn. */
+  orders: unknown[]
+  medals: number
+  hqNote: string[]
+  /** Step 84: a gun HQ sent, laid by the dump at the next dusk (rules/guns.ts id), or null. */
+  hqGun: string | null
 }
 
 export function newCampaign(): CampaignData {
-  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0, nests: [] }
+  return { version: CAMPAIGN.version, night: 1, dead: [], kills: 0, inv: null, supplies: startStock(), short: [], store: null, base: newBase(), health: [], gear: null, wounds: [], rot: -1, needs: null, nerve: -1, people: [], me: null, fallen: [], defences: [], raids: [], raidsDone: 0, nests: [], orders: [], medals: 0, hqNote: [], hqGun: null }
 }
 
 /** A night is over at dawn: the next one, the men lost so far (no repeats, sorted), and the kills added up. */
@@ -135,6 +141,10 @@ export function migrateCampaign(raw: unknown): CampaignData | null {
   if (Array.isArray(r.people)) c.people = r.people
   if (r.me && typeof r.me === 'object') c.me = r.me
   if (Array.isArray(r.nests)) c.nests = r.nests.filter((x): x is string => typeof x === 'string').slice(0, 10)
+  if (Array.isArray(r.orders)) c.orders = r.orders.slice(0, 5)
+  if (typeof r.medals === 'number' && isFinite(r.medals)) c.medals = Math.max(0, Math.floor(r.medals))
+  if (Array.isArray(r.hqNote)) c.hqNote = r.hqNote.filter((x): x is string => typeof x === 'string').slice(0, 5)
+  if (typeof r.hqGun === 'string') c.hqGun = r.hqGun
   if (Array.isArray(r.raids)) c.raids = r.raids.filter((x): x is string => typeof x === 'string').slice(0, 4)
   if (typeof r.raidsDone === 'number' && isFinite(r.raidsDone)) c.raidsDone = Math.max(0, Math.floor(r.raidsDone))
   if (Array.isArray(r.defences)) c.defences = r.defences.slice(0, 20)

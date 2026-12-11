@@ -42,6 +42,8 @@ export interface DayInfo {
   /** Step 80: a row per defence socket: where, what stands there (pct -1: empty), and buttons [action, label, cost, why not]. */
   defences: { where: string; name: string; does: string; pct: number; acts: [string, string, string, string][] }[]
   /** Step 81: the raid targets (chosen for tonight or not, how far out), how many may be chosen, the clock time to be back by, raids done. */
+  /** Step 84: today's orders from HQ (title, what it says, the reward, taken or not), what HQ said at dawn, medals. */
+  orders: { rows: { id: string; title: string; line: string; reward: string; taken: boolean }[]; note: string[]; medals: number; fail: number }
   raids: { rows: { id: string; name: string; says: string; chosen: boolean; far: number }[]; max: number; back: string; done: number; map: string; nests: { left: number; gone: number; extra: number; charges: number } }
 }
 
@@ -71,6 +73,8 @@ export class DayScreen {
   onDefence: ((act: string) => void) | null = null
   /** Step 81: choose or drop a raid target. */
   onRaid: ((id: string) => void) | null = null
+  /** Step 84: take (or drop) an order from HQ. */
+  onOrder: ((id: string) => void) | null = null
   /** Step 64: order work at a slot (a new facility, or the next level when `id` is missing). */
   onBuild: ((slot: number, id?: FacilityId) => void) | null = null
 
@@ -90,6 +94,7 @@ export class DayScreen {
       else if (a === 'handin') this.onHandIn?.()
       else if (a.startsWith('take-')) this.onTake?.(a.slice(5))
       else if (a.startsWith('wk-')) this.onShop?.(a.slice(3))
+      else if (a.startsWith('hq-')) this.onOrder?.(a.slice(3))
       else if (a.startsWith('raid-')) this.onRaid?.(a.slice(5))
       else if (a.startsWith('def-')) this.onDefence?.(a.slice(4))
       else if (a.startsWith('play-')) this.onPlayAs?.(Number(a.slice(5)))
@@ -134,7 +139,7 @@ export class DayScreen {
         `<h3 class="day-h">Field Kitchen</h3><p class="dim">${d.shop.kitchenNote}</p>` + (d.shop.kitchen.length ? `<div class="slot-opts">${d.shop.kitchen.map(([a, l, why]) => `<button data-a="wk-${a}"${why ? ' disabled' : ''} title="${why}">${l}</button>`).join('')}</div>` : '')
       case 'base': return this.baseTab()
       case 'raids': return this.raidsTab()
-      default: return '<p class="dim">Orders from HQ on the field telephone: coming soon.</p>'
+      default: return this.ordersTab()
     }
   }
 
@@ -176,6 +181,17 @@ export class DayScreen {
       `<p class="dim">Blow one with a demolition charge: hold use on the nest to plant it, then get clear and hold off what it sends until it goes up. Charges are made at the Workshop (Make tab) or found. You have ${R.nests.charges}.</p>`
   }
 
+  /** Step 84: the field telephone: today's orders from HQ. All optional. */
+  private ordersTab(): string {
+    const O = this.info!.orders
+    return (O.note.length ? `<div class="hq-note">${O.note.map((n) => `<p>${n}</p>`).join('')}</div>` : '') +
+      (O.rows.length
+        ? `<p>The field telephone rang at first light. Orders from HQ for tonight. Take the ones you want: done by dawn, HQ sends the reward; taken and not done, the section's nerve takes a knock (−${O.fail}).</p>` +
+          `<div class="slots">${O.rows.map((r) => `<div class="slot${r.taken ? '' : ' empty'}"><span class="slot-name">${r.title}<i>${r.line}</i><em>Reward: ${r.reward}</em></span><div class="slot-opts"><button data-a="hq-${r.id}" class="${r.taken ? 'on' : ''}">${r.taken ? 'Taken ✓' : 'Accept'}</button></div></div>`).join('')}</div>`
+        : '<p class="dim">No orders from HQ today. The telephone is quiet.</p>') +
+      (O.medals ? `<p class="dim">Medals won by the section: ${O.medals}.</p>` : '')
+  }
+
   /** Step 80: the defence sockets out in no-man's-land and on the fire step. */
   private defenceRows(): string {
     const btn = ([a, l, c, why]: [string, string, string, string]) => `<button data-a="def-${a}"${why ? ' disabled' : ''} title="${why}">${l}<small>${c}</small></button>`
@@ -191,7 +207,7 @@ export class DayScreen {
     const per = (k === 'food' ? men * SUPPLIES.foodPerMan * d.foodMul : k === 'fuel' ? SUPPLIES.fuelPerNight : k === 'ammo' ? men * SUPPLIES.ammoPerMan : 0) + (d.upkeep[k] ?? 0)
     if (!per) return k === 'materials' ? 'for building' : 'for the wounded'
     const n = nightsLeft(d.supplies[k], per)
-    return n === 0 ? 'none left' : `${n} night${n === 1 ? '' : 's'}`
+    return n === 0 ? (d.supplies[k] > 0 ? 'under a night' : 'none left') : `${n} night${n === 1 ? '' : 's'}`
   }
 
   private draw(): void {
@@ -200,7 +216,7 @@ export class DayScreen {
       <section class="panel day-panel">
         <h2>${d.night === 1 ? 'Last Stand' : `Day ${d.night - 1}`}</h2>
         <p class="day-sub">${d.night === 1 ? 'Dusk is coming. The first night in the line.' : `Night ${d.night - 1} held. ${d.kills.toLocaleString('en-GB')} of them put down so far.`}</p>
-        <div class="sup-bar">${SUPPLY_IDS.map((k) => `<span class="${d.short.includes(k) || this.left(k) === 'none left' ? 'short' : ''}"><b>${SUPPLIES.names[k]}</b>${fmt(d.supplies[k])}<small>${this.left(k)}</small></span>`).join('')}</div>
+        <div class="sup-bar">${SUPPLY_IDS.map((k) => `<span class="${d.short.includes(k) || ['none left', 'under a night'].includes(this.left(k)) ? 'short' : ''}"><b>${SUPPLIES.names[k]}</b>${fmt(d.supplies[k])}<small>${this.left(k)}</small></span>`).join('')}</div>
         ${d.problems.map((p) => `<p class="day-problem">${p}</p>`).join('')}
         <div class="day-tabs">${TABS.map(([id, t]) => `<button data-a="tab-${id}" class="${id === this.tab ? 'on' : ''}">${t}</button>`).join('')}</div>
         <div class="day-body">${this.body()}</div>
