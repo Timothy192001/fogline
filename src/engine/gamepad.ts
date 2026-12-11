@@ -22,13 +22,14 @@ export const BUTTON = {
   right: 15,
 } as const
 
-export type PadAction = 'jump' | 'crouch' | 'fire' | 'aim' | 'reload' | 'swap' | 'sprint' | 'pause' | 'use' | 'melee'
+export type PadAction = 'jump' | 'crouch' | 'fire' | 'aim' | 'reload' | 'swap' | 'sprint' | 'pause' | 'use' | 'melee' | 'shoulder'
 
 /** Which buttons do what in a match (Fogline: shooter layout). Several buttons can share an action. */
 export const PAD_MAP: Record<PadAction, readonly number[]> = {
   jump: [BUTTON.a],
   crouch: [BUTTON.b],
   melee: [BUTTON.r3],
+  shoulder: [BUTTON.left, BUTTON.right],
   fire: [BUTTON.rt],
   aim: [BUTTON.lt],
   reload: [BUTTON.x],

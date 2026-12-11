@@ -54,6 +54,7 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .tb.swap { right: max(110px, calc(env(safe-area-inset-right) + 84px)); bottom: 200px; width: 46px; height: 46px; }
 .tb.use { display: none; left: 50%; transform: translateX(-50%); bottom: max(64px, calc(env(safe-area-inset-bottom) + 48px)); width: 64px; height: 40px; border-radius: 8px; font-size: 13px; }
 .tb.use.show { display: block; }
+.tb.shoulder { right: max(28px, env(safe-area-inset-right)); top: max(64px, env(safe-area-inset-top)); bottom: auto; width: 40px; height: 40px; font-size: 16px; opacity: 0.8; }
 .tb.melee { right: max(204px, calc(env(safe-area-inset-right) + 178px)); bottom: 108px; width: 58px; height: 46px; font-size: 11px; letter-spacing: 0.05em; }
 .tb.pause { top: max(10px, env(safe-area-inset-top)); right: 50%; transform: translateX(50%); width: 44px; height: 34px; border-radius: 6px; font-size: 11px; }
 

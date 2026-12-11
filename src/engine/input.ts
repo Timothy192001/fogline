@@ -30,6 +30,8 @@ export interface Controls {
   use: boolean
   /** Melee strike (V / middle mouse, phone MELEE, controller right stick click). Went down this frame. */
   melee: boolean
+  /** Swap the camera's shoulder (X, phone ◧ button, controller d-pad left / right). Went down this frame. */
+  shoulder: boolean
 }
 
 /** Radians of turn per mouse pixel (Elemental Bastions used 0.0026 for its orbit camera). */
@@ -38,7 +40,7 @@ const TOUCH_RAD = 0.0055
 
 export class Input {
   private keys = new Set<string>()
-  private edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false, melee: false }
+  private edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false, melee: false, shoulder: false }
   private mouseFire = false
   private mouseAim = false
   private lx = 0
@@ -76,6 +78,7 @@ export class Input {
       if (e.code === 'KeyC' || e.code === 'ControlLeft') this.edge.crouch = true
       if (e.code === 'Escape' || e.code === 'KeyP') this.edge.pause = true
       if (e.code === 'KeyV') this.edge.melee = true
+      if (e.code === 'KeyX') this.edge.shoulder = true
     })
     addEventListener('keyup', (e) => this.keys.delete(e.code))
     addEventListener('blur', () => { this.keys.clear(); this.mouseFire = false; this.mouseAim = false })
@@ -139,7 +142,7 @@ export class Input {
     let fire = this.mouseFire || this.touchFire || k.has('Mouse0')
     let aim = this.mouseAim || this.touchAim || k.has('Mouse2')
     const ed = this.edge
-    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use, melee = ed.melee
+    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use, melee = ed.melee, shoulder = ed.shoulder
     let lookYaw = this.lx, lookPitch = this.ly
     // controller
     const pad = this.readPad()
@@ -154,8 +157,8 @@ export class Input {
       if (Math.hypot(px, py) > PAD.sprintAt || actionDown(down, 'sprint')) sprint = true
       const [rx, ry] = deadzone(pad.axes[2] ?? 0, pad.axes[3] ?? 0)
       const step = Math.min(dt, PAD.maxDt)
-      lookYaw += Math.sign(rx) * lookCurve(Math.abs(rx)) * PAD.lookYaw * step * MOUSE_RAD
-      lookPitch += Math.sign(ry) * lookCurve(Math.abs(ry)) * PAD.lookPitch * step * MOUSE_RAD
+      lookYaw += Math.sign(rx) * lookCurve(Math.abs(rx)) * PAD.lookYaw * step * MOUSE_RAD * settings.padSensitivity
+      lookPitch += Math.sign(ry) * lookCurve(Math.abs(ry)) * PAD.lookPitch * step * MOUSE_RAD * settings.padSensitivity
       fire ||= actionDown(down, 'fire')
       aim ||= actionDown(down, 'aim')
       firePressed ||= pressed('fire')
@@ -164,6 +167,7 @@ export class Input {
       swap ||= pressed('swap')
       use ||= pressed('use')
       melee ||= pressed('melee')
+      shoulder ||= pressed('shoulder')
       pause ||= pressed('pause')
       crouchEdge ||= pressed('crouch')
       this.padPrev = down
@@ -172,16 +176,16 @@ export class Input {
     if (sprint && my > 0.3) this.crouchOn = false
     this.lx = 0
     this.ly = 0
-    this.edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false, melee: false }
-    const sens = settings.sensitivity
+    this.edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false, melee: false, shoulder: false }
+    const sens = settings.sensitivity * (aim ? settings.aimSensitivity : 1)
     if (!this.enabled) {
-      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, melee: false }
+      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, melee: false, shoulder: false }
     }
     return {
       moveX: mx, moveY: my,
       lookYaw: lookYaw * sens,
       lookPitch: lookPitch * sens * (settings.invertY ? -1 : 1),
-      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, melee,
+      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, melee, shoulder,
     }
   }
 
@@ -222,8 +226,8 @@ export class Input {
       } else if (kind === 'move') {
         if (this.stick?.id === t.identifier) { this.stick.x = t.clientX; this.stick.y = t.clientY; this.drawStick() }
         if (this.look?.id === t.identifier) {
-          this.lx += (t.clientX - this.look.x) * TOUCH_RAD * (this.touchAim ? 0.5 : 1)
-          this.ly += (t.clientY - this.look.y) * TOUCH_RAD * (this.touchAim ? 0.5 : 1)
+          this.lx += (t.clientX - this.look.x) * TOUCH_RAD * settings.touchSensitivity
+          this.ly += (t.clientY - this.look.y) * TOUCH_RAD * settings.touchSensitivity
           this.look.x = t.clientX; this.look.y = t.clientY
         }
         if (this.touchFireId === t.identifier) this.dragLook(t)
@@ -238,8 +242,8 @@ export class Input {
   private fireLast: { x: number; y: number } | null = null
   private dragLook(t: Touch): void {
     if (this.fireLast) {
-      this.lx += (t.clientX - this.fireLast.x) * TOUCH_RAD * (this.touchAim ? 0.5 : 1)
-      this.ly += (t.clientY - this.fireLast.y) * TOUCH_RAD * (this.touchAim ? 0.5 : 1)
+      this.lx += (t.clientX - this.fireLast.x) * TOUCH_RAD * settings.touchSensitivity
+      this.ly += (t.clientY - this.fireLast.y) * TOUCH_RAD * settings.touchSensitivity
     }
     this.fireLast = { x: t.clientX, y: t.clientY }
   }
@@ -271,7 +275,8 @@ export class Input {
       <button data-btn="swap" class="tb swap">⇄</button>
       <button data-btn="pause" class="tb pause">❚❚</button>
       <button data-btn="use" class="tb use">MG</button>
-      <button data-btn="melee" class="tb melee">MELEE</button>`
+      <button data-btn="melee" class="tb melee">MELEE</button>
+      <button data-btn="shoulder" class="tb shoulder" title="Swap shoulder">◧</button>`
     this.ui.append(wrap)
     this.stickEl = wrap.querySelector('.stick')
     this.knobEl = wrap.querySelector('.knob')
@@ -293,5 +298,6 @@ export class Input {
     on('pause', () => { this.edge.pause = true })
     on('use', () => { this.edge.use = true })
     on('melee', () => { this.edge.melee = true })
+    on('shoulder', () => { this.edge.shoulder = true })
   }
 }

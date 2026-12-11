@@ -4,7 +4,7 @@ import { createStage, type Stage } from '../engine/stage.ts'
 import { Input } from '../engine/input.ts'
 import { FpsPlayer, FPS } from '../engine/fps.ts'
 import { PerfGovernor } from '../engine/perf.ts'
-import { settings, onSettings, getStored, setStored } from '../engine/settings.ts'
+import { settings, onSettings, getStored, setStored, updateSettings } from '../engine/settings.ts'
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
@@ -315,6 +315,7 @@ export class Game {
       this.stamina.update(dt, { sprinting: this.player.sprinting && this.player.speed > 1, climbing: this.player.climbing })
       { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = w.slow; if (w.hurt && !this.over) this.hurt(w.hurt) } // Sound chat: wire
       if (c.melee && !this.over && vm.state !== 'reload') this.melee.swing()
+      if (c.shoulder) updateSettings({ leftShoulder: !settings.leftShoulder }) // Step 14: saved
       if (!this.player.sprinting && !this.melee.busy) vm.trigger(c.firePressed, c.fire)
       const near = this.mgs.near(this.player.pos)
       if (near && c.use && !this.over) this.mount(near)
@@ -333,7 +334,7 @@ export class Game {
     vm.moving = Math.min(1, this.player.speed / 3)
     vm.stride = this.player.stride
     if (this.mgs.manned) this.mgs.manned.placeCamera(this.stage.camera, fitFov(this.player.aiming ? HMG.adsFov : 55, this.stage.camera.aspect))
-    else if (this.third.on) this.third.update(dt, this.stage.camera, { aiming: this.player.aiming, firing: live && c.fire, reloading: vm.state === 'reload', gun: vm.gun.id }, vm.ads)
+    else if (this.third.on) this.third.update(dt, this.stage.camera, { aiming: this.player.aiming, firing: live && c.fire, reloading: vm.state === 'reload', gun: vm.gun.id, aimFov: Math.min(56, vm.gun.adsFov + 4) }, vm.ads)
     else this.player.applyCamera(this.stage.camera, fitFov(this.player.aiming && vm.ads > 0.3 ? vm.gun.adsFov : FPS.fov, this.stage.camera.aspect))
     this.stage.follow(this.player.pos)
     this.areas.update(dt, this.player.pos)

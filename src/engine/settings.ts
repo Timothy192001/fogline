@@ -12,6 +12,13 @@ export interface Settings {
   view: View
   /** Look speed multiplier (mouse, finger drag, right stick). */
   sensitivity: number
+  /** ...times this while aiming (Step 14). */
+  aimSensitivity: number
+  /** ...times this for finger drags / the right stick (Step 14). */
+  touchSensitivity: number
+  padSensitivity: number
+  /** Over-the-shoulder camera on the left shoulder (Step 14). */
+  leftShoulder: boolean
   /** Light pull toward zombies while aiming (phones / controllers). */
   aimAssist: boolean
   invertY: boolean
@@ -29,6 +36,10 @@ export const DEFAULTS: Settings = {
   gore: 'full',
   view: 'shoulder',
   sensitivity: 1,
+  aimSensitivity: 0.7,
+  touchSensitivity: 1,
+  padSensitivity: 1,
+  leftShoulder: false,
   aimAssist: true,
   invertY: false,
   rain: true,

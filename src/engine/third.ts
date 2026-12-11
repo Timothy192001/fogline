@@ -11,6 +11,7 @@
 //    arms are bent onto it (poses.ts rifleReady), raised to the shoulder when aiming.
 // Characters chat file.
 import * as THREE from 'three'
+import { settings } from './settings.ts'
 import { fitFov } from './orient.ts'
 import { loadCharacter, setDetail, type Character } from './character.ts'
 import { Body } from './body.ts'
@@ -99,6 +100,8 @@ export interface HeldState {
   firing: boolean
   reloading: boolean
   gun: GunId
+  /** Field of view when aiming this gun (Step 14: revolver a little zoom, rifle more, scope most). */
+  aimFov?: number
 }
 
 export class ThirdPerson {
@@ -222,6 +225,8 @@ export class ThirdPerson {
    */
   /** Melee (Step 11): time into the swing and its length; the torso drives the rifle butt round. */
   private bashT = -1
+  /** Which shoulder the camera is over: 1 right, -1 left (eased). */
+  private sideK = 1
   private bashLen = 0.5
   private readonly bashAxis = new THREE.Vector3()
   bash(len: number): void { this.bashT = 0; this.bashLen = len }
@@ -240,7 +245,7 @@ export class ThirdPerson {
     // ----- camera -----
     this.aimK += ((held.aiming ? 1 : 0) - this.aimK) * Math.min(1, dt * 10)
     const k = easeAim(Math.max(this.aimK, adsK * 0.8))
-    const fov = THREE.MathUtils.lerp(TPS.fov, TPS.aimFov, k)
+    const fov = THREE.MathUtils.lerp(TPS.fov, held.aimFov ?? TPS.aimFov, k)
     p.applyCamera(cam, fitFov(fov, cam.aspect)) // rotation with recoil and shake; position is replaced below
     const pivot = this.v.copy(p.pos)
     pivot.y += p.eyeHeight - TPS.drop
@@ -249,7 +254,9 @@ export class ThirdPerson {
     const fwd = this.v2.set(0, 0, -1).applyQuaternion(cam.quaternion)
     const right = new THREE.Vector3(Math.cos(p.yaw), 0, -Math.sin(p.yaw))
     const dist = THREE.MathUtils.lerp(TPS.dist, TPS.aimDist, k)
-    const side = THREE.MathUtils.lerp(TPS.shoulder, TPS.aimShoulder, k)
+    // shoulder swap (Step 14): slide across behind the head; the wall test below keeps it out of the trench walls
+    this.sideK += ((settings.leftShoulder ? -1 : 1) - this.sideK) * Math.min(1, dt * 7)
+    const side = THREE.MathUtils.lerp(TPS.shoulder, TPS.aimShoulder, k) * this.sideK
     // in a narrow trench the spot behind the shoulder is often inside the back wall: then try the
     // camera higher up (looking down over the shoulder, as a camera crane would) and keep whichever
     // gets furthest back; a higher spot must win clearly, so the camera doesn't hop about

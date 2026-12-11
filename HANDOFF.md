@@ -76,6 +76,11 @@ over it (if it drops again within 1.6 m) or up onto it (the parapet from the fir
 small addition) moves you along `vaultArc` in 0.55 s, tucked (crouched) in the middle; costs stamina, makes a landing
 noise and a scrape. Back from the parapet into the trench is just walking off the edge.
 
+**Camera and aim (Step 14):** shoulder swap on X / phone ◧ (top right) / d-pad left-right, saved as `settings.leftShoulder`;
+third.ts eases `sideK` across, and its existing wall test keeps the camera out of the trench walls. Aiming over the shoulder
+zooms per gun (`HeldState.aimFov` = the gun's `adsFov` + 4, max 56). Settings: Look speed aiming (x0.7 default; replaces
+the old fixed x0.5 for touch aiming), Touch look speed, Controller look speed, Camera on left shoulder.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
