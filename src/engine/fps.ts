@@ -98,7 +98,7 @@ export class FpsPlayer {
       this.pos.y += FPS.climb * dt
       this.move.vy = 0
       this.move.vx = this.move.vz = 0
-      if (this.pos.y >= lad.top) {
+      if (this.pos.y >= lad.top - 0.06) { // main chat: ladderAt lets go at top - 0.05, so step off just before that
         this.pos.set(lad.exitX, lad.top, lad.exitZ)
         this.climbing = false
       }

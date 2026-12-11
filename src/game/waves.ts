@@ -193,7 +193,29 @@ export class Horde {
       if (dist < best) { best = dist; tgt = d }
     }
 
-    if (z.state === 'advance') {
+    if (z.state === 'advance' && tgt && tgt.pos.z < T.front - 0.6 && best < 35) {
+      // the target is out in no-man's-land (went over the top): go straight for them and attack in the open
+      let dx = tgt.pos.x - p.x, dz = tgt.pos.z - p.z
+      const dist = Math.hypot(dx, dz)
+      const [sx, szz] = separate(me, sep, 1.2)
+      dx = dx / (dist || 1) + sx; dz = dz / (dist || 1) + szz
+      const l = Math.hypot(dx, dz) || 1
+      z.steerX = dx / l
+      z.steerZ = dz / l
+      z.slow = dist < 0.9 ? 0 : 1
+      for (const wz of T.wire) if (Math.abs(p.z - wz) < 0.9 && !z.crawling && dist > 0.9) z.slow = z.kind === 'tank' ? 0.55 : 0.28
+      if (dist < 1.15 && z.hitCooldown <= 0 && z.swing <= 0) {
+        z.attack()
+        z.hitCooldown = z.kind === 'runner' ? 0.9 : 1.4
+        this.blows.set(z, { t: 0.38, target: tgt })
+      }
+      // carried up against the parapet by the chase: climb in as usual
+      if (p.z > T.front - 1.25 && tgt.pos.z > T.front - 3) {
+        z.state = 'climb'
+        z.manual = true
+        climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y })
+      }
+    } else if (z.state === 'advance') {
       // head for the trench in front of the target, weaving, kept apart from the others
       const aimX = tgt ? tgt.pos.x + Math.sin(z.seed * 40) * (Math.abs(p.z) > 25 ? 10 : 2) : p.x
       let dx = THREE.MathUtils.clamp((aimX - p.x) * 0.08, -0.6, 0.6) + weave(this.time, z.seed, 0.3)

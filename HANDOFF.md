@@ -247,6 +247,11 @@ change to a line or two, says so in its commit message, and notes it in its sect
   recipes/*.json` (about 4 minutes for all 11). The models stay the same size, triangle count and bones.
 - Settings > View: Over the shoulder / First person (`settings.view`, saved). Switches live; on a mounted gun the
   switch waits until you leave it. `?fp` in the address still starts in first person.
+- Over the top: two ladders up the front wall (`T.over` = x -21 and 24 in `map.ts`), through a gap in the parapet,
+  lined up with the Sound chat's wire lanes and duckboard tracks. Walk into one from the fire step and push forward;
+  walk back toward the trench to drop back in. Zombies within 35 m of a defender who is out in no-man's-land go
+  straight for them and attack in the open (`waves.ts`). One flagged line in `fps.ts`: step off a ladder at
+  top - 0.06 (ladderAt let go at top - 0.05, so at 60 fps you could hang at the top).
 
 ### Sound chat notes
 - **How recordings work:** `src/engine/sfx.ts` `RECORDED` lists each recorded sound and how many variants it has

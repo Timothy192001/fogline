@@ -203,7 +203,7 @@ export class Squad {
       const side = i % 2 === 0 ? 1 : -1
       const k = Math.floor(i / 2)
       let x = side * (2.2 + k * 4.4 + (Math.random() - 0.5) * 1.2)
-      for (const lx of T.ladders) if (Math.abs(x - lx) < 0.8) x += 1.2
+      for (const lx of [...T.ladders, ...T.over]) if (Math.abs(x - lx) < 0.8) x += 1.2
       xs.push(THREE.MathUtils.clamp(x, T.x0 + 1, T.x1 - 1))
     }
     await Promise.all(xs.map(async (x, i) => {

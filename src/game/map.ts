@@ -19,6 +19,7 @@ export const T = {
   stepEdge: -0.45, // back edge of the fire step
   parapet: 0.42, // top of the front sandbags
   ladders: [-45, -15, 15, 45],
+  over: [-21, 24], // ladders up the front wall, over the top (lined up with the wire lanes and duckboard tracks)
   dugouts: [-30, 0, 30],
   wire: [-7, -13, -22], // barbed wire lines (z)
   spawnZ: -95, // zombies appear in the fog this far out
@@ -348,6 +349,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
         for (let r = 0; r < rows - l; r++) {
           const z = zc + dirOut * (r * 0.3 + l * 0.15)
           for (let x = T.x0 - 0.3 + (l % 2) * 0.3; x < T.x1 + 0.3; x += 0.6) {
+            if (dirOut < 0 && T.over.some((o) => Math.abs(o - x) < 0.55)) continue // a gap at each front ladder
             const y = Math.max(0, outsideHeight(x, z) * 0.5) + 0.06 + l * 0.13
             p.set(x + (rnd() - 0.5) * 0.06, y, z + (rnd() - 0.5) * 0.05)
             q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.12, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.12))
@@ -436,6 +438,25 @@ export function buildMap(scene: THREE.Scene): MapBuild {
         g.push(worldUV(rung, 1))
       }
       ladders.push({ x: lx, z: T.back - 0.4, r: 0.55, bottom: T.floor, top: outsideHeight(lx, T.back + 0.9), exitX: lx, exitZ: T.back + 0.9 })
+    }
+    // over the top: short ladders from the fire step up the front wall, through a gap in the parapet
+    for (const lx of T.over) {
+      const y0 = T.step, y1 = T.parapet + 0.25, z0 = T.front + 0.42, z1 = T.front - 0.08
+      const len = Math.hypot(y1 - y0, z1 - z0), lean = Math.atan2(z0 - z1, y1 - y0)
+      for (const side of [-0.22, 0.22]) {
+        const rail = new THREE.BoxGeometry(0.06, len, 0.06)
+        rail.rotateX(-lean)
+        rail.translate(lx + side, (y0 + y1) / 2, (z0 + z1) / 2)
+        g.push(worldUV(rail, 1))
+      }
+      for (let k = 0; k < 5; k++) {
+        const t = (k + 0.6) / 5.4
+        const rung = new THREE.BoxGeometry(0.44, 0.035, 0.05)
+        rung.translate(lx, y0 + t * (y1 - y0), z0 + t * (z1 - z0))
+        g.push(worldUV(rung, 1))
+      }
+      const ez = T.front - 1.1
+      ladders.push({ x: lx, z: T.front + 0.3, r: 0.55, bottom: T.floor, top: outsideHeight(lx, ez), exitX: lx, exitZ: ez })
     }
     add(g, M.wood, 'ladders')
   }
