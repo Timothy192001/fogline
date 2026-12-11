@@ -1190,6 +1190,7 @@ export class Game {
     this.applyRain()
     this.fires = new Fires(this.stage.scene, this.map.lanterns)
     this.fires.setTier(this.perf.tier)
+    this.look.glow(this.stage.scene, this.fires.spots, this.map.lanterns) // graphics pass 2: haze around fires and lanterns
     this.player = new FpsPlayer(this.world)
     // on the fire step in the middle of the line, looking out over no-man's-land
     // on the fire step, just clear of the front wall (the 0.3 m body must not touch it or it can't slide)
