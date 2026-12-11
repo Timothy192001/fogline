@@ -67,7 +67,12 @@ export class CrateState {
   private slam = false
 
   private rnd: () => number
-  constructor(rnd: () => number) { this.rnd = rnd; this.limit = this.newLimit() }
+  /** The flicking guns while it rolls (looks only: kept off `rnd` so the frame rate can't change what it picks). */
+  private look: () => number
+  constructor(rnd: () => number, look: () => number = rnd) { this.rnd = rnd; this.look = look; this.limit = this.newLimit() }
+
+  /** Step 89 (Daily Challenge): roll from a seeded stream from now on (a fresh crate: its move count is re-rolled). */
+  reseed(rnd: () => number): void { this.rnd = rnd; this.uses = 0; this.limit = this.newLimit() }
 
   private newLimit(): number { const [a, b] = CRATE.moveAfter; return a + Math.floor(this.rnd() * (b - a + 1)) }
 
@@ -106,7 +111,7 @@ export class CrateState {
       this.flick -= dt
       if (this.flick <= 0) {
         const all = CRATE.table.map((e) => e.gun)
-        this.showing = all[(all.indexOf(this.showing) + 1 + Math.floor(this.rnd() * (all.length - 1))) % all.length]
+        this.showing = all[(all.indexOf(this.showing) + 1 + Math.floor(this.look() * (all.length - 1))) % all.length]
         this.flick = 0.07 + 0.3 * (this.t / CRATE.roll) ** 2
       }
       if (this.t >= CRATE.roll) { this.phase = 'offer'; this.t = 0; this.showing = this.gun!; ev.push('landed') }

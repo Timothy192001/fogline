@@ -853,6 +853,18 @@ failed. game.ts `showEnd(card, again)` used by Hold `gameOver()`, the Last Stand
 (judgeOrders). hud.ts `gameOver(..., { headline, epitaph, onShare })`. Test: `?test` then `fogline.gameOver()`;
 `?mode=stand&debug` then X; `fogline.campaignWon('nests', 11)`. Old saves only list the dead still in their places.
 
+**Hold the Line extras (Step 89):** rules/daily.ts (+test): `DAILY` (difficulty hot, fog range, salt), `mulberry32`,
+`seedOf`, `dayKey`, `dailyFromQuery`, `dailyRnd(date, 'crate'|'drops'|'waves'|'fog')` (each its own stream, so buying the
+Crate more doesn't change drops), `dailyRun(date)`, `dayName`. rules/runs.ts (+test): `RUNS` (keep 10, dailyDays 60),
+`START_AT` (round 10, unlockReached 20, pay 4000), `RunRecord`, `compareRuns`, `addRun`, `addDaily`, `canStartAt`,
+`startAt`. game/holdruns.ts `HoldRuns` (game.runs): `fromQuery` (?daily / ?daily=YYYY-MM-DD), `modeCards` / `choose`
+(mode screen cards via menu.ts `extraModes` / `onExtra`), `begin(...)` after `wallet.reset()` in start() (reseeds the
+Crate: rules/crate.ts `reseed` + a separate `look` stream for the flicking guns; `horde.rnd` in waves.ts for gas rounds
+and round makeup; `dropRnd`; difficulty; round 10 sets wave 9 and Pay), `finish(...)` -> top ten / daily rows on the end
+card, `runsHtml()` on the Records page. medals.ts `newGame(..., fromRound)` so round-count medals aren't free from round
+10. Save: `runs`, `daily`. Test: `?daily=2026-12-11&debug`, `fogline.runs.daily`; set `best: 19` in fogline.save.v1 to
+see Start at round 10.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -949,6 +961,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Daily Challenge difficulty, fog range and the reshuffle word: `DAILY` (src/game/rules/daily.ts); top ten size, days of daily bests, Start at round 10 (round, unlock, Pay): `RUNS`, `START_AT` (src/game/rules/runs.ts).
 - End cards: epitaph lines, names listed before "and N more", short-stand nights, share file name: `ENDCARD` (src/game/rules/endcard.ts); the shared picture's size, colours and fonts: `SHARE_LOOK` (src/game/endshare.ts).
 - Difficulty levels: names, lines and every multiplier: `DIFFICULTY` (src/game/rules/difficulty.ts).
 - Medals: what each takes and unlocks: `MEDALS` and `MEDAL_RULES` (src/game/rules/medals.ts); the looks: `COSMETICS`; helmet cover colours `HELMET_COVERS` (gear.ts); gun finish tints `FINISHES` (guns.ts); melee on the Mudborn `MELEE_ON_BOSS` (rules/melee.ts).

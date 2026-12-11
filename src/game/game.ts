@@ -90,6 +90,7 @@ import { Dugout } from './dugout.ts'
 import { RuinDoor } from './ruin.ts'
 import { Racks } from './racks.ts'
 import { QuartermasterCrate } from './crate.ts'
+import { HoldRuns } from './holdruns.ts'
 import { Generator } from './generator.ts'
 import { TonicPosts } from './tonics.ts'
 import { GUNS } from './guns.ts'
@@ -223,6 +224,8 @@ export class Game {
   /** Drops (Step 31): items in the field, when they fall, timed ones running. */
   drops!: DropItems
   readonly dropRules = new DropRules()
+  /** Step 89: the Daily Challenge, Start at round 10, the top-ten table (holdruns.ts). */
+  readonly runs = new HoldRuns()
   readonly buffs = new Buffs()
   /** The Signal Quest (Step 35): the parts, the telephone, and the ending (dawnT: seconds since the guns answered). */
   signal!: SignalScene
@@ -499,6 +502,7 @@ export class Game {
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.tutorial.reset()
     this.wallet.reset()
+    { const b = this.runs.begin(mode, this.crate.state, this.horde, this.wallet); if (b) setTimeout(() => this.combat.hud.banner(b[0], b[1], 4), 600) } // Step 89
     // Hold the Line: zombies make for the barricades (rules/barricade.ts)
     const line = this.barricades
     this.horde.barricades = mode === 'hold' ? { xs: line.xs, tear: (i) => line.tear(i), broken: (i) => line.state.broken(i) } : null
@@ -537,7 +541,7 @@ export class Game {
     this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
     if (mode === 'stand') this.beginCampaign(resume)
-    this.medalKeeper.newGame(mode, mode === 'stand' && this.campaign ? this.campaign.night - 1 : 0, !resume) // Step 86
+    this.medalKeeper.newGame(mode, mode === 'stand' && this.campaign ? this.campaign.night - 1 : 0, !resume, this.runs.from) // Step 86 (89: rounds count from where you started)
   }
 
   /** Last Stand (Step 56): a new campaign starts at dusk on night 1; a saved one at its day screen. */
@@ -1348,9 +1352,10 @@ export class Game {
     const best = gameSave().data.best
     setDifficulty(new URLSearchParams(location.search).get('diff') ?? gameSave().data.difficulty) // Step 87: ?diff=quiet|hot|salient, else the last choice
     const qMode = modeFromQuery(location.search)
+    const qDaily = qMode !== 'stand' && this.runs.fromQuery(location.search) // Step 89: ?daily or ?daily=YYYY-MM-DD
     const savedCampaign = this.campaignStore.load()
     if (qMode === 'stand') void Promise.allSettled(loads).then(() => this.start('stand', true)) // ?mode=stand: the saved campaign, or a new one (once the squad is in)
-    else if (new URLSearchParams(location.search).has('test') || qMode) this.start('hold')
+    else if (new URLSearchParams(location.search).has('test') || qMode || qDaily) this.start('hold')
     else {
       // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
       // difference between starting a game and standing alone in an empty trench
@@ -1361,6 +1366,7 @@ export class Game {
         onMode: (id) => location.assign(`?mode=${id}`), // Blighthold: mode card
         difficulties: DIFFICULTY_IDS.map((id) => DIFFICULTY[id]), difficulty: difficulty().id, // Step 87
         onDifficulty: (id) => gameSave().update({ difficulty: setDifficulty(id) }),
+        extraModes: this.runs.modeCards(best), onExtra: (id) => { this.runs.choose(id); this.start('hold') }, // Step 89
         onRecords: (el) => this.medalKeeper.buildRecords(el, () => { if (!this.started) this.wearModel(this.medalKeeper.faceModel) }), // Step 86
       })
       const lm = THREE.DefaultLoadingManager
@@ -1446,7 +1452,7 @@ export class Game {
     bus.on('waveEnd', (e) => { if (this.state.mode === 'hold' && !this.over && this.signal.state.roundHeld(e.n)) this.signalAnswered() })
     bus.on('zombieKilled', (e) => { // Drops (Step 31): now and then a kill by you leaves something behind
       if (e.by !== 'player' || this.state.mode !== 'hold' || this.over) return
-      const k = this.dropRules.onKill(this.time, Math.random(), Math.random(), inRuin(e.at.x, e.at.z) ? RUIN.dropBias : 1)
+      const k = this.dropRules.onKill(this.time, this.runs.dropRnd(), this.runs.dropRnd(), inRuin(e.at.x, e.at.z) ? RUIN.dropBias : 1)
       if (k) this.drops.spawn(k, e.at.x, e.at.z)
     })
     bus.on('shotFired', (e) => { if (e.mounted || e.gun === 'mg' || e.gun === 'shotgun') this.haptics.buzz('heavy') })
@@ -1680,6 +1686,7 @@ export class Game {
     this.dawn(dt)
     this.nightLight(dt)
     this.atmo.thickness = (1 + this.horde.gloom * 0.8) * (this.state.mode === 'stand' && this.campaign ? WEATHER[this.weather].fog : 1)
+    if (this.runs.daily && !this.fogOff) { this.atmo.thickness *= this.runs.daily.fog; (this.stage.scene.fog as THREE.FogExp2).density *= this.runs.daily.fog } // Step 89: the day's fog
     this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {
       zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded, climbing: this.player.climbing, hp: this.downed ? 6 : this.hp, winded: this.stamina.winded,
@@ -3170,17 +3177,20 @@ export class Game {
       this.showEnd(standCard(this.standEnd(null, c.night - 1, this.horde.killed - this.nightKills0)), 'Try again') // Step 88
       return
     }
-    const held = Math.max(0, this.horde.wave - 1)
+    const held = Math.max(this.runs.from - 1, this.horde.wave - 1) // (Step 89: a game started at round 10 has held 9)
     const best = gameSave().data.best
     if (held > best) gameSave().update({ best: held })
+    const runRows = this.runs.finish(held, this.wallet.earned, s.kills, difficulty().id) // Step 89: top ten, daily best
     const q = this.signal.state // Step 88: the end card (rules/endcard.ts)
-    this.showEnd(holdCard({
+    const card = holdCard({
       rounds: held, difficulty: difficulty().name, seconds: this.time, alive: this.squad.aliveCount, squad: this.squad.men.length,
       kills: s.kills, lineKills: this.horde.killed, headshots: s.headshots, limbs: s.limbs, downed: this.timesDowned,
       pay: this.wallet.earned, hits: s.hits, shots: s.shots,
       quest: this.signalSent ? 'sent' : q.phase === 'hunting' ? 'hunting' : 'calling', parts: q.carried, partsOf: q.parts.length,
       medals: this.medalKeeper.earned.map((m) => m.name), turned: this.turned, best,
-    }), 'Try again')
+    })
+    card.rows.push(...runRows.map(([label, value]) => ({ label, value }))) // Step 89
+    this.showEnd(card, 'Try again')
   }
 
   /** Step 88: show an end card (rules/endcard.ts) with its Share button (endshare.ts). */

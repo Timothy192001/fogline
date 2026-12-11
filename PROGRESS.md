@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 89: Hold the Line extras
+Next up: Step 90: HUD pass
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -93,7 +93,7 @@ Next up: Step 89: Hold the Line extras
 | 86 | Medals and unlocks | NEEDS PHONE TEST | see git log | rules/medals.ts (+test): 9 medals (plan's 5 + First Night, Twenty Rounds, A Thousand Dead, Sapper) unlocking looks only: 6 faces, 4 helmet covers, 4 gun finishes, 3 title scenes; saved (`medals`, `kit`) with lifetime records; Records and medals page on the title. Headless: Stood Fast earned at round 10 (call-out, saved), Back to the Mud by a melee kill on the Mudborn (melee can now hit it), locked looks can't be chosen, chosen face / cover / finish worn in game. PHONE: Title > Records and medals: scroll, tap a look; check the medal call-out reads in a fight |
 | 87 | Difficulty | DONE | see git log | rules/difficulty.ts (+test): DIFFICULTY table (Quiet Sector, Hot Sector = as tuned, The Salient) multiplying zombie health, specials (and their caps), Last Stand supplies, Trench Rot speed, squad aim, read inside the rules so the sim follows; mode screen picker with one-line descriptions (saved; a campaign keeps its own). Headless: first shambler 150 hp Hot / 203 Salient; picker fits upright and sideways. Sim (`npm run sim -- diffs 100`) steady median 70 / 46 / 30, idle 10 / 7 / 3 |
 | 88 | End screens | NEEDS PHONE TEST | see git log | PHONE: lose a Hold the Line run, tap Share: the share sheet should offer a picture of the card that looks right in Photos / Messages. rules/endcard.ts (+test: rows, order, number formats, men lost by name "Hale, Lin and 3 more", epitaph picked the same for the same ending) and endshare.ts (1080-wide dark-paper PNG; share sheet where files can be shared, else download). Headless: Hold, Last Stand lost and won cards on phone + portrait; Share gave real PNGs on both paths |
-| 89 | Hold the Line extras | TODO | | |
+| 89 | Hold the Line extras | DONE | see git log | rules/daily.ts (+test: mulberry32, seed from the date, separate streams for crate / drops / rounds and gas / fog; same date and inputs roll the same 20 crate guns, another date differs, frame rate can't change picks) and rules/runs.ts (+test: top ten, daily bests per date, Start at round 10 unlocked at round 20 reached, 4000 Pay); save gets `runs` and `daily`. Mode screen: Daily Challenge (always Hot Sector) and Start at round 10 cards; Records page: Top ten and daily bests; end card rows. Headless: ?daily=2026-12-11 twice rolled the same 8 crate guns, fog x1.03, gas on round 7; another date differed. Not seeded: where each zombie walks in (map has no randomness to seed) |
 | 90 | HUD pass | TODO | | |
 | 91 | Menus | TODO | | |
 | 92 | Accessibility | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 89: Hold the Line extras
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 88/100
+Done: 89/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

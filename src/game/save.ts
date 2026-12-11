@@ -4,6 +4,8 @@
 // Plain code: no three, no page globals except through the Storage handed in, so it can be tested.
 // Settings keep their own key (`fogline.settings.v1`, engine/settings.ts), read and written the same safe way.
 
+import { cleanRuns, cleanDaily, type RunRecord } from './rules/runs.ts'
+
 export const SAVE_KEY = 'fogline.save.v1'
 export const SAVE_VERSION = 1
 
@@ -20,9 +22,12 @@ export interface SaveData {
   kit: Record<string, string>
   /** Step 87: the difficulty last chosen on the mode screen. */
   difficulty: string
+  /** Step 89: the local top-ten Hold the Line runs (rules/runs.ts), and the best Daily Challenge run for each date. */
+  runs: RunRecord[]
+  daily: Record<string, RunRecord>
 }
 
-export const EMPTY: SaveData = { version: SAVE_VERSION, best: 0, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot' }
+export const EMPTY: SaveData = { version: SAVE_VERSION, best: 0, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot', runs: [], daily: {} }
 
 /** The part of localStorage we use. */
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
@@ -48,7 +53,7 @@ export class SafeStore implements KV {
 
 /** Bring any older or partial save up to the current shape. Never throws. */
 export function migrate(raw: unknown, store: KV): SaveData {
-  const d: SaveData = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot' }
+  const d: SaveData = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot', runs: [], daily: {} }
   if (raw && typeof raw === 'object') {
     const r = raw as Partial<SaveData>
     if (typeof r.best === 'number' && isFinite(r.best)) d.best = Math.max(0, Math.floor(r.best))
@@ -57,6 +62,7 @@ export function migrate(raw: unknown, store: KV): SaveData {
     if (Array.isArray(r.medals)) d.medals = [...new Set(r.medals.filter((x) => typeof x === 'string'))]
     if (typeof r.difficulty === 'string') d.difficulty = r.difficulty
     if (r.kit && typeof r.kit === 'object') for (const [k, v] of Object.entries(r.kit)) if (typeof v === 'string') d.kit[k] = v
+    d.runs = cleanRuns(r.runs); d.daily = cleanDaily(r.daily)
   }
   // before the save file: the best score lived in its own key
   const oldBest = Number(store.getItem('fogline.best'))
@@ -85,7 +91,7 @@ export class SaveFile {
   wipe(): void {
     this.store.removeItem(SAVE_KEY)
     this.store.removeItem('fogline.best')
-    this.data = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot' }
+    this.data = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot', runs: [], daily: {} }
   }
 }
 

@@ -7,6 +7,7 @@ import { setGunFinish } from './guns.ts'
 import { coverHelmet } from './gear.ts'
 import { COSMETICS, MEDALS, SLOTS, SLOT_NAMES, newFacts, newMedals, unlockedSet, cleanKit, equip, addRecords, type Facts, type MedalDef, type Slot } from './rules/medals.ts'
 import type { Character } from '../engine/character.ts'
+import { runsHtml } from './holdruns.ts'
 
 export class MedalKeeper {
   facts: Facts = newFacts('hold', gameSave().data.records.kills ?? 0)
@@ -18,6 +19,8 @@ export class MedalKeeper {
   body: () => Character | null = () => null
   private wave = 0
   private lastDown = 0
+  /** Step 89: rounds before the one this game started at (Start at round 10) don't count toward medals. */
+  private skipped = 0
   private kills = 0
   private heads = 0
   private nests = 0
@@ -28,7 +31,7 @@ export class MedalKeeper {
     bus.on('waveStart', (e) => { this.wave = e.n })
     bus.on('waveEnd', (e) => {
       const f = this.facts
-      f.rounds = Math.max(f.rounds, e.n)
+      f.rounds = Math.max(f.rounds, e.n - this.skipped)
       f.cleanRounds = Math.max(f.cleanRounds, e.n - this.lastDown)
       this.check(); this.flush()
     })
@@ -48,12 +51,13 @@ export class MedalKeeper {
   }
 
   /** A new game (or a campaign carried on): this run's feats start again. */
-  newGame(mode: 'hold' | 'stand', nightsHeld = 0, fresh = true): void {
+  newGame(mode: 'hold' | 'stand', nightsHeld = 0, fresh = true, fromRound = 1): void {
     this.flush()
     this.facts = newFacts(mode, gameSave().data.records.kills ?? 0)
     this.facts.nights = nightsHeld
     this.earned.length = 0
-    this.wave = 0; this.lastDown = 0
+    this.skipped = mode === 'hold' ? Math.max(0, fromRound - 1) : 0
+    this.wave = this.skipped; this.lastDown = this.skipped
     if (fresh) { const sv = gameSave(); sv.data.records = addRecords(sv.data.records, { kills: 0, heads: 0, game: true }); sv.save() }
   }
 
@@ -104,6 +108,7 @@ export class MedalKeeper {
     el.innerHTML = `
       <h2>Records</h2>
       <table class="records">${rows.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table>
+      ${runsHtml()}
       <h3>Medals</h3>
       <ul class="medals">${MEDALS.map((m) => `<li class="${have.has(m.id) ? 'got' : 'not'}"><span class="medal"></span><b>${m.name}</b><small>${m.feat}${have.has(m.id) ? '' : ' · unlocks ' + m.unlocks.map((u) => COSMETICS[u].name).join(', ')}</small></li>`).join('')}</ul>
       <h3>Your kit <small>(looks only)</small></h3>

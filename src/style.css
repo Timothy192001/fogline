@@ -464,6 +464,8 @@ body.scoping .cross { display: none; }
 .page.records table.records { width: 100%; border-collapse: collapse; }
 .page.records table.records td { padding: 3px 0; border-bottom: 1px solid rgba(220, 215, 195, 0.12); }
 .page.records table.records td + td { text-align: right; opacity: 0.85; }
+.page.records table.runs th { font-size: 11px; font-weight: 600; opacity: 0.6; text-align: right; padding: 2px 0 4px 6px; } /* Step 89: top ten */
+.page.records table.runs th:first-child { text-align: left; } .page.records table.runs td { font-size: 13px; padding-left: 6px; } .page.records table.runs small { opacity: 0.6; }
 .page.records ul.medals { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .page.records ul.medals li { display: grid; grid-template-columns: 22px 1fr; align-items: center; column-gap: 2px; }
 .page.records ul.medals li small { grid-column: 2; opacity: 0.7; font-size: 12px; }

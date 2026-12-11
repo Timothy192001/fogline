@@ -71,6 +71,8 @@ export class Horde {
   wave = 0
   /** Gas rounds (Step 52): the next one, and whether this one is. */
   nextGas = nextGasRound(0, Math.random())
+  /** Step 89: rolls for the gas rounds and what each round sends (a seeded stream in the Daily Challenge). */
+  rnd: () => number = Math.random
   gasRound = false
   /** The Mudborn's round (Step 55); the wave isn't over while `bossUp` says it's still standing. */
   bossRound = false
@@ -273,7 +275,7 @@ export class Horde {
     this.bossRound = isBossRound(n)
     if (this.bossRound && this.gasRound) this.nextGas++ // not both at once
     if (this.bossRound) this.gasRound = false
-    let q: ZombieKind[] = this.gasRound ? gasMakeup(waveSize(n), Math.random) : waveMakeup(n)
+    let q: ZombieKind[] = this.gasRound ? gasMakeup(waveSize(n), this.rnd) : waveMakeup(n, this.rnd)
     if (this.bossRound) q = bossMakeup(q)
     this.queue = q
     this.called.length = 0
@@ -401,7 +403,7 @@ export class Horde {
       if (!this.queue.length && this.aliveCount === 0 && !this.bossUp?.()) {
         this.inBreak = true
         this.breakT = WAVES.breakSec
-        if (this.gasRound) this.nextGas = nextGasRound(this.wave, Math.random())
+        if (this.gasRound) this.nextGas = nextGasRound(this.wave, this.rnd())
         this.onEvent?.({ type: 'clear', n: this.wave, breakSec: this.breakT, gas: this.gasRound })
         bus.emit('waveEnd', { n: this.wave, breakSec: this.breakT })
       }
