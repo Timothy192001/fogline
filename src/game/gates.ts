@@ -65,7 +65,7 @@ export class Gates {
         cost: () => b.def.cost,
         use: () => {
           const r = this.state.open(b.def.id, spend)
-          if (r === 'poor') { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${b.def.cost} needed` }
+          if (r === 'poor') { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${b.def.cost} needed` }
           if (r === 'opened') { this.fall(b); return 'The way is open' }
         },
       })

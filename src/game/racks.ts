@@ -128,7 +128,7 @@ export class Racks {
         use: () => {
           const o = meleeOffer(id, has())
           if (o.kind === 'have') return `You already carry the ${name}`
-          if (o.cost > 0 && !spend(o.cost, `rack ${id}`)) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${o.cost} needed` }
+          if (o.cost > 0 && !spend(o.cost, `rack ${id}`)) { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${o.cost} needed` }
           take(id)
           this.audio.play(id === 'bayonet' ? 'bolt_back' : 'thud_wood', { volume: 0.8, group: 'effects', rate: id === 'bayonet' ? 1.3 : 1 })
           return `${MELEE[id].name} ${o.cost > 0 ? 'bought' : 'taken'}` + (id === 'bayonet' ? ' (fixed on the rifle)' : '')
@@ -157,7 +157,7 @@ export class Racks {
         use: () => {
           const o = offer()
           if (o.kind === 'full') return 'Ammunition already full'
-          if (!spend(o.cost, `rack ${g}`)) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${o.cost} needed` }
+          if (!spend(o.cost, `rack ${g}`)) { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${o.cost} needed` }
           this.audio.play('clip', { volume: 0.9, group: 'effects' })
           if (o.kind === 'ammo') {
             vm.refill(g)

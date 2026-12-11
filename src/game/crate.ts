@@ -111,7 +111,7 @@ export class QuartermasterCrate {
           this.audio.play('bolt_back', { volume: 0.8, group: 'effects', rate: 0.85 })
           return `${GUNS[g].name} taken`
         }
-        if (!st.open((c) => spend(c, 'crate'), vm.owned)) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${CRATE.cost} needed` }
+        if (!st.open((c) => spend(c, 'crate'), vm.owned)) { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${CRATE.cost} needed` }
         this.audio.play('drag', { at: this.root.position, volume: 0.8, rate: 1.4, ref: 5 })
       },
     })

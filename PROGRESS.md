@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 90: HUD pass
+Next up: Step 90: HUD pass (Steps 94 and up partly done in parallel: see rows)
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -98,14 +98,14 @@ Next up: Step 90: HUD pass
 | 91 | Menus | TODO | | |
 | 92 | Accessibility | TODO | | |
 | 93 | Phone layout pass | TODO | | |
-| 94 | Sounds for the new systems | TODO | | |
+| 94 | Sounds for the new systems | DONE | see git log | 11 code-made sounds in sfx.ts (chime, buzz, rip, grind, pickup, burst, gasbag, static, fuse, build, medal) + cues.ts (+test) playing bus-driven ones; not-enough-Pay buzzes everywhere (trap and mine buys were silent); audit of every listed action in HANDOFF (most already had sounds). Audio download unchanged: 1.98 MB (176 files), under 3 MB. Headless (Hold + ?mode=stand): every new sound decodes; chime, pickup, Gasbag burst, rip, static, grind, buzz, medal, fuse, dawn ring, build all played on their events; no console errors. Merged before Steps 90-93 (independent of them) |
 | 95 | Music that follows the fight | TODO | | |
 | 96 | Fog and light pass | TODO | | |
 | 97 | Performance pass | TODO | | |
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 89/100
+Done: 90/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

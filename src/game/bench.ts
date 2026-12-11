@@ -126,7 +126,7 @@ export class ArmourersBench {
         if (r === 'nopower') return 'No power: start the generator'
         if (r === 'done') return 'Already upgraded'
         if (r === 'alone') return "The armourer won't leave you unarmed: carry another gun first"
-        if (r === 'poor') { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${ARMOURER.cost} needed` }
+        if (r === 'poor') { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${ARMOURER.cost} needed` }
         if (r !== 'working') return
         vm.handOver(g)
         this.audio.play('clip', { at: this.root.position, volume: 0.8, rate: 0.8 })
@@ -150,7 +150,7 @@ export class ArmourersBench {
     this.wheel.rotation.z -= dt * (working ? 30 : 0)
     if (working) {
       this.nextScrape -= dt
-      if (this.nextScrape <= 0) { this.audio.play('scrape', { at: this.root.position, volume: 0.6, rate: 1.6 + Math.random() * 0.4, ref: 5 }); this.nextScrape = 0.45 + Math.random() * 0.3 }
+      if (this.nextScrape <= 0) { this.audio.play('grind', { at: this.root.position, volume: 0.6, rate: 0.9 + Math.random() * 0.2, ref: 5 }); this.nextScrape = 0.45 + Math.random() * 0.3 }
     }
     let any = false
     const pos = this.sparks.geometry.getAttribute('position') as THREE.BufferAttribute

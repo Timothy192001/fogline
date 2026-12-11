@@ -781,6 +781,206 @@ function pad(ctx: BaseAudioContext): AudioBuffer {
     loopify(d, sr, 1.5)
   }, true)
 }
+// ---- Step 94: sounds for the new systems (all made here, no files) ----
+
+/** A seeded 0..1 random. */
+function rng(seed: number): () => number {
+  let r = seed * 7919 + 17
+  return () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff }
+}
+
+/** Add one struck bell (a few inharmonic partials) into d from time t0 (s). */
+function bellInto(d: Float32Array, sr: number, t0: number, f: number, decay: number, gain: number, parts: number[] = [1, 2.41, 3.98, 5.2]): void {
+  const at = Math.floor(t0 * sr)
+  for (let i = 0; at + i < d.length; i++) {
+    const t = i / sr
+    let x = 0
+    for (let k = 0; k < parts.length; k++) x += Math.sin(2 * Math.PI * f * parts[k] * t) * Math.exp((-t * (1 + k * 1.6)) / decay) / (1 + k * 0.9)
+    d[at + i] += x * gain * Math.min(1, t / 0.002)
+  }
+}
+
+/** Buy chime: a small brass counter bell struck once, a couple of coins chinking against it. */
+function chime(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 1.0, (d, sr) => {
+    bellInto(d, sr, 0, 1480 + seed * 37, 0.45, 1)
+    const n = noise(d.length, seed + 1200)
+    highpass(n, sr, 4000)
+    for (const [t0, g] of [[0.05, 0.5], [0.11, 0.35], [0.17, 0.25]]) {
+      const at = Math.floor(t0 * sr)
+      for (let i = 0; i < sr * 0.03 && at + i < d.length; i++) {
+        const t = i / sr
+        d[at + i] += (n[at + i] * 0.6 + Math.sin(2 * Math.PI * (5200 + seed * 300) * t)) * Math.exp(-t / 0.006) * g
+      }
+    }
+  })
+}
+
+/** Not enough Pay: two short, dull, low buzzes (a refusing rasp, nothing like a shot or a click). */
+function buzz(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.42, (d, sr) => {
+    let ph = 0
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      const on = (t < 0.13 ? Math.min(1, t / 0.008) * Math.min(1, (0.13 - t) / 0.02) : 0) + (t > 0.19 && t < 0.36 ? Math.min(1, (t - 0.19) / 0.008) * Math.min(1, (0.36 - t) / 0.03) : 0)
+      ph += (118 + seed * 6 - (t > 0.19 ? 10 : 0)) / sr
+      ph -= Math.floor(ph)
+      d[i] = (ph < 0.5 ? 1 : -1) * 0.6 * on + (ph * 2 - 1) * 0.4 * on
+    }
+    lowpass(d, sr, 1400)
+  })
+}
+
+/** Sacking torn open: a dry tear of fibres snapping, quick and rough. */
+function rip(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  const dur = 0.5
+  return buf(ctx, dur, (d, sr) => {
+    const n = noise(d.length, seed + 1300), rnd = rng(seed + 13)
+    highpass(n, sr, 700); lowpass(n, sr, 6500)
+    // fibres: dense tiny bursts, thickest in the middle of the tear
+    const env = new Float32Array(d.length)
+    for (let k = 0; k < 160; k++) {
+      const u = rnd(), at = Math.floor(u * d.length * 0.9), len = Math.floor(sr * (0.002 + rnd() * 0.006)), g = Math.sin(Math.PI * Math.min(1, u * 1.15)) * (0.4 + rnd() * 0.6)
+      for (let i = 0; i < len && at + i < env.length; i++) env[at + i] = Math.max(env[at + i], g * (1 - i / len))
+    }
+    for (let i = 0; i < d.length; i++) d[i] = n[i] * (env[i] + 0.12 * Math.sin(Math.PI * Math.min(1, i / d.length * 1.1)))
+  })
+}
+
+/** The armourer's treadle grinding wheel with a blade on it: a ringing metallic hiss that swells with each
+ *  turn of the wheel, sparks ticking off. */
+function grind(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  const dur = 0.65
+  return buf(ctx, dur, (d, sr) => {
+    const n = noise(d.length, seed + 1400), rnd = rng(seed + 29)
+    highpass(n, sr, 2200); lowpass(n, sr, 8000)
+    const sparks = new Float32Array(d.length)
+    for (let k = 0; k < 14; k++) { const at = Math.floor(rnd() * d.length); for (let i = 0; i < sr * 0.004 && at + i < d.length; i++) sparks[at + i] += (rnd() * 2 - 1) * (1 - i / (sr * 0.004)) }
+    highpass(sparks, sr, 5000)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, u = t / dur
+      const env = Math.sin(Math.PI * u) ** 0.7
+      const turn = 0.7 + 0.3 * Math.sin(2 * Math.PI * 7 * t + seed)
+      d[i] = (n[i] * turn + Math.sin(2 * Math.PI * (3150 + seed * 90) * t) * 0.06 + sparks[i] * 0.5) * env
+    }
+  })
+}
+
+/** A drop picked up: a quick bright double clink, the second a step higher (kit and brass in the hand). */
+function pickup(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.7, (d, sr) => {
+    const f = 1175 + seed * 40
+    bellInto(d, sr, 0, f, 0.12, 0.8, [1, 2.76, 5.4])
+    bellInto(d, sr, 0.085, f * 1.335, 0.22, 1, [1, 2.76, 5.4])
+    const n = noise(d.length, seed + 1500)
+    highpass(n, sr, 3000)
+    for (let i = 0; i < d.length; i++) d[i] += n[i] * Math.exp(-(i / sr) / 0.01) * 0.4
+  })
+}
+
+/** A Gasbag bursting: a wet, heavy pop, then gas hissing out of the torn sacks. */
+function burst(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  const dur = 1.6
+  return buf(ctx, dur, (d, sr) => {
+    const wet = noise(d.length, seed + 1600), hiss = noise(d.length, seed + 1650)
+    lowpass(wet, sr, 900)
+    highpass(hiss, sr, 1500); lowpass(hiss, sr, 7000)
+    let ph = 0
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      ph += (2 * Math.PI * (95 - t * 60)) / sr
+      const pop = Math.sin(ph) * Math.exp(-t / 0.08) + wet[i] * Math.exp(-t / 0.05) * 1.4
+      const hs = hiss[i] * Math.min(1, t / 0.06) * Math.exp(-t / 0.5) * 0.55
+      d[i] = pop + hs
+    }
+  })
+}
+
+/** A Gasbag's voice: a wet, bubbling wheeze through a throat full of gas. */
+function gasbagVoice(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  const dur = 1.5
+  return buf(ctx, dur, (d, sr) => {
+    const breath = noise(d.length, seed + 1700), boil = noise(d.length, seed + 1750), rnd = rng(seed + 41)
+    highpass(breath, sr, 350); lowpass(breath, sr, 1800)
+    lowpass(boil, sr, 500)
+    const pops = new Float32Array(d.length)
+    for (let k = 0; k < 26; k++) {
+      const at = Math.floor(rnd() * d.length), len = Math.floor(sr * (0.015 + rnd() * 0.04)), g = 0.6 + rnd()
+      for (let i = 0; i < len && at + i < d.length; i++) pops[at + i] += boil[at + i] * g * Math.sin((Math.PI * i) / len)
+    }
+    let ph = 0
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, u = t / dur
+      const env = Math.min(1, t / 0.2) * (1 - u) ** 0.5
+      ph += (68 + seed * 5 + 8 * Math.sin(t * 3)) / sr
+      ph -= Math.floor(ph)
+      const croak = (ph < 0.15 ? 1 : -0.18) * 0.25
+      d[i] = (breath[i] * (0.6 + 0.4 * Math.sin(t * 2 * Math.PI * 2.2)) + croak + pops[i] * 2.2) * env
+    }
+  })
+}
+
+/** Field-wireless static: a hiss band with crackles and a faint whistling carrier that wanders. */
+function radioStatic(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  const dur = 1.6
+  return buf(ctx, dur, (d, sr) => {
+    const n = noise(d.length, seed + 1800), rnd = rng(seed + 53)
+    highpass(n, sr, 350); lowpass(n, sr, 3800)
+    const crack = new Float32Array(d.length)
+    for (let k = 0; k < 40; k++) { const at = Math.floor(rnd() * d.length), g = rnd() * 2 - 1; for (let i = 0; i < sr * 0.003 && at + i < d.length; i++) crack[at + i] += g * (1 - i / (sr * 0.003)) }
+    let ph = 0
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, u = t / dur
+      const env = Math.min(1, t / 0.08) * Math.min(1, (dur - t) / 0.25)
+      ph += (2 * Math.PI * (1020 + 160 * Math.sin(t * 2.1 + seed))) / sr
+      const fade = 0.55 + 0.45 * Math.sin(t * 2 * Math.PI * (1.3 + seed * 0.4))
+      d[i] = (n[i] * fade * 0.7 + crack[i] * 1.2 + Math.sin(ph) * 0.05 * u) * env
+    }
+  })
+}
+
+/** A demolition charge's fuse lit: a scratch and a pop, then a hot spitting fizz. */
+function fuse(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  const dur = 1.8
+  return buf(ctx, dur, (d, sr) => {
+    const n = noise(d.length, seed + 1900), rnd = rng(seed + 67)
+    highpass(n, sr, 2500)
+    const spit = new Float32Array(d.length)
+    for (let k = 0; k < 60; k++) { const at = Math.floor(rnd() * d.length), len = Math.floor(sr * 0.006); for (let i = 0; i < len && at + i < d.length; i++) spit[at + i] += (1 - i / len) * (0.5 + rnd()) }
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      const strike = t < 0.08 ? Math.exp(-t / 0.02) * 1.5 : 0
+      const fizz = t > 0.06 ? Math.min(1, (t - 0.06) / 0.1) * Math.min(1, (dur - t) / 0.3) * (0.35 + spit[i] * 0.7) : 0
+      d[i] = n[i] * (strike + fizz)
+    }
+  })
+}
+
+/** Building work at dawn: a few hammer blows on a post, a nail ringing a little at each. */
+function build(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 1.1, (d, sr) => {
+    const n = noise(d.length, seed + 2000)
+    lowpass(n, sr, 2500)
+    const at = seed % 2 ? [0, 0.3, 0.58] : [0, 0.26, 0.5, 0.72]
+    for (let b = 0; b < at.length; b++) {
+      const s = Math.floor(at[b] * sr), g = b === at.length - 1 ? 1 : 0.8
+      for (let i = 0; s + i < d.length && i < sr * 0.25; i++) {
+        const t = i / sr
+        d[s + i] += (n[s + i] * Math.exp(-t / 0.01) + Math.sin(2 * Math.PI * (170 + seed * 10) * t) * Math.exp(-t / 0.05) + Math.sin(2 * Math.PI * (2350 + b * 120) * t) * Math.exp(-t / 0.06) * 0.25) * g
+      }
+    }
+  })
+}
+
+/** A medal earned: three soft bells climbing (a small proud flourish, not a fanfare). */
+function medal(ctx: BaseAudioContext): AudioBuffer {
+  return buf(ctx, 2.0, (d, sr) => {
+    bellInto(d, sr, 0, 659, 0.7, 0.7, [1, 2, 3.01, 4.2])
+    bellInto(d, sr, 0.16, 831, 0.7, 0.75, [1, 2, 3.01, 4.2])
+    bellInto(d, sr, 0.32, 988, 1.0, 1, [1, 2, 3.01, 4.2])
+  })
+}
+
 function THREE_smooth(x: number): number { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k) }
 
 const variants = (k: number, f: (seed: number) => AudioBuffer): AudioBuffer[] => Array.from({ length: k }, (_, i) => f(i + 1))
@@ -861,6 +1061,18 @@ export const SFX: Record<string, Maker> = {
   growl: (c) => variants(2, (s) => voice(c, s + 41, 62 + s * 7, 1.2, 1.0, 0.18)),
   // the Mudborn's wire lash (Step 55)
   wirelash: (c) => variants(2, (s) => wirelash(c, s)),
+  // Step 94: the new systems' own sounds (src/game/cues.ts plays most of them)
+  chime: (c) => variants(2, (s) => chime(c, s)),
+  buzz: (c) => variants(2, (s) => buzz(c, s)),
+  rip: (c) => variants(3, (s) => rip(c, s)),
+  grind: (c) => variants(3, (s) => grind(c, s)),
+  pickup: (c) => variants(2, (s) => pickup(c, s)),
+  burst: (c) => variants(2, (s) => burst(c, s)),
+  gasbag: (c) => variants(3, (s) => gasbagVoice(c, s)),
+  static: (c) => variants(3, (s) => radioStatic(c, s)),
+  fuse: (c) => variants(1, (s) => fuse(c, s)),
+  build: (c) => variants(2, (s) => build(c, s)),
+  medal: (c) => [medal(c)],
 }
 
 /**

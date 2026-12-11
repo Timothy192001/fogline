@@ -865,6 +865,17 @@ card, `runsHtml()` on the Records page. medals.ts `newGame(..., fromRound)` so r
 10. Save: `runs`, `daily`. Test: `?daily=2026-12-11&debug`, `fogline.runs.daily`; set `best: 19` in fogline.save.v1 to
 see Start at round 10.
 
+**Sounds for the new systems (Step 94):** src/engine/sfx.ts: code-made chime, buzz, rip, grind, pickup, burst,
+gasbag (voice), static, fuse, build, medal (helpers `rng`, `bellInto`); audio.ts PER_SOUND caps for them (MAX_VOICES
+24 unchanged). game/cues.ts (+test) `wireCues(bus, play, { ordersToday })`: pay < 0 -> chime, dropTaken -> pickup,
+gasBurst -> burst (3D), chargePlanted -> fuse, built -> build (once a dawn), defencePlaced -> build, dawn -> phone ring
+1.2 s later if HQ has orders; table `CUES`. signal.ts `RADIO`: static at the phone while the operator calls, a last burst
+when the guns answer. One-word swaps: soundscape.ts Gasbag voice, barricades.ts 'rip' on tear, bench.ts 'grind', every
+Not-enough-Pay 'dry' -> 'buzz'. Audit (existing): barricade repair thud, gate drag/thud, crate ticks/whistle/gurgle,
+generator cough + engine loop, tonic cork/gulp/breath, traps, gas siren + gong, Howler howl, Stalker growl, Brute roar,
+Mudborn roars. The Howler's everyday voice stays the groan (its scream has its own sound). No CC0 files added. Test with
+?debug: M then buy (chime); `fogline.wallet.pay = 0` + Crate (buzz); B Gasbag; O drop; I radio parts; `fogline.audio.bank.get('chime')`.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -961,6 +972,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- New cue sounds (which sound, volume, pitch, reach, least gap; the dawn phone's delay): `CUES` (src/game/cues.ts); Signal Quest radio static: `RADIO` (src/game/signal.ts).
 - Daily Challenge difficulty, fog range and the reshuffle word: `DAILY` (src/game/rules/daily.ts); top ten size, days of daily bests, Start at round 10 (round, unlock, Pay): `RUNS`, `START_AT` (src/game/rules/runs.ts).
 - End cards: epitaph lines, names listed before "and N more", short-stand nights, share file name: `ENDCARD` (src/game/rules/endcard.ts); the shared picture's size, colours and fonts: `SHARE_LOOK` (src/game/endshare.ts).
 - Difficulty levels: names, lines and every multiplier: `DIFFICULTY` (src/game/rules/difficulty.ts).

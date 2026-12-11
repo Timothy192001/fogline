@@ -120,6 +120,7 @@ export class BarricadeLine {
     }
     this.fitCount()
     this.audio.play('drag', { at: this.at(i), volume: 0.8, ref: 6 })
+    this.audio.play('rip', { at: this.at(i), volume: 0.7, ref: 5, rate: 0.9 + Math.random() * 0.2 }) // Step 94: the sacking tears
     return true
   }
 

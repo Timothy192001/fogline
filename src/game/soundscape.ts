@@ -378,7 +378,7 @@ export class Soundscape {
       const live = o.zombies.filter((z) => z.alive && z.camDist < 70)
       if (live.length) {
         const z = live[(Math.random() * live.length) | 0]
-        const name = z.kind === 'runner' ? 'screech' : z.kind === 'tank' ? 'roar' : z.crawling ? 'gurgle' : 'groan'
+        const name = z.kind === 'runner' ? 'screech' : z.kind === 'tank' ? 'roar' : z.kind === 'gasbag' ? 'gasbag' : z.crawling ? 'gurgle' : 'groan' // Step 94: the Gasbag's own wheeze
         const at = z.pos.clone()
         at.y += z.crawling ? 0.3 : 1.5
         this.audio.play(name, { at, ref: z.kind === 'tank' ? 6 : 3, volume: 0.8, group: 'voice', rate: 0.9 + Math.random() * 0.2 })

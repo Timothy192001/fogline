@@ -10,6 +10,14 @@ import { SIGNAL, SignalState, type PartId, type Placed } from './rules/signal.ts
 import type { Interact } from './interact.ts'
 import type { Audio } from '../engine/audio.ts'
 
+/** Step 94: the wireless crackling on the field telephone while the operator calls the guns. Tim: change these. */
+const RADIO = {
+  /** Seconds between bursts of static (a random spread is added), and how loud / how far it carries (m). */
+  every: 2.2, spread: 1.6, volume: 0.6, ref: 4,
+  /** The burst when the guns answer. */
+  answerVolume: 0.9,
+}
+
 interface Spot { p: Placed; model: THREE.Object3D | null; glint: THREE.Sprite; at: THREE.Vector3 }
 
 export class SignalScene {
@@ -22,6 +30,8 @@ export class SignalScene {
   readonly phone: THREE.Object3D
   private glintTex: THREE.Texture
   private time = 0
+  private staticT = 0
+  private wasPhase = 'hunting'
   /** Holds whatever lies in the HQ dugout room (game.ts hands it to `areas`, so it's only drawn from inside). */
   readonly hqHolder = new THREE.Group()
 
@@ -212,6 +222,15 @@ export class SignalScene {
 
   update(dt: number, player: THREE.Vector3, cam: THREE.Camera): void {
     this.time += dt
+    // Step 94: static on the wireless while the operator calls, and a last burst when the guns answer
+    const ph = this.state.phase
+    if (this.active && ph === 'calling' && (this.staticT -= dt) <= 0) {
+      this.staticT = RADIO.every + Math.random() * RADIO.spread
+      this.audio.play('static', { at: this.phone.position, volume: RADIO.volume, ref: RADIO.ref })
+    }
+    if (this.active && ph === 'answered' && this.wasPhase === 'calling') this.audio.play('static', { at: this.phone.position, volume: RADIO.answerVolume, ref: RADIO.ref, rate: 0.9 })
+    if (ph !== 'calling') this.staticT = 0
+    this.wasPhase = ph
     for (const s of this.spots) {
       if (s.p.taken) { s.glint.visible = false; continue }
       const d = Math.hypot(player.x - s.at.x, player.z - s.at.z)

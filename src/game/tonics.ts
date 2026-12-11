@@ -82,7 +82,7 @@ export class TonicPosts {
         use: () => {
           const r = this.set.buy(p.id, (c) => spend(c, `tonic ${p.id}`), powered())
           if (r === 'nopower') return 'No power: start the generator'
-          if (r === 'poor') { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${T.cost} needed` }
+          if (r === 'poor') { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${T.cost} needed` }
           if (r !== 'drunk') return
           this.audio.play('cork', { volume: 0.9, group: 'effects' })
           setTimeout(() => this.audio.play('gulp', { volume: 0.8, group: 'effects' }), 450)

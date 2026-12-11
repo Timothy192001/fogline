@@ -122,7 +122,7 @@ export class ModShelf {
         cost: () => (canFit(vm.gun, m) ? d.price : 0),
         use: () => {
           if (!canFit(vm.gun, m)) return (vm.gun.mods ?? []).includes(m) ? `${d.name} already fitted` : `A ${d.name.toLowerCase()} doesn't fit the ${gunName()}`
-          if (!spend(d.price, `mod ${m}`)) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${d.price} needed` }
+          if (!spend(d.price, `mod ${m}`)) { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${d.price} needed` }
           vm.fitMod(m)
           this.audio.play('clip', { volume: 0.9, group: 'effects', rate: 0.8 })
           this.audio.play('bolt_back', { volume: 0.6, group: 'effects', rate: 1.2 })

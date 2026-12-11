@@ -111,6 +111,7 @@ const MASK_AT: [number, number, number] = [-10.4, -1.85, DUGOUT.room.z1 - 0.06]
 const PART_NAME: Record<string, string> = { head: 'head', torso: 'chest', armL: 'left arm', armR: 'right arm', legL: 'left leg', legR: 'right leg' }
 const TIN_AT: [number, number, number] = [MASK_AT[0] + 0.85, MASK_AT[1] - 0.05, MASK_AT[2]]
 import { DropItems } from './drops.ts'
+import { wireCues } from './cues.ts'
 import { TrapsScene } from './traps.ts'
 import { SignalScene } from './signal.ts'
 import { SIGNAL, dawnLift, type PartId } from './rules/signal.ts'
@@ -1250,7 +1251,7 @@ export class Game {
     const loads: Promise<unknown>[] = []
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
     this.third.onDressed = (ch) => this.medalKeeper.dressed(ch); this.medalKeeper.body = () => this.third.c; this.medalKeeper.apply() // Step 86
-    this.medalKeeper.onMedal = (m, u) => { this.combat.hud.callout('Medal', `${m.name}. Unlocked: ${u} (Records on the title screen)`); this.audio.play('paper', { volume: 0.8, group: 'effects' }) }
+    this.medalKeeper.onMedal = (m, u) => { this.combat.hud.callout('Medal', `${m.name}. Unlocked: ${u} (Records on the title screen)`); this.audio.play('medal', { volume: 0.7, group: 'effects' }) }
     loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
     this.horde = new Horde(st.scene, this.combat.gore)
     this.horde.defences = (x, z) => (this.defences.length ? defSteer(this.defences, x, z) : [0, 1]) // Step 80
@@ -1427,6 +1428,7 @@ export class Game {
     bus.on('repaired', () => this.learnMe('building', SKILL.xp.repair))
     bus.on('noise', (n) => this.horde.hear(n)) // Step 47: zombies listen
     bus.on('gasBurst', (b) => this.gas.add(b.at.x, b.at.y, b.at.z)) // Step 51: a Gasbag burst
+    wireCues(bus, (n, o) => this.audio.play(n, { ...o, at: o.at && new THREE.Vector3(o.at.x, o.at.y, o.at.z) }), { ordersToday: () => this.state.mode === 'stand' && !!this.campaign && loadOrders(this.campaign.orders).length > 0 }) // Step 94: sounds for buys, drops, bursts, charges, building, HQ's telephone
     bus.on('roar', (r) => this.audio.play('roar', { at: new THREE.Vector3(r.at.x, r.at.y, r.at.z), ref: 10, volume: 1, group: 'voice', rate: 0.85 })) // Step 54
     bus.on('knocked', (k) => { // Step 54: a Brute's charge flattens the player
       if (this.downed) return
@@ -1766,7 +1768,7 @@ export class Game {
         enabled: () => this.state.mode === 'hold' && this.gates.state.isOpen('hq'),
         label: () => 'a bandage', cost: () => WOUNDS.price,
         use: () => {
-          if (!this.wallet.spend(WOUNDS.price, 'bandage')) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${WOUNDS.price} needed` }
+          if (!this.wallet.spend(WOUNDS.price, 'bandage')) { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${WOUNDS.price} needed` }
           this.inv.add('bandage', 1); this.audio.play('paper', { volume: 0.6, group: 'effects' })
           return 'A bandage: use it from the Kit screen'
         },
@@ -1781,7 +1783,7 @@ export class Game {
         enabled: () => this.state.mode === 'hold' && settings.trenchRot && this.gates.state.isOpen('hq'),
         label: () => 'a serum (cures Trench Rot)', cost: () => ROT.holdPrice,
         use: () => {
-          if (!this.wallet.spend(ROT.holdPrice, 'serum')) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${ROT.holdPrice} needed` }
+          if (!this.wallet.spend(ROT.holdPrice, 'serum')) { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${ROT.holdPrice} needed` }
           this.inv.add('serum', 1); this.audio.play('cork', { volume: 0.6, group: 'effects' })
           return 'A serum: use it from the Kit screen'
         },
@@ -1805,7 +1807,7 @@ export class Game {
         cost: () => (this.hasMask ? 0 : GAS_ROUND.maskPrice),
         use: () => {
           if (this.hasMask) return 'You already carry a gas mask'
-          if (!this.wallet.spend(GAS_ROUND.maskPrice, 'gas mask')) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${GAS_ROUND.maskPrice} needed` }
+          if (!this.wallet.spend(GAS_ROUND.maskPrice, 'gas mask')) { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${GAS_ROUND.maskPrice} needed` }
           this.hasMask = true; this.maskHook.visible = false
           this.audio.play('paper', { volume: 0.7, group: 'effects' })
           return 'Gas mask: you put it on when the gas comes'
@@ -1900,7 +1902,7 @@ export class Game {
       // Hold the Line: an ammunition box costs a little Pay (Step 26)
       cost: () => it.kind === 'ammo' && this.state.mode === 'hold' ? RACKS.boxCost : 0,
       use: () => {
-        if (it.kind === 'ammo' && this.state.mode === 'hold' && !this.wallet.spend(RACKS.boxCost, 'ammo box')) { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${RACKS.boxCost} needed` }
+        if (it.kind === 'ammo' && this.state.mode === 'hold' && !this.wallet.spend(RACKS.boxCost, 'ammo box')) { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${RACKS.boxCost} needed` }
         return this.pickups.takeItem(it, this.combat.vm)
       },
     }))
@@ -2034,7 +2036,7 @@ export class Game {
       use: () => {
         const r = buyTrap(id, id === 'wire' ? tr.wire : tr.petrol, spend(`trap ${id}`), powered())
         if (r === 'ok') { tr.started(id); return id === 'wire' ? 'The wire is live' : 'Petrol is running down the channel' }
-        if (r === 'poor') return 'Not enough Pay'
+        if (r === 'poor') { this.audio.play('buzz', { volume: 0.55 }); return 'Not enough Pay' }
         if (r === 'power') return 'No power: start the generator'
         return ''
       },
@@ -2048,6 +2050,7 @@ export class Game {
       use: () => {
         const r = tr.mines.buy(spend('trap mines'))
         if (r === 'ok') { this.audio.play('thud_wood', { at: tr.boxAt, volume: 0.5, ref: 3 }); return `${TRAPS.mines.count} spring mines: put them down out past the wire` }
+        if (r === 'poor') this.audio.play('buzz', { volume: 0.55 })
         return r === 'poor' ? 'Not enough Pay' : ''
       },
     })

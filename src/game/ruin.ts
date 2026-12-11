@@ -75,7 +75,7 @@ export class RuinDoor {
       cost: () => RUIN.cost,
       use: () => {
         const r = this.gates.open('ruin', spend)
-        if (r === 'poor') { this.audio.play('dry', { volume: 0.6 }); return `Not enough Pay: ${RUIN.cost} needed` }
+        if (r === 'poor') { this.audio.play('buzz', { volume: 0.55 }); return `Not enough Pay: ${RUIN.cost} needed` }
         if (r === 'opened') { this.cut(); return 'A sapper cuts the wire: the farm is open' }
       },
     })
