@@ -426,6 +426,7 @@ export class Game {
     this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t) } })
     this.perf.setMode(settings.quality)
     this.post = new Post(this.stage.renderer, () => this.perf.tier)
+    this.post.camera = this.stage.camera // graphics pass 2: ambient occlusion needs the world camera
     FEET.tier = () => this.perf.tier // zombie foot planting range follows quality (reactions.ts)
     onSettings((s) => {
       this.perf.setMode(s.quality)
@@ -1706,7 +1707,8 @@ export class Game {
     const blur = Math.round(Math.min(1, this.howlStun / 0.8) * 6 * 2) / 2
     if (blur !== this.blurPx) { this.blurPx = blur; this.stage.renderer.domElement.style.filter = blur > 0 ? `blur(${blur}px)` : '' }
     this.audio.setListener(this.stage.camera)
-    this.post.render(() => { this.stage.renderer.render(this.stage.scene, this.stage.camera); if (this.started && !this.third.on && !this.mgs.manned) vm.render(this.stage.renderer, this.stage.camera.aspect) }, dt)
+    // graphics pass 2: the gun is drawn as an overlay, after the ambient occlusion
+    this.post.render(() => this.stage.renderer.render(this.stage.scene, this.stage.camera), dt, () => { if (this.started && !this.third.on && !this.mgs.manned) vm.render(this.stage.renderer, this.stage.camera.aspect) })
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
     this.debug?.update(dt, this.frameMs)
