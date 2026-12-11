@@ -550,6 +550,16 @@ as a bar on every tab; the Supplies tab gives nights left, a red warning for wha
 finds** (`game.handIn`: every carried item listed in `worth` turns into stock, rations, bandages and loose rounds
 included; guns, tools and packs stay with you).
 
+**Crafting (Step 62):** src/game/crafting.ts (`RECIPES`: 12 recipes, each with what it makes, what it uses and the
+facility and level it needs, or none; `CRAFTING.names`; `lacks`, `canMake`, `timesCanMake`, `craft`, `craftList`,
+tested: every recipe can be made from exactly its items, one short changes nothing, facilities and levels gate them,
+the list puts makeable ones first). Made anywhere: bandage (2 cloth), rags, petrol bomb, sandbag (a sack, filled from
+the trench floor, so no earth item), wire coil, cleaning kit. Workshop: demolition charge, repair kit, rifle rounds
+(10 casings + powder + lead). Aid Post: splint; serum at level 2. Field Kitchen: boiled water. `game.facilities()`
+returns `{}` until Step 64's base fills it, so facility recipes show "Needs a Workshop" for now. The list
+(`craftview.ts`, `.craft-*` in style.css) is the **Make** tab of the Kit screen (any mode) and of the day screen
+(saves the campaign after each make). Event `crafted`.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -640,6 +650,7 @@ included; guns, tools and packs stay with you).
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Crafting: every recipe (what it makes, what it uses, which facility and level): `RECIPES` (src/game/crafting.ts).
 - Loot: rarity odds, finds per search, guards and every table in `LOOT` (src/game/loot.ts).
 - Searching: times, noise, reach and every spot in `SEARCH` (src/game/rules/search.ts).
 - Supplies: starting stock, nightly costs, shortage effects and what finds hand in as: `SUPPLIES` (src/game/rules/supplies.ts).

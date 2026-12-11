@@ -1,5 +1,7 @@
 // Last Stand's day screen (plan Step 56): between two nights. Placeholder tabs for now (Supplies, Squad, Base,
 // Raids, Orders; Steps 61-85 fill them) and Stand to, which starts the next night. Plain DOM, styled in style.css.
+import type { CraftRow, RecipeId } from './crafting.ts'
+import { craftHtml } from './craftview.ts'
 import { SUPPLIES, SUPPLY_IDS, nightsLeft, type Stock, type Supply } from './rules/supplies.ts'
 
 export interface DayInfo {
@@ -14,11 +16,14 @@ export interface DayInfo {
   supplies: Stock
   short: Supply[]
   handIn: Stock
+  /** Step 62: the crafting list. */
+  craft: CraftRow[]
 }
 
 const TABS: [string, string][] = [
   ['supplies', 'Supplies'],
   ['squad', 'Squad'],
+  ['make', 'Make'],
   ['base', 'Base'],
   ['raids', 'Raids'],
   ['orders', 'Orders'],
@@ -31,6 +36,7 @@ export class DayScreen {
   onStandTo: (() => void) | null = null
   onQuit: (() => void) | null = null
   onHandIn: (() => void) | null = null
+  onCraft: ((id: RecipeId) => void) | null = null
 
   constructor(root: HTMLElement) {
     this.el = document.createElement('div')
@@ -38,6 +44,8 @@ export class DayScreen {
     this.el.hidden = true
     root.append(this.el)
     this.el.addEventListener('click', (e) => {
+      const c = (e.target as HTMLElement).closest<HTMLElement>('[data-craft]')
+      if (c) { this.onCraft?.(c.dataset.craft as RecipeId); return }
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')
       if (!b) return
       const a = b.dataset.a!
@@ -71,6 +79,7 @@ export class DayScreen {
           (d.short.length ? `<p class="warn">Ran short last night: ${d.short.map((k) => SUPPLIES.names[k].toLowerCase()).join(', ')}.${d.short.includes('ammo') ? ' The men are counting their rounds.' : ''}${d.short.includes('food') ? ' Hungry men start the night weak.' : ''}</p>` : '') +
           (gain.length ? `<button data-a="handin" class="handin">Hand in your finds: ${gain.join(', ')}</button>` : '<p class="dim">Nothing you carry is worth handing in. Search the line and no-man\'s-land at night.</p>')
       }
+      case 'make': return '<p class="dim">Make things from what you carry. Some need a facility in the line.</p>' + craftHtml(d.craft)
       case 'base': return '<p class="dim">Aid Post, Workshop, Field Kitchen and bunks: coming soon.</p>'
       case 'raids': return '<p class="dim">Raids over the top: coming soon.</p>'
       default: return '<p class="dim">Orders from HQ on the field telephone: coming soon.</p>'

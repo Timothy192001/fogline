@@ -20,6 +20,7 @@ export interface GameEvents {
   dawn: { night: number; lost: number; kills: number }
   /** Step 59: a spot searched (`way`: careful or quick), and how many things were found. */
   searched: { spot: string; place: string; way: string; items: number }
+  crafted: { recipe: string; item: string; n: number }
   playerHurt: { dmg: number; hp: number }
   /** Down at 0 health (Hold the Line): crawling with the revolver until revived or bled out (Step 15). */
   playerDowned: { times: number }

@@ -102,6 +102,7 @@ import { DayScreen } from './dayscreen.ts'
 import { Inventory, ITEMS, gunsKg, speedFor, type ItemId } from './inventory.ts'
 import type { GunId } from './rules/guns.ts'
 import { InvScreen, itemActs, type InvView } from './invscreen.ts'
+import { craft, craftList, RECIPES, type Facilities, type RecipeId } from './crafting.ts'
 import { Sacks } from './sacks.ts'
 import { SearchSpots } from './searchspots.ts'
 import { SEARCH, searchWay, type Spot } from './rules/search.ts'
@@ -326,6 +327,8 @@ export class Game {
     this.day.onStandTo = () => this.startNight()
     this.day.onQuit = () => location.reload() // saved at the start of the day
     this.day.onHandIn = () => this.handIn()
+    this.day.onCraft = (id) => this.craftItem(id)
+    this.invScreen.onCraft = (id) => this.craftItem(id)
     // leaving the tab / app: pause and quieten
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
@@ -466,6 +469,7 @@ export class Game {
     this.day.open({
       night: c.night, nights: CAMPAIGN.nights, kills: c.kills, supplies: c.supplies, short: c.short,
       handIn: worthOf(this.inv.stacks).add,
+      craft: craftList(this.inv, this.facilities()),
       menAlive: men.filter((m) => m.alive).length || men.length - c.dead.length, menAll: men.length || 24,
       lost: c.dead.map((i) => men[i]?.name ?? `Man ${i + 1}`),
     })
@@ -514,7 +518,7 @@ export class Game {
       label: g.label,
       rows: g.items.map(({ id, n }) => ({ key: id, name: ITEMS[id].name + (this.inv.pack === id ? ' (worn)' : ''), n, kg: ITEMS[id].kg * n, note: ITEMS[id].note, acts: itemActs(id, this.inv.pack === id) })),
     }))]
-    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand' }
+    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand', craft: craftList(this.inv, this.facilities()) }
   }
 
   private invAction(key: string, act: string): void {
@@ -622,6 +626,25 @@ export class Game {
     this.campaignStore.save(c)
     this.audio.play('paper', { volume: 0.6, group: 'effects' })
     this.toDay()
+  }
+
+  /** Step 62: the facilities the section has built, with their levels (Step 64's base fills this in). */
+  facilities(): Facilities { return {} }
+
+  /** Step 62: make something from what you carry (from the Kit screen's Make tab or the day screen's). */
+  private craftItem(id: RecipeId): void {
+    const r = RECIPES[id]
+    if (!craft(id, this.inv, this.facilities())) return
+    bus.emit('crafted', { recipe: id, item: r.makes, n: r.n })
+    this.audio.play(r.makes === 'sandbag' ? 'thud_wood' : 'paper', { volume: 0.5, group: 'effects' })
+    this.carryT = 0
+    if (this.state.state === 'campaignDay' && this.campaign) {
+      this.campaign.inv = this.inv.toJSON()
+      this.campaignStore.save(this.campaign)
+      this.toDay()
+    }
+    if (this.invScreen.isOpen) this.invScreen.draw(this.invView())
+    this.combat.hud.banner('', `Made: ${r.n > 1 ? r.n + ' × ' : ''}${ITEMS[r.makes].name.toLowerCase()}`, 2)
   }
 
   /** ?debug J: jump to dawn. */
