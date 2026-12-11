@@ -259,7 +259,7 @@ export class Soundscape {
     return p.z < T.stepEdge || (p.z > -0.32 && p.z < 0.78) ? 'step_wood' : 'step'
   }
 
-  update(dt: number, o: { zombies: Zombie[]; stride: number; speed: number; grounded: boolean; climbing?: boolean; hp?: number; inWave: boolean; cam: THREE.Camera; onBoom?: (k: number) => void }): void {
+  update(dt: number, o: { zombies: Zombie[]; stride: number; speed: number; grounded: boolean; climbing?: boolean; hp?: number; winded?: number; inWave: boolean; cam: THREE.Camera; onBoom?: (k: number) => void }): void {
     const ctx = this.audio.ctx
     if (!ctx || ctx.state !== 'running' || this.stopped) return
     // the beds start as soon as their sound is ready, and cross-fade to the recording when it arrives
@@ -494,7 +494,7 @@ export class Soundscape {
         this.heartT = 1.0 - bad * 0.45 // 60 -> 109 beats a minute
       }
       this.breathT -= dt
-      const winded = Math.min(1, Math.max(0, (55 - o.hp) / 40))
+      const winded = Math.max(Math.min(1, Math.max(0, (55 - o.hp) / 40)), o.winded ?? 0) // hurt, or out of breath (Step 10)
       if (winded > 0 && o.hp > 0 && this.breathT <= 0) {
         this.audio.play('breath', { volume: 0.2 + winded * 0.35, group: 'effects', rate: 0.95 + winded * 0.15 })
         this.breathT = 2.1 - winded * 0.5 + Math.random() * 0.3

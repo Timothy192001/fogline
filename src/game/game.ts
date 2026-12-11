@@ -28,6 +28,7 @@ import { gameSave } from './save.ts'
 import { bus } from './events.ts'
 import { DEBUG, DebugOverlay } from './debug.ts'
 import { Areas } from './areas.ts'
+import { Stamina } from './stamina.ts'
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -83,6 +84,8 @@ export class Game {
   private debug: DebugOverlay | null = null
   /** Map areas drawn only when they can be seen (areas.ts, plan Step 9). */
   readonly areas = new Areas()
+  /** Sprinting, swings, vaults and climbing use it up (stamina.ts, Step 10). */
+  readonly stamina = new Stamina()
   /** ?debug F: fog off. */
   fogOff = false
 
@@ -293,7 +296,12 @@ export class Game {
       if (vm.state === 'reload' || vm.state === 'lower') c.aim = false
       if (c.reload) { vm.reload(); if (this.input.touch) this.input.setAim(false) }
       if (c.swap) vm.swap()
+      // stamina (Step 10): no sprint when spent; out of breath, the aim drifts with each breath
+      if (!this.stamina.canSprint) c.sprint = false
+      const w = this.stamina.winded
+      if (w > 0) { c.lookYaw += Math.sin(this.time * 2.3) * 0.0009 * w * (c.aim ? 1 : 0.5); c.lookPitch += Math.sin(this.time * 4.6) * 0.0011 * w * (c.aim ? 1 : 0.5) }
       this.player.update(dt, c)
+      this.stamina.update(dt, { sprinting: this.player.sprinting && this.player.speed > 1, climbing: this.player.climbing })
       { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = w.slow; if (w.hurt && !this.over) this.hurt(w.hurt) } // Sound chat: wire
       if (!this.player.sprinting) vm.trigger(c.firePressed, c.fire)
       const near = this.mgs.near(this.player.pos)
@@ -308,6 +316,7 @@ export class Game {
     if (this.lastMg && this.sound) this.sound.hmgHeat(this.lastMg.heat)
     vm.aiming = this.player.aiming
     vm.sprinting = this.player.sprinting
+    vm.winded = this.stamina.winded
     vm.moving = Math.min(1, this.player.speed / 3)
     vm.stride = this.player.stride
     if (this.mgs.manned) this.mgs.manned.placeCamera(this.stage.camera, fitFov(this.player.aiming ? HMG.adsFov : 55, this.stage.camera.aspect))
@@ -329,6 +338,7 @@ export class Game {
     // health comes back slowly after a few seconds out of reach
     if (!this.over && this.time - this.lastHurt > 5) this.hp = Math.min(100, this.hp + dt * 4)
     cb.hud.setHealth(this.hp)
+    cb.hud.setStamina(this.stamina.share, this.stamina.spent)
     cb.hud.tick(dt, this.hp)
     cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
@@ -336,7 +346,7 @@ export class Game {
     this.atmo.thickness = 1 + this.horde.gloom * 0.8
     this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {
-      zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded, climbing: this.player.climbing, hp: this.hp,
+      zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded, climbing: this.player.climbing, hp: this.hp, winded: this.stamina.winded,
       inWave: !this.horde.inBreak, cam: this.stage.camera, onBoom: (k) => { this.player.shake(k); this.squad.blast(k) },
     })
     cb.update(dt)

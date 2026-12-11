@@ -47,6 +47,9 @@ export class Hud {
     this.hpEl.className = 'hp'
     this.hpEl.innerHTML = '<i></i>'
     this.hpFill = this.hpEl.querySelector('i')!
+    this.stEl = document.createElement('b')
+    this.stEl.className = 'stamina'
+    this.hpEl.append(this.stEl)
     this.hurtEl = document.createElement('div')
     this.hurtEl.className = 'hurt'
     this.reportEl = document.createElement('div')
@@ -89,6 +92,14 @@ export class Hud {
 
   hideReport(): void {
     this.reportEl.classList.remove('on'); this.reportT = 0; this.reportWait = 0
+  }
+
+  private stEl!: HTMLElement
+  /** Stamina under the health bar, only while it isn't full (Step 10). */
+  setStamina(share: number, spent: boolean): void {
+    this.stEl.style.opacity = share >= 0.999 ? '0' : '1'
+    this.stEl.style.width = `${Math.max(0, share) * 100}%`
+    this.stEl.classList.toggle('spent', spent)
   }
 
   setHealth(hp: number): void {

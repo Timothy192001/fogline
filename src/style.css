@@ -96,6 +96,9 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .banner span { display: block; margin-top: 6px; font: 500 15px system-ui, sans-serif; opacity: 0.85; }
 .hp { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); width: 160px; height: 7px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.25); pointer-events: none; }
 .hp i { display: block; height: 100%; width: 100%; background: #c9c1a4; transition: width 0.2s; }
+/* stamina (Step 10): a hairline under the health bar, only while not full */
+.hp b.stamina { position: absolute; left: 0; top: calc(100% + 3px); height: 2px; width: 100%; background: rgba(201,193,164,0.55); opacity: 0; transition: opacity 0.4s; }
+.hp b.stamina.spent { background: rgba(190,120,90,0.7); }
 .hp.low i { background: #c2402e; }
 #ui.touch-on .hp { bottom: auto; top: max(34px, env(safe-area-inset-top)); width: 120px; }
 .hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120,0,0,0) 45%, rgba(110,6,4,0.75) 100%); }

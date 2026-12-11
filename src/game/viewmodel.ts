@@ -380,6 +380,8 @@ export class ViewModel {
   aiming = false
   sprinting = false
   moving = 0
+  /** Out of breath 0..1 (stamina.ts): the gun heaves with each breath. */
+  winded = 0
   stride = 0
   private v = new THREE.Vector3()
   private v2 = new THREE.Vector3()
@@ -619,6 +621,9 @@ export class ViewModel {
     pos.x += Math.sin(this.stride * Math.PI) * 0.012 * bobK + this.sway.x * (1 - a * 0.7)
     pos.y += -Math.abs(Math.cos(this.stride * Math.PI)) * 0.01 * bobK + Math.sin(this.time * 1.6) * 0.002 * (1 - a * 0.6) + this.sway.y * (1 - a * 0.7)
     rot.z += Math.sin(this.stride * Math.PI) * 0.02 * bobK
+    // out of breath: the gun heaves (Step 10)
+    pos.x += Math.sin(this.time * 2.3) * 0.006 * this.winded
+    pos.y += Math.sin(this.time * 4.6) * 0.007 * this.winded
     // sprint: gun down and across
     pos.x -= this.sprintK * 0.05; pos.y -= this.sprintK * 0.06
     rot.y += this.sprintK * 0.6; rot.x -= this.sprintK * 0.35; rot.z += this.sprintK * 0.3

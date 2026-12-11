@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 10: Stamina
+Next up: Step 11: Melee
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -14,7 +14,7 @@ Next up: Step 10: Stamina
 | 7 | Debug overlay | DONE | see git log | debug.ts overlay + N/K/Y/F keys and phone buttons (debugKey() for later steps); Horde.debugNextWave/debugKillAll. Only built with ?debug. Mid-wave 3 baseline shot added: phone 494k tris / 293 draws (with debug panel 538k / 303 in a busier moment) |
 | 8 | Performance check script | DONE | see git log | npm run perf passes: front 468k/256, along L 498k/282, along R 494k/277, over-top 458k/243, mid-wave 5 514k/317 (budget = baseline +3% until Step 9). Game ms info only |
 | 9 | Back under the phone budget | DONE | see git log | Budget now 480k/270 for every view (reference/perf-budget.json). Worst view 498k/282 -> 443k/223: skinned bodies get real frustum culling (roomy bind-pose spheres), gear casts shadows only with its body. areas.ts + rules/areas.ts (tested) ready for Steps 23-25; nothing registered yet. Screenshots match the baseline |
-| 10 | Stamina | TODO | | |
+| 10 | Stamina | NEEDS PHONE TEST | see git log | stamina.ts (+test: sprint lasts ~7.2 s). PHONE: sprint (push stick to the edge) until it stops; check the thin bar under health, the breathing and the aim shake feel right, and that normal play without much sprinting feels the same |
 | 11 | Melee | TODO | | |
 | 12 | Crouch-walk and movement noise | TODO | | |
 | 13 | Vaulting | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 10: Stamina
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 9/100
+Done: 10/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

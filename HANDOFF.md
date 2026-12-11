@@ -56,6 +56,10 @@ trench both ways, over the top, mid-wave 5), writes `reference/perf.json`, fails
   you're in them or at the door; open areas past `AREAS.farCull` = 170 m). Nothing is registered yet: the current
   map didn't need it once the two fixes were in.
 
+**Stamina (`src/game/stamina.ts`, Step 10):** `game.stamina`. Sprint drains it (~7 s), climbing a little; swings and vaults
+call `spend()`. Empty: no sprint until 30, aim drifts with each breath (look offset in game.ts), the view-model gun heaves
+(`vm.winded`), heavy breathing (soundscape `winded`). Hairline bar under health (`hud.setStamina`), hidden when full.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -157,6 +161,7 @@ trench both ways, over the top, mid-wave 5), writes `reference/perf.json`, fails
   fires is overrun at wave 4–5; a steady shot (60% hits, a third of them heads) holds 10+ waves.
 - Gun ammo / damage / reload: the `GUNS` table at the top of `src/game/guns.ts`.
 - How far sounds carry (for zombie hearing, Step 47): `NOISE` in `src/game/events.ts`.
+- Stamina (sprint length, rest, costs of swings and vaults): `STAMINA` in `src/game/stamina.ts`.
 - Fog thickness: `src/game/game.ts` (`0.013 + gloom * 0.01`).
 
 ### Known limits / next ideas
