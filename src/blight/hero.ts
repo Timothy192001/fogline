@@ -128,6 +128,14 @@ export class Hero {
     this.tip.set(0, HERO.blade + 0.02, 0).applyMatrix4(this.sword.matrixWorld)
   }
 
+  /** Stand still in the sword idle with the grip closed (the Close-up Bench). */
+  pose(dt: number): void {
+    if (!this.ready) return
+    this.body.play('Sword_Idle', 0)
+    this.body.update(dt)
+    poseHands(this.body, dt, 2, 'relaxed', 'grip')
+  }
+
   /** Over-the-shoulder camera. */
   camera(cam: THREE.PerspectiveCamera, p: FpsPlayer): void {
     const yaw = p.yaw, pitch = THREE.MathUtils.clamp(p.pitch, -0.9, 0.7)

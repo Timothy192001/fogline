@@ -717,6 +717,16 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   (and bump `PROBES.version`). `?probes=0` turns them off, `?probes=bake` forces a bake.
 - Not done: baked AO on buildings (17.3). Do it with the building kit (Phase E).
 
+### Blighthold: shadows (Step 18)
+- `src/blight/shadows.ts` `Shadows`: CSM (three addon) on High/Ultra, the stage's single map on Medium, blob shadows on
+  Low. With CSM every lit material must go through `shadows.setup(root)` (done for the village, hero and dead).
+  Any new world object needs it too, or the cascade lights would each light it once. The moon's strength and colour
+  (cloud dimming from sky.ts) are copied to the cascades every frame.
+- three r170's CSM chunk has a stale `getPointShadow` call, which `shadows.ts` patches. Re-check it after a three.js upgrade.
+- A tier drop during play (SlowWatch) does not rebuild the shadows. The new mode applies at the next entry.
+- The Bench fits the key light's shadow box to the view (tight for hand/nails/eye/mouth). The Bench "hero" item
+  shows the sword in the hand.
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
@@ -725,6 +735,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   moon size, how often and how much cloud veils the moon).
 - Fire flicker and glow: `FIRE` at the top of `src/blight/fire.ts` (sway, flutter, gusts, wobble, glow size).
 - Light probes: `PROBES` at the top of `src/blight/probes.ts` (grid area, spacing, `gain` for how strong the bounce is).
+- Shadows: `SHADOWS` at the top of `src/blight/shadows.ts` (cascade reach, bias, Medium box size, blob size).
 - Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,

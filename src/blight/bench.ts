@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { Tracker } from './memory.ts'
 import { loadCharacter } from '../engine/character.ts'
+import { Hero } from './hero.ts'
 import type { BlightApp } from './app.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge'
@@ -68,6 +69,26 @@ function forgePerson(id: string, label: string, url: string): BenchItem {
       const c = await loadCharacter(url, { lod: false })
       t.track(c.root)
       return { object: c.root, views: personViews(c.root, c.bones) }
+    },
+  }
+}
+
+/** The hero holding the sword in the idle guard: the grip close-up shows finger shadows on the grip (Step 18). */
+function heroWithSword(): BenchItem {
+  return {
+    id: 'hero', label: 'Hero with sword',
+    async make(t) {
+      const g = new THREE.Group()
+      const h = new Hero(t, g)
+      await h.load()
+      for (let i = 0; i < 30; i++) h.pose(1 / 30)
+      g.updateMatrixWorld(true)
+      const views = personViews(g, h.c.bones)
+      // the grip: between the knuckles and the pommel, seen from the back of the hand
+      const hand = h.c.bones.get('hand_r')!.getWorldPosition(new THREE.Vector3())
+      const idx = h.c.bones.get('index_01_r')!.getWorldPosition(new THREE.Vector3())
+      views.hand = { target: hand.clone().lerp(idx, 0.6), dir: views.hand!.dir, dist: 0.3 }
+      return { object: g, views }
     },
   }
 }
@@ -149,6 +170,7 @@ const M = (n: string) => `${import.meta.env.BASE_URL}models/${n}.json`
 /** Items in order. Stand-ins from Fogline until the Blighthold cast is built (Step 28). */
 export const BENCH_ITEMS: BenchItem[] = [
   greyCard(),
+  heroWithSword(),
   forgePerson('person', 'Person (Fogline stand-in)', M('soldier_1')),
   forgePerson('dead', 'Dead (Fogline stand-in)', M('zombie_thin')),
   placeholderSword(),
@@ -255,6 +277,7 @@ export class Bench {
     this.view = this.item?.views[v] ? v : 'full'
     this.target.copy(f.target); this.baseDir.copy(f.dir).normalize(); this.dist = f.dist
     this.yaw = 0; this.pitch = 0
+    this.fitShadows()
     const l = this.ui.querySelector('.bench-label') as HTMLElement | null
     if (l) l.textContent = `${BENCH_ITEMS[this.index].label} · ${this.view} · ${this.light} · ${this.app.tierName}`
   }
@@ -267,6 +290,7 @@ export class Bench {
     const dl = (color: number, i: number, x: number, y: number, z: number, shadow = false) => {
       const d = new THREE.DirectionalLight(color, i); d.position.set(x, y, z)
       if (shadow && this.app.tier.shadowMap) { d.castShadow = true; d.shadow.mapSize.set(sm, sm); d.shadow.bias = -0.0002; d.shadow.normalBias = 0.01; const c = d.shadow.camera; c.left = c.bottom = -1.5; c.right = c.top = 1.5; c.near = 0.5; c.far = 12 }
+      d.userData.offset = new THREE.Vector3(x, y, z).sub(new THREE.Vector3(0, 1.1, 0))
       this.lights.add(d); this.lights.add(d.target); d.target.position.set(0, 1.1, 0)
     }
     if (l === 'studio') {
@@ -288,6 +312,26 @@ export class Bench {
     }
     const lab = this.ui?.querySelector('.bench-label') as HTMLElement | null
     if (lab) lab.textContent = `${BENCH_ITEMS[this.index].label} · ${this.view} · ${l} · ${this.app.tierName}`
+    this.fitShadows()
+  }
+
+  /** Fit the shadow-casting lights' shadow box to the view: tight for close-ups so finger shadows stay sharp. */
+  private fitShadows(): void {
+    const close = this.dist < 0.5
+    const half = close ? Math.max(0.12, this.dist * 0.9) : 1.5
+    for (const c of this.lights.children) {
+      const d = c as THREE.DirectionalLight
+      if (!d.isDirectionalLight || !d.castShadow) continue
+      const off = (d.userData.offset as THREE.Vector3).clone().setLength(close ? 2 : 4)
+      d.target.position.copy(close ? this.target : new THREE.Vector3(0, 1.1, 0))
+      d.position.copy(d.target.position).add(off)
+      const sc = d.shadow.camera
+      sc.left = sc.bottom = -half; sc.right = sc.top = half
+      sc.near = 0.05; sc.far = close ? 4 : 12
+      sc.updateProjectionMatrix()
+      d.shadow.bias = close ? -0.00005 : -0.0002
+      d.shadow.normalBias = close ? 0.002 : 0.01
+    }
   }
 
   update(dt: number): void {

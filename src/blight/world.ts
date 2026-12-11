@@ -14,6 +14,7 @@ import type { BlightApp } from './app.ts'
 import type { Controls } from '../engine/input.ts'
 import { spotById, type Spot } from './spots.ts'
 import { NightSky } from './sky.ts'
+import { Shadows } from './shadows.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, type SeenLight } from './light.ts'
 
@@ -54,6 +55,8 @@ export class World {
   sky: NightSky
   /** Light probes (Step 17); null with ?probes=0. `probeInfo` says where they came from and how long it took. */
   probes: ProbeGrid | null = null
+  /** Moon shadows: CSM on High/Ultra, one map on Medium, blobs on Low (Step 18). */
+  shadows: Shadows
   probeInfo = { from: 'none', ms: 0 }
   private baseExposure = 1
   private eyeSnapped = false
@@ -69,6 +72,8 @@ export class World {
     this.sky = new NightSky(app.stage.sky, app.stage.sun)
     this.village = buildVillage(this.tracker, app.tier.fireLights, app.tier.fireShadows)
     this.root.add(this.village.group)
+    this.shadows = new Shadows(this.tracker, app.stage, app.tier, app.tierName)
+    this.shadows.setup(this.village.group)
     setDeadGround(this.village.ground)
     this.player = new FpsPlayer(this.village.walk)
     this.player.spawn(0, -2, 0) // inside the gate, looking out at the fields (-z)
@@ -95,11 +100,15 @@ export class World {
     }
     await this.hero.load()
     this.probes?.apply(this.hero.c.root)
+    this.shadows.setup(this.hero.c.root)
+    this.shadows.blob(this.hero.c.root)
     for (let i = 0; i < SHELL.dead; i++) {
       const [id, kind] = KINDS[i % KINDS.length]
       const d = await Dead.load(id, kind)
       this.tracker.add(this.root, d.c.root)
       this.probes?.apply(d.c.root)
+      this.shadows.setup(d.c.root)
+      this.shadows.blob(d.c.root)
       this.spawn(d, i)
       this.dead.push(d)
     }
@@ -168,6 +177,8 @@ export class World {
       this.hero.camera(cam, this.player)
       app.stage.follow(this.player.pos)
     }
+    cam.updateMatrixWorld()
+    this.shadows.update()
     if (this.ready && !this.pause.isOpen) this.updateDead(dt)
     // health comes back slowly when out of reach
     if (!this.over && this.time - this.lastHurt > SHELL.regenAfter) this.hp = Math.min(SHELL.playerHp, this.hp + dt * SHELL.regen)
@@ -265,6 +276,7 @@ export class World {
   dispose(): void {
     this.app.input.showTouch(false)
     this.app.input.releaseMouse()
+    this.shadows.dispose()
     this.sky.dispose()
     this.probes?.dispose()
     this.tracker.dispose()
