@@ -375,6 +375,9 @@ export class Bench {
     }
   }
 
+  /** Focus distance for the Bench's depth of field (the orbit target). */
+  get focus(): number { return this.dist }
+
   update(dt: number): void {
     this.time += dt
     const cam = this.camera

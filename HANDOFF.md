@@ -753,6 +753,12 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   `aomap_fragment` so every built-in material multiplies only its ambient light by the AO buffer. `?ao=0` turns it off and
   `?aoview` shows the buffer. Transparent, additive and sprite objects are kept out of the AO depth pass.
 
+### Blighthold: bloom, grade, depth of field (Step 23)
+- `src/blight/grade.ts`: `BlightBloomPass` (linear, before tone mapping), `GradeShader` (after tone mapping: lift,
+  gamma, gain, saturation, vignette, grain) and `GRADES` per moment (night, dawn, keep). Call `app.post.setMoment('dawn')`
+  when the moment changes. `?grade=0` / `?bloom=0` for comparisons. Depth of field is a BokehPass enabled only while the
+  Bench draws (`post.draw(scene, cam, { focus })`).
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
@@ -765,6 +771,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Fog: `FOG` at the top of `src/blight/fog.ts` (thickness, how much each wave adds, ground fog height, thick areas,
   how much the fires and the moon glow in it). Fire glow sprites (Low/Medium): `FIRE.halo` in fire.ts.
 - Wet look and puddles: `WET` in `src/blight/wet.ts`. Reflection probe places and strength: `REFLECT` in `src/blight/reflect.ts`.
+- Bloom and colour grades: `BLOOM` and `GRADES` at the top of `src/blight/grade.ts`.
 - Ambient occlusion: `AO` in `src/blight/post.ts` (radius, scale, strength).
 - Anti-aliasing: `POSTFX` at the top of `src/blight/post.ts` (MSAA samples, Ultra sharpen, off by default).
 - Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature

@@ -14,6 +14,8 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js'
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
+import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
+import { BlightBloomPass, GradeShader, GRADES, mixGrade, setGrade, type Grade, type Moment } from './grade.ts'
 import type { TierDef } from './tiers.ts'
 
 export const POSTFX = {
@@ -110,6 +112,18 @@ export class BlightPost {
   private fxaa: ShaderPass | null = null
   private gtao: GTAOPass | null = null
   private sharpen: ShaderPass | null = null
+  private bloom: BlightBloomPass | null = null
+  private grade: ShaderPass | null = null
+  private dof: BokehPass | null = null
+  private grain = false
+  /** The colour grade moment; changes blend over `gradeSeconds`. */
+  moment: Moment = 'night'
+  private from: Grade = GRADES.night
+  private blendT = 1
+  private lastT = 0
+  gradeSeconds = 3
+  /** ?grade=0 / ?bloom=0 turn those off (comparisons). */
+  private q = new URLSearchParams(typeof location === 'undefined' ? '' : location.search)
   private size = new THREE.Vector2()
   private pr = 0
   private renderer: THREE.WebGLRenderer
@@ -142,7 +156,14 @@ export class BlightPost {
       this.composer.addPass(this.gtao)
     }
     if (!this.gtao || this.gtao.output === GTAOPass.OUTPUT.Off) this.composer.addPass(this.render)
+    // depth of field: only the Close-up Bench turns it on (draw(..., { focus }))
+    this.dof = new BokehPass(new THREE.Scene(), new THREE.PerspectiveCamera(), { focus: 1, aperture: 0.002, maxblur: 0.008 })
+    this.dof.enabled = false
+    this.composer.addPass(this.dof)
+    if (tier.post.bloom && this.q.get('bloom') !== '0') { this.bloom = new BlightBloomPass(); this.composer.addPass(this.bloom) }
     this.composer.addPass(new OutputPass())
+    this.grain = tier.post.grain
+    if (this.q.get('grade') !== '0') { this.grade = new ShaderPass(GradeShader); this.composer.addPass(this.grade) }
     if (this.aa === 'fxaa') { this.fxaa = new ShaderPass(FXAAShader); this.composer.addPass(this.fxaa) }
     if (tierName === 'ultra' && POSTFX.sharpen > 0) { this.sharpen = new ShaderPass(SharpenShader); this.composer.addPass(this.sharpen) }
   }
@@ -153,7 +174,17 @@ export class BlightPost {
   /** True when the frame goes through buffers (not straight to the screen). */
   get active(): boolean { return !!this.composer }
 
-  draw(scene: THREE.Scene, camera: THREE.Camera): void {
+  /** Change the colour grade moment (blends over gradeSeconds). */
+  setMoment(m: Moment): void {
+    if (m === this.moment) return
+    this.from = this.currentGrade()
+    this.moment = m
+    this.blendT = 0
+  }
+
+  private currentGrade(): Grade { return mixGrade(this.from, GRADES[this.moment], Math.min(1, this.blendT)) }
+
+  draw(scene: THREE.Scene, camera: THREE.Camera, opts: { focus?: number } = {}): void {
     const r = this.renderer
     if (!this.composer || !this.render) { r.render(scene, camera); return }
     r.getSize(this.size)
@@ -169,6 +200,23 @@ export class BlightPost {
     if (this.sharpen) { this.sharpen.uniforms.uTexel.value.set(1 / w, 1 / h); this.sharpen.uniforms.uAmount.value = POSTFX.sharpen }
     this.render.scene = scene
     this.render.camera = camera
+    const now = performance.now() / 1000, dt = this.lastT ? Math.min(0.1, now - this.lastT) : 0
+    this.lastT = now
+    this.blendT += dt / this.gradeSeconds
+    if (this.grade) {
+      setGrade(this.grade.uniforms, this.currentGrade(), this.grain)
+      this.grade.uniforms.uTime.value = now
+      this.grade.uniforms.uAspect.value = w / h
+      this.grade.uniforms.uRes.value.set(w, h)
+    }
+    if (this.dof) {
+      this.dof.enabled = opts.focus !== undefined
+      if (this.dof.enabled) {
+        this.dof.scene = scene
+        this.dof.camera = camera
+        ;(this.dof.uniforms as Record<string, THREE.IUniform>).focus.value = opts.focus
+      }
+    }
     if (this.gtao) {
       this.gtao.scene = scene
       this.gtao.camera = camera

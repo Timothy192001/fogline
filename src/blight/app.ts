@@ -152,7 +152,7 @@ export class BlightApp {
     const cam = this.stage.camera
     if (this.world) this.world.update(dt)
     else { cam.position.set(Math.sin(this.clock.elapsedTime * 0.05) * 20, 6, 30); cam.lookAt(0, 2, 0) }
-    if (this.bench) { this.bench.update(dt); this.post.draw(this.bench.scene, this.bench.camera) } else this.post.draw(this.stage.scene, cam)
+    if (this.bench) { this.bench.update(dt); this.post.draw(this.bench.scene, this.bench.camera, { focus: this.bench.focus }) } else this.post.draw(this.stage.scene, cam)
     this.frameMs = performance.now() - t0
   }
 
