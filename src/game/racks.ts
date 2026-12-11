@@ -80,11 +80,11 @@ export class Racks {
   }
 
   /** Buy with the use key. `open(area)`: is that part of the map open yet? */
-  register(interact: Interact, vm: RackArmoury, spend: (cost: number, why: string) => boolean, open: (area: string) => boolean): void {
+  register(interact: Interact, vm: RackArmoury, spend: (cost: number, why: string) => boolean, open: (area: string) => boolean, carry: () => number = () => RACKS.carry): void {
     for (const s of this.spots) {
       const g = s.def.gun
       const name = GUNS[g].name.charAt(0).toLowerCase() + GUNS[g].name.slice(1)
-      const offer = () => rackOffer(g, vm.owned, vm.gun.id, vm.full(g))
+      const offer = () => rackOffer(g, vm.owned, vm.gun.id, vm.full(g), carry())
       interact.add({
         id: `rack-${g}`, at: s.at, button: 'BUY',
         // in front of the board, standing on the floor below it (not reaching over the wall from behind)
@@ -106,7 +106,7 @@ export class Racks {
             this.audio.play('shell', { volume: 0.6, group: 'effects', rate: 0.8 })
             return `${GUNS[g].name}: full load`
           }
-          vm.takeGun(g, afterBuy(vm.owned, vm.gun.id, g))
+          vm.takeGun(g, afterBuy(vm.owned, vm.gun.id, g, carry()))
           this.audio.play('bolt_back', { volume: 0.8, group: 'effects', rate: 0.8 })
           return o.drops ? `${GUNS[g].name} bought (${GUNS[o.drops].name.toLowerCase()} left on the rack)` : `${GUNS[g].name} bought`
         },

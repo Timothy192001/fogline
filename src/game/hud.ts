@@ -76,6 +76,17 @@ export class Hud {
     if (this.waveEl.textContent !== txt) this.waveEl.textContent = txt
   }
 
+  private tonicEl: HTMLElement | null = null
+  /** Field Tonic badges (Step 29): small coloured tags beside the health bar. */
+  setTonics(list: { short: string; color: string; name: string }[]): void {
+    if (!this.tonicEl) {
+      this.tonicEl = document.createElement('div')
+      this.tonicEl.className = 'tonics'
+      this.hpEl.append(this.tonicEl)
+    }
+    this.tonicEl.innerHTML = list.map((t) => `<span title="${t.name}" style="--c:${t.color}">${t.short}</span>`).join('')
+  }
+
   private objEl: HTMLElement | null = null
   /** The current objective (Step 28: "Start the generator"), or null to hide it. */
   setObjective(text: string | null): void {

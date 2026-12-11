@@ -127,6 +127,9 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .banner.on { opacity: 1; }
 .banner b { display: block; font: 700 34px Georgia, 'Times New Roman', serif; letter-spacing: 0.12em; text-transform: uppercase; }
 .banner span { display: block; margin-top: 6px; font: 500 15px system-ui, sans-serif; opacity: 0.85; }
+.hp .tonics { position: absolute; left: 0; bottom: calc(100% + 7px); display: flex; gap: 4px; pointer-events: none; }
+.hp .tonics span { font: 700 9px system-ui, sans-serif; letter-spacing: 0.04em; color: #f0e8d0; background: var(--c); border: 1px solid rgba(255,255,255,0.35); border-radius: 3px; padding: 2px 3px; box-shadow: 0 1px 3px #0008; }
+#ui.touch-on .hp .tonics { left: calc(100% + 8px); bottom: auto; top: -6px; }
 .objective { position: fixed; left: max(16px, env(safe-area-inset-left)); top: max(34px, calc(env(safe-area-inset-top) + 22px)); color: #e9dca8; font: 500 13px system-ui, sans-serif; letter-spacing: 0.03em; text-shadow: 0 1px 3px #000; pointer-events: none; }
 .objective::before { content: '\25B8  '; opacity: 0.7; }
 #ui.touch-on .objective { left: 50%; transform: translateX(-50%); top: max(52px, calc(env(safe-area-inset-top) + 42px)); font-size: 12px; white-space: nowrap; }

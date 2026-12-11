@@ -316,6 +316,43 @@ function engine(ctx: BaseAudioContext, seed: number, run: boolean): AudioBuffer 
   })
 }
 
+/** A cork pulled from a bottle: a short hollow pop (a tone that drops as the neck lets go) and a breath of air. */
+function cork(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.25, (d, sr) => {
+    const n = noise(d.length, seed + 900)
+    highpass(n, sr, 900)
+    let ph = 0
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      const f = 620 + seed * 40 - t * 1400
+      ph += (2 * Math.PI * Math.max(200, f)) / sr
+      d[i] = Math.sin(ph) * Math.exp(-t / 0.035) * 0.9 + n[i] * Math.exp(-t / 0.012) * 0.6 + n[i] * 0.04 * Math.exp(-t / 0.12)
+    }
+    normalise(d, 0.6)
+  })
+}
+
+/** Gulps: two or three swallows, each a low wet thump with a glug of bubbles. */
+function gulp(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 1.1, (d, sr) => {
+    const n = noise(d.length, seed + 950)
+    lowpass(n, sr, 700)
+    const at = seed % 2 ? [0.05, 0.38, 0.7] : [0.08, 0.45]
+    for (const a of at) {
+      const i0 = Math.floor(a * sr)
+      let ph = 0
+      for (let i = 0; i < sr * 0.22 && i0 + i < d.length; i++) {
+        const t = i / sr
+        const f = 140 + 160 * Math.exp(-t / 0.05) + Math.sin(t * 90) * 30
+        ph += (2 * Math.PI * f) / sr
+        const env = Math.min(1, t / 0.01) * Math.exp(-t / 0.07)
+        d[i0 + i] += env * (Math.sin(ph) * 0.8 + n[i0 + i] * 0.5)
+      }
+    }
+    normalise(d, 0.55)
+  })
+}
+
 /** A field message form being unfolded: a soft slide of paper and a scatter of crisp crackles. */
 function paper(ctx: BaseAudioContext, seed: number): AudioBuffer {
   return buf(ctx, 0.75, (d, sr) => {
@@ -581,6 +618,8 @@ export const SFX: Record<string, Maker> = {
   breath: (c) => variants(3, (s) => breath(c, s)),
   swing: (c) => variants(3, (s) => swoosh(c, s)),
   engine: (c) => [engine(c, 1, true)],
+  cork: (c) => variants(2, (s) => cork(c, s)),
+  gulp: (c) => variants(2, (s) => gulp(c, s)),
   engine_cough: (c) => variants(2, (s) => engine(c, s + 1, false)),
 }
 

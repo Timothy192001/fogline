@@ -95,7 +95,7 @@ export class QuartermasterCrate {
 
   get at(): THREE.Vector3 { return this.root.position }
 
-  register(interact: Interact, vm: RackArmoury, spend: (cost: number, why: string) => boolean, open: (area: string) => boolean): void {
+  register(interact: Interact, vm: RackArmoury, spend: (cost: number, why: string) => boolean, open: (area: string) => boolean, carry: () => number = () => 2): void {
     const st = this.state
     interact.add({
       id: 'crate', at: this.root.position, radius: 1.5,
@@ -107,7 +107,7 @@ export class QuartermasterCrate {
         if (st.phase === 'offer') {
           const g = st.take()
           if (!g) return
-          vm.takeGun(g, afterBuy(vm.owned, vm.gun.id, g))
+          vm.takeGun(g, afterBuy(vm.owned, vm.gun.id, g, carry()))
           this.audio.play('bolt_back', { volume: 0.8, group: 'effects', rate: 0.85 })
           return `${GUNS[g].name} taken`
         }

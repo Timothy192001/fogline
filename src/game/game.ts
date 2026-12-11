@@ -60,6 +60,8 @@ import { RuinDoor } from './ruin.ts'
 import { Racks } from './racks.ts'
 import { QuartermasterCrate } from './crate.ts'
 import { Generator } from './generator.ts'
+import { TonicPosts } from './tonics.ts'
+import { TONICS } from './rules/tonics.ts'
 import { RACKS } from './rules/racks.ts'
 import { RUIN, inRuin } from './rules/ruin.ts'
 import { underRoof } from './rules/dugout.ts'
@@ -106,6 +108,8 @@ export class Game {
   crate!: QuartermasterCrate
   /** The field generator and power (generator.ts, Step 28). */
   generator!: Generator
+  /** Field Tonics (tonics.ts, Step 29). */
+  tonics!: TonicPosts
   private skyBase = { hemi: 1, sun: 1, env: 1 }
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
@@ -260,6 +264,7 @@ export class Game {
     this.crate.onMoved = () => this.combat.hud.banner('', "The Quartermaster's Crate has moved", 3)
     this.generator = new Generator(st.scene, this.map, this.audio)
     this.generator.onLamp = (p) => this.fires.addLamp(p)
+    this.tonics = new TonicPosts(st.scene, this.audio)
     this.skyBase = { hemi: st.hemi.intensity, sun: st.sun.intensity, env: st.scene.environmentIntensity }
     this.registerUsables()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
@@ -436,6 +441,7 @@ export class Game {
     this.ruin.update(dt, this.player.pos)
     this.crate.update(dt, (a) => this.gates.state.isOpen(a))
     this.generator.update(dt)
+    this.tonics.update(this.generator.power.on)
     this.combat.hud.setObjective(this.state.inGame && this.state.mode === 'hold' && !this.over ? this.generator.power.objective() : null)
     this.horde.ruinHot = this.ruin.open && inRuin(this.player.pos.x, this.player.pos.z, 1)
     // steam hiss follows the gun you last used, as it heats and cools
@@ -500,8 +506,12 @@ export class Game {
     this.gates.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
     this.ruin.register(this.interact, (cost, why) => this.wallet.spend(cost, why))
     this.generator.register(this.interact)
-    this.crate.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), (a) => this.gates.state.isOpen(a))
-    this.racks.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), (a) => this.gates.state.isOpen(a))
+    this.tonics.register(this.interact, (cost, why) => this.wallet.spend(cost, why), () => this.generator.power.on, (a) => this.gates.state.isOpen(a), (id) => {
+      this.combat.vm.drink(TONICS.list[id].color, TONICS.drink)
+      this.applyTonics()
+    })
+    this.crate.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), (a) => this.gates.state.isOpen(a), () => this.carry)
+    this.racks.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), (a) => this.gates.state.isOpen(a), () => this.carry)
     // barricades: from the fire step, hold use to put a layer of sandbags back (10 Pay each, capped per wave)
     const line = this.barricades
     line.xs.forEach((bx, i) => this.interact.add({
@@ -594,9 +604,24 @@ export class Game {
     this.input.showUse(!!u, u?.button ?? 'USE')
   }
 
+  /** Guns carried: two, or three with Pack Mule (Step 29). */
+  get carry(): number { return this.tonics.set.effects({ carry: RACKS.carry }).carry }
+
+  /** Field Tonics (Step 29): put what's drunk into effect (and on the HUD). */
+  private applyTonics(): void {
+    const e = this.tonics.set.effects({ carry: RACKS.carry })
+    const vm = this.combat.vm
+    vm.reloadMul = e.reloadMul; vm.swayMul = e.swayMul; vm.kickMul = e.kickMul
+    this.stamina.drainMul = e.drainMul; this.stamina.refillMul = e.refillMul
+    this.selfRevive = e.selfRevive
+    vm.dropTo(e.carry)
+    this.combat.hud.setTonics([...this.tonics.set.have].map((id) => ({ short: TONICS.list[id].short, color: TONICS.list[id].color, name: TONICS.list[id].name })))
+  }
+
   /** A zombie hit the player. */
   hurt(dmg: number): void {
     if (this.over) return
+    dmg *= this.tonics.set.effects().hurtMul // Iron Ration
     if (this.downed) { this.downT -= dmg * DOWN.hitCost; return } // hit while down: bleeding out faster
     this.hp -= dmg
     this.lastHurt = this.time
@@ -627,6 +652,8 @@ export class Game {
     } else {
       this.medic = this.squad.sendMedic(this.player.pos, () => { if (this.downed) this.getUp(this.medic ?? 'a mate') })
     }
+    // every Field Tonic is lost (Second Wind has just been used, if it was there)
+    if (this.tonics.set.lose().length) this.applyTonics()
     this.combat.hud.banner('You\'re down', this.medic ? (this.medic === 'yourself' ? 'Get up, soldier' : `Hold on: ${this.medic} is coming`) : 'Nobody can reach you', 3)
     if (this.medic && this.medic !== 'yourself') this.combat.hud.callout(this.medic, 'Hold on, I\'m coming!')
   }

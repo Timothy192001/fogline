@@ -436,6 +436,28 @@ export class ViewModel {
     if (!this.order.includes(id)) this.order.push(id)
   }
 
+  /** Field Tonics (Step 29): reload time, sway and kick scales (1 = as the gun is). */
+  reloadMul = 1
+  swayMul = 1
+  kickMul = 1
+  private drinkT = -1
+  private drinkLen = 1.4
+  private bottle = makeBottle()
+  /** Drink a Field Tonic: the bottle in the colour of its label. */
+  drink(color: string, secs: number): void {
+    if (!this.bottle.parent) this.scene.add(this.bottle) // the view model camera sits at the origin: its space is this scene's
+    ;((this.bottle.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(color)
+    this.drinkLen = secs
+    this.drinkT = 0
+  }
+
+  /** Carry no more than `n` guns (Pack Mule lost): the extra ones are dropped; if it was in your hands, up comes the first. */
+  dropTo(n: number): void {
+    if (this.order.length <= n) return
+    this.order.length = n
+    if (!this.order.includes(this.held.def.id)) { this.wantGun = this.order[0]; this.state = 'lower'; this.t = 0 }
+  }
+
   /** The guns carried, in swap order. */
   get owned(): readonly GunId[] { return this.order }
   /** Is this gun's ammunition full (magazine and at least its starting spare)? */
@@ -481,7 +503,7 @@ export class ViewModel {
   get gun(): GunDef { return this.held.def }
   get ammo(): number { return this.held.ammo }
   get spare(): number { return this.held.spare }
-  get busy(): boolean { return this.state !== 'ready' }
+  get busy(): boolean { return this.state !== 'ready' || this.drinkT >= 0 }
   /** 0 (hip) .. 1 (looking down the sights). */
   get ads(): number { return this.adsK }
 
@@ -499,7 +521,7 @@ export class ViewModel {
     const d = this.held.def
     // a shotgun being loaded a shell at a time can fire as soon as there's one in it
     if (this.state === 'reload' && d.id === 'shotgun' && pressed && this.held.ammo > 0) { this.endShellLoad(); this.state = 'ready'; this.cooldown = 0 }
-    if (this.state !== 'ready' || this.cooldown > 0) return
+    if (this.state !== 'ready' || this.cooldown > 0 || this.drinkT >= 0) return
     if (!(pressed || (held && d.auto))) return
     if (this.held.ammo <= 0) {
       if (pressed) { this.ev.sound('dry'); this.reload() }
@@ -566,7 +588,7 @@ export class ViewModel {
     // recoil: a shove into the shoulder and the muzzle climbing, sprung so it settles back (with a small
     // overshoot) instead of sliding back at a constant rate; a little random roll and sideways jump
     const K = KICK[id]
-    const v = 0.85 + Math.random() * 0.3
+    const v = (0.85 + Math.random() * 0.3) * this.kickMul
     this.kzv += K.back * v
     this.kpv += K.rise * v
     this.kr += (Math.random() - 0.5) * K.roll * 2
@@ -610,7 +632,9 @@ export class ViewModel {
   // ---------------------------------------------------------------- per frame
   update(dt: number, lookYaw: number, lookPitch: number, cam: THREE.Camera): void {
     this.time += dt
-    this.t += dt
+    // Quick Hands (Step 29): the reload's whole timeline runs faster
+    const rdt = this.state === 'reload' ? dt / this.reloadMul : dt
+    this.t += rdt
     this.lastDt = dt
     this.cooldown = Math.max(0, this.cooldown - dt)
     const h = this.held
@@ -627,8 +651,8 @@ export class ViewModel {
     this.adsK += ((canAds ? 1 : 0) - this.adsK) * Math.min(1, dt * (id === 'pistol' ? 14 : 11))
     this.sprintK += ((this.sprinting && this.state !== 'reload' ? 1 : 0) - this.sprintK) * Math.min(1, dt * 8)
     // sway lags behind the look direction
-    this.sway.x += (THREE.MathUtils.clamp(-lookYaw * 1.5, -0.06, 0.06) - this.sway.x) * Math.min(1, dt * 10)
-    this.sway.y += (THREE.MathUtils.clamp(-lookPitch * 1.5, -0.05, 0.05) - this.sway.y) * Math.min(1, dt * 10)
+    this.sway.x += (THREE.MathUtils.clamp(-lookYaw * 1.5, -0.06, 0.06) * this.swayMul - this.sway.x) * Math.min(1, dt * 10)
+    this.sway.y += (THREE.MathUtils.clamp(-lookPitch * 1.5, -0.05, 0.05) * this.swayMul - this.sway.y) * Math.min(1, dt * 10)
     // recoil springs (two half-steps keep them steady on a slow frame)
     const c = 2 * SPRING.zeta * Math.sqrt(SPRING.k)
     for (let i = 0; i < 2; i++) {
@@ -726,7 +750,7 @@ export class ViewModel {
         }
       }
     } else if (this.state === 'reload') {
-      const k = this.reloadTimeline(dt, handR, handL, pos, rot)
+      const k = this.reloadTimeline(rdt, handR, handL, pos, rot)
       showL = k
     } else if (this.state === 'lower' || this.state === 'raise') {
       const d = 0.28
@@ -742,6 +766,22 @@ export class ViewModel {
           this.ev.sound('bolt_down', 0.4)
         } else this.state = 'ready'
       }
+    }
+
+    // ---- a Field Tonic (Step 29): the gun drops out of the way while the bottle comes up, tips, and is tossed
+    if (this.drinkT >= 0) {
+      this.drinkT += dt
+      const u = this.drinkT / this.drinkLen
+      const down = seg(u, 0, 0.15) - seg(u, 0.82, 1)
+      pos.y -= down * 0.34
+      rot.x -= down * 0.7
+      const b = this.bottle
+      b.visible = u < 0.9
+      // up from below to the mouth, tip back, then flung down and away to the right
+      const up = seg(u, 0.05, 0.3), tip = seg(u, 0.3, 0.62), toss = seg(u, 0.66, 0.9)
+      b.position.set(0.07 + toss * 0.4, -0.5 + up * 0.38 - toss * 0.55, -0.55 + up * 0.12)
+      b.rotation.set(-0.2 + tip * 1.9 + toss * 1.2, 0, 0.15 - toss * 1.5)
+      if (u >= 1) { this.drinkT = -1; b.visible = false }
     }
 
     // ---- apply
@@ -966,3 +1006,19 @@ export class ViewModel {
   }
 }
 
+
+/** A stoppered tonic bottle for the drink (body coloured by the tonic, a paper label, a cork). */
+function makeBottle(): THREE.Group {
+  const g = new THREE.Group()
+  const glass = new THREE.MeshStandardMaterial({ color: 0x3e7a52, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 })
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.12, 12), glass)
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.024, 0.05, 10), glass)
+  neck.position.y = 0.085
+  const label = new THREE.Mesh(new THREE.CylinderGeometry(0.0305, 0.0305, 0.05, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0xd8ceb0, roughness: 0.9 }))
+  label.position.y = -0.01
+  const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.011, 0.02, 8), new THREE.MeshStandardMaterial({ color: 0x8a6a44, roughness: 1 }))
+  cork.position.y = 0.118
+  g.add(body, neck, label, cork)
+  g.visible = false
+  return g
+}

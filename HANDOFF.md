@@ -193,6 +193,17 @@ outward from it; each joins fires.ts's lantern list (`addLamp`) so the 2 nearest
 32 check `game.generator.power.on`. HUD: `hud.setObjective` shows "Start the generator" (top left; on phones under the
 pause button) in Hold the Line until it runs; tools/touch-layout.cjs checks it too.
 
+**Field Tonics (Step 29):** rules in src/game/rules/tonics.ts (`TONICS`: the six tonics with price, blurb, badge
+letters and colour; `numbers` behind them; four `posts`, one per area; `rollPosts` puts four different tonics on
+them each game; `TonicSet` buys (power first, then Pay), loses them all, and gives the `effects`; tested). src/game/
+tonics.ts: each post (baked post + bottle crate, a painted name board that glows with power, a bulb), the DRINK prompt
+("no power" before the generator runs), cork / gulp / breath (made in code in sfx.ts) and `vm.drink` (gun down, a bottle
+up, tipped, tossed). game.ts `applyTonics`: reload speed (`vm.reloadMul`), sway and kick (`vm.swayMul`, `vm.kickMul`,
+combat's camera kick), stamina (`drainMul`, `refillMul`), Iron Ration in `hurt`, Second Wind as `selfRevive`, Pack
+Mule as `game.carry` (racks and crate use it; `vm.dropTo` drops the third gun when it's lost). Downed: all lost.
+Badges sit above the health bar (beside it on phones).
+Draw calls: each post is 3 (body, board, bulb); mid5 is at ~251 of 270, so later steps should merge where they can.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -285,6 +296,7 @@ pause button) in Hold the Line until it runs; tools/touch-layout.cjs checks it t
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Field Tonics: prices, effects and post places in `TONICS` (src/game/rules/tonics.ts).
 - The generator and lamps: `POWER` in src/game/rules/power.ts (how long to crank, lamp spacing).
 - The Quartermaster's Crate: price, timings, odds and spots in `CRATE` (src/game/rules/crate.ts).
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.
