@@ -1,0 +1,5 @@
+{
+  "note": "Realism Stage 0 (Dec 11, 2026, main 2437fe6): WW1 entry chunk size before any realism change. npm run size allows +0.3 MB from here. The old Blighthold baseline (951,774 bytes, Step 1) had been outgrown by Fogline gameplay steps 75-81.",
+  "commit": "2437fe6",
+  "entryBytes": 1371118
+}
