@@ -45,6 +45,11 @@ trench both ways, over the top, mid-wave 5), writes `reference/perf.json`, fails
 `reference/perf-budget.json`. Judges triangles and draw calls only (headless frame times mean nothing). `--no-build`,
 `--only front,mid5`.
 
+**Headless play checks (tip):** open the page with a phone context (`hasTouch: true, isMobile: true`). A desktop
+context has no pointer lock, so the game isn't "live": the squad, needs and nerve don't update. Drive the game
+through `window.fogline` (e.g. `giveOrder('hold')`, `debugDawn()`, `useItem('manual')`) and wait on `g.time` (the
+headless clock runs at roughly a quarter of real time). Buttons are clicked with `$eval(sel, e => e.click())`.
+
 **Phone budget (plan Step 9, Dec 11):** 480k triangles / 270 draw calls on phone Medium in every `npm run perf` view
 (`reference/perf-budget.json`). Two fixes got it there with room to spare (worst view 498k / 282 -> 443k / 223):
 - Skinned bodies used `frustumCulled = false`, so all 24 soldiers and every zombie were drawn every frame, behind
