@@ -399,6 +399,14 @@ drifting between rounds is for Last Stand (Step 56+), which doesn't exist yet. T
 
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
+**Paths (Step 49):** one route graph now covers the fire trench, the communication trench, the support line and the HQ
+dugout (down the stairs, through the doorway, into the room): rules/nav.ts `buildNav`, `navRoute` (only through open
+areas), `nextPoint`, `clampToNav`, tested. Zombies behind the line (waves.ts `followNet`) keep their route and work it out
+again every `NAV.repath.near` s when close, `far` s when far, instead of every frame. A zombie in the fire trench whose
+target has gone over the top walks to the front wall below them and climbs out slowly, already aware of them.
+Checked headless: a zombie in the support line walked down into the dugout to the player; one in the fire trench climbed
+out after the player 10 m into no-man's-land. Sim median still 45.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -504,6 +512,7 @@ drifting between rounds is for Last Stand (Step 56+), which doesn't exist yet. T
 - Weapon mods: prices, which guns each fits, what each changes: `MODS` in src/game/rules/mods.ts; the shelf's place: `SHELF`.
 - Weapon wheel: how long a hold opens it and how far to push: `WHEEL` in src/game/rules/wheel.ts; dropped guns lying about: `GROUND` in src/game/ground.ts.
 - How far zombies see, and what gives you away: `SIGHT` in src/game/rules/perception.ts.
+- Zombie routes: how often they're worked out again (near / far): `NAV.repath` in src/game/rules/nav.ts.
 - Packs: sizes, spacing, when they break ranks, how far a loud noise pulls other packs: `PACKS` in src/game/rules/packs.ts.
 - Hearing (memory, walls, sounds ignored): `HEARING` in the same file; how far each sound carries: `NOISE` (events.ts) and `noise` in `GUNS`.
 - The scope: zoom, sway, the steady spell and its stamina cost: `SCOPE` in src/game/rules/scope.ts.

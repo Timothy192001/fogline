@@ -8,8 +8,9 @@ import * as THREE from 'three'
 import { PACKS, packSize, slotAt, followPace } from './rules/packs.ts'
 import { SIGHT, HEARING, canSee, heardStrength, fadedStrength, louder, heardRadius } from './rules/perception.ts'
 import { Zombie, type ZombieKind } from './zombie.ts'
-import { T, groundAt, NET_RECTS, NET_GRAPH } from './map.ts'
-import { NET, clampToNet, nearestNode, route } from './rules/trenchnet.ts'
+import { T, groundAt } from './map.ts'
+import { NET } from './rules/trenchnet.ts'
+import { NAV, buildNav, navRoute, nextPoint, clampToNav } from './rules/nav.ts'
 import { separate, weave } from '../engine/steer.ts'
 import type { Gore } from './gore.ts'
 import { WAVES, waveMakeup, isBig, healthMul, maxAliveFor } from './rules/waves.ts'
@@ -499,8 +500,18 @@ export class Horde {
       p.set(THREE.MathUtils.lerp(c.x, NET.breach.x, u), THREE.MathUtils.lerp(c.y0, NET.floor, u * u), THREE.MathUtils.lerp(c.z0, NET.support.z, u))
       z.heading = Math.PI
       if (u >= 1) { z.state = 'path'; z.manual = false; climbs.delete(z); this.behind.delete(z) }
+    } else if (z.state === 'climb' && climbs.get(z)?.out) {
+      // out of the fire trench over the sandbags, after someone in no-man's-land (Step 49)
+      const c = climbs.get(z)!
+      c.t += dt * c.k * (z.kind === 'runner' ? 1.5 : 1)
+      const u = Math.min(1, c.t / 1.6)
+      const topY = T.parapet + 0.1, endZ = T.front - 1.2
+      const y = u < 0.6 ? THREE.MathUtils.lerp(c.y0, topY, Math.sin((u / 0.6) * Math.PI / 2)) : THREE.MathUtils.lerp(topY, groundAt(c.x, endZ), ((u - 0.6) / 0.4) ** 2)
+      p.set(c.x, y, THREE.MathUtils.lerp(c.z0, endZ, u))
+      z.heading = Math.PI
+      if (u >= 1) { z.state = 'advance'; z.manual = false; climbs.delete(z); z.aware = SIGHT.memory; this.goals.delete(z) }
     } else if (z.state === 'path') {
-      this.followNet(z, tgt, me, sep)
+      this.followNet(z, tgt, me, sep, dt)
     } else if (z.state === 'climb') {
       const c = climbs.get(z)!
       c.t += dt * c.k * (z.kind === 'runner' ? 1.6 : z.crawling ? 0.6 : 1)
@@ -516,6 +527,15 @@ export class Horde {
       // in the trench: go for the target along the line (the walls keep them inside)
       if (!tgt) { z.steerX = 0; z.steerZ = 0; return }
       let tx = tgt.pos.x, tz = THREE.MathUtils.clamp(tgt.pos.z, T.front + 0.25, T.back - 0.25)
+      // the target has gone over the top (Step 49): to the front wall below them, then up and out, slowly
+      if (tgt.pos.z < T.front - 3) {
+        tx = THREE.MathUtils.clamp(tgt.pos.x, p.x - 6, p.x + 6); tz = T.front + 0.3
+        if (p.z < T.front + 0.9 && Math.abs(p.x - tx) < 1.5 && !z.crawling) {
+          z.state = 'climb'; z.manual = true
+          climbs.set(z, { t: 0, x: p.x, z0: p.z, y0: p.y, k: 0.55, out: true })
+          return
+        }
+      }
       // the target has gone back up the communication trench: follow it in
       if (tgt.pos.z > T.back + 0.2 && this.limits?.isOpen('support')) {
         tx = NET.comm[0][0]; tz = T.back - 0.4
@@ -595,25 +615,31 @@ export class Horde {
     }
   }
 
-  /** Through the trenches behind (Step 23): along the route graph toward the target, or out into the fire trench. */
-  private followNet(z: Zombie, tgt: Defender | null, me: { x: number; z: number; r: number }, sep: { x: number; z: number; r: number }[]): void {
-    const p = z.pos, g = NET_GRAPH
+  /** Each zombie's route through the trenches and when to work it out again (Step 49). */
+  private paths = new Map<Zombie, { t: number; path: number[] }>()
+
+  /** Through the trenches behind (Step 23; Step 49: the whole network and the dugout, routes worked out a few
+   *  times a second): along the route graph toward the target, or back out into the fire trench. */
+  private followNet(z: Zombie, tgt: Defender | null, me: { x: number; z: number; r: number }, sep: { x: number; z: number; r: number }[], dt: number): void {
+    const p = z.pos
     const inBack = !!tgt && tgt.pos.z > T.back + 0.1
+    const open = (a: string) => a === 'line' || !this.limits || this.limits.isOpen(a)
     let wx: number, wz: number
     if (p.z < T.back + 0.35 && !inBack) {
       // at the way into the fire trench: step down into it and carry on along the line
-      wx = g[0].x; wz = T.back - 0.6
-      if (p.z < T.back - 0.1) { z.state = 'trench'; return }
+      wx = NET.comm[0][0]; wz = T.back - 0.6
+      if (p.z < T.back - 0.1) { z.state = 'trench'; this.paths.delete(z); return }
     } else {
-      const goal = inBack ? nearestNode(g, tgt!.pos.x, tgt!.pos.z) : 0
-      const r = route(g, nearestNode(g, p.x, p.z), goal)
-      if (r.length >= 2) {
-        // skip the node behind us if we're already past it
-        const a = g[r[0]], b = g[r[1]]
-        let k = Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(b.x - a.x, b.z - a.z) ? 1 : 0
-        if (Math.hypot(g[r[k]].x - p.x, g[r[k]].z - p.z) < 0.5 && k + 1 < r.length) k++
-        wx = g[r[k]].x; wz = g[r[k]].z
-      } else if (inBack) { wx = tgt!.pos.x; wz = tgt!.pos.z } else { wx = g[0].x; wz = g[0].z }
+      let c = this.paths.get(z)
+      const far = !tgt || Math.hypot(tgt.pos.x - p.x, tgt.pos.z - p.z) > NAV.repath.nearDist
+      if (!c || (c.t -= dt) <= 0) {
+        const gx = inBack ? tgt!.pos.x : NET.comm[0][0], gz = inBack ? tgt!.pos.z : T.back - 0.6
+        c = { t: (far ? NAV.repath.far : NAV.repath.near) * (0.8 + Math.random() * 0.4), path: navRoute(NAV_G, p.x, p.z, gx, gz, open) }
+        this.paths.set(z, c)
+      }
+      const np = nextPoint(NAV_G, c.path, p.x, p.z)
+      if (np) { wx = np[0]; wz = np[1] }
+      else if (inBack) { wx = tgt!.pos.x; wz = tgt!.pos.z } else { wx = NET.comm[0][0]; wz = T.back - 0.6 }
     }
     let dx = wx - p.x, dz = wz - p.z
     const d = Math.hypot(dx, dz) || 1
@@ -623,8 +649,8 @@ export class Horde {
     z.steerX = dx / l; z.steerZ = dz / l
     const dist = tgt ? Math.hypot(tgt.pos.x - p.x, tgt.pos.z - p.z) : Infinity
     z.slow = dist < 0.9 ? 0 : 1
-    // keep inside the trenches
-    if (p.z > T.back + 0.05) { const [cx, cz] = clampToNet(NET_RECTS, p.x, p.z, 0.28); p.x = cx; p.z = cz }
+    // keep inside the trenches and the dugout
+    if (p.z > T.back + 0.05) { const [cx, cz] = clampToNav(NAV_G, p.x, p.z, 0.28); p.x = cx; p.z = cz }
     p.y = groundAt(p.x, p.z)
     if (tgt && dist < 1.15 && z.hitCooldown <= 0 && z.swing <= 0) {
       z.attack()
@@ -641,4 +667,6 @@ export class Horde {
 
 /** Clambering into the ruined farm over a breach (Step 25). */
 const hops = new Map<Zombie, { t: number; x0: number; z0: number; x1: number; z1: number }>()
-const climbs = new Map<Zombie, { t: number; x: number; z0: number; y0: number; k: number; down?: boolean }>()
+const climbs = new Map<Zombie, { t: number; x: number; z0: number; y0: number; k: number; down?: boolean; out?: boolean }>()
+/** The route graph over all the trenches and the dugout (Step 49). */
+const NAV_G = buildNav({ x0: T.x0, x1: T.x1, z0: T.front + 0.25, z1: T.back - 0.25 })

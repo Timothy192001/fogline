@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 49: Paths in the trench network
+Next up: Step 50: The Howler
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -53,7 +53,7 @@ Next up: Step 49: Paths in the trench network
 | 46 | Sight | DONE | see git log | sight cone + range; sneak/flare checked headless; no scene change (perf not rerun) |
 | 47 | Hearing | DONE | see git log | louder-wins hearing; shot turned all zombies 49-95 m; flares/shells ignored |
 | 48 | Hordes | DONE | see git log | Packs of 4-15 walk in formation behind a leader; loud noises pull nearby packs |
-| 49 | Paths in the trench network | TODO | | |
+| 49 | Paths in the trench network | DONE | see git log | One route graph over all trenches + dugout; cached routes; climb out after players in no-man's-land |
 | 50 | The Howler | TODO | | |
 | 51 | The Gasbag | TODO | | |
 | 52 | Gas rounds (special rounds) | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 49: Paths in the trench network
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 48/100
+Done: 49/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.
