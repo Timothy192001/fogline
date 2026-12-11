@@ -25,6 +25,8 @@ export interface InvView {
   craft: CraftRow[]
   /** Step 68: your wounds, drawn on a small body outline. */
   wounds: { part: string; kind: string; bandaged: boolean }[]
+  /** Step 70: "Hungry · Very thirsty" (Last Stand), or ''. */
+  needs: string
 }
 
 export class InvScreen {
@@ -75,6 +77,7 @@ export class InvScreen {
           <span class="inv-kg${over ? ' over' : ''}">${kg(v.kg)} / ${kg(v.limit)} kg${over ? ' · slowed' : ''}</span>
           <button data-close class="inv-x" aria-label="Close">✕</button></div>
         ${v.live ? '<p class="inv-live">The fight goes on while you look</p>' : ''}
+        ${v.needs ? `<p class="inv-needs">${v.needs}: eat a ration, drink from a water can</p>` : ''}
         <div class="inv-tabs"><button data-tab="kit" class="${this.tab === 'kit' ? 'on' : ''}">Kit</button><button data-tab="make" class="${this.tab === 'make' ? 'on' : ''}">Make${v.craft.filter((r) => !r.why).length ? ` (${v.craft.filter((r) => !r.why).length})` : ''}</button></div>
         <div class="inv-list">
         ${this.tab === 'make' ? craftHtml(v.craft) : v.groups.length ? v.groups.map((g) => `<h3>${g.label}</h3>` + g.rows.map((r) => `

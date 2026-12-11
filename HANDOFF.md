@@ -650,6 +650,17 @@ Aid Post (level 2) from a tissue sample and medicine; Howlers and Gasbags you ki
 sack. Hold the Line: a serum vial on the HQ dugout shelf beside the bandage tin. Saved as `rot` in the campaign.
 Events `rotStart`, `rotCured`, `turned`.
 
+**Hunger, thirst and tiredness (Step 70, Last Stand only):** src/game/needs.ts (`NEEDS`: how fast each rises a minute
+of night (4.5 / 6 / 3.5), where they start after a good day, what an unfed day or no bed leaves you at, what a
+ration, a water can and rum take off, when effects start (60), how much stamina and steady aim they cost at 100, and
+the health drain above 95; `rise`, `consume`, `restDay`, `needEffects`, `needWord`, `loadNeeds`, tested: they rise
+as written over a test night and never cost health inside 10 minutes from a fresh start). `game.updateNeeds()`
+raises them through the night, scales `stamina.cap`, adds a slow aim drift (`aimShake`, beside the gas's sway) and,
+near 100, drains health (which also stops health coming back). Eating and drinking from the Kit screen bring them
+down. At dawn: fed from the section's food (unless it ran short) and water; tiredness by the share of men without a
+bed (everyone sleeps in turns). Saved as `needs` in the campaign. The Kit screen shows them in words ("Very thirsty")
+until Step 72's icons. Hold the Line has none of this.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -740,6 +751,7 @@ Events `rotStart`, `rotCured`, `turned`.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Hunger, thirst, tiredness: how fast they rise, what eating and sleep do, when they start to cost: `NEEDS` (src/game/needs.ts).
 - Trench Rot: how long it takes, when each sign starts, how bad they get, the Aid Post's treatment, samples, the Hold the Line serum price: `ROT` (src/game/rules/rot.ts). Settings has an on/off for Hold the Line.
 - Wounds: chances, bleeding, clotting and healing, bandaging time, Hold the Line's bandage drops and price: `WOUNDS` (src/game/wounds.ts).
 - Field Kitchen and beds: food saved by level, ration tin cost, the rum store, the line's own beds: `KITCHEN` (src/game/rules/kitchen.ts).

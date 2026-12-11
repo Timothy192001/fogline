@@ -113,6 +113,7 @@ import { BASE, order, finishWork, upkeep, levels, jobs, beds, slotAt, slotSize, 
 import { FacilityModels } from './facilities.ts'
 import { healDay, isWounded, AID } from './rules/aidpost.ts'
 import { ROT, Rot, type RotSigns } from './rules/rot.ts'
+import { fresh, rise, consume, restDay, needEffects, needWord, loadNeeds, NEED_IDS, type NeedLevels } from './needs.ts'
 import { WOUNDS, Wounds, woundKind, woundPart, type Part, type WoundKind } from './wounds.ts'
 import { KITCHEN, foodMul, bedShort, rumToday } from './rules/kitchen.ts'
 import { WORKSHOP, Wear, wearShot, wearBlow, repairCost, kitRepair, condWord } from './rules/workshop.ts'
@@ -328,6 +329,10 @@ export class Game {
   private turned = false
   /** Most health now (Trench Rot lowers it). */
   private aidTreated = false
+  /** Step 70: hunger, thirst and tiredness (Last Stand), and the aim drift they (and Step 71's nerve) give. */
+  needs: NeedLevels = fresh()
+  private aimShake = 0
+  private needDrain = 0
   get maxHp(): number { return Math.round(PLAYER.hp * this.rotSigns.health) }
   private carryT = 0
   private phase: Phase = 'dusk'
@@ -433,6 +438,7 @@ export class Game {
     this.dumpStore.load(this.campaign.store)
     this.loadGear(saved ? this.campaign.gear : null)
     this.wounds.load(this.campaign.wounds)
+    this.needs = saved ? loadNeeds(this.campaign.needs) : fresh()
     this.rot.load(this.campaign.rot)
     this.facilityModels.show(this.campaign.base, false)
     if (saved) this.inv.load(saved.inv)
@@ -520,6 +526,10 @@ export class Game {
       bus.emit('rotCured', { by: 'aidPost' })
     }
     this.campaign.rot = this.rot.toJSON()
+    // Step 70: the day: fed from the section's food (if it lasted), water, and a bed (if there are enough)
+    const menNow = this.squad.men.filter((m) => m.alive).length + 1
+    this.needs = restDay(!spent.short.includes('food'), bedShort(menNow, beds(work.base)) / menNow)
+    this.campaign.needs = { ...this.needs }
     this.campaign.base = work.base
     for (const i of work.done) { const s = work.base.slots[i]!; bus.emit('built', { slot: i, facility: s.id, level: s.level }) }
     this.workSites = []
@@ -610,7 +620,8 @@ export class Game {
       label: g.label,
       rows: g.items.map(({ id, n }) => ({ key: id, name: ITEMS[id].name + (this.inv.pack === id ? ' (worn)' : ''), n, kg: ITEMS[id].kg * n, note: ITEMS[id].note, acts: itemActs(id, this.inv.pack === id) })),
     }))]
-    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand', craft: craftList(this.inv, this.facilities()), wounds: this.wounds.toJSON() }
+    const needs = this.state.mode === 'stand' ? NEED_IDS.map((k) => needWord(k, this.needs[k])).filter(Boolean).join(' · ') : ''
+    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand', craft: craftList(this.inv, this.facilities()), wounds: this.wounds.toJSON(), needs }
   }
 
   private invAction(key: string, act: string): void {
@@ -678,9 +689,12 @@ export class Game {
         bus.emit('rotCured', { by: 'serum' })
         return 'Serum: the Trench Rot is gone'
       }
-      case 'ration': case 'water': case 'rum':
+      case 'ration': case 'water': case 'rum': {
         this.inv.remove(id); this.audio.play('cork', { volume: 0.4, group: 'effects' })
+        const after = this.state.mode === 'stand' ? consume(this.needs, id) : null // Step 70
+        if (after) this.needs = after
         return id === 'ration' ? 'You eat' : id === 'water' ? 'You drink' : 'A tot of rum. Warmer already'
+      }
       case 'haversack': case 'largePack':
         this.inv.wear(this.inv.pack === id ? 'none' : id)
         return this.inv.pack === id ? `${ITEMS[id].name} on: you can carry ${this.inv.limit} kg` : `${ITEMS[id].name} off`
@@ -1218,6 +1232,7 @@ export class Game {
       c.lookPitch *= m
       // gas (Step 51): coughing shakes the aim
       if (this.gasNow > 0 && !this.masked) { c.lookYaw += Math.sin(this.time * 5.1) * GAS.sway * this.gasNow; c.lookPitch += Math.sin(this.time * 3.3 + 1) * GAS.sway * this.gasNow }
+      if (this.aimShake > 0) { c.lookYaw += Math.sin(this.time * 1.7) * this.aimShake; c.lookPitch += Math.sin(this.time * 2.3 + 2) * this.aimShake * 0.7 } // Step 70: hungry, thirsty, tired
       // a Howler's scream close by (Step 50): the view swims and the aim drags
       if (this.howlStun > 0) {
         const k = Math.min(1, this.howlStun / 0.6)
@@ -1335,7 +1350,8 @@ export class Game {
     }
     if (this.downed && this.bandageT > 0) this.bandageT = 0
     this.updateRot(dt, live)
-    if (!this.downed && !this.over && !this.wounds.bleeding && this.time - this.lastHurt > PLAYER.regenAfter) this.hp = Math.min(this.maxHp, this.hp + dt * PLAYER.regen)
+    this.updateNeeds(dt, live)
+    if (!this.downed && !this.over && !this.wounds.bleeding && this.needDrain <= 0 && this.time - this.lastHurt > PLAYER.regenAfter) this.hp = Math.min(this.maxHp, this.hp + dt * PLAYER.regen)
     cb.hud.setHealth(this.hp)
     cb.hud.setBleed(this.wounds.bleed, this.bandageT)
     cb.hud.setStamina(this.stamina.share, this.stamina.spent)
@@ -2043,6 +2059,18 @@ export class Game {
       this.hp = 0
       this.gameOver()
     }
+  }
+
+  /** Step 70: in a Last Stand night, hunger, thirst and tiredness rise; high ones cost stamina and a steady aim, and
+   *  near 100 health (never inside 10 minutes from a fresh start). */
+  private updateNeeds(dt: number, live: boolean): void {
+    if (this.state.mode !== 'stand' || !this.campaign) { this.aimShake = 0; this.needDrain = 0; return }
+    if (live && !this.over && this.state.state === 'campaignNight' && this.input.locked) this.needs = rise(this.needs, dt)
+    const e = needEffects(this.needs)
+    this.stamina.cap *= e.stamina
+    this.aimShake = this.state.state === 'campaignNight' ? e.shake : 0
+    this.needDrain = this.state.state === 'campaignNight' ? e.drain : 0 // (stops health coming back, like bleeding)
+    if (e.drain > 0 && live && !this.over && !this.downed && this.state.state === 'campaignNight') { this.hp -= e.drain * dt; if (this.hp <= 0) this.goDown() }
   }
 
   /** Step 68: the bandage is on. */
