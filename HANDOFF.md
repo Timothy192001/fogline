@@ -735,6 +735,12 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Because the patch is global, any built-in material in Blighthold gets it. ShaderMaterials with `fog: true` must add
   `FOG_UNIFORMS` to their uniforms.
 
+### Blighthold: reflections and wet (Step 20)
+- `src/blight/reflect.ts` `ReflectionProbes`: cube maps baked at load at `REFLECT.places` (only the square so far).
+  The probe around the player becomes `scene.environment`. Add the smithy and the Old Keep there in Phase E.
+- `src/blight/wet.ts`: `Wetness` (rain soaks in 30 s, dries in 180 s) and `applyWet` (darker and smoother).
+  `village.wetMats` lists the materials it touches. `?rain` / `?wet=1` for testing. Puddles are in village.ts.
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
@@ -746,6 +752,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Shadows: `SHADOWS` at the top of `src/blight/shadows.ts` (cascade reach, bias, Medium box size, blob size).
 - Fog: `FOG` at the top of `src/blight/fog.ts` (thickness, how much each wave adds, ground fog height, thick areas,
   how much the fires and the moon glow in it). Fire glow sprites (Low/Medium): `FIRE.halo` in fire.ts.
+- Wet look and puddles: `WET` in `src/blight/wet.ts`. Reflection probe places and strength: `REFLECT` in `src/blight/reflect.ts`.
 - Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,

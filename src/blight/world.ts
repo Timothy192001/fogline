@@ -17,6 +17,8 @@ import { NightSky, moonDim } from './sky.ts'
 import { fogForWave, setFogLights, clearFogLights } from './fog.ts'
 import { sunDirection, SKIES } from '../engine/sky.ts'
 import { Shadows } from './shadows.ts'
+import { ReflectionProbes } from './reflect.ts'
+import { Wetness, applyWet } from './wet.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, type SeenLight } from './light.ts'
 
@@ -61,6 +63,10 @@ export class World {
   probes: ProbeGrid | null = null
   /** Moon shadows: CSM on High/Ultra, one map on Medium, blobs on Low (Step 18). */
   shadows: Shadows
+  /** Local reflections (Step 20) and how wet everything is (?rain starts rain, ?wet=0..1 sets it). */
+  reflections: ReflectionProbes
+  wet = new Wetness()
+  private wetShown = -1
   probeInfo = { from: 'none', ms: 0 }
   private baseExposure = 1
   private eyeSnapped = false
@@ -78,6 +84,8 @@ export class World {
     this.root.add(this.village.group)
     this.shadows = new Shadows(this.tracker, app.stage, app.tier, app.tierName)
     this.shadows.setup(this.village.group)
+    this.reflections = new ReflectionProbes(scene)
+    { const q = new URLSearchParams(location.search); this.wet.rain = q.has('rain'); this.wet.value = Number(q.get('wet') ?? 0) || 0 }
     setDeadGround(this.village.ground)
     this.player = new FpsPlayer(this.village.walk)
     this.player.spawn(0, -2, 0) // inside the gate, looking out at the fields (-z)
@@ -102,6 +110,9 @@ export class World {
       this.probes = new ProbeGrid(got.data)
       this.probeInfo = { from: got.from, ms: Math.round(got.ms) }
     }
+    this.village.fires.focus(new THREE.Vector3(0, 1.6, 0)) // real lights near the square while its reflection bakes
+    this.reflections.bake(this.app.stage.renderer)
+    this.village.fires.release()
     await this.hero.load()
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
@@ -186,6 +197,9 @@ export class World {
     }
     cam.updateMatrixWorld()
     this.shadows.update()
+    this.reflections.update(this.spot ? cam.position : this.player.pos)
+    const w = this.wet.update(dt)
+    if (Math.abs(w - this.wetShown) > 0.003) { applyWet(this.village.wetMats, w); this.wetShown = w }
     if (this.ready && !this.pause.isOpen) this.updateDead(dt)
     // health comes back slowly when out of reach
     if (!this.over && this.time - this.lastHurt > SHELL.regenAfter) this.hp = Math.min(SHELL.playerHp, this.hp + dt * SHELL.regen)
@@ -284,6 +298,7 @@ export class World {
     this.app.input.showTouch(false)
     this.app.input.releaseMouse()
     clearFogLights()
+    this.reflections.dispose()
     this.shadows.dispose()
     this.sky.dispose()
     this.probes?.dispose()

@@ -21,8 +21,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 16 | Fire light that feels real | DONE | 6247d85 | FireLights pool: nearest 2-4 real lights with fade, layered-noise flicker + wobble, glow decals for the rest, shadow slots on High/Ultra |
 | 17 | Baked "GI look" with light probes (KCD II idea) | DONE (PARTIAL) | c2bfb38 | SH probe grid baked (shipped JSON + browser bake cached); characters darker under roof (~3x) and warmer by fires; ~1% cost. 17.3 building AO moved to Phase E: placeholder has no building geometry |
 | 18 | Shadows | DONE | 7cf20f8 | CSM 3/4 cascades on High/Ultra, single map Medium, blobs Low; bias tuned (no acne); bench fits shadow box for close-ups, finger/fist shadow on grip shown; fixed r170 CSM point-shadow call |
-| 19 | Fog you can feel | DONE |  | Height fog with thick fields/marsh (all tiers); High/Ultra analytic fire in-scatter + moon forward glow; Medium/Low glow sprites; fogForWave. Shadowed god-rays deferred to post pipeline (noted) |
-| 20 | Reflections and wet surfaces | TODO |  |  |
+| 19 | Fog you can feel | DONE | 4878283 | Height fog with thick fields/marsh (all tiers); High/Ultra analytic fire in-scatter + moon forward glow; Medium/Low glow sprites; fogForWave. Shadowed god-rays deferred to post pipeline (noted) |
+| 20 | Reflections and wet surfaces | DONE |  | Baked local reflection probe for the square; glassy puddles catch torches; rain wetness (30 s soak, 180 s dry) darkens/smooths; blade shows warm streak. SSR on Ultra deferred to post pipeline |
 | 21 | Anti-aliasing and sharpness | TODO |  |  |
 | 22 | Ambient occlusion and contact detail | TODO |  |  |
 | 23 | Post-processing discipline | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 19/130
+Done: 20/130

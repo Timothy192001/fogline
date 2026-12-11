@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import type { Walkable, Box } from '../engine/collide.ts'
 import type { Tracker } from './memory.ts'
 import { FireLights, type FireSource } from './fire.ts'
+import { WET } from './wet.ts'
 import type { FireKind } from './light.ts'
 
 export const SQUARE = {
@@ -26,6 +27,8 @@ export interface Village {
   walk: Walkable
   torches: Torch[]
   fires: FireLights
+  /** Materials that get darker and shinier in rain (wet.ts). */
+  wetMats: THREE.MeshStandardMaterial[]
   ground(x: number, z: number): number
   update(dt: number, t: number, camera: THREE.Vector3): void
 }
@@ -118,7 +121,7 @@ export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0, ha
     const top = brazier ? 1.05 : 2.45
     if (brazier) {
       const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.3, 14, 1, true), ironMat)
-      bowl.position.set(x, 0.85, z); bowl.castShadow = true
+      bowl.position.set(x, 0.85, z) // no shadow: embers inside light the ground under the rim too
       const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 0.75, 6), ironMat)
       stand.position.set(x, 0.37, z); stand.castShadow = true
       group.add(bowl, stand)
@@ -158,6 +161,26 @@ export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0, ha
       group.add(post)
     }
   }
+  // puddles: glassy dark water in the low spots, catching the torches and braziers (Step 20)
+  const puddleTex = paintTexture(t, 128, (g, s) => {
+    g.fillStyle = 'rgba(0,0,0,0)'; g.clearRect(0, 0, s, s)
+    for (let i = 0; i < 7; i++) {
+      const x = s / 2 + (r() - 0.5) * s * 0.35, y = s / 2 + (r() - 0.5) * s * 0.35, rad = s * (0.16 + r() * 0.14)
+      const gr = g.createRadialGradient(x, y, rad * 0.6, x, y, rad)
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, 7); g.fill()
+    }
+  })
+  const puddleMat = new THREE.MeshStandardMaterial({ color: WET.puddle.color, roughness: WET.puddle.roughness, alphaMap: puddleTex, transparent: true, opacity: WET.puddle.opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 })
+  for (const [x, z, sx, sz, rot] of [[-3.4, 1.3, 2.2, 1.4, 0.4], [-6.8, 1.8, 1.4, 1.1, 1.2], [4.6, 2.6, 1.8, 1.2, 2.0], [7.6, 7.2, 2.4, 1.5, 0.2], [1.2, -6.2, 2.6, 1.6, 1.0], [-2.2, -8.8, 1.6, 1.2, 2.6], [2.8, -3.2, 1.2, 0.9, 0.7]]) {
+    const pm = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), puddleMat)
+    pm.rotation.set(-Math.PI / 2, 0, rot)
+    pm.scale.set(sx, sz, 1)
+    pm.position.set(x, 0.008, z)
+    pm.receiveShadow = true
+    pm.renderOrder = 0
+    group.add(pm)
+  }
   // a few barrels and crates for scale
   const barrelMat = new THREE.MeshStandardMaterial({ map: plank, roughness: 0.8 })
   for (let i = 0; i < 6; i++) {
@@ -171,6 +194,7 @@ export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0, ha
   const walk: Walkable = { ground: () => 0, boxes, ladders: [], minX: -110, maxX: 110, minZ: -110, maxZ: 110 }
   return {
     group, walk, torches, ground: () => 0,
+    wetMats: [ground.material as THREE.MeshStandardMaterial, wallMat, leafMat, barrelMat, postMat],
     fires,
     update(dt, _time, camera) {
       fires.update(dt, camera)

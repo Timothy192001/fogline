@@ -19,7 +19,7 @@ export const PROBES = {
   /** Brightness of the probe light on characters (1 = as baked). */
   gain: 1,
   /** Bump when the village changes so old caches are ignored. */
-  version: 4,
+  version: 5,
   /** Metres over which probe light fades back to the plain sky fill outside the grid. */
   edge: 4,
 }
