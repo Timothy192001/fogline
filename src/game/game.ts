@@ -30,6 +30,7 @@ import { DEBUG, DebugOverlay } from './debug.ts'
 import { Areas } from './areas.ts'
 import { Stamina } from './stamina.ts'
 import { Melee } from './melee.ts'
+import { FootNoise } from './footnoise.ts'
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -89,6 +90,8 @@ export class Game {
   readonly stamina = new Stamina()
   /** Rifle-butt strikes (melee.ts, Step 11). */
   readonly melee = new Melee(this)
+  /** Footsteps, landings, ladders make noise (footnoise.ts, Step 12). */
+  feet!: FootNoise
   /** ?debug F: fog off. */
   fogOff = false
 
@@ -162,6 +165,7 @@ export class Game {
     // on the fire step in the middle of the line, looking out over no-man's-land
     // on the fire step, just clear of the front wall (the 0.3 m body must not touch it or it can't slide)
     this.player.spawn(0, T.front + 0.33, 0)
+    this.feet = new FootNoise(this.player, DEBUG ? this.stage.scene : null) // the ring only with ?debug
     defineAll(this.audio)
     this.combat = new Combat(this.stage.scene, this.stage.camera, this.audio, this.player, this.map, this.ui, this.input.touch)
     const st = this.stage
@@ -304,6 +308,7 @@ export class Game {
       const w = this.stamina.winded
       if (w > 0) { c.lookYaw += Math.sin(this.time * 2.3) * 0.0009 * w * (c.aim ? 1 : 0.5); c.lookPitch += Math.sin(this.time * 4.6) * 0.0011 * w * (c.aim ? 1 : 0.5) }
       this.player.update(dt, c)
+      this.feet.update(dt)
       this.stamina.update(dt, { sprinting: this.player.sprinting && this.player.speed > 1, climbing: this.player.climbing })
       { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = w.slow; if (w.hurt && !this.over) this.hurt(w.hurt) } // Sound chat: wire
       if (c.melee && !this.over && vm.state !== 'reload') this.melee.swing()

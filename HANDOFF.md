@@ -67,6 +67,10 @@ crawlers; never tanks). Shoves it back, `swing` sound (code-made, sfx.ts), view-
 third person (`third.bash`). Emits zombieHit / zombieKilled with weapon 'melee'. `horde.debugSpawn(kind, x, z)` puts a
 zombie anywhere (tests, debug).
 
+**Movement noise (`src/game/footnoise.ts`, Step 12):** a `noise` event every 0.45 s while moving (sprint / walk / crouch /
+ladder) and on landing. `?debug` shows a fading ring of the radius under you and the last noise in the panel. Crouch-walk
+is 1.8 m/s (was 1.5, `FPS.crouch`).
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -167,7 +171,8 @@ zombie anywhere (tests, debug).
   6–11 s, hit chance, head-shot share, body damage). Balance check (Dec 10, simulated games): a player who never
   fires is overrun at wave 4–5; a steady shot (60% hits, a third of them heads) holds 10+ waves.
 - Gun ammo / damage / reload: the `GUNS` table at the top of `src/game/guns.ts`.
-- How far sounds carry (for zombie hearing, Step 47): `NOISE` in `src/game/events.ts`.
+- How far sounds carry (for zombie hearing, Step 47): `NOISE` in `src/game/events.ts` (guns, flares, shells, and
+  `NOISE.move`: sprint 14 m, walk 6, crouch 2, landing 8, ladder 5).
 - Stamina (sprint length, rest, costs of swings and vaults): `STAMINA` in `src/game/stamina.ts`.
 - Melee reach, swing speed, damage, shove: `MELEE` in `src/game/rules/melee.ts`.
 - Fog thickness: `src/game/game.ts` (`0.013 + gloom * 0.01`).

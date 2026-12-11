@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 12: Crouch-walk and movement noise
+Next up: Step 13: Vaulting
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ Next up: Step 12: Crouch-walk and movement noise
 | 9 | Back under the phone budget | DONE | see git log | Budget now 480k/270 for every view (reference/perf-budget.json). Worst view 498k/282 -> 443k/223: skinned bodies get real frustum culling (roomy bind-pose spheres), gear casts shadows only with its body. areas.ts + rules/areas.ts (tested) ready for Steps 23-25; nothing registered yet. Screenshots match the baseline |
 | 10 | Stamina | NEEDS PHONE TEST | see git log | stamina.ts (+test: sprint lasts ~7.2 s). PHONE: sprint (push stick to the edge) until it stops; check the thin bar under health, the breathing and the aim shake feel right, and that normal play without much sprinting feels the same |
 | 11 | Melee | NEEDS PHONE TEST | see git log | melee.ts + rules/melee.ts (tested). Headless: a crawler dies to 2 strikes, events fire. PHONE: tap MELEE next to a zombie on the fire step; check the swing reads in both views and the button is easy to reach |
-| 12 | Crouch-walk and movement noise | TODO | | |
+| 12 | Crouch-walk and movement noise | DONE | see git log | footnoise.ts: noise events from footsteps (sprint 14 m / walk 6 / crouch 2 / land 8 / ladder 5, checked headless), debug ring + panel line; crouch 1.5 -> 1.8 m/s |
 | 13 | Vaulting | TODO | | |
 | 14 | Camera and aiming polish | TODO | | |
 | 15 | Downed and revive | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 12: Crouch-walk and movement noise
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 11/100
+Done: 12/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

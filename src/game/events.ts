@@ -26,6 +26,10 @@ export const NOISE = {
   gunDefault: [100, 0.8] as [number, number],
   flare: [70, 0.5] as [number, number],
   shell: [90, 1] as [number, number],
+  /** Moving (Step 12): how far each step carries [m, loudness]. */
+  move: { sprint: [14, 0.3], walk: [6, 0.15], crouch: [2, 0.05], land: [8, 0.25], ladder: [5, 0.12] } as Record<string, [number, number]>,
+  /** Seconds between footstep noises. */
+  stepEvery: 0.45,
 }
 
 type Handler<K extends EventName> = (e: GameEvents[K]) => void

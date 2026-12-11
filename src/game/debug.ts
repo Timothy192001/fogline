@@ -70,6 +70,7 @@ export class DebugOverlay {
       `zombies ${alive} alive / ${h ? h.all.length : 0} pooled   squad ${g.squad ? g.squad.aliveCount : 0}\n` +
       `state ${g.state.state} (${g.state.mode})   wave ${h ? h.wave : 0}${h?.inBreak ? ` break ${h.breakT.toFixed(0)}s` : ''}   hp ${g.hp.toFixed(0)}\n` +
       `pos ${g.player.pos.x.toFixed(1)}, ${g.player.pos.y.toFixed(1)}, ${g.player.pos.z.toFixed(1)}${g.fogOff ? '   FOG OFF' : ''}\n` +
+      `stamina ${g.stamina.value.toFixed(0)}   noise ${g.feet?.kind || '-'} ${g.feet?.radius ?? 0} m\n` +
       `events:\n${ev}`
   }
 }
