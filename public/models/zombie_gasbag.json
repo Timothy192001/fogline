@@ -1,0 +1,16 @@
+{
+  "name": "Gasbag",
+  "id": "zombie_gasbag",
+  "model": "zombie_gasbag.glb",
+  "lod": "zombie_gasbag.lod.glb",
+  "far": "zombie_gasbag.far.glb",
+  "animations": "animations.glb",
+  "height": 1.572,
+  "builtHeight": 1.572,
+  "rig": "makehuman",
+  "hipScale": 0.8638285532018339,
+  "kind": "zombie",
+  "gear": {
+    "type": "gasbag"
+  }
+}

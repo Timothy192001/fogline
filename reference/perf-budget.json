@@ -1,0 +1,5 @@
+{
+  "note": "Phone Medium (844x390), busiest frame of each view. Set in plan Step 9 (Dec 11) after skinned bodies got real frustum culling and soldiers' gear stopped casting shadows without their bodies: worst view was 443k / 223. Every view must stay at or under this.",
+  "default": { "triangles": 480000, "calls": 270 },
+  "views": {}
+}

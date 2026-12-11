@@ -1,11 +1,13 @@
 // Things lying in the trench you can pick up with the use key (E / TAKE button / LB): a Lewis gun left on
 // a crate of spare drums by the left dugout, a trench shotgun on a box of cartridges by the right dugout, and wooden ammunition boxes along the line, each good for
 // a handful of clips and drums before it is empty (they are brought back up the line after a while).
+// In Hold the Line the two guns aren't there (bought from racks instead, racks.ts) and a box costs a little Pay.
 // The mounted guns come first when both are in reach (game.ts asks the emplacements before us).
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { buildGun, gunMats, shellGeometry, type GunId } from './guns.ts'
 import { T } from './map.ts'
+import { NET } from './rules/trenchnet.ts'
 import type { Audio } from '../engine/audio.ts'
 
 /** Tuning. */
@@ -17,7 +19,7 @@ export const PICKUPS = {
   refill: 120,
 }
 
-interface Item {
+export interface Item {
   kind: 'gun' | 'ammo'
   gun?: GunId
   label: string
@@ -79,7 +81,7 @@ function flatColour(mat: THREE.MeshStandardMaterial): THREE.Color {
 }
 
 /** Merge every mesh under `node` into one mesh (in node's own space) that replaces node's children. */
-function bake(node: THREE.Object3D, castShadow: boolean): THREE.Mesh {
+export function bake(node: THREE.Object3D, castShadow: boolean): THREE.Mesh {
   node.updateWorldMatrix(true, true)
   const inv = new THREE.Matrix4().copy(node.matrixWorld).invert()
   const parts: THREE.BufferGeometry[] = []
@@ -255,7 +257,7 @@ export class Pickups {
       this.items.push({ kind: 'ammo', label: 'ammunition', at: b.root.position.clone(), root: b.root, shows: b.contents, taken: false, t: 0 })
     }
     // ---- ammunition boxes along the line
-    for (const [x, z, yaw] of [[-12.5, 0.66, -0.1], [8.5, 0.66, 0.08], [T.dugouts[2] - 1.7, 0.64, 0.12], [46, 0.66, -0.05]] as const) {
+    for (const [x, z, yaw] of [[-12.5, 0.66, -0.1], [8.5, 0.66, 0.08], [T.dugouts[2] - 1.7, 0.64, 0.12], [46, 0.66, -0.05], [NET.slots.ammo[0], NET.slots.ammo[1], 0.04]] as const) {
       const b = box(x, z, yaw, 'clips')
       this.items.push({ kind: 'ammo', label: 'ammunition', at: b.root.position.clone(), root: b.root, shows: b.contents, taken: false, t: 0 })
     }
@@ -277,7 +279,16 @@ export class Pickups {
   /** Take what is in reach. Returns a line for the HUD banner, or null if there was nothing. */
   take(p: THREE.Vector3, vm: Armoury): string | null {
     const it = this.near(p) as Item | null
-    if (!it) return null
+    return it ? this.takeItem(it, vm) : null
+  }
+
+  /** Everything lying about (for the interaction system, Step 16). */
+  get all(): readonly Item[] { return this.items }
+  /** Can this one be taken now (not taken; a box's ammunition waits until its gun is taken)? */
+  ready(it: Item): boolean { return !it.taken && !(it.kind === 'ammo' && this.items.some((g) => g.kind === 'gun' && !g.taken && g.root === it.root)) }
+
+  /** Take this one. */
+  takeItem(it: Item, vm: Armoury): string {
     it.taken = true
     it.t = 0
     it.shows.visible = false
@@ -305,6 +316,18 @@ export class Pickups {
       if (!it.taken || it.kind !== 'ammo') continue
       it.t += dt
       if (it.t >= PICKUPS.refill) { it.taken = false; it.shows.visible = true }
+    }
+  }
+
+  /**
+   * Hold the Line (Step 26): guns are bought from the racks, so the Lewis gun and shotgun aren't lying about
+   * (their boxes stay, as ammunition). Last Stand keeps them as free pick-ups.
+   */
+  setFreeGuns(on: boolean): void {
+    for (const it of this.items) {
+      if (it.kind !== 'gun') continue
+      it.taken = !on
+      it.shows.visible = on
     }
   }
 

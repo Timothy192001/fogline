@@ -1,20 +1,30 @@
 // Pause menu + settings panel (graphics quality, gore, controls, audio). Plain DOM, styled in style.css.
 // The quality presets drive Elemental Bastions' PerfGovernor (perf.ts): Auto / Low / Medium / High.
 import { settings, updateSettings, type Settings } from './settings.ts'
+import { KEY_ACTIONS, UNBINDABLE, keyName, rebind, resolveKeys, type KeyAction } from './keymap.ts'
+import { PAD_HELP } from './gamepad.ts'
 
 type Row =
   | { kind: 'choice'; key: keyof Settings; label: string; options: [string, string][] }
   | { kind: 'slider'; key: keyof Settings; label: string; min: number; max: number; step: number }
   | { kind: 'toggle'; key: keyof Settings; label: string }
+  | { kind: 'head'; label: string }
 
 const ROWS: Row[] = [
   { kind: 'choice', key: 'quality', label: 'Graphics', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
   { kind: 'choice', key: 'view', label: 'View', options: [['shoulder', 'Over the shoulder'], ['first', 'First person']] },
   { kind: 'choice', key: 'gore', label: 'Gore', options: [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'Off']] },
   { kind: 'toggle', key: 'rain', label: 'Rain' },
+  { kind: 'toggle', key: 'trenchRot', label: 'Trench Rot in Hold the Line' },
+  { kind: 'toggle', key: 'turnedMen', label: 'Squad men can turn in Hold the Line' },
   { kind: 'slider', key: 'sensitivity', label: 'Look speed', min: 0.3, max: 2.5, step: 0.05 },
+  { kind: 'slider', key: 'aimSensitivity', label: 'Look speed aiming', min: 0.2, max: 1.5, step: 0.05 },
+  { kind: 'slider', key: 'touchSensitivity', label: 'Touch look speed', min: 0.3, max: 2.5, step: 0.05 },
+  { kind: 'slider', key: 'padSensitivity', label: 'Controller look speed', min: 0.3, max: 2.5, step: 0.05 },
+  { kind: 'toggle', key: 'leftShoulder', label: 'Camera on left shoulder' },
   { kind: 'toggle', key: 'aimAssist', label: 'Aim assist' },
   { kind: 'toggle', key: 'invertY', label: 'Invert look' },
+  { kind: 'toggle', key: 'haptics', label: 'Vibration' },
   { kind: 'slider', key: 'masterVolume', label: 'Master volume', min: 0, max: 1, step: 0.05 },
   { kind: 'slider', key: 'sfxVolume', label: 'Effects', min: 0, max: 1, step: 0.05 },
   { kind: 'slider', key: 'voiceVolume', label: 'Voices', min: 0, max: 1, step: 0.05 },
@@ -23,11 +33,68 @@ const ROWS: Row[] = [
   { kind: 'toggle', key: 'showFps', label: 'Show FPS' },
 ]
 
+/** Phone-only rows (Step 17). */
+const TOUCH_ROWS: Row[] = [
+  { kind: 'head', label: 'Phone controls' },
+  { kind: 'toggle', key: 'stickRight', label: 'Move stick on the right' },
+  { kind: 'choice', key: 'buttonSize', label: 'Button size', options: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] },
+]
+
+const isTouch = () => typeof matchMedia !== 'undefined' && (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window)
+
+/** Desktop: one row per action with its key; click it, then press the new key (Esc cancels). Step 17. */
+function buildKeys(host: HTMLElement): void {
+  const head = document.createElement('div')
+  head.className = 'set-head'
+  head.textContent = 'Keys (click one, then press the new key)'
+  host.append(head)
+  const grid = document.createElement('div')
+  grid.className = 'keys'
+  host.append(grid)
+  const draw = () => {
+    grid.innerHTML = ''
+    const keys = resolveKeys(settings.keys)
+    for (const [a, label] of KEY_ACTIONS) {
+      const row = document.createElement('div')
+      row.className = 'set-row key-row'
+      const l = document.createElement('span')
+      l.textContent = label
+      const b = document.createElement('button')
+      b.className = 'keycap'
+      b.dataset.action = a
+      b.textContent = keyName(keys[a])
+      b.onclick = () => listen(a, b)
+      row.append(l, b)
+      grid.append(row)
+    }
+    const reset = document.createElement('button')
+    reset.className = 'key-reset'
+    reset.textContent = 'Reset keys'
+    reset.onclick = () => { updateSettings({ keys: {} }); draw() }
+    grid.append(reset)
+  }
+  const listen = (a: KeyAction, b: HTMLButtonElement) => {
+    b.textContent = 'Press a key…'
+    b.classList.add('on')
+    const done = (e: KeyboardEvent) => {
+      // ahead of the game's own key handling (capture phase), and the key does nothing else
+      e.preventDefault(); e.stopImmediatePropagation()
+      removeEventListener('keydown', done, true)
+      if (e.code !== 'Escape' && !UNBINDABLE.has(e.code)) updateSettings({ keys: rebind(resolveKeys(settings.keys), a, e.code) })
+      draw()
+    }
+    addEventListener('keydown', done, true)
+  }
+  draw()
+}
+
 /** Build the settings rows into `host`. */
 export function buildSettings(host: HTMLElement): void {
   host.innerHTML = ''
-  for (const r of ROWS) {
+  const touch = isTouch()
+  for (const r of touch ? [...ROWS, ...TOUCH_ROWS] : ROWS) {
     const row = document.createElement('div')
+    if (r.kind === 'head') { row.className = 'set-head'; row.textContent = r.label; host.append(row); continue }
     row.className = 'set-row'
     const label = document.createElement('span')
     label.textContent = r.label
@@ -67,6 +134,11 @@ export function buildSettings(host: HTMLElement): void {
     }
     host.append(row)
   }
+  if (!touch) buildKeys(host)
+  const pad = document.createElement('p')
+  pad.className = 'pad-help'
+  pad.innerHTML = '<b>Controller</b><br>' + PAD_HELP.join('<br>')
+  host.append(pad)
 }
 
 export interface PauseMenu {
@@ -79,7 +151,7 @@ export interface PauseMenu {
  * A pause overlay with Resume / Settings / Quit. `onResume` runs when it closes, `onQuit` for the
  * main-menu button.
  */
-export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: () => void): PauseMenu {
+export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: () => void, onInventory?: () => void): PauseMenu {
   const el = document.createElement('div')
   el.className = 'overlay'
   el.hidden = true
@@ -88,6 +160,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
       <h2>Paused</h2>
       <div class="main">
         <button data-a="resume" class="big">Resume</button>
+        ${onInventory ? '<button data-a="inventory">Inventory</button>' : ''}
         <button data-a="settings">Settings</button>
         <button data-a="quit">Main menu</button>
       </div>
@@ -108,6 +181,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
   el.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
     if (a === 'resume') api.close()
+    if (a === 'inventory') { api.close(); onInventory?.() }
     if (a === 'settings') show(true)
     if (a === 'back') show(false)
     if (a === 'quit') { open = false; el.hidden = true; onQuit() }
@@ -117,7 +191,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
 
 /** The title screen: Play, How to play, Settings, Credits. */
 /** The title screen. Play stays greyed out with a progress readout until `ready()` is called. */
-export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: number; touch: boolean; onMode?: (id: string) => void }): { close(): void; progress(f: number): void; ready(): void } {
+export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
@@ -132,15 +206,21 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: n
       <h1>Fogline</h1>
       <p class="sub">1917. The line must hold. Something is coming out of the fog.</p>
       <div class="main">
+        ${o.onContinue ? `<button data-a="continue" class="big" disabled>${o.continueLabel ?? 'Continue'}</button>` : ''}
         <button data-a="play" class="big" disabled>Getting the line ready… 0%</button>
         <button data-a="how">How to play</button>
         <button data-a="settings">Settings</button>
         <button data-a="credits">Credits</button>
         ${o.onMode ? `<button data-a="mode-blight" class="mode-card blight"><b>Blighthold</b><span>Hold Thornwick through the plague night</span></button>` : ''}
       </div>
+      <div class="page mode" hidden>
+        <button data-a="mode-hold" class="big mode-btn">Hold the Line<small>Endless waves, one night. Hold as long as you can.</small></button>
+        <button data-a="mode-stand" class="mode-btn">Last Stand <em>(early)</em><small>A campaign, night after night, with a day between. ${o.onContinue ? 'Starts a new one: your saved campaign is lost.' : 'Bare bones for now.'}</small></button>
+      </div>
       <div class="page how" hidden>${how}
         <p>Stand on the fire step to see over the sandbags; crouch to duck. Ladders: walk into them.
-        Head shots kill outright; shoot limbs off to slow them. Hold until the wave breaks.</p></div>
+        Head shots kill outright; shoot limbs off to slow them. Hold until the wave breaks.</p>
+        <button data-a="tips-again">Show the tips again next game</button></div>
       <div class="page settings" hidden></div>
       <div class="page credits" hidden>
         <p>Made for Tim. Code, guns, trench, weather and every sound made for Fogline.</p>
@@ -161,10 +241,14 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: n
   }
   el.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
-    if (a === 'play' && !play.disabled) { el.remove(); o.onPlay() }
+    if (a === 'play' && !play.disabled) show('mode')
+    if (a === 'mode-hold') { el.remove(); o.onPlay('hold') }
+    if (a === 'mode-stand') { el.remove(); o.onPlay('stand') }
+    if (a === 'continue' && !play.disabled) { el.remove(); o.onContinue?.() }
     if (a === 'how' || a === 'settings' || a === 'credits') show(a)
     if (a === 'back') show(null)
-    if (a?.startsWith('mode-')) o.onMode?.(a.slice(5)) // Blighthold: other game modes (one line)
+    if (a === 'mode-blight') o.onMode?.('blight') // Blighthold: other game modes (one line)
+    if (a === 'tips-again') { o.onTipsAgain?.(); const b = el.querySelector<HTMLButtonElement>('[data-a=tips-again]')!; b.textContent = 'Done: you will see them next game'; b.disabled = true }
   })
   const play = el.querySelector<HTMLButtonElement>('[data-a=play]')!
   let shown = 0
@@ -176,6 +260,9 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: () => void; best: n
       play.textContent = `Getting the line ready… ${Math.round(shown * 100)}%`
       play.style.setProperty('--p', String(shown))
     },
-    ready: () => { play.disabled = false; play.textContent = 'Play'; play.style.removeProperty('--p') },
+    ready: () => {
+      play.disabled = false; play.textContent = 'Play'; play.style.removeProperty('--p')
+      const c = el.querySelector<HTMLButtonElement>('[data-a=continue]'); if (c) c.disabled = false
+    },
   }
 }

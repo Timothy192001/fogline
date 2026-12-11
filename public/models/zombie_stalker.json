@@ -1,0 +1,16 @@
+{
+  "name": "Stalker",
+  "id": "zombie_stalker",
+  "model": "zombie_stalker.glb",
+  "lod": "zombie_stalker.lod.glb",
+  "far": "zombie_stalker.far.glb",
+  "animations": "animations.glb",
+  "height": 1.429,
+  "builtHeight": 1.429,
+  "rig": "makehuman",
+  "hipScale": 0.7849485495220453,
+  "kind": "zombie",
+  "gear": {
+    "type": "stalker"
+  }
+}

@@ -8,7 +8,7 @@ import type { Controls } from './input.ts'
 export const FPS = {
   walk: 3.0, // m/s (a loaded soldier)
   sprint: 5.6,
-  crouch: 1.5,
+  crouch: 1.8, // a little quicker than before (plan Step 12): sneaking is worth doing
   aimSlow: 0.55, // speed share while aiming down sights
   eye: 1.62,
   eyeCrouch: 1.08,
@@ -37,6 +37,8 @@ export class FpsPlayer {
   /** Camera offsets added by weapons / hits (radians), decaying back to 0. */
   private recoilPitch = 0
   private recoilYaw = 0
+  /** Scope sway (Step 39): added to where you look (radians); set by the game each frame. */
+  readonly aimOffset = { yaw: 0, pitch: 0 }
   /** Shake level 0..1 (read by the third-person camera). */
   trauma = 0
   private bobT = 0
@@ -74,9 +76,42 @@ export class FpsPlayer {
     this.trauma = Math.min(1, this.trauma + amount)
   }
 
+  /** Vaulting (Fogline Step 13): a scripted hop from where you were to `vTo`, over `vTop`. */
+  private vaultT = -1
+  private vaultLen = 0.5
+  private vFrom = new THREE.Vector3()
+  private vTo = new THREE.Vector3()
+  private vTop = 0
+  private vArc: ((u: number, y0: number, top: number, y1: number) => number) | null = null
+  get vaulting(): boolean { return this.vaultT >= 0 }
+  /** Go over (or up onto) something: land at (x, y, z) after `len` s, clearing `top` along `arc`. */
+  startVault(x: number, y: number, z: number, top: number, len: number, arc: (u: number, y0: number, top: number, y1: number) => number): void {
+    this.vFrom.copy(this.pos)
+    this.vTo.set(x, y, z)
+    this.vTop = top
+    this.vaultLen = len
+    this.vArc = arc
+    this.vaultT = 0
+    this.move.vx = this.move.vz = this.move.vy = 0
+  }
+
   update(dt: number, c: Controls): void {
     this.yaw -= c.lookYaw
     this.pitch = THREE.MathUtils.clamp(this.pitch - c.lookPitch, FPS.pitchMin, FPS.pitchMax)
+    if (this.vaultT >= 0) {
+      this.vaultT += dt
+      const u = Math.min(1, this.vaultT / this.vaultLen)
+      const e = u * u * (3 - 2 * u)
+      this.pos.x = this.vFrom.x + (this.vTo.x - this.vFrom.x) * e
+      this.pos.z = this.vFrom.z + (this.vTo.z - this.vFrom.z) * e
+      this.pos.y = this.vArc ? this.vArc(u, this.vFrom.y, this.vTop, this.vTo.y) : this.vFrom.y + (this.vTo.y - this.vFrom.y) * u
+      this.speed = 0
+      this.sprinting = false
+      this.crouching = u > 0.1 && u < 0.85 // tucked going over (the third-person body crouches, the eye dips)
+      if (u >= 1) { this.vaultT = -1; this.pos.copy(this.vTo); this.move.grounded = true; this.landDip = 0.06 }
+      this.updateFeel(dt, 0)
+      return
+    }
     this.crouching = c.crouch
     this.aiming = c.aim
     this.sprinting = c.sprint && !c.aim && !this.crouching
@@ -161,8 +196,8 @@ export class FpsPlayer {
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw))
     cam.position.addScaledVector(right, bobX)
     cam.rotation.order = 'YXZ'
-    cam.rotation.y = this.yaw + this.recoilYaw + sh(37, 1) * 0.02
-    cam.rotation.x = this.pitch + this.recoilPitch + sh(41, 2) * 0.02
+    cam.rotation.y = this.yaw + this.recoilYaw + this.aimOffset.yaw + sh(37, 1) * 0.02
+    cam.rotation.x = this.pitch + this.recoilPitch + this.aimOffset.pitch + sh(41, 2) * 0.02
     cam.rotation.z = sh(29, 3) * 0.015 + bobX * 0.15
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov += (fov - cam.fov) * 0.25

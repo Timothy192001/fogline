@@ -12,10 +12,29 @@ export interface Settings {
   view: View
   /** Look speed multiplier (mouse, finger drag, right stick). */
   sensitivity: number
+  /** ...times this while aiming (Step 14). */
+  aimSensitivity: number
+  /** ...times this for finger drags / the right stick (Step 14). */
+  touchSensitivity: number
+  padSensitivity: number
+  /** Over-the-shoulder camera on the left shoulder (Step 14). */
+  leftShoulder: boolean
   /** Light pull toward zombies while aiming (phones / controllers). */
   aimAssist: boolean
   invertY: boolean
+  /** Desktop key changes (action → key code); missing actions use the defaults in keymap.ts (Step 17). */
+  keys: Record<string, string>
+  /** Phone: movement stick on the right, buttons on the left (Step 17). */
+  stickRight: boolean
+  /** Phone button size. */
+  buttonSize: 'small' | 'normal' | 'large'
+  /** Short vibrations on phones / rumble on controllers (Step 17). */
+  haptics: boolean
   rain: boolean
+  /** Hold the Line: bites give Trench Rot (Step 69; always on in Last Stand). */
+  trenchRot: boolean
+  /** Step 78: bitten squad men can turn in Hold the Line (always on in Last Stand). */
+  turnedMen: boolean
   showFps: boolean
   masterVolume: number
   sfxVolume: number
@@ -29,9 +48,19 @@ export const DEFAULTS: Settings = {
   gore: 'full',
   view: 'shoulder',
   sensitivity: 1,
+  aimSensitivity: 0.7,
+  touchSensitivity: 1,
+  padSensitivity: 1,
+  leftShoulder: false,
   aimAssist: true,
   invertY: false,
+  keys: {},
+  stickRight: false,
+  buttonSize: 'normal',
+  haptics: true,
   rain: true,
+  trenchRot: true,
+  turnedMen: false,
   showFps: false,
   masterVolume: 0.9,
   sfxVolume: 1,

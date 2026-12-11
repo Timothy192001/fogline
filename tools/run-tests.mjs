@@ -1,9 +1,11 @@
-// Runs every *.test.ts under src/ with Node's type stripping. `npm test` calls this.
+// Runs every *.test.ts under src/ with Node's type stripping (Node 22.6+). Exit 1 if any fails.
+// Test files must not import three or touch the page (plan rule 9).
 import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+
 const found = []
-const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (p.endsWith('.test.ts')) found.push(p) } }
+const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.test.ts')) found.push(p) } }
 walk('src')
 found.sort()
 let failed = 0

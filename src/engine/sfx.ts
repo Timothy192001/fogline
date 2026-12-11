@@ -246,6 +246,128 @@ function breath(ctx: BaseAudioContext, seed: number): AudioBuffer {
   })
 }
 
+/** A cough (Step 51, gas): two or three harsh barks, each a burst of throat noise with a short buzz under it. */
+function cough(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 1.1, (d, sr) => {
+    const barks = 2 + (seed % 2)
+    let at = 0
+    for (let b = 0; b < barks; b++) {
+      const len = Math.floor(sr * (0.16 + 0.05 * ((seed + b) % 3)))
+      const n = noise(len, seed * 7 + b)
+      highpass(n, sr, 380); lowpass(n, sr, 2400 - b * 300)
+      let ph = 0
+      for (let i = 0; i < len; i++) {
+        const u = i / len, t = i / sr
+        ph += (115 - u * 30 + seed * 6) / sr; ph -= Math.floor(ph)
+        const env = Math.min(1, u * 25) * Math.pow(1 - u, 1.6)
+        n[i] = (n[i] * 0.85 + (ph < 0.2 ? 0.35 : -0.08) * (1 - u)) * env * (1 + 0.3 * Math.sin(t * 2 * Math.PI * 47))
+      }
+      mixInto(d, n, Math.floor(at), 1 - b * 0.15)
+      at += len + sr * (0.08 + 0.04 * ((seed + b) % 2))
+    }
+    normalise(d, 0.85)
+  })
+}
+
+/** The gas alarm (Step 52): a hand-cranked siren, winding up, wailing, winding down, twice; a rough, reedy tone. */
+function siren(ctx: BaseAudioContext): AudioBuffer {
+  const dur = 5.2
+  return buf(ctx, dur, (d, sr) => {
+    let ph = 0
+    const n = noise(d.length, 77)
+    lowpass(n, sr, 900)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, c = (t % 2.6) / 2.6 // one crank cycle
+      const wind = c < 0.45 ? Math.sin((c / 0.45) * Math.PI / 2) : c < 0.7 ? 1 : 1 - ((c - 0.7) / 0.3) ** 1.3
+      const f = 180 + 560 * wind * (1 + 0.01 * Math.sin(t * 37))
+      ph += f / sr; ph -= Math.floor(ph)
+      const tone = Math.sin(2 * Math.PI * ph) * 0.55 + (ph < 0.5 ? 0.3 : -0.3) + Math.sin(4 * Math.PI * ph) * 0.2
+      const env = Math.min(1, t / 0.2) * Math.min(1, (dur - t) / 0.4) * (0.35 + 0.65 * wind)
+      d[i] = (tone + n[i] * 0.4) * env
+    }
+    lowpass(d, sr, 3800)
+    normalise(d, 0.8)
+  })
+}
+
+/** A struck shell-case gong (Step 52): a few clangorous, inharmonic partials that ring and beat, struck three times. */
+function gong(ctx: BaseAudioContext): AudioBuffer {
+  const dur = 4.5
+  return buf(ctx, dur, (d, sr) => {
+    const parts: [number, number, number][] = [[310, 1, 1.6], [537, 0.7, 1.2], [806, 0.5, 0.9], [1167, 0.35, 0.6], [1623, 0.2, 0.4], [311.8, 0.6, 1.6]]
+    const strikes = [0, 0.75, 1.5]
+    for (const st of strikes) {
+      const o = Math.floor(st * sr)
+      for (let i = o; i < d.length; i++) {
+        const t = (i - o) / sr
+        let x = 0
+        for (const [f, a, tau] of parts) x += a * Math.sin(2 * Math.PI * f * t) * Math.exp(-t / tau)
+        d[i] += x * Math.min(1, t * 400) * 0.5
+      }
+      const click = noise(Math.floor(sr * 0.02), 5 + o)
+      mixInto(d, click, o, 0.6)
+    }
+    normalise(d, 0.85)
+  })
+}
+
+/** The Mudborn's wire lash (Step 55): a whip-crack, then barbed wire rattling and singing as it pulls taut. */
+function wirelash(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 1.1, (d, sr) => {
+    const crack = noise(Math.floor(sr * 0.03), seed + 600)
+    highpass(crack, sr, 1800)
+    for (let i = 0; i < crack.length; i++) crack[i] *= Math.exp(-i / (sr * 0.006))
+    mixInto(d, crack, 0, 1)
+    const n = noise(d.length, seed + 610)
+    highpass(n, sr, 2500)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      // rattling: noise in short bursts; singing: a thin metal whine that falls away
+      const rattle = n[i] * (0.5 + 0.5 * Math.sign(Math.sin(2 * Math.PI * (28 + seed * 3) * t))) * Math.exp(-t / 0.35) * 0.45
+      const sing = Math.sin(2 * Math.PI * (2300 - 600 * t) * t) * Math.exp(-t / 0.25) * 0.15
+      d[i] += (rattle + sing) * Math.min(1, t * 60)
+    }
+    normalise(d, 0.8)
+  })
+}
+
+/** A melee swing through the air (Step 11): a short band of noise that rises and falls. */
+function swoosh(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.32, (d, sr) => {
+    const n = noise(d.length, seed + 400)
+    highpass(n, sr, 500 + seed * 60); lowpass(n, sr, 2600 + seed * 200)
+    for (let i = 0; i < d.length; i++) { const u = i / d.length; d[i] = n[i] * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 2.2 }
+    normalise(d, 0.6)
+  })
+}
+
+/** A bayonet thrust (Step 42): a short, thin rush of air with a faint ring of steel. */
+function stab(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.2, (d, sr) => {
+    const n = noise(d.length, seed + 520)
+    highpass(n, sr, 1400); lowpass(n, sr, 5200)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr, u = i / d.length
+      d[i] = n[i] * Math.sin(Math.PI * Math.min(1, u * 1.6)) ** 3 + Math.sin(2 * Math.PI * (3150 + seed * 140) * t) * Math.exp(-t / 0.06) * 0.08
+    }
+    normalise(d, 0.55)
+  })
+}
+
+/** The entrenching tool's blade biting in (Step 42): a wet thunk with a short clang of the steel. */
+function chop(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.3, (d, sr) => {
+    const n = noise(d.length, seed + 610)
+    lowpass(n, sr, 1700)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = n[i] * Math.exp(-t / 0.04) * 1.4 + Math.sin(2 * Math.PI * (95 - t * 90) * t) * Math.exp(-t / 0.06) * 0.7 +
+        (Math.sin(2 * Math.PI * (1870 + seed * 90) * t) + 0.6 * Math.sin(2 * Math.PI * (2930 + seed * 70) * t)) * Math.exp(-t / 0.05) * 0.12
+    }
+    normalise(d, 0.8)
+  })
+}
+
 /**
  * An officer's trench whistle (a pea whistle): a shrill ~3 kHz note with the pea's fast, uneven trill,
  * a little breath, and the blasts given (seconds, gap between). seed varies the pitch and trill.
@@ -276,6 +398,133 @@ function whistle(ctx: BaseAudioContext, seed: number, blasts: number[]): AudioBu
       }
       at += dur + gap
     }
+  })
+}
+
+/**
+ * A small petrol generator. `run`: one second of a single-cylinder engine at ~13 firings a second (a loop:
+ * the firings fit the second exactly), each a dull thump of low noise and a 50 Hz knock, with the valve tick and
+ * a steady mechanical hum under it. Otherwise a cough: a few uneven firings that catch and die.
+ */
+function engine(ctx: BaseAudioContext, seed: number, run: boolean): AudioBuffer {
+  return buf(ctx, run ? 1 : 1.3, (d, sr) => {
+    const n = noise(d.length, seed + 700)
+    lowpass(n, sr, 380)
+    let r = seed * 2731 + 5
+    const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff }
+    const fires = run ? Array.from({ length: 13 }, (_, k) => k / 13) : [0.05, 0.31, 0.44, 0.52, 0.71, 0.95]
+    for (const [k, at] of fires.entries()) {
+      const i0 = Math.floor(at * sr), g = run ? 0.85 + rnd() * 0.3 : 0.5 + rnd() * 0.7 * (k < 4 ? 1 : 0.6)
+      for (let i = 0; i < sr * 0.07; i++) {
+        const j = (i0 + i) % d.length
+        if (!run && i0 + i >= d.length) break
+        const t = i / sr, env = Math.exp(-t / 0.018)
+        d[j] += g * env * (n[j] * 1.6 + Math.sin(2 * Math.PI * 52 * t) * 0.8)
+        if (i < sr * 0.004) d[j] += g * 0.12 * (rnd() * 2 - 1) // the valve's tick
+      }
+    }
+    if (run) for (let i = 0; i < d.length; i++) d[i] += Math.sin((2 * Math.PI * 104 * i) / sr) * 0.05
+    normalise(d, run ? 0.5 : 0.6)
+  })
+}
+
+/** A cork pulled from a bottle: a short hollow pop (a tone that drops as the neck lets go) and a breath of air. */
+function cork(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.25, (d, sr) => {
+    const n = noise(d.length, seed + 900)
+    highpass(n, sr, 900)
+    let ph = 0
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      const f = 620 + seed * 40 - t * 1400
+      ph += (2 * Math.PI * Math.max(200, f)) / sr
+      d[i] = Math.sin(ph) * Math.exp(-t / 0.035) * 0.9 + n[i] * Math.exp(-t / 0.012) * 0.6 + n[i] * 0.04 * Math.exp(-t / 0.12)
+    }
+    normalise(d, 0.6)
+  })
+}
+
+/** Gulps: two or three swallows, each a low wet thump with a glug of bubbles. */
+function gulp(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 1.1, (d, sr) => {
+    const n = noise(d.length, seed + 950)
+    lowpass(n, sr, 700)
+    const at = seed % 2 ? [0.05, 0.38, 0.7] : [0.08, 0.45]
+    for (const a of at) {
+      const i0 = Math.floor(a * sr)
+      let ph = 0
+      for (let i = 0; i < sr * 0.22 && i0 + i < d.length; i++) {
+        const t = i / sr
+        const f = 140 + 160 * Math.exp(-t / 0.05) + Math.sin(t * 90) * 30
+        ph += (2 * Math.PI * f) / sr
+        const env = Math.min(1, t / 0.01) * Math.exp(-t / 0.07)
+        d[i0 + i] += env * (Math.sin(ph) * 0.8 + n[i0 + i] * 0.5)
+      }
+    }
+    normalise(d, 0.55)
+  })
+}
+
+/** The electrified wire (Step 32, a loop): a mains hum with its buzz, and sharp crackles as it arcs. */
+function zap(ctx: BaseAudioContext): AudioBuffer {
+  return buf(ctx, 2, (d, sr) => {
+    const n = noise(d.length, 1201)
+    highpass(n, sr, 2200)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = Math.sin(2 * Math.PI * 100 * t) * 0.16 + Math.sign(Math.sin(2 * Math.PI * 50 * t)) * 0.06 + n[i] * 0.05
+    }
+    let r = 77
+    const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff }
+    for (let k = 0; k < 22; k++) {
+      const i0 = Math.floor(rnd() * (d.length - sr * 0.05)), len = Math.floor(sr * (0.005 + rnd() * 0.03)), g = 0.4 + rnd() * 0.8
+      for (let i = 0; i < len; i++) d[i0 + i] += n[(i0 + i * 3) % d.length] * g * 4 * Math.exp(-i / (len * 0.4))
+    }
+    normalise(d, 0.6)
+  })
+}
+
+/** Burning petrol (Step 32, a loop): a low roar of flame with pops and crackles. */
+function blaze(ctx: BaseAudioContext): AudioBuffer {
+  return buf(ctx, 2.5, (d, sr) => {
+    const n = noise(d.length, 1301)
+    const roar = Float32Array.from(n)
+    lowpass(roar, sr, 300); lowpass(roar, sr, 300)
+    highpass(n, sr, 1800)
+    for (let i = 0; i < d.length; i++) d[i] = roar[i] * 3 * (0.8 + 0.2 * Math.sin(i / sr * 7))
+    let r = 31
+    const rnd = () => { r = (r * 1103515245 + 12345) & 0x7fffffff; return r / 0x7fffffff }
+    for (let k = 0; k < 40; k++) {
+      const i0 = Math.floor(rnd() * (d.length - sr * 0.02)), len = Math.floor(sr * (0.002 + rnd() * 0.01)), g = 0.3 + rnd()
+      for (let i = 0; i < len; i++) d[i0 + i] += n[i0 + i] * g * 3 * Math.exp(-i / (len * 0.3))
+    }
+    normalise(d, 0.6)
+  })
+}
+
+/** Petrol catching (Step 32): a rising whoomph of air. */
+function whoosh(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 1.4, (d, sr) => {
+    const n = noise(d.length, seed + 1400)
+    lowpass(n, sr, 900)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = n[i] * Math.min(1, t / 0.12) * Math.exp(-Math.max(0, t - 0.12) / 0.4) + Math.sin(2 * Math.PI * (45 + t * 30) * t) * 0.3 * Math.exp(-t / 0.3)
+    }
+    normalise(d, 0.8)
+  })
+}
+
+/** A spring mine jumping out of the mud (Step 32): a sharp click and a metal twang. */
+function spring(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 0.45, (d, sr) => {
+    const n = noise(d.length, seed + 1500)
+    highpass(n, sr, 2500)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      d[i] = n[i] * Math.exp(-t / 0.006) + Math.sin(2 * Math.PI * (880 + seed * 30) * t) * Math.exp(-t / 0.09) * 0.5 + Math.sin(2 * Math.PI * 1760 * t) * Math.exp(-t / 0.04) * 0.2
+    }
+    normalise(d, 0.7)
   })
 }
 
@@ -404,6 +653,50 @@ function voice(ctx: BaseAudioContext, seed: number, pitch: number, dur: number, 
   })
 }
 
+/** The Howler's scream (Step 50): a wail that climbs, wavers and cracks; two ragged voices a little apart,
+ *  through an open, torn mouth (formants that drift as the jaw swings). */
+function howl(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  const dur = 2.4
+  return buf(ctx, dur, (d, sr) => {
+    const n = d.length
+    const nz = noise(n, seed + 40)
+    const res = (f: number, q: number) => {
+      const w = (2 * Math.PI * f) / sr, r = Math.exp(-w / (2 * q))
+      return { a1: 2 * r * Math.cos(w), a2: -r * r, y1: 0, y2: 0, f, q }
+    }
+    const f1 = res(780, 3), f2 = res(1250, 5), f3 = res(2600, 7)
+    let pa = 0, pb = 0
+    for (let i = 0; i < n; i++) {
+      const t = i / sr, u = t / dur
+      // pitch: a climb over 0.5 s, a shaking hold, then the voice breaks downward
+      const climb = Math.min(1, t / 0.5)
+      let f = 230 + 330 * climb * climb * (3 - 2 * climb)
+      f *= 1 + 0.06 * Math.sin(t * 2 * Math.PI * 6.5 + seed) + 0.03 * Math.sin(t * 2 * Math.PI * 17)
+      if (u > 0.72) f *= 1 - 0.55 * ((u - 0.72) / 0.28) ** 1.5
+      pa += f / sr; pa -= Math.floor(pa)
+      pb += (f * 1.013 + 3) / sr; pb -= Math.floor(pb)
+      const env = Math.min(1, t / 0.08) * (u < 0.8 ? 1 : Math.pow(1 - (u - 0.8) / 0.2, 1.4)) * (0.85 + 0.15 * Math.sin(t * 23 + seed))
+      // two buzzy pulses, a rattle, and breath
+      const crack = Math.random() < 0.004 + u * 0.01 ? (Math.random() - 0.5) * 2 : 0
+      let x = (pa < 0.15 ? 1 : -0.18) + (pb < 0.2 ? 0.7 : -0.17)
+      x *= 0.6 + 0.4 * Math.sin(t * 2 * Math.PI * 43)
+      x += nz[i] * 0.55 + crack
+      // the jaw swings: formants drift
+      const sway = 1 + 0.12 * Math.sin(t * 3.1 + seed)
+      for (const r of [f1, f2]) {
+        const w = (2 * Math.PI * r.f * sway) / sr, rr = Math.exp(-w / (2 * r.q))
+        r.a1 = 2 * rr * Math.cos(w); r.a2 = -rr * rr
+      }
+      const y1 = f1.a1 * f1.y1 + f1.a2 * f1.y2 + x * 0.12; f1.y2 = f1.y1; f1.y1 = y1
+      const y2 = f2.a1 * f2.y1 + f2.a2 * f2.y2 + x * 0.1; f2.y2 = f2.y1; f2.y1 = y2
+      const y3 = f3.a1 * f3.y1 + f3.a2 * f3.y2 + x * 0.05; f3.y2 = f3.y1; f3.y1 = y3
+      d[i] = (y1 + y2 * 0.9 + y3 * 0.6 + x * 0.04) * env
+    }
+    lowpass(d, sr, 5200)
+    normalise(d, 0.95)
+  })
+}
+
 /** Soft looping bed: low wind, gusting. */
 function wind(ctx: BaseAudioContext): AudioBuffer {
   return buf(ctx, 10, (d, sr) => {
@@ -512,6 +805,13 @@ export const SFX: Record<string, Maker> = {
   ping: (c) => variants(3, (s) => ping(c, s)),
   // pump shotgun stand-ins until the recordings load: a big, low shot and loose, scrapey slide clacks
   shotgun: (c) => variants(2, (s) => gunshot(c, s + 40, 1.4)),
+  // Step 38: the self-loading pistol (smaller, sharper than the revolver), the submachine gun, magazines and slides
+  semi: (c) => variants(3, (s) => gunshot(c, s + 60, 0.22)),
+  smg: (c) => variants(4, (s) => gunshot(c, s + 70, 0.45)),
+  mag_out: (c) => variants(2, (s) => click(c, s + 80, 1300, 0.06, 0.05)),
+  mag_in: (c) => variants(2, (s) => click(c, s + 84, 1700, 0.07, 0.06)),
+  slide_back: (c) => variants(2, (s) => click(c, s + 88, 2000, 0.05, 0.05)),
+  slide_fwd: (c) => variants(2, (s) => click(c, s + 92, 2600, 0.05)),
   pump_back: (c) => variants(2, (s) => click(c, s + 44, 900, 0.07, 0.09)),
   pump_fwd: (c) => variants(2, (s) => click(c, s + 48, 1200, 0.08, 0.08)),
   shell_in: (c) => variants(2, (s) => click(c, s + 52, 1400, 0.05, 0.12)),
@@ -542,6 +842,25 @@ export const SFX: Record<string, Maker> = {
   paper: (c) => variants(2, (s) => paper(c, s)),
   whistle_short: (c) => variants(2, (s) => whistle(c, s + 3, [0.45])),
   breath: (c) => variants(3, (s) => breath(c, s)),
+  swing: (c) => variants(3, (s) => swoosh(c, s)),
+  stab: (c) => variants(3, (s) => stab(c, s)),
+  chop: (c) => variants(3, (s) => chop(c, s)),
+  engine: (c) => [engine(c, 1, true)],
+  cork: (c) => variants(2, (s) => cork(c, s)),
+  gulp: (c) => variants(2, (s) => gulp(c, s)),
+  engine_cough: (c) => variants(2, (s) => engine(c, s + 1, false)),
+  zap: (c) => [zap(c)],
+  blaze: (c) => [blaze(c)],
+  whoosh: (c) => variants(2, (s) => whoosh(c, s)),
+  spring: (c) => variants(2, (s) => spring(c, s)),
+  howl: (c) => variants(2, (s) => howl(c, s)),
+  cough: (c) => variants(3, (s) => cough(c, s)),
+  siren: (c) => [siren(c)],
+  gong: (c) => [gong(c)],
+  // the Stalker's warning (Step 53): low, rough, rising a little
+  growl: (c) => variants(2, (s) => voice(c, s + 41, 62 + s * 7, 1.2, 1.0, 0.18)),
+  // the Mudborn's wire lash (Step 55)
+  wirelash: (c) => variants(2, (s) => wirelash(c, s)),
 }
 
 /**

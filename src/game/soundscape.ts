@@ -4,12 +4,15 @@
 // and cries when they die, your boots, and a low music drone that swells during a wave and settles in
 // the breaks. Also the crackle of the burning shell holes and the pop, whoosh and fizz of the flares,
 // the thump of your own landings and bodies hitting the mud.
+import { GRENADES } from './rules/grenades.ts'
 import * as THREE from 'three'
+import { bus, NOISE } from './events.ts'
 import type { Audio } from '../engine/audio.ts'
 import type { MixGroup } from '../engine/mix.ts'
 import { settings } from '../engine/settings.ts'
 import type { Zombie } from './zombie.ts'
 import { T, inTrench, outsideHeight } from './map.ts'
+import { underRoof } from './rules/dugout.ts'
 import { FX } from '../engine/gunfx.ts'
 import { GAITFX } from '../engine/gait.ts'
 import { Barrage, BARRAGE } from './barrage.ts'
@@ -21,6 +24,9 @@ export interface SquadMan { readonly name: string; readonly alive: boolean; read
 export class Soundscape {
   private wind: Loop = null
   private rain: Loop = null
+  /** Last Stand's weather (Step 57): how loud the rain is (0: none); Hold the Line keeps 1. */
+  rainLevel = 1
+  private rainSet = 1
   private music: Loop = null
   private boomT = 8
   private groanT = 1
@@ -148,6 +154,29 @@ export class Soundscape {
   private steamFull = 1
   private hmgSeized = false
   /** One round from the heavy water-cooled MG at `at` (the muzzle): a deeper shot than the light gun, and links and brass rattle down. */
+  /**
+   * A shell landing at `at` (`near` 0..1: how big it looks; `d`: metres from the listener): the flash first, out
+   * in the fog; the sound (and the shake) arrive d / 343 s later. The Barrage drop (Step 31) calls this too.
+   */
+  strike(at: THREE.Vector3, near: number, d: number, onBoom?: (k: number) => void): void {
+    if (this.barrage) at.y = outsideHeight(at.x, at.z)
+    this.barrage?.shell(at, near)
+    if (this.barrage && d < BARRAGE.geyser) this.barrage.geyser(at, near)
+    this.later.push({ t: this.barrage ? d / 343 : 0, go: () => {
+      this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5 })
+      bus.emit('noise', { at: { x: at.x, y: at.y, z: at.z }, radius: NOISE.shell[0], loudness: NOISE.shell[1], source: 'shell' })
+      if (near > 0.7) onBoom?.((near - 0.7) * 0.4)
+    } })
+  }
+
+  /** A grenade (Step 40): the flash and the bang at once (it's close), and a big noise for the zombies. */
+  grenade(at: THREE.Vector3, d: number): void {
+    this.barrage?.grenade(at)
+    this.audio.play('boom', { at, ref: 25, volume: 1, group: 'effects', reverb: 0.45, rate: 1.25 })
+    bus.emit('noise', { at: { x: at.x, y: at.y, z: at.z }, radius: GRENADES.noise[0], loudness: GRENADES.noise[1], source: 'grenade' })
+    void d
+  }
+
   hmg(at: THREE.Vector3): void {
     if (this.stopped) return
     // the shot: the light gun's recording, slower and deeper (audio.ts ALIAS 'hmg')
@@ -258,7 +287,7 @@ export class Soundscape {
     return p.z < T.stepEdge || (p.z > -0.32 && p.z < 0.78) ? 'step_wood' : 'step'
   }
 
-  update(dt: number, o: { zombies: Zombie[]; stride: number; speed: number; grounded: boolean; climbing?: boolean; hp?: number; inWave: boolean; cam: THREE.Camera; onBoom?: (k: number) => void }): void {
+  update(dt: number, o: { zombies: Zombie[]; stride: number; speed: number; grounded: boolean; climbing?: boolean; hp?: number; winded?: number; inWave: boolean; cam: THREE.Camera; onBoom?: (k: number) => void }): void {
     const ctx = this.audio.ctx
     if (!ctx || ctx.state !== 'running' || this.stopped) return
     // the beds start as soon as their sound is ready, and cross-fade to the recording when it arrives
@@ -274,9 +303,15 @@ export class Soundscape {
       }
     }
     this.burning()
-    // rain bed follows the setting
-    if (settings.rain) this.rain = this.bed(this.rain, 'rain', 'ambience', 0.35)
-    if (!settings.rain && this.rain) { this.rain.stop(); this.rain = null; this.recBed.delete('rain') }
+    // rain bed follows the setting (and Last Stand's weather, Step 57: `rainLevel` 0 = dry, 1 = as before, more = heavier)
+    const wet = settings.rain && this.rainLevel > 0
+    if (wet) {
+      const had = this.rain
+      this.rain = this.bed(this.rain, 'rain', 'ambience', 0.35 * this.rainLevel)
+      if (this.rain && had === this.rain && this.rainSet !== this.rainLevel && this.audio.ctx) this.rain.gain.gain.setTargetAtTime(0.35 * this.rainLevel, this.audio.ctx.currentTime, 1.5)
+      this.rainSet = this.rainLevel
+    }
+    if (!wet && this.rain) { this.rain.stop(); this.rain = null; this.recBed.delete('rain') }
     // music: up in a wave, down in the breaks
     this.musicLevel += ((o.inWave ? 0.55 : 0.18) - this.musicLevel) * Math.min(1, dt * 0.3)
     this.musicX = Math.min(1, this.musicX + dt / 3)
@@ -303,20 +338,13 @@ export class Soundscape {
       // nearest few land where you can see them go up
       const a = Math.random() * Math.PI, d = 145 - near * near * 100
       const at = new THREE.Vector3(Math.cos(a) * d, 0, -Math.sin(a) * d).add(o.cam.position)
-      // the flash first, out in the fog; the sound (and the shake) arrive d / 343 s later
-      if (this.barrage) at.y = outsideHeight(at.x, at.z)
-      this.barrage?.shell(at, near)
-      if (this.barrage && d < BARRAGE.geyser) this.barrage.geyser(at, near)
-      const onBoom = o.onBoom
-      this.later.push({ t: this.barrage ? d / 343 : 0, go: () => {
-        this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5 })
-        if (near > 0.7) onBoom?.((near - 0.7) * 0.4)
-      } })
+      this.strike(at, near, d, o.onBoom)
     }
 
     // boxed in: head below the parapet down in the trench (crouched on the fire step, or on the duckboards)
     const c = o.cam.position
-    const box = inTrench(c.x, c.z) ? Math.min(1, Math.max(0, (T.parapet - 0.05 - c.y) / 0.35)) : 0
+    // (under the HQ dugout's roof: fully boxed in, Step 24)
+    const box = underRoof(c.x, c.z) ? 1 : inTrench(c.x, c.z) ? Math.min(1, Math.max(0, (T.parapet - 0.05 - c.y) / 0.35)) : 0
     this.audio.enclosed += (box - this.audio.enclosed) * Math.min(1, dt * 6)
 
     // the rest of the front: a few rifle shots or a machine-gun burst far off to the front or sides
@@ -492,7 +520,7 @@ export class Soundscape {
         this.heartT = 1.0 - bad * 0.45 // 60 -> 109 beats a minute
       }
       this.breathT -= dt
-      const winded = Math.min(1, Math.max(0, (55 - o.hp) / 40))
+      const winded = Math.max(Math.min(1, Math.max(0, (55 - o.hp) / 40)), o.winded ?? 0) // hurt, or out of breath (Step 10)
       if (winded > 0 && o.hp > 0 && this.breathT <= 0) {
         this.audio.play('breath', { volume: 0.2 + winded * 0.35, group: 'effects', rate: 0.95 + winded * 0.15 })
         this.breathT = 2.1 - winded * 0.5 + Math.random() * 0.3

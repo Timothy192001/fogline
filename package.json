@@ -9,6 +9,9 @@
     "preview": "vite preview --host 0.0.0.0 --port 47330 --strictPort",
     "check": "tsc --noEmit",
     "test": "node tools/blight/no-static-import.mjs && node tools/run-tests.mjs",
+    "perf": "node tools/perf-check.cjs",
+    "touch-layout": "node tools/touch-layout.cjs",
+    "sim": "node --experimental-strip-types --no-warnings tools/sim.ts",
     "package": "vite build && cd dist && rm -f ../fogline-web.zip && zip -qr ../fogline-web.zip .",
     "size": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/blight/size-check.mjs",
     "memcheck": "node tools/blight/memory-cycle.cjs"

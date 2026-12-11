@@ -86,6 +86,9 @@ export class Audio {
     onSettings(() => this.levels())
   }
 
+  /** Muffle everything (0 clear .. 1 heavily muffled), e.g. while downed. */
+  muffle(k: number): void { this.mixer?.setMuffle(k) }
+
   /** Create the audio graph (needs a user gesture on phones). */
   start(): void {
     if (this.ctx) return

@@ -4,6 +4,10 @@
 // Also owns the gun "state machine": ammo, firing rate, working the bolt, reloading, swapping, and
 // all the hand-made animations (no animation files: positions are eased along small timelines).
 import * as THREE from 'three'
+import { swingCurve, BAYONET_GUNS, type MeleeId } from './rules/melee.ts'
+import { buildBayonet, buildClub, buildSpade } from './meleemodels.ts'
+import { buildModPart } from './mods.ts'
+import { MODS, MOD_ORDER, applyMods, type ModId } from './rules/mods.ts'
 import { buildGun, caseGeometry, gunMats, GUNS, shellGeometry, type GunDef, type GunId, type GunModel } from './guns.ts'
 import type { Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
@@ -13,14 +17,23 @@ const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 /** 0..1 over [a, b] of t, eased. */
 const seg = (t: number, a: number, b: number) => ease((t - a) / (b - a))
 
-type State = 'ready' | 'cycle' | 'reload' | 'lower' | 'raise'
+type State = 'ready' | 'cycle' | 'reload' | 'lower' | 'raise' | 'clear'
 
 interface Held {
   def: GunDef
+  /** The gun as issued (the Armourer's Bench, Step 30, swaps `def` for an upgraded copy). */
+  base: GunDef
   model: GunModel
   ammo: number
   spare: number
+  /** Step 44: the gun before its mods (the base, or the bench's upgrade), the mods fitted, and their parts on the model. */
+  plain: GunDef
+  mods: ModId[]
+  modParts: Partial<Record<ModId, THREE.Object3D>>
 }
+
+/** A dropped gun's state (Step 45). */
+export interface GunSnap { ammo: number; spare: number; plain: GunDef; mods: ModId[] }
 
 interface Case { m: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; t: number }
 /** What an ejected case is: a rifle / machine-gun case, a revolver case, a shotgun hull. */
@@ -319,6 +332,23 @@ export const KICK: Record<GunId, { back: number; rise: number; roll: number; fla
   pistol: { back: 0.55, rise: 4.5, roll: 0.08, flash: 0.16, flame: 0.14 },
   mg: { back: 0.35, rise: 0.45, roll: 0.025, flash: 0.26, flame: 0.26 },
   shotgun: { back: 1.45, rise: 2.3, roll: 0.07, flash: 0.36, flame: 0.4 },
+  scoped: { back: 1.05, rise: 1.6, roll: 0.05, flash: 0.3, flame: 0.32 },
+  flamer: { back: 0.02, rise: 0.03, roll: 0.01, flash: 0, flame: 0 },
+  coil: { back: 0.05, rise: 0.06, roll: 0.03, flash: 0, flame: 0 },
+  semi: { back: 0.5, rise: 3.6, roll: 0.07, flash: 0.14, flame: 0.12 },
+  smg: { back: 0.3, rise: 0.38, roll: 0.03, flash: 0.2, flame: 0.18 },
+}
+/** Where each gun sits at the hip (camera space) and how far out it is held on the sights (z). */
+export const HOLD: Record<GunId, { hip: [number, number, number]; sightZ: number }> = {
+  rifle: { hip: [0.09, -0.105, -0.3], sightZ: -0.25 },
+  pistol: { hip: [0.09, -0.068, -0.3], sightZ: -0.26 },
+  shotgun: { hip: [0.09, -0.1, -0.24], sightZ: -0.2 },
+  mg: { hip: [0.12, -0.15, -0.14], sightZ: -0.06 },
+  semi: { hip: [0.09, -0.07, -0.3], sightZ: -0.27 },
+  smg: { hip: [0.13, -0.125, -0.2], sightZ: -0.2 },
+  scoped: { hip: [0.09, -0.105, -0.3], sightZ: -0.25 },
+  flamer: { hip: [0.11, -0.13, -0.18], sightZ: -0.14 },
+  coil: { hip: [0.13, -0.16, -0.26], sightZ: -0.2 },
 }
 /** Recoil spring: stiffness (1/s^2) and damping ratio (below 1 overshoots a little as it settles). */
 export const SPRING = { k: 230, zeta: 0.58 }
@@ -333,7 +363,7 @@ export class ViewModel {
   private rig = new THREE.Group() // the moving gun holder (sway, bob, recoil, ads)
   private guns = new Map<GunId, Held>()
   // ?guns in the address: every gun from the start (for testing; normally the LMG and shotgun are picked up)
-  private order: GunId[] = new URLSearchParams(location.search).has('guns') ? ['rifle', 'pistol', 'shotgun', 'mg'] : ['rifle', 'pistol']
+  private order: GunId[] = new URLSearchParams(location.search).has('guns') ? (Object.keys(GUNS) as GunId[]) : ['rifle', 'pistol']
   held!: Held
   private wantGun: GunId | null = null
   private armR: Arm
@@ -380,6 +410,20 @@ export class ViewModel {
   aiming = false
   sprinting = false
   moving = 0
+  /** Out of breath 0..1 (stamina.ts): the gun heaves with each breath. */
+  winded = 0
+  /** Melee (Step 11): time into the jab, and its length. */
+  private bashT = -1
+  private bashLen = 0.5
+  /** What the swing is (Step 42): the gun's butt, the bayonet's stab, or the club / spade in the free hand; and where in it the blow lands (0..1). */
+  private bashTool: MeleeId = 'butt'
+  private bashLand = 0.25
+  /** The melee weapon carried (the game sets it): the bayonet shows on the rifles that take it. */
+  meleeTool: MeleeId = 'butt'
+  private bayonets: THREE.Object3D[] = []
+  private tools: Partial<Record<MeleeId, THREE.Group>> = {}
+  /** Start the melee swing (first person). */
+  bash(len: number, tool: MeleeId = 'butt', land = 0.25): void { this.bashT = 0; this.bashLen = len; this.bashTool = tool; this.bashLand = land }
   stride = 0
   private v = new THREE.Vector3()
   private v2 = new THREE.Vector3()
@@ -398,12 +442,35 @@ export class ViewModel {
     const skin = skinMat(), wool = sleeveMat()
     this.armR = new Arm(this.scene, 1, skin, wool)
     this.armL = new Arm(this.scene, -1, skin, wool)
-    for (const id of ['rifle', 'pistol', 'mg', 'shotgun'] as GunId[]) {
+    for (const id of Object.keys(GUNS) as GunId[]) {
       const def = GUNS[id]
       const model = buildGun(id)
       model.root.visible = false
       this.rig.add(model.root)
-      this.guns.set(id, { def, model, ammo: def.mag, spare: def.spare })
+      const modParts: Partial<Record<ModId, THREE.Object3D>> = {}
+      for (const m of MOD_ORDER) {
+        if (!MODS[m].fits.includes(id)) continue
+        const part = buildModPart(m, id, model)
+        if (!part) continue
+        model.root.add(part)
+        modParts[m] = part
+        part.traverse((o) => { if (o.userData.bayonet) this.bayonets.push(o) })
+      }
+      this.guns.set(id, { def, base: def, model, ammo: def.mag, spare: def.spare, plain: def, mods: [], modParts })
+      if (BAYONET_GUNS.includes(id)) {
+        // Step 42: the bayonet fixed under the muzzle, shown when carried
+        const b = buildBayonet()
+        b.position.copy(model.muzzle).add(new THREE.Vector3(0, -0.004, 0.05))
+        b.visible = false
+        model.root.add(b)
+        this.bayonets.push(b)
+      }
+    }
+    for (const [k, f] of [['club', buildClub], ['spade', buildSpade]] as const) {
+      const t = f()
+      t.visible = false
+      this.scene.add(t)
+      this.tools[k] = t
     }
     this.flash = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: flashTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
     this.flash.visible = false
@@ -428,6 +495,177 @@ export class ViewModel {
     if (!this.order.includes(id)) this.order.push(id)
   }
 
+  /** Field Tonics (Step 29): reload time, sway and kick scales (1 = as the gun is). */
+  reloadMul = 1
+  /** Rapid Fire drop (Step 31): bolt and pump work themselves. */
+  rapid = false
+  swayMul = 1
+  kickMul = 1
+  private drinkT = -1
+  private drinkLen = 1.4
+  private bottle = makeBottle()
+  /** Drink a Field Tonic: the bottle in the colour of its label. */
+  drink(color: string, secs: number): void {
+    if (!this.bottle.parent) this.scene.add(this.bottle) // the view model camera sits at the origin: its space is this scene's
+    ;((this.bottle.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(color)
+    this.drinkLen = secs
+    this.drinkT = 0
+  }
+
+  /** Carry no more than `n` guns (Pack Mule lost): the extra ones are dropped; if it was in your hands, up comes the first. */
+  dropTo(n: number): void {
+    if (this.order.length <= n) return
+    for (const g of this.order.slice(n)) { this.onDrop?.(g, this.snapshot(g)); this.forget(g) }
+    this.order.length = n
+    if (!this.order.includes(this.held.def.id)) { this.wantGun = this.order[0]; this.state = 'lower'; this.t = 0 }
+  }
+
+  // ---------------------------------------------------------------- the Armourer's Bench (Step 30)
+  isUpgraded(id: GunId): boolean { return !!this.guns.get(id)!.def.upgraded }
+  /** The gun goes onto the bench: out of your hands, up comes the next. */
+  handOver(id: GunId): void {
+    const i = this.order.indexOf(id)
+    if (i < 0 || this.order.length < 2) return
+    this.order.splice(i, 1)
+    this.wantGun = this.order[0]; this.state = 'lower'; this.t = 0
+  }
+  /** Back from the bench as `def` (upgraded), fully loaded, dark-finished, its sights glowing; carried per `order`. */
+  receive(id: GunId, def: GunDef, order: GunId[]): void {
+    const h = this.guns.get(id)!
+    h.plain = def
+    h.def = applyMods(def, h.mods)
+    this.finish(h, true)
+    this.takeGun(id, order)
+  }
+  /** A gun that has left your hands for good loses its upgrade. */
+  private forget(id: GunId): void {
+    const h = this.guns.get(id)!
+    if (!h.def.upgraded && !h.mods.length) return
+    const was = h.def.upgraded
+    h.def = h.plain = h.base
+    h.mods = []
+    this.showMods(h)
+    h.ammo = Math.min(h.ammo, h.def.mag)
+    if (was) this.finish(h, false)
+  }
+
+  // ---------------------------------------------------------------- dropped guns (Step 45)
+  /** A gun leaving your hands for good (swapped at a rack or the crate, Pack Mule lost): game.ts lays it on the ground. */
+  onDrop: ((id: GunId, snap: GunSnap) => void) | null = null
+  /** Everything about a carried gun that a drop keeps: rounds, its upgrade and its mods. */
+  snapshot(id: GunId): GunSnap {
+    const h = this.guns.get(id)!
+    return { ammo: h.ammo, spare: h.spare, plain: h.plain, mods: [...h.mods] }
+  }
+  /** Pick a dropped gun back up as it was; carried per `order` (one in your hands may be dropped in its place). */
+  pickUp(id: GunId, snap: GunSnap, order: GunId[]): void {
+    const h = this.guns.get(id)!
+    this.takeGun(id, order, false)
+    h.plain = snap.plain
+    h.mods = [...snap.mods]
+    h.def = applyMods(h.plain, h.mods)
+    this.showMods(h)
+    this.finish(h, !!h.plain.upgraded)
+    h.ammo = Math.min(snap.ammo, h.def.mag)
+    h.spare = snap.spare
+  }
+  /** Inventory (Step 58): put `n` loose rounds into a carried gun's spare. */
+  addSpare(id: GunId, n: number): void { const h = this.guns.get(id); if (h && n > 0) h.spare += Math.floor(n) }
+  /** Inventory (Step 58): drop one carried gun on the ground (never the last one); up comes the next if it was in hand. */
+  dropGun(id: GunId): boolean {
+    const i = this.order.indexOf(id)
+    if (i < 0 || this.order.length < 2) return false
+    this.onDrop?.(id, this.snapshot(id))
+    this.forget(id)
+    this.order.splice(i, 1)
+    if (this.held.def.id === id) { this.wantGun = this.order[0]; this.state = 'lower'; this.t = 0 }
+    return true
+  }
+  /** Rounds in the magazine and spare for a carried gun (the weapon wheel). */
+  ammoOf(id: GunId): [number, number] { const h = this.guns.get(id)!; return [h.ammo, h.spare] }
+  /** Last Stand (Step 66): carry exactly these guns with these mods, loaded (a saved campaign's kit on Continue). */
+  restoreKit(list: { id: GunId; mods: ModId[] }[]): void {
+    const ok = list.filter((g) => this.guns.has(g.id))
+    if (!ok.length) return
+    for (const { id, mods } of ok) {
+      const h = this.guns.get(id)!
+      h.plain = h.base
+      h.mods = MOD_ORDER.filter((m) => mods.includes(m) && MODS[m].fits.includes(id))
+      h.def = applyMods(h.plain, h.mods)
+      this.showMods(h)
+      this.refill(id)
+    }
+    this.order.length = 0
+    this.order.push(...ok.map((g) => g.id))
+    this.wantGun = this.order[0]; this.state = 'lower'; this.t = 0
+  }
+  /** The mods on a carried gun. */
+  modsOf(id: GunId): ModId[] { return [...(this.guns.get(id)?.mods ?? [])] }
+
+  /** Its name as carried (the bench's upgrade renames it). */
+  nameOf(id: GunId): string { return this.guns.get(id)!.def.name }
+
+  // ---------------------------------------------------------------- weapon mods (Step 44)
+  /** Fit `mod` to the gun in your hands, or to carried gun `id` (the shelf / Workshop has checked it fits and taken the cost). */
+  fitMod(mod: ModId, id?: GunId): void {
+    const h = id ? this.guns.get(id) : this.held
+    if (!h) return
+    if (h.mods.includes(mod)) return
+    h.mods.push(mod)
+    h.def = applyMods(h.plain, h.mods)
+    this.showMods(h)
+  }
+  /** Each fitted mod's part shown; the larger magazine makes the magazine (drum, cell) bigger. */
+  private showMods(h: Held): void {
+    for (const [m, p] of Object.entries(h.modParts)) p!.visible = h.mods.includes(m as ModId)
+    const big = h.mods.includes('mag')
+    const P = h.model.parts
+    if (P.mag) { if (h.def.id === 'coil') P.mag.scale.set(1, 1, big ? 1.35 : 1); else P.mag.scale.set(1, big ? 1.45 : 1, 1) }
+    if (P.pan) P.pan.scale.set(1, big ? 1.6 : 1, 1)
+  }
+  /** The upgraded look: every part darkened (blued and etched), and a faint glow at the front sight. */
+  private finish(h: Held, on: boolean): void {
+    h.model.root.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh || o.userData.glow || !(m.material as THREE.MeshStandardMaterial).isMeshStandardMaterial) return
+      if (on && !o.userData.plain) {
+        o.userData.plain = m.material
+        const c = (m.material as THREE.MeshStandardMaterial).clone()
+        c.color.multiplyScalar(0.42)
+        c.emissive = new THREE.Color(0x0a1c1e); c.emissiveIntensity = 1
+        m.material = c
+      } else if (!on && o.userData.plain) { m.material = o.userData.plain; delete o.userData.plain }
+    })
+    let glow = h.model.root.children.find((c) => c.userData.glow)
+    if (on && !glow) {
+      glow = new THREE.Mesh(new THREE.SphereGeometry(0.0035, 6, 4), new THREE.MeshBasicMaterial({ color: 0x9fffe8 }))
+      glow.userData.glow = true
+      glow.position.copy(h.model.muzzle).add(new THREE.Vector3(0, 0.022, 0.03))
+      h.model.root.add(glow)
+    }
+    if (glow) glow.visible = on
+  }
+
+  /** The guns carried, in swap order. */
+  get owned(): readonly GunId[] { return this.order }
+  /** Is this gun's ammunition full (magazine and at least its starting spare)? */
+  full(id: GunId): boolean { const h = this.guns.get(id)!; return h.ammo >= h.def.mag && h.spare >= h.def.spare }
+  /** A full load: magazine and spare. */
+  refill(id: GunId): void { const h = this.guns.get(id)!; h.ammo = h.def.mag; h.spare = Math.max(h.spare, h.def.spare) }
+  /**
+   * Take a gun off a rack (Step 26): carried in place of `order` (rules/racks.ts afterBuy decides), fully
+   * loaded, and brought up at once. The gun it replaces is put down (lowered first, as in a swap).
+   */
+  takeGun(id: GunId, order: GunId[], fill = true): void {
+    for (const g of this.order) if (!order.includes(g)) { this.onDrop?.(g, this.snapshot(g)); this.forget(g) }
+    this.order.length = 0
+    this.order.push(...order)
+    if (fill) this.refill(id)
+    this.wantGun = id
+    this.state = 'lower'
+    this.t = 0
+  }
+
   private equip(id: GunId): void {
     // put every moving part back (a swap can interrupt a reload half-way)
     for (const h of this.guns.values()) {
@@ -441,6 +679,8 @@ export class ViewModel {
       if (P.pump) P.pump.position.z = 0
       if (P.shell) P.shell.visible = false
       if (P.hammer) P.hammer.rotation.x = 0
+      if (P.slide) P.slide.position.z = h.model.parts.slide.userData.z ??= P.slide.position.z
+      if (P.mag) { P.mag.position.copy(P.mag.userData.home); P.mag.visible = true }
     }
     this.pendingReload = false
     this.held = this.guns.get(id)!
@@ -454,7 +694,7 @@ export class ViewModel {
   get gun(): GunDef { return this.held.def }
   get ammo(): number { return this.held.ammo }
   get spare(): number { return this.held.spare }
-  get busy(): boolean { return this.state !== 'ready' }
+  get busy(): boolean { return this.state !== 'ready' || this.drinkT >= 0 }
   /** 0 (hip) .. 1 (looking down the sights). */
   get ads(): number { return this.adsK }
 
@@ -468,12 +708,19 @@ export class ViewModel {
   private sunWorld = new THREE.Vector3(0, 1, 0)
 
   // ---------------------------------------------------------------- controls
+  /** Step 73: guns that are jammed (the trigger only clicks until a reload press clears it), and how long clearing takes. */
+  readonly jams = new Set<GunId>()
+  clearTime = 0.8
+  get jammed(): boolean { return this.jams.has(this.held.def.id) }
+  jam(): void { this.jams.add(this.held.def.id) }
+
   trigger(pressed: boolean, held: boolean): void {
     const d = this.held.def
     // a shotgun being loaded a shell at a time can fire as soon as there's one in it
     if (this.state === 'reload' && d.id === 'shotgun' && pressed && this.held.ammo > 0) { this.endShellLoad(); this.state = 'ready'; this.cooldown = 0 }
-    if (this.state !== 'ready' || this.cooldown > 0) return
+    if (this.state !== 'ready' || this.cooldown > 0 || this.drinkT >= 0) return
     if (!(pressed || (held && d.auto))) return
+    if (this.jammed) { if (pressed) this.ev.sound('dry'); return }
     if (this.held.ammo <= 0) {
       if (pressed) { this.ev.sound('dry'); this.reload() }
       return
@@ -484,6 +731,7 @@ export class ViewModel {
   private pendingReload = false
   reload(): void {
     const h = this.held
+    if (this.jammed) { if (this.state === 'ready') { this.state = 'clear'; this.t = 0 }; return } // Step 73: clear the jam first
     if (h.ammo >= h.def.mag || h.spare <= 0) return
     // pressed while working the bolt: do it straight after
     if (this.state === 'cycle') { this.pendingReload = true; return }
@@ -503,6 +751,14 @@ export class ViewModel {
     if (P.pump) P.pump.position.z = 0
   }
 
+  /** Lower what's held and raise `id` (going down: the revolver). */
+  switchTo(id: GunId): void {
+    if (this.held.def.id === id || !this.order.includes(id)) return
+    this.wantGun = id
+    this.state = 'lower'
+    this.t = 0
+  }
+
   swap(): void {
     if (this.state === 'lower' || this.state === 'raise') return
     const i = this.order.indexOf(this.held.def.id)
@@ -513,7 +769,7 @@ export class ViewModel {
 
   /** Between waves: spare ammo topped back up to at least the starting amount. */
   resupply(): void {
-    for (const h of this.guns.values()) h.spare = Math.max(h.spare, h.def.spare)
+    for (const h of this.guns.values()) if (h.def.ammo !== 'fuel') h.spare = Math.max(h.spare, h.def.spare) // no fuel from the stores (Step 41)
   }
 
   addAmmo(id: GunId, n: number): void {
@@ -531,28 +787,53 @@ export class ViewModel {
     // recoil: a shove into the shoulder and the muzzle climbing, sprung so it settles back (with a small
     // overshoot) instead of sliding back at a constant rate; a little random roll and sideways jump
     const K = KICK[id]
-    const v = 0.85 + Math.random() * 0.3
+    const v = (0.85 + Math.random() * 0.3) * this.kickMul
     this.kzv += K.back * v
     this.kpv += K.rise * v
     this.kr += (Math.random() - 0.5) * K.roll * 2
     this.ky += (Math.random() - 0.5) * K.roll
     // flash: a star facing you and a flame along the barrel, a different shape every shot
     this.flashT = 0
-    this.flash.visible = true
+    this.flash.visible = K.flash > 0
     this.flash.rotation.z = Math.random() * 6.28
-    this.flash.scale.setScalar(K.flash * (0.8 + Math.random() * 0.5))
-    this.flame.visible = true
+    this.flash.scale.setScalar(K.flash * (h.def.flashMul ?? 1) * (0.8 + Math.random() * 0.5)) // the muzzle cap (Step 44) hides most of it
+    this.flame.visible = K.flame > 0
     this.flame.rotation.z = Math.random() * 6.28
-    const fl = K.flame * (0.75 + Math.random() * 0.5)
+    const fl = K.flame * (h.def.flashMul ?? 1) * (0.75 + Math.random() * 0.5)
     this.flame.scale.set(fl * 0.45, fl * 0.45, fl)
-    this.flashLight.intensity = 6
+    this.flashLight.intensity = 6 * (h.def.flashMul ?? 1)
     // muzzle position in camera space for smoke / tracer
     this.flash.getWorldPosition(this.v)
     this.ev.shot(h.def, this.v.clone())
     // the action: the rifle's bolt and the shotgun's pump are worked by hand after every shot
-    if (id === 'rifle' || id === 'shotgun') { this.state = 'cycle'; this.t = 0 }
+    // (Rapid Fire, Step 31: the action works itself, and quick: no hand on the bolt between shots)
+    const bolt = h.def.feed === 'clip', pump = h.def.feed === 'tube'
+    if (this.rapid && (bolt || pump)) { this.cooldown = Math.min(h.def.interval, 0.2); this.ejectCase(id === 'shotgun' ? 'shell' : 'rifle') }
+    else if (bolt || pump) { this.state = 'cycle'; this.t = 0 }
     if (id === 'mg') { this.ejectCase('rifle'); this.panTo += (Math.PI * 2) / h.def.mag; this.ev.sound('pan_click', 0.25) }
     if (id === 'pistol') { this.cylTo += Math.PI / 3; if (P.hammer) P.hammer.rotation.x = 0.5 }
+    // self-loaders (Step 38): the slide or bolt runs back and throws the case
+    if (h.def.feed === 'box') { this.slideK = 1; this.ejectCase('pistol', undefined, new THREE.Vector3(1.1 + Math.random() * 0.4, 1.0 + Math.random() * 0.4, 0.15)); if (P.hammer) P.hammer.rotation.x = 0.5 }
+  }
+  /** Box-magazine guns: the slide's place, 1 = all the way back; it stays back on an empty pistol. */
+  private slideK = 0
+
+  /** The club or spade along its swing, u 0..1 (Step 42): up from below, raised, the blow at bashLand, through and away.
+   *  Poses in camera space: [x, y, z, tilt back (rx), tilt left (rz)]. */
+  private poseTool(t: THREE.Group, kind: MeleeId, u: number): void {
+    const L = this.bashLand
+    // the hand stays low (in camera space, x right, y up, z back); the tool's head does the travelling
+    const keys: [number, number[]][] = kind === 'club'
+      ? [[0, [0.32, -0.5, -0.4, 0, -0.3]], [L * 0.8, [0.26, -0.12, -0.42, 0.25, -0.6]], [L, [0.02, -0.2, -0.5, -0.3, 1.35]], [Math.min(0.9, L + 0.18), [-0.2, -0.32, -0.45, -0.5, 1.8]], [1, [-0.3, -0.7, -0.4, -0.6, 2]]]
+      : [[0, [0.2, -0.55, -0.4, 0, -0.1]], [L * 0.8, [0.14, -0.1, -0.42, 0.35, -0.15]], [L, [0.06, -0.2, -0.52, -0.9, 0.05]], [Math.min(0.9, L + 0.2), [0.05, -0.32, -0.48, -1.2, 0.1]], [1, [0.08, -0.75, -0.4, -1.3, 0.1]]]
+    let i = 0
+    while (i < keys.length - 2 && u > keys[i + 1][0]) i++
+    const [u0, a] = keys[i], [u1, b] = keys[i + 1]
+    let f = THREE.MathUtils.clamp((u - u0) / Math.max(1e-4, u1 - u0), 0, 1)
+    f = f * f * (3 - 2 * f)
+    const v = a.map((x, j) => x + (b[j] - x) * f)
+    t.position.set(v[0], v[1], v[2])
+    t.rotation.set(v[3], 0, v[4], 'ZXY')
   }
 
   private ejectCase(kind: CaseKind, from?: THREE.Vector3, dir?: THREE.Vector3): void {
@@ -575,7 +856,9 @@ export class ViewModel {
   // ---------------------------------------------------------------- per frame
   update(dt: number, lookYaw: number, lookPitch: number, cam: THREE.Camera): void {
     this.time += dt
-    this.t += dt
+    // Quick Hands (Step 29): the reload's whole timeline runs faster
+    const rdt = this.state === 'reload' ? dt / this.reloadMul : dt
+    this.t += rdt
     this.lastDt = dt
     this.cooldown = Math.max(0, this.cooldown - dt)
     const h = this.held
@@ -589,11 +872,11 @@ export class ViewModel {
 
     // aiming / sprinting blends
     const canAds = this.aiming && this.state !== 'reload' && this.state !== 'lower' && this.state !== 'raise' && !this.sprinting
-    this.adsK += ((canAds ? 1 : 0) - this.adsK) * Math.min(1, dt * (id === 'pistol' ? 14 : 11))
+    this.adsK += ((canAds ? 1 : 0) - this.adsK) * Math.min(1, dt * (h.def.hold === 'one' ? 14 : 11))
     this.sprintK += ((this.sprinting && this.state !== 'reload' ? 1 : 0) - this.sprintK) * Math.min(1, dt * 8)
     // sway lags behind the look direction
-    this.sway.x += (THREE.MathUtils.clamp(-lookYaw * 1.5, -0.06, 0.06) - this.sway.x) * Math.min(1, dt * 10)
-    this.sway.y += (THREE.MathUtils.clamp(-lookPitch * 1.5, -0.05, 0.05) - this.sway.y) * Math.min(1, dt * 10)
+    this.sway.x += (THREE.MathUtils.clamp(-lookYaw * 1.5, -0.06, 0.06) * this.swayMul - this.sway.x) * Math.min(1, dt * 10)
+    this.sway.y += (THREE.MathUtils.clamp(-lookPitch * 1.5, -0.05, 0.05) * this.swayMul - this.sway.y) * Math.min(1, dt * 10)
     // recoil springs (two half-steps keep them steady on a slow frame)
     const c = 2 * SPRING.zeta * Math.sqrt(SPRING.k)
     for (let i = 0; i < 2; i++) {
@@ -605,20 +888,51 @@ export class ViewModel {
     this.kr *= fade; this.ky *= fade
     // the revolver's cylinder turns a sixth and the hammer falls; the pan turns a step
     if (P.cyl) P.cyl.rotation.z += (this.cylTo - P.cyl.rotation.z) * Math.min(1, dt * 30)
-    if (P.hammer && id === 'pistol') P.hammer.rotation.x *= Math.exp(-dt * 12)
+    if (P.hammer && (id === 'pistol' || id === 'semi')) P.hammer.rotation.x *= Math.exp(-dt * 12)
+    if (P.slide && model.slideBack) {
+      const lock = h.def.hold === 'one' && h.ammo === 0 && this.state !== 'reload'
+      this.slideK = lock ? Math.max(this.slideK, 1) : this.slideK * Math.exp(-dt * 30)
+    }
     if (P.pan) P.pan.rotation.y += (this.panTo - P.pan.rotation.y) * Math.min(1, dt * 25)
 
     // ---- base placement: hip <-> sights
-    const hip = id === 'rifle' ? new THREE.Vector3(0.09, -0.105, -0.3) : id === 'pistol' ? new THREE.Vector3(0.09, -0.068, -0.3) : id === 'shotgun' ? new THREE.Vector3(0.09, -0.1, -0.24) : new THREE.Vector3(0.12, -0.15, -0.14)
-    const sights = id === 'rifle' ? new THREE.Vector3(0, -model.sightY, -0.25) : id === 'pistol' ? new THREE.Vector3(0, -model.sightY, -0.26) : id === 'shotgun' ? new THREE.Vector3(0, -model.sightY, -0.2) : new THREE.Vector3(0, -model.sightY, -0.06)
+    const hip = this.v.fromArray(HOLD[id].hip)
+    const sights = this.v2.set(0, -model.sightY, HOLD[id].sightZ)
     const a = this.adsK
-    const pos = this.v.copy(hip).lerp(sights, a)
+    const pos = hip.lerp(sights, a)
     const rot = new THREE.Euler(0, (1 - a) * 0.06, 0, 'YXZ')
     // breathing + walking bob (much less when aiming)
     const bobK = (1 - a * 0.85) * this.moving
     pos.x += Math.sin(this.stride * Math.PI) * 0.012 * bobK + this.sway.x * (1 - a * 0.7)
     pos.y += -Math.abs(Math.cos(this.stride * Math.PI)) * 0.01 * bobK + Math.sin(this.time * 1.6) * 0.002 * (1 - a * 0.6) + this.sway.y * (1 - a * 0.7)
     rot.z += Math.sin(this.stride * Math.PI) * 0.02 * bobK
+    // melee jab (Step 11): pulled back, driven forward and up, then home
+    for (const b of this.bayonets) b.visible = this.meleeTool === 'bayonet'
+    let tool: THREE.Group | undefined
+    if (this.bashT >= 0) {
+      this.bashT += dt
+      const u = Math.min(1, this.bashT / this.bashLen)
+      const k = swingCurve(u)
+      if (this.bashT >= this.bashLen) this.bashT = -1
+      tool = this.tools[this.bashTool]
+      if (tool) {
+        // club / spade (Step 42): the gun drops away low left in the left hand, the right swings the tool
+        const e = Math.min(1, u / 0.12, (1 - u) / 0.2)
+        pos.y -= 0.36 * e; pos.x -= 0.16 * e; rot.x -= 0.5 * e; rot.z += 0.4 * e
+        this.poseTool(tool, this.bashTool, u)
+      } else if (this.bashTool === 'bayonet' && (BAYONET_GUNS.includes(id) || h.def.lug)) {
+        // a straight thrust: further forward, the muzzle level
+        pos.z -= 0.3 * k; pos.y += 0.015 * k; pos.x -= 0.03 * k
+        rot.x += 0.06 * k; rot.z += 0.08 * k
+      } else {
+        pos.z -= 0.16 * k; pos.y += 0.04 * k; pos.x -= 0.05 * k
+        rot.x += 0.35 * k; rot.z += 0.3 * k
+      }
+    }
+    for (const t of Object.values(this.tools)) t.visible = t === tool
+    // out of breath: the gun heaves (Step 10)
+    pos.x += Math.sin(this.time * 2.3) * 0.006 * this.winded
+    pos.y += Math.sin(this.time * 4.6) * 0.007 * this.winded
     // sprint: gun down and across
     pos.x -= this.sprintK * 0.05; pos.y -= this.sprintK * 0.06
     rot.y += this.sprintK * 0.6; rot.x -= this.sprintK * 0.35; rot.z += this.sprintK * 0.3
@@ -628,7 +942,7 @@ export class ViewModel {
     rot.x += this.kp
     rot.z += this.kr
     rot.y += this.ky
-    if (id === 'mg') { const j = Math.min(1, this.kz * 30); pos.x += (Math.random() - 0.5) * 0.004 * j; pos.y += (Math.random() - 0.5) * 0.004 * j }
+    if (h.def.auto) { const j = Math.min(1, this.kz * 30); pos.x += (Math.random() - 0.5) * 0.004 * j; pos.y += (Math.random() - 0.5) * 0.004 * j }
 
     // ---- default hand places (in gun space)
     const handR = this.v2.copy(model.gripR)
@@ -680,10 +994,22 @@ export class ViewModel {
         }
       }
     } else if (this.state === 'reload') {
-      const k = this.reloadTimeline(dt, handR, handL, pos, rot)
+      const k = this.reloadTimeline(rdt, handR, handL, pos, rot)
       showL = k
+    } else if (this.state === 'clear') {
+      // Step 73: clearing a jam: the gun rolled over, a hard yank at the action, a shake, and back
+      const T = this.clearTime * this.reloadMul, u = Math.min(1, this.t / T)
+      const roll = Math.sin(Math.PI * u)
+      rot.z -= roll * 0.55; pos.x -= roll * 0.03; pos.y -= roll * 0.03
+      const yank = seg(u, 0.35, 0.45) - seg(u, 0.55, 0.7)
+      pos.z += yank * 0.03
+      if (u > 0.6 && u < 0.8) rot.x += Math.sin(this.t * 60) * 0.02
+      this.cue(this.t, 0.3 * T, 'bolt_up')
+      this.cue(this.t, 0.4 * T, 'bolt_back')
+      this.cue(this.t, 0.6 * T, 'bolt_fwd')
+      if (u >= 1) { this.jams.delete(id); this.state = 'ready' }
     } else if (this.state === 'lower' || this.state === 'raise') {
-      const d = 0.28
+      const d = 0.28 * (h.def.swap ?? 1) // a sling (Step 44) brings it up faster
       const u = Math.min(1, this.t / d)
       const down = this.state === 'lower' ? seg(u, 0, 1) : 1 - seg(u, 0, 1)
       pos.y -= down * 0.3
@@ -698,13 +1024,37 @@ export class ViewModel {
       }
     }
 
+    // ---- a Field Tonic (Step 29): the gun drops out of the way while the bottle comes up, tips, and is tossed
+    if (this.drinkT >= 0) {
+      this.drinkT += dt
+      const u = this.drinkT / this.drinkLen
+      const down = seg(u, 0, 0.15) - seg(u, 0.82, 1)
+      pos.y -= down * 0.34
+      rot.x -= down * 0.7
+      const b = this.bottle
+      b.visible = u < 0.9
+      // up from below to the mouth, tip back, then flung down and away to the right
+      const up = seg(u, 0.05, 0.3), tip = seg(u, 0.3, 0.62), toss = seg(u, 0.66, 0.9)
+      b.position.set(0.07 + toss * 0.4, -0.5 + up * 0.38 - toss * 0.55, -0.55 + up * 0.12)
+      b.rotation.set(-0.2 + tip * 1.9 + toss * 1.2, 0, 0.15 - toss * 1.5)
+      if (u >= 1) { this.drinkT = -1; b.visible = false }
+    }
+
     // ---- apply
+    if (P.slide && model.slideBack) P.slide.position.z = P.slide.userData.z + this.slideK * model.slideBack
     this.rig.position.copy(pos)
     this.rig.rotation.copy(rot)
     model.root.position.set(0, 0, 0)
     this.armR.hand.position.copy(handR)
     this.armL.hand.position.copy(handL)
     this.armL.hand.visible = showL
+    if (tool) {
+      // the right hand holds the tool's grip
+      this.rig.updateMatrixWorld(true)
+      tool.updateMatrixWorld(true)
+      this.armR.hand.position.copy(model.root.worldToLocal(tool.localToWorld(new THREE.Vector3(0, 0, 0))))
+      handR.copy(this.armR.hand.position)
+    }
     this.gunHandR.copy(handR)
     this.gunHandL.copy(handL)
     this.gunHandLOn = showL
@@ -721,7 +1071,7 @@ export class ViewModel {
     if (this.arms && this.drawArms) {
       const onR = handR.distanceTo(model.gripR) < 0.01, onL = showL && handL.distanceTo(model.gripL) < 0.1
       this.arms.pose(dt, this.adsK, this.armR.hand.getWorldPosition(new THREE.Vector3()), this.armL.hand.getWorldPosition(new THREE.Vector3()), model.root,
-        onR, onL, showL, id === 'pistol', [!showL ? 'loose' : onL ? (id === 'pistol' ? 'grip' : 'cradle') : 'loose', onR ? 'trigger' : 'loose'])
+        onR, onL, showL, h.def.hold === 'one', [!showL ? 'loose' : onL ? (h.def.hold === 'one' ? 'grip' : 'cradle') : 'loose', onR ? 'trigger' : 'loose'])
     }
     const wr = this.armR.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))
     const wl = this.armL.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))
@@ -763,7 +1113,7 @@ export class ViewModel {
     const P = h.model.parts
     const id = h.def.id
     const t = this.t
-    if (id === 'rifle') {
+    if (h.def.feed === 'clip') {
       // open bolt (0.5) -> clips (0.75 each) -> close bolt (0.5)
       const open = 0.55, per = 0.8, close = 0.5
       const nC = this.reloadPlan.clips
@@ -890,6 +1240,42 @@ export class ViewModel {
       if (t >= total) { this.state = 'ready'; P.top.rotation.x = 0 }
       return lk > 0.02
     }
+    if ((h.def.feed === 'box' || h.def.feed === 'fuel') && P.mag && h.model.magOut) {
+      // a box magazine (Step 38): tip the gun, the empty slides out and drops, the left hand fetches a full one
+      // and pushes it home; if it ran dry, the slide (or the cocking knob) is pulled back and let go
+      const total = h.def.reload
+      const one = h.def.hold === 'one'
+      const tilt = seg(t, 0, 0.2) - seg(t, total - 0.25, total)
+      rot.z += tilt * (one ? 0.35 : 0.3)
+      rot.x += tilt * 0.12
+      pos.x -= tilt * 0.03
+      const home = P.mag.userData.home as THREE.Vector3
+      const outT = seg(t, 0.15, 0.4), inT = seg(t, total * 0.45, total * 0.72)
+      const away = (1 - inT) * (t < total * 0.45 ? outT : 1)
+      P.mag.position.copy(home).addScaledVector(h.model.magOut, away * 0.12)
+      P.mag.visible = !(t > 0.4 && t < total * 0.45)
+      this.cue(t, 0.15, 'mag_out')
+      // the left hand: off to the pouch, back with the magazine, then (two-handed guns) back to the grip
+      const fetch = seg(t, 0.3, total * 0.45) - seg(t, total * 0.72, total * 0.85)
+      const magAt = P.mag.position.clone().addScaledVector(h.model.magOut, one ? 0.1 : 0.14)
+      const pouch = new THREE.Vector3(-0.12, -0.2, 0.1)
+      handL.lerp(t < total * 0.45 ? pouch : magAt, fetch)
+      this.cue(t, total * 0.7, 'mag_in')
+      if (t >= total * 0.72 && t - this.lastDt < total * 0.72) {
+        const n = this.reloadPlan.toAdd
+        h.ammo += n
+        h.spare -= n
+      }
+      if (this.reloadPlan.wasEmpty) {
+        const r0 = total * 0.82
+        // a pistol's slide stays locked back until it's let go; a knob is pulled back from forward
+        if (t < r0 + 0.12) this.slideK = one && t < r0 ? 1 : Math.max(this.slideK, seg(t, r0, r0 + 0.08))
+        this.cue(t, r0, 'slide_back')
+        this.cue(t, r0 + 0.12, 'slide_fwd')
+      }
+      if (t >= total) { this.state = 'ready'; P.mag.position.copy(home); P.mag.visible = true }
+      return one ? fetch > 0.02 : true
+    }
     // machine gun: lift the pan off, new one on
     const total = h.def.reload
     const tilt = seg(t, 0, 0.3) - seg(t, total - 0.3, total)
@@ -911,7 +1297,10 @@ export class ViewModel {
     return true
   }
 
+  /** Looking through a scope (Step 39): the scope view is drawn instead of the gun. */
+  scoped = false
   render(renderer: THREE.WebGLRenderer, aspect: number): void {
+    if (this.scoped) return
     if (this.camera.aspect !== aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix() }
     renderer.autoClear = false
     renderer.clearDepth()
@@ -920,3 +1309,19 @@ export class ViewModel {
   }
 }
 
+
+/** A stoppered tonic bottle for the drink (body coloured by the tonic, a paper label, a cork). */
+function makeBottle(): THREE.Group {
+  const g = new THREE.Group()
+  const glass = new THREE.MeshStandardMaterial({ color: 0x3e7a52, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.85 })
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.03, 0.12, 12), glass)
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.024, 0.05, 10), glass)
+  neck.position.y = 0.085
+  const label = new THREE.Mesh(new THREE.CylinderGeometry(0.0305, 0.0305, 0.05, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0xd8ceb0, roughness: 0.9 }))
+  label.position.y = -0.01
+  const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.011, 0.02, 8), new THREE.MeshStandardMaterial({ color: 0x8a6a44, roughness: 1 }))
+  cork.position.y = 0.118
+  g.add(body, neck, label, cork)
+  g.visible = false
+  return g
+}

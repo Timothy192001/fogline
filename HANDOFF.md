@@ -9,10 +9,774 @@ npm install
 npm run dev        # http://localhost:47330 (phone on same Wi-Fi: http://<computer-ip>:47330)
 npm run check      # type-check
 npm test           # node tests
+npm run sim        # Hold the Line with no graphics: how far each simulated player gets (tools/sim.ts)
 npm run build      # static site in dist/ (upload dist/ to any host)
 npm run package    # builds and zips dist/ into fogline-web.zip for itch.io / CrazyGames
 ```
-Screenshots for checking: `npm run build && npx vite preview --port 47330` then `node tools/shots/shot.cjs <name> [phone] [js]`.
+Screenshots for checking: `npm run build && npx vite preview --port 47330` then `node tools/shots/shot.cjs <name> [desktop|phone|portrait] [js]`
+(options at the top of the file; it also prints the frame's triangles and draw calls). Baseline shots: `reference/baseline/`.
+
+**Tests:** `npm test` runs every `*.test.ts` under `src/` (`tools/run-tests.mjs`, Node 22.6+ type stripping). Game
+rules with no picture (waves, Pay, loot, saves...) live in plain files that don't import `three` or touch the page
+(`src/game/rules/` and similar), each with a `*.test.ts` next to it. No TS `enum`s or constructor parameter
+properties in those files, and imports end in `.ts`.
+
+**Game state (`src/game/state.ts`):** one `StateMachine` (`game.state`) for title / modeSelect / playing / break /
+paused / gameOver (and campaignDay / campaignNight later). `game.started` and `game.over` read it. Title > Play opens
+the mode screen (Hold the Line; Last Stand, marked early, Step 56). `?mode=hold` (or `?test`) skips the menus; `?mode=stand`
+continues the saved Last Stand campaign (or starts one) once everything has loaded.
+
+**Save file (`src/game/save.ts`):** `gameSave()` is one versioned JSON under `fogline.save.v1` (best, tutorial tips
+done, records). Old `fogline.best` is read in. Blocked storage (iframes, Safari) falls back to memory with no
+errors (`SafeStore`). Add fields to `SaveData` + `migrate()` and a test in `save.test.ts`. Settings stay under
+`fogline.settings.v1` (engine/settings.ts), already safe the same way.
+
+**Events (`src/game/events.ts`):** `bus.on('zombieKilled', fn)` etc. Events: `shotFired` (combat), `zombieHit` /
+`zombieKilled` (combat for the player, squad.ts for the squad; `by`, `weapon`, `part`), `waveStart` / `waveEnd` (waves.ts),
+`playerHurt` (game.ts), `noise` (every gunshot, flares, near shell bursts). `NOISE` table at the top: how far each sound
+carries. `?debug` logs every event to the console. `game.events` is the bus (test hook).
+
+**Debug (`?debug`, `src/game/debug.ts`):** overlay with fps, game ms, triangles, draw calls, zombies alive / pooled,
+squad, state, wave, position and the last 5 events. Keys (or the panel's buttons on phones): N next wave, K kill all,
+Y all guns, F fog off. Later steps add keys with `debugKey()`. Nothing is created without `?debug`.
+
+**Perf check (`npm run perf`, `tools/perf-check.cjs`):** builds, opens 5 phone views at Medium (front, along the
+trench both ways, over the top, mid-wave 5), writes `reference/perf.json`, fails if a view is over
+`reference/perf-budget.json`. Judges triangles and draw calls only (headless frame times mean nothing). `--no-build`,
+`--only front,mid5`.
+
+**Headless play checks (tip):** open the page with a phone context (`hasTouch: true, isMobile: true`). A desktop
+context has no pointer lock, so the game isn't "live": the squad, needs and nerve don't update. Drive the game
+through `window.fogline` (e.g. `giveOrder('hold')`, `debugDawn()`, `useItem('manual')`) and wait on `g.time` (the
+headless clock runs at roughly a quarter of real time). Buttons are clicked with `$eval(sel, e => e.click())`.
+
+**Phone budget (plan Step 9, Dec 11):** 480k triangles / 270 draw calls on phone Medium in every `npm run perf` view
+(`reference/perf-budget.json`). Two fixes got it there with room to spare (worst view 498k / 282 -> 443k / 223):
+- Skinned bodies used `frustumCulled = false`, so all 24 soldiers and every zombie were drawn every frame, behind
+  you too, and again into the moon's shadow map. `roomySphere()` in `engine/character.ts` gives each body a bind-pose
+  sphere x2.2 (`ROOMY`), big enough for running, crawling or lying dead, and turns culling on.
+- Helmets, caps and scarves (`userData.gear`, gear.ts) now cast a shadow only when their body does (high detail,
+  within 3.5 m for the squad); before, every soldier's helmet in the 60 m shadow box cast one on its own (~33 draws).
+- **Areas** (`src/game/areas.ts`, rules in `rules/areas.ts`, tested): new parts of the map register with
+  `game.areas.add({ id, box, enclosed, seenFrom, door }, group)` and are hidden when they can't be seen (rooms unless
+  you're in them or at the door; open areas past `AREAS.farCull` = 170 m). Nothing is registered yet: the current
+  map didn't need it once the two fixes were in.
+
+**Stamina (`src/game/stamina.ts`, Step 10):** `game.stamina`. Sprint drains it (~7 s), climbing a little; swings and vaults
+call `spend()`. Empty: no sprint until 30, aim drifts with each breath (look offset in game.ts), the view-model gun heaves
+(`vm.winded`), heavy breathing (soundscape `winded`). Hairline bar under health (`hud.setStamina`), hidden when full.
+
+**Melee (`src/game/melee.ts`, rules in `rules/melee.ts`, Step 11):** rifle-butt strike on V / middle mouse, phone MELEE
+(`.tb.melee`), controller right stick click (crouch is B only now). Lands `windup` s after the press on the nearest live
+zombie within `reach` and `cone` of where you face; the crosshair on its head = head blow (kills shamblers, runners,
+crawlers; never tanks). Shoves it back, `swing` sound (code-made, sfx.ts), view-model jab (`vm.bash`) and a torso twist in
+third person (`third.bash`). Emits zombieHit / zombieKilled with weapon 'melee'. `horde.debugSpawn(kind, x, z)` puts a
+zombie anywhere (tests, debug).
+
+**Movement noise (`src/game/footnoise.ts`, Step 12):** a `noise` event every 0.45 s while moving (sprint / walk / crouch /
+ladder) and on landing. `?debug` shows a fading ring of the radius under you and the last noise in the panel. Crouch-walk
+is 1.8 m/s (was 1.5, `FPS.crouch`).
+
+**Vaulting (`rules/vault.ts`, Step 13):** jump while facing something 0.45-1.25 m high within ~1 m: `findVault()` plans
+over it (if it drops again within 1.6 m) or up onto it (the parapet from the fire step). `FpsPlayer.startVault()` (engine,
+small addition) moves you along `vaultArc` in 0.55 s, tucked (crouched) in the middle; costs stamina, makes a landing
+noise and a scrape. Back from the parapet into the trench is just walking off the edge.
+
+**Camera and aim (Step 14):** shoulder swap on X / phone ◧ (top right) / d-pad left-right, saved as `settings.leftShoulder`;
+third.ts eases `sideK` across, and its existing wall test keeps the camera out of the trench walls. Aiming over the shoulder
+zooms per gun (`HeldState.aimFov` = the gun's `adsFov` + 4, max 56). Settings: Look speed aiming (x0.7 default; replaces
+the old fixed x0.5 for touch aiming), Touch look speed, Controller look speed, Camera on left shoulder.
+
+**Downed and revive (Step 15):** at 0 health in Hold the Line you go down (`game.goDown`): crouched crawl at 35% speed,
+switched to the revolver (`vm.switchTo`), no sprint / jump / melee / use, red-grey edges and a bleed-out count
+(`hud.setDowned`), sound muffled (`audio.muffle`, a master low-pass in mixer.ts), heart pounding. `squad.sendMedic()` sends
+the nearest free man within 70 m: he runs over (`Soldier.errand`), kneels 4 s, you get up with 40 hp, he runs back. Nobody
+can come, or you bleed out: game over ("Times downed" on the card). Hits while down cost bleed time. Events:
+`playerDowned`, `playerRevived`. `game.selfRevive` = Second Wind (Step 29).
+
+**Interaction (Step 16):** everything usable registers with `game.interact.add({id, at, radius|inReach, enabled, label,
+button, cost, hold, use})` (src/game/interact.ts). Of what is in reach, the one you face wins (rules/interact.ts, tested).
+Hold-to-use shows a ring (`hud.setHold`). Mounted guns and pick-ups use it now (`registerUsables` in game.ts); doors,
+buys and the wall chalk (Steps 19-25) should too. Keys: E or F, phone context button, controller LB (X stays reload).
+
+**Controls and haptics (Step 17):** desktop keys live in src/engine/keymap.ts (`DEFAULT_KEYS`, plus fixed extras: arrows,
+Ctrl, F, 1 / 2, Esc). Settings > Keys rebinds one (a key already in use swaps over). `input.device` says what was used
+last (kb / touch / pad) and `input.buttonName('use')` gives the right name for prompts (E, LB...). Controller layout and
+names: gamepad.ts `PAD_MAP` / `PAD_NAMES` (grenade = RB, ready for Step 51). Phone: Settings > Move stick on the right
+mirrors the whole layout (`.touch.mirror` in style.css; button labels sit in a <span> so they flip back), Button size
+small / normal / large (`scale`, anchored to each button's corner). `npm run touch-layout` (needs the preview server on
+47330) checks 360x640 and 430x932 both ways round for overlaps; `--shots` saves pictures to reference/touch/.
+Vibration: engine/haptics.ts, at most 8 a second, on heavy guns / hits / going down / your kills; Settings > Vibration.
+
+**First-time tips (Step 18):** src/game/tutorial.ts shows the five tips in rules/tips.ts (move, fire, reload, use, melee)
+when each is useful, one at a time, each until you do the thing or 9 s pass. Seen tips are saved in `tipsDone`
+(save.ts); How to play > "Show the tips again next game" clears them. Off with ?test. Texts follow the device and the
+player's own keys. A new tip later: add it to `TIPS` and `tipText`, and mark it done where the action happens.
+
+**Pay (Step 19):** src/game/economy.ts. `game.wallet` (`Wallet`: pay, earned, spent; `earn`, `spend`, `canAfford`).
+Every purchase must go through `wallet.spend(cost, why)`, which returns false and takes nothing if you can't afford it.
+`wirePay` pays your own hits (once per trigger pull) and kills from the bus in Hold the Line; each change is a `pay`
+event. ?debug: M gives +5000 Pay (P is pause, so not P as the plan said).
+
+**Pay on the HUD (Step 20):** `hud.showPay / setPay / payFloat` (hud.ts), `.pay` in style.css: above the ammo on desktop,
+top right on sideways phones, under the health bar upright (under the ammo when the stick is on the right). Awards
+close together add into one floating number; spends float red. Wave report and game-over card show Pay earned.
+The tutorial's tip box is `.coach` (`.tip` is the HUD's own "Reloading…" line).
+
+**Barricades (Step 21):** rules in src/game/rules/barricade.ts (`BARRICADE`: where, layers, tear times by kind, repair
+time, share of zombies that go for one, climb speeds, Pay cap per wave; `Barricades` state, tested). Looks and falling
+bags: src/game/barricades.ts (`game.barricades`; 2 draw calls: instanced bags, merged frames). The horde gets
+`horde.barricades` hooks in Hold the Line: zombies pick one at spawn (`goals`), shuffle to it, `tear` state pulls a
+layer every few seconds (or swipes at someone right behind it), then climb through fast; others climb the parapet
+anywhere at about half speed. Rebuild: hold use on the fire step within 1.5 m (interact usable `barricade<i>`).
+Squad shoots tearing zombies before advancing ones. ?debug shows the layers; `horde.debugSpawn(kind, x, z, goBarricade)`.
+Sandbags everywhere now use 4 lengthwise segments (80 triangles), to pay for this.
+
+**Gates (Step 22):** rules in src/game/rules/gates.ts (`GATES`: which spans start open, the gates, their cost and what
+they open; `GateState`, tested). src/game/gates.ts builds each gate (plank barrier, a collision box pushed into
+`map.walk.boxes`, removed on opening), registers a BUY usable (Pay through `wallet.spend`), and topples it when bought.
+`horde.limits = gates.state` in Hold the Line: zombies spawn only in front of open spans and stay inside the open stretch
+in the trench. The test gate shuts off the west end of the line at x = -52 (750 Pay). Open gates last one game.
+
+**Trenches behind (Step 23):** shape and routes in src/game/rules/trenchnet.ts (`NET`: comm-trench centre line,
+support trench, breach, floor, `slots` kept for the rack / ammo / tonic / generator, share of zombies from behind;
+`netRects`, `netWalls`, `netGraph`, `route`, `clampToNet`, tested). map.ts cuts them into the ground (the back ground
+grid gets the trench edges as grid lines, cells inside are left out), splits the fire trench's back wall at the way in,
+builds walls / posts / floor / duckboards / lanterns / the breach slope, and `groundAt` / `inTrench` know them.
+Gate `comm` (1000 Pay, rules/gates.ts, `facing: 'z'`) at the way in opens area `support`; then ~30% of zombies come
+from behind (`horde.behind`): to the breach, down the slope (`climb` with `down`), then `path` state along the route
+graph to the fire trench (or to you, if you're back there). Squad soldiers don't shoot at anything behind the back wall.
+?debug: `horde.debugSpawnBehind(kind, x, z)`. `npm run perf` has two new views (support, comm).
+Sandbag chunks are now 10 m, plain boxes past 18 m (busy-wave headroom).
+
+**HQ dugout (Step 24):** shape in src/game/rules/dugout.ts (`DUGOUT`: stairs, doorway, room, `slots` for the
+Armourer's Bench and a Field Tonic; `dugoutFloor`, `underRoof`, tested). map.ts: `groundAt` / `inTrench` know it, the
+stair cut is a hole in the back ground, the support trench's back wall is open there, and the ceiling lantern is one of
+the lanterns fires.ts lights. src/game/dugout.ts builds the open cut, steps, doorway and blanket (gathers aside when
+bought), and the room (walls, frames, bunks, map table, telephone, gramophone, candles) as a handful of merged meshes,
+drawn only from inside or within 5 m of the door (`areas.add`, enclosed). Gate `hq` (1250 Pay) is a door at the
+doorway. Under the roof the sound is fully boxed in (soundscape.ts) and there's no rain (`atmo.indoors`).
+Note: the dugout is under the open ground at x -16..-8, z 44..51; nothing walks on the surface there now (zombies from
+behind come to x 12..36), but `groundAt` there is the room floor.
+
+**Ruined farm (Step 25):** shape in src/game/rules/ruin.ts (`RUIN`: a walled compound x -42..-20, z -66..-55, two
+farmhouse rooms and a barn split by inside walls with doorways, one door at x -24 facing the x -21 wire lane, five
+`breaches`, `slots` for the Quartermaster's Crate, a rack, a tonic post, the cellar hatch and the fire; `dropBias` for
+Step 31; tested, including a walk round the inside walls). It replaces the lone farm wall: field.ts builds it into
+the field's existing stone / posts / hulk meshes (bricks have a world-space brick texture), so it adds no draw calls.
+The ground inside is levelled (`outsideHeight` blends to a flat floor). Collision: every wall stretch is a box 2.4 m
+high, so nothing in it can be vaulted. src/game/ruin.ts (`RuinDoor`): a concertina coil across the door with a box
+behind it; gate `ruin` (1500 Pay, `kind: 'wire'` in rules/gates.ts) is bought with the use key from either side, the
+coil springs apart and the box goes. Inside it's very dark: fog thickens and sky / moon / environment light drop
+(`RUIN.dark`) as you go in; the fire inside is one of the lanterns fires.ts lights. Zombies (waves.ts): while you're
+inside (`horde.ruinHot`), 60% of new ones come out of the fog all round the ruin; any going for you climb in over the
+nearest breach (`hops`, 1.5 s) or walk in at the cut door, keep inside the walls and go round by the inside doorways
+(`ruinWaypoint`); others walk round the ruin, not through it (`skirtRuin`). `npm run perf` has views ruin and ruin-out.
+
+**Weapon racks (Step 26):** rules in src/game/rules/racks.ts (`RACKS`: prices, ammo at half price, carry 2 guns,
+ammo box 50 Pay in Hold the Line, and the four spots: rifle at x -9 and shotgun at x 21 on the fire trench's back
+wall, revolver in the support line, Lewis gun in the ruin; `rackOffer`, `afterBuy`, tested). src/game/racks.ts builds
+each rack (plank board, the gun on two pegs, its outline chalked round it, traced from the gun's own triangles) as one
+baked mesh (pickups.ts `bake`), and registers a BUY usable that works only once its area is open. Buying a gun when
+you carry two swaps out the one in your hands (`vm.takeGun`); at a rack for a gun you carry, you buy a full load. In
+Hold the Line the free Lewis gun and shotgun are gone (`pickups.setFreeGuns`); their boxes stay as ammunition.
+Note: the free top-up of spare ammo between waves (`vm.resupply`) is unchanged for now; balance is Step 98.
+
+**Quartermaster's Crate (Step 27):** rules in src/game/rules/crate.ts (`CRATE`: 950 Pay, 3 s roll, 10 s to take,
+moves after 4-9 uses, the weighted `table`, three `spots`; `pickGun` never gives a gun you carry; `CrateState` is the
+whole idle / rolling / offer / sinking / rising cycle, tested with a seeded roll, including the odds over 100 000 rolls).
+src/game/crate.ts: the crate (baked box, a stencilled lid that swings open), one baked mesh per gun shown above it
+while it rolls and on offer, a red flare sprite beside it, and the sounds (lid creak, ticks, slam + a whistle down the
+line, a gurgle as it sinks). Taking the gun works like a rack (swaps out what you hold if you carry two). It only moves
+to spots in open areas; the HUD says when it has moved. Rare guns join the table when Steps 38-41 make them.
+
+**Field generator (Step 28):** rules in src/game/rules/power.ts (`POWER`: hold 3 s, cough time, how fast the lamps
+come on, where the lamps hang; `PowerState` with `on`, `lampOn`, `objective`; tested). src/game/generator.ts: the
+generator at `NET.slots.generator` in the support line (baked body, a spinning flywheel, a collision box), the hold-use
+START prompt, two coughs (`engine_cough`) then the running loop (`engine`; both made in code in sfx.ts), and 17
+electric lamps along the fire trench and support line (2 instanced meshes + 1 cable line, so 3 draw calls) that come on
+outward from it; each joins fires.ts's lantern list (`addLamp`) so the 2 nearest light up for real. Steps 29, 30 and
+32 check `game.generator.power.on`. HUD: `hud.setObjective` shows "Start the generator" (top left; on phones under the
+pause button) in Hold the Line until it runs; tools/touch-layout.cjs checks it too.
+
+**Field Tonics (Step 29):** rules in src/game/rules/tonics.ts (`TONICS`: the six tonics with price, blurb, badge
+letters and colour; `numbers` behind them; four `posts`, one per area; `rollPosts` puts four different tonics on
+them each game; `TonicSet` buys (power first, then Pay), loses them all, and gives the `effects`; tested). src/game/
+tonics.ts: each post (baked post + bottle crate, a painted name board that glows with power, a bulb), the DRINK prompt
+("no power" before the generator runs), cork / gulp / breath (made in code in sfx.ts) and `vm.drink` (gun down, a bottle
+up, tipped, tossed). game.ts `applyTonics`: reload speed (`vm.reloadMul`), sway and kick (`vm.swayMul`, `vm.kickMul`,
+combat's camera kick), stamina (`drainMul`, `refillMul`), Iron Ration in `hurt`, Second Wind as `selfRevive`, Pack
+Mule as `game.carry` (racks and crate use it; `vm.dropTo` drops the third gun when it's lost). Downed: all lost.
+Badges sit above the health bar (beside it on phones).
+Draw calls: each post is 3 (body, board, bulb); mid5 is at ~251 of 270, so later steps should merge where they can.
+
+**Armourer's Bench (Step 30):** rules in src/game/rules/armourer.ts (`ARMOURER`: 5000 Pay, 4 s work, 15 s to take
+it back or it's gone, and one upgrade `lines` entry per gun: name, damage scale, magazine, spare, report pitch;
+`upgrade(def)` makes a new GunDef with `upgraded` and `pitch`; `BenchState`; tested). src/game/bench.ts: the bench
+against the dugout's west wall (baked; a spinning grinding wheel, sparks as Points, a lamp lit with power), drawn only
+with the dugout room (`areas`, as is the dugout's tonic post). Hand over the gun in your hands (not your only one):
+`vm.handOver`; take it back: `vm.receive` swaps in the upgraded def (combat reads damage, name, magazine from it; the
+report plays at `pitch`), darkens the gun's materials and adds a glowing front sight. A gun that leaves your hands for
+good (rack, crate, Pack Mule lost) goes back to plain (`vm.forget`).
+
+**Drops (Step 31):** rules in src/game/rules/drops.ts (`DROPS`: 4% of your kills, at most 4 a round, 12 s apart,
+twice as likely in the ruined farm; they lie 30 s, flash from 20 s; six kinds with weights and what the officer says;
+`DropRules`, `Buffs`, `dropShow`; tested). src/game/drops.ts: a pool of 6 sprites, each a painted medallion over a
+glow, bobbing; walk into one to take it (`Game.takeDrop`). Resupply fills every gun; Double Pay sets `wallet.bonus`
+(drop pay itself is never doubled); Sharp Steel sets `combat.sharp` (every hit kills, bayonet too); Rapid Fire sets
+`vm.rapid` (rifle and shotgun skip the bolt/pump, 0.2 s between shots); Barrage walks 10 shells (`sound.strike`)
+along no-man's-land and kills everything out past the front wall (not in the ruin) for 400; Sapper's Work rebuilds
+every barricade for 200. Timed ones show as emptying rings top centre (`hud.setBuffs`). ?debug O drops one in front
+of you. Perf: mid5 measured 471k / 258 this time (it was 423k / 247 at Step 30: it moves with how many zombies are
+up), so it is near the budget; later steps should merge draws.
+
+**Traps (Step 32):** rules in src/game/rules/traps.ts (`TRAPS`: prices, run and cool-down times, where each is,
+damage; `TrapTimer`, `buyTrap`, `trapLabel`, `inLiveWire`, `inPetrol`, `Ticker`, `MineField`, `mineHurt`; tested).
+src/game/traps.ts (`TrapsScene`): the electric wire's switch box on the fire trench back wall (x 12; red lamp while
+live) makes the nearest wire belt between x -16 and 16 live for 25 s (1000, needs power, 60 s cool-down): arcs
+(one LineSegments) and sparks (one Points), a crackling hum (`zap`), and every zombie in the belt dies. The petrol
+trench: a valve inside the ruined farm by its door (1000, 20 s, 60 s cool-down) floods a channel across the farm
+in front of the back breaches; after 1.2 s it burns (flame quads, `Quads` from fires.ts; `whoosh`, `blaze`) and
+burns everything standing in it. Spring mines: a box on the back wall (x -7; 750 for 4, then 60 s till the next
+box); out past the front wall a use prompt puts one down 0.8 m ahead (not in the ruin, 2 m apart, 8 at most); a
+zombie near one sets it off (`spring`), it jumps and bursts (soundscape `strike`): dead inside 2.5 m, hurt to 5 m.
+All of them hurt the player and the squad too (`Game.updateTraps`). Trap kills are `by: 'trap'` and pay nothing.
+
+**Rules core and simulator (Step 33):** the game's numbers now live in plain files under src/game/rules/ that the
+game reads and the simulator shares: `guns.ts` (GUNS, GunDef; src/game/guns.ts re-exports them and builds the
+models), `zombies.ts` (ZOMBIES: health, limb health, pace, crawl pace, blow damage and rate, wire slow),
+`squad.ts` (SQUAD: men, range, rate, aim, magazine, reload, head share, damage; REVIVE; `squadHitChance`,
+`squadHitPart`, `squadDamage`), `pay.ts` (PAY, killPay), `player.ts` (PLAYER health and regen, DOWN), `waves.ts`
+(WAVES gained break lengths, spawn gaps, spawn distance and `maxAlive` per perf tier), plus the barricade, drops,
+tonics, racks and gates rules from earlier steps. Nothing in the game changed. `npm run sim` (tools/sim.ts) plays
+Hold the Line with no graphics: `npm run sim -- steady 500 7` = one model, 500 games, seed 7. Models are in
+`PLAYER_MODELS` at its top (idle, steady, good). It is one-dimensional (x along the line, metres out front), with
+the real wave makeup, wire, barricades, climb, the squad's shooting, blows, going down and being revived, Pay,
+buying (racks, the farm, tonics), repairs in the breaks and drops; it doesn't model walking about, gates other
+than the farm, the crate, traps or mounted guns. Check against Dec 10 (200 games each, seed 1): idle is overrun
+at wave 6 (10%: 5, 90%: 9) where Dec 10 said 4-5, so the sim is about a wave kinder to an idle player; steady
+holds 37-40 waves (Dec 10: 10+), good survives the 40-wave cap every time. Results file: reference/balance.md
+(Step 34).
+
+**Round scaling (Step 34):** src/game/rules/rounds.ts (in rules/ with the rest of the rules core, so the simulator
+reads it too; the plan named src/game/rounds.ts): `ROUNDS` and `roundSize`, `tanksIn`, `runnerShare`, `healthMul`,
+`maxAliveFor`, `specialsFor`, `roundMakeup` (tested for rounds 1-1000). rules/waves.ts now holds only the timing
+(WAVES) and re-exports the round functions under their old names (`waveSize`, `waveMakeup`). The horde gives each
+zombie `healthMul(round)` of its health when it comes out of the fog (limbs unchanged) and keeps at most
+`maxAliveFor(round, phone cap)` up. Health: +0.5% a round to round 10, +1.2% after; counts: +4 a round to round
+10, +1.5 after. The specials have their slots (Howler 8, Gasbag 6, Stalker 12, Brute 10; share 0 till their
+steps). `npm run sim -- report 50` writes the tables in reference/balance.md: steady median round 45, the same as
+Step 33's uncapped baseline; idle 6. Steeper health was a cliff (see balance.md).
+
+**The Signal Quest (Step 35):** rules in src/game/rules/signal.ts (`SIGNAL`: the four parts, the four places with
+their possible spots, the telephone, glint and pick-up distances, hint lines, the ending's timings; `placeParts`
+shuffles the parts over the places and picks a spot in each, every game; `SignalState`: hunting, calling,
+answered; `dawnLift`; tested). src/game/signal.ts (`SignalScene`): the parts as small baked objects (the cellar's
+stays out of sight: hold use at the farm's hatch to search), a dead officer across the wire (baked, drawn only
+within 45 m), the field telephone on the fire trench back wall (x 26.6), and a twinkling glint over a part still
+lying about when you're within 7 m. Nothing on the HUD points at the parts: in the breaks a man says a hint every
+40 s (`Game.updateSignal`). Hand all four over at the telephone (hold use) and the objective line says to hold out;
+when the next round ends the operator calls, 36 shells walk across no-man's-land over 6 s killing everything out
+past the front wall (not in the farm), then "Signal sent": the fog thins and goes a dawn grey for 10 s
+(`Game.dawn`) and the game goes on. The game-over card gets a medal row, "Signal sent / Mentioned in despatches".
+?debug I puts the next part in front of you (P is pause). Event: `signalSent`.
+
+**Weapon data (Step 36):** everything about a gun lives in `GUNS` (src/game/rules/guns.ts): magazine, rate, damage
+by part, falloff (`start`/`end`/`min`; min 1 = none, as now), spread and the extra spread when moving, reload, range,
+penetration (`pen`, used from Step 37), mobility, noise (radius, loudness), ammunition family (`AMMO`: rifle,
+pistol, shell, drum, fuel, cell), rack price, Crate weight, and the shot's feel (`fx`: volume, shake, flash, smoke,
+gore range). `RACKS.price`, `CRATE.table` and `NOISE.gun` are built from it; combat.ts reads only the table
+(`gunDamage`); the simulator uses the same `gunDamage`. The mounted gun's numbers are `HMG` in emplacement.ts.
+Tested in guns.test.ts (every field, the right ammo, old prices and odds unchanged).
+
+**Bullets go through (Step 37):** after a body hit the round carries on if the gun's `pen` allows (rifle 2, LMG 2,
+mounted HMG 3, revolver 1, shotgun pellets 0), doing 35% less each body (`PEN.loss`, `passDamage` in rules/guns.ts;
+combat.ts re-traces skipping the bodies already hit). Pay: one trigger pull pays a hit once per zombie and at most
+`PAY.maxHitsPerShot` (3) hit awards (`ShotPay` in rules/pay.ts; `zombieHit` events carry the zombie's `uid` as
+`target`). Kills always pay.
+
+**Two new guns (Step 38):** a self-loading pistol (`semi`: 7 rounds, quick reload, quieter, one-handed; its slide
+runs back each shot and stays back when empty) and a trench submachine gun (`smg`: 32 rounds, fast, falls off past
+15 m, a magazine out to the left, a cocking knob on the right). Numbers in `GUNS`; models `buildSemi`/`buildSmg`
+in guns.ts (772 and 1,600 triangles); `HOLD` in viewmodel.ts holds every gun's hip and sight places; `feed: 'box'`
+guns share one magazine reload (out, fetch, in, rack the slide if it ran dry; `mag_out`, `mag_in`, `slide_back`,
+`slide_fwd` code-made sounds); `hold: 'one'` guns are held like the revolver in both views. Racks: the pistol on
+the fire trench back wall (x -27, 750), the submachine gun on the support line front wall (x -16, 1400); both in
+the Crate (weights 16, 22). Upgrades: "Sergeant Major", "The Street Sweeper".
+
+**Scoped rifle (Step 39):** `scoped` in `GUNS` (5 rounds, clip-loaded like the rifle, 170 body damage, passes 3
+bodies), from the Crate only (weight 6, the rarest). Model: the rifle with a side-mounted telescope (`buildScoped`).
+Aiming: past `SCOPE.showAt` of the aim the gun is hidden and the HUD draws the scope (`.scope`: a round lens, black
+beyond, a post and side bars; the crosshair hides); the view zooms to 15°. It sways with breathing (`scopeSway`,
+added to the camera through `FpsPlayer.aimOffset`, so shots follow it); for 2.5 s after settling in it holds nearly
+still, costing 9 stamina a second (`ScopeSteady`), then the sway returns, bigger when winded. First person only (over
+the shoulder it zooms to 19° without the lens). Phone: the aim button. Rules and tuning: `SCOPE` in
+src/game/rules/scope.ts (tested). Upgrade name: "Long Silence".
+
+**Grenades (Step 40):** rules in src/game/rules/grenades.ts (`GRENADES`: hand grenade 4 s fuse, stick grenade 4.5 s,
+bigger blast, shorter throw; start 2, +2 each round from wave 2, max 4; `blastDamage` (certain death inside
+`kill`, falling to 0 at `radius`), `selfDamage`, `GrenadeBag`, `throwVelocity`, and the flight `stepGrenade` / `arc`
+on the map's height field, so it bounces off the trench floor and walls; tested). Hold the grenade button (G,
+controller RB, phone ✸ with the count on it): the pin comes out (the fuse is burning: cook it), the arc and a ring
+where it lands show; let go to throw. Held past the fuse it goes off in your hand. The blast (`Combat.blast`) hurts
+by distance, tears off limbs close in (gore setting respected), pays as an explosive kill, shakes the camera, makes
+a big `noise`, and a small flash, mud spray and smoke (`Barrage.grenade`). Models made in code (src/game/grenades.ts,
+`GrenadeScene`). A box of stick grenades on the fire trench back wall (x -3.4) swaps which kind you carry. The HUD
+shows ●●○○ under the gun name. Note: the plan named controller LB, but LB is already "use"; grenades stay on RB.
+
+**Flamethrower (Step 41):** `flamer` in `GUNS` (100 fuel, refilled only from the Crate, weight 5; `feed: 'fuel'`).
+Rules in src/game/rules/flame.ts (`FLAME`: 7 m reach, a 13° cone that widens close in, 70 damage a second in the
+stream, then 4 s of burning at 32 a second; burning zombies can light others they touch (`spreadChance`), but a
+zombie that has just burned can't catch again for `immune` s; `inCone`, `Burns`; tested). Burning zombies run in a
+panic and lurch side to side (zombie.ts `burn`). Effects in src/game/flame.ts (`FlameScene`: the stream as
+billboards, flames on bodies, one shared fire light, and at night the fog turns orange near a fire). Armourer
+upgrade: Dragon's Breath (double damage). perf-check has a `burn` view (a crowd all alight, stream firing).
+
+**Melee weapons (Step 42):** rules in src/game/rules/melee.ts (`MELEE`: the rifle butt plus `bayonet`, `club`, `spade`,
+each with reach, swing cone, timing, damage, stamina, `hits` (the club takes two), `stun` (the club knocks a zombie flat
+for 1.6 s: zombie.ts `knockDown`), `dig` (the entrenching tool rebuilds barricades in half the time), sounds and price;
+`pickTargets`, `meleeFor` (the bayonet only works on a gun in `BAYONET_GUNS`, otherwise you strike with the butt),
+`meleeOffer`; tested). You carry one; take another and yours goes back on its rack. Racks (`MELEE_RACKS`, drawn by
+racks.ts): bayonet 500 Pay (fire trench back wall, x 3), trench club 900 (x 16), entrenching tool free (support line
+front wall, x -11). Models in src/game/meleemodels.ts. First person: the bayonet shows fixed under the rifle's muzzle
+and the melee becomes a straight thrust; with the club or spade the gun drops away low left and the right hand swings
+the tool (viewmodel.ts `poseTool`). New code-made sounds: `stab`, `chop`. Not done: third person still shows the
+rifle-butt jab for every melee weapon. In Last Stand the entrenching tool is to be found by looting (Step 59).
+
+**Storm Coil (Step 43):** `coil` in `GUNS` (12 cells, 36 spare, from the Crate only, weight 2: the rarest). Rules in
+src/game/rules/coil.ts (`COIL`: the arc goes to the zombie best lined up with your aim within 32 m, then jumps to the
+nearest one it hasn't touched within 7 m, up to 5 bodies, keeping 82% of the damage each jump; `chain`, `bolt`;
+tested). What it kills crumbles: a puff of ash and it sinks into the mud. Armourer: Thunderhead (`COIL.upgraded`: 8
+bodies, 10 m jumps, more damage). Model: `buildCoil` in guns.ts (brass frame, glass tube with a glowing core, copper
+windings, a forked emitter, a cable to the backpack, a glass battery cell as the magazine). Arcs: src/game/coil.ts
+(`CoilScene`: one line-segments draw for the cores and one points draw for the glow, re-jagged as they flicker). It
+borrows the flamethrower's single light (turned blue-white) so there is no extra light. perf-check has a `coil` view.
+Not done: the Signal Quest reward option (the plan says "or"); the backpack battery isn't drawn in third person.
+
+**Weapon mods (Step 44):** rules in src/game/rules/mods.ts (`MODS`: bayonet lug 400 (shotgun, SMG: lets the bayonet
+fix on), short scope 1200 (rifle, SMG: aim zoom ×0.7, aimed spread halved), larger magazine 1000 (semi-auto pistol, SMG,
+LMG, Storm Coil: ×1.5 rounds, more spare), sling 500 (most guns but the slung rifles: swaps in 55% of the time), muzzle
+cap 800 (most guns: 30% of the flash, 60% of the noise radius, quieter); `applyMods` stacks them in a fixed order, each
+once, on top of the bench's upgrade; tested). Bought at the mod shelf on the HQ dugout's back wall right of the
+bench (src/game/mods.ts `ModShelf`, one item per mod, use it with the gun you want them on in your hands). Each shows on
+the gun (`buildModPart`: a lug and bayonet, a side-mounted scope, a slung strap, a cap over the muzzle; the larger
+magazine makes the magazine / pan / cell bigger). Mods stay until the gun leaves your hands for good. The shelf needs no
+power (the bench does).
+
+**Loadout and the weapon wheel (Step 45):** you carry 2 guns (3 with Pack Mule), one melee weapon (Step 42) and your
+grenades (Step 40). Tap swap (Q, controller Y, phone ⇄) for the next gun as before; hold it past `WHEEL.hold` (0.3 s)
+and a small wheel of your guns opens in the middle of the screen (rounds under each name): push the mouse / right
+stick toward one, or on a phone drag your finger from the ⇄ button toward it, and let go to take it (the view doesn't
+turn while the wheel is open). Rules in src/game/rules/wheel.ts (`wheelPick`, `SwapHold`; tested); the HUD's
+`setWheel`; game.ts `updateWheel`. A gun that leaves your hands (bought over at a rack or the crate, Pack Mule's third
+gun) is now dropped at your feet as it was (rounds, upgrade, mods) and can be picked up again (src/game/ground.ts
+`GroundGuns`, up to `GROUND.max` 4 lying about; the oldest goes). NEEDS PHONE TEST: the wheel's drag on the ⇄ button.
+
+**Zombie sight (Step 46):** rules in src/game/rules/perception.ts (`SIGHT`: a 100° cone; range from the fog, about 30 m
+in thick night fog, 60 m under a flare; crouched ×0.35 (about 10 m in the dark); firing ×1.6 for 1.2 s; a fire nearby
+adds up to 20 m; crouched or down in the trench below the parapet ×0.3; standing up on the fire step ×1.15;
+`sightRange`, `canSee`; tested). src/game/perception.ts works out the player's visibility each frame
+(`playerVisibility`); waves.ts checks each advancing zombie's cone. A zombie that sees you remembers for 6 s
+(`zombie.aware`, `seenX/Z`): only then will it come for you out in no-man's-land or steer toward you. Zombies that see
+or hear no one (you, or the men standing on the fire step within their range) shuffle at 80% pace toward the trench,
+so waves still arrive. ?debug: the 5 nearest zombies' sight cones on the ground (red: has seen you), and the debug panel
+shows "seen from N m". Checked headless: crouched 16 m in front of a zombie, unseen; standing, seen; crouched under a
+flare, seen; crouched behind the sandbags 6 m from it, unseen. The simulator doesn't model sight (median unchanged).
+
+**Zombie hearing (Step 47):** every `noise` event (gunshots 80–150 m by gun, grenades, the flamethrower and the coil,
+footsteps) goes to `Horde.hear`. Each advancing zombie in reach works out how loud it was where it stands (loudness
+falling to nothing at the radius) and turns toward it if that beats what it heard before, faded over 8 s
+(`heardStrength`, `fadedStrength`, `louder`, `heardRadius` in rules/perception.ts, `HEARING`; tested). A sound out in
+the open: they walk to it, and listen again when they get there (within 3 m). A sound in the trench: they make for the
+barricade nearest it. Made below the parapet, a sound's radius is cut 30%; a muzzle cap cuts it 40%. Flares and shell
+bursts are ignored (`HEARING.ignore`: the barrage never stops, and they'd wander off). Checked headless: one rifle shot
+from a hidden spot out in the open turned every advancing zombie from 49–95 m away toward it.
+
+**Hordes (Step 48):** zombies from the fog now come in packs of 4–15 (rules/packs.ts `PACKS`, `packSize`, `packSlot` /
+`slotAt` (rows of 3, 1.7 m apart, behind the leader), `followPace`; tested). waves.ts: a new pack starts with a leader
+spawned as before; the next zombies spawn in their places behind it until it's full. Followers steer for their place
+and keep to the leader's pace (hurrying when out of place), take the leader's barricade, and break ranks 9 m from the
+trench or when they see you. A leader that hears something loud (0.3+ where it stands) pulls the packs whose leaders
+are within 40 m to the same sound. Steering stays constant-time per zombie (followers reuse their leader's heading).
+Measured headless (slow software CPU): the whole horde's update 0.7 ms median / 1.5 ms p95 with 15 zombies (the test
+couldn't load more than 15 bodies in time; separation grows with the square, so about 3 ms with 34). Not done: packs
+drifting between rounds is for Last Stand (Step 56+), which doesn't exist yet. The simulator doesn't model packs.
+
+**Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
+
+**Paths (Step 49):** one route graph now covers the fire trench, the communication trench, the support line and the HQ
+dugout (down the stairs, through the doorway, into the room): rules/nav.ts `buildNav`, `navRoute` (only through open
+areas), `nextPoint`, `clampToNav`, tested. Zombies behind the line (waves.ts `followNet`) keep their route and work it out
+again every `NAV.repath.near` s when close, `far` s when far, instead of every frame. A zombie in the fire trench whose
+target has gone over the top walks to the front wall below them and climbs out slowly, already aware of them.
+Checked headless: a zombie in the support line walked down into the dugout to the player; one in the fire trench climbed
+out after the player 10 m into no-man's-land. Sim median still 45.
+
+**The Howler (Step 50):** a tall, gaunt special in a long torn coat with a dropped, ruined jaw (recipes/zombie_howler.json,
+built with the forge: `FORGE_ASSETS=<character-forge>/assets python3 tools/forge/forge.py recipes/zombie_howler.json`;
+36k / 10k / 4k triangles). From round 8 (`ROUNDS.specials.howler`: 2.5% of a round, at least 1, at most 2). It walks
+alone out of the fog and hangs back `HOWLER.keep` m from the player, side-stepping, never into the trench; when it can
+see the player it stands, throws its head back and screams (code-made `howl` sound): a `noise` that every pack in
+160 m turns to, a `howl` event that stuns the player within 8 m (blurred view, aim drags, up to 2.5 s), and 3-6 more
+called out of the fog behind it (they come already heading for the player). After 3 screams it comes in like the rest.
+70 health; a head hit always takes its head off, and the head always bursts. `?debug` key H spawns one 35 m out.
+Sim: the steady player shoots Howlers first; median still 45.
+
+**The Gasbag (Step 51):** a short, bloated special (recipes/zombie_gasbag.json, 30k / 8k / 4k triangles) with lumpy gas
+sacks bulging from its chest and belly (gas.ts `addSacks`: five spheres merged into one mesh on its spine bone, one draw
+call). Slow (0.55-0.7 m/s), 160 health. From round 6 (`ROUNDS.specials.gasbag`: 3% of a round, at least 1, at most 3).
+It bursts when it dies or gets within `GAS.reach` m of someone (that kills it): a yellow-green cloud (rules/gas.ts
+`GAS.cloud`: 4.2 m, 10 s, thinning over the last 2.5 s) drawn from its own pool of 72 soft puffs (one draw call, none
+when the air is clear). Breathing it hurts (`GAS.dps` 7 a second at the thick of it, quietly, a bit at a time), you
+cough (code-made `cough` sound) and the aim shakes, and the view takes a sickly tint (`.gas-tint`). Zombies are immune.
+Shoot it out front; knifing it bursts it in your face. `?debug` key B spawns one 20 m out. Sim: a burst beside you costs
+a few seconds of gas; median still 45.
+
+**Gas rounds (Step 52):** the first between rounds 6 and 8, then every 6-8 (rules/gas.ts `GAS_ROUND`, `nextGasRound`;
+the horde keeps `nextGas`). A siren and a struck shell-case gong (both code-made), "Gas! Gas! Gas!", and only Gasbags
+(35%) and runners come, 0.6 x a normal round (`gasMakeup`). The gas rolls in with the fog over 8 s (`roundGas`): the
+fog turns yellow-green, big low banks of gas drift past (from the same 72-puff pool, so no extra draw calls), the view
+takes a tint, and without a mask you cough, the aim shakes and you lose `GAS_ROUND.dps` (1.6) health a second. When the
+round is won the gas clears over 6 s and a Resupply crate drops in front of you. Gas mask: hangs on the dugout's back
+wall (750 Pay; gas.ts `buildMask`, four draw calls), or take one off a fallen squad man. Carried, it goes on by itself
+in gas: no damage, no cough, and you see through two round eyepieces (`.mask-view`). `?debug` key U: the next round is a
+gas round. Sim: the steady and good players buy a mask after the shotgun; median still 45.
+
+**The Stalker (Step 53):** a fast, low, skinny special (recipes/zombie_stalker.json, 32k / 9k / 3.5k triangles) that
+runs tipped forward and hunched (`STALKER.lean`, the sprint clip). From round 12 (`ROUNDS.specials.stalker`: 2%, at most
+2). It walks alone out of the fog, circles the player 16-26 m out for 3-7 s, then rushes in; at 11 m it growls (the
+warning, code-made `growl`), at 5.5 m it leaps (an arc that clears the parapet) onto the player. Aimed at (the player
+aiming or firing within 6 degrees of it) it jinks sideways, then can't again for 1.4 s. Landing on the player pins them
+(game.ts `updatePin`): no moving, the view dragged down onto it, 9 health a second; 6 presses of fire or melee throw it
+off (it lands on its back beside you, stunned 2 s), squad men shoot a pinning Stalker first, and 4.5 s pinned puts you
+down. Legs shot off, it crawls like any other. `?debug` key L spawns one (J stays for "jump to dawn", Step 56). Sim: a
+pounce costs a few seconds of bites and half the shots at one out front miss; median still 45. NEEDS PHONE TEST: tapping
+FIRE / MELEE fast enough to get free on a phone.
+
+**The Brute (Step 54):** from round 10 half the tanks come armoured (`ROUNDS.specials.brute`: its share is the share of
+tanks; rules/brute.ts `BRUTE`): a trench helmet (80), a steel chest plate (170) and two shoulder plates (60 each), made
+in code (brute.ts `buildArmour`) and fixed to the tank's bones. A bullet or a blow on a covered part strikes the steel
+instead (`Zombie.armourHit`: sparks and a ping, the round stops there; fire, grenades and shells go round it); a piece
+shot through comes off and falls to the mud with a clang (`ArmourFalls`), and goes back on when the zombie is reused.
+The charge: in the open it charges its barricade (breaks it in one hit); in the trench, whoever it's after along the
+line (3.5-14 m, in the clear). It rears up and roars for 1 s, then runs straight at 7.5 m/s for up to 16 m; a hit does
+28 and knocks the player flat for 1.3 s (no moving or shooting); run into a wall, the end of the open line or the
+parapet and it stands dazed 2 s. 7 s between charges. `?debug` key T spawns one. Sim: armour soaks shots, the charge
+breaks barricades and hits in the trench (sidestepped 40% of the time); median still 45 (tanks now 33% of deaths).
+
+**The Mudborn (Step 55), the boss:** rises out of the mud 24 m out on round 15 and every 10 rounds after
+(`ROUNDS.boss`; everything else in rules/mudborn.ts `MUDBORN`), 6 s into the wave. Its round's ordinary wave is cut
+to half (boss rounds fall on big pushes; `bossMakeup`), and the round isn't over till it has sunk back (`Horde.bossUp`).
+Made in code (mudborn.ts: lumpy mud, barbed wire, a helmet and a rifle sunk in it; no skeleton, each limb a group
+the code swings): about 32k triangles near, 6k past 32 m (the light set swaps in), ~10 draw calls while it's up.
+It walks in to stand 15 m off the parapet (9 m once under half health), following you along the line, and fights:
+- **Mud bombs** lobbed at where you are (every 6 s, 3.8 s when hurt): up to 24 in the middle of a 2.6 m splash, and you
+  move at half pace for 2 s; men near it are hurt too.
+- **The wire lash** (every 15 s, within 24 m): it raises its left arm and the wire rattles for 1.3 s; then it cracks.
+  Standing on the fire step or out in the open, it snares you: 10 damage and held still 2.5 s (you can still shoot).
+  Crouched or down in the trench, it misses.
+- **The call** (every 22 s): it turns its back for 3.5 s, arms up, and 3 crawlers drag themselves out of the mud
+  (`Horde.callUp`, part of the wave).
+Two glowing wounds are its weak spots: the chest, and between the shoulder blades (open when it turns to call). A hit
+there does x2.5; the mud takes x0.25 (`MUDBORN.weak` / `body`). Grenades and shells hurt it as mud; fire and the
+Storm Coil don't. Sharp Steel does x3 to it (it doesn't kill it outright). The men on the fire step fire at it too
+(`MUDBORN.squad`). Health 5000 x the round's health multiplier; a health bar at the top of the screen. Killed: it
+sinks back into the crater, and a Resupply crate and Sharp Steel come down beside you, with 2000 Pay. `?debug` key Z
+raises it now. Sim: shot at whenever nothing's close, bombs and lashes (ducked 65% of the time), crawlers; median 46.
+
+**Last Stand, bare bones (Step 56):** rules in src/game/rules/campaign.ts (`CAMPAIGN`: night length 720 s, 14 nights,
+flow gaps quiet/busy, when the night peaks, toughness per night, calm start, dawn; `newCampaign`, `nightDone`,
+`nightWave`, `flowGap`, `flowBatch`, `nightDark`, `clock`, `migrateCampaign`, `CampaignStore`; tested). The campaign
+is saved under its own key `fogline.campaign.v1` (version 1) at the start of each day (and when a new one starts):
+`{ night (next to fight), dead (squad places lost for good), kills }`. Game over in Last Stand wipes it.
+- Mode screen: Last Stand (early) starts a new campaign at dusk on night 1. Title: **Continue · Last Stand, night N**
+  when a save exists (opens that day's screen). The pause menu's Main menu just reloads; the day's save is kept.
+- Nights: `horde.startFlow(wave, { gap, batch })` replaces numbered waves with a steady flow (no wave events, no
+  gas rounds, no boss); `nightWave(night)` sets toughness (health, makeup, specials) as a Hold the Line wave number.
+  `horde.clearField()` empties the field at dawn. `game.nightT` counts only while playing (paused / unlocked mouse
+  stops it). The HUD's wave line shows "Night 2 · 7:41 to dawn" (`hud.setNight`). Simple light change:
+  `game.nightLight()` (fog thinner and dawn-coloured, light up near dusk and dawn; Step 57 replaces it).
+- Dawn (`endNight`): squad dead counted into the campaign, `squad.dawn()` carries them off (`squad.lose`) and
+  patches up the living, the player stands up if down, save, day screen. Events `nightStart`, `dawn`.
+- Day screen: src/game/dayscreen.ts (`DayScreen`), placeholder tabs Supplies / Squad (who's left, who's lost) /
+  Base / Raids / Orders, **Stand to · Night N of 14**, Main menu (saved). State `campaignDay`: no pause menu there.
+- Losing: in Last Stand you go down and can be revived like Hold the Line; bleeding out ends the campaign (Step 77
+  will hand over to the next man instead). Pay is hidden and not earned in Last Stand; guns lie free (pickups).
+- ?debug J: jump to dawn (`game.debugDawn()`).
+
+**Night, dawn and weather (Step 57):** rules in src/game/rules/night.ts (`NIGHT`: where the phases start, blend
+lengths, how dark the small hours get, dawn retreat pace; `WEATHER`: per weather its odds, rain loudness, fog,
+zombie sight, footstep reach, mud wear (for Step 73), lightning gaps, banner line; `phaseAt`, `rollWeather` (night 1
+always clear), `mixLook`, `lookAt`; new presets `STAND_DUSK`, `STAND_DAWN`, night = the `fogline` preset; tested,
+including "no jumps" second by second). `game.nightLight(dt)` applies `lookAt(nightT)` each frame in Last Stand:
+fog colour and density, hemi / sun / env strength as a ratio of the stage's night look (so the ruin's darkness
+still works), sun and hemi colours, exposure and the sky dome's uniforms. Weather is rolled at Stand to:
+`applyRain()` (rain only if Settings > Rain is on; `sound.rainLevel` sets the rain bed's loudness), `feet.mul`
+(footsteps), sight x `WEATHER.sight`, fog billboards x `WEATHER.fog`; storms flash (`bolt`) with thunder ('boom'
+pitched down) 0.4-3 s later. Phase banners for the small hours and dawn; in the dawn phase `horde.retreat` sends
+zombies in no-man's-land back into the fog (they vanish past the spawn line, not counted as kills). The HUD line
+reads "Night 2 · Rain · 7:41 to dawn".
+
+**Inventory with weight (Step 58):** src/game/inventory.ts (`ITEMS`: every item's name, type, kg, stack size and note;
+`INVENTORY`: carry limit 18 kg, packs +6 / +12, slow-down per kg over and the floor, gun weights, round weights, group
+order; `Inventory` add / remove / count / wear / grouped / toJSON / load; `gunsKg`, `speedFor`; tested). Screen:
+src/game/invscreen.ts (`InvScreen`, `itemActs`), big rows, tap a row for its note. Opens with I or Tab (new key action
+`inventory`, rebindable; Tab fixed), or Pause > Inventory (phones); Esc / I / ✕ / tapping outside closes it. Last
+Stand: the fight goes on (input off, mouse freed); Hold the Line: state `paused`. Weapons are the guns you carry
+(Equip, Drop via `vm.dropGun`, never the last); loose rounds Load into a carried gun (`vm.addSpare`); bandage +20 hp,
+medicine +45 (until Step 68's wounds), food and rum are used up with a line (Steps 70-71 give them effects); packs
+Wear / Take off. Drop puts a sack at your feet (src/game/sacks.ts, `Sacks`; TAKE gives it back). `game.updateCarry`
+weighs items + guns + their rounds every 0.25 s; over the limit `player.slow` drops (banner "Overloaded" once).
+Last Stand starts with `STARTING_KIT` (top of game.ts, with `USE`) and saves the inventory in the campaign (`inv`).
+
+**Searching (Step 59):** rules in src/game/rules/search.ts (`SEARCH`: careful / quick times (4 s / 2 s) and noise, reach,
+the 18 spots: 5 crates on the fire trench's back wall, 2 in the support line, 2 shelf cupboards in the HQ dugout, 6
+packs on the dead in no-man's-land, 3 cupboards in the farm; `searchWay(crouched)`, `Searched`; tested). src/game/searchspots.ts (`SearchSpots`): all instanced (boxes, lids / doors /
+flaps, the bodies: 3 draw calls), hidden outside Last Stand; searched = open + darker; `reset()` at every dusk.
+Usables `search-<id>` (button SEARCH, hold): crouched = careful (quiet), standing = quick (a `noise` event that
+carries 10 m). Event `searched`. Last Stand opens every Pay gate and the farm's wire for free (`gates.openAll`,
+`ruin.openFree`). Perf check: new views `stand` (the small hours, flow busy) and `stand-field` (out by the packs).
+
+**Loot tables (Step 60):** src/game/loot.ts (`LOOT`: rarity odds on night 1 and the last night (straight line in
+between), finds per search by table, the late-night guard, and the tables `trenchCrate`, `officerDugout`,
+`deadSoldier`, `farmCupboard`, plus `crashedPlane` and `artillery` for Step 81's raids; entries are items or
+`gun:<id>`; `tableFor(place)`, `oddsFor`, `rollLoot`, `guardFor`, `isReal`; tested over 10,000 rolls per table on
+nights 1 and 14). `game.searchSpot` rolls the place's table for tonight; a gun found is laid on the ground beside the
+spot (`ground.drop`, full magazine, half its spare). From night 5, searching out in the field or the farm may bring
+a guard (Stalker, Howler or Gasbag) out of the fog behind you (12% + 2% a night, at most 35%), with a call-out.
+
+**Five supplies (Step 61):** rules in src/game/rules/supplies.ts (`SUPPLIES`: names, starting stock (food 60,
+medicine 12, ammunition 1500, materials 20, fuel 14), what a night costs (1 food a man, 12 rounds a man + 2 a kill,
+1 medicine a wounded man, 2 fuel), what running out does (ammo out: squad fires at 0.4 speed; food out: everyone
+starts the night at 70% health), and `worth` (what each found item hands in as); `startStock`, `nightCost`,
+`spendNight`, `nightsLeft`, `worthOf`, `addStock`, `loadStock`, tested). At dawn `game.endNight` spends the night
+(men alive + you, kills, wounded) and saves `supplies` and `short` in the campaign. The day screen shows the five
+as a bar on every tab; the Supplies tab gives nights left, a red warning for what ran out, and **Hand in your
+finds** (`game.handIn`: every carried item listed in `worth` turns into stock, rations, bandages and loose rounds
+included; guns, tools and packs stay with you).
+
+**Crafting (Step 62):** src/game/crafting.ts (`RECIPES`: 12 recipes, each with what it makes, what it uses and the
+facility and level it needs, or none; `CRAFTING.names`; `lacks`, `canMake`, `timesCanMake`, `craft`, `craftList`,
+tested: every recipe can be made from exactly its items, one short changes nothing, facilities and levels gate them,
+the list puts makeable ones first). Made anywhere: bandage (2 cloth), rags, petrol bomb, sandbag (a sack, filled from
+the trench floor, so no earth item), wire coil, cleaning kit. Workshop: demolition charge, repair kit, rifle rounds
+(10 casings + powder + lead). Aid Post: splint; serum at level 2. Field Kitchen: boiled water. `game.facilities()`
+returns `{}` until Step 64's base fills it, so facility recipes show "Needs a Workshop" for now. The list
+(`craftview.ts`, `.craft-*` in style.css) is the **Make** tab of the Kit screen (any mode) and of the day screen
+(saves the campaign after each make). Event `crafted`.
+
+**Base storage and packs (Step 63):** the supply dump (src/game/rules/dump.ts: `DUMP` place, reach and `keep`,
+the kit you never drop off; `dropOff(carried, worn)`, tested; model in src/game/dump.ts: crates, sacks, a tin box
+under a tarp on poles, one merged mesh, 1 draw call, Last Stand only) stands in the support trench at x = -12. At
+night, stand by it and press E / DUMP: food, medicine, rounds, materials and fuel go into the section's supplies,
+other things (cloth, explosive, spare packs, quest items...) into the dump's store (`game.dumpStore`, saved as
+`store` in the campaign), and your own kit (bandages, splints, serum, petrol bombs, charges, kits, manuals) and worn
+pack stay on you. The day screen's Supplies tab now does the same ("Put your finds in the dump") and lists the store
+with Take buttons; day-screen crafting uses the store and what you carry together (`pooled` in crafting.ts, the store
+first). Packs (haversack +6 kg, large pack +12 kg) were already in the loot tables, including the raid tables
+`crashedPlane` and `artillery` for Step 81. Event `droppedOff`.
+
+**Facility slots (Step 64):** src/game/base.ts (`BASE`: 6 small and 3 large slot places along the support trench's
+back wall, men per work party, and the five facilities with 3 levels each: build cost, daily upkeep and what the level
+does; beds per level for bunks and shelters. `order`, `whyNot`, `nextCost`, `jobs`, `finishWork`, `upkeep`,
+`levels`, `beds`, `loadBase`, tested: costs, sizes, upgrades to 3, upkeep and beds of finished levels only, save
+round trip). Saved as `base` in the campaign. The day screen's **Base** tab lists the slots: build on an empty one
+(only the facilities that fit its size), or order the next level; paid at once. In the next night a work party of
+2 men a job leaves the fire step (`squad.sendWorkers`, errand phase `work`: kneeling and hammering at the slot, back
+at dawn; `recallMedics` leaves them), a timber frame stands there and you hear the hammering when near. At dawn the
+work is finished (event `built`) and its upkeep is added to each night's cost from then on. Models: src/game/
+facilities.ts, every slot merged into one mesh (1 draw call; stretchers, bench, stove, bunks, a tin lean-to, more
+with each level), Last Stand only. `game.facilities()` now returns the finished levels, so Workshop / Aid Post /
+Kitchen recipes unlock. Facilities so far: Aid Post, Workshop (large), Field Kitchen, Trench shelter (small), Dugout
+bunks (large); their effects come in Steps 65-67 (beds are counted on the Base tab but do nothing yet).
+
+**Aid Post (Step 65):** rules in src/game/rules/aidpost.ts (`AID`: share of a man's missing health healed each day
+with no Aid Post / levels 1-3 (30 / 60 / 80 / 100%), when a man counts as wounded, the level that treats bites;
+`healDay`, `isWounded`, `treatsBites` (for Steps 68 and 78), `loadHealth`; tested). Wounded squad men no longer
+come back full at dawn: `squad.dawn(heal)` heals each by `healDay` (an Aid Post finished that night counts; out of
+medicine it can't work), and each man's health is saved as `health` in the campaign and put back on Continue. The
+Squad tab lists the wounded with their health and says how fast wounds heal. Splints (level 1) and serum (level 2,
+from a tissue sample + medicine) are crafting recipes. The model (facilities.ts) has two stretchers on trestles, a
+plain strapped chest (no emblems) and two lantern posts; lamp glass and stove fires are a second, unlit mesh
+(`FacilityModels.glow`, 1 more draw call) so they read as light without real lights.
+
+**Workshop (Step 66):** rules in src/game/rules/workshop.ts (`WORKSHOP`: wear per shot by gun, per blow by blade (the
+rifle butt never wears), repair cost in materials per 10% by Workshop level (1 / 0.75 / 0.5), what a repair kit puts
+back (40%), the level mods are made from (2) and each mod's cost in materials + scrap/cloth; `wearShot`, `wearBlow`,
+`repairCost`, `kitRepair`, `condWord`, `Wear` (the record of every weapon's condition), tested). In Last Stand each
+shot (not from the mounted guns) and each blade blow that lands wears the weapon (`game.wear`, from the `shotFired`
+and `zombieHit` events); the Kit screen shows a gun's condition. The day screen's **Make** tab has a Workshop part:
+a row per carried gun and blade with its condition, a Repair button (to 100%, paid in materials) and, from level 2,
+a button per mod that fits (materials from the section, scrap or cloth from you or the dump; `vm.fitMod(mod, id)`).
+A repair kit (Kit screen > Use) mends the gun in your hands by 40% anywhere. Ammunition and demolition charges are
+Workshop recipes (crafting.ts). New: the campaign saves what you carry as `gear` (guns with their mods, the blade,
+the wear); Continue puts it back (`vm.restoreKit`), so found guns and mods are no longer lost. What a worn weapon
+does (jams, a blade that breaks) is Step 73. Event `repaired`.
+
+**Field Kitchen, stores and bunks (Step 67):** rules in src/game/rules/kitchen.ts (`KITCHEN`: food used a night x
+1 / 0.7 / 0.65 / 0.6 by kitchen level, the food a ration tin takes, the level-2 rum store (a tot a day into the dump
+for half a food), and `startBeds` (10: the line's own dugouts); `foodMul`, `bedShort`, `rumToday`, tested;
+`nightCost` takes the kitchen's multiplier). At dawn the night's food is cut by the kitchen that was working that
+night; the rum store fills at dawn. The day screen's Make tab has a Field Kitchen part (what it saves; **Pack a ration
+tin** for raids, from the section's food). Beds: 10 in the line's dugouts plus finished Dugout bunks (8/10/12 by
+level, large slot) and Trench shelters (3/4/5, small slot); men without one show as a problem line at the top of the
+day screen on every tab (`problems()` in game.ts) and on the Base tab. Being tired and shaken without a bed, and the
+hot meals' and rum's nerve, come with Steps 70-71. Models (Step 64's facilities.ts): stove with a chimney and a lit
+fire door, dixies and a crate of tins (a rum jar from level 2); two-tier bunks, more of them each level; a tin
+lean-to over a bench. They are built from boxes in the HQ dugout's style rather than reusing its meshes, which are
+made in place.
+
+**Wounds and bandages (Step 68):** src/game/wounds.ts (`WOUNDS`: cut and bite chances (bites +0.4% a round up to 12%,
+x4 from a Stalker's pin), wire cuts, where blows land, bleed per second by kind and the cap, clotting and healing
+times, bandaging time (3 s), Hold the Line's drop chance and the tin's price (250); `woundKind`, `woundPart`, class
+`Wounds` (add, bleed, worst, bandage, update, dawn, save), tested over 10,000 rolls). Every zombie blow on you
+(`me.hurt` in game.ts), each bite of a Stalker's pin and barbed wire (at most every 3 s) rolls a wound on a body part
+(`game.wound()`, event `wounded`); a cut or bite says so in a banner. Open wounds drain health (and stop it coming
+back); a lone cut clots after 75 s. Bandage from the Kit screen (Use): 3 s with no shooting or melee, then the worst
+open wound is bandaged and you get `USE.bandage` health. The HUD shows BLEEDING (brighter when fast) or BANDAGING
+under the health bar (`hud.setBleed`, `.bleed` in style.css; Step 72's icons will take over). The Kit screen's
+heading has a small body outline, each part tinted by its worst wound (`bodyHtml` in invscreen.ts). Hold the Line:
+3% of zombies you kill leave a bandage in a sack, and a tin on the HQ dugout wall (beside the gas mask) sells one for
+250 Pay. Last Stand: bandages from loot and crafting; at dawn you're patched up (only bites stay), saved as `wounds`
+in the campaign. Bites start Trench Rot in Step 69.
+
+**Trench Rot (Step 69):** rules in src/game/rules/rot.ts (`ROT`: 2 nights of play in Last Stand / 6 rounds in Hold
+the Line from bite to turning, when each sign starts (green edge 10%, coughing 30%, less stamina 45%, less health
+65%), how low stamina and health go (50%), cough gaps, the Aid Post's treatment (level 2+, under 50% along, 2
+medicine), the tissue-sample chance (60%) and Hold the Line's serum price (1500); class `Rot` with `bite`, `cure`,
+`night`, `round`, `signs`, `aidTreats`, save; tested). A bite (Step 68) starts it unless Settings > "Trench Rot in Hold
+the Line" is off (always on in Last Stand); the banner says how long you have. `game.updateRot()` grows it with night
+time in Last Stand (Hold the Line: each new round, in the `waveStart` handler) and applies the signs: a green edge
+(`.rot-edge`), coughs, `stamina.cap`, `game.maxHp` (every heal and regen now stops there). When it runs its course you
+turn: game over titled "Turned" (`hud.gameOver` takes a title now); Step 77 will hand over to another man in Last
+Stand instead. Cures: serum from the Kit screen (the bite goes too); at dawn an Aid Post at level 2+ treats a bite
+that's not far gone (shown at the top of the day screen, where an untreated Rot is also shown). Serum is made at the
+Aid Post (level 2) from a tissue sample and medicine; Howlers and Gasbags you kill in Last Stand drop a sample in a
+sack. Hold the Line: a serum vial on the HQ dugout shelf beside the bandage tin. Saved as `rot` in the campaign.
+Events `rotStart`, `rotCured`, `turned`.
+
+**Hunger, thirst and tiredness (Step 70, Last Stand only):** src/game/needs.ts (`NEEDS`: how fast each rises a minute
+of night (4.5 / 6 / 3.5), where they start after a good day, what an unfed day or no bed leaves you at, what a
+ration, a water can and rum take off, when effects start (60), how much stamina and steady aim they cost at 100, and
+the health drain above 95; `rise`, `consume`, `restDay`, `needEffects`, `needWord`, `loadNeeds`, tested: they rise
+as written over a test night and never cost health inside 10 minutes from a fresh start). `game.updateNeeds()`
+raises them through the night, scales `stamina.cap`, adds a slow aim drift (`aimShake`, beside the gas's sway) and,
+near 100, drains health (which also stops health coming back). Eating and drinking from the Kit screen bring them
+down. At dawn: fed from the section's food (unless it ran short) and water; tiredness by the share of men without a
+bed (everyone sleeps in turns). Saved as `needs` in the campaign. The Kit screen shows them in words ("Very thirsty")
+until Step 72's icons. Hold the Line has none of this.
+
+**Nerve (Step 71):** src/game/rules/nerve.ts (`NERVE`: where it settles with nothing around (78), the pulls of fog,
+the dark, a Howler within 22 m and lost health, the lift of up to 3 squad men within 9 m and a lantern within 7 m, how
+fast it drifts, the jumps (a squad man dying within 25 m -20, a hit -3, a kill +1.2, rum +25), dawn (72, +8 for hot
+meals, up to -15 for a bed shortage), and what low nerve does: below 40 a slow aim wander, reloads up to 1.3x slower,
+sound up to 30% muffled and a heartbeat; below 15 a fast hand tremor. Hold the Line's bad pulls are 0.6 as strong).
+`game.updateNerve()` runs every frame in both modes; the reload slow-down multiplies the tonics' (`tonicReload`); the
+muffle steps aside while you're down. Saved as `nerve` in the campaign. The Kit screen shows "Uneasy / Shaken /
+Panicking" until Step 72's icons. Squad men's own nerve comes with Step 74.
+
+**Status icons (Step 72):** src/game/rules/status.ts (`STATUS`: where each icon's pale / amber / red levels start;
+`STATUS_TIP`: what each means; `statusIcons()`, tested). hud.ts `setStatus()` draws them (the `ICON` table of small
+SVG line pictograms, original) and shows the tip on tap or hover (a finger lifting doesn't hide it; it fades after
+2.6 s). game.ts feeds it every frame from wounds, Trench Rot, needs (Last Stand), nerve, gas (unmasked) and the
+stamina's `winded`. Placement in style.css: desktop a column on the right edge at 30% height; phones upright a column
+under the ◧ button, sideways a row along the top between pause and Pay. tools/touch-layout.cjs now shows all 8 and
+checks `.status` too. The BLEEDING / Bandaging text by the health bar stays (it counts the bandaging down).
+
+**Durability and jams (Step 73, Last Stand only):** rules/workshop.ts gains `mudWear`, `jamBelow` / `jamMax`,
+`clearSec`, `breakBelow` / `breakMax` and `wearMul`, `jamChance`, `breakChance` (tested). `game.wearNow()`: the
+night's weather wear (night.ts `WEATHER.wear`: rain 1.5, storm 1.8, fog 1.2) times the mud past the parapet. Each
+shot can jam the held gun (`vm.jam()`; `vm.jams` is per gun); a jammed gun's trigger only clicks and the reload
+button starts the 'clear' state (a roll-and-yank animation, bolt sounds, `clearTime` x the reload slow-downs). A kit
+or Workshop repair frees the jam. `game.bladeBlow()` wears the blade on each landed blow and may snap it (back to the
+rifle butt, its wear reset). Events `jammed`, `broke`.
+
+**The squad as a community (Step 74, Last Stand):** src/game/rules/people.ts (`TRAITS` with what each does,
+`PEOPLE`: the numbers, the name pool, how often a new man comes (`newEvery` 4); `rollPerson`, `rollSquad`,
+`manEffects`, `sectionEffects`, `nerveHit`, `newManDue`, `loadPeople`, tested). squad.ts `Soldier` gains `person`,
+`fx` and `nerve`; `squad.setPeople(list | null)` (null: Hold the Line's plain riflemen with the old names). Each man's
+nerve is updated every half second from `squad.mood` (fog, dark: set by game.updateNerve) and the lanterns
+(nerve.ts `settle` with the new `badMul`); a death shakes the men near it (`mourn`). At dawn: the section's traits
+scale food, upkeep and healing (`game.sectionNow()`), the men's nerve resets to yours plus a Drinker's bonus, and on
+every 4th night a new man takes the first dead man's place (`arrived`, shown on the Squad tab). The Squad tab
+(`peopleView`) lists everyone, "Traits at work" and bunks (the 10 dugout beds plus built ones, one is yours). Saved
+as `people` in the campaign.
+
+**Skills by doing (Step 75, Last Stand):** src/game/rules/skills.ts (`SKILLS`: name, the boost per level, what it
+says; `SKILL`: the level thresholds, experience per deed, First Aid's healing per level, the manual's x2 for 2 nights;
+`levelOf`, `toNext`, `learn`, `boost`, `cut`, `weakest`, `best`, `loadSkills`, tested). Every `Person` has `skills`;
+yours are `game.skills`, saved as `me` (with the manual's `study` and nights left). `game.learnMe()` (nothing in
+Hold the Line) is fed by the bus (hits, kills, blows, searches, crafting: kitchen → Cooking, else Building; repairs),
+sprinting, bandaging and facilities finished at dawn; squad men learn Marksmanship from hits (squad.ts `fire`) and
+Building from a night's work. Effects: `updateNerve` sets the sway (tonics x Marksmanship), `melee.dmgMul`, stamina
+drain (tonics x Fitness) each frame; bandaging and search times are cut; `sectionNow()` folds in the best Building,
+Cooking and First Aid in the section; a man's Marksmanship raises his hit chance. A level-up shows a banner and
+emits `skillUp`. Training manuals now have a Read button.
+
+**Squad orders (Step 76, Last Stand nights):** src/game/rules/orders.ts (`ORDERS`: hold time 0.45 s, reach 16 m, how
+far ahead Hold here is, the follower's gap / side / catch-up, a gunner's fire rate, the labels; `nearest`, `ahead`,
+`followSpot`, `followPace`, `orderLabels`, tested). `game.updateOrders()` (after the weapon wheel) opens the order
+wheel when use is held with nothing to use; it reuses hud `setWheel(..., orders = true)` (`.wheel.orders` is wider,
+one line each) and wheel.ts `wheelPick`; phones drag the use button (input `useDrag`; the button shows ORDERS when
+there's nothing to use). `game.giveOrder(id)` picks the nearest free man; squad.ts `Soldier.post` {at, order, pace}:
+he jogs there (`walkTo`), then aims and fires from it; a follower's spot follows `squad.leader`; Back to line sets
+the post to his home, cleared on arrival; `squad.ceased` stops all fire; a man on a gun fires `gunRate` x faster
+with the machine gun's sound. Posts clear at dawn and in Hold the Line. Event `ordered`.
+
+**Play as someone else (Step 77, Last Stand):** `game.you` is a `Person` (the old `game.me` is still the player as
+a zombie target, a Defender: don't mix them up); `game.skills` is `you.skills`. Saved as `me` = {person, study,
+nights, model}; old Step 75 saves roll you a person and keep the skills. `playAs(i)` (day screen, `play-i`): people.ts
+`swapWith`, health swapped, your wounds / Trench Rot left behind. `gameOver()` first tries `takeOver()` in a Last
+Stand night: people.ts `nextMan` (nearest living man not on an errand), he leaves the line (`squad.lose`), you stand
+up in his place with his health; `fallen` lists the men you were. third.ts `setModel(url)` swaps the shoulder-view
+body (squad.ts `modelOf(i)`); the first-person arms stay. Your traits work on you (`manEffects(you)`: hurt, nerve
+pulls, dusk nerve; Sharpshooter `MY_SHARP_SWAY`) and you count in `sectionNow()`. Events `playAs`, `tookOver`.
+
+**Turned squad men (Step 78):** src/game/rules/turning.ts (`TURNING`: bite chance per blow, how long to turn, the
+Aid Post's medicine per man; `turnStep`, `treatBitten`, tested). squad.ts `Soldier.bitten` (-1 none; also
+`person.bitten`, saved with `people`), `biteOdds` set from `squad.turning` (game sets it: Last Stand on, Hold the Line
+with `settings.turnedMen`); `Squad.bite()` runs it on and turns the man (hidden, counted dead, a call-out, then
+`onTurn` → waves.ts `rise('shambler', x, z)` in the trench). Dawn: `treatBitten` before the healing; `menTreated`
+and the bitten are listed in `problems()`. Event `manTurned`.
+
+**Lookout post and searchlight (Step 79):** src/game/rules/searchlight.ts (`SEARCHLIGHT`: tower spot, beam angle and
+range, the idle sweep, how long a zombie stays marked, fuel per night, crank reach; `inBeam`, `sweepAt`, `dirTo`,
+tested). src/game/searchlight.ts builds the tower (right end of the line, behind the trench), the drum, a SpotLight
+(always in the scene, intensity 0 when off, so no shader recompiles), an additive soft cone and point rings (not fogged)
+over marked zombies. The crank is an interact (button LIGHT) on the back wall below the tower: while you hold it the
+beam follows your view and you can't fire; walk 1.8 m away and it lets go, otherwise it sweeps. Power: Hold the Line
+uses the generator; Last Stand only at night with fuel > 0, and dawn takes 1 fuel if it was lit. A stalker caught in
+the beam (not pinning or leaping) is scared back to circling (waves.ts `scare`, event `lightScared`).
+
+**Defences you place (Step 80):** src/game/rules/defences.ts (`DEFENCES`: the kinds, their prices in supplies, how
+fast they wear, the sockets; `place`, `repair`, `repairCost`, `wear`, `steer`, `pushOut`, `minesAt`, `inPit`,
+`loadDefences`, tested). Six field sockets between the wire lines take a wire belt, a sandbag wall, a minefield or a
+petrol pit; one on the fire step (x -17.6) takes a third mounted gun (game.ts `defGun`, pushed onto `mgs.guns`,
+hidden until placed: `Emplacements.near` and the Man the gun order skip hidden guns; its crate is now a child of the
+gun). Day screen Base tab, "Defences" (`onDefence`: `p-socket-kind` / `r-socket`). src/game/defences.ts draws them
+(one LineSegments for the coils, one mesh of pickets, one instanced mesh of the line's sandbags, one of pits, one
+of mines, shared flame quads); `refresh` redraws when health moves a tenth. At night (game.ts `updateDefences`):
+wire slows zombies (waves.ts `defences` hook in the crossing) and wears by the zombie-second; zombies coming at a
+wall's ends steer round it, those at the middle are held at it (`pushOut`) and claw it down; mines are the traps'
+spring mines (`mineBurst`, shared with the trap mines); a pit lights when one walks in, burns 12 s and loses half
+its health; the gun wears per round and when clawed at, and is wrecked (hidden, you're put off it) at 0. Health is
+saved in the campaign's `defences` at dawn. Hold the Line has none. Events `defencePlaced`, `defenceBroke`.
+
+**Raids over the top (Step 81):** src/game/rules/raids.ts (`RAIDS`: the targets (where, radius, what they hold, their
+search spots, the supplies they bring home), targets a night, nerve, a companion's help, the warning, the Big Push's
+size, where "home" starts; `toggleRaid`, `siteAt`, `siteOf`, `looted`, `pushSize`, `home`, `loadRaids`, tested).
+Targets: a crashed observation plane (36, -71), an abandoned artillery position (-72, -77), an enemy listening post
+(62, -98) and the ruined farm. src/game/raidsites.ts builds the first three as one merged vertex-coloured mesh each
+(3 draws, Last Stand only), each piece set on the ground under its middle; their solid parts are pushed onto
+`map.walk.boxes` in Last Stand and taken off for Hold the Line. Their search spots are in rules/search.ts (area
+'raid'; places 'plane', 'artillery', 'post' → loot tables crashedPlane, artillery, officerDugout) and can only be
+searched on a night they're chosen. Day screen Raids tab (`onRaid`) picks up to 2 (campaign `raids`, kept night to
+night). game.ts: `raidSearched` (a target is done when all its spots are searched; a companion within 8 m (Orders:
+Follow me) makes searches 0.65x as long and carries a find of his own, `haul`, into the dump at dawn if he's alive),
+`updateRaids` (home in the trench: the target's supplies and +8 nerve, event `raidHome`; a lookout's warning at 45% of
+the night if you're out; at the small hours (55%) the Big Push, every night: 6 + night zombies (at most 22) out of
+the fog, event `bigPush`). Campaign `raidsDone` counts them. Church and nests aren't targets yet (Step 83's nests can
+join the list in `RAIDS.sites`).
 
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
@@ -38,7 +802,7 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
 
 - **Stage 6 — DONE.** Waves (`src/game/waves.ts`). Zombies come out of the fog spread along the line, weave and
   keep apart, get slowed and tangled at the 3 wire belts (crawlers slip under), climb over the sandbags onto the
-  fire step, then go for the nearest defender and swing at them. Wave n = 5 + 3n zombies; crawlers from wave 2,
+  fire step, then go for the nearest defender and swing at them. Wave n = 6 + 4n zombies (+n more on every 5th wave); crawlers from wave 2,
   runners from wave 3, every 5th wave is a big push with tanks (wave 5 also hands you the machine gun). 14 s
   break between waves, ammo topped up, the fog gets thicker. Player health 100, comes back slowly after 5 s
   out of reach; red screen edge when hurt; "Overrun" game-over panel with your stats.
@@ -59,8 +823,8 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
 - **Stage 9 — DONE. Fogline v1.** Title screen over a slow camera pan (Play / How to play / Settings / Credits,
   best score). On top during play: ammo + gun name, health bar, wave number + zombies left, break countdown,
   hit markers, red edge when hurt, wave banners, call-outs. Game over shows waves held, time, men standing,
-  kills, headshots and accuracy, and saves your best. Phones: Play goes full screen and asks for landscape; a
-  "turn your phone" note shows in portrait. Switching away from the tab pauses the game and the sound.
+  kills, headshots and accuracy, and saves your best. Phones: Play goes full screen and asks for landscape; portrait
+  works too (the old "turn your phone" note was removed). Switching away from the tab pauses the game and the sound.
   Speed pass: the 24 soldiers' rifles are drawn in one go, faraway people use simpler models (no faces/hair,
   no shadows), sandbags no longer cast shadows. Phone view went from ~800k to ~300–450k triangles and
   ~130–240 draw calls.
@@ -104,13 +868,84 @@ Screenshots for checking: `npm run build && npx vite preview --port 47330` then 
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
-- Wave size and break: `src/game/waves.ts` (`6 + 4 * n`, 14 s break; zombies appear 70–85 m out).
+- Turned squad men: the bite chance, how long until a man turns, what treating costs: `TURNING` (src/game/rules/turning.ts); Settings has an on/off for Hold the Line.
+- Searchlight: beam width and range, sweep speed, how long zombies stay marked, fuel a night: `SEARCHLIGHT` (src/game/rules/searchlight.ts).
+- Defences: prices, how fast each wears, how slow wire makes them, the pit's burn, where the sockets are: `DEFENCES` (src/game/rules/defences.ts).
+- Raids: where the targets are, what they bring home, the warning time, the Big Push's size, how much a companion helps: `RAIDS` (src/game/rules/raids.ts). What they hold: `LOOT.tables` crashedPlane / artillery / officerDugout (src/game/loot.ts).
+- Squad orders: how long to hold for the wheel, who can hear you, where a follower walks, a gunner's rate, the wheel's words: `ORDERS` (src/game/rules/orders.ts).
+- Skills: how much each level gives, how fast they're learned, the level steps, the manual: `SKILLS`, `SKILL` (src/game/rules/skills.ts).
+- Squad traits: what they do, the name pool, how often a new man comes: `TRAITS`, `PEOPLE` (src/game/rules/people.ts).
+- Jams and snapped blades: when they start, how likely, how long clearing takes, the mud's extra wear: `WORKSHOP` (src/game/rules/workshop.ts); the weather's extra wear: `WEATHER.*.wear` (src/game/rules/night.ts).
+- Status icons: when each turns pale, amber, red, and the words a tap shows: `STATUS`, `STATUS_TIP` (src/game/rules/status.ts); where they sit: `.status` in src/style.css.
+- Nerve: what pulls it down and lifts it, how fast, the jumps, dawn, when its effects start and how strong: `NERVE` (src/game/rules/nerve.ts).
+- Hunger, thirst, tiredness: how fast they rise, what eating and sleep do, when they start to cost: `NEEDS` (src/game/needs.ts).
+- Trench Rot: how long it takes, when each sign starts, how bad they get, the Aid Post's treatment, samples, the Hold the Line serum price: `ROT` (src/game/rules/rot.ts). Settings has an on/off for Hold the Line.
+- Wounds: chances, bleeding, clotting and healing, bandaging time, Hold the Line's bandage drops and price: `WOUNDS` (src/game/wounds.ts).
+- Field Kitchen and beds: food saved by level, ration tin cost, the rum store, the line's own beds: `KITCHEN` (src/game/rules/kitchen.ts).
+- Workshop: how fast guns and blades wear, repair costs by level, the repair kit, each mod's cost: `WORKSHOP` (src/game/rules/workshop.ts).
+- Aid Post: how fast wounds heal with and without it, when a man counts as wounded: `AID` (src/game/rules/aidpost.ts).
+- Base: slot places, men per work party, each facility's cost, upkeep and beds per level: `BASE` (src/game/base.ts).
+- The supply dump: where it stands, how close you must be, and what you always keep: `DUMP` (src/game/rules/dump.ts).
+- Crafting: every recipe (what it makes, what it uses, which facility and level): `RECIPES` (src/game/crafting.ts).
+- Loot: rarity odds, finds per search, guards and every table in `LOOT` (src/game/loot.ts).
+- Searching: times, noise, reach and every spot in `SEARCH` (src/game/rules/search.ts).
+- Supplies: starting stock, nightly costs, shortage effects and what finds hand in as: `SUPPLIES` (src/game/rules/supplies.ts).
+- Items and carrying: `ITEMS`, `INVENTORY` (src/game/inventory.ts); Last Stand's starting kit and what a bandage heals: `STARTING_KIT`, `USE` (top of src/game/game.ts).
+- Last Stand phases and weather: `NIGHT` and `WEATHER` (src/game/rules/night.ts).
+- Last Stand nights: length, number of nights, how fast they come, toughness per night in `CAMPAIGN` (src/game/rules/campaign.ts).
+- Upgrades: names, damage, magazines, price and timings in `ARMOURER` (src/game/rules/armourer.ts).
+- The Signal Quest: places, spots, hint lines and the ending's timings in `SIGNAL` (src/game/rules/signal.ts).
+- Simulated players: `PLAYER_MODELS` in tools/sim.ts (hit share, head share, aim time, what they buy). Run `npm run sim`.
+- Zombie health, pace and blows: `ZOMBIES` (src/game/rules/zombies.ts). Squad: `SQUAD` (src/game/rules/squad.ts).
+- Traps: prices, timings, the live wire's stretch, the petrol channel, mine damage in `TRAPS` (src/game/rules/traps.ts).
+- Drops: how often, how long they last, and what each does in `DROPS` (src/game/rules/drops.ts).
+- Field Tonics: prices, effects and post places in `TONICS` (src/game/rules/tonics.ts).
+- The generator and lamps: `POWER` in src/game/rules/power.ts (how long to crank, lamp spacing).
+- The Quartermaster's Crate: price, timings, odds and spots in `CRATE` (src/game/rules/crate.ts).
+- Grenades: fuses, blast sizes, damage, how many you carry, throw speed, the stick box: `GRENADES` in src/game/rules/grenades.ts.
+- The flamethrower: reach, cone, damage, burn time, spreading: `FLAME` in src/game/rules/flame.ts.
+- The Storm Coil: reach, jumps, damage, the upgrade: `COIL` in src/game/rules/coil.ts.
+- Weapon mods: prices, which guns each fits, what each changes: `MODS` in src/game/rules/mods.ts; the shelf's place: `SHELF`.
+- Weapon wheel: how long a hold opens it and how far to push: `WHEEL` in src/game/rules/wheel.ts; dropped guns lying about: `GROUND` in src/game/ground.ts.
+- How far zombies see, and what gives you away: `SIGHT` in src/game/rules/perception.ts.
+- The Howler: range it keeps, how often it screams, the stun, how many it calls: `HOWLER` in src/game/rules/zombies.ts; how many per round: `ROUNDS.specials.howler` in src/game/rules/rounds.ts.
+- Gas: cloud size and life, damage, coughing, how close a Gasbag gets before it bursts: `GAS` in src/game/rules/gas.ts; Gasbags per round: `ROUNDS.specials.gasbag`.
+- Gas rounds: how often, the mix, how fast the gas comes and goes, its damage, the mask's price: `GAS_ROUND` in src/game/rules/gas.ts.
+- The Stalker: circling, growl and pounce distances, dodging, the pin (bites, presses to escape, time till down): `STALKER` in src/game/rules/stalker.ts.
+- The Mudborn (boss): its rounds `ROUNDS.boss` (src/game/rules/rounds.ts); health, weak-spot and mud multipliers, stand-off, bombs, lash, call, Pay: `MUDBORN` in src/game/rules/mudborn.ts.
+- The Brute: armour health per piece, the charge (range, wind-up, speed, damage, knock-down, daze): `BRUTE` in src/game/rules/brute.ts; share of armoured tanks: `ROUNDS.specials.brute.share`.
+- Zombie routes: how often they're worked out again (near / far): `NAV.repath` in src/game/rules/nav.ts.
+- Packs: sizes, spacing, when they break ranks, how far a loud noise pulls other packs: `PACKS` in src/game/rules/packs.ts.
+- Hearing (memory, walls, sounds ignored): `HEARING` in the same file; how far each sound carries: `NOISE` (events.ts) and `noise` in `GUNS`.
+- The scope: zoom, sway, the steady spell and its stamina cost: `SCOPE` in src/game/rules/scope.ts.
+- Gun numbers (damage, falloff, rate, reload, noise, rack price, Crate odds, ammo family, feel): `GUNS` in src/game/rules/guns.ts.
+- Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.
+- The ruined farm (`RUIN` in src/game/rules/ruin.ts): its price (`cost`), how dark it is inside (`dark`), how many
+  zombies come round it while you're in (`aroundShare`, `aroundR`), the breaches and how long a climb in takes.
+- The trenches behind (shape, breach, how many zombies come from behind): `NET` in `src/game/rules/trenchnet.ts`.
+- Gates, their prices and the parts of the line they open: `GATES` in `src/game/rules/gates.ts`.
+- Barricades: `BARRICADE` in `src/game/rules/barricade.ts` (where they are, how fast zombies tear them, Pay cap).
+- What everything pays and the 500 starting Pay: `PAY` in `src/game/economy.ts`.
+- Tip wording and when each appears: `TIPS` and `tipText` in `src/game/rules/tips.ts`; how long they stay: `TIP`.
+- Default keys: `DEFAULT_KEYS` in `src/engine/keymap.ts`. Vibration lengths and the 8-a-second cap: `HAPTICS` in
+  `src/engine/haptics.ts`. Phone button places: the `.tb.*` rules in `src/style.css` (run `npm run touch-layout` after).
+- Wave size, health and makeup: `ROUNDS` in `src/game/rules/rounds.ts` (6 + 4n to round 10, then +1.5 a round; big push
+  every 5th; health curve; when crawlers and runners start). Break length, spawn gaps and spawn distance: `WAVES` in
+  `src/game/rules/waves.ts` (14 s break; zombies appear 70–85 m out). Run `npm run sim` after changing any of these.
 - Mounted guns: `MG_TUNE` at the top of `src/game/emplacement.ts` (where they stand, arc, how fast they heat and
   cool); damage and rate in `HMG` just below it.
-- Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m) and the `SQUAD` table at its top (fire every
+- Squad size and aim: `src/game/squad.ts` (`load(24)`, range 38 m) and the `SQUAD` table in `src/game/rules/squad.ts` (fire every
   6–11 s, hit chance, head-shot share, body damage). Balance check (Dec 10, simulated games): a player who never
   fires is overrun at wave 4–5; a steady shot (60% hits, a third of them heads) holds 10+ waves.
-- Gun ammo / damage / reload: the `GUNS` table at the top of `src/game/guns.ts`.
+- Gun ammo / damage / reload: the `GUNS` table in `src/game/rules/guns.ts`.
+- How far sounds carry (for zombie hearing, Step 47): `NOISE` in `src/game/events.ts` (guns, flares, shells, and
+  `NOISE.move`: sprint 14 m, walk 6, crouch 2, landing 8, ladder 5).
+- Stamina (sprint length, rest, costs of swings and vaults): `STAMINA` in `src/game/stamina.ts`.
+- Melee weapons (reach, swing speed, damage, shove, knock-down, digging, prices) and where their racks hang: `MELEE` and
+  `MELEE_RACKS` in `src/game/rules/melee.ts`.
+- Vaulting (how high, how far, how long): `VAULT` in `src/game/rules/vault.ts`.
+- Going down and revives: `DOWN` in `src/game/game.ts` (bleed-out 25 s, crawl speed, health after) and `REVIVE` in
+  `src/game/squad.ts` (how far a man will come, run speed, 4 s to revive).
 - Fog thickness: `src/game/game.ts` (`0.013 + gloom * 0.01`).
 
 ### Known limits / next ideas
@@ -571,7 +1406,8 @@ change to a line or two, says so in its commit message, and notes it in its sect
   - `hands.ts`: `handsOf(body).override.l/.r` forces one hand's shape (the dead arm uses 'limp').
   - Note: spine_01 never moves in any of our clips, and the mixer only rewrites a bone whose clip value changed,
     so a `twist`/`aim` on spine_01 piles up frame after frame and folds the body over. Bend spine_02 instead
-    (zombieLife does). Reactions' hit bend on spine_01 has the same leak; a fix for body.ts was offered to Main.
+    (zombieLife does). Fixed (checked Dec 11, plan Step 2): reactions.ts bends spine_02, and `Body.update()` puts every
+    bent bone back before the mixer runs, so nothing piles up.
 - **First person / over the shoulder, live (`third.setOn(bool)`).** `third.on` is now a getter (starts false with
   ?fp). The body always loads (hidden in first person); setOn hides/shows the body and gun, puts out the world
   flash, and gives case sounds back to the view model. `third.muzzle()` returns null in first person, and

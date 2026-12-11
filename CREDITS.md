@@ -8,12 +8,12 @@ Everything in Fogline is original or from free CC0 (public domain) sources.
 | Skeleton and animation clips | Quaternius Universal Animation Library (quaternius.com) | CC0 (`public/models/UAL-License.txt`) |
 | Helmet, cap, scarf, stumps, uniforms' wool / mud / puttee painting, zombie skin | Made in code for Fogline | original |
 | Burlap and plain wood textures (`tools/textures.py`) | Made in code for Fogline | original |
-| Rifle, revolver, machine gun, arms, trench, wire, trees, fog, rain, flares, blood | Made in code for Fogline | original |
+| Rifle, revolver, machine gun, self-loading pistol, submachine gun (generic period designs), arms, trench, wire, trees, fog, rain, flares, blood | Made in code for Fogline | original |
 | Rocks (rock_07 / rock_09) | Poly Haven via Elemental Bastions | CC0 |
 | Mesh compression | meshoptimizer (Arseny Kapoulkine) | MIT (build tool only) |
 
 ## Sound
-Fogline's sounds start as code-made stand-ins (`src/engine/sfx.ts`). Real CC0 recordings in `public/audio/`
+Fogline's sounds start as code-made stand-ins (`src/engine/sfx.ts`); the self-loading pistol, the submachine gun and their magazine and slide sounds are code-made only. Real CC0 recordings in `public/audio/`
 (listed below) replace them after the first tap; if a file can't load, the code-made sound plays instead.
 Still made by code: the hit-marker ticks (the code-made music drone is now only a fallback).
 
@@ -23,6 +23,9 @@ Still made by code: the hit-marker ticks (the code-made music drone is now only 
 | `public/textures/ph_mud_*` | https://polyhaven.com/a/brown_mud_02 | Poly Haven | CC0 |
 | `public/textures/ph_planks_*` | https://polyhaven.com/a/weathered_planks | Poly Haven | CC0 |
 | `public/textures/ph_bark_*` | https://polyhaven.com/a/bark_brown_02 | Poly Haven | CC0 |
+| `public/textures/hd_rev_*` (graphics pass) | https://polyhaven.com/a/dark_wooden_planks | Poly Haven | CC0 |
+| `public/textures/hd_sack_*` (graphics pass) | https://polyhaven.com/a/hessian_230 | Poly Haven | CC0 |
+| `public/textures/hd_fmud_*` (graphics pass) | https://polyhaven.com/a/brown_mud_03 | Poly Haven | CC0 |
 (Resized and toned down for phones.)
 
 ## Real sound recordings (Sound chat)

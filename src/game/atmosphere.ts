@@ -3,6 +3,7 @@
 // All particles are drawn with GPU instancing / shaders: a handful of draw calls, no per-frame
 // allocations. Counts follow the quality tier.
 import * as THREE from 'three'
+import { bus, NOISE } from './events.ts'
 import type { ConcreteTier } from '../engine/perf.ts'
 import { T, outsideHeight } from './map.ts'
 
@@ -161,6 +162,8 @@ export class Atmosphere {
   /** Fog density scale (waves make the fog thicker). */
   thickness = 1
   rainOn = true
+  /** The camera is under a roof (the HQ dugout): no rain. Set by the game. */
+  indoors = false
   /** During a wave the line sends flares up much more often, so you can find targets in the dark. */
   busy = false
   /** Called when a flare goes up (x, z, ground height there). */
@@ -207,6 +210,7 @@ export class Atmosphere {
     const fz = -30 - Math.random() * 40
     this.flare = { t: 0, life: 9 + Math.random() * 4, x: fx, z: fz, y: outsideHeight(fx, fz) + 1, vy: 26 }
     this.onFlare?.(fx, fz, outsideHeight(fx, fz)) // sound: the pop and whoosh (soundscape.ts)
+    bus.emit('noise', { at: { x: fx, y: outsideHeight(fx, fz), z: fz }, radius: NOISE.flare[0], loudness: NOISE.flare[1], source: 'flare' })
   }
 
   update(dt: number, cam: THREE.Camera): void {
@@ -219,7 +223,7 @@ export class Atmosphere {
     const ru = (this.rain.material as THREE.ShaderMaterial).uniforms
     ru.uTime.value = this.time
     ru.uCam.value.copy(cam.position)
-    this.rain.visible = this.rainOn
+    this.rain.visible = this.rainOn && !this.indoors
     // lantern flicker
     this.glows.mat.uniforms.uOpacity.value = 0.5 + Math.sin(this.time * 13) * 0.03 + Math.sin(this.time * 7.3) * 0.04
     // flares

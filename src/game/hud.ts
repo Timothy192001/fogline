@@ -1,6 +1,19 @@
 // On-screen bits: hit marker, ammo, health, wave and zombies left, wave banners, the red edge when
 // hurt, and the game-over panel.
 export type Mark = 'hit' | 'kill' | 'head'
+import { STATUS_TIP, type StatusIcon, type StatusId } from './rules/status.ts'
+
+/** Step 72: original simple pictograms (24x24, drawn in the HUD's thin line). */
+const ICON: Record<StatusId, string> = {
+  bleeding: '<path d="M12 3c3 4.5 6 8 6 11a6 6 0 0 1-12 0c0-3 3-6.5 6-11z" class="f"/>',
+  rot: '<circle cx="12" cy="12" r="7"/><circle cx="10" cy="10" r="1.3" class="d"/><circle cx="14.5" cy="12.5" r="1.6" class="d"/><circle cx="10.5" cy="15" r="1" class="d"/>',
+  hungry: '<path d="M4 12h16a8 8 0 0 1-16 0z"/><path d="M9 9c0-2 2-2 2-4M14 9c0-2 2-2 2-4"/>',
+  thirsty: '<path d="M7 5h10l-1.5 15h-7z"/><path d="M8 10c2.5 1 5.5-1 8 0"/>',
+  tired: '<path d="M15 4a8 8 0 1 0 5 13 7 7 0 0 1-5-13z"/>',
+  shaken: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5.5-7 10-7 10z"/><path d="M8 11.5h2l1-2 2 4 1-2h2"/>',
+  gassed: '<path d="M7 16h10a4 4 0 0 0 0-8 5 5 0 0 0-9.5 1A3.5 3.5 0 0 0 7 16z"/><path d="M8 19.5h.01M12 19.5h.01M16 19.5h.01"/>',
+  winded: '<path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h7"/>',
+}
 
 export class Hud {
   private mark: HTMLElement
@@ -14,7 +27,7 @@ export class Hud {
     this.mark.innerHTML = '<i></i><i></i><i></i><i></i>'
     const box = document.createElement('div')
     box.className = 'ammo'
-    box.innerHTML = '<b></b><span></span><small></small>'
+    box.innerHTML = '<b></b><span></span><small></small><em></em>'
     this.ammo = box.querySelector('b')!
     this.gunName = box.querySelector('small')!
     this.tip = document.createElement('div')
@@ -47,6 +60,9 @@ export class Hud {
     this.hpEl.className = 'hp'
     this.hpEl.innerHTML = '<i></i>'
     this.hpFill = this.hpEl.querySelector('i')!
+    this.stEl = document.createElement('b')
+    this.stEl.className = 'stamina'
+    this.hpEl.append(this.stEl)
     this.hurtEl = document.createElement('div')
     this.hurtEl.className = 'hurt'
     this.reportEl = document.createElement('div')
@@ -65,12 +81,133 @@ export class Hud {
     }
     this.callEl.innerHTML = `<b>${who}:</b> ${text}`
     this.callEl.classList.add('on')
-    this.callT = 3.2
+    this.callT = Math.max(3.2, text.length * 0.065) // long lines (the Signal Quest's hints) stay up longer
   }
 
   setWave(n: number, left: number, breakIn: number | null): void {
     const txt = n === 0 ? (breakIn !== null ? `Stand to… ${Math.ceil(breakIn)}` : '') : breakIn !== null ? `Wave ${n} cleared · next in ${Math.ceil(breakIn)}` : `Wave ${n} · ${left} left`
     if (this.waveEl.textContent !== txt) this.waveEl.textContent = txt
+  }
+
+  /** Last Stand (Step 56): the night's line in place of the wave line ("Night 2 · 7:41 to dawn"). */
+  setNight(txt: string): void {
+    if (this.waveEl.textContent !== txt) this.waveEl.textContent = txt
+  }
+
+  private tonicEl: HTMLElement | null = null
+  /** Field Tonic badges (Step 29): small coloured tags beside the health bar. */
+  setTonics(list: { short: string; color: string; name: string }[]): void {
+    if (!this.tonicEl) {
+      this.tonicEl = document.createElement('div')
+      this.tonicEl.className = 'tonics'
+      this.hpEl.append(this.tonicEl)
+    }
+    this.tonicEl.innerHTML = list.map((t) => `<span title="${t.name}" style="--c:${t.color}">${t.short}</span>`).join('')
+  }
+
+  private buffEl: HTMLElement | null = null
+  private buffKey = ''
+  /** Timed drops running (Step 31): a ring each that empties as its time runs out, top centre under the wave line. */
+  private scopeEl: HTMLElement | null = null
+  /** The scope view (Step 39): dark round the lens, a post and side bars; the crosshair goes while it's up. */
+  setScope(on: boolean): void {
+    if (!this.scopeEl) {
+      if (!on) return
+      this.scopeEl = document.createElement('div')
+      this.scopeEl.className = 'scope'
+      this.scopeEl.innerHTML = '<i class="post"></i><i class="bar l"></i><i class="bar r"></i>'
+      this.waveEl.parentElement!.prepend(this.scopeEl)
+    }
+    this.scopeEl.classList.toggle('on', on)
+    document.body.classList.toggle('scoping', on)
+  }
+
+  private wheelEl: HTMLElement | null = null
+  private wheelKey = ''
+  /** The weapon wheel (Step 45): the guns you carry round a circle, `sel` lit (-1: none); null hides it. */
+  setWheel(items: { name: string; ammo: string; held: boolean }[] | null, sel: number, orders = false): void {
+    if (!items) { if (this.wheelEl) this.wheelEl.classList.remove('on'); this.wheelKey = ''; return }
+    if (!this.wheelEl) {
+      this.wheelEl = document.createElement('div')
+      this.wheelEl.className = 'wheel'
+      this.waveEl.parentElement!.append(this.wheelEl)
+    }
+    this.wheelEl.classList.toggle('orders', orders) // Step 76: the order wheel (wider, one line each)
+    const key = JSON.stringify(items) + sel
+    if (key !== this.wheelKey) {
+      this.wheelKey = key
+      const n = items.length
+      this.wheelEl.innerHTML = '<i class="hub"></i>' + items.map((it, i) => {
+        const a = (i / n) * Math.PI * 2
+        return `<div class="slot${i === sel ? ' sel' : ''}${it.held ? ' held' : ''}" style="left:calc(50% + ${(Math.sin(a) * 100).toFixed(1)}% * var(--wr));top:calc(50% - ${(Math.cos(a) * 100).toFixed(1)}% * var(--wr))"><b>${it.name}</b>${it.ammo ? `<span>${it.ammo}</span>` : ''}</div>`
+      }).join('')
+    }
+    this.wheelEl.classList.add('on')
+  }
+
+  /** Step 72: the small status pictograms on the right edge (rules/status.ts decides which and how bad); a tap or
+   *  hover shows what one means. */
+  setStatus(list: StatusIcon[]): void {
+    const key = list.map((s) => s.id + s.level).join()
+    if (key === this.statusKey) return
+    this.statusKey = key
+    if (!this.statusEl) {
+      this.statusEl = document.createElement('div')
+      this.statusEl.className = 'status'
+      this.statusTip = document.createElement('div')
+      this.statusTip.className = 'status-tip'
+      const show = (e: Event): void => {
+        const t = (e.target as HTMLElement).closest('[data-st]') as HTMLElement | null
+        if (!t) return
+        e.stopPropagation()
+        this.statusTip!.textContent = STATUS_TIP[t.dataset.st as StatusId]
+        this.statusTip!.style.top = `${t.offsetTop + t.offsetHeight / 2}px`
+        this.statusTip!.classList.add('on')
+        clearTimeout(this.statusTipT)
+        this.statusTipT = setTimeout(() => this.statusTip!.classList.remove('on'), 2600)
+      }
+      this.statusEl.addEventListener('pointerdown', show)
+      this.statusEl.addEventListener('pointerover', show)
+      this.statusEl.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') this.statusTip!.classList.remove('on') }) // (a finger 'leaves' as it lifts)
+      this.statusEl.append(this.statusTip)
+      this.waveEl.parentElement!.append(this.statusEl)
+    }
+    this.statusEl.querySelectorAll('[data-st]').forEach((e) => e.remove())
+    this.statusEl.insertAdjacentHTML('afterbegin', list.map((s) => `<span data-st="${s.id}" class="l${s.level}" title="${STATUS_TIP[s.id]}"><svg viewBox="0 0 24 24">${ICON[s.id]}</svg></span>`).join(''))
+  }
+  private statusEl: HTMLElement | null = null
+  private statusTip: HTMLElement | null = null
+  private statusKey = '-'
+  private statusTipT = 0 as unknown as ReturnType<typeof setTimeout>
+
+  setBuffs(list: { short: string; color: string; name: string; f: number }[]): void {
+    if (!this.buffEl) {
+      if (!list.length) return
+      this.buffEl = document.createElement('div')
+      this.buffEl.className = 'buffs'
+      this.waveEl.parentElement!.append(this.buffEl)
+    }
+    const key = list.map((b) => b.short).join()
+    if (key !== this.buffKey) {
+      this.buffKey = key
+      this.buffEl.innerHTML = list.map((b) => `<span title="${b.name}" style="--c:${b.color}"><i>${b.short}</i></span>`).join('')
+    }
+    const spans = this.buffEl.children
+    list.forEach((b, i) => (spans[i] as HTMLElement).style.setProperty('--f', `${Math.round(b.f * 360)}deg`))
+    this.buffEl.hidden = !list.length
+  }
+
+  private objEl: HTMLElement | null = null
+  /** The current objective (Step 28: "Start the generator"), or null to hide it. */
+  setObjective(text: string | null): void {
+    if (!this.objEl) {
+      if (!text) return
+      this.objEl = document.createElement('div')
+      this.objEl.className = 'objective'
+      this.waveEl.parentElement!.append(this.objEl)
+    }
+    this.objEl.hidden = !text
+    if (text && this.objEl.textContent !== text) this.objEl.textContent = text
   }
 
   banner(title: string, sub = '', secs = 3): void {
@@ -89,6 +226,47 @@ export class Hud {
 
   hideReport(): void {
     this.reportEl.classList.remove('on'); this.reportT = 0; this.reportWait = 0
+  }
+
+  private stEl!: HTMLElement
+  /** Stamina under the health bar, only while it isn't full (Step 10). */
+  setStamina(share: number, spent: boolean): void {
+    this.stEl.style.opacity = share >= 0.999 ? '0' : '1'
+    this.stEl.style.width = `${Math.max(0, share) * 100}%`
+    this.stEl.classList.toggle('spent', spent)
+  }
+
+  private downEl: HTMLElement | null = null
+  /** Downed (Step 15): red-grey edges closing in, and how long until you bleed out. 0 hides it. */
+  setDowned(k: number, secs: number): void {
+    if (!this.downEl) {
+      this.downEl = document.createElement('div')
+      this.downEl.className = 'downed'
+      this.downEl.innerHTML = '<span></span>'
+      this.hpEl.parentElement?.append(this.downEl)
+    }
+    this.downEl.style.opacity = String(k)
+    this.downEl.style.display = k > 0 ? 'block' : 'none'
+    this.downEl.querySelector('span')!.textContent = k > 0 ? `Bleeding out  ${Math.max(0, Math.ceil(secs))}` : ''
+  }
+
+  private holdEl: HTMLElement | null = null
+  /** Hold-to-use ring around the crosshair (Step 16): 0 hides it. */
+  setHold(k: number): void {
+    if (!this.holdEl) { this.holdEl = document.createElement('div'); this.holdEl.className = 'holdring'; this.hpEl.parentElement?.append(this.holdEl) }
+    this.holdEl.style.display = k > 0 ? 'block' : 'none'
+    this.holdEl.style.setProperty('--k', String(k))
+  }
+
+  private bleedEl: HTMLElement | null = null
+  /** Step 68: a small red BLEEDING tag by the health bar while open wounds bleed (faster: brighter), BANDAGING while you
+   *  put one on. Step 72's status icons will take over. */
+  setBleed(rate: number, bandaging: number): void {
+    if (!this.bleedEl) { this.bleedEl = document.createElement('div'); this.bleedEl.className = 'bleed'; this.hpEl.append(this.bleedEl) }
+    const txt = bandaging > 0 ? `Bandaging ${Math.ceil(bandaging)}` : rate > 0 ? 'Bleeding' : ''
+    if (this.bleedEl.textContent !== txt) this.bleedEl.textContent = txt
+    this.bleedEl.classList.toggle('bad', rate >= 1)
+    this.bleedEl.classList.toggle('wrap', bandaging > 0)
   }
 
   setHealth(hp: number): void {
@@ -122,14 +300,14 @@ export class Hud {
     this.hurtEl.style.opacity = String(Math.min(1, this.hurtK + steady))
   }
 
-  gameOver(lines: [string, string][], onRestart: () => void, note = ''): void {
+  gameOver(lines: [string, string][], onRestart: () => void, note = '', title = 'Overrun'): void {
     // clear anything still on screen so it doesn't show through the panel
     this.bannerEl.classList.remove('on'); this.bannerT = 0
     this.hideReport()
     this.callEl?.classList.remove('on'); this.callT = 0
     const o = document.createElement('div')
     o.className = 'overlay'
-    o.innerHTML = `<div class="panel over"><h2>Overrun</h2>${note ? `<p class="note">${note}</p>` : ''}<table>${lines.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table><button class="big">Try again</button></div>`
+    o.innerHTML = `<div class="panel over"><h2>${title}</h2>${note ? `<p class="note">${note}</p>` : ''}<table>${lines.map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</table><button class="big">Try again</button></div>`
     o.querySelector('button')!.addEventListener('click', onRestart)
     this.hurtEl.parentElement!.append(o)
   }
@@ -170,6 +348,60 @@ export class Hud {
     const t = over ? 'Overheated: let it cool' : heat > 0.7 ? 'Barrel hot: short bursts' : ''
     const sp = this.heatEl.querySelector('span') as HTMLElement
     if (sp.textContent !== t) sp.textContent = t
+  }
+
+  // ---- Pay (Step 20): the total above the ammo, and "+60" / "-950" floating up beside it.
+  private payEl: HTMLElement | null = null
+  private payNum: HTMLElement | null = null
+  private floatEl: HTMLElement | null = null
+  private floatSum = 0
+  private floatT = 0
+
+  /** Show or hide the Pay readout (Hold the Line only). */
+  showPay(on: boolean, ui: HTMLElement): void {
+    if (on && !this.payEl) {
+      this.payEl = document.createElement('div')
+      this.payEl.className = 'pay'
+      this.payEl.innerHTML = '<small>PAY</small><b>0</b><i></i>'
+      this.payNum = this.payEl.querySelector('b')
+      this.floatEl = this.payEl.querySelector('i')
+      ui.append(this.payEl)
+    }
+    if (this.payEl) this.payEl.hidden = !on
+  }
+
+  setPay(total: number): void {
+    if (this.payNum) { const t = total.toLocaleString('en-GB'); if (this.payNum.textContent !== t) this.payNum.textContent = t }
+  }
+
+  /** An award or a spend. Several close together add up into one number instead of a stack of them. */
+  payFloat(amount: number): void {
+    const f = this.floatEl
+    if (!f) return
+    const same = this.floatT > 0 && Math.sign(this.floatSum) === Math.sign(amount)
+    this.floatSum = same ? this.floatSum + amount : amount
+    this.floatT = 1.1
+    f.textContent = (this.floatSum > 0 ? '+' : '−') + Math.abs(this.floatSum).toLocaleString('en-GB')
+    f.classList.toggle('spend', this.floatSum < 0)
+    // restart the float-up animation
+    f.classList.remove('go'); void f.offsetWidth; f.classList.add('go')
+  }
+
+  /** Each frame: the floating number fades away. */
+  updatePay(dt: number): void {
+    if (this.floatT > 0) { this.floatT -= dt; if (this.floatT <= 0) { this.floatSum = 0; this.floatEl?.classList.remove('go') } }
+  }
+
+  private grenKey = ''
+  /** Grenades left (Step 40): a line under the gun's name, and the count on the phone's button. */
+  setGrenades(n: number, name: string): void {
+    const key = `${n}|${name}`
+    if (key === this.grenKey) return
+    this.grenKey = key
+    const em = this.gunName.parentElement!.querySelector('em')
+    if (em) em.textContent = `${'●'.repeat(n)}${'○'.repeat(Math.max(0, 4 - n))}  ${name.toLowerCase()}s`
+    const btn = document.querySelector('.tb.grenade')
+    if (btn) { btn.querySelector('b')!.textContent = String(n); btn.classList.toggle('none', n === 0) }
   }
 
   setAmmo(name: string, ammo: number, spare: number, reloading: boolean, touch: boolean): void {

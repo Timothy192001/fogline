@@ -5,7 +5,7 @@ html, body { margin: 0; height: 100%; background: #111; overflow: hidden; color:
   font: 15px/1.35 "Helvetica Neue", Arial, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none; }
 #view { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; }
 #ui { position: fixed; inset: 0; pointer-events: none; }
-/* :where() keeps this at zero specificity, so a layer's own pointer-events: none (.hurt, .touch, .scope...) wins: those full-screen layers were eating every touch and click */
+/* :where() keeps this at zero specificity, so a layer's own pointer-events: none (.hurt, .touch, .scope, .gas-tint...) wins: those full-screen layers were eating every touch and click */
 :where(#ui) > * { pointer-events: auto; }
 #boot { position: fixed; inset: 0; display: grid; place-items: center; background: #111; letter-spacing: 0.2em; color: var(--dim); }
 /* title Play button while loading: greyed, with a thin progress line along its bottom edge */
@@ -16,6 +16,12 @@ html, body { margin: 0; height: 100%; background: #111; overflow: hidden; color:
 .cross::before, .cross::after { content: ""; position: absolute; background: rgba(240, 236, 225, 0.75); }
 .cross::before { left: 8px; top: 0; width: 2px; height: 18px; clip-path: polygon(0 0,100% 0,100% 35%,0 35%,0 65%,100% 65%,100% 100%,0 100%); }
 .cross::after { top: 8px; left: 0; height: 2px; width: 18px; clip-path: polygon(0 0,35% 0,35% 100%,0 100%,0 0,65% 0,100% 0,100% 100%,65% 100%); }
+/* first-time tips (tutorial.ts): low in the middle, clear of the crosshair; above the ammo on phones */
+.coach { position: fixed; left: 50%; bottom: max(96px, calc(env(safe-area-inset-bottom) + 80px)); transform: translateX(-50%);
+  max-width: min(520px, 80vw); padding: 7px 14px; border-radius: 3px; background: rgba(10, 10, 8, 0.55); color: var(--ink);
+  font-size: 14px; line-height: 1.35; text-align: center; pointer-events: none; opacity: 0; transition: opacity 0.6s; z-index: 4; }
+.coach.on { opacity: 1; }
+#ui.touch-on .coach { bottom: max(112px, calc(env(safe-area-inset-bottom) + 98px)); font-size: 13px; max-width: 46vw; }
 .hint { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   font-size: 13px; color: var(--dim); text-align: center; pointer-events: none !important; text-shadow: 0 1px 2px #000; }
 
@@ -35,12 +41,28 @@ button.on { background: rgba(185, 165, 106, 0.35); border-color: var(--accent); 
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
 .set-row span { color: var(--dim); }
 .seg { display: flex; gap: 3px; }
+.set-head { margin: 14px 0 4px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); }
+.keys { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+.key-row .keycap { min-width: 64px; padding: 5px 8px; font-size: 13px; }
+.key-row .keycap.on { outline: 1px solid currentColor; }
+.key-reset { grid-column: 1 / -1; justify-self: start; margin-top: 8px; font-size: 13px; }
+.pad-help { margin-top: 14px; font-size: 12px; line-height: 1.5; color: var(--dim); }
 .seg button { padding: 6px 9px; font-size: 13px; }
 input[type=range] { width: 46%; accent-color: var(--accent); }
 
 /* phone controls */
 .touch { display: none; position: fixed; inset: 0; pointer-events: none; }
 #ui.touch-on .touch { display: block; }
+/* Settings > Button size: grow from the corner each button is anchored to (into the screen, not off it) */
+.touch .tb { transform-origin: bottom right; }
+.touch[data-size=small] .tb { scale: 0.85; }
+.touch[data-size=large] .tb { scale: 1.18; }
+.touch[data-size=small] .tb.use, .touch[data-size=small] .tb.pause { scale: none; zoom: 0.85; }
+.touch[data-size=large] .tb.use, .touch[data-size=large] .tb.pause { scale: none; zoom: 1.18; }
+/* Settings > Move stick on the right: the whole layout mirrored; the labels flipped back so they read */
+.touch.mirror { transform: scaleX(-1); }
+.tb > span { display: inline-block; pointer-events: none; }
+.touch.mirror .tb > span { transform: scaleX(-1); }
 .touch .stick { position: fixed; left: 18%; top: 70%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
   border: 2px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.12); opacity: 0.35; pointer-events: none; }
 .touch .knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(255,255,255,0.35); }
@@ -50,11 +72,16 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .tb.fire { width: 84px; height: 84px; right: max(28px, env(safe-area-inset-right)); bottom: 70px; font-size: 15px; }
 .tb.aim { right: max(130px, calc(env(safe-area-inset-right) + 104px)); bottom: 120px; }
 .tb.reload { right: max(36px, env(safe-area-inset-right)); bottom: 172px; }
-.tb.jump { right: max(122px, calc(env(safe-area-inset-right) + 96px)); bottom: 36px; }
-.tb.crouch { right: max(196px, calc(env(safe-area-inset-right) + 170px)); bottom: 30px; }
+.tb.jump { right: max(132px, calc(env(safe-area-inset-right) + 106px)); bottom: 36px; }
+.tb.crouch { right: max(202px, calc(env(safe-area-inset-right) + 176px)); bottom: 30px; }
 .tb.swap { right: max(110px, calc(env(safe-area-inset-right) + 84px)); bottom: 200px; width: 46px; height: 46px; }
 .tb.use { display: none; left: 50%; transform: translateX(-50%); bottom: max(64px, calc(env(safe-area-inset-bottom) + 48px)); width: 64px; height: 40px; border-radius: 8px; font-size: 13px; }
 .tb.use.show { display: block; }
+.tb.shoulder { transform-origin: top right; right: max(28px, env(safe-area-inset-right)); top: max(64px, env(safe-area-inset-top)); bottom: auto; width: 40px; height: 40px; font-size: 16px; opacity: 0.8; }
+.tb.melee { right: max(214px, calc(env(safe-area-inset-right) + 188px)); bottom: 108px; width: 58px; height: 46px; font-size: 11px; letter-spacing: 0.05em; }
+.tb.grenade { right: max(214px, calc(env(safe-area-inset-right) + 188px)); bottom: 166px; width: 48px; height: 48px; font-size: 18px; }
+.tb.grenade b { position: absolute; right: -4px; top: -4px; min-width: 16px; height: 16px; border-radius: 8px; background: #2b2620; font: 700 10px/16px sans-serif; color: #f0e2b0; }
+.tb.grenade.none { opacity: 0.35; }
 .tb.pause { top: max(10px, env(safe-area-inset-top)); right: 50%; transform: translateX(50%); width: 44px; height: 34px; border-radius: 6px; font-size: 11px; }
 
 /* ---------- Stage 4: hit marker + ammo */
@@ -72,6 +99,15 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 @keyframes hmh { 0% { opacity: 1; transform: scale(1.7) rotate(8deg); } 50% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; } }
 .ammo { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); color: #e8e2d0; font: 600 15px/1.1 system-ui, sans-serif; text-shadow: 0 1px 3px #000; text-align: right; pointer-events: none; }
 .ammo b { font-size: 30px; }
+/* Pay (Step 20): thin off-white numbers above the ammo; the last award floats up beside it */
+.pay { position: fixed; right: max(22px, env(safe-area-inset-right)); bottom: max(84px, calc(env(safe-area-inset-bottom) + 66px)); color: #e8e2d0;
+  font: 300 22px/1 system-ui, sans-serif; letter-spacing: 0.04em; text-shadow: 0 1px 3px #000; text-align: right; pointer-events: none; }
+.pay small { display: block; font-size: 10px; font-weight: 600; opacity: 0.6; letter-spacing: 0.14em; margin-bottom: 2px; }
+.pay i { position: absolute; right: 100%; bottom: 0; margin-right: 10px; font: 500 15px system-ui, sans-serif; font-style: normal; color: #e9dca8; white-space: nowrap; opacity: 0; }
+.pay i.spend { color: #e0503a; }
+.pay i.go { animation: payup 1.1s ease-out forwards; }
+@keyframes payup { 0% { opacity: 0; transform: translateY(6px); } 12% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; transform: translateY(-14px); } }
+#ui.touch-on .pay { right: max(28px, env(safe-area-inset-right)); bottom: auto; top: max(12px, env(safe-area-inset-top)); font-size: 18px; }
 .ammo b.low { color: #e0503a; }
 .ammo small { display: block; font-size: 11px; opacity: 0.75; letter-spacing: 0.06em; text-transform: uppercase; }
 #ui.touch-on .ammo { right: auto; left: 50%; transform: translateX(-50%); bottom: max(8px, env(safe-area-inset-bottom)); text-align: center; }
@@ -95,8 +131,17 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .banner.on { opacity: 1; }
 .banner b { display: block; font: 700 34px Georgia, 'Times New Roman', serif; letter-spacing: 0.12em; text-transform: uppercase; }
 .banner span { display: block; margin-top: 6px; font: 500 15px system-ui, sans-serif; opacity: 0.85; }
+.hp .tonics { position: absolute; left: 0; bottom: calc(100% + 7px); display: flex; gap: 4px; pointer-events: none; }
+.hp .tonics span { font: 700 9px system-ui, sans-serif; letter-spacing: 0.04em; color: #f0e8d0; background: var(--c); border: 1px solid rgba(255,255,255,0.35); border-radius: 3px; padding: 2px 3px; box-shadow: 0 1px 3px #0008; }
+#ui.touch-on .hp .tonics { left: calc(100% + 8px); bottom: auto; top: -6px; }
+.objective { position: fixed; left: max(16px, env(safe-area-inset-left)); top: max(34px, calc(env(safe-area-inset-top) + 22px)); color: #e9dca8; font: 500 13px system-ui, sans-serif; letter-spacing: 0.03em; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.objective::before { content: '\25B8  '; opacity: 0.7; }
+#ui.touch-on .objective { left: 50%; transform: translateX(-50%); top: max(52px, calc(env(safe-area-inset-top) + 42px)); font-size: 12px; white-space: nowrap; }
 .hp { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom)); width: 160px; height: 7px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.25); pointer-events: none; }
 .hp i { display: block; height: 100%; width: 100%; background: #c9c1a4; transition: width 0.2s; }
+/* stamina (Step 10): a hairline under the health bar, only while not full */
+.hp b.stamina { position: absolute; left: 0; top: calc(100% + 3px); height: 2px; width: 100%; background: rgba(201,193,164,0.55); opacity: 0; transition: opacity 0.4s; }
+.hp b.stamina.spent { background: rgba(190,120,90,0.7); }
 .hp.low i { background: #c2402e; }
 #ui.touch-on .hp { bottom: auto; top: max(34px, env(safe-area-inset-top)); width: 120px; }
 .hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(120,0,0,0) 45%, rgba(110,6,4,0.75) 100%); }
@@ -124,6 +169,10 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 .panel.menu .sub { margin: 4px 0 14px; color: var(--dim); font-style: italic; }
 .panel.menu .page { text-align: left; font-size: 14px; }
 .panel.menu .best { margin: 12px 0 0; color: var(--accent); font-size: 13px; }
+/* mode screen (plan Step 4) */
+.panel.menu .page.mode:not([hidden]) { display: grid; gap: 10px; text-align: center; }
+.mode-btn small { display: block; margin-top: 4px; font-size: 12px; letter-spacing: 0.02em; color: var(--dim); font-style: italic; }
+.mode-btn:disabled { opacity: 0.45; cursor: default; }
 #ui.menu-on > :not(.overlay) { display: none !important; }
 /* Phones held upright: the game plays either way.
    Upright layout: stick lower left, buttons lower right, ammo and call-outs moved clear of them. */
@@ -138,7 +187,18 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
   .tb.reload { bottom: max(206px, calc(env(safe-area-inset-bottom) + 190px)); }
   .tb.swap { bottom: max(250px, calc(env(safe-area-inset-bottom) + 234px)); }
   .tb.jump { bottom: max(40px, calc(env(safe-area-inset-bottom) + 24px)); }
-  .tb.crouch { bottom: max(34px, calc(env(safe-area-inset-bottom) + 18px)); }
+  /* upright the screen is narrow: crouch goes under the left thumb, melee takes its place, and the context
+     button (MG / TAKE...) sits above reload instead of in the middle where jump and melee are */
+  #ui.touch-on .pay { right: auto; left: max(16px, env(safe-area-inset-left)); top: max(52px, calc(env(safe-area-inset-top) + 40px)); text-align: left; }
+  #ui.touch-on .pay i { right: auto; left: 100%; margin: 0 0 0 10px; }
+  /* mirrored, the shoulder button sits top left: Pay goes under the ammo instead */
+  #ui.touch-on.stick-right .pay { left: auto; right: max(14px, env(safe-area-inset-right)); text-align: right; }
+  #ui.touch-on.stick-right .pay i { left: auto; right: 100%; margin: 0 10px 0 0; }
+  #ui.touch-on .coach { bottom: auto; top: 57%; max-width: 76vw; }
+  .tb.crouch { right: auto; left: max(14px, env(safe-area-inset-left)); bottom: max(22px, calc(env(safe-area-inset-bottom) + 8px)); transform-origin: bottom left; }
+  .tb.melee { right: max(204px, calc(env(safe-area-inset-right) + 178px)); bottom: max(30px, calc(env(safe-area-inset-bottom) + 14px)); }
+  .tb.grenade { right: max(170px, calc(env(safe-area-inset-right) + 144px)); bottom: max(236px, calc(env(safe-area-inset-bottom) + 220px)); }
+  .tb.use { left: auto; transform: none; right: max(24px, env(safe-area-inset-right)); bottom: max(272px, calc(env(safe-area-inset-bottom) + 256px)); }
   .panel.menu h1 { font-size: 34px; letter-spacing: 0.22em; }
 }
 
@@ -153,3 +213,193 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
   .panel.menu .main:has(.mode-card) > .big, .panel.menu .main:has(.mode-card) > .mode-card { grid-column: 1 / -1; }
   .panel.menu .mode-card { margin-top: 2px; padding: 7px 10px; }
 }
+
+/* ?debug overlay (plan Step 7) */
+.debug { position: fixed; left: 8px; top: 56px; z-index: 40; max-width: min(460px, 70vw); pointer-events: none; font: 11px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #cfe3c0; background: rgba(0,0,0,0.55); padding: 6px 8px; border-radius: 3px; }
+.debug pre { margin: 0; white-space: pre-wrap; font: inherit; }
+.debug-keys { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; pointer-events: auto; }
+.debug-keys button { padding: 3px 6px; font-size: 10px; }
+
+/* downed (Step 15): the world goes red-grey at the edges; a quiet count of how long you have */
+.downed { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 5; background: radial-gradient(ellipse at center, rgba(60,50,50,0.05) 30%, rgba(70,15,12,0.55) 75%, rgba(20,5,5,0.85) 100%); }
+.downed span { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); color: rgba(225,205,195,0.85); font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; }
+
+/* hold-to-use ring (Step 16) */
+.holdring { display: none; position: fixed; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; pointer-events: none; z-index: 6;
+  background: conic-gradient(rgba(220,212,190,0.85) calc(var(--k, 0) * 360deg), rgba(255,255,255,0.08) 0);
+  -webkit-mask: radial-gradient(circle, transparent 13px, #000 14px); mask: radial-gradient(circle, transparent 13px, #000 14px); }
+/* Drops (Step 31): timed ones running, a ring each that empties */
+.buffs { position: fixed; left: 50%; transform: translateX(-50%); top: max(12px, env(safe-area-inset-top)); display: flex; gap: 8px; pointer-events: none; }
+.buffs span { width: 34px; height: 34px; border-radius: 50%; background: conic-gradient(var(--c) var(--f, 360deg), rgba(0,0,0,0.35) 0); display: grid; place-items: center; box-shadow: 0 1px 4px #000a; }
+.buffs i { font: 700 11px serif; font-style: normal; color: #f2ead2; width: 26px; height: 26px; border-radius: 50%; background: #1e1a14; display: grid; place-items: center; }
+#ui.touch-on .buffs { top: max(78px, calc(env(safe-area-inset-top) + 68px)); }
+#ui.touch-on .buffs span { width: 30px; height: 30px; }
+#ui.touch-on .buffs i { width: 23px; height: 23px; font-size: 10px; }
+/* the Signal Quest's medal on the game-over card (Step 35): a ribbon over a bronze cross */
+.medal { display: inline-block; width: 14px; height: 22px; margin-right: 8px; vertical-align: -6px; background: linear-gradient(90deg, #7a2a2a 0 30%, #d8c890 30% 40%, #2a3a6a 40% 60%, #d8c890 60% 70%, #7a2a2a 70%) top / 100% 9px no-repeat, radial-gradient(circle at 50% 70%, #c89a4a 0 5px, #7a5a2a 6px, transparent 7px); }
+
+/* the scope view (Step 39): a round lens, black beyond it, a post from below and thick side bars */
+.scope { position: fixed; inset: 0; pointer-events: none; display: none; --r: 44vmin;
+  background: radial-gradient(circle at 50% 50%, transparent 0, transparent calc(var(--r) - 18px), rgba(0,0,0,0.55) calc(var(--r) - 4px), #000 var(--r)); }
+.scope.on { display: block; }
+.scope i { position: absolute; background: #050505; }
+.scope .post { left: 50%; top: 50%; width: 4px; height: var(--r); transform: translateX(-50%); clip-path: polygon(50% 0, 100% 10px, 100% 100%, 0 100%, 0 10px); }
+.scope .bar { top: calc(50% - 2px); height: 4px; width: calc(var(--r) - 9vmin); }
+.scope .bar.l { left: calc(50% - var(--r)); }
+.scope .bar.r { right: calc(50% - var(--r)); }
+body.scoping .cross { display: none; }
+
+/* grenades left (Step 40), beside the ammo */
+.ammo em { display: block; font-style: normal; font-size: 11px; letter-spacing: 0.08em; color: rgba(240,226,176,0.85); }
+#ui.touch-on .ammo em { display: none; } /* phones: the count is on the grenade button */
+
+/* The weapon wheel (Step 45): hold swap; the guns you carry round a ring in the middle of the screen */
+.wheel { position: fixed; left: 50%; top: 50%; width: 46vmin; height: 46vmin; transform: translate(-50%, -50%); --wr: 0.42;
+  pointer-events: none; display: none; border-radius: 50%; background: radial-gradient(circle, rgba(10, 10, 8, 0.55) 0 62%, rgba(10, 10, 8, 0) 70%); }
+.wheel.on { display: block; }
+.wheel .hub { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: rgba(230, 222, 200, 0.6); }
+.wheel .slot { position: absolute; transform: translate(-50%, -50%); text-align: center; padding: 6px 10px; border-radius: 6px;
+  color: rgba(230, 222, 200, 0.75); font: 600 13px/1.2 system-ui, sans-serif; white-space: nowrap; border: 1px solid rgba(230, 222, 200, 0.18); background: rgba(20, 18, 14, 0.6); }
+.wheel .slot span { display: block; font-weight: 400; font-size: 12px; opacity: 0.8; }
+.wheel .slot.held { border-color: rgba(230, 222, 200, 0.45); }
+.wheel .slot.sel { color: #fff; background: rgba(120, 96, 52, 0.85); border-color: rgba(255, 230, 170, 0.8); }
+/* gas (Steps 51-52): a sickly yellow-green tint over the view while you breathe it */
+.gas-tint { position: fixed; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, rgba(150, 160, 50, 0.35) 0%, rgba(110, 125, 30, 0.85) 100%); transition: opacity 0.4s; }
+/* the gas mask (Step 52): seen through two round eyepieces; the HUD stays on top */
+.mask-view { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.35s;
+  background: rgba(8, 8, 6, 0.86);
+  -webkit-mask-image: radial-gradient(circle at 39% 48%, transparent 26vmin, #000 30vmin), radial-gradient(circle at 61% 48%, transparent 26vmin, #000 30vmin);
+  -webkit-mask-composite: source-in;
+  mask-image: radial-gradient(circle at 39% 48%, transparent 26vmin, #000 30vmin), radial-gradient(circle at 61% 48%, transparent 26vmin, #000 30vmin);
+  mask-composite: intersect; }
+.mask-view.on { opacity: 1; }
+/* the Mudborn's health bar (Step 55): top middle */
+.boss-bar { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); width: min(420px, 60vw); text-align: center; color: #efd9a8; font: 700 13px Georgia, 'Times New Roman', serif; letter-spacing: 0.18em; text-transform: uppercase; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.boss-bar i { display: block; margin-top: 4px; height: 7px; background: rgba(20,16,12,0.7); border: 1px solid rgba(201,160,110,0.45); }
+.boss-bar b { display: block; height: 100%; width: 100%; background: linear-gradient(#e08a3a, #9a4c1c); box-shadow: 0 0 8px rgba(255,140,50,0.6); transition: width 0.15s; }
+#ui.touch-on .boss-bar { top: max(50px, calc(env(safe-area-inset-top) + 40px)); width: min(300px, 46vw); font-size: 11px; }
+#ui.touch-on.boss-on .objective { display: none; } /* phones: the boss bar takes its place while the Mudborn stands */
+/* Last Stand's day screen (Step 56) */
+.overlay.day { background: linear-gradient(180deg, rgba(0,0,0,0.35), rgba(0,0,0,0.7)); }
+.day-panel { background: rgba(20,21,19,0.94); display: grid; gap: 10px; width: min(520px, 94vw); max-height: 94vh; overflow: auto; }
+.day-panel h2 { margin: 0; font-family: Georgia, serif; }
+.day-sub { margin: 0; color: var(--dim); font-style: italic; }
+.day-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.day-tabs button { flex: 1 1 0; min-width: 72px; padding: 9px 4px; font-size: 13px; }
+.day-tabs button.on { background: rgba(185,165,106,0.28); color: #efe6cc; }
+.day-body { min-height: 96px; font-size: 14px; }
+.day-body p { margin: 6px 0; }
+.day-body .dim { color: var(--dim); }
+.day-quit { font-size: 13px; opacity: 0.85; }
+/* Inventory (Step 58) */
+.overlay.inv { background: rgba(0,0,0,0.45); }
+.inv-panel { background: rgba(20,21,19,0.94); width: min(560px, 96vw); max-height: 92vh; display: flex; flex-direction: column; padding: 12px 14px; }
+.inv-head { display: flex; align-items: center; gap: 10px; }
+.inv-head h2 { margin: 0; flex: 1; }
+.inv-kg { font-size: 13px; color: var(--dim); }
+.inv-kg.over { color: #e0a060; font-weight: 700; }
+.inv-x { padding: 6px 12px; font-size: 16px; }
+.inv-live { margin: 4px 0 0; font-size: 12px; font-style: italic; color: #d9c48a; }
+.inv-list { overflow-y: auto; margin-top: 6px; }
+.inv-list h3 { margin: 10px 0 4px; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.inv-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 6px; border-bottom: 1px solid rgba(185,165,106,0.12); cursor: pointer; }
+.inv-row.sel { background: rgba(185,165,106,0.12); }
+.inv-name { flex: 1; font-size: 14px; }
+.inv-name small { margin-left: 8px; font-size: 11px; color: var(--dim); }
+.inv-name i { display: none; font-size: 12px; color: var(--dim); }
+.inv-row.sel .inv-name i { display: block; }
+.inv-acts { display: flex; gap: 4px; }
+.inv-acts button { min-width: 64px; min-height: 38px; padding: 4px 8px; font-size: 13px; }
+.inv-acts button[data-act=none] { opacity: 0.5; pointer-events: none; }
+/* Supplies (Step 61) */
+.sup-bar { display: flex; gap: 4px; }
+.sup-bar span { flex: 1 1 0; min-width: 0; padding: 4px 2px; text-align: center; background: rgba(185,165,106,0.08); font-size: 14px; font-weight: 700; }
+.sup-bar span b { display: block; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--dim); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.sup-bar span small { display: block; font-size: 10px; font-weight: 400; color: var(--dim); }
+.sup-bar span.short, .sup-table tr.short td { color: #e0a060; }
+.sup-table { width: 100%; border-collapse: collapse; }
+.sup-table td { padding: 3px 4px; } .sup-table td:nth-child(2) { text-align: right; font-weight: 700; } .sup-table td:last-child { text-align: right; color: var(--dim); }
+.day-body .warn { color: #e0a060; }
+.handin { width: 100%; margin-top: 8px; padding: 10px; }
+/* Step 62: crafting list (Kit screen's Make tab and the day screen's Make tab) */
+.inv-tabs { display: flex; gap: 4px; margin-top: 6px; }
+.inv-tabs button { flex: 1 1 0; padding: 7px 4px; font-size: 13px; }
+.inv-tabs button.on { background: rgba(185,165,106,0.28); color: #efe6cc; }
+.craft-list { display: grid; gap: 0; }
+.craft-row { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 6px; border-bottom: 1px solid rgba(185,165,106,0.12); }
+.craft-name { flex: 1; font-size: 14px; }
+.craft-name small { margin-left: 8px; font-size: 11px; color: var(--dim); }
+.craft-name i { display: block; font-size: 12px; color: var(--dim); font-style: normal; }
+.craft-name em { display: block; font-size: 12px; color: #c09060; font-style: italic; }
+.craft-row.no .craft-name { opacity: 0.7; }
+.craft-row button { min-width: 72px; min-height: 40px; padding: 4px 10px; font-size: 13px; }
+.day-h { margin: 12px 0 2px; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+/* Step 64: base slots on the day screen */
+.slots { display: grid; gap: 0; }
+.slot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 48px; padding: 5px 6px; border-bottom: 1px solid rgba(185,165,106,0.12); }
+.slot-name { flex: 1 1 180px; font-size: 14px; }
+.slot.empty .slot-name { color: var(--dim); font-size: 13px; }
+.slot-name i { display: block; font-size: 12px; color: var(--dim); font-style: normal; }
+.slot-name em { display: block; font-size: 12px; color: #d9c48a; font-style: italic; }
+.slot-opts { display: flex; flex-wrap: wrap; gap: 4px; }
+.slot-opts button { min-height: 40px; padding: 4px 10px; font-size: 13px; line-height: 1.15; }
+.slot-opts button small { display: block; font-size: 10px; color: var(--dim); }
+.slot-opts button:disabled { opacity: 0.45; }
+.craft-row.shop { flex-wrap: wrap; padding-bottom: 8px; }
+.craft-row.shop .craft-name { flex: 1 1 100%; }
+.craft-row.shop .craft-name i { display: inline; margin-left: 6px; }
+.day-problem { margin: 0; padding: 4px 8px; font-size: 13px; color: #e8b070; background: rgba(224,160,96,0.1); border-left: 3px solid #e0a060; }
+/* Step 68: bleeding tag by the health bar */
+.bleed { position: absolute; left: 0; top: 100%; margin-top: 12px; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: #d26a5a; animation: bleedPulse 1.4s ease-in-out infinite; pointer-events: none; }
+.bleed:empty { display: none; }
+.bleed.bad { color: #ff6a50; animation-duration: 0.8s; }
+.bleed.wrap { color: #e8e0d0; animation: none; }
+@keyframes bleedPulse { 50% { opacity: 0.45; } }
+/* Step 68: the body outline on the Kit screen */
+.inv-head .body { width: 22px; height: 38px; flex: none; }
+.body * { fill: rgba(200,190,160,0.14); stroke: rgba(220,210,180,0.55); stroke-width: 0.8; }
+.body .w-scratch { fill: #c9a860; }
+.body .w-cut { fill: #c0392b; }
+.body .w-bite { fill: #8e44ad; }
+.body .band { fill: #e8e0d0; }
+.body .w-bite.band { fill: #b48ac7; }
+/* Step 69: Trench Rot's green edge */
+.rot-edge { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 1.5s; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(70,110,40,0.28) 82%, rgba(50,90,25,0.55) 100%); }
+#ui.touch-on .hp .bleed { left: calc(100% + 8px); top: 9px; margin-top: 0; white-space: nowrap; }
+.inv-needs { margin: 2px 0 0; font-size: 12px; color: #e0a060; }
+.inv-skills { margin: 2px 0 0; font-size: 12px; color: var(--dim, #a8a290); }
+.inv-skills i { opacity: 0.7; font-style: normal; }
+/* Step 72: status icons on the right edge (pale, amber, red); a tap or hover tells what one means */
+.status { position: fixed; right: max(10px, env(safe-area-inset-right)); top: 30%; display: flex; flex-direction: column; gap: 6px; pointer-events: none; z-index: 3; }
+.status span { width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: rgba(0,0,0,0.38); border: 1px solid rgba(232,226,208,0.22); pointer-events: auto; color: #d8d2c0; opacity: 0.8; }
+.status span.l2 { color: #e0a640; opacity: 0.95; border-color: rgba(224,166,64,0.45); }
+.status span.l3 { color: #e0503a; opacity: 1; border-color: rgba(224,80,58,0.6); animation: statusPulse 1.2s ease-in-out infinite; }
+.status svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.status svg .f { fill: currentColor; fill-opacity: 0.3; }
+.status svg .d { fill: currentColor; stroke: none; }
+.status-tip { position: absolute; right: calc(100% + 8px); transform: translateY(-50%); white-space: nowrap; font: 500 11px system-ui, sans-serif; color: #e8e2d0; background: rgba(12,10,8,0.82); border: 1px solid rgba(232,226,208,0.22); padding: 4px 7px; border-radius: 3px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+.status-tip.on { opacity: 1; }
+@keyframes statusPulse { 50% { opacity: 0.55; } }
+/* phones: upright, a column down the right edge under the ◧ button; sideways, a row along the top between the pause
+   button and Pay */
+#ui.touch-on .status { gap: 4px; }
+#ui.touch-on .status span { width: 20px; height: 20px; }
+#ui.touch-on .status svg { width: 14px; height: 14px; }
+@media (orientation: portrait) { #ui.touch-on .status { top: calc(max(10px, env(safe-area-inset-top)) + 106px); right: max(6px, env(safe-area-inset-right)); } }
+@media (orientation: landscape) {
+  #ui.touch-on .status { top: max(12px, env(safe-area-inset-top)); right: calc(max(22px, env(safe-area-inset-right)) + 76px); flex-direction: row-reverse; }
+  #ui.touch-on .status-tip { top: calc(100% + 6px) !important; right: 0; transform: none; }
+}
+/* Step 74: the section's roll on the day screen's Squad tab */
+.day-body .good { color: #b8d08a; }
+.day-body ul.traits { margin: 4px 0 6px; padding-left: 18px; font-size: 13px; line-height: 1.45; }
+.day-body .men { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 2px 14px; margin: 4px 0 8px; }
+.day-body .man { display: grid; grid-template-columns: 72px 1fr auto auto auto auto; gap: 8px; align-items: baseline; font-size: 12px; padding: 3px 0; border-bottom: 1px solid rgba(232,226,208,0.08); }
+.day-body .man span { white-space: nowrap; }
+.day-body .man span:nth-child(2) { white-space: normal; }
+.day-body .man.dead { opacity: 0.45; grid-template-columns: 72px 1fr auto; }
+/* Step 76: the order wheel: wider, one line per order */
+.wheel.orders { width: 70vmin; height: 44vmin; --wr: 0.5; }
+.wheel.orders .slot { padding: 5px 9px; font-size: 13px; white-space: nowrap; }
+.day-body .man .play-as { font-size: 11px; padding: 2px 6px; }

@@ -5,10 +5,14 @@
 import * as THREE from 'three'
 import { buildField, placeField } from './field.ts'
 import { buildWire, wireMaterial } from './wire.ts'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Walkable, Box, Ladder } from '../engine/collide.ts'
 
 /** Trench layout (metres). The player looks toward -z (no-man's-land) at yaw 0. */
+import { NET, netRects, netWalls, netGraph, inNet, type Rect, type NavNode } from './rules/trenchnet.ts'
+import { DUGOUT, dugoutFloor, stairCut } from './rules/dugout.ts'
+import { RUIN, ruinFlat } from './rules/ruin.ts'
+
 export const T = {
   x0: -100, x1: 100, // a 200 m stretch of the line
   front: -1.0, // front wall (enemy side)
@@ -79,8 +83,16 @@ function vnoise(x: number, z: number): number {
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
 }
 
-/** Height of the open ground (outside the trench cut). */
+/** Height of the open ground (outside the trench cut); levelled inside the ruined farm (Step 25). */
 export function outsideHeight(x: number, z: number): number {
+  const f = ruinFlat(x, z)
+  if (f <= 0) return rawHeight(x, z)
+  ruinY ??= rawHeight((RUIN.x0 + RUIN.x1) / 2, (RUIN.z0 + RUIN.z1) / 2) + 0.05
+  return f >= 1 ? ruinY : rawHeight(x, z) * (1 - f) + ruinY * f
+}
+let ruinY: number | undefined
+
+function rawHeight(x: number, z: number): number {
   // spoil heaped along both lips of the trench; the lip itself is kept level with the wall tops
   const dz = z < 0 ? T.front - z : z - T.back
   const away = THREE.MathUtils.smoothstep(dz, 0.2, 2.5)
@@ -97,20 +109,32 @@ export function outsideHeight(x: number, z: number): number {
   return y
 }
 
-/** Ground height anywhere (inside the trench: floor, duckboards or fire step). */
+/** The trenches behind the fire trench (rules/trenchnet.ts, Step 23): the communication trench and support line. */
+export const NET_RECTS: Rect[] = netRects()
+export const NET_GRAPH: NavNode[] = netGraph()
+
+/** Ground height anywhere (inside the trench: floor, duckboards or fire step; the trenches behind: duckboards). */
 export function groundAt(x: number, z: number): number {
   if (x > T.x0 && x < T.x1 && z > T.front && z < T.back) {
     if (z < T.stepEdge) return T.step
     if (z > -0.32 && z < 0.78) return T.duck
     return T.floor
   }
+  if (z > T.back && inNet(NET_RECTS, x, z)) return NET.floor
+  if (z > NET.support.z) { const d = dugoutFloor(x, z); if (d !== null) return d } // the HQ dugout (Step 24)
   return outsideHeight(x, z)
 }
 
-/** Is this point down inside the trench? */
+/** Is this point down inside a trench (the fire trench or the ones behind it)? */
 export function inTrench(x: number, z: number): boolean {
-  return x > T.x0 && x < T.x1 && z > T.front && z < T.back
+  return (x > T.x0 && x < T.x1 && z > T.front && z < T.back) || (z > T.back && (inNet(NET_RECTS, x, z) || dugoutFloor(x, z) !== null))
 }
+
+/** Openings in the fire trench's back wall where the trenches behind join it ([x0, x1]). */
+export const BACK_GAPS: [number, number][] = NET_RECTS.filter((r) => r.z0 < T.back).map((r) => [r.x0, r.x1])
+const inGap = (x: number, pad = 0) => BACK_GAPS.some(([a, b]) => x > a - pad && x < b + pad)
+/** Keep things off the trenches behind (supply crates, tents...): true if a box round (x, z) of half-size r touches one. */
+const onNet = (x: number, z: number, r: number) => NET_RECTS.some((q) => x + r > q.x0 && x - r < q.x1 && z + r > q.z0 && z - r < q.z1)
 
 // ---------------------------------------------------------------- materials
 function tex(url: string, rep: [number, number], srgb = true, rot = 0): THREE.Texture {
@@ -151,7 +175,7 @@ function mats() {
 
 // ---------------------------------------------------------------- geometry helpers
 /** UVs in metres (world-scale texture mapping) on a box's faces, for tiling textures. */
-function worldUV(g: THREE.BufferGeometry, scale = 1): THREE.BufferGeometry {
+export function worldUV(g: THREE.BufferGeometry, scale = 1): THREE.BufferGeometry {
   g = g.index ? g.toNonIndexed() : g
   const p = g.getAttribute('position') as THREE.BufferAttribute
   const n = g.getAttribute('normal') as THREE.BufferAttribute
@@ -168,7 +192,7 @@ function worldUV(g: THREE.BufferGeometry, scale = 1): THREE.BufferGeometry {
   return g
 }
 
-function boxAt(w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, scale = 1): THREE.BufferGeometry {
+export function boxAt(w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, scale = 1): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(w, h, d)
   if (ry) g.rotateY(ry)
   g.translate(x, y, z)
@@ -177,8 +201,13 @@ function boxAt(w: number, h: number, d: number, x: number, y: number, z: number,
 
 /** A plump sandbag: a subdivided box pushed out in the middle, squashed, with one end tied off.
  *  Vertex colours darken the damp underside and the gathered ends so it reads as a filled sack. */
-function sandbagGeometry(): THREE.BufferGeometry {
-  const g = new THREE.BoxGeometry(0.62, 0.16, 0.34, 5, 2, 2)
+export function sandbagGeometry(): THREE.BufferGeometry {
+  // 4 lengthwise segments (80 triangles): 5 looked the same from the fire step and cost 20k more on phones (Step 21)
+  // graphics pass (GRAPHICS_PLAN.md): weld the box's faces so the normals run smooth over the edges (a round,
+  // soft sack instead of a faceted block, same 80 triangles)
+  const box = new THREE.BoxGeometry(0.62, 0.16, 0.34, 4, 2, 2)
+  box.deleteAttribute('normal'); box.deleteAttribute('uv')
+  const g = mergeVertices(box, 1e-4)
   const p = g.getAttribute('position') as THREE.BufferAttribute
   const col = new Float32Array(p.count * 3)
   for (let i = 0; i < p.count; i++) {
@@ -222,6 +251,10 @@ export interface MapBuild {
   lanterns: THREE.Vector3[]
   /** Barbed-wire segments (for slowing zombies): z line, and gaps where there's no wire. */
   wire: { z: number; gaps: [number, number][] }[]
+  /** The trenches behind the fire trench (Step 23). */
+  net: { rects: Rect[]; graph: NavNode[] }
+  /** Shared materials for things built later on the line (barricades...). */
+  mats: { burlap: THREE.MeshStandardMaterial; planks: THREE.MeshStandardMaterial; wood: THREE.MeshStandardMaterial; canvas: THREE.MeshStandardMaterial; iron: THREE.MeshStandardMaterial; mud: THREE.MeshStandardMaterial }
 }
 
 export function buildMap(scene: THREE.Scene): MapBuild {
@@ -245,15 +278,22 @@ export function buildMap(scene: THREE.Scene): MapBuild {
 
   // ---------- open ground (front strip and back strip), vertex rows packed close near the trench
   // near: 1 m columns round the trench; far (coarse = true): 3 m columns, for the field out past 90 m in the fog
-  const groundGeo = (zFrom: number, zTo: number, coarse = false, drop = 0): THREE.BufferGeometry => {
-    const xs: number[] = []
+  // `cut`: trenches to leave holes for (their edges become grid lines, so the holes are clean-edged)
+  const groundGeo = (zFrom: number, zTo: number, coarse = false, drop = 0, cut: Rect[] = []): THREE.BufferGeometry => {
+    let xs: number[] = []
     if (coarse) for (let x = -200; x <= 200; x += Math.abs(x) < 130 ? 3 : 6) xs.push(x)
     else for (let x = -200; x <= 200; x += Math.abs(x) < 60 ? 1 : Math.abs(x) < 115 ? 1.5 : 4) xs.push(x)
-    const zs: number[] = []
+    let zs: number[] = []
     const dir = Math.sign(zTo - zFrom)
     let z = zFrom, step = coarse ? 3 : 0.35
     while ((zTo - z) * dir > 0) { zs.push(z); z += step * dir; step = Math.min(Math.abs(z) > 165 ? 8 : 3, step * 1.045) }
     zs.push(zTo)
+    if (cut.length) {
+      const lo = Math.min(zFrom, zTo), hi = Math.max(zFrom, zTo)
+      const tidy = (a: number[], d: number) => [...new Set(a.map((v) => Math.round(v * 1000) / 1000))].sort((p, q) => (p - q) * d)
+      xs = tidy([...xs, ...cut.flatMap((r) => [r.x0, r.x1])], 1)
+      zs = tidy([...zs, ...cut.flatMap((r) => [r.z0, r.z1]).filter((v) => v > lo && v < hi)], dir)
+    }
     const pos: number[] = [], uv: number[] = [], col: number[] = [], idx: number[] = []
     for (let j = 0; j < zs.length; j++) for (let i = 0; i < xs.length; i++) {
       const x = xs[i], zz = zs[j]
@@ -268,6 +308,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     }
     const W = xs.length
     for (let j = 0; j < zs.length - 1; j++) for (let i = 0; i < W - 1; i++) {
+      if (cut.length && inNet(cut, (xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2)) continue // a trench here
       const a = j * W + i, b = a + 1, c = a + W, d = c + 1
       if (dir < 0) idx.push(a, b, c, b, d, c)
       else idx.push(a, c, b, b, c, d)
@@ -283,8 +324,9 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   // the far pieces start 2 m inside the near ones and sit 4 cm lower, so the seam never opens a crack
   const front = new THREE.Mesh(groundGeo(T.front, -90), M.mud)
   const frontFar = new THREE.Mesh(groundGeo(-88, -230, true, 0.04), M.mud)
-  const back = new THREE.Mesh(groundGeo(T.back, 40), M.mud)
-  const backFar = new THREE.Mesh(groundGeo(38, 160, true, 0.04), M.mud)
+  // (the near piece reaches just past the support trench, so it can hold that trench's hole)
+  const back = new THREE.Mesh(groundGeo(T.back, 44, false, 0, [...NET_RECTS, stairCut()]), M.mud)
+  const backFar = new THREE.Mesh(groundGeo(42, 160, true, 0.04), M.mud)
   for (const g of [front, frontFar, back, backFar]) { g.receiveShadow = true; g.name = 'ground'; scene.add(g); solids.push(g) }
   // ground beyond the trench ends (the trench stops at x0 / x1): fill the cut with a strip
   for (const ex of [T.x0 - 15, T.x1 + 15]) {
@@ -322,8 +364,15 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   wall.push(boxAt(L, -T.step + 0.02, 0.06, 0, (T.step + 0.02) / 2, T.front - 0.03, 0, plankScale))
   wall.push(boxAt(L, T.step - T.floor, 0.06, 0, (T.step + T.floor) / 2, T.stepEdge + 0.03, 0, plankScale))
   wall.push(boxAt(L, 0.05, T.stepEdge - T.front, 0, T.step - 0.025, (T.front + T.stepEdge) / 2, 0, plankScale)) // step top
-  // back wall
-  wall.push(boxAt(L, -T.floor + 0.02, 0.06, 0, T.floor / 2 + 0.01, T.back + 0.03, 0, plankScale))
+  // back wall (with an opening where the communication trench joins, Step 23)
+  {
+    let from = T.x0
+    for (const [a, b] of [...BACK_GAPS].sort((p, q) => p[0] - q[0])) {
+      wall.push(boxAt(a - from, -T.floor + 0.02, 0.06, (a + from) / 2, T.floor / 2 + 0.01, T.back + 0.03, 0, plankScale))
+      from = b
+    }
+    wall.push(boxAt(T.x1 - from, -T.floor + 0.02, 0.06, (T.x1 + from) / 2, T.floor / 2 + 0.01, T.back + 0.03, 0, plankScale))
+  }
   // end walls
   for (const ex of [T.x0, T.x1]) wall.push(boxAt(0.06, -T.floor + 0.3, T.back - T.front, ex + (ex < 0 ? -0.03 : 0.03), T.floor / 2 + 0.15, 0, 0, plankScale))
   add(wall, M.planks, 'revetment')
@@ -331,7 +380,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   const posts: THREE.BufferGeometry[] = []
   for (let x = T.x0 + 1; x < T.x1; x += 2) {
     posts.push(boxAt(0.12, 2.1, 0.1, x, -0.75, T.front + 0.02, 0, 1))
-    posts.push(boxAt(0.12, 2.0, 0.1, x + 1, -0.8, T.back - 0.02, 0, 1))
+    if (!inGap(x + 1, 0.1)) posts.push(boxAt(0.12, 2.0, 0.1, x + 1, -0.8, T.back - 0.02, 0, 1))
   }
   add(posts, M.wood, 'posts')
 
@@ -381,6 +430,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
           const z = zc + dirOut * (r * 0.3 + l * 0.15)
           for (let x = T.x0 - 0.3 + (l % 2) * 0.3; x < T.x1 + 0.3; x += 0.6) {
             if (dirOut < 0 && T.over.some((o) => Math.abs(o - x) < 0.55)) continue // a gap at each front ladder
+            if (dirOut > 0 && inGap(x, 0.3)) continue // and where the communication trench goes back
             const y = Math.max(0, outsideHeight(x, z) * 0.5) + 0.06 + l * 0.13
             p.set(x + (rnd() - 0.5) * 0.06, y, z + (rnd() - 0.5) * 0.05)
             q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.12, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.12))
@@ -392,6 +442,18 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     }
     lay(T.front - 0.2, 3, 3, -1)
     lay(T.back + 0.22, 2, 3, 1)
+    // the support trench (Step 23): one row of bags along each lip, none at the breach
+    for (const [zc, out] of [[NET.support.z - NET.half - 0.2, -1], [NET.support.z + NET.half + 0.2, 1]] as [number, number][]) {
+      for (let x = NET.support.x0 - 0.2; x < NET.support.x1 + 0.3; x += 0.6) {
+        if (out > 0 && Math.abs(x - NET.breach.x) < NET.breach.w / 2 + 0.3) continue
+        if (out > 0 && Math.abs(x - DUGOUT.x) < DUGOUT.stairW / 2 + 0.3) continue // the dugout stairs
+        if (out < 0 && NET_RECTS.slice(0, -1).some((r) => r.z1 >= NET.support.z - NET.half - 0.1 && x > r.x0 - 0.35 && x < r.x1 + 0.35)) continue // where the comm trench comes in
+        p.set(x + (rnd() - 0.5) * 0.06, Math.max(0, outsideHeight(x, zc)) + 0.06, zc)
+        q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.12, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.12))
+        s.set(0.95 + rnd() * 0.12, 0.9 + rnd() * 0.25, 0.95 + rnd() * 0.1)
+        mats4.push(m4.compose(p, q, s).clone())
+      }
+    }
     // sandbag walls round the dugout doors and a few piles in the supply area
     for (const dx of T.dugouts) for (let l = 0; l < 4; l++) for (const side of [-1, 1]) {
       p.set(dx + side * 1.05, T.floor + 0.08 + l * 0.15, T.back - 0.25)
@@ -409,23 +471,28 @@ export function buildMap(scene: THREE.Scene): MapBuild {
       }
       boxes.push({ minX: cx - 1.3, maxX: cx + 1.3, minZ: cz - 0.25, maxZ: cz + 0.25, top: outsideHeight(cx, cz) + 0.45 })
     }
-    // split into 20 m chunks so the parts behind the camera are skipped (frustum culling)
-    const chunks = new Map<number, THREE.Matrix4[]>()
+    // split into 10 m chunks so the parts behind the camera are skipped (frustum culling), each drawn as plain
+    // boxes past 18 m (Step 23: was 20 m chunks and 24 m; the busy-wave view needed the headroom)
+    const BAG_CHUNK = 10, BAG_NEAR = 18
+    // (bags well behind the line, on the support trench, get chunks of their own: one chunk spanning both
+    // would be too big to be culled or to switch to the plain boxes at the right distance)
+    const chunks = new Map<string, THREE.Matrix4[]>()
     const pos = new THREE.Vector3()
     for (const m of mats4) {
       pos.setFromMatrixPosition(m)
-      const k = Math.floor(pos.x / 20)
+      const k = `${Math.floor(pos.x / BAG_CHUNK)},${pos.z > 30 ? 1 : 0}`
       if (!chunks.has(k)) chunks.set(k, [])
       chunks.get(k)!.push(m)
     }
-    // Each chunk is a LOD: rounded bags up close, plain boxes past 24 m (Three.js swaps them every frame).
+    // Each chunk is a LOD: rounded bags up close, plain boxes further out (Three.js swaps them every frame).
     const farGeo = sandbagFarGeometry()
     const off = new THREE.Matrix4()
-    for (const [k, list] of chunks) {
+    for (const [key, list] of chunks) {
+      const [k, band] = key.split(',').map(Number)
       const lod = new THREE.LOD()
-      lod.position.set(k * 20 + 10, 0, 0)
+      lod.position.set(k * BAG_CHUNK + BAG_CHUNK / 2, 0, band ? NET.support.z : 0)
       lod.name = 'sandbags'
-      off.makeTranslation(-lod.position.x, 0, 0)
+      off.makeTranslation(-lod.position.x, 0, -lod.position.z)
       const near = new THREE.InstancedMesh(geo, M.burlap, list.length)
       const far = new THREE.InstancedMesh(farGeo, M.burlap, list.length)
       const c = new THREE.Color()
@@ -445,7 +512,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
         im.name = 'sandbags'
       }
       lod.addLevel(near, 0)
-      lod.addLevel(far, 24)
+      lod.addLevel(far, BAG_NEAR)
       scene.add(lod)
       solids.push(near) // bullets test the detailed bags (raycasts ignore which level is showing)
     }
@@ -510,13 +577,87 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     add(holes, M.dark, 'dugout-holes', false, false)
   }
 
+  // ---------- the trenches behind (Step 23): communication trench and support line. Plank walls round the
+  // outline (none where a piece opens into another or into the fire trench), uprights, a mud floor, duckboards
+  // laid along each piece, lanterns, sandbags on the support trench's lips and a collapsed stretch (the breach).
+  {
+    const fire: Rect = { x0: T.x0, x1: T.x1, z0: T.front, z1: T.back }
+    const br = NET.breach, sz = NET.support.z + NET.half
+    const segs = netWalls(NET_RECTS, [fire]).flatMap((w) => {
+      // leave the breach open: the support trench's back wall is broken there
+      // ...and open where the HQ dugout's stairs go down (Step 24)
+      let parts = [w]
+      for (const [c, half] of [[br.x, br.w / 2], [DUGOUT.x, DUGOUT.stairW / 2]] as [number, number][]) {
+        parts = parts.flatMap((q) => (q.outZ > 0 && Math.abs(q.z0 - sz) < 0.01 && c + half > q.x0 && c - half < q.x1)
+          ? [{ ...q, x1: c - half }, { ...q, x0: c + half }].filter((r) => r.x1 - r.x0 > 0.05) : [q])
+      }
+      return parts
+    })
+    const walls: THREE.BufferGeometry[] = [], uprights: THREE.BufferGeometry[] = []
+    for (const w of segs) {
+      const len = Math.hypot(w.x1 - w.x0, w.z1 - w.z0)
+      const n = Math.max(1, Math.ceil(len / 2.4))
+      const alongX = Math.abs(w.z1 - w.z0) < 1e-6
+      for (let k = 0; k < n; k++) {
+        const a = k / n, b = (k + 1) / n
+        const x0 = w.x0 + (w.x1 - w.x0) * a, x1 = w.x0 + (w.x1 - w.x0) * b
+        const z0 = w.z0 + (w.z1 - w.z0) * a, z1 = w.z0 + (w.z1 - w.z0) * b
+        // up to the ground just outside (sampled along the piece), a little proud of it
+        let top = -Infinity
+        for (let t = 0; t <= 1; t += 0.25) top = Math.max(top, outsideHeight(x0 + (x1 - x0) * t + w.outX * 0.3, z0 + (z1 - z0) * t + w.outZ * 0.3))
+        top += 0.12
+        const bottom = NET.floor - 0.12, h = top - bottom
+        const cx = (x0 + x1) / 2 + w.outX * 0.03, cz = (z0 + z1) / 2 + w.outZ * 0.03
+        walls.push(alongX ? boxAt(x1 - x0, h, 0.06, cx, bottom + h / 2, cz, 0, plankScale) : boxAt(0.06, h, z1 - z0, cx, bottom + h / 2, cz, 0, plankScale))
+        uprights.push(boxAt(0.1, h + 0.05, 0.1, x0 - w.outX * 0.04, bottom + h / 2, z0 - w.outZ * 0.04, 0, 1))
+      }
+    }
+    add(walls, M.planks, 'net-walls')
+    add(uprights, M.wood, 'net-posts')
+    // floor: mud under the duckboards; boards across each piece every 0.32 m on two runners
+    const floor: THREE.BufferGeometry[] = [], boards: THREE.BufferGeometry[] = []
+    for (const r of NET_RECTS) {
+      const z0 = Math.max(r.z0, T.back)
+      const g = new THREE.PlaneGeometry(r.x1 - r.x0, r.z1 - z0)
+      g.rotateX(-Math.PI / 2)
+      g.translate((r.x0 + r.x1) / 2, NET.floor - 0.06, (z0 + r.z1) / 2)
+      floor.push(worldUV(g, 1 / 3))
+      const alongX = r.x1 - r.x0 > r.z1 - z0
+      const len = alongX ? r.x1 - r.x0 : r.z1 - z0
+      const mid = alongX ? (r.z0 + r.z1) / 2 : (r.x0 + r.x1) / 2
+      for (let t = 0.2; t < len - 0.1; t += 0.42) {
+        const jit = (rnd() - 0.5) * 0.05
+        boards.push(alongX ? boxAt(0.09, 0.035, 0.95, r.x0 + t, NET.floor - 0.018, mid + jit, (rnd() - 0.5) * 0.06, 1) : boxAt(0.95, 0.035, 0.09, mid + jit, NET.floor - 0.018, z0 + t, (rnd() - 0.5) * 0.06, 1))
+      }
+    }
+    const fm = add(floor, M.mud, 'net-floor', false)!
+    fm.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(fm.geometry.getAttribute('position').count * 3).fill(0.55), 3))
+    add(boards, M.wood, 'net-duckboards', false)
+    // the breach: a slope of fallen earth and a couple of broken boards down into the support trench
+    {
+      const g = new THREE.PlaneGeometry(br.w + 0.4, 2.6, 4, 4)
+      g.rotateX(-Math.PI / 2 + 0.62)
+      g.translate(br.x, (NET.floor + outsideHeight(br.x, sz + 1.2)) / 2, sz + 0.25)
+      const m = add([worldUV(g, 1 / 3)], M.mud, 'net-breach', false)!
+      m.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.geometry.getAttribute('position').count * 3).fill(0.62), 3))
+      add([boxAt(1.6, 0.05, 0.22, br.x - 0.4, NET.floor + 0.25, sz - 0.2, 0.5, 1), boxAt(1.2, 0.05, 0.2, br.x + 0.7, NET.floor + 0.1, sz - 0.4, -0.9, 1)], M.planks, 'net-breach-boards', false)
+    }
+    // lanterns: at the zig-zag's corners and along the support line
+    for (const [lx, lz] of [[1.6, 9], [6.4, 27]] as [number, number][]) lanterns.push(new THREE.Vector3(lx, NET.floor + 1.5, lz))
+    for (let x = NET.support.x0 + 6; x < NET.support.x1; x += 14) lanterns.push(new THREE.Vector3(x, NET.floor + 1.5, NET.support.z - NET.half + 0.14))
+    // the HQ dugout's lantern, hung from the middle of its ceiling (its warm light: fires.ts lights the nearest lanterns)
+    lanterns.push(new THREE.Vector3(DUGOUT.x + 0.6, DUGOUT.room.ceil - 0.32, (DUGOUT.room.z0 + DUGOUT.room.z1) / 2 + 0.4))
+    // the fire in the ruined farm (Step 25): counted as a lantern so the nearest-lantern lights light it
+    { const [fx, fz] = RUIN.slots.fire; lanterns.push(new THREE.Vector3(fx, outsideHeight(fx, fz) + 0.9, fz)) }
+  }
+
   // ---------- props in the trench: ammo crates in niches by the back wall, lanterns, sandbag piles
   {
     const crates: THREE.BufferGeometry[] = []
     const iron: THREE.BufferGeometry[] = []
     const lamp: THREE.BufferGeometry[] = []
     for (let x = T.x0 + 4; x < T.x1 - 3; x += 7 + rnd() * 6) {
-      if (T.ladders.some((l) => Math.abs(l - x) < 1.6) || T.dugouts.some((d) => Math.abs(d - x) < 1.8)) continue
+      if (T.ladders.some((l) => Math.abs(l - x) < 1.6) || T.dugouts.some((d) => Math.abs(d - x) < 1.8) || inGap(x, 1.2)) continue
       const n = 1 + Math.floor(rnd() * 3)
       for (let k = 0; k < n; k++) {
         const w = 0.6, h = 0.34, d = 0.38
@@ -547,6 +688,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     for (let k = 0; k < 28; k++) {
       const cx = -92 + rnd() * 184, cz = 5 + rnd() * 25
       if (T.ladders.some((l) => Math.abs(l - cx) < 3) && cz < 8) continue
+      if (onNet(cx + 0.8, cz, 1.8)) continue
       const y0 = outsideHeight(cx, cz)
       const n = 2 + Math.floor(rnd() * 5)
       for (let i = 0; i < n; i++) crates.push(boxAt(0.8, 0.5, 0.55, cx + (i % 3) * 0.82, y0 + 0.25 + Math.floor(i / 3) * 0.5, cz, (rnd() - 0.5) * 0.15, 1.6))
@@ -554,6 +696,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     }
     for (let k = 0; k < 9; k++) {
       const cx = -86 + k * 21 + rnd() * 5, cz = 22 + rnd() * 10
+      if (onNet(cx, cz, 3)) continue
       const y0 = outsideHeight(cx, cz)
       // ridge tent: a triangular prism (open-ended cylinder with 3 sides) lying along x, plus end flaps
       const g = new THREE.CylinderGeometry(1.5, 1.5, 4.2, 3, 1, false)
@@ -659,5 +802,5 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   }
 
   const walk: Walkable = { ground: groundAt, boxes, ladders, minX: T.x0 + 0.4, maxX: T.x1 - 0.4, minZ: -200, maxZ: 120 }
-  return { walk, solids, lanterns, wire }
+  return { walk, solids, lanterns, wire, mats: { burlap: M.burlap, planks: M.planks, wood: M.wood, canvas: M.canvas, iron: M.iron, mud: M.mud }, net: { rects: NET_RECTS, graph: NET_GRAPH } }
 }

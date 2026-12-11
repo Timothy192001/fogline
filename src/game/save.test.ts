@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict'
+import { SaveFile, SafeStore, SAVE_KEY, SAVE_VERSION, type KV } from './save.ts'
+
+const mem = (): KV & { m: Map<string, string> } => {
+  const m = new Map<string, string>()
+  return { m, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) }
+}
+
+// no save at all
+{ const s = new SaveFile(mem()); assert.equal(s.data.best, 0); assert.equal(s.data.version, SAVE_VERSION) }
+// round trip
+{
+  const kv = mem(); const a = new SaveFile(kv)
+  a.update({ best: 7, tipsDone: ['move'] }); a.data.records.kills = 120; a.save()
+  const b = new SaveFile(kv)
+  assert.equal(b.data.best, 7); assert.deepEqual(b.data.tipsDone, ['move']); assert.equal(b.data.records.kills, 120)
+}
+// migration: the old best-score key survives the upgrade
+{ const kv = mem(); kv.setItem('fogline.best', '12'); const s = new SaveFile(kv); assert.equal(s.data.best, 12) }
+// broken JSON: start fresh, no throw
+{ const kv = mem(); kv.setItem(SAVE_KEY, '{nope'); kv.setItem('fogline.best', '3'); const s = new SaveFile(kv); assert.equal(s.data.best, 3) }
+// wrong types are dropped
+{ const kv = mem(); kv.setItem(SAVE_KEY, JSON.stringify({ best: 'x', tipsDone: [1, 'aim'], records: { a: 'b', k: 2 } })); const s = new SaveFile(kv); assert.equal(s.data.best, 0); assert.deepEqual(s.data.tipsDone, ['aim']); assert.deepEqual(s.data.records, { k: 2 }) }
+// wipe
+{ const kv = mem(); const s = new SaveFile(kv); s.update({ best: 4 }); s.wipe(); assert.equal(new SaveFile(kv).data.best, 0) }
+// blocked storage (iframe / Safari): memory only, never throws
+{
+  const blocked: KV = { getItem() { throw new Error('denied') }, setItem() { throw new Error('denied') }, removeItem() { throw new Error('denied') } }
+  const st = new SafeStore(blocked); const s = new SaveFile(st)
+  s.update({ best: 5 }); assert.equal(new SaveFile(st).data.best, 5)
+}
+console.log('save tests passed')

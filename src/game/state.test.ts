@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import { StateMachine, modeFromQuery } from './state.ts'
+
+const s = new StateMachine()
+assert.equal(s.state, 'title')
+assert.equal(s.started, false)
+assert.ok(s.go('modeSelect'))
+assert.ok(s.go('break'))
+assert.ok(s.started && s.inGame && !s.over)
+assert.ok(s.go('paused'))
+assert.ok(!s.inGame && s.paused)
+assert.ok(s.resume())
+assert.equal(s.state, 'break')
+assert.ok(s.go('playing'))
+assert.equal(s.go('title'), false, 'cannot jump from a fight straight to the title')
+assert.ok(s.go('gameOver'))
+assert.ok(s.over && s.started)
+assert.equal(s.go('playing'), false, 'game over is final until the title')
+const seen: string[] = []
+const t = new StateMachine()
+t.on((to, from) => seen.push(`${from}>${to}`))
+t.go('playing'); t.go('paused'); t.resume()
+assert.deepEqual(seen, ['title>playing', 'playing>paused', 'paused>playing'])
+assert.equal(modeFromQuery('?mode=hold'), 'hold')
+assert.equal(modeFromQuery('?test&mode=stand'), 'stand')
+assert.equal(modeFromQuery('?mode=x'), null)
+console.log('state tests passed')

@@ -171,7 +171,13 @@ export class Impacts {
     }
     if (n && this.debris.instanceColor) this.debris.instanceColor.needsUpdate = true
     // ---- iron: sparks, a ping, sometimes a ricochet whining away
-    if (kind === 'metal') {
+    if (kind === 'metal') this.strikeIron(point, normal, dir)
+  }
+
+  /** Iron struck (and the Brute's armour, Step 54): sparks, a ping, sometimes a ricochet whining away. No hole. */
+  strikeIron(point: THREE.Vector3, normal: THREE.Vector3, dir: THREE.Vector3): void {
+    const low = this.tier() === 'low'
+    {
       const k = Math.max(1, Math.round((4 + Math.floor(Math.random() * 5)) * (low ? IMPACTS.lowK : 1) * Math.min(1, this.left / 8 + 0.3)))
       // the bullet glances off: reflect it about the surface
       const out = dir.clone().addScaledVector(normal, -2 * dir.dot(normal)).normalize()

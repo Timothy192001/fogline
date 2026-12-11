@@ -9,3 +9,4 @@ dist
 shots/
 fogline-web.zip
 tools/blight/src-textures/
+!tools/shots/

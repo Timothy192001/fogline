@@ -11,6 +11,7 @@
 //    arms are bent onto it (poses.ts rifleReady), raised to the shoulder when aiming.
 // Characters chat file.
 import * as THREE from 'three'
+import { settings } from './settings.ts'
 import { fitFov } from './orient.ts'
 import { loadCharacter, setDetail, type Character } from './character.ts'
 import { Body } from './body.ts'
@@ -20,11 +21,19 @@ import { CamFeel, easeAim } from './camfeel.ts'
 import { JumpFeel } from './landing.ts'
 import { floorAt, ladderAt, type Ladder, type Walkable } from './collide.ts'
 import type { FpsPlayer } from './fps.ts'
-import { buildGun, type GunId, type GunModel } from '../game/guns.ts'
+import { buildGun, GUNS, type GunId, type GunModel } from '../game/guns.ts'
 import type { ViewModel } from '../game/viewmodel.ts'
 import { GunFx } from './gunfx.ts'
 import { KICK } from '../game/viewmodel.ts'
 import { dress } from '../game/gear.ts'
+
+/** The melee swing's shape, u = 0..1 (same as game/rules/melee.ts swingCurve). */
+function bashCurve(u: number): number {
+  if (u <= 0 || u >= 1) return 0
+  if (u < 0.25) return -0.5 * Math.sin((u / 0.25) * Math.PI / 2)
+  if (u < 0.42) return -0.5 + 1.5 * ((u - 0.25) / 0.17)
+  return (1 - (u - 0.42) / 0.58) ** 2
+}
 
 export const TPS = {
   /** Camera distance behind the shoulder (m): normal, aiming. */
@@ -91,6 +100,8 @@ export interface HeldState {
   firing: boolean
   reloading: boolean
   gun: GunId
+  /** Field of view when aiming this gun (Step 14: revolver a little zoom, rifle more, scope most). */
+  aimFov?: number
 }
 
 export class ThirdPerson {
@@ -175,6 +186,7 @@ export class ThirdPerson {
 
   /** Loads even in first person (hidden), so setOn(true) can switch to it later. */
   async load(url = 'models/soldier_1.json'): Promise<void> {
+    this.modelUrl = url
     const c = await loadCharacter(url, { lod: false })
     dress(c, c.meta.gear ?? {})
     setDetail(c, 'high')
@@ -185,9 +197,9 @@ export class ThirdPerson {
     this.fx = new GunFx(this.scene)
     // a second copy of the same soldier for the first-person arms (real hands and sleeves)
     void loadCharacter(url, { lod: false }).then((a) => { setDetail(a, 'high'); this.gunState?.useArms(a) }).catch(() => {})
-    for (const id of ['rifle', 'pistol', 'mg', 'shotgun'] as GunId[]) {
+    for (const id of Object.keys(GUNS) as GunId[]) {
       const g = buildGun(id)
-      if (g.parts.clip) g.parts.clip.visible = id !== 'rifle' // the rifle's stripper clip only shows while reloading
+      if (g.parts.clip) g.parts.clip.visible = GUNS[id].feed !== 'clip' // the rifle's stripper clip only shows while reloading
       if (g.parts.shell) g.parts.shell.visible = false
       g.root.visible = id === 'rifle'
       g.root.traverse((o) => { o.castShadow = true })
@@ -199,6 +211,23 @@ export class ThirdPerson {
     }
     this.showBody() // hidden if the game starts in first person
   }
+
+  /** Step 77: wear another man's body (another soldier model). The guns and the first-person arms stay. */
+  async setModel(url: string): Promise<void> {
+    if (url === this.modelUrl) return
+    this.modelUrl = url
+    const c = await loadCharacter(url, { lod: false })
+    if (this.modelUrl !== url) return
+    dress(c, c.meta.gear ?? {})
+    setDetail(c, 'high')
+    if (this.c) { c.root.position.copy(this.c.root.position); c.root.rotation.copy(this.c.root.rotation); this.scene.remove(this.c.root) }
+    this.c = c
+    this.body = new Body(c)
+    this.body.play('Idle_Loop')
+    this.scene.add(c.root)
+    this.showBody()
+  }
+  private modelUrl = 'models/soldier_1.json'
 
   /** World position of the held gun's muzzle (for the flash and smoke); null in first person (the view model's). */
   muzzle(out: THREE.Vector3): THREE.Vector3 | null {
@@ -212,6 +241,14 @@ export class ThirdPerson {
    * On a mounted gun (emplacement.ts owns that view): hide the body and the held gun, and leave the camera
    * alone, so the caller places it behind the sights. update() does nothing while this is on.
    */
+  /** Melee (Step 11): time into the swing and its length; the torso drives the rifle butt round. */
+  private bashT = -1
+  /** Which shoulder the camera is over: 1 right, -1 left (eased). */
+  private sideK = 1
+  private bashLen = 0.5
+  private readonly bashAxis = new THREE.Vector3()
+  bash(len: number): void { this.bashT = 0; this.bashLen = len }
+
   setMounted(on: boolean): void {
     if (on === this.mounted) return
     this.mounted = on
@@ -226,7 +263,7 @@ export class ThirdPerson {
     // ----- camera -----
     this.aimK += ((held.aiming ? 1 : 0) - this.aimK) * Math.min(1, dt * 10)
     const k = easeAim(Math.max(this.aimK, adsK * 0.8))
-    const fov = THREE.MathUtils.lerp(TPS.fov, TPS.aimFov, k)
+    const fov = THREE.MathUtils.lerp(TPS.fov, held.aimFov ?? TPS.aimFov, k)
     p.applyCamera(cam, fitFov(fov, cam.aspect)) // rotation with recoil and shake; position is replaced below
     const pivot = this.v.copy(p.pos)
     pivot.y += p.eyeHeight - TPS.drop
@@ -235,7 +272,9 @@ export class ThirdPerson {
     const fwd = this.v2.set(0, 0, -1).applyQuaternion(cam.quaternion)
     const right = new THREE.Vector3(Math.cos(p.yaw), 0, -Math.sin(p.yaw))
     const dist = THREE.MathUtils.lerp(TPS.dist, TPS.aimDist, k)
-    const side = THREE.MathUtils.lerp(TPS.shoulder, TPS.aimShoulder, k)
+    // shoulder swap (Step 14): slide across behind the head; the wall test below keeps it out of the trench walls
+    this.sideK += ((settings.leftShoulder ? -1 : 1) - this.sideK) * Math.min(1, dt * 7)
+    const side = THREE.MathUtils.lerp(TPS.shoulder, TPS.aimShoulder, k) * this.sideK
     // in a narrow trench the spot behind the shoulder is often inside the back wall: then try the
     // camera higher up (looking down over the shoulder, as a camera crane would) and keep whichever
     // gets furthest back; a higher spot must win clearly, so the camera doesn't hop about
@@ -317,6 +356,15 @@ export class ThirdPerson {
     // flinch spring: the torso tips away from the blow, the head a little more
     this.flinchV += (-TPS.flinchStiff * this.flinch - TPS.flinchDamp * this.flinchV) * dt
     this.flinch += this.flinchV * dt
+    if (this.bashT >= 0) {
+      this.bashT += dt
+      const k = bashCurve(this.bashT / this.bashLen)
+      if (this.bashT >= this.bashLen) this.bashT = -1
+      const up = this.bashAxis.set(0, 1, 0)
+      b.twist('spine_02', up, 0.55 * k)
+      b.twist('spine_03', up, 0.35 * k)
+      b.twist('spine_02', this.bashAxis.set(Math.cos(this.bodyYaw), 0, -Math.sin(this.bodyYaw)), 0.25 * k)
+    }
     if (Math.abs(this.flinch) > 1e-3) {
       b.twist('spine_02', this.flinchAxis, this.flinch * 0.6)
       b.twist('spine_03', this.flinchAxis, this.flinch * 0.4)
@@ -488,7 +536,7 @@ export class ThirdPerson {
       // can never poke out behind the back (it did when the hands sat closer than the gun's grip)
       along.copy(look).normalize()
       // a revolver is held out in both hands instead, the grip most of an arm's length along the look
-      const pistol = this.gunId === 'pistol'
+      const pistol = GUNS[this.gunId].hold === 'one'
       const butt = pistol
         ? this.hD.copy(sh).addScaledVector(along, this.armLen(b, 'r') * 0.86).addScaledVector(R, -0.1).addScaledVector(UP, -0.05)
         : this.hD.copy(sh).addScaledVector(R, -0.07).addScaledVector(UP, 0.02)
@@ -541,7 +589,7 @@ export class ThirdPerson {
     g.root.localToWorld(hr.copy(same ? vm.gunHandR : g.gripR))
     g.root.localToWorld(hl.copy(same && vm.gunHandLOn ? vm.gunHandL : g.gripL))
     // the support hand's wrist sits below and left of the wood, so the fingers wrap up round it
-    if (this.gunId !== 'pistol') hl.addScaledVector(this.hE.set(-1, 0, 0).transformDirection(g.root.matrixWorld), 0.022).addScaledVector(this.hE.set(0, -1, 0).transformDirection(g.root.matrixWorld), 0.03)
+    if (GUNS[this.gunId].hold !== 'one') hl.addScaledVector(this.hE.set(-1, 0, 0).transformDirection(g.root.matrixWorld), 0.022).addScaledVector(this.hE.set(0, -1, 0).transformDirection(g.root.matrixWorld), 0.03)
   }
 
   /**
@@ -559,7 +607,7 @@ export class ThirdPerson {
     const Y = this.hS.set(0, 1, 0).transformDirection(g.root.matrixWorld)
     const Fw = this.hC.set(0, 0, -1).transformDirection(g.root.matrixWorld)
     if (!same || vm.gunHandR.distanceTo(g.gripR) < 0.01) {
-      const pistol = this.gunId === 'pistol'
+      const pistol = GUNS[this.gunId].hold === 'one'
       turnHand(b, 'r', this.hA.copy(Y).multiplyScalar(-0.85).addScaledVector(Fw, pistol ? 0.25 : 0.45), this.hB.copy(X).negate())
     }
     if (!same || (vm.gunHandLOn && vm.gunHandL.distanceTo(g.gripL) < 0.1)) {
@@ -616,7 +664,7 @@ export class ThirdPerson {
         const vel = right.multiplyScalar(1.4 + Math.random() * 0.8)
         vel.y += 1.3 + Math.random() * 0.8
         vel.addScaledVector(this.hF.set(0, 0, 1).transformDirection(g.root.matrixWorld), 0.4 + Math.random() * 0.3)
-        if (vm.ejectKind === 'pistol') vel.set((Math.random() - 0.5) * 0.8, 0.3, (Math.random() - 0.5) * 0.8) // tipped out of the cylinder
+        if (vm.ejectKind === 'pistol' && this.gunId === 'pistol') vel.set((Math.random() - 0.5) * 0.8, 0.3, (Math.random() - 0.5) * 0.8) // tipped out of the cylinder
         fx.eject(vm.ejectKind, at, vel)
       }
       this.seenEjects = vm.ejects
@@ -686,7 +734,7 @@ export class ThirdPerson {
     const dir = bl.clone().sub(a)
     const len = dir.length()
     dir.normalize()
-    if (id === 'pistol' || len < 0.05) dir.copy(this.aim).normalize()
+    if (GUNS[id].hold === 'one' || len < 0.05) dir.copy(this.aim).normalize()
     // gun points along -z in its own space; keep it upright (no roll)
     const m = new THREE.Matrix4().lookAt(new THREE.Vector3(), dir, UP)
     g.root.quaternion.setFromRotationMatrix(m)

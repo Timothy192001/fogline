@@ -39,7 +39,7 @@ export function floorAt(w: Walkable, x: number, z: number, y: number, r = 0.25):
   return g
 }
 
-function blocked(w: Walkable, x: number, z: number, y: number, r: number): boolean {
+export function blocked(w: Walkable, x: number, z: number, y: number, r: number): boolean {
   if (x < w.minX || x > w.maxX || z < w.minZ || z > w.maxZ) return true
   // check the centre and four points of the body's ring against steep ground
   const pts = [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]

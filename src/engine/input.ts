@@ -3,11 +3,13 @@
 // re-shaped for a shooter: move, look, fire, aim, reload, jump, crouch, sprint, swap, pause.
 //
 // Desktop: WASD move, mouse look (click the game to capture the mouse), left click fire,
-//          right click aim, R reload, Space jump, C / Ctrl crouch, Shift sprint, Q / 1 / 2 swap, Esc / P pause.
+//          right click aim, R reload, Space jump, C / Ctrl crouch, Shift sprint, Q / 1 / 2 swap, Esc / P pause,
+//          V / middle mouse melee.
 // Phone:   left side = movement stick (push to the edge to sprint), drag the right side to look,
 //          buttons: FIRE (hold), AIM (toggle), RELOAD, JUMP, CROUCH, SWAP.
-import { PAD, actionDown, deadzone, isDown, lookCurve, type PadAction } from './gamepad.ts'
-import { settings } from './settings.ts'
+import { PAD, PAD_NAMES, actionDown, deadzone, isDown, lookCurve, type PadAction } from './gamepad.ts'
+import { settings, onSettings } from './settings.ts'
+import { codeTable, keyName, resolveKeys, type KeyAction } from './keymap.ts'
 
 export interface Controls {
   /** Stick / keys: x right, y forward, each -1..1. */
@@ -27,7 +29,24 @@ export interface Controls {
   pause: boolean
   /** Man / leave a mounted machine gun (E, phone MG button, controller LB). Went down this frame. */
   use: boolean
+  /** Melee strike (V / middle mouse, phone MELEE, controller right stick click). Went down this frame. */
+  melee: boolean
+  /** Use held down (hold-to-use things: barricades, the generator...). */
+  useHeld: boolean
+  /** Swap the camera's shoulder (X, phone ◧ button, controller d-pad left / right). Went down this frame. */
+  shoulder: boolean
+  /** Throw a grenade (G, controller RB; the phone button comes with grenades). Went down this frame. */
+  grenade: boolean
+  /** The grenade button held (Step 40: hold to pull the pin and aim, let go to throw). */
+  grenadeHeld: boolean
+  /** The swap button held (Step 45: held, it opens the weapon wheel). */
+  swapHeld: boolean
+  /** Open / close the inventory (I or Tab, Step 58). Went down this frame. */
+  inventory: boolean
 }
+
+/** What the player last touched: prompts show that device's button (Step 17). */
+export type Device = 'kb' | 'touch' | 'pad'
 
 /** Radians of turn per mouse pixel (Elemental Bastions used 0.0026 for its orbit camera). */
 const MOUSE_RAD = 0.0022
@@ -35,7 +54,12 @@ const TOUCH_RAD = 0.0055
 
 export class Input {
   private keys = new Set<string>()
-  private edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false }
+  private edge = Input.noEdges()
+  private static noEdges() { return { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false, melee: false, shoulder: false, grenade: false, inventory: false } }
+  /** key code → actions (rebuilt when the bindings change). */
+  private table = codeTable(resolveKeys(settings.keys))
+  /** Last device used: keyboard and mouse, touch, or a controller. */
+  device: Device = 'kb'
   private mouseFire = false
   private mouseAim = false
   private lx = 0
@@ -46,6 +70,15 @@ export class Input {
   private touchFire = false
   private touchFireId = -1
   private touchAim = false
+  private touchUse = false
+  private touchSwap = false
+  private swapStart: { x: number; y: number } | null = null
+  /** Step 76: how far the finger has dragged the phone's use button (the order wheel). */
+  useDrag: [number, number] = [0, 0]
+  private useStart: { x: number; y: number } | null = null
+  /** How far (px) the finger has dragged the phone's ⇄ button since it went down (the weapon wheel, Step 45). */
+  swapDrag: [number, number] = [0, 0]
+  private touchGrenade = false
   private padPrev: boolean[] = []
   private stickEl: HTMLElement | null = null
   private knobEl: HTMLElement | null = null
@@ -63,15 +96,25 @@ export class Input {
 
   constructor(private el: HTMLElement, private ui: HTMLElement) {
     this.touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
+    if (this.touch) this.device = 'touch'
+    onSettings((st) => { this.table = codeTable(resolveKeys(st.keys)); this.layoutTouch() })
     addEventListener('keydown', (e) => {
       if (e.repeat) return
+      this.device = 'kb'
       this.keys.add(e.code)
-      if (e.code === 'Space') this.edge.jump = true
-      if (e.code === 'KeyR') this.edge.reload = true
-      if (e.code === 'KeyE' || e.code === 'KeyF') this.edge.use = true
-      if (e.code === 'KeyQ' || e.code === 'Digit1' || e.code === 'Digit2') this.edge.swap = true
-      if (e.code === 'KeyC' || e.code === 'ControlLeft') this.edge.crouch = true
-      if (e.code === 'Escape' || e.code === 'KeyP') this.edge.pause = true
+      const ed = this.edge
+      for (const a of this.table.get(e.code) ?? []) {
+        if (a === 'jump') ed.jump = true
+        else if (a === 'reload') ed.reload = true
+        else if (a === 'use') ed.use = true
+        else if (a === 'swap') ed.swap = true
+        else if (a === 'crouch') ed.crouch = true
+        else if (a === 'pause') ed.pause = true
+        else if (a === 'melee') ed.melee = true
+        else if (a === 'shoulder') ed.shoulder = true
+        else if (a === 'grenade') ed.grenade = true
+        else if (a === 'inventory') { ed.inventory = true; if (e.code === 'Tab') e.preventDefault() }
+      }
     })
     addEventListener('keyup', (e) => this.keys.delete(e.code))
     addEventListener('blur', () => { this.keys.clear(); this.mouseFire = false; this.mouseAim = false })
@@ -83,8 +126,10 @@ export class Input {
         try { void (el.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => {}) } catch { /* refused */ }
         return
       }
+      this.device = 'kb'
       if (e.button === 0) { this.mouseFire = true; this.edge.fire = true }
       if (e.button === 2) this.mouseAim = true
+      if (e.button === 1) { this.edge.melee = true; e.preventDefault() }
     })
     addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouseFire = false
@@ -100,6 +145,14 @@ export class Input {
     el.addEventListener('touchend', (e) => this.onTouch(e, 'end'), { passive: false })
     el.addEventListener('touchcancel', (e) => this.onTouch(e, 'end'), { passive: false })
     if (this.touch) this.makeButtons()
+    addEventListener('resize', () => this.layoutTouch())
+    addEventListener('orientationchange', () => setTimeout(() => this.layoutTouch(), 200))
+  }
+
+  /** Is any key bound to `a` held down? */
+  private held(a: KeyAction): boolean {
+    for (const c of this.keys) if (this.table.get(c)?.includes(a)) return true
+    return false
   }
 
   /** Is the mouse captured (desktop)? Phones are always "captured". */
@@ -118,9 +171,9 @@ export class Input {
   /** Read and clear this frame's controls. */
   read(dt: number): Controls {
     const k = this.keys
-    let mx = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0)
-    let my = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0)
-    let sprint = k.has('ShiftLeft') || k.has('ShiftRight')
+    let mx = (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0)
+    let my = (this.held('forward') ? 1 : 0) - (this.held('back') ? 1 : 0)
+    let sprint = this.held('sprint')
     if (this.stick) {
       const R = 55
       const dx = (this.stick.x - this.stick.x0) / R
@@ -134,8 +187,11 @@ export class Input {
     let fire = this.mouseFire || this.touchFire || k.has('Mouse0')
     let aim = this.mouseAim || this.touchAim || k.has('Mouse2')
     const ed = this.edge
-    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use
+    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use, melee = ed.melee, shoulder = ed.shoulder, grenade = ed.grenade, inventory = ed.inventory
     let lookYaw = this.lx, lookPitch = this.ly
+    let useHeld = this.touchUse || this.held('use')
+    let grenadeHeld = this.touchGrenade || this.held('grenade')
+    let swapHeld = this.touchSwap || this.held('swap')
     // controller
     const pad = this.readPad()
     if (pad) {
@@ -144,13 +200,14 @@ export class Input {
       down[6] = (pad.buttons[6]?.value ?? 0) > PAD.trigger
       down[7] = (pad.buttons[7]?.value ?? 0) > PAD.trigger
       const pressed = (a: PadAction) => actionDown(down, a) && !actionDown(this.padPrev, a)
+      if (down.some((d, i) => d && !this.padPrev[i]) || Math.hypot(pad.axes[0] ?? 0, pad.axes[1] ?? 0, pad.axes[2] ?? 0, pad.axes[3] ?? 0) > 0.5) this.device = 'pad'
       const [px, py] = deadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0)
       if (Math.hypot(px, py) > 0) { mx = px; my = -py }
       if (Math.hypot(px, py) > PAD.sprintAt || actionDown(down, 'sprint')) sprint = true
       const [rx, ry] = deadzone(pad.axes[2] ?? 0, pad.axes[3] ?? 0)
       const step = Math.min(dt, PAD.maxDt)
-      lookYaw += Math.sign(rx) * lookCurve(Math.abs(rx)) * PAD.lookYaw * step * MOUSE_RAD
-      lookPitch += Math.sign(ry) * lookCurve(Math.abs(ry)) * PAD.lookPitch * step * MOUSE_RAD
+      lookYaw += Math.sign(rx) * lookCurve(Math.abs(rx)) * PAD.lookYaw * step * MOUSE_RAD * settings.padSensitivity
+      lookPitch += Math.sign(ry) * lookCurve(Math.abs(ry)) * PAD.lookPitch * step * MOUSE_RAD * settings.padSensitivity
       fire ||= actionDown(down, 'fire')
       aim ||= actionDown(down, 'aim')
       firePressed ||= pressed('fire')
@@ -158,6 +215,12 @@ export class Input {
       jump ||= pressed('jump')
       swap ||= pressed('swap')
       use ||= pressed('use')
+      useHeld ||= actionDown(down, 'use')
+      melee ||= pressed('melee')
+      shoulder ||= pressed('shoulder')
+      grenade ||= pressed('grenade')
+      grenadeHeld ||= actionDown(down, 'grenade')
+      swapHeld ||= actionDown(down, 'swap')
       pause ||= pressed('pause')
       crouchEdge ||= pressed('crouch')
       this.padPrev = down
@@ -166,17 +229,23 @@ export class Input {
     if (sprint && my > 0.3) this.crouchOn = false
     this.lx = 0
     this.ly = 0
-    this.edge = { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false }
-    const sens = settings.sensitivity
+    this.edge = Input.noEdges()
+    const sens = settings.sensitivity * (aim ? settings.aimSensitivity : 1)
     if (!this.enabled) {
-      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false }
+      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false, grenade: false, grenadeHeld: false, swapHeld: false, inventory }
     }
     return {
       moveX: mx, moveY: my,
       lookYaw: lookYaw * sens,
       lookPitch: lookPitch * sens * (settings.invertY ? -1 : 1),
-      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use,
+      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, useHeld, melee, shoulder, grenade, grenadeHeld, swapHeld, inventory,
     }
+  }
+
+  /** What the player calls the button for `a` on the device they're using: E (or what they bound), LB... */
+  buttonName(a: KeyAction & PadAction): string {
+    if (this.device === 'pad') return PAD_NAMES[a]
+    return keyName(resolveKeys(settings.keys)[a])
   }
 
   /** Phone: show the MG button (only while standing at a mounted gun, or manning one). */
@@ -184,13 +253,26 @@ export class Input {
     const b = this.ui.querySelector<HTMLElement>('[data-btn=use]')
     if (!b) return
     b.classList.toggle('show', on)
-    if (b.textContent !== label) b.textContent = label
+    if (b.textContent !== label) b.innerHTML = `<span>${label}</span>`
   }
+
+  /** Force crouch on or off (going down). */
+  setCrouch(on: boolean): void { this.crouchOn = on }
 
   /** Phone: aim is a toggle; the game turns it off on reload / sprint. */
   setAim(on: boolean): void {
     this.touchAim = on
     this.ui.querySelector('[data-btn=aim]')?.classList.toggle('on', on)
+  }
+
+  /** Phone layout settings: button size, and the mirror image (stick on the right) for left-handers. */
+  layoutTouch(): void {
+    const wrap = this.ui.querySelector<HTMLElement>('.touch')
+    if (!wrap) return
+    wrap.dataset.size = settings.buttonSize
+    wrap.classList.toggle('mirror', settings.stickRight) // style.css mirrors the whole layout
+    this.ui.classList.toggle('stick-right', settings.stickRight) // ...and moves readouts out of the way
+    this.drawStick()
   }
 
   private readPad(): Gamepad | null {
@@ -206,7 +288,9 @@ export class Input {
       if (kind === 'start') {
         // sideways: left 40% moves. Upright: lower-left quarter moves, the rest looks
         const h = this.el.clientHeight || innerHeight
-        const moveZone = h > w ? t.clientX < w * 0.5 && t.clientY > h * 0.45 : t.clientX < w * 0.4
+        this.device = 'touch'
+        const x = settings.stickRight ? w - t.clientX : t.clientX
+        const moveZone = h > w ? x < w * 0.5 && t.clientY > h * 0.45 : x < w * 0.4
         if (moveZone && !this.stick) {
           this.stick = { id: t.identifier, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY }
           this.drawStick()
@@ -216,8 +300,8 @@ export class Input {
       } else if (kind === 'move') {
         if (this.stick?.id === t.identifier) { this.stick.x = t.clientX; this.stick.y = t.clientY; this.drawStick() }
         if (this.look?.id === t.identifier) {
-          this.lx += (t.clientX - this.look.x) * TOUCH_RAD * (this.touchAim ? 0.5 : 1)
-          this.ly += (t.clientY - this.look.y) * TOUCH_RAD * (this.touchAim ? 0.5 : 1)
+          this.lx += (t.clientX - this.look.x) * TOUCH_RAD * settings.touchSensitivity
+          this.ly += (t.clientY - this.look.y) * TOUCH_RAD * settings.touchSensitivity
           this.look.x = t.clientX; this.look.y = t.clientY
         }
         if (this.touchFireId === t.identifier) this.dragLook(t)
@@ -232,8 +316,8 @@ export class Input {
   private fireLast: { x: number; y: number } | null = null
   private dragLook(t: Touch): void {
     if (this.fireLast) {
-      this.lx += (t.clientX - this.fireLast.x) * TOUCH_RAD * (this.touchAim ? 0.5 : 1)
-      this.ly += (t.clientY - this.fireLast.y) * TOUCH_RAD * (this.touchAim ? 0.5 : 1)
+      this.lx += (t.clientX - this.fireLast.x) * TOUCH_RAD * settings.touchSensitivity
+      this.ly += (t.clientY - this.fireLast.y) * TOUCH_RAD * settings.touchSensitivity
     }
     this.fireLast = { x: t.clientX, y: t.clientY }
   }
@@ -242,11 +326,18 @@ export class Input {
     if (!this.stickEl || !this.knobEl) return
     const s = this.stick
     this.stickEl.style.opacity = s ? '1' : '0.35'
-    if (!s) { this.knobEl.style.transform = 'translate(-50%, -50%)'; this.stickEl.style.left = ''; this.stickEl.style.top = ''; return }
-    this.stickEl.style.left = `${s.x0}px`
+    if (!s) {
+      this.knobEl.style.transform = 'translate(-50%, -50%)'
+      this.stickEl.style.left = ''
+      this.stickEl.style.top = ''
+      return
+    }
+    // the layout may be mirrored (stick on the right): draw in its flipped space
+    const flip = settings.stickRight, w = this.el.clientWidth || innerWidth
+    this.stickEl.style.left = `${flip ? w - s.x0 : s.x0}px`
     this.stickEl.style.top = `${s.y0}px`
     const R = 55
-    let dx = s.x - s.x0, dy = s.y - s.y0
+    let dx = (s.x - s.x0) * (flip ? -1 : 1), dy = s.y - s.y0
     const m = Math.hypot(dx, dy)
     if (m > R) { dx *= R / m; dy *= R / m }
     this.knobEl.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`
@@ -257,21 +348,25 @@ export class Input {
     wrap.className = 'touch'
     wrap.innerHTML = `
       <div class="stick"><div class="knob"></div></div>
-      <button data-btn="fire" class="tb fire">FIRE</button>
-      <button data-btn="aim" class="tb aim">AIM</button>
-      <button data-btn="reload" class="tb reload">R</button>
-      <button data-btn="jump" class="tb jump">⤒</button>
-      <button data-btn="crouch" class="tb crouch">▾</button>
-      <button data-btn="swap" class="tb swap">⇄</button>
-      <button data-btn="pause" class="tb pause">❚❚</button>
-      <button data-btn="use" class="tb use">MG</button>`
+      <button data-btn="fire" class="tb fire"><span>FIRE</span></button>
+      <button data-btn="aim" class="tb aim"><span>AIM</span></button>
+      <button data-btn="reload" class="tb reload"><span>R</span></button>
+      <button data-btn="jump" class="tb jump"><span>⤒</span></button>
+      <button data-btn="crouch" class="tb crouch"><span>▾</span></button>
+      <button data-btn="swap" class="tb swap"><span>⇄</span></button>
+      <button data-btn="pause" class="tb pause"><span>❚❚</span></button>
+      <button data-btn="use" class="tb use"><span>MG</span></button>
+      <button data-btn="melee" class="tb melee"><span>MELEE</span></button>
+      <button data-btn="grenade" class="tb grenade"><span>✸</span><b></b></button>
+      <button data-btn="shoulder" class="tb shoulder" title="Swap shoulder"><span>◧</span></button>`
     this.ui.append(wrap)
     this.stickEl = wrap.querySelector('.stick')
     this.knobEl = wrap.querySelector('.knob')
+    this.layoutTouch()
     const on = (name: string, down: (t: Touch) => void, up?: (t: Touch) => void) => {
       const b = wrap.querySelector<HTMLElement>(`[data-btn=${name}]`)!
       b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); down(e.changedTouches[0]) }, { passive: false })
-      b.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); if (name === 'fire') this.dragLook(e.changedTouches[0]) }, { passive: false })
+      b.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); if (name === 'fire') this.dragLook(e.changedTouches[0]); else if (name === 'swap' && this.swapStart) { const t = e.changedTouches[0]; this.swapDrag = [t.clientX - this.swapStart.x, t.clientY - this.swapStart.y] } else if (name === 'use' && this.useStart) { const t = e.changedTouches[0]; this.useDrag = [t.clientX - this.useStart.x, t.clientY - this.useStart.y] } }, { passive: false })
       const end = (e: TouchEvent) => { e.preventDefault(); e.stopPropagation(); b.classList.remove('down'); up?.(e.changedTouches[0]) }
       b.addEventListener('touchend', end, { passive: false })
       b.addEventListener('touchcancel', end, { passive: false })
@@ -282,8 +377,11 @@ export class Input {
     on('reload', () => { this.edge.reload = true })
     on('jump', () => { this.edge.jump = true })
     on('crouch', () => { this.edge.crouch = true })
-    on('swap', () => { this.edge.swap = true })
+    on('swap', (t) => { this.edge.swap = true; this.touchSwap = true; this.swapStart = { x: t.clientX, y: t.clientY }; this.swapDrag = [0, 0] }, () => { this.touchSwap = false; this.swapStart = null })
     on('pause', () => { this.edge.pause = true })
-    on('use', () => { this.edge.use = true })
+    on('use', (t) => { this.edge.use = true; this.touchUse = true; this.useStart = { x: t.clientX, y: t.clientY }; this.useDrag = [0, 0] }, () => { this.touchUse = false; this.useStart = null })
+    on('melee', () => { this.edge.melee = true })
+    on('grenade', () => { this.edge.grenade = true; this.touchGrenade = true }, () => { this.touchGrenade = false })
+    on('shoulder', () => { this.edge.shoulder = true })
   }
 }

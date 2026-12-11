@@ -1,0 +1,44 @@
+{
+ "name": "Gasbag",
+ "id": "zombie_gasbag",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.45,
+  "muscle": 0.0,
+  "weight": 1.0,
+  "height": 0.35,
+  "proportions": 0.3,
+  "skin": "middleage_caucasian_male",
+  "hair": "short04",
+  "hair_color": "#2c2722",
+  "top": "male_worksuit01",
+  "face": {
+   "cheek/l-cheek-volume-incr": 1.0,
+   "cheek/r-cheek-volume-incr": 1.0,
+   "chin/chin-prominent-decr": 0.5
+  }
+ },
+ "trench": {
+  "kind": "zombie",
+  "uniform": "#6e6a4a",
+  "mud": 0.6,
+  "grime": 0.5,
+  "decay": 0.85,
+  "tears": 0.25,
+  "wounds": 4,
+  "blood": 0.4,
+  "skin": "#b3b48c",
+  "seed": 41,
+  "livor": 0.7,
+  "kit_loss": 0.3,
+  "hair_loss": 0.9
+ },
+ "gear": {
+  "type": "gasbag"
+ }
+}

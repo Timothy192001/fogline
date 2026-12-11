@@ -22,12 +22,14 @@ export const BUTTON = {
   right: 15,
 } as const
 
-export type PadAction = 'jump' | 'crouch' | 'fire' | 'aim' | 'reload' | 'swap' | 'sprint' | 'pause' | 'use'
+export type PadAction = 'jump' | 'crouch' | 'fire' | 'aim' | 'reload' | 'swap' | 'sprint' | 'pause' | 'use' | 'melee' | 'shoulder' | 'grenade'
 
 /** Which buttons do what in a match (Fogline: shooter layout). Several buttons can share an action. */
 export const PAD_MAP: Record<PadAction, readonly number[]> = {
   jump: [BUTTON.a],
-  crouch: [BUTTON.b, BUTTON.r3],
+  crouch: [BUTTON.b],
+  melee: [BUTTON.r3],
+  shoulder: [BUTTON.left, BUTTON.right],
   fire: [BUTTON.rt],
   aim: [BUTTON.lt],
   reload: [BUTTON.x],
@@ -35,12 +37,20 @@ export const PAD_MAP: Record<PadAction, readonly number[]> = {
   sprint: [BUTTON.l3],
   pause: [BUTTON.start],
   use: [BUTTON.lb],
+  grenade: [BUTTON.rb],
+}
+
+/** What prompts call each controller action's button (Xbox names; PlayStation players know them as L1, R1...). */
+export const PAD_NAMES: Record<PadAction, string> = {
+  jump: 'A', crouch: 'B', melee: 'R3', shoulder: 'D-pad', fire: 'RT', aim: 'LT', reload: 'X', swap: 'Y',
+  sprint: 'L3', pause: 'Menu', use: 'LB', grenade: 'RB',
 }
 
 export const PAD_HELP: readonly string[] = [
   'Left stick moves (click it to sprint). Right stick aims.',
   'RT fires, LT aims down the sights. X reloads, Y swaps weapon.',
-  'A jumps, B crouches. LB mans a machine gun. Menu button pauses.',
+  'A jumps and vaults, B crouches. Right stick click: melee. LB uses and takes things (hold where asked). RB: grenade.',
+  'D-pad left / right swaps the camera shoulder. Menu button pauses.',
 ]
 
 export const PAD = {

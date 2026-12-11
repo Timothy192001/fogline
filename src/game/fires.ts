@@ -5,11 +5,12 @@
 import * as THREE from 'three'
 import type { ConcreteTier } from '../engine/perf.ts'
 import { outsideHeight } from './map.ts'
+import { RUIN } from './rules/ruin.ts'
 
 interface Fire { p: THREE.Vector3; size: number; lit: boolean; light?: THREE.PointLight; phase: number }
 interface Puff { fire: number; t: number; life: number; x: number; z: number; spin: number; smoke: boolean }
 
-function flameTexture(): THREE.Texture {
+export function flameTexture(): THREE.Texture {
   const c = document.createElement('canvas')
   c.width = 64; c.height = 128
   const x = c.getContext('2d')!
@@ -46,20 +47,26 @@ function smokeTexture(): THREE.Texture {
   return new THREE.CanvasTexture(c)
 }
 
+/** Shared clock for the flame shader (graphics pass): advanced by Fires.update, read by every flame quad
+ *  (fires, the flamethrower, the petrol trap). */
+export const FIRE_TIME = { value: 0 }
+
 /** Camera-facing quads; per-instance colour (rgb) and alpha. Fog applies (fires deep out fade into it). */
 function quadMaterial(map: THREE.Texture, additive: boolean): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-    uniforms: { map: { value: map }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 } },
+    uniforms: { map: { value: map }, fogColor: { value: new THREE.Color() }, fogDensity: { value: 0 }, uTime: FIRE_TIME },
     vertexShader: /* glsl */ `
       attribute vec4 aCol; // rgb, alpha
       attribute float aSpin;
       varying vec2 vUv;
       varying vec4 vCol;
       varying float vDist;
+      varying float vSeed;
       void main() {
+        vSeed = aSpin * 7.13 + instanceMatrix[3].x * 0.37 + instanceMatrix[3].z * 0.61;
         vec3 centre = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
         float w = length(instanceMatrix[0].xyz), h = length(instanceMatrix[1].xyz);
         vec4 mv = modelViewMatrix * vec4(centre, 1.0);
@@ -74,20 +81,36 @@ function quadMaterial(map: THREE.Texture, additive: boolean): THREE.ShaderMateri
     fragmentShader: /* glsl */ `
       uniform sampler2D map;
       uniform vec3 fogColor;
-      uniform float fogDensity;
+      uniform float fogDensity, uTime;
       varying vec2 vUv;
       varying vec4 vCol;
       varying float vDist;
+      varying float vSeed;
+      float fh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float fn(vec2 p) { vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(fh(i), fh(i + vec2(1, 0)), u.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), u.x), u.y); }
       void main() {
-        float a = texture2D(map, vUv).a * vCol.a;
+        ${additive ? `
+        // graphics pass: turbulent fire inside the sprite - rising noise bends the teardrop into licking tongues,
+        // a white-hot core fading to orange and a dark red edge
+        vec2 q = vec2(vUv.x * 4.0 + vSeed, vUv.y * 3.0 - uTime * 3.2 - vSeed);
+        float n = fn(q) * 0.5 + fn(q * 2.1 + 5.0) * 0.3 + fn(q * 4.7 - 3.0) * 0.2;
+        vec2 uv = vUv + vec2((n - 0.5) * 0.55 * vUv.y, (n - 0.5) * 0.16);
+        float shape = texture2D(map, uv).a;
+        // tear the top into tongues: the higher up, the more the noise eats it
+        float heat = shape * 1.35 - (1.0 - n) * (0.15 + vUv.y * 0.95);
+        vec3 ramp = mix(vec3(0.5, 0.07, 0.02), vec3(1.0, 0.42, 0.07), smoothstep(0.05, 0.4, heat));
+        ramp = mix(ramp, vec3(1.0, 0.9, 0.62), smoothstep(0.55, 0.95, heat));
+        float a = smoothstep(0.0, 0.18, heat) * vCol.a;` : `
+        float a = texture2D(map, vUv).a * vCol.a;`}
         if (a < 0.004) discard;
         float f = 1.0 - exp(-fogDensity * fogDensity * vDist * vDist);
-        ${additive ? 'gl_FragColor = vec4(vCol.rgb * (1.0 - f * 0.85), a);' : 'gl_FragColor = vec4(mix(vCol.rgb, fogColor, f), a);'}
+        ${additive ? 'gl_FragColor = vec4(vCol.rgb * ramp * 1.7 * (1.0 - f * 0.85), a);' : 'gl_FragColor = vec4(mix(vCol.rgb, fogColor, f), a);'}
       }`,
   })
 }
 
-class Quads {
+export class Quads {
   readonly mesh: THREE.InstancedMesh
   readonly col: THREE.InstancedBufferAttribute
   readonly spin: THREE.InstancedBufferAttribute
@@ -125,7 +148,7 @@ export class Fires {
     // big fires (with light) roughly in front of the middle and both flanks; small ones only glow
     const spots: [number, number, number, boolean][] = [
       [-34, -24, 1.3, true], [6, -31, 1.5, true], [38, -21, 1.2, true],
-      [-14, -46, 0.9, false], [22, -55, 1.0, false], [-48, -58, 0.8, false], [52, -44, 0.8, false],
+      [-14, -46, 0.9, false], [22, -55, 1.0, false], [RUIN.slots.fire[0], RUIN.slots.fire[1], 0.85, false], [52, -44, 0.8, false],
     ]
     spots.forEach(([x, z, size, lit], i) => {
       const p = new THREE.Vector3(x, outsideHeight(x, z) - 0.15, z)
@@ -167,6 +190,9 @@ export class Fires {
     }
   }
 
+  /** An electric lamp that has come on (Step 28): one more light the nearest-lantern lights can go to. */
+  addLamp(p: THREE.Vector3): void { this.lanterns.push(p) }
+
   /** Where the fires are (read-only; soundscape.ts gives the big ones a crackle). */
   get spots(): readonly { p: THREE.Vector3; size: number; lit: boolean }[] { return this.fires }
 
@@ -180,6 +206,7 @@ export class Fires {
 
   update(dt: number, cam: THREE.Camera): void {
     this.time += dt
+    FIRE_TIME.value = this.time
     const fog = this.scene.fog as THREE.FogExp2
     for (const q of [this.flames, this.smoke]) {
       q.mat.uniforms.fogColor.value.copy(fog.color)
