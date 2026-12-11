@@ -98,9 +98,11 @@ export class Hands {
 
   /** Shapes to ease toward (the same for both if `right` is left out). */
   set(left: HandShape, right: HandShape = left): void {
-    if (this.sides.l) this.sides.l.want = left
-    if (this.sides.r) this.sides.r.want = right
+    if (this.sides.l) this.sides.l.want = this.override.l ?? left
+    if (this.sides.r) this.sides.r.want = this.override.r ?? right
   }
+  /** A hand that keeps one shape whatever `set` asks (a zombie's dead arm hangs limp). */
+  override: Partial<Record<'l' | 'r', HandShape>> = {}
 
   /** Ease toward the wanted shapes and write the finger joints. `snap` jumps straight there. */
   pose(dt: number, snap = false): void {

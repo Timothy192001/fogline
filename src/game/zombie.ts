@@ -8,7 +8,7 @@ import { loadCharacter, updateDetail, type Character } from '../engine/character
 import { Body } from '../engine/body.ts'
 import { walkGait, plantFeet, settleCorpse } from '../engine/gait.ts'
 import { dress } from './gear.ts'
-import { shamble, crawl } from './poses.ts'
+import { shamble, crawl, zombieLife } from './poses.ts'
 import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs, type PartId } from './limbs.ts'
 import { settings } from '../engine/settings.ts'
 import { groundAt } from './map.ts'
@@ -193,6 +193,7 @@ export class Zombie {
     const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }
     if (this.alive && this.crawling && this.swing <= 0) crawl(this.body, this.time, this.seed, arms)
     else if (this.alive && this.swing <= 0) shamble(this.body, this.time, this.seed, this.kind === 'runner' ? 0.45 : 1, arms)
+    if (this.alive) zombieLife(this.body, dt, cam.position, { camDist: this.camDist, crawling: this.crawling, swinging: this.swing > 0, walking: !this.manual && Math.hypot(this.steerX, this.steerZ) * this.slow > 0.05, runner: this.kind === 'runner', armsGone: arms }) // Characters: each zombie's own way of moving
     if (this.flinch > 0) {
       // a quick jolt of the upper body away from the shot
       this.flinch = Math.max(0, this.flinch - dt * 5)

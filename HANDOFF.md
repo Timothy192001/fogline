@@ -496,6 +496,19 @@ change to a line or two, says so in its commit message, and notes it in its sect
   - Getting the shotgun: `combat.vm.unlock('shotgun')` + `addAmmo('shotgun', n)` from the Sound chat's pick-ups.
     `?guns` in the address gives all four guns from the start (testing). Sounds asked of the Sound chat:
     'shotgun', 'pump_back', 'pump_fwd', 'shell_in', 'shotshell', optional 'cyl_click', 'pan_click'.
+- **Zombie life (`poses.ts` `zombieLife`, called from zombie.ts after shamble/crawl).** Each zombie gets its own
+  way of moving, picked from its body: a limp (hip drops onto the bad leg, that foot drags toes-down and turned
+  in), sometimes a dead arm that hangs and swings with a limp hand, a hunch and head tilt of its own, eyes that
+  find you within 14 m (neck and head turn in quick jerks), short twitches of the head, a shoulder or the
+  trunk, and now and then a lurch forward; the odd lurch is a trip that flings the arms. Within 35 m only.
+  Tuning in `UNDEAD`. Fixed on the way: shamble leaned zombies BACK (+0.22 about R; now forward) and the
+  crawler stared into the mud.
+  - `GAITFX.onTrip / onScuff(body, worldPos, k 0..1)` in gait.ts fire for trips and foot drags within 18 m, for
+    the Sound chat to hang noises on.
+  - `hands.ts`: `handsOf(body).override.l/.r` forces one hand's shape (the dead arm uses 'limp').
+  - Note: spine_01 never moves in any of our clips, and the mixer only rewrites a bone whose clip value changed,
+    so a `twist`/`aim` on spine_01 piles up frame after frame and folds the body over. Bend spine_02 instead
+    (zombieLife does). Reactions' hit bend on spine_01 has the same leak; a fix for body.ts was offered to Main.
 
 - Zombie foot planting: zombie.ts calls gait.ts `plantFeet` right after `react.update` (within 25 m, not crawlers; IK off when dead or climbing). The height from hit reactions goes in as `baseY` via `HitReact.baseY` (reactions.ts).
 - Ladder and parapet sounds: soundscape.update takes `climbing` (game.ts passes player.climbing): a wooden knock per rung (every 0.314 m), a step off at the top. Zombies changing state to 'climb' (sandbag scrape) and then 'trench' (thud dropping in) are heard from zombie.state.

@@ -6,6 +6,16 @@
 import * as THREE from 'three'
 import type { Body } from './body.ts'
 
+/**
+ * Movement events other files can listen to (the Sound chat's soundscape.ts sets these): a zombie
+ * tripping, and a dragged foot scuffing the ground. `at` is world space, `k` 0..1 how hard.
+ * Only sent for bodies near the camera.
+ */
+export const GAITFX: {
+  onTrip?: (b: Body, at: THREE.Vector3, k: number) => void
+  onScuff?: (b: Body, at: THREE.Vector3, k: number) => void
+} = {}
+
 export const GAIT = {
   /** Ground speed of each clip at timeScale 1 (m/s), measured from the UAL clips' root travel. */
   walk: 1.45,
