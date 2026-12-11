@@ -437,3 +437,21 @@ body.scoping .cross { display: none; }
 .wheel.orders { width: 70vmin; height: 44vmin; --wr: 0.5; }
 .wheel.orders .slot { padding: 5px 9px; font-size: 13px; white-space: nowrap; }
 .day-body .man .play-as { font-size: 11px; padding: 2px 6px; }
+
+/* Step 86: Records and medals (title screen) */
+.panel.menu .page.records { max-height: min(62vh, 520px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.page.records h3 { margin: 14px 0 6px; font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); font-weight: 600; }
+.page.records h3 small { text-transform: none; letter-spacing: 0; opacity: 0.6; }
+.page.records table.records { width: 100%; border-collapse: collapse; }
+.page.records table.records td { padding: 3px 0; border-bottom: 1px solid rgba(220, 215, 195, 0.12); }
+.page.records table.records td + td { text-align: right; opacity: 0.85; }
+.page.records ul.medals { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.page.records ul.medals li { display: grid; grid-template-columns: 22px 1fr; align-items: center; column-gap: 2px; }
+.page.records ul.medals li small { grid-column: 2; opacity: 0.7; font-size: 12px; }
+.page.records ul.medals li.not .medal { filter: grayscale(1) brightness(0.45); }
+.page.records ul.medals li.not b { opacity: 0.55; }
+.page.records .kit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
+.page.records .kit-row > span { flex: 0 0 100%; font-size: 12px; opacity: 0.7; }
+.page.records .kit-row button { min-height: 40px; padding: 6px 10px; font-size: 13px; width: auto; }
+.page.records .kit-row button.on { border-color: var(--accent); color: var(--accent); }
+.page.records .kit-row button:disabled { opacity: 0.4; }

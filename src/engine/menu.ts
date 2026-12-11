@@ -193,7 +193,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
 
 /** The title screen: Play, How to play, Settings, Credits. */
 /** The title screen. Play stays greyed out with a progress readout until `ready()` is called. */
-export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void }): { close(): void; progress(f: number): void; ready(): void } {
+export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void; onRecords?: (el: HTMLElement) => void }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
@@ -211,6 +211,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
         ${o.onContinue ? `<button data-a="continue" class="big" disabled>${o.continueLabel ?? 'Continue'}</button>` : ''}
         <button data-a="play" class="big" disabled>Getting the line ready… 0%</button>
         <button data-a="how">How to play</button>
+        ${o.onRecords ? '<button data-a="records">Records and medals</button>' : ''}
         <button data-a="settings">Settings</button>
         <button data-a="credits">Credits</button>
         ${o.onMode ? `<button data-a="mode-blight" class="mode-card blight"><b>Blighthold</b><span>Hold Thornwick through the plague night</span></button>` : ''}
@@ -224,6 +225,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
         Head shots kill outright; shoot limbs off to slow them. Hold until the wave breaks.</p>
         <button data-a="tips-again">Show the tips again next game</button></div>
       <div class="page settings" hidden></div>
+      <div class="page records" hidden></div>
       <div class="page credits" hidden>
         <p>Made for Tim. Code, guns, trench, weather and every sound made for Fogline.</p>
         <p>Bodies, faces and clothes: MakeHuman / MPFB (CC0). Animations: Quaternius Universal Animation Library (CC0).
@@ -240,6 +242,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
     back.hidden = !name
     for (const p of pages) p.hidden = !p.classList.contains(name ?? '-')
     if (name === 'settings') buildSettings(el.querySelector<HTMLElement>('.page.settings')!)
+    if (name === 'records') o.onRecords?.(el.querySelector<HTMLElement>('.page.records')!)
   }
   el.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
@@ -247,7 +250,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
     if (a === 'mode-hold') { el.remove(); o.onPlay('hold') }
     if (a === 'mode-stand') { el.remove(); o.onPlay('stand') }
     if (a === 'continue' && !play.disabled) { el.remove(); o.onContinue?.() }
-    if (a === 'how' || a === 'settings' || a === 'credits') show(a)
+    if (a === 'how' || a === 'settings' || a === 'credits' || a === 'records') show(a)
     if (a === 'back') show(null)
     if (a === 'mode-blight') o.onMode?.('blight') // Blighthold: other game modes (one line)
     if (a === 'tips-again') { o.onTipsAgain?.(); const b = el.querySelector<HTMLButtonElement>('[data-a=tips-again]')!; b.textContent = 'Done: you will see them next game'; b.disabled = true }

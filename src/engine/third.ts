@@ -130,6 +130,8 @@ export class ThirdPerson {
     if (this.gunState) this.gunState.drawArms = !this._on
   }
   c: Character | null = null
+  /** Step 86: called when a body has been dressed (the game puts your helmet cover on it). */
+  onDressed?: (c: Character) => void
   private body: Body | null = null
   private guns = new Map<GunId, GunModel>()
   private buttZ = new Map<GunId, number>()
@@ -188,7 +190,7 @@ export class ThirdPerson {
   async load(url = 'models/soldier_1.json'): Promise<void> {
     this.modelUrl = url
     const c = await loadCharacter(url, { lod: false })
-    dress(c, c.meta.gear ?? {})
+    dress(c, c.meta.gear ?? {}); this.onDressed?.(c)
     setDetail(c, 'high')
     this.c = c
     this.body = new Body(c)
@@ -218,7 +220,7 @@ export class ThirdPerson {
     this.modelUrl = url
     const c = await loadCharacter(url, { lod: false })
     if (this.modelUrl !== url) return
-    dress(c, c.meta.gear ?? {})
+    dress(c, c.meta.gear ?? {}); this.onDressed?.(c)
     setDetail(c, 'high')
     if (this.c) { c.root.position.copy(this.c.root.position); c.root.rotation.copy(this.c.root.rotation); this.scene.remove(this.c.root) }
     this.c = c
