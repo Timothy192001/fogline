@@ -31,6 +31,8 @@ import { Areas } from './areas.ts'
 import { Stamina } from './stamina.ts'
 import { Melee } from './melee.ts'
 import { FootNoise } from './footnoise.ts'
+import { findVault, vaultArc, VAULT } from './rules/vault.ts'
+import { STAMINA } from './stamina.ts'
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
@@ -307,6 +309,7 @@ export class Game {
       if (!this.stamina.canSprint) c.sprint = false
       const w = this.stamina.winded
       if (w > 0) { c.lookYaw += Math.sin(this.time * 2.3) * 0.0009 * w * (c.aim ? 1 : 0.5); c.lookPitch += Math.sin(this.time * 4.6) * 0.0011 * w * (c.aim ? 1 : 0.5) }
+      this.tryVault(c)
       this.player.update(dt, c)
       this.feet.update(dt)
       this.stamina.update(dt, { sprinting: this.player.sprinting && this.player.speed > 1, climbing: this.player.climbing })
@@ -366,6 +369,20 @@ export class Game {
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
     this.debug?.update(dt, this.frameMs)
+  }
+
+  /** Jump in front of something low: vault over it or up onto it (rules/vault.ts, Step 13). */
+  private tryVault(c: { jump: boolean; crouch: boolean }): void {
+    const p = this.player
+    if (!c.jump || p.vaulting || p.climbing || !p.move.grounded) return
+    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw)
+    const plan = findVault(this.world, p.pos.x, p.pos.y, p.pos.z, fx, fz)
+    if (!plan) return
+    c.jump = false
+    p.startVault(plan.x, plan.y, plan.z, plan.top, VAULT.time * (plan.over ? 1 : 0.8) * (1 + 0.4 * this.stamina.winded), vaultArc)
+    this.stamina.spend(STAMINA.vaultCost)
+    this.feet.vaulted()
+    this.audio.play('scrape', { volume: 0.5, group: 'effects' })
   }
 
   private openPause(): void {

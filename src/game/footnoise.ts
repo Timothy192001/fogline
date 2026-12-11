@@ -29,6 +29,9 @@ export class FootNoise {
     bus.emit('noise', { at: at(this.player.pos), radius, loudness, source: kind })
   }
 
+  /** A vault: as loud as a landing. */
+  vaulted(): void { this.emit('land') }
+
   update(dt: number): void {
     const p = this.player
     const g = p.move.grounded

@@ -71,6 +71,11 @@ zombie anywhere (tests, debug).
 ladder) and on landing. `?debug` shows a fading ring of the radius under you and the last noise in the panel. Crouch-walk
 is 1.8 m/s (was 1.5, `FPS.crouch`).
 
+**Vaulting (`rules/vault.ts`, Step 13):** jump while facing something 0.45-1.25 m high within ~1 m: `findVault()` plans
+over it (if it drops again within 1.6 m) or up onto it (the parapet from the fire step). `FpsPlayer.startVault()` (engine,
+small addition) moves you along `vaultArc` in 0.55 s, tucked (crouched) in the middle; costs stamina, makes a landing
+noise and a scrape. Back from the parapet into the trench is just walking off the edge.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -175,6 +180,7 @@ is 1.8 m/s (was 1.5, `FPS.crouch`).
   `NOISE.move`: sprint 14 m, walk 6, crouch 2, landing 8, ladder 5).
 - Stamina (sprint length, rest, costs of swings and vaults): `STAMINA` in `src/game/stamina.ts`.
 - Melee reach, swing speed, damage, shove: `MELEE` in `src/game/rules/melee.ts`.
+- Vaulting (how high, how far, how long): `VAULT` in `src/game/rules/vault.ts`.
 - Fog thickness: `src/game/game.ts` (`0.013 + gloom * 0.01`).
 
 ### Known limits / next ideas

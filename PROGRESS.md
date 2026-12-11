@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 13: Vaulting
+Next up: Step 14: Camera and aiming polish
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -17,7 +17,7 @@ Next up: Step 13: Vaulting
 | 10 | Stamina | NEEDS PHONE TEST | see git log | stamina.ts (+test: sprint lasts ~7.2 s). PHONE: sprint (push stick to the edge) until it stops; check the thin bar under health, the breathing and the aim shake feel right, and that normal play without much sprinting feels the same |
 | 11 | Melee | NEEDS PHONE TEST | see git log | melee.ts + rules/melee.ts (tested). Headless: a crawler dies to 2 strikes, events fire. PHONE: tap MELEE next to a zombie on the fire step; check the swing reads in both views and the button is easy to reach |
 | 12 | Crouch-walk and movement noise | DONE | see git log | footnoise.ts: noise events from footsteps (sprint 14 m / walk 6 / crouch 2 / land 8 / ladder 5, checked headless), debug ring + panel line; crouch 1.5 -> 1.8 m/s |
-| 13 | Vaulting | TODO | | |
+| 13 | Vaulting | NEEDS PHONE TEST | see git log | rules/vault.ts (+test: crate, wall, bank, arc) + FpsPlayer.startVault. Headless: fire step -> parapet works; walking back drops into the trench. Third-person pose is a tuck (crouch) through the vault, not a hands-on-top IK pose. PHONE: face the parapet on the fire step, tap jump: you should go up and over; try a crate in the supply area |
 | 14 | Camera and aiming polish | TODO | | |
 | 15 | Downed and revive | TODO | | |
 | 16 | One interaction system | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 13: Vaulting
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 12/100
+Done: 13/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.
