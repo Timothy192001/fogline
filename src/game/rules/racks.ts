@@ -1,6 +1,6 @@
 // Weapon racks (plan Step 26): plain rules, tested. A rack is a board on a trench wall with a gun hung on it
 // and its outline chalked round it. Use it to buy that gun, or, if you already carry it, a full load of
-// ammunition for half the price. You carry two guns; buying a third swaps out the one in your hands.
+// ammunition for half the price. You carry two guns; buying a third drops the one in your hands (Step 45: on the ground, to pick up again).
 
 import { GUNS, type GunId } from './guns.ts'
 import { NET } from './trenchnet.ts'
@@ -46,7 +46,7 @@ export function ammoPrice(gun: GunId): number { return Math.round(RACKS.price[gu
 export function rackLabel(name: string, o: RackOffer): string {
   if (o.kind === 'full') return `${name}: ammunition full`
   if (o.kind === 'ammo') return `buy ${name} ammunition`
-  return o.drops ? `buy the ${name} (swaps out what you hold)` : `buy the ${name}`
+  return o.drops ? `buy the ${name} (drops what you hold)` : `buy the ${name}`
 }
 
 /** The guns carried after buying `gun` (put where the dropped one was, so the swap order stays the same). */

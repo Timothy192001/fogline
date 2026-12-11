@@ -16,7 +16,7 @@ assert.deepEqual(rackOffer('mg', ['rifle', 'pistol'], 'rifle', true, 3), { kind:
 // one you carry: ammunition for half, or nothing if full
 assert.deepEqual(rackOffer('rifle', ['rifle', 'pistol'], 'pistol', false), { kind: 'ammo', cost: 300 })
 assert.deepEqual(rackOffer('rifle', ['rifle', 'pistol'], 'pistol', true), { kind: 'full', cost: 0 })
-assert.match(rackLabel('Lewis gun', rackOffer('mg', ['rifle', 'pistol'], 'rifle', true)), /swaps out/)
+assert.match(rackLabel('Lewis gun', rackOffer('mg', ['rifle', 'pistol'], 'rifle', true)), /drops what you hold/)
 assert.equal(rackLabel('Lewis gun', rackOffer('mg', ['rifle'], 'rifle', true)), 'buy the Lewis gun')
 // every gun has a price and a rack; racks in the places the plan names
 for (const s of RACKS.spots) assert.ok(RACKS.price[s.gun] > 0)

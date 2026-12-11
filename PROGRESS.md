@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 45: Loadout and carrying
+Next up: Step 46: Sight
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -49,7 +49,7 @@ Next up: Step 45: Loadout and carrying
 | 42 | Melee weapons | DONE | see git log | club/bayonet/spade; perf mid5 467k/259; third person shows butt jab only |
 | 43 | The Storm Coil (wonder weapon) | DONE | see git log | chains 5 (8 upgraded); perf coil 400k/219; Signal Quest reward not done (plan says or) |
 | 44 | Weapon mods | DONE | see git log | 5 mods at the HQ shelf; stack test; perf ok |
-| 45 | Loadout and carrying | TODO | | |
+| 45 | Loadout and carrying | DONE | see git log | wheel + ground drops; NEEDS PHONE TEST (wheel drag); touch-layout 0 FAIL |
 | 46 | Sight | TODO | | |
 | 47 | Hearing | TODO | | |
 | 48 | Hordes | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 45: Loadout and carrying
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 44/100
+Done: 45/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

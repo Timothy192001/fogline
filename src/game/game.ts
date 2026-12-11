@@ -67,6 +67,8 @@ import { TonicPosts } from './tonics.ts'
 import { GUNS } from './guns.ts'
 import { ArmourersBench } from './bench.ts'
 import { ModShelf } from './mods.ts'
+import { GroundGuns } from './ground.ts'
+import { SwapHold, wheelPick, WHEEL } from './rules/wheel.ts'
 import { TONICS } from './rules/tonics.ts'
 import { RACKS } from './rules/racks.ts'
 import { RUIN, inRuin } from './rules/ruin.ts'
@@ -126,6 +128,13 @@ export class Game {
   bench!: ArmourersBench
   /** The weapon mod shelf beside it (mods.ts, Step 44). */
   modShelf!: ModShelf
+  /** Guns dropped on the ground (ground.ts, Step 45). */
+  ground!: GroundGuns
+  /** The swap button: tap for the next gun, hold for the weapon wheel (Step 45). */
+  private swapHold = new SwapHold()
+  private wheelX = 0
+  private wheelY = 0
+  private wheelSel = -1
   private skyBase = { hemi: 1, sun: 1, env: 1 }
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
@@ -265,6 +274,7 @@ export class Game {
     this.grenadeBag.reset(); this.grenades.clear(); this.cook = null
     this.burns.clear(); this.flameFx.clear(); this.coilFx.clear()
     this.melee.owned = 'butt'; this.combat.vm.meleeTool = 'butt'
+    this.ground?.clear()
     this.signal.reset(); this.signal.active = mode === 'hold'; this.signalSent = false; this.dawnT = -1; this.hintT = 20
     ;(this.stage.scene.fog as THREE.FogExp2).color.copy(this.fogBase); (this.stage.scene.background as THREE.Color).copy(this.fogBase)
     this.drops.clear(); this.dropRules.newRound(); this.dropRules.last = -1e9; this.buffs.clear(); this.applyBuffs()
@@ -484,7 +494,7 @@ export class Game {
       // no aiming while reloading or swapping (phones: the AIM toggle switches off)
       if (vm.state === 'reload' || vm.state === 'lower') c.aim = false
       if (c.reload) { vm.reload(); if (this.input.touch) this.input.setAim(false) }
-      if (c.swap) vm.swap()
+      this.updateWheel(dt, c)
       // stamina (Step 10): no sprint when spent; out of breath, the aim drifts with each breath
       if (!this.stamina.canSprint) c.sprint = false
       const w = this.stamina.winded
@@ -607,6 +617,11 @@ export class Game {
     this.generator.register(this.interact)
     this.bench.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), () => this.generator.power.on, (a) => this.gates.state.isOpen(a), () => this.carry)
     this.modShelf.register(this.interact, this.combat.vm, (cost, why) => this.wallet.spend(cost, why), () => this.gates.state.isOpen('hq'))
+    this.ground = new GroundGuns(this.stage.scene, this.interact, this.audio, this.combat.vm, () => this.carry)
+    this.combat.vm.onDrop = (id, snap) => {
+      const p = this.player.pos, y = this.player.yaw
+      this.ground.drop(id, snap, new THREE.Vector3(p.x - Math.sin(y) * 0.6, p.y, p.z - Math.cos(y) * 0.6), y)
+    }
     this.tonics.register(this.interact, (cost, why) => this.wallet.spend(cost, why), () => this.generator.power.on, (a) => this.gates.state.isOpen(a), (id) => {
       this.combat.vm.drink(TONICS.list[id].color, TONICS.drink)
       this.applyTonics()
@@ -846,6 +861,33 @@ export class Game {
       if (first || !z.alive) bus.emit('zombieHit', { kind: z.kind, part: 'torso', weapon: 'flame', by: 'player', result: z.alive ? 'hit' : 'kill', at, target: z.uid })
       if (!z.alive) { this.combat.stats.kills++; bus.emit('zombieKilled', { kind: z.kind, part: 'torso', weapon: 'flame', by: 'player', head: false, at }) }
     }
+  }
+
+  /** The swap button (Step 45): a tap swaps to the next gun; held, the weapon wheel opens and the view's push (or the
+   *  drag of the phone's ⇄ button) picks a gun, taken when it's let go. The view doesn't turn while the wheel is open. */
+  private updateWheel(dt: number, c: { swap: boolean; swapHeld: boolean; lookYaw: number; lookPitch: number }): void {
+    const vm = this.combat.vm
+    const held = c.swapHeld && !this.downed
+    if (c.swap && !c.swapHeld && this.swapHold.t < 0) { vm.swap(); return } // 1 / 2 keys: a plain press
+    const wasOpen = this.swapHold.open
+    const r = this.swapHold.update(dt, held)
+    const owned = vm.owned
+    if (this.swapHold.open) {
+      if (!wasOpen) { this.wheelX = this.wheelY = 0; this.wheelSel = -1 }
+      let sel: number
+      if (this.input.device === 'touch') sel = wheelPick(owned.length, this.input.swapDrag[0], this.input.swapDrag[1], WHEEL.deadDrag)
+      else {
+        this.wheelX += c.lookYaw; this.wheelY += c.lookPitch // mouse right / down: positive (the view turns by minus these)
+        const m = Math.hypot(this.wheelX, this.wheelY)
+        if (m > WHEEL.maxLook) { this.wheelX *= WHEEL.maxLook / m; this.wheelY *= WHEEL.maxLook / m }
+        sel = wheelPick(owned.length, this.wheelX, this.wheelY, WHEEL.deadLook)
+      }
+      if (sel >= 0) this.wheelSel = sel
+      c.lookYaw = 0; c.lookPitch = 0
+      this.combat.hud.setWheel(owned.map((id) => { const [a, sp] = vm.ammoOf(id); return { name: vm.nameOf(id), ammo: `${a} / ${sp}`, held: id === vm.gun.id } }), this.wheelSel)
+    } else this.combat.hud.setWheel(null, -1)
+    if (r === 'tap') vm.swap()
+    else if (r === 'pick' && this.wheelSel >= 0 && owned[this.wheelSel] && owned[this.wheelSel] !== vm.gun.id) vm.switchTo(owned[this.wheelSel])
   }
 
   /** A Storm Coil shot: the arc finds the body nearest the aim and jumps on down the chain; what it kills crumbles. */

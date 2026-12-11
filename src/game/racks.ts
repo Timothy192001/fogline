@@ -166,7 +166,7 @@ export class Racks {
           }
           vm.takeGun(g, afterBuy(vm.owned, vm.gun.id, g, carry()))
           this.audio.play('bolt_back', { volume: 0.8, group: 'effects', rate: 0.8 })
-          return o.drops ? `${GUNS[g].name} bought (${GUNS[o.drops].name.toLowerCase()} left on the rack)` : `${GUNS[g].name} bought`
+          return o.drops ? `${GUNS[g].name} bought (${GUNS[o.drops].name.toLowerCase()} dropped at your feet)` : `${GUNS[g].name} bought`
         },
       })
     }

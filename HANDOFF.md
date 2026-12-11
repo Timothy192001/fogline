@@ -358,6 +358,15 @@ the gun (`buildModPart`: a lug and bayonet, a side-mounted scope, a slung strap,
 magazine makes the magazine / pan / cell bigger). Mods stay until the gun leaves your hands for good. The shelf needs no
 power (the bench does).
 
+**Loadout and the weapon wheel (Step 45):** you carry 2 guns (3 with Pack Mule), one melee weapon (Step 42) and your
+grenades (Step 40). Tap swap (Q, controller Y, phone ⇄) for the next gun as before; hold it past `WHEEL.hold` (0.3 s)
+and a small wheel of your guns opens in the middle of the screen (rounds under each name): push the mouse / right
+stick toward one, or on a phone drag your finger from the ⇄ button toward it, and let go to take it (the view doesn't
+turn while the wheel is open). Rules in src/game/rules/wheel.ts (`wheelPick`, `SwapHold`; tested); the HUD's
+`setWheel`; game.ts `updateWheel`. A gun that leaves your hands (bought over at a rack or the crate, Pack Mule's third
+gun) is now dropped at your feet as it was (rounds, upgrade, mods) and can be picked up again (src/game/ground.ts
+`GroundGuns`, up to `GROUND.max` 4 lying about; the oldest goes). NEEDS PHONE TEST: the wheel's drag on the ⇄ button.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status
@@ -463,6 +472,7 @@ power (the bench does).
 - The flamethrower: reach, cone, damage, burn time, spreading: `FLAME` in src/game/rules/flame.ts.
 - The Storm Coil: reach, jumps, damage, the upgrade: `COIL` in src/game/rules/coil.ts.
 - Weapon mods: prices, which guns each fits, what each changes: `MODS` in src/game/rules/mods.ts; the shelf's place: `SHELF`.
+- Weapon wheel: how long a hold opens it and how far to push: `WHEEL` in src/game/rules/wheel.ts; dropped guns lying about: `GROUND` in src/game/ground.ts.
 - The scope: zoom, sway, the steady spell and its stamina cost: `SCOPE` in src/game/rules/scope.ts.
 - Gun numbers (damage, falloff, rate, reload, noise, rack price, Crate odds, ammo family, feel): `GUNS` in src/game/rules/guns.ts.
 - Rack prices, where racks hang, guns carried and the ammo box price: `RACKS` in src/game/rules/racks.ts.

@@ -39,6 +39,8 @@ export interface Controls {
   grenade: boolean
   /** The grenade button held (Step 40: hold to pull the pin and aim, let go to throw). */
   grenadeHeld: boolean
+  /** The swap button held (Step 45: held, it opens the weapon wheel). */
+  swapHeld: boolean
 }
 
 /** What the player last touched: prompts show that device's button (Step 17). */
@@ -67,6 +69,10 @@ export class Input {
   private touchFireId = -1
   private touchAim = false
   private touchUse = false
+  private touchSwap = false
+  private swapStart: { x: number; y: number } | null = null
+  /** How far (px) the finger has dragged the phone's ⇄ button since it went down (the weapon wheel, Step 45). */
+  swapDrag: [number, number] = [0, 0]
   private touchGrenade = false
   private padPrev: boolean[] = []
   private stickEl: HTMLElement | null = null
@@ -179,6 +185,7 @@ export class Input {
     let lookYaw = this.lx, lookPitch = this.ly
     let useHeld = this.touchUse || this.held('use')
     let grenadeHeld = this.touchGrenade || this.held('grenade')
+    let swapHeld = this.touchSwap || this.held('swap')
     // controller
     const pad = this.readPad()
     if (pad) {
@@ -207,6 +214,7 @@ export class Input {
       shoulder ||= pressed('shoulder')
       grenade ||= pressed('grenade')
       grenadeHeld ||= actionDown(down, 'grenade')
+      swapHeld ||= actionDown(down, 'swap')
       pause ||= pressed('pause')
       crouchEdge ||= pressed('crouch')
       this.padPrev = down
@@ -218,13 +226,13 @@ export class Input {
     this.edge = Input.noEdges()
     const sens = settings.sensitivity * (aim ? settings.aimSensitivity : 1)
     if (!this.enabled) {
-      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false, grenade: false, grenadeHeld: false }
+      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false, grenade: false, grenadeHeld: false, swapHeld: false }
     }
     return {
       moveX: mx, moveY: my,
       lookYaw: lookYaw * sens,
       lookPitch: lookPitch * sens * (settings.invertY ? -1 : 1),
-      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, useHeld, melee, shoulder, grenade, grenadeHeld,
+      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, useHeld, melee, shoulder, grenade, grenadeHeld, swapHeld,
     }
   }
 
@@ -352,7 +360,7 @@ export class Input {
     const on = (name: string, down: (t: Touch) => void, up?: (t: Touch) => void) => {
       const b = wrap.querySelector<HTMLElement>(`[data-btn=${name}]`)!
       b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); down(e.changedTouches[0]) }, { passive: false })
-      b.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); if (name === 'fire') this.dragLook(e.changedTouches[0]) }, { passive: false })
+      b.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); if (name === 'fire') this.dragLook(e.changedTouches[0]); else if (name === 'swap' && this.swapStart) { const t = e.changedTouches[0]; this.swapDrag = [t.clientX - this.swapStart.x, t.clientY - this.swapStart.y] } }, { passive: false })
       const end = (e: TouchEvent) => { e.preventDefault(); e.stopPropagation(); b.classList.remove('down'); up?.(e.changedTouches[0]) }
       b.addEventListener('touchend', end, { passive: false })
       b.addEventListener('touchcancel', end, { passive: false })
@@ -363,7 +371,7 @@ export class Input {
     on('reload', () => { this.edge.reload = true })
     on('jump', () => { this.edge.jump = true })
     on('crouch', () => { this.edge.crouch = true })
-    on('swap', () => { this.edge.swap = true })
+    on('swap', (t) => { this.edge.swap = true; this.touchSwap = true; this.swapStart = { x: t.clientX, y: t.clientY }; this.swapDrag = [0, 0] }, () => { this.touchSwap = false; this.swapStart = null })
     on('pause', () => { this.edge.pause = true })
     on('use', () => { this.edge.use = true; this.touchUse = true }, () => { this.touchUse = false })
     on('melee', () => { this.edge.melee = true })

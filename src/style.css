@@ -242,3 +242,14 @@ body.scoping .cross { display: none; }
 /* grenades left (Step 40), beside the ammo */
 .ammo em { display: block; font-style: normal; font-size: 11px; letter-spacing: 0.08em; color: rgba(240,226,176,0.85); }
 #ui.touch-on .ammo em { display: none; } /* phones: the count is on the grenade button */
+
+/* The weapon wheel (Step 45): hold swap; the guns you carry round a ring in the middle of the screen */
+.wheel { position: fixed; left: 50%; top: 50%; width: 46vmin; height: 46vmin; transform: translate(-50%, -50%); --wr: 0.42;
+  pointer-events: none; display: none; border-radius: 50%; background: radial-gradient(circle, rgba(10, 10, 8, 0.55) 0 62%, rgba(10, 10, 8, 0) 70%); }
+.wheel.on { display: block; }
+.wheel .hub { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: rgba(230, 222, 200, 0.6); }
+.wheel .slot { position: absolute; transform: translate(-50%, -50%); text-align: center; padding: 6px 10px; border-radius: 6px;
+  color: rgba(230, 222, 200, 0.75); font: 600 13px/1.2 system-ui, sans-serif; white-space: nowrap; border: 1px solid rgba(230, 222, 200, 0.18); background: rgba(20, 18, 14, 0.6); }
+.wheel .slot span { display: block; font-weight: 400; font-size: 12px; opacity: 0.8; }
+.wheel .slot.held { border-color: rgba(230, 222, 200, 0.45); }
+.wheel .slot.sel { color: #fff; background: rgba(120, 96, 52, 0.85); border-color: rgba(255, 230, 170, 0.8); }

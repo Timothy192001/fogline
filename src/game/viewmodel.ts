@@ -32,6 +32,9 @@ interface Held {
   modParts: Partial<Record<ModId, THREE.Object3D>>
 }
 
+/** A dropped gun's state (Step 45). */
+export interface GunSnap { ammo: number; spare: number; plain: GunDef; mods: ModId[] }
+
 interface Case { m: THREE.Object3D; v: THREE.Vector3; w: THREE.Vector3; t: number }
 /** What an ejected case is: a rifle / machine-gun case, a revolver case, a shotgun hull. */
 export type CaseKind = 'rifle' | 'pistol' | 'shell'
@@ -512,7 +515,7 @@ export class ViewModel {
   /** Carry no more than `n` guns (Pack Mule lost): the extra ones are dropped; if it was in your hands, up comes the first. */
   dropTo(n: number): void {
     if (this.order.length <= n) return
-    for (const g of this.order.slice(n)) this.forget(g)
+    for (const g of this.order.slice(n)) { this.onDrop?.(g, this.snapshot(g)); this.forget(g) }
     this.order.length = n
     if (!this.order.includes(this.held.def.id)) { this.wantGun = this.order[0]; this.state = 'lower'; this.t = 0 }
   }
@@ -545,6 +548,31 @@ export class ViewModel {
     h.ammo = Math.min(h.ammo, h.def.mag)
     if (was) this.finish(h, false)
   }
+
+  // ---------------------------------------------------------------- dropped guns (Step 45)
+  /** A gun leaving your hands for good (swapped at a rack or the crate, Pack Mule lost): game.ts lays it on the ground. */
+  onDrop: ((id: GunId, snap: GunSnap) => void) | null = null
+  /** Everything about a carried gun that a drop keeps: rounds, its upgrade and its mods. */
+  snapshot(id: GunId): GunSnap {
+    const h = this.guns.get(id)!
+    return { ammo: h.ammo, spare: h.spare, plain: h.plain, mods: [...h.mods] }
+  }
+  /** Pick a dropped gun back up as it was; carried per `order` (one in your hands may be dropped in its place). */
+  pickUp(id: GunId, snap: GunSnap, order: GunId[]): void {
+    const h = this.guns.get(id)!
+    this.takeGun(id, order, false)
+    h.plain = snap.plain
+    h.mods = [...snap.mods]
+    h.def = applyMods(h.plain, h.mods)
+    this.showMods(h)
+    this.finish(h, !!h.plain.upgraded)
+    h.ammo = Math.min(snap.ammo, h.def.mag)
+    h.spare = snap.spare
+  }
+  /** Rounds in the magazine and spare for a carried gun (the weapon wheel). */
+  ammoOf(id: GunId): [number, number] { const h = this.guns.get(id)!; return [h.ammo, h.spare] }
+  /** Its name as carried (the bench's upgrade renames it). */
+  nameOf(id: GunId): string { return this.guns.get(id)!.def.name }
 
   // ---------------------------------------------------------------- weapon mods (Step 44)
   /** Fit `mod` to the gun in your hands (the shelf has checked it fits and taken the Pay). */
@@ -596,11 +624,11 @@ export class ViewModel {
    * Take a gun off a rack (Step 26): carried in place of `order` (rules/racks.ts afterBuy decides), fully
    * loaded, and brought up at once. The gun it replaces is put down (lowered first, as in a swap).
    */
-  takeGun(id: GunId, order: GunId[]): void {
-    for (const g of this.order) if (!order.includes(g)) this.forget(g)
+  takeGun(id: GunId, order: GunId[], fill = true): void {
+    for (const g of this.order) if (!order.includes(g)) { this.onDrop?.(g, this.snapshot(g)); this.forget(g) }
     this.order.length = 0
     this.order.push(...order)
-    this.refill(id)
+    if (fill) this.refill(id)
     this.wantGun = id
     this.state = 'lower'
     this.t = 0
