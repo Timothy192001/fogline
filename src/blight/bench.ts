@@ -119,9 +119,36 @@ function placeholderCloth(): BenchItem {
   }
 }
 
+/** A grey card with reference chips: 18% grey, white, black, skin, dyed wool, steel, fire orange (sRGB values). */
+function greyCard(): BenchItem {
+  return {
+    id: 'card', label: 'Grey card and chips',
+    async make(t) {
+      const g = new THREE.Group()
+      const chips: [string, number, number, number, number][] = [ // colour, x, y, roughness, metalness
+        ['#777777', 0, 0, 0.9, 0], ['#f2f2f2', -0.2, 0.2, 0.9, 0], ['#0e0e0e', 0.2, 0.2, 0.9, 0], ['#c09078', -0.2, -0.2, 0.55, 0],
+        ['#7a2a20', 0.2, -0.2, 0.95, 0], ['#34465e', -0.2, 0, 0.95, 0], ['#c8ccd0', 0.2, 0, 0.3, 1], ['#ff8a3a', 0, 0.2, 0.9, 0], ['#2b241d', 0, -0.2, 0.95, 0],
+      ]
+      for (const [c, x, y, r, m] of chips) {
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 0.18), new THREE.MeshStandardMaterial({ color: new THREE.Color(c), roughness: r, metalness: m }))
+        mesh.position.set(x, 1.2 + y, 0)
+        g.add(mesh)
+      }
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.08, 48, 32), new THREE.MeshStandardMaterial({ color: 0x777777, roughness: 0.6 }))
+      ball.position.set(0.42, 1.2, 0.06)
+      const chrome = new THREE.Mesh(new THREE.SphereGeometry(0.08, 48, 32), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, metalness: 1 }))
+      chrome.position.set(-0.42, 1.2, 0.06)
+      g.add(ball, chrome)
+      t.track(g)
+      return { object: g, views: { full: { target: V(0, 1.2, 0), dir: V(0, 0, 1), dist: 1.6 } } }
+    },
+  }
+}
+
 const M = (n: string) => `${import.meta.env.BASE_URL}models/${n}.json`
 /** Items in order. Stand-ins from Fogline until the Blighthold cast is built (Step 28). */
 export const BENCH_ITEMS: BenchItem[] = [
+  greyCard(),
   forgePerson('person', 'Person (Fogline stand-in)', M('soldier_1')),
   forgePerson('dead', 'Dead (Fogline stand-in)', M('zombie_thin')),
   placeholderSword(),

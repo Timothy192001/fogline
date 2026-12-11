@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import type { Walkable, Box } from '../engine/collide.ts'
 import type { Tracker } from './memory.ts'
+import { fireLight } from './light.ts'
 
 export const SQUARE = {
   /** The wall runs along z = wallZ, with the gate gap |x| < gateHalf. */
@@ -29,7 +30,7 @@ export function paintTexture(t: Tracker, size: number, paint: (g: CanvasRenderin
   c.width = c.height = size
   paint(c.getContext('2d')!, size)
   const tex = t.track(new THREE.CanvasTexture(c))
-  if (srgb) tex.colorSpace = THREE.SRGBColorSpace
+  tex.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace // data maps stay linear
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping
   tex.repeat.set(repeat, repeat)
   tex.anisotropy = 4
@@ -111,7 +112,7 @@ export function buildVillage(t: Tracker, fireLights: number): Village {
     flame.scale.set(0.45, 0.7, 1)
     flame.position.set(x, 2.45, z)
     group.add(flame)
-    const light = i < fireLights ? new THREE.PointLight(0xff8a3a, 22, 16, 2) : null
+    const light = i < fireLights ? fireLight('torch') : null
     if (light) { light.position.set(x, 2.5, z); group.add(light) }
     torches.push({ pos: new THREE.Vector3(x, 2.45, z), light, flame, seed: i * 3.7 })
   })
@@ -131,7 +132,7 @@ export function buildVillage(t: Tracker, fireLights: number): Village {
     update(_dt, time) {
       for (const tc of torches) {
         const f = 0.82 + 0.12 * Math.sin(time * 7.3 + tc.seed) + 0.06 * Math.sin(time * 17.9 + tc.seed * 2)
-        if (tc.light) tc.light.intensity = 22 * f
+        if (tc.light) tc.light.intensity = tc.light.userData.baseIntensity * f
         tc.flame.scale.set(0.42 + 0.06 * f, 0.62 + 0.14 * f, 1)
       }
     },

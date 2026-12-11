@@ -683,7 +683,19 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   Bots: `node tools/blight/playtest.cjs [secs] [phone|desktop] [tier] [outDir]`, `node tools/blight/swing-test.cjs [dist]`.
 - **Screenshots**: `node tools/blight/shot.cjs "<query>" out.png [desktop|phone|phoneP|small|smallP|big|bigP] [waitMs] [js]`.
 
+### Blighthold: light and colour (Step 13)
+- Every Blighthold light comes from `src/blight/light.ts`: `fireLight(kind)` returns a PointLight in candela
+  (lm / 4π × nightGain) with its colour from Kelvin; `applyMoon(sun, hemi)` sets the moon in lux plus the sky fill.
+  Flicker scales `userData.baseIntensity`, so it never drifts.
+- Textures: `src/blight/textures.ts` `loadTex()` sets sRGB for colour maps and linear for data maps by file
+  suffix (`_nrm _rgh _ao _h _orm _msk _thk`). Painted placeholder textures follow the same rule.
+- The Bench has a grey card (18% grey, white, black, skin, wool, steel, fire chips, plus a chrome and a grey ball)
+  for checking light and colour. Pictures are in `reference/blight/13/`.
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
   `HERO` in `src/blight/hero.ts` (camera, swing clip, hit window, damage).
+- Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature
+  (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at
+  once, `moonGain` brightens the moon, and `exposure` brightens the whole picture.

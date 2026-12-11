@@ -13,6 +13,7 @@ import { segSegDist } from './geom.ts'
 import type { BlightApp } from './app.ts'
 import type { Controls } from '../engine/input.ts'
 import { spotById, type Spot } from './spots.ts'
+import { applyMoon, LIGHTS } from './light.ts'
 
 export const SHELL = {
   /** How many dead walk at once, where they come from (z), their swing damage and reach. */
@@ -51,6 +52,8 @@ export class World {
     this.tracker.add(app.stage.scene, this.root)
     const scene = app.stage.scene
     ;(scene.fog as THREE.FogExp2).density = SHELL.fog
+    applyMoon(app.stage.sun, app.stage.hemi)
+    app.stage.renderer.toneMappingExposure = LIGHTS.exposure
     this.village = buildVillage(this.tracker, app.tier.fireLights)
     this.root.add(this.village.group)
     setDeadGround(this.village.ground)
