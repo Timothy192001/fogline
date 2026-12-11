@@ -153,6 +153,10 @@ class Soldier implements Defender {
 
 export class Squad {
   readonly men: Soldier[] = []
+  /** How hard the last nearby shell shook the line (0..~0.15 when it lands, fades over ~1.5 s). For the men's flinch. */
+  blastK = 0
+  /** A shell burst close by (game.ts, from the soundscape's artillery). */
+  blast(k: number): void { this.blastK = Math.max(this.blastK, k) }
   onCallout: ((c: Callout) => void) | null = null
   private lastCall = -99
   private time = 0
@@ -224,6 +228,7 @@ export class Squad {
 
   update(dt: number, cam: THREE.Camera, zombies: Zombie[]): void {
     this.time += dt
+    this.blastK = Math.max(0, this.blastK - dt * 0.1)
     this.light.intensity = Math.max(0, this.light.intensity - dt * 600)
     for (const s of this.men) {
       s.update(dt, cam)

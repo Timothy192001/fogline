@@ -305,7 +305,7 @@ export class Game {
     this.atmo.busy = !this.horde.inBreak
     this.sound.update(dt, {
       zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded, climbing: this.player.climbing, hp: this.hp,
-      inWave: !this.horde.inBreak, cam: this.stage.camera, onBoom: (k) => this.player.shake(k),
+      inWave: !this.horde.inBreak, cam: this.stage.camera, onBoom: (k) => { this.player.shake(k); this.squad.blast(k) },
     })
     cb.update(dt)
     vm.update(dt, live ? c.lookYaw : 0, live ? c.lookPitch : 0, this.stage.camera)
