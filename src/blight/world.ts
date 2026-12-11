@@ -12,6 +12,7 @@ import { Dead, setDeadGround, type DeadKind } from './dead.ts'
 import { segSegDist } from './geom.ts'
 import type { BlightApp } from './app.ts'
 import type { Controls } from '../engine/input.ts'
+import { spotById, type Spot } from './spots.ts'
 
 export const SHELL = {
   /** How many dead walk at once, where they come from (z), their swing damage and reach. */
@@ -38,6 +39,8 @@ export class World {
   private hud: HTMLElement
   private pending: { at: number; d: Dead }[] = []
   ready = false
+  /** ?spot=<id>: the camera stays at a fixed spot (screenshots). */
+  spot: Spot | null = spotById(new URLSearchParams(location.search).get('spot'))
   /** Test numbers (tools/blight/playtest.cjs). */
   debug = { minGap: 9, cuts: 0, hits: 0 }
   /** Tuning tables, reachable from tests and the console (window.blight.world.tune). */
@@ -101,8 +104,16 @@ export class World {
     }
     this.village.update(dt, this.time)
     this.hero.update(live ? dt : dt * 0.5, this.player)
-    this.hero.camera(app.stage.camera, this.player)
-    app.stage.follow(this.player.pos)
+    const cam = app.stage.camera
+    if (this.spot) {
+      cam.position.set(...this.spot.pos)
+      cam.lookAt(...this.spot.look)
+      if (cam.fov !== (this.spot.fov ?? 55)) { cam.fov = this.spot.fov ?? 55; cam.updateProjectionMatrix() }
+      app.stage.follow(cam.position)
+    } else {
+      this.hero.camera(cam, this.player)
+      app.stage.follow(this.player.pos)
+    }
     if (this.ready && !this.pause.isOpen) this.updateDead(dt)
     // health comes back slowly when out of reach
     if (!this.over && this.time - this.lastHurt > SHELL.regenAfter) this.hp = Math.min(SHELL.playerHp, this.hp + dt * SHELL.regen)

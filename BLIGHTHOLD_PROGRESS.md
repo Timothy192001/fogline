@@ -12,8 +12,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 7 | Memory accounting and the dispose path | DONE | 123e85a | src/blight/memory.ts Tracker + GPU estimate (+tests); app/world lifecycle; npm run memcheck 5x20s: after-leave geometries 2->2, textures 2->2, heap 5.5->5.8 MB. Back to Fogline = page load on every device (0b) |
 | 8 | Quality tiers for Blighthold | DONE | a56caba | src/blight/tiers.ts TIERS + pickTier (phones <= Medium, Ultra opt-in) + SlowWatch (40 ms/5 s); ?tier= forces; forced context loss -> restored at Medium, drawing again (tools/blight/context-loss.cjs) |
 | 9 | The Close-up Bench | DONE | 8356423 | src/blight/bench.ts (?mode=blight&bench=item&view=&light=): grey studio, 3-point/moon/torch rigs, orbit+pinch to 3 cm; person/dead (Fogline stand-ins), sword/shield/cloth placeholders; views from the skeleton. tools/blight/bench-shot.cjs; pictures in reference/blight/09 (JPEG) |
-| 10 | First playable shell | DONE |  | Placeholder square (wall, open gate, 2 torches, blight sky), villager + placeholder sword (Sword_Attack, swept blade test, every swing lands 0.9-1.5 m), 5 dead through the gate. Bot 120 s phone: 4 kills then overrun, 0 errors, max 323k tris/133 draws. Back -> Fogline works. memcheck 5x20 s: 2 geo/2 tex after every leave |
-| 11 | Look bible and reference spots | TODO |  |  |
+| 10 | First playable shell | DONE | b909ac3 | Placeholder square (wall, open gate, 2 torches, blight sky), villager + placeholder sword (Sword_Attack, swept blade test, every swing lands 0.9-1.5 m), 5 dead through the gate. Bot 120 s phone: 4 kills then overrun, 0 errors, max 323k tris/133 draws. Back -> Fogline works. memcheck 5x20 s: 2 geo/2 tex after every leave |
+| 11 | Look bible and reference spots | DONE |  | reference/blight/LOOK_BIBLE.md (palette, materials, texel-density targets, out-of-scope), THORNWICK_LAYOUT.md (fixed coordinates), src/blight/spots.ts (8 spots, ?spot=), tools/blight/spot-shots.cjs; all spots shot (reference/blight/11; places not built yet show the placeholder) |
 | 12 | Phase A check | TODO |  |  |
 | 13 | Physically based light units and colour pipeline | TODO |  |  |
 | 14 | Tone mapping and exposure (PICK) | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 10/130
+Done: 11/130
