@@ -143,6 +143,16 @@ graph to the fire trench (or to you, if you're back there). Squad soldiers don't
 ?debug: `horde.debugSpawnBehind(kind, x, z)`. `npm run perf` has two new views (support, comm).
 Sandbag chunks are now 10 m, plain boxes past 18 m (busy-wave headroom).
 
+**HQ dugout (Step 24):** shape in src/game/rules/dugout.ts (`DUGOUT`: stairs, doorway, room, `slots` for the
+Armourer's Bench and a Field Tonic; `dugoutFloor`, `underRoof`, tested). map.ts: `groundAt` / `inTrench` know it, the
+stair cut is a hole in the back ground, the support trench's back wall is open there, and the ceiling lantern is one of
+the lanterns fires.ts lights. src/game/dugout.ts builds the open cut, steps, doorway and blanket (gathers aside when
+bought), and the room (walls, frames, bunks, map table, telephone, gramophone, candles) as a handful of merged meshes,
+drawn only from inside or within 5 m of the door (`areas.add`, enclosed). Gate `hq` (1250 Pay) is a door at the
+doorway. Under the roof the sound is fully boxed in (soundscape.ts) and there's no rain (`atmo.indoors`).
+Note: the dugout is under the open ground at x -16..-8, z 44..51; nothing walks on the surface there now (zombies from
+behind come to x 12..36), but `groundAt` there is the room floor.
+
 **Master plan (Dec 11):** `FOGLINE_MASTER_PLAN.md` (100 steps in 4 milestones) and `PROGRESS.md` (where it's up to, and the Next up line).
 
 ## Status

@@ -20,11 +20,11 @@ export class Gates {
     for (const def of GATES.list) {
       const root = new THREE.Group()
       const acrossBack = def.facing === 'z' // across a trench running back (the communication trench)
-      root.position.set(def.x, acrossBack ? NET.floor - 0.06 : T.floor, def.z ?? 0)
+      root.position.set(def.x, def.y ?? (acrossBack ? NET.floor - 0.06 : T.floor), def.z ?? 0)
       if (acrossBack) root.rotation.y = Math.PI / 2 // its width along x; it topples back into that trench
       // the barrier: upright boards across the trench, two battens and a brace, hinged at its foot (west side)
       const parts: THREE.BufferGeometry[] = []
-      const w = acrossBack ? 2 * NET.half + 0.3 : T.back - T.front + 0.3, h = 2.05
+      const w = def.w ?? (acrossBack ? 2 * NET.half + 0.3 : T.back - T.front + 0.3), h = 2.05
       for (let z = -w / 2 + 0.11; z < w / 2; z += 0.23) {
         const g = new THREE.BoxGeometry(0.045, h - Math.random() * 0.12, 0.21)
         g.translate(0, (h - Math.random() * 0.12) / 2, z)
@@ -57,7 +57,7 @@ export class Gates {
       interact.add({
         id: `gate-${b.def.id}`, at: new THREE.Vector3(b.def.x, T.duck, b.def.z ?? 0), button: 'BUY',
         inReach: b.def.facing === 'z'
-          ? (p) => Math.abs(p.x - b.def.x) < 1.3 && Math.abs(p.z - (b.def.z ?? 0)) < 1.9 && p.y < T.step + 0.5
+          ? (p) => Math.abs(p.x - b.def.x) < 1.3 && Math.abs(p.z - (b.def.z ?? 0)) < 1.9 && p.y < T.step + 0.5 && p.y > (b.def.y ?? -9) - 1
           : (p) => Math.abs(p.x - b.def.x) < 1.8 && p.z > T.front - 0.2 && p.z < T.back + 0.2 && p.y < T.step + 0.5,
         enabled: () => !this.state.openGates.has(b.def.id),
         label: () => b.def.label,

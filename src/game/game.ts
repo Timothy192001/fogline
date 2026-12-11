@@ -55,6 +55,8 @@ import { Wallet, wirePay, PAY } from './economy.ts'
 import { BarricadeLine } from './barricades.ts'
 import { BARRICADE } from './rules/barricade.ts'
 import { Gates } from './gates.ts'
+import { Dugout } from './dugout.ts'
+import { underRoof } from './rules/dugout.ts'
 
 /** How many files (models, their textures, map textures) a full load usually takes; see the title screen. */
 const LOAD_ITEMS = 420
@@ -88,6 +90,8 @@ export class Game {
   barricades!: BarricadeLine
   /** Gates you buy open (gates.ts, Step 22). */
   gates!: Gates
+  /** The HQ dugout (dugout.ts, Step 24). */
+  dugout!: Dugout
   /** Phone vibration / controller rumble (engine/haptics.ts). */
   readonly haptics = new Haptics()
   /** First-time tips (tutorial.ts, Step 18). */
@@ -232,6 +236,7 @@ export class Game {
     this.third = new ThirdPerson(st.scene, this.world, this.player)
     this.barricades = new BarricadeLine(st.scene, this.map, this.audio)
     this.gates = new Gates(st.scene, this.map, this.audio)
+    this.dugout = new Dugout(st.scene, this.map, this.areas)
     this.registerUsables()
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
     const loads: Promise<unknown>[] = []
@@ -401,6 +406,9 @@ export class Game {
     this.pickups.update(dt)
     this.barricades.update(dt)
     this.gates.update(dt)
+    this.dugout.open = this.gates.state.openGates.has('hq')
+    { const c = this.stage.camera.position; this.atmo.indoors = underRoof(c.x, c.z) }
+    this.dugout.update(dt)
     // steam hiss follows the gun you last used, as it heats and cools
     if (this.mgs.manned) this.lastMg = this.mgs.manned
     if (this.lastMg && this.sound) this.sound.hmgHeat(this.lastMg.heat)

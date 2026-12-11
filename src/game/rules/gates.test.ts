@@ -29,4 +29,5 @@ let p2 = 1000
 assert.equal(h.open('comm', (c) => { if (c > p2) return false; p2 -= c; return true }), 'opened')
 assert.equal(h.isOpen('support'), true)
 assert.deepEqual(h.spans(), [[-52, 100]])
+assert.equal(GATES.list.find((d) => d.id === 'hq')!.cost, 1250)
 console.log('gates tests passed')

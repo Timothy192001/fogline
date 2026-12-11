@@ -10,6 +10,7 @@ import type { Walkable, Box, Ladder } from '../engine/collide.ts'
 
 /** Trench layout (metres). The player looks toward -z (no-man's-land) at yaw 0. */
 import { NET, netRects, netWalls, netGraph, inNet, type Rect, type NavNode } from './rules/trenchnet.ts'
+import { DUGOUT, dugoutFloor, stairCut } from './rules/dugout.ts'
 
 export const T = {
   x0: -100, x1: 100, // a 200 m stretch of the line
@@ -111,12 +112,13 @@ export function groundAt(x: number, z: number): number {
     return T.floor
   }
   if (z > T.back && inNet(NET_RECTS, x, z)) return NET.floor
+  if (z > NET.support.z) { const d = dugoutFloor(x, z); if (d !== null) return d } // the HQ dugout (Step 24)
   return outsideHeight(x, z)
 }
 
 /** Is this point down inside a trench (the fire trench or the ones behind it)? */
 export function inTrench(x: number, z: number): boolean {
-  return (x > T.x0 && x < T.x1 && z > T.front && z < T.back) || (z > T.back && inNet(NET_RECTS, x, z))
+  return (x > T.x0 && x < T.x1 && z > T.front && z < T.back) || (z > T.back && (inNet(NET_RECTS, x, z) || dugoutFloor(x, z) !== null))
 }
 
 /** Openings in the fire trench's back wall where the trenches behind join it ([x0, x1]). */
@@ -164,7 +166,7 @@ function mats() {
 
 // ---------------------------------------------------------------- geometry helpers
 /** UVs in metres (world-scale texture mapping) on a box's faces, for tiling textures. */
-function worldUV(g: THREE.BufferGeometry, scale = 1): THREE.BufferGeometry {
+export function worldUV(g: THREE.BufferGeometry, scale = 1): THREE.BufferGeometry {
   g = g.index ? g.toNonIndexed() : g
   const p = g.getAttribute('position') as THREE.BufferAttribute
   const n = g.getAttribute('normal') as THREE.BufferAttribute
@@ -181,7 +183,7 @@ function worldUV(g: THREE.BufferGeometry, scale = 1): THREE.BufferGeometry {
   return g
 }
 
-function boxAt(w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, scale = 1): THREE.BufferGeometry {
+export function boxAt(w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, scale = 1): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(w, h, d)
   if (ry) g.rotateY(ry)
   g.translate(x, y, z)
@@ -239,7 +241,7 @@ export interface MapBuild {
   /** The trenches behind the fire trench (Step 23). */
   net: { rects: Rect[]; graph: NavNode[] }
   /** Shared materials for things built later on the line (barricades...). */
-  mats: { burlap: THREE.MeshStandardMaterial; planks: THREE.MeshStandardMaterial; wood: THREE.MeshStandardMaterial }
+  mats: { burlap: THREE.MeshStandardMaterial; planks: THREE.MeshStandardMaterial; wood: THREE.MeshStandardMaterial; canvas: THREE.MeshStandardMaterial; iron: THREE.MeshStandardMaterial; mud: THREE.MeshStandardMaterial }
 }
 
 export function buildMap(scene: THREE.Scene): MapBuild {
@@ -310,7 +312,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   const front = new THREE.Mesh(groundGeo(T.front, -90), M.mud)
   const frontFar = new THREE.Mesh(groundGeo(-88, -230, true, 0.04), M.mud)
   // (the near piece reaches just past the support trench, so it can hold that trench's hole)
-  const back = new THREE.Mesh(groundGeo(T.back, 44, false, 0, NET_RECTS), M.mud)
+  const back = new THREE.Mesh(groundGeo(T.back, 44, false, 0, [...NET_RECTS, stairCut()]), M.mud)
   const backFar = new THREE.Mesh(groundGeo(42, 160, true, 0.04), M.mud)
   for (const g of [front, frontFar, back, backFar]) { g.receiveShadow = true; g.name = 'ground'; scene.add(g); solids.push(g) }
   // ground beyond the trench ends (the trench stops at x0 / x1): fill the cut with a strip
@@ -431,6 +433,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     for (const [zc, out] of [[NET.support.z - NET.half - 0.2, -1], [NET.support.z + NET.half + 0.2, 1]] as [number, number][]) {
       for (let x = NET.support.x0 - 0.2; x < NET.support.x1 + 0.3; x += 0.6) {
         if (out > 0 && Math.abs(x - NET.breach.x) < NET.breach.w / 2 + 0.3) continue
+        if (out > 0 && Math.abs(x - DUGOUT.x) < DUGOUT.stairW / 2 + 0.3) continue // the dugout stairs
         if (out < 0 && NET_RECTS.slice(0, -1).some((r) => r.z1 >= NET.support.z - NET.half - 0.1 && x > r.x0 - 0.35 && x < r.x1 + 0.35)) continue // where the comm trench comes in
         p.set(x + (rnd() - 0.5) * 0.06, Math.max(0, outsideHeight(x, zc)) + 0.06, zc)
         q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.12, (rnd() - 0.5) * 0.2, (rnd() - 0.5) * 0.12))
@@ -569,10 +572,13 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     const br = NET.breach, sz = NET.support.z + NET.half
     const segs = netWalls(NET_RECTS, [fire]).flatMap((w) => {
       // leave the breach open: the support trench's back wall is broken there
-      if (w.outZ > 0 && Math.abs(w.z0 - sz) < 0.01 && br.x + br.w / 2 > w.x0 && br.x - br.w / 2 < w.x1) {
-        return [{ ...w, x1: br.x - br.w / 2 }, { ...w, x0: br.x + br.w / 2 }].filter((q) => q.x1 - q.x0 > 0.05)
+      // ...and open where the HQ dugout's stairs go down (Step 24)
+      let parts = [w]
+      for (const [c, half] of [[br.x, br.w / 2], [DUGOUT.x, DUGOUT.stairW / 2]] as [number, number][]) {
+        parts = parts.flatMap((q) => (q.outZ > 0 && Math.abs(q.z0 - sz) < 0.01 && c + half > q.x0 && c - half < q.x1)
+          ? [{ ...q, x1: c - half }, { ...q, x0: c + half }].filter((r) => r.x1 - r.x0 > 0.05) : [q])
       }
-      return [w]
+      return parts
     })
     const walls: THREE.BufferGeometry[] = [], uprights: THREE.BufferGeometry[] = []
     for (const w of segs) {
@@ -626,6 +632,8 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     // lanterns: at the zig-zag's corners and along the support line
     for (const [lx, lz] of [[1.6, 9], [6.4, 27]] as [number, number][]) lanterns.push(new THREE.Vector3(lx, NET.floor + 1.5, lz))
     for (let x = NET.support.x0 + 6; x < NET.support.x1; x += 14) lanterns.push(new THREE.Vector3(x, NET.floor + 1.5, NET.support.z - NET.half + 0.14))
+    // the HQ dugout's lantern, hung from the middle of its ceiling (its warm light: fires.ts lights the nearest lanterns)
+    lanterns.push(new THREE.Vector3(DUGOUT.x + 0.6, DUGOUT.room.ceil - 0.32, (DUGOUT.room.z0 + DUGOUT.room.z1) / 2 + 0.4))
   }
 
   // ---------- props in the trench: ammo crates in niches by the back wall, lanterns, sandbag piles
@@ -779,5 +787,5 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   }
 
   const walk: Walkable = { ground: groundAt, boxes, ladders, minX: T.x0 + 0.4, maxX: T.x1 - 0.4, minZ: -200, maxZ: 120 }
-  return { walk, solids, lanterns, wire, mats: { burlap: M.burlap, planks: M.planks, wood: M.wood }, net: { rects: NET_RECTS, graph: NET_GRAPH } }
+  return { walk, solids, lanterns, wire, mats: { burlap: M.burlap, planks: M.planks, wood: M.wood, canvas: M.canvas, iron: M.iron, mud: M.mud }, net: { rects: NET_RECTS, graph: NET_GRAPH } }
 }

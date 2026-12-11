@@ -162,6 +162,8 @@ export class Atmosphere {
   /** Fog density scale (waves make the fog thicker). */
   thickness = 1
   rainOn = true
+  /** The camera is under a roof (the HQ dugout): no rain. Set by the game. */
+  indoors = false
   /** During a wave the line sends flares up much more often, so you can find targets in the dark. */
   busy = false
   /** Called when a flare goes up (x, z, ground height there). */
@@ -221,7 +223,7 @@ export class Atmosphere {
     const ru = (this.rain.material as THREE.ShaderMaterial).uniforms
     ru.uTime.value = this.time
     ru.uCam.value.copy(cam.position)
-    this.rain.visible = this.rainOn
+    this.rain.visible = this.rainOn && !this.indoors
     // lantern flicker
     this.glows.mat.uniforms.uOpacity.value = 0.5 + Math.sin(this.time * 13) * 0.03 + Math.sin(this.time * 7.3) * 0.04
     // flares

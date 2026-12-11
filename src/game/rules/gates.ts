@@ -2,6 +2,8 @@
 // each gate opens more of it for Pay, and zombies only come out of the fog in front of the open parts.
 // Areas here are spans of the line (x, m) for now; later areas (support line, dugout, ruin) add their own.
 
+import { DUGOUT, stairY } from './dugout.ts'
+
 export interface GateDef {
   id: string
   /** What the prompt calls it: "open the way west". */
@@ -14,6 +16,9 @@ export interface GateDef {
   z?: number
   /** 'x': a barrier across the fire trench (facing along it); 'z': across a trench running back from it. */
   facing?: 'x' | 'z'
+  /** Width of the opening and the floor height at the gate, when not the usual trench (the dugout door). */
+  w?: number
+  y?: number
 }
 
 export interface SpanDef { id: string; x0: number; x1: number }
@@ -28,6 +33,7 @@ export const GATES = {
   list: [
     { id: 'west', label: 'clear the way west', cost: 750, opens: ['line-west'], x: -52 },
     { id: 'comm', label: 'open the communication trench', cost: 1000, opens: ['support'], x: 6, z: 1.75, facing: 'z' },
+    { id: 'hq', label: 'open the HQ dugout', cost: DUGOUT.cost, opens: ['hq'], x: DUGOUT.x, z: DUGOUT.doorZ + 0.12, facing: 'z', w: DUGOUT.stairW, y: stairY(DUGOUT.doorZ + 0.12) },
   ] as GateDef[],
 }
 

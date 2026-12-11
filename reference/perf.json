@@ -1,24 +1,35 @@
 {
-  "when": "2026-12-11T04:24:07.753Z",
+  "when": "2026-12-11T04:29:18.170Z",
   "tier": "medium",
   "viewport": "844x390",
   "results": {
-    "support": {
-      "label": "support trench (Step 23), looking along it",
-      "triangles": 284571,
-      "calls": 164,
-      "gameMsInfoOnly": 7.4,
+    "front": {
+      "label": "start, looking out at x 0",
+      "triangles": 368198,
+      "calls": 172,
+      "gameMsInfoOnly": 8.9,
       "budget": {
         "triangles": 480000,
         "calls": 270
       },
       "ok": true
     },
-    "comm": {
-      "label": "communication trench (Step 23), looking back up it",
-      "triangles": 333296,
-      "calls": 133,
-      "gameMsInfoOnly": 7.3,
+    "support": {
+      "label": "support trench (Step 23), looking along it",
+      "triangles": 282159,
+      "calls": 166,
+      "gameMsInfoOnly": 7,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "hq": {
+      "label": "HQ dugout (Step 24), from its door",
+      "triangles": 195698,
+      "calls": 106,
+      "gameMsInfoOnly": 6.3,
       "budget": {
         "triangles": 480000,
         "calls": 270
