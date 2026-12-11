@@ -264,3 +264,9 @@ body.scoping .cross { display: none; }
   mask-image: radial-gradient(circle at 39% 48%, transparent 26vmin, #000 30vmin), radial-gradient(circle at 61% 48%, transparent 26vmin, #000 30vmin);
   mask-composite: intersect; }
 .mask-view.on { opacity: 1; }
+/* the Mudborn's health bar (Step 55): top middle */
+.boss-bar { position: fixed; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); width: min(420px, 60vw); text-align: center; color: #efd9a8; font: 700 13px Georgia, 'Times New Roman', serif; letter-spacing: 0.18em; text-transform: uppercase; text-shadow: 0 1px 3px #000; pointer-events: none; }
+.boss-bar i { display: block; margin-top: 4px; height: 7px; background: rgba(20,16,12,0.7); border: 1px solid rgba(201,160,110,0.45); }
+.boss-bar b { display: block; height: 100%; width: 100%; background: linear-gradient(#e08a3a, #9a4c1c); box-shadow: 0 0 8px rgba(255,140,50,0.6); transition: width 0.15s; }
+#ui.touch-on .boss-bar { top: max(50px, calc(env(safe-area-inset-top) + 40px)); width: min(300px, 46vw); font-size: 11px; }
+#ui.touch-on.boss-on .objective { display: none; } /* phones: the boss bar takes its place while the Mudborn stands */

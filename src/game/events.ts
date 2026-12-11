@@ -35,6 +35,13 @@ export interface GameEvents {
   /** The Brute (Step 54): it roared (a charge is coming), or its charge knocked the player down for `secs`. */
   roar: { at: At }
   knocked: { secs: number }
+  /** The Mudborn (Step 55): it rose; it was hit (on a weak spot or the mud); a mud bomb burst; its wire caught the
+   *  player (or missed); it died. */
+  bossRise: { at: At }
+  bossHit: { weak: boolean; weapon: string; at: At; killed: boolean }
+  bossBomb: { at: At }
+  bossLash: { caught: boolean }
+  bossDead: { at: At }
   /** Pay changed (economy.ts): + earned, - spent; `total` after it. */
   pay: { amount: number; total: number; why: string }
 }

@@ -15,6 +15,7 @@ import { WAVES, waveMakeup, isBig, healthMul, maxAliveFor, type Kind } from '../
 import { roundSize, tanksIn, runnerShare, ROUNDS } from '../src/game/rules/rounds.ts'
 import { STALKER } from '../src/game/rules/stalker.ts'
 import { BRUTE } from '../src/game/rules/brute.ts'
+import { MUDBORN, isBossRound, bossMakeup, bossDamage, splashDamage, bombGap } from '../src/game/rules/mudborn.ts'
 import { GAS, GAS_ROUND, nextGasRound, gasMakeup, roundGas } from '../src/game/rules/gas.ts'
 import { ZOMBIES, HOWLER, zombieSpeed, blowDamage, howlCalls } from '../src/game/rules/zombies.ts'
 import { SQUAD, REVIVE, squadHitChance, squadHitPart, squadDamage } from '../src/game/rules/squad.ts'
@@ -74,6 +75,8 @@ export function playGame(modelName: string): Result {
   let down = -1, lastHurt = -99, reviveAt = -1, usedSecond = false
   let gasOwed = 0
   let mask = false, gasRound = false, nextGas = nextGasRound(0, rnd()), gasT = 0
+  // the Mudborn (Step 55): up on its rounds, from 6 s in; its clocks
+  let boss = null as { hp: number; max: number; in: number; bomb: number; lash: number; call: number } | null
   let wave = 0, inBreak = true, breakT = WAVES.firstBreak, spawnT = 0, queue: Kind[] = [], time = 0, cause = 'survived'
   const zs: Z[] = []
   const maxAlive = WAVES.maxAlive.medium
@@ -126,6 +129,7 @@ export function playGame(modelName: string): Result {
     gasRound = wave === nextGas
     queue = gasRound ? gasMakeup(roundSize(wave), rnd) : waveMakeup(wave, rnd)
     if (gasRound) { nextGas = nextGasRound(wave, rnd()); gasT = 0 }
+    if (isBossRound(wave)) { if (gasRound) { gasRound = false; nextGas++; queue = waveMakeup(wave, rnd) } queue = bossMakeup(queue); const hp = MUDBORN.hp * healthMul(wave); boss = { hp, max: hp, in: 6 + MUDBORN.rise + 12, bomb: 4, lash: MUDBORN.lash.every * 0.6, call: MUDBORN.call.every * 0.6 } }
     inBreak = false; spawnT = 0
     bar.newWave(); drops.newRound()
   }
@@ -161,6 +165,26 @@ export function playGame(modelName: string): Result {
       // a Howler in view goes first (Step 50: kill it before it screams again), unless something's in the trench
       const score = z.state === 'trench' ? dist - 100 : z.kind === 'howler' ? dist - 60 : dist
       if (score < bd) { bd = score; best = z }
+    }
+    // the Mudborn: shot at whenever nothing's in the trench or close; aimed at its glowing wounds
+    if (boss && boss.in <= 0 && (!best || (best.state !== 'trench' && best.d > 12))) {
+      const g = pick(MUDBORN.standOff)
+      if (g !== held) { held = g; shotT = 0.6; return }
+      if (held.mag <= 0) {
+        if (held.spare > 0) { reloadT = reloadTime(held); return }
+        if (spend(RACKS.boxCost)) { held.spare = GUNS[held.id].spare; shotT = 3; return }
+        return
+      }
+      const def = GUNS[held.id]
+      held.mag--
+      shotT = def.interval + M.aim
+      const pellets = def.pellets ?? 1
+      const hits = pellets > 1 ? Math.round(pellets * 0.25) : rnd() < M.hit ? 1 : 0
+      const weak = rnd() < M.head * 1.2
+      boss.hp -= bossDamage(gunDamage(def, 'torso', MUDBORN.standOff) * hits, weak) * (buffs.on('sharp') ? 3 : 1)
+      if (boss.hp <= 0) { boss = null; earn(MUDBORN.pay, 'drop'); takeDrop('resupply'); takeDrop('sharp') }
+      else if (hits) earn(PAY.hit)
+      return
     }
     if (!best) {
       // nothing to shoot: top up the magazine
@@ -247,7 +271,20 @@ export function playGame(modelName: string): Result {
         spawn()
         spawnT = isBig(wave) ? WAVES.bigGap : WAVES.spawnGap[0] + rnd() * (WAVES.spawnGap[1] - WAVES.spawnGap[0])
       }
-      if (!queue.length && alive === 0) {
+      // the Mudborn's attacks
+      if (boss) {
+        boss.in -= DT
+        if (boss.in <= 0 && me.alive && down < 0) {
+          boss.bomb -= DT; boss.lash -= DT; boss.call -= DT
+          if (boss.bomb <= 0) { boss.bomb = bombGap(boss.hp / boss.max) + 1.4; const d = rnd() * MUDBORN.bomb.radius * 1.8; const k = splashDamage(d); if (k > 0) hurt(me, k, 'mudborn' as Kind) }
+          if (boss.lash <= 0) { boss.lash = MUDBORN.lash.every + MUDBORN.lash.warn; if (rnd() < 0.35) { hurt(me, MUDBORN.lash.damage, 'mudborn' as Kind); shotT = Math.max(shotT, MUDBORN.lash.hold * 0.5) } } // most of the time you duck the warning
+          if (boss.call <= 0) { boss.call = MUDBORN.call.every + MUDBORN.call.turn; queue.unshift(...Array.from({ length: MUDBORN.call.count }, () => 'crawler' as Kind)); spawnT = 0 }
+        }
+        // the men on the step shoot at it
+        if (boss.in <= 0) for (const m of men) if (m.alive && rnd() < DT * MUDBORN.squad.rate) boss.hp -= bossDamage(MUDBORN.squad.damage, rnd() < MUDBORN.squad.weak)
+        if (boss && boss.hp <= 0) { boss = null; takeDrop('resupply'); takeDrop('sharp') }
+      }
+      if (!queue.length && alive === 0 && !boss) {
         if (wave >= MAX_WAVES) break
         if (gasRound) takeDrop('resupply')
         inBreak = true; breakT = WAVES.breakSec

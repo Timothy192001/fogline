@@ -15,6 +15,8 @@ import { HOWLER, howlStun } from './rules/zombies.ts'
 import { STALKER, pinOutcome } from './rules/stalker.ts'
 import { GasFx, buildMask } from './gas.ts'
 import { ArmourFalls } from './brute.ts'
+import { Mudborn } from './mudborn.ts'
+import { MUDBORN, splashDamage } from './rules/mudborn.ts'
 import { GAS, GAS_ROUND, gasDamage, coughGap, roundGas } from './rules/gas.ts'
 const GAS_FOG = new THREE.Color(0x5d6626)
 import { createStage, type Stage } from '../engine/stage.ts'
@@ -41,7 +43,7 @@ import { Interact } from './interact.ts'
 import { Post } from '../engine/post.ts'
 import { FEET } from './reactions.ts'
 import { WireSnag } from './wire.ts'
-import { waveSize, isBig } from './rules/waves.ts'
+import { waveSize, isBig, healthMul } from './rules/waves.ts'
 import { gameSave } from './save.ts'
 import { bus } from './events.ts'
 import { Areas } from './areas.ts'
@@ -229,6 +231,10 @@ export class Game {
   /** Knocked flat by a Brute's charge (Step 54): seconds left on the ground. */
   knockT = 0
   private armourFalls!: ArmourFalls
+  /** The Mudborn (Step 55): the boss; its health bar; how long the player stays slowed by its mud. */
+  boss!: Mudborn
+  private bossBar: HTMLDivElement | null = null
+  private muddyT = 0
   private gasTint: HTMLDivElement | null = null
   private scopeSteady = new ScopeSteady()
   /** Grenades (Step 40): how many you carry, the one being held (its kind and how long since the pin came out). */
@@ -395,6 +401,32 @@ export class Game {
     // Step 54: the Brute's armour falls off with a clang
     this.armourFalls = new ArmourFalls(st.scene, groundAt, (at) => this.audio.play('ping', { at: at.clone(), volume: 1, ref: 5, rate: 0.55 + Math.random() * 0.15 }))
     Zombie.falls = this.armourFalls
+    this.boss = new Mudborn(st.scene, this.combat.puffs, this.audio)
+    this.combat.boss = this.boss
+    this.horde.bossUp = () => this.boss.up
+    this.boss.onSplash = (at) => this.bossSplash(at)
+    this.boss.onLash = (caught) => {
+      bus.emit('bossLash', { caught })
+      if (!caught || this.over || this.downed) return
+      this.hurt(MUDBORN.lash.damage)
+      this.player.shake(0.6); this.player.kick(-0.08, (Math.random() - 0.5) * 0.1)
+      this.combat.hud.banner('Snared!', 'Keep down behind the parapet when it raises the wire', 2)
+    }
+    this.boss.onCall = (x, z, n) => {
+      for (let i = 0; i < n; i++) {
+        const a = (i / n - 0.5) * 2.2
+        this.horde.callUp('crawler', x + Math.sin(a) * 4, z + 3 + Math.cos(a) * 2)
+      }
+    }
+    this.boss.onDead = (x, z) => {
+      bus.emit('bossDead', { at: { x, y: groundAt(x, z), z } })
+      if (this.over) return
+      const p = this.player.pos, fx = -Math.sin(this.player.yaw), fz = -Math.cos(this.player.yaw)
+      this.drops.spawn('resupply', p.x + fx * 2.5 - fz, p.z + fz * 2.5 + fx)
+      this.drops.spawn('sharp', p.x + fx * 2.5 + fz, p.z + fz * 2.5 - fx)
+      this.wallet.earn(MUDBORN.pay, 'mudborn')
+      this.combat.hud.banner('The Mudborn falls', `Back into the mud. Resupply and Sharp Steel have come down the line, and ${MUDBORN.pay} Pay`, 5)
+    }
     this.horde.maxAlive = WAVES.maxAlive[this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high']
     this.combat.zombies = this.horde.all
     const player = this.player
@@ -421,6 +453,7 @@ export class Game {
           this.audio.play('siren', { volume: 0.7, group: 'ambience' })
           setTimeout(() => this.audio.play('gong', { volume: 0.8, group: 'ambience' }), 900)
         }
+        if (e.boss) setTimeout(() => this.raiseBoss(), 6000) // Step 55: the Mudborn, once the wave is under way
         this.squad.say('wave')
         if (e.n > 1) this.grenadeBag.newRound()
         if (e.n === 2 || e.n === 5) { const h = this.pickups.hint(); if (h) this.combat.hud.banner(`Wave ${e.n}`, h, 4) } // the LMG is a pick-up now (pickups.ts)
@@ -602,6 +635,7 @@ export class Game {
         c.moveX = 0; c.moveY = 0; c.sprint = false; c.jump = false; c.fire = false; c.firePressed = false; c.melee = false; c.aim = false
         c.lookYaw *= 0.3; c.lookPitch = c.lookPitch * 0.3 + Math.sin(this.time * 2.1) * 0.004
       }
+      if (this.boss.snared > 0) { c.moveX = 0; c.moveY = 0; c.sprint = false; c.jump = false } // Step 55: the Mudborn's wire holds you
       // stamina (Step 10): no sprint when spent; out of breath, the aim drifts with each breath
       if (!this.stamina.canSprint) c.sprint = false
       const w = this.stamina.winded
@@ -611,6 +645,7 @@ export class Game {
       this.feet.update(dt)
       this.stamina.update(dt, { sprinting: this.player.sprinting && this.player.speed > 1, climbing: this.player.climbing })
       { const w = this.snag.update(dt, this.player.pos.x, this.player.pos.z, this.player.speed); this.player.slow = this.downed ? Math.min(w.slow, DOWN.crawl) : w.slow; if (w.hurt && !this.over) this.hurt(w.hurt) } // Sound chat: wire
+      if (this.muddyT > 0) { this.muddyT -= dt; this.player.slow = Math.min(this.player.slow, MUDBORN.bomb.slow) } // Step 55: covered in the Mudborn's mud
       if (this.downed) { c.sprint = false; c.jump = false; c.melee = false; c.use = false; c.swap = false }
       if (c.melee && !this.over && vm.state !== 'reload') this.melee.swing()
       this.updateGrenadeHand(dt, c.grenadeHeld && !this.over && !this.downed)
@@ -681,6 +716,7 @@ export class Game {
       this.horde.update(dt, this.stage.camera)
       this.squad.update(dt, this.stage.camera, this.horde.all)
       this.squad.checkLosses()
+      if (this.boss.up) this.updateBoss(dt)
     } else if (!this.over) {
       // paused or not yet clicked in: still pose the men (rifle ready), or they keep the bind pose, arms out
       this.squad.update(0, this.stage.camera, [])
@@ -1270,6 +1306,51 @@ export class Game {
 
   /** Pinned by a Stalker (Step 53): no moving, the view dragged down onto it, bites; fire and melee presses fight
    *  it off. Thrown off, shot (by you or a squad man), or you go down. */
+  /** Step 55: the Mudborn rises out of a shell crater in no-man's-land, out in front of the player. */
+  raiseBoss(): void {
+    if (this.boss.up || this.over) return
+    const x = THREE.MathUtils.clamp(this.player.pos.x + (Math.random() - 0.5) * 16, T.x0 + 10, T.x1 - 10)
+    this.boss.start(x, T.front - MUDBORN.standOff - 9, healthMul(Math.max(1, this.horde.wave)))
+    bus.emit('bossRise', { at: { x, y: groundAt(x, T.front - 24), z: T.front - 24 } })
+    this.player.shake(0.5)
+    this.combat.hud.banner('The Mudborn', 'Something huge is rising out of the mud. Shoot the glowing wounds', 5)
+  }
+
+  /** Step 55: the boss each frame (the line's rifles at it too), and its health bar. */
+  private updateBoss(dt: number): void {
+    const v = playerVisibility({ fog: 0, flare: 0, flashAgo: 99, fireGlow: 0, crouched: this.player.crouching, pos: this.player.pos })
+    this.boss.update(dt, { player: this.player.pos, exposed: !v.hidden && !this.over, cam: this.stage.camera.position })
+    // the men on the fire step put rounds into it too: the mud soaks most of them
+    if (this.boss.alive && this.boss.state !== 'rise') {
+      const men = this.squad.men.filter((m) => m.alive).length
+      if (men && Math.random() < dt * men * MUDBORN.squad.rate) this.boss.hit(MUDBORN.squad.damage, Math.random() < MUDBORN.squad.weak, this.boss.pos.clone().setY(this.boss.pos.y + 2 + Math.random()), new THREE.Vector3(0, 0, -1))
+    }
+    if (!this.bossBar) {
+      this.bossBar = document.createElement('div')
+      this.bossBar.className = 'boss-bar'
+      this.bossBar.innerHTML = '<span>The Mudborn</span><i><b></b></i>'
+      document.getElementById('ui')!.append(this.bossBar)
+    }
+    this.bossBar.hidden = !this.boss.alive
+    document.getElementById('ui')!.classList.toggle('boss-on', this.boss.alive)
+    ;(this.bossBar.querySelector('b') as HTMLElement).style.width = `${Math.max(0, (this.boss.hp / this.boss.maxHp) * 100).toFixed(1)}%`
+  }
+
+  /** Step 55: a mud bomb bursts at `at`: hurts and slows whoever's close. */
+  private bossSplash(at: THREE.Vector3): void {
+    bus.emit('bossBomb', { at: { x: at.x, y: at.y, z: at.z } })
+    const P = this.player.pos
+    const d = Math.hypot(P.x - at.x, P.z - at.z, (P.y - at.y) * 0.5)
+    const dmg = splashDamage(d)
+    if (dmg > 0 && !this.over && !this.downed) {
+      this.hurt(dmg)
+      this.muddyT = MUDBORN.bomb.slowFor
+      this.player.shake(0.4 + dmg / 40)
+    }
+    for (const m of this.squad.men) if (m.alive) { const k = splashDamage(Math.hypot(m.pos.x - at.x, m.pos.z - at.z)); if (k > 0) m.hurt(k, at) }
+    if (d < 9) this.player.shake(0.25)
+  }
+
   private updatePin(dt: number, c: Controls): void {
     const pin = this.pin!
     if (!pin.z.alive) { this.pin = null; return }

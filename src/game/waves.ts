@@ -18,6 +18,7 @@ import { GAS, nextGasRound, gasMakeup } from './rules/gas.ts'
 import { STALKER, aimedAt, leapAt, circleFor } from './rules/stalker.ts'
 import { BRUTE, startCharge } from './rules/brute.ts'
 import { ROUNDS } from './rules/rounds.ts'
+import { isBossRound, bossMakeup } from './rules/mudborn.ts'
 import { ZOMBIES, HOWLER, blowDamage, howlCalls, howlerMove } from './rules/zombies.ts'
 import { bus } from './events.ts'
 import { BARRICADE, pickBarricade, tearTime } from './rules/barricade.ts'
@@ -54,7 +55,7 @@ const MODELS: Record<ZombieKind, string[]> = {
 
 
 export type WaveEvent =
-  | { type: 'wave'; n: number; big: boolean; gas: boolean }
+  | { type: 'wave'; n: number; big: boolean; gas: boolean; boss: boolean }
   | { type: 'clear'; n: number; breakSec: number; gas: boolean }
   | { type: 'kill'; z: Zombie }
 
@@ -71,6 +72,9 @@ export class Horde {
   /** Gas rounds (Step 52): the next one, and whether this one is. */
   nextGas = nextGasRound(0, Math.random())
   gasRound = false
+  /** The Mudborn's round (Step 55); the wave isn't over while `bossUp` says it's still standing. */
+  bossRound = false
+  bossUp: (() => boolean) | null = null
   /** Zombies still to come this wave (spawned or not). */
   left = 0
   private queue: ZombieKind[] = []
@@ -175,6 +179,19 @@ export class Horde {
     return zb
   }
 
+  /** The Mudborn calls one up (Step 55): a zombie of `kind` dragging itself out of the mud at (x, z), part of the wave. */
+  callUp(kind: ZombieKind, x: number, z: number): Zombie | null {
+    const zb = this.take(kind)
+    if (!zb) return null
+    this.put(zb, THREE.MathUtils.clamp(x, T.x0 + 2, T.x1 - 2), Math.min(z, T.front - 3), 0)
+    zb.pack = null
+    this.goals.delete(zb); this.behind.delete(zb); this.inside.delete(zb)
+    hops.delete(zb)
+    if (!this.inBreak) { this.tracked.add(zb); this.left++ }
+    if (this.barricades) { const i = pickBarricade(zb.pos.x, this.barricades.xs, Math.random()); if (i >= 0) this.goals.set(zb, { i, t: 0 }) }
+    return zb
+  }
+
   /** ?debug: a zombie behind the lines, making for the support trench's breach (Step 23). */
   debugSpawnBehind(kind: ZombieKind, x = NET.breach.x + 3, z = NET.support.z + 8): Zombie | null {
     const zb = this.take(kind)
@@ -196,13 +213,17 @@ export class Horde {
     const n = this.wave
     const big = isBig(n)
     this.gasRound = n === this.nextGas
-    const q: ZombieKind[] = this.gasRound ? gasMakeup(waveSize(n), Math.random) : waveMakeup(n)
+    this.bossRound = isBossRound(n)
+    if (this.bossRound && this.gasRound) this.nextGas++ // not both at once
+    if (this.bossRound) this.gasRound = false
+    let q: ZombieKind[] = this.gasRound ? gasMakeup(waveSize(n), Math.random) : waveMakeup(n)
+    if (this.bossRound) q = bossMakeup(q)
     this.queue = q
     this.called.length = 0
     this.left = q.length
     this.inBreak = false
     this.spawnT = 0
-    this.onEvent?.({ type: 'wave', n, big, gas: this.gasRound })
+    this.onEvent?.({ type: 'wave', n, big, gas: this.gasRound, boss: this.bossRound })
     bus.emit('waveStart', { n, big, gas: this.gasRound })
   }
 
@@ -308,7 +329,7 @@ export class Horde {
         this.spawnOne()
         this.spawnT = isBig(this.wave) ? WAVES.bigGap : WAVES.spawnGap[0] + Math.random() * (WAVES.spawnGap[1] - WAVES.spawnGap[0])
       }
-      if (!this.queue.length && this.aliveCount === 0) {
+      if (!this.queue.length && this.aliveCount === 0 && !this.bossUp?.()) {
         this.inBreak = true
         this.breakT = WAVES.breakSec
         if (this.gasRound) this.nextGas = nextGasRound(this.wave, Math.random())

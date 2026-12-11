@@ -24,6 +24,8 @@ export const ROUNDS = {
   runnersFrom: 3, runnerStep: 0.06, runnerMax: 0.32,
   /** Health: x(1 + gentle * (n - 1)) to round `knee`, then + steep a round after it. */
   health: { gentle: 0.005, knee: 10, steep: 0.012 },
+  /** The Mudborn (Step 55): its rounds (the first, then every this-many). The rest of its numbers: rules/mudborn.ts. */
+  boss: { first: 15, every: 10 },
   /** At most this many up at once: start + perRound * n, never more than the phone allows (WAVES.maxAlive). */
   alive: { start: 16, perRound: 1 },
   /** The specials: from which round, what share of a round (0 until their step: Howler 50, Gasbag 51,

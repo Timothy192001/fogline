@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 55: The Mudborn (boss)
+Next up: Milestone 2 gate (Tim reviews Steps 36-55 and phone-tests), then Step 56: Last Stand, bare bones
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -59,7 +59,7 @@ Next up: Step 55: The Mudborn (boss)
 | 52 | Gas rounds (special rounds) | DONE | see git log | committed together as Step 52-54 |
 | 53 | The Stalker | DONE | see git log | committed together as Step 52-54 |
 | 54 | The Brute (tank upgrade) | DONE | see git log | committed together as Step 52-54 |
-| 55 | The Mudborn (boss) | TODO | | |
+| 55 | The Mudborn (boss) | DONE | see git log | Mudborn boss; perf passed; sim median 46 |
 | 56 | Last Stand, bare bones | TODO | | |
 | 57 | Night, dawn and weather in Last Stand | TODO | | |
 | 58 | Inventory with weight | TODO | | |
@@ -105,7 +105,7 @@ Next up: Step 55: The Mudborn (boss)
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 54/100
+Done: 55/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

@@ -311,6 +311,26 @@ function gong(ctx: BaseAudioContext): AudioBuffer {
   })
 }
 
+/** The Mudborn's wire lash (Step 55): a whip-crack, then barbed wire rattling and singing as it pulls taut. */
+function wirelash(ctx: BaseAudioContext, seed: number): AudioBuffer {
+  return buf(ctx, 1.1, (d, sr) => {
+    const crack = noise(Math.floor(sr * 0.03), seed + 600)
+    highpass(crack, sr, 1800)
+    for (let i = 0; i < crack.length; i++) crack[i] *= Math.exp(-i / (sr * 0.006))
+    mixInto(d, crack, 0, 1)
+    const n = noise(d.length, seed + 610)
+    highpass(n, sr, 2500)
+    for (let i = 0; i < d.length; i++) {
+      const t = i / sr
+      // rattling: noise in short bursts; singing: a thin metal whine that falls away
+      const rattle = n[i] * (0.5 + 0.5 * Math.sign(Math.sin(2 * Math.PI * (28 + seed * 3) * t))) * Math.exp(-t / 0.35) * 0.45
+      const sing = Math.sin(2 * Math.PI * (2300 - 600 * t) * t) * Math.exp(-t / 0.25) * 0.15
+      d[i] += (rattle + sing) * Math.min(1, t * 60)
+    }
+    normalise(d, 0.8)
+  })
+}
+
 /** A melee swing through the air (Step 11): a short band of noise that rises and falls. */
 function swoosh(ctx: BaseAudioContext, seed: number): AudioBuffer {
   return buf(ctx, 0.32, (d, sr) => {
@@ -839,6 +859,8 @@ export const SFX: Record<string, Maker> = {
   gong: (c) => [gong(c)],
   // the Stalker's warning (Step 53): low, rough, rising a little
   growl: (c) => variants(2, (s) => voice(c, s + 41, 62 + s * 7, 1.2, 1.0, 0.18)),
+  // the Mudborn's wire lash (Step 55)
+  wirelash: (c) => variants(2, (s) => wirelash(c, s)),
 }
 
 /**

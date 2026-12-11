@@ -459,6 +459,26 @@ line (3.5-14 m, in the clear). It rears up and roars for 1 s, then runs straight
 parapet and it stands dazed 2 s. 7 s between charges. `?debug` key T spawns one. Sim: armour soaks shots, the charge
 breaks barricades and hits in the trench (sidestepped 40% of the time); median still 45 (tanks now 33% of deaths).
 
+**The Mudborn (Step 55), the boss:** rises out of the mud 24 m out on round 15 and every 10 rounds after
+(`ROUNDS.boss`; everything else in rules/mudborn.ts `MUDBORN`), 6 s into the wave. Its round's ordinary wave is cut
+to half (boss rounds fall on big pushes; `bossMakeup`), and the round isn't over till it has sunk back (`Horde.bossUp`).
+Made in code (mudborn.ts: lumpy mud, barbed wire, a helmet and a rifle sunk in it; no skeleton, each limb a group
+the code swings): about 32k triangles near, 6k past 32 m (the light set swaps in), ~10 draw calls while it's up.
+It walks in to stand 15 m off the parapet (9 m once under half health), following you along the line, and fights:
+- **Mud bombs** lobbed at where you are (every 6 s, 3.8 s when hurt): up to 24 in the middle of a 2.6 m splash, and you
+  move at half pace for 2 s; men near it are hurt too.
+- **The wire lash** (every 15 s, within 24 m): it raises its left arm and the wire rattles for 1.3 s; then it cracks.
+  Standing on the fire step or out in the open, it snares you: 10 damage and held still 2.5 s (you can still shoot).
+  Crouched or down in the trench, it misses.
+- **The call** (every 22 s): it turns its back for 3.5 s, arms up, and 3 crawlers drag themselves out of the mud
+  (`Horde.callUp`, part of the wave).
+Two glowing wounds are its weak spots: the chest, and between the shoulder blades (open when it turns to call). A hit
+there does x2.5; the mud takes x0.25 (`MUDBORN.weak` / `body`). Grenades and shells hurt it as mud; fire and the
+Storm Coil don't. Sharp Steel does x3 to it (it doesn't kill it outright). The men on the fire step fire at it too
+(`MUDBORN.squad`). Health 5000 x the round's health multiplier; a health bar at the top of the screen. Killed: it
+sinks back into the crater, and a Resupply crate and Sharp Steel come down beside you, with 2000 Pay. `?debug` key Z
+raises it now. Sim: shot at whenever nothing's close, bombs and lashes (ducked 65% of the time), crawlers; median 46.
+
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
 - **Stage 1 — DONE.** Engine extracted to `src/engine/` (see `src/engine/README.md`). Test field: walk, sprint, crouch, jump, step onto a 0.5 m ledge, blocked by a 1.4 m wall, phone stick + buttons, pause/settings menu.
@@ -568,6 +588,7 @@ breaks barricades and hits in the trench (sidestepped 40% of the time); median s
 - Gas: cloud size and life, damage, coughing, how close a Gasbag gets before it bursts: `GAS` in src/game/rules/gas.ts; Gasbags per round: `ROUNDS.specials.gasbag`.
 - Gas rounds: how often, the mix, how fast the gas comes and goes, its damage, the mask's price: `GAS_ROUND` in src/game/rules/gas.ts.
 - The Stalker: circling, growl and pounce distances, dodging, the pin (bites, presses to escape, time till down): `STALKER` in src/game/rules/stalker.ts.
+- The Mudborn (boss): its rounds `ROUNDS.boss` (src/game/rules/rounds.ts); health, weak-spot and mud multipliers, stand-off, bombs, lash, call, Pay: `MUDBORN` in src/game/rules/mudborn.ts.
 - The Brute: armour health per piece, the charge (range, wind-up, speed, damage, knock-down, daze): `BRUTE` in src/game/rules/brute.ts; share of armoured tanks: `ROUNDS.specials.brute.share`.
 - Zombie routes: how often they're worked out again (near / far): `NAV.repath` in src/game/rules/nav.ts.
 - Packs: sizes, spacing, when they break ranks, how far a loud noise pulls other packs: `PACKS` in src/game/rules/packs.ts.

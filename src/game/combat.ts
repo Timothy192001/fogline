@@ -3,6 +3,7 @@
 // trench walls / sandbags / props, and the ground. Then: hit marker, sound, dirt or blood puff.
 // Also aim assist for phones and controllers.
 import * as THREE from 'three'
+import type { Mudborn } from './mudborn.ts'
 import type { Audio } from '../engine/audio.ts'
 import { settings } from '../engine/settings.ts'
 import type { FpsPlayer } from '../engine/fps.ts'
@@ -37,6 +38,8 @@ export class Combat {
   readonly gore: Gore
   readonly impacts: Impacts
   zombies: Zombie[] = []
+  /** The Mudborn (Step 55), when it's up: bullets and blasts reach it too. */
+  boss: Mudborn | null = null
   /** Stats for the game-over screen later. */
   stats = { shots: 0, hits: 0, kills: 0, headshots: 0, limbs: 0 }
   /** Called for every bullet, after it's resolved (gore hooks in here in Stage 5). */
@@ -144,6 +147,19 @@ export class Combat {
       for (let pass = 0; ; pass++) {
         const res = this.trace(o, dir, def.range, skip)
         const r: ShotResult = { zombie: null, part: null, point: res.point, result: 'none' }
+        if (res.boss && this.boss) { // the Mudborn: the glowing spots or the mud; Sharp Steel cuts deeper, it doesn't kill outright
+          const dmg = passDamage(def, 'torso', res.t, pass) * (this.sharp ? 3 : 1)
+          const killed = this.boss.hit(dmg, res.boss.weak, res.point, dir)
+          const out = killed ? 'kill' : 'hit'
+          r.result = out
+          hitAny = true
+          if (rank[out] > rank[best]) best = out
+          if (res.boss.weak) this.audio.play('flesh', { at: res.point, volume: 1, ref: 8, rate: 0.6 })
+          else this.audio.play('thud', { at: res.point, volume: 0.7, ref: 6 })
+          bus.emit('bossHit', { weak: res.boss.weak, weapon: gunId, at: atOf(res.point), killed })
+          this.onShot?.(r, dir, def)
+          break
+        }
         if (res.zombie && res.part) {
           const z = res.zombie
           const wasAlive = z.alive
@@ -212,6 +228,11 @@ export class Combat {
    */
   blast(at: THREE.Vector3, def: GrenadeDef, weapon = 'grenade'): number {
     let kills = 0
+    if (this.boss?.alive) { // the Mudborn: measured to its middle, wide as it is
+      const c = this.boss.pos.clone(); c.y += 2
+      const dmg = blastDamage(def, Math.max(0, c.distanceTo(at) - 1.3))
+      if (dmg > 0 && this.boss.blast(at, dmg)) bus.emit('bossHit', { weak: false, weapon, at: atOf(at), killed: true })
+    }
     const c = new THREE.Vector3(), dir = new THREE.Vector3()
     for (const z of this.zombies) {
       if (!z.alive) continue
@@ -245,7 +266,7 @@ export class Combat {
   }
 
   /** Follow a bullet: nearest of zombies, walls/props, ground. */
-  trace(o: THREE.Vector3, dir: THREE.Vector3, range: number, skip?: ReadonlySet<Zombie>): { t: number; point: THREE.Vector3; zombie?: Zombie; part?: PartId; normal?: THREE.Vector3; what?: string } {
+  trace(o: THREE.Vector3, dir: THREE.Vector3, range: number, skip?: ReadonlySet<Zombie>): { t: number; point: THREE.Vector3; zombie?: Zombie; part?: PartId; normal?: THREE.Vector3; what?: string; boss?: { weak: boolean } } {
     let best = Infinity
     let hitZ: Zombie | undefined, part: PartId | undefined
     let normal: THREE.Vector3 | undefined, what = ''
@@ -285,8 +306,12 @@ export class Combat {
       const h = zb.hitTest(o, dir, Math.min(best, range))
       if (h && h.t < best) { best = h.t; hitZ = zb; part = h.part }
     }
+    // the Mudborn (Step 55)
+    let boss: { weak: boolean } | undefined
+    const bh = this.boss?.hitTest(o, dir, Math.min(best, range))
+    if (bh && bh.t < best) { best = bh.t; boss = { weak: bh.weak }; hitZ = undefined; part = undefined }
     const point = o.clone().addScaledVector(dir, Math.min(best, range))
-    return { t: best, point, zombie: hitZ, part, normal, what }
+    return { t: best, point, zombie: hitZ, part, normal, what, boss }
   }
 
   /**
