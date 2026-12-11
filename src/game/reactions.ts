@@ -151,7 +151,7 @@ export class HitReact {
     const b = Math.hypot(this.bx, this.bz)
     if (b > 1e-4) {
       _axis.set(this.bz / b, 0, -this.bx / b)
-      body.twist('spine_01', _axis, b * 0.4)
+      body.twist('spine_02', _axis, b * 0.4) // spine_01 is in no clip: a twist there would pile up each frame
       body.twist('spine_03', _axis, b * 0.6)
       body.twist('neck_01', _axis, b * 0.3) // the head lags and whips a little
     }

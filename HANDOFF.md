@@ -345,7 +345,8 @@ change to a line or two, says so in its commit message, and notes it in its sect
   a case's first strike on the floor plays `shell` (brass) or `shotshell` (paper hull) where it lands.
 - **Zombie foot drag / trip sounds (ready for the Characters chat's gait hooks):** `soundscape.zombieScuff(at, k)`
   (wet `drag` in mud, `scrape` on duckboards, recorded CC0) and `soundscape.zombieTrip(at, k)` (heavy step, drag,
-  a body thud if hard, sometimes a grunt). To be wired to `GAITFX.onScuff` / `onTrip` once those exist. +25 KB.
+  a body thud if hard, sometimes a grunt). Wired in the soundscape constructor to `GAITFX.onScuff` (once per 0.45 s per
+  body) and `GAITFX.onTrip` (gait.ts, called from poses.ts zombieLife within 18 m). +25 KB.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`

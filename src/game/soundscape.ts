@@ -11,6 +11,7 @@ import { settings } from '../engine/settings.ts'
 import type { Zombie } from './zombie.ts'
 import { T, inTrench } from './map.ts'
 import { FX } from '../engine/gunfx.ts'
+import { GAITFX } from '../engine/gait.ts'
 
 type Loop = { stop(): void; gain: GainNode } | null
 /** What the soundscape needs to know about each soldier on the fire step. */
@@ -69,6 +70,16 @@ export class Soundscape {
     audio.occlusion = (at) => (inTrench(at.x, at.z) ? 0 : audio.enclosed)
     // third person: an empty case clinks where it first strikes the duckboards (the recording carries its own
     // little bounces, so later, slower bounces stay quiet)
+    // zombie gaits (Characters chat, gait.ts): a bad foot dragging (fires on several frames, so once per
+    // 0.45 s per body) and the odd trip
+    const lastScuff = new WeakMap<object, number>()
+    GAITFX.onScuff = (body, at, k) => {
+      const now = performance.now()
+      if (now - (lastScuff.get(body) ?? -1e9) < 450) return
+      lastScuff.set(body, now)
+      this.zombieScuff(at, k)
+    }
+    GAITFX.onTrip = (_body, at, k) => this.zombieTrip(at, k)
     FX.land = (at, kind, speed) => {
       if (speed < 2.5) return
       this.audio.play(kind === 'shell' ? 'shotshell' : 'shell', { at: at.clone(), volume: Math.min(1, speed / 3.5) * 0.55, ref: 2, rate: kind === 'pistol' ? 1.15 : 0.95 + Math.random() * 0.1 })
