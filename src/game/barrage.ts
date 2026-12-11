@@ -4,6 +4,7 @@
 // spells between. The sound comes after the flash, as it would (soundscape.ts delays it by distance / 343 m/s).
 // One instanced mesh of camera-facing glows (one draw call); a fixed pool, nothing made while playing.
 import * as THREE from 'three'
+import { Puffs } from './effects.ts'
 
 /** Tuning. */
 export const BARRAGE = {
@@ -19,6 +20,8 @@ export const BARRAGE = {
   farLevel: 1,
   /** How bright a close shell's bloom is. */
   shellLevel: 1,
+  /** Shells nearer than this (m) also throw up a fountain of earth and leave a smoke column. */
+  geyser: 120,
 }
 
 interface Glow { on: boolean; x: number; y: number; z: number; w: number; h: number; r: number; g: number; b: number; peak: number; t: number; rise: number; tau: number; life: number; flick: number }
@@ -45,10 +48,14 @@ export class Barrage {
   private inBurst = false
   private phase = 8
   private next = 0
+  /** Earth and smoke thrown up by the nearer shells (its own small pool, lit like the gun smoke). */
+  private dirt: Puffs
+  private up = new THREE.Vector3(0, 1, 0)
+  private p = new THREE.Vector3()
   /** Called for some far flashes, with the bearing (radians) and distance, so a faint rumble can follow. */
   onFar: ((a: number, d: number) => void) | null = null
 
-  constructor(scene: THREE.Scene) {
+  constructor(private scene: THREE.Scene) {
     const n = BARRAGE.pool
     const g = new THREE.PlaneGeometry(1, 1)
     this.col = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)
@@ -90,6 +97,7 @@ export class Barrage {
     this.mesh.count = 0
     for (let i = 0; i < n; i++) this.glows.push({ on: false, x: 0, y: 0, z: 0, w: 1, h: 1, r: 1, g: 1, b: 1, peak: 0, t: 0, rise: 0, tau: 1, life: 0, flick: 0 })
     scene.add(this.mesh)
+    this.dirt = new Puffs(scene, 90)
   }
 
   private add(x: number, y: number, z: number, w: number, h: number, rgb: [number, number, number], peak: number, rise: number, tau: number, life: number, flick = 0.25, delay = 0): void {
@@ -109,7 +117,18 @@ export class Barrage {
     this.add(at.x, at.y + 2, at.z, 22 * s, 9 * s, [0.8, 0.22, 0.06], 0.35 * L, 0.15, 1.4, 4.5, 0.4) // burning, dying away
   }
 
+  /** The earth a shell throws up: a dark fountain that falls back, then a smoke column drifting off. */
+  geyser(at: THREE.Vector3, k: number): void {
+    const s = 0.8 + k * 0.5
+    this.p.copy(at).setY(at.y + 0.5)
+    this.dirt.burst(this.p, this.up, { count: 10, speed: 16 * s, spread: 0.32, size: [1.2 * s, 4.5 * s], life: 2.6, alpha: 0.85, color: 0x120e0a, drag: 0.6, grav: -11 })
+    this.dirt.burst(this.p, this.up, { count: 6, speed: 7 * s, spread: 0.9, size: [1.5, 5 * s], life: 2, alpha: 0.7, color: 0x1a140e, drag: 1.2, grav: -6 })
+    this.p.y += 2
+    this.dirt.burst(this.p, this.up, { count: 7, speed: 2.5, spread: 0.6, size: [3 * s, 11 * s], life: 11, alpha: 0.4, color: 0x1c1a18, drag: 0.4, grav: 0.35 })
+  }
+
   update(dt: number, cam: THREE.Camera): void {
+    this.dirt.update(dt, this.scene.fog as THREE.FogExp2 | null)
     // the far front: drumfire bursts and quiet spells
     if (BARRAGE.farLevel > 0) {
       this.phase -= dt

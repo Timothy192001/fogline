@@ -12,7 +12,7 @@ import type { Zombie } from './zombie.ts'
 import { T, inTrench, outsideHeight } from './map.ts'
 import { FX } from '../engine/gunfx.ts'
 import { GAITFX } from '../engine/gait.ts'
-import { Barrage } from './barrage.ts'
+import { Barrage, BARRAGE } from './barrage.ts'
 
 type Loop = { stop(): void; gain: GainNode } | null
 /** What the soundscape needs to know about each soldier on the fire step. */
@@ -299,12 +299,14 @@ export class Soundscape {
     if (this.boomT <= 0) {
       this.boomT = 12 + Math.random() * 28
       const near = Math.random()
-      // somewhere out front or off to the sides, 70-145 m away (inside the 160 m cut-off for 3D sounds)
-      const a = Math.random() * Math.PI, d = 145 - near * 75
+      // somewhere out front or off to the sides, 45-145 m away (inside the 160 m cut-off for 3D sounds); the
+      // nearest few land where you can see them go up
+      const a = Math.random() * Math.PI, d = 145 - near * near * 100
       const at = new THREE.Vector3(Math.cos(a) * d, 0, -Math.sin(a) * d).add(o.cam.position)
       // the flash first, out in the fog; the sound (and the shake) arrive d / 343 s later
       if (this.barrage) at.y = outsideHeight(at.x, at.z)
       this.barrage?.shell(at, near)
+      if (this.barrage && d < BARRAGE.geyser) this.barrage.geyser(at, near)
       const onBoom = o.onBoom
       this.later.push({ t: this.barrage ? d / 343 : 0, go: () => {
         this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5 })
