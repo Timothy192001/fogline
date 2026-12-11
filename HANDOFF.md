@@ -656,6 +656,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - `src/main.ts`: reads `?mode=blight` before creating `Game`.
 - `package.json`: `npm run size` (Step 6) and `npm run memcheck` (Step 7) scripts.
 - `src/engine/sky.ts`: a `blight` preset (winter moon behind Thornwick, blue-black fog); `TimeOfDay` gains `'blight'`.
+- `tools/forge/forge.py`, `tools/forge/mh_body.py`: Blighthold opt-in (`"style": "blight"`), WW1 output unchanged (Step 27).
 - `.gitignore`: `tools/blight/src-textures/` (Step 24 texture sources). `CREDITS.md`: a Blighthold textures section.
 
 ### Blighthold systems
@@ -802,6 +803,14 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   (`shadowMap.autoUpdate` held off for the rest of the frame, restored after). If a pass is added that needs fresh
   shadows after GTAO, release it there.
 - Spot shots: `tools/blight/spot-shots.cjs <out> <tier> phone|small|desktop`; stats are one frame.
+
+### Blighthold: forge (Step 27)
+- Blighthold recipes live in `recipes/blight/*.json` with `"style": "blight"` and a `"blight"` block (see `DEFAULT` and
+  `DYES` in `tools/forge/blight.py`). Build: `python3 tools/forge/forge.py recipes/blight/<id>.json` (needs the Character
+  Forge assets next to fogline, or `FORGE_ASSETS`), then `node tools/blight/manifest.mjs`.
+- Shared forge files touched: `mh_body.py` (one line: import blight as trench for Blighthold recipes), `forge.py`
+  (`build_blight`, and the WW1 index is skipped for Blighthold-only runs). WW1 builds are byte-identical (checked).
+- Bench item `forgetest` shows the test recipe.
 
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).

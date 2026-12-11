@@ -207,6 +207,7 @@ function greyCard(): BenchItem {
 }
 
 const M = (n: string) => `${import.meta.env.BASE_URL}models/${n}.json`
+const BM = (n: string) => `${import.meta.env.BASE_URL}blight/models/${n}.json`
 /** Items in order. Stand-ins from Fogline until the Blighthold cast is built (Step 28). */
 export const BENCH_ITEMS: BenchItem[] = [
   greyCard(),
@@ -214,6 +215,7 @@ export const BENCH_ITEMS: BenchItem[] = [
   aaCards(),
   forgePerson('person', 'Person (Fogline stand-in)', M('soldier_1')),
   forgePerson('dead', 'Dead (Fogline stand-in)', M('zombie_thin')),
+  forgePerson('forgetest', 'Forge test villager (Step 27)', BM('test_villager')),
   placeholderSword(),
   placeholderShield(),
   placeholderCloth(),

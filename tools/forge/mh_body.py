@@ -22,6 +22,7 @@ from recipe import R
 HERE = os.path.dirname(os.path.abspath(__file__))
 from recipe import ASSETS
 import trench
+if R.get('style') == 'blight': import blight as trench  # Blighthold recipes: medieval painters (opt-in)
 MPFB = os.path.join(ASSETS, 'makehuman', 'mpfb', 'data')
 SYS = os.path.join(ASSETS, 'makehuman', 'system')
 NAME_MAP = {'head': 'Head', 'Root': 'root'}

@@ -34,6 +34,7 @@ def node(*args):
 def build(recipe_path):
     R = recipe_mod.load(recipe_path)
     cid = R['id']
+    if R.get('style') == 'blight': return build_blight(recipe_path, R)  # Blighthold (opt-in, see build_blight)
     print(f'== {R["name"]} ({cid}) ==')
     env = dict(os.environ, FORGE_RECIPE=os.path.abspath(recipe_path))
     os.makedirs(OUT, exist_ok=True)
@@ -64,8 +65,59 @@ def build(recipe_path):
     print('  wrote %s.glb %.2f MB, lod %.2f MB, far %.2f MB' % (cid, *sizes))
 
 
+BLIGHT_OUT = os.path.join(ROOT, 'public', 'blight', 'models')
+
+
+def build_blight(recipe_path, R):
+    """Blighthold recipe ("style": "blight"): medieval painters (blight.py), output in public/blight/models/:
+    <id>.glb (1k textures, Low/Medium), <id>_2k.glb (2k textures, High/Ultra; only if the recipe lists "2k" in
+    "texture_tiers"), <id>.lod.glb (256 px), <id>.far.glb (128 px), <id>.json. The game picks the full model
+    by tier from the json's "tiers" map."""
+    cid = R['id']
+    print(f'== {R["name"]} ({cid}) [blight] ==')
+    env = dict(os.environ, FORGE_RECIPE=os.path.abspath(recipe_path))
+    os.makedirs(BLIGHT_OUT, exist_ok=True)
+    out = lambda n: os.path.join(BLIGHT_OUT, n)
+    tiers = R.get('texture_tiers', ['1k'])
+    with tempfile.TemporaryDirectory() as tmp:
+        p = lambda n: os.path.join(tmp, n)
+        run('mh_body.py', os.path.join(recipe_mod.ASSETS, 'skeleton_base.glb'), p('1.glb'), env=env)
+        run('paint.py', p('1.glb'), p('pre.glb'), env=env)
+        run('optimize.py', p('pre.glb'), p('final.glb'), env=dict(env, FORGE_TEXLIMIT='1024'))
+        node('compress', p('final.glb'), out(cid + '.glb'))
+        if '2k' in tiers:
+            run('optimize.py', p('pre.glb'), p('final2k.glb'), env=dict(env, FORGE_TEXLIMIT='2048'))
+            node('compress', p('final2k.glb'), out(cid + '_2k.glb'))
+            if open(out(cid + '_2k.glb'), 'rb').read() == open(out(cid + '.glb'), 'rb').read():
+                # nothing was painted above 1024 px yet (the 2k painters come with Step 29): no duplicate file
+                os.remove(out(cid + '_2k.glb')); tiers = [t for t in tiers if t != '2k']
+                print('  2k: same as 1k (no texture painted above 1024 px), not written')
+        run('optimize.py', p('pre.glb'), p('lodtex.glb'), env=dict(env, FORGE_TEXLIMIT='256'))
+        node('lod', p('lodtex.glb'), p('lod.glb'), '0.25')
+        node('compress', p('lod.glb'), out(cid + '.lod.glb'))
+        run('optimize.py', p('pre.glb'), p('fartex.glb'), env=dict(env, FORGE_TEXLIMIT='128'))
+        node('lod', p('fartex.glb'), p('far.glb'), '0.045')  # asks 4.5%: small parts (eyes, brows) can't shrink, so it lands near 8%
+        node('compress', p('far.glb'), out(cid + '.far.glb'))
+        from gltf import GLB
+        extras = GLB(p('final.glb')).json.get('asset', {}).get('extras', {})
+    h = round(extras.get('height', 1.75), 3)
+    full = {'low': cid + '.glb', 'medium': cid + '.glb', 'high': cid + '.glb', 'ultra': cid + '.glb'}
+    if '2k' in tiers: full.update(high=cid + '_2k.glb', ultra=cid + '_2k.glb')
+    meta = {
+        'name': R['name'], 'id': cid, 'model': cid + '.glb', 'tiers': full, 'lod': cid + '.lod.glb', 'far': cid + '.far.glb',
+        'animations': 'anims.glb', 'height': h, 'builtHeight': h,
+        'rig': 'makehuman', 'hipScale': extras.get('hipScale', 1.0),
+        'kind': (R.get('blight') or {}).get('kind', 'villager'), 'style': 'blight',
+        'gear': R.get('gear', {}),
+    }
+    with open(out(cid + '.json'), 'w') as f: json.dump(meta, f, indent=2)
+    names = [cid + s for s in ('.glb', '_2k.glb', '.lod.glb', '.far.glb') if os.path.exists(out(cid + s))]
+    print('  wrote ' + ', '.join('%s %.2f MB' % (n, os.path.getsize(out(n)) / 1e6) for n in names))
+
+
 if __name__ == '__main__':
     for path in sys.argv[1:]: build(path)
+    if all(recipe_mod.load(p).get('style') == 'blight' for p in sys.argv[1:]): raise SystemExit(0)  # WW1 index untouched
     # index of everything built, for the lineup screen and the game
     idx = []
     for f in sorted(os.listdir(OUT)):
