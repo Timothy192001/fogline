@@ -378,6 +378,18 @@ change to a line or two, says so in its commit message, and notes it in its sect
   1.2 m), where the duckboard tracks run. Anywhere else in a belt `WireSnag` slows you (to 22 % at the heart),
   rattles, and cuts you (3 hp about every second of pushing). Hooks: `fps.ts` `slow` multiplier (Characters'
   file, 2 lines) and 3 lines in `game.ts` (field, constructor, update after player.update).
+- **Weathering (`field.ts` `weathered()`):** a world-space shader on the field props (no UVs needed): rust
+  blooms and rain streaks, soot on things that burned, and wet caked mud up to a ragged line (each vertex carries
+  `hag`, its height above the ground). Per material in `Weather` {mud m, rust, soot, grime}. The tank has rivets,
+  slits, louvres, unditching rails and beam; the fallen men have greatcoats, webbing, pouches and grime. ~52k tris.
+- **Shell flashes (`src/game/barrage.ts`, Sound chat):** the far shells in the soundscape flash in the fog first
+  (core, orange bloom, cloud lit from below, red dying glow) and their boom and shake arrive distance / 343 s
+  later. Drumfire flickers along the horizon (260-430 m) in bursts with quiet spells, now and then a faint rumble.
+  One additive instanced mesh, 28 quads at most. Hook: `new Soundscape(audio, scene)` in game.ts.
+  `sound.barrage.level` is 0..1+ while a close shell is lit (free for sky/fog). Tuning: `BARRAGE`.
+- **Lit smoke (`effects.ts` Puffs):** puffs take the scene's lights (ambient, hemisphere, moon, every point
+  light) per puff in the vertex shader and are tone-mapped like surfaces: orange by fires and lanterns, bright in
+  the muzzle flash, dark in the dark. Point lights count from at least 1.2 m so a flash can't burn a puff white.
 
 ### Characters chat notes
 - **How to rebuild characters:** `FORGE_ASSETS=/path/to/character-forge/assets python3 tools/forge/forge.py recipes/*.json`
