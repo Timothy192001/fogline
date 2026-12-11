@@ -23,8 +23,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 18 | Shadows | DONE | 7cf20f8 | CSM 3/4 cascades on High/Ultra, single map Medium, blobs Low; bias tuned (no acne); bench fits shadow box for close-ups, finger/fist shadow on grip shown; fixed r170 CSM point-shadow call |
 | 19 | Fog you can feel | DONE | 4878283 | Height fog with thick fields/marsh (all tiers); High/Ultra analytic fire in-scatter + moon forward glow; Medium/Low glow sprites; fogForWave. Shadowed god-rays deferred to post pipeline (noted) |
 | 20 | Reflections and wet surfaces | DONE | faa0604 | Baked local reflection probe for the square; glassy puddles catch torches; rain wetness (30 s soak, 180 s dry) darkens/smooths; blade shows warm streak. SSR on Ultra deferred to post pipeline |
-| 21 | Anti-aliasing and sharpness | DONE (PARTIAL) |  | Post pipeline (Low direct, Medium FXAA, High MSAA4, Ultra MSAA8) + alpha-to-coverage cutouts; crawl test built but inconclusive on software renderer (recheck with real hair/mail); TAA replaced by MSAA8 (no skinned motion vectors); sharpen off (raised crawl) |
-| 22 | Ambient occlusion and contact detail | TODO |  |  |
+| 21 | Anti-aliasing and sharpness | DONE (PARTIAL) | d84457f | Post pipeline (Low direct, Medium FXAA, High MSAA4, Ultra MSAA8) + alpha-to-coverage cutouts; crawl test built but inconclusive on software renderer (recheck with real hair/mail); TAA replaced by MSAA8 (no skinned motion vectors); sharpen off (raised crawl) |
+| 22 | Ambient occlusion and contact detail | DONE |  | GTAO on High/Ultra feeding ambient-only AO via patched aomap chunk (direct light untouched); contact darkening shown in AO buffer; phones unchanged; High draws double (note) |
 | 23 | Post-processing discipline | TODO |  |  |
 | 24 | Texture pipeline: compression and streaming | TODO |  |  |
 | 25 | Model pipeline: meshopt and LOD | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 21/130
+Done: 22/130

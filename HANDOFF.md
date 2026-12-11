@@ -748,6 +748,11 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Anything that adds light in a shader after tone mapping must go through `bfToOutput()` (fog.ts), because the frame is linear on
   Medium and up and tone mapped on Low.
 
+### Blighthold: ambient occlusion (Step 22)
+- High/Ultra: `GTAOPass` in `post.ts` runs before the world pass (output off). `installAo()` (app.ts) patches
+  `aomap_fragment` so every built-in material multiplies only its ambient light by the AO buffer. `?ao=0` turns it off and
+  `?aoview` shows the buffer. Transparent, additive and sprite objects are kept out of the AO depth pass.
+
 ### Blighthold: Things Tim can change easily
 - Quality tiers: `TIERS` at the top of `src/blight/tiers.ts` (shadows, lights, post, LOD distances, dead alive at once).
 - Shell fight: `SHELL` in `src/blight/world.ts` (how many dead, where they start, their damage and reach, health) and
@@ -760,6 +765,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - Fog: `FOG` at the top of `src/blight/fog.ts` (thickness, how much each wave adds, ground fog height, thick areas,
   how much the fires and the moon glow in it). Fire glow sprites (Low/Medium): `FIRE.halo` in fire.ts.
 - Wet look and puddles: `WET` in `src/blight/wet.ts`. Reflection probe places and strength: `REFLECT` in `src/blight/reflect.ts`.
+- Ambient occlusion: `AO` in `src/blight/post.ts` (radius, scale, strength).
 - Anti-aliasing: `POSTFX` at the top of `src/blight/post.ts` (MSAA samples, Ultra sharpen, off by default).
 - Light levels: `LIGHTS` at the top of `src/blight/light.ts`. Fires are given in lumens and colour temperature
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at

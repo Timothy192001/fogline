@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { createStage, type Stage } from '../engine/stage.ts'
 import { applyTone } from './light.ts'
 import { installFog } from './fog.ts'
-import { BlightPost } from './post.ts'
+import { BlightPost, installAo } from './post.ts'
 import { Input } from '../engine/input.ts'
 import type { BlightCtx } from './mode.ts'
 import { World } from './world.ts'
@@ -29,6 +29,7 @@ export class BlightApp {
   get tier(): TierDef { return TIERS[this.tierName] }
   constructor(readonly ctx: BlightCtx) {
     installFog() // before any material compiles
+    installAo()
     this.stage = createStage(ctx.canvas, 'blight')
     applyTone(this.stage.renderer)
     this.input = new Input(ctx.canvas, ctx.ui) // one for the page's life (its listeners can't be removed)

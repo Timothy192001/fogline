@@ -13,6 +13,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { FXAAShader } from 'three/examples/jsm/shaders/FXAAShader.js'
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import type { TierDef } from './tiers.ts'
 
 export const POSTFX = {
@@ -20,6 +21,46 @@ export const POSTFX = {
   msaa: { high: 4, ultra: 8 } as Record<string, number>,
   /** Ultra sharpen strength (0 = off): undoes the slight softness of 8x MSAA on fine detail. */
   sharpen: 0,
+}
+
+/** Screen-space ambient occlusion (Step 22, High/Ultra): small radius, for contact detail only. */
+export const AO = {
+  radius: 0.25,
+  distanceExponent: 1,
+  thickness: 1,
+  scale: 3,
+  samples: 16,
+  /** How strongly it darkens ambient light (0..1). Direct light (moon, fires) is never touched. */
+  strength: 0.9,
+}
+
+/** Shared uniforms (array values are shared by every built-in material, like the fog ones). */
+export const AO_UNIFORMS = {
+  bfAoTex: { value: [null as THREE.Texture | null] },
+  bfAoParams: { value: [new THREE.Vector4(0, 0, 0, 0)] }, // 1/width, 1/height, strength (0 = off)
+}
+
+let aoInstalled = false
+/** Make every lit built-in material take screen AO on its ambient light only (once per page, before compiling). */
+export function installAo(): void {
+  if (aoInstalled) return
+  aoInstalled = true
+  const C = THREE.ShaderChunk as Record<string, string>
+  C.aomap_pars_fragment = C.aomap_pars_fragment + `
+    uniform sampler2D bfAoTex[1];
+    uniform vec4 bfAoParams[1];`
+  C.aomap_fragment = C.aomap_fragment + `
+    if (bfAoParams[0].z > 0.0) {
+      float bfAo = mix(1.0, texture2D(bfAoTex[0], gl_FragCoord.xy * bfAoParams[0].xy).r, bfAoParams[0].z);
+      reflectedLight.indirectDiffuse *= bfAo;
+      #if defined( STANDARD )
+        float bfNV = saturate(dot(geometryNormal, geometryViewDir));
+        reflectedLight.indirectSpecular *= computeSpecularOcclusion(bfNV, bfAo, material.roughness);
+      #endif
+    }`
+  for (const lib of Object.values(THREE.ShaderLib)) {
+    if (lib.fragmentShader.includes('#include <aomap_fragment>')) Object.assign(lib.uniforms, AO_UNIFORMS)
+  }
 }
 
 export type AaMode = 'none' | 'fxaa' | 'msaa' | 'taa'
@@ -67,6 +108,7 @@ export class BlightPost {
   private composer: EffectComposer | null = null
   private render: RenderPass | null = null
   private fxaa: ShaderPass | null = null
+  private gtao: GTAOPass | null = null
   private sharpen: ShaderPass | null = null
   private size = new THREE.Vector2()
   private pr = 0
@@ -81,11 +123,32 @@ export class BlightPost {
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples })
     this.composer = new EffectComposer(renderer, rt)
     this.render = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera())
-    this.composer.addPass(this.render)
+    if (tier.post.ao) {
+      // AO first: its own depth/normal pass, then AO + denoise into its buffers; the world pass reads the result
+      this.gtao = new GTAOPass(new THREE.Scene(), new THREE.PerspectiveCamera(), 1, 1)
+      // only solid surfaces go into the AO depth pass: sprites, glow decals, puddles and the sky would print
+      // dark boxes into the AO where they sit
+      const g = this.gtao as unknown as { scene: THREE.Scene; _visibilityCache: Map<THREE.Object3D, boolean>; overrideVisibility: () => void }
+      g.overrideVisibility = () => {
+        g.scene.traverse((o) => {
+          g._visibilityCache.set(o, o.visible)
+          const m = (o as THREE.Mesh).material as THREE.Material | undefined
+          if ((o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite || o.name === 'sky' || (m && !Array.isArray(m) && (m.transparent || m.blending === THREE.AdditiveBlending))) o.visible = false
+        })
+      }
+      this.gtao.updateGtaoMaterial({ radius: AO.radius, distanceExponent: AO.distanceExponent, thickness: AO.thickness, scale: AO.scale, samples: AO.samples })
+      // ?aoview shows the AO buffer itself (checks); normally it only feeds the materials
+      this.gtao.output = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).has('aoview') ? GTAOPass.OUTPUT.Denoise : GTAOPass.OUTPUT.Off
+      this.composer.addPass(this.gtao)
+    }
+    if (!this.gtao || this.gtao.output === GTAOPass.OUTPUT.Off) this.composer.addPass(this.render)
     this.composer.addPass(new OutputPass())
     if (this.aa === 'fxaa') { this.fxaa = new ShaderPass(FXAAShader); this.composer.addPass(this.fxaa) }
     if (tierName === 'ultra' && POSTFX.sharpen > 0) { this.sharpen = new ShaderPass(SharpenShader); this.composer.addPass(this.sharpen) }
   }
+
+  /** Set false to compare without AO (?ao=0 does the same). */
+  aoOn = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('ao') !== '0'
 
   /** True when the frame goes through buffers (not straight to the screen). */
   get active(): boolean { return !!this.composer }
@@ -106,10 +169,18 @@ export class BlightPost {
     if (this.sharpen) { this.sharpen.uniforms.uTexel.value.set(1 / w, 1 / h); this.sharpen.uniforms.uAmount.value = POSTFX.sharpen }
     this.render.scene = scene
     this.render.camera = camera
+    if (this.gtao) {
+      this.gtao.scene = scene
+      this.gtao.camera = camera
+      AO_UNIFORMS.bfAoTex.value[0] = this.gtao.pdRenderTarget.texture
+      AO_UNIFORMS.bfAoParams.value[0].set(1 / w, 1 / h, this.aoOn ? AO.strength : 0, 0)
+    }
     c.render()
   }
 
   dispose(): void {
+    AO_UNIFORMS.bfAoParams.value[0].set(0, 0, 0, 0)
+    AO_UNIFORMS.bfAoTex.value[0] = null
     if (!this.composer) return
     this.composer.renderTarget1.dispose()
     this.composer.renderTarget2.dispose()
