@@ -1758,3 +1758,9 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
+
+## Skin shader (Step 30)
+- `src/blight/skin.ts` patches MakeHuman skin (`mh_skin*`) via `onBeforeCompile`: per-channel wrap diffuse and a soft red shadow edge, back-light translucency weighted by a baked per-vertex `skinData` attribute (thinness × not-lids/lips/face-front, smoothed over 6 mm; oil on T-zone, lips, knuckles), and an oily second specular lobe. Tuning table `SKIN` at the top.
+- Low/Medium use the simple version (`BF_SKIN_SIMPLE`: wrap only). The Dead get a dull grey-brown glow and less oil (`applySkin(root, tier, {dead:true})`).
+- Works with both three's lights chunk and the CSM one (shadow lines regex-patched; test checks both).
+- Bench: `&light=backlit` (warm point light behind the target) and `&skindebug` (red = glow mask, green = oil mask).

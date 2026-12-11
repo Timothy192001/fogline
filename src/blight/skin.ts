@@ -1,0 +1,273 @@
+// Blighthold skin shading (Step 30). Patches the forge's skin materials (mh_skin, mh_skin_face, mh_skin_hands) on the
+// cast and stand-ins with a cheap subsurface look; WebGL2, no true SSS (see the look bible's limits):
+//   - wrap diffuse, wider in red than in blue, so the light/dark edge goes soft and warm instead of hard and grey
+//   - a red-shifted shadow edge: inside a penumbra red falls off slower than green and blue
+//   - translucency: thin parts (ears, nostril rims, fingers, web of the thumb) pass a deep red light from behind,
+//     from the light *before* the shadow, weighted by a per-vertex thinness
+//   - two specular lobes: the material's broad one plus a tight oily one on the forehead, nose, lips and knuckles,
+//     where the roughness is also lower
+// Phones (Low / Medium) use the simple version: wrap diffuse and one lobe.
+// Per-vertex data (attribute skinData = thinness, oiliness) is worked out once per geometry from the bind pose.
+import * as THREE from 'three'
+import type { TierName } from './tiers.ts'
+
+// ---- tuning ----
+export const SKIN = {
+  wrap: [0.42, 0.22, 0.16] as [number, number, number], // full: diffuse wrap per channel (r, g, b)
+  wrapSimple: 0.22,           // phones: one wrap for all channels
+  shadowEdge: [0.55, 0.85, 1.0] as [number, number, number], // penumbra curve per channel (lower = redder edge)
+  translucency: 0.9,          // strength of light through thin parts
+  transColor: 0xff4a26,       // colour of light through skin (blood under it)
+  transDistortion: 0.35,      // how far the surface normal bends the light through (wider glow)
+  transPower: 3,              // falloff of the glow away from straight behind
+  thinNear: 0.003,            // thickness (m) at or under which a part counts as fully thin (an ear rim)
+  thinFar: 0.012,             // thickness (m) from which no light comes through (cheeks and lips are 12+ mm to the mouth)
+  searchRadius: 0.015,        // how far to look for the other side (m)
+  faceFrontDamp: 0.7,         // share of glow removed over the face front (cheeks, nose, brow)
+  smoothRadius: 0.006,        // thinness is averaged over this radius (m): no blocky patches on sparse finger meshes
+  oil: 0.35,                  // strength of the tight oily lobe
+  oilRoughness: 0.42,         // its roughness, as a share of the skin's own
+  oilRoughnessDrop: 0.25,     // how much lower the base roughness gets where oily
+  dead: { translucency: 0.35, transColor: 0x7a6a52, oil: 0.25 }, // the dead: little blood to glow, a waxy sheen
+}
+// ----------------
+
+export const isSkin = (m: THREE.Material): boolean => /^mh_skin/.test(m.name)
+
+/**
+ * Thinness per vertex (0 thick .. 1 thin): distance to the nearest point of the skin on the other side (a vertex
+ * behind this one whose normal faces the other way), mapped from thinFar..thinNear. P, N: xyz per vertex.
+ */
+export function thinness(P: ArrayLike<number>, N: ArrayLike<number>, o = SKIN): Float32Array {
+  const n = P.length / 3, cell = o.searchRadius, out = new Float32Array(n)
+  const key = (x: number, y: number, z: number) => `${Math.floor(x / cell)},${Math.floor(y / cell)},${Math.floor(z / cell)}`
+  const grid = new Map<string, number[]>()
+  for (let i = 0; i < n; i++) { const k = key(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); let l = grid.get(k); if (!l) grid.set(k, (l = [])); l.push(i) }
+  for (let i = 0; i < n; i++) {
+    const px = P[i * 3], py = P[i * 3 + 1], pz = P[i * 3 + 2], nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2]
+    const cx = Math.floor(px / cell), cy = Math.floor(py / cell), cz = Math.floor(pz / cell)
+    let best = o.searchRadius
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      const l = grid.get(`${cx + a},${cy + b},${cz + c}`); if (!l) continue
+      for (const j of l) {
+        if (j === i) continue
+        const dx = P[j * 3] - px, dy = P[j * 3 + 1] - py, dz = P[j * 3 + 2] - pz
+        const behind = -(dx * nx + dy * ny + dz * nz) // along -N
+        if (behind <= 0.0005) continue
+        if (nx * N[j * 3] + ny * N[j * 3 + 1] + nz * N[j * 3 + 2] > -0.2) continue // must face away from us
+        const d = Math.hypot(dx, dy, dz)
+        if (d < best) best = d
+      }
+    }
+    out[i] = Math.min(1, Math.max(0, (o.thinFar - best) / (o.thinFar - o.thinNear)))
+  }
+  return out
+}
+
+/** Average a per-vertex value over the vertices within r (one pass). */
+export function smoothValues(P: ArrayLike<number>, v: Float32Array, r: number): Float32Array {
+  const n = P.length / 3, out = new Float32Array(n), grid = new Map<string, number[]>()
+  const k = (x: number, y: number, z: number) => `${Math.floor(x / r)},${Math.floor(y / r)},${Math.floor(z / r)}`
+  for (let i = 0; i < n; i++) { const key = k(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); let l = grid.get(key); if (!l) grid.set(key, (l = [])); l.push(i) }
+  for (let i = 0; i < n; i++) {
+    const cx = Math.floor(P[i * 3] / r), cy = Math.floor(P[i * 3 + 1] / r), cz = Math.floor(P[i * 3 + 2] / r)
+    let sum = 0, wsum = 0
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      for (const j of grid.get(`${cx + a},${cy + b},${cz + c}`) ?? []) {
+        const d = Math.hypot(P[j * 3] - P[i * 3], P[j * 3 + 1] - P[i * 3 + 1], P[j * 3 + 2] - P[i * 3 + 2])
+        if (d > r) continue
+        const w = 1 - d / r; sum += v[j] * w; wsum += w
+      }
+    }
+    out[i] = wsum ? sum / wsum : v[i]
+  }
+  return out
+}
+
+const soft = (x: number, a: number, b: number) => Math.min(1, Math.max(0, (x - a) / (b - a)))
+const box = (v: number, lo: number, hi: number, f: number) => soft(v, lo - f, lo) * (1 - soft(v, hi, hi + f))
+
+/**
+ * Oiliness per vertex (0..1): forehead, nose and lips, placed from the eyes' midpoint (bind pose: x across, y up,
+ * z forward); plus knuckles from the skin weights (the hand / first finger joint seam and the first / second).
+ */
+export function oiliness(P: ArrayLike<number>, eye: [number, number, number] | null, knuckle: (i: number) => number): Float32Array {
+  const n = P.length / 3, out = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    let v = knuckle(i)
+    if (eye) {
+      const x = Math.abs(P[i * 3] - eye[0]), y = P[i * 3 + 1] - eye[1], z = P[i * 3 + 2] - eye[2]
+      const front = soft(z, -0.035, -0.015)
+      const forehead = box(y, 0.03, 0.07, 0.012) * (1 - soft(x, 0.02, 0.035))   // the T-zone: middle of the brow
+      const nose = box(y, -0.055, -0.005, 0.006) * (1 - soft(x, 0.008, 0.016))
+      const lips = box(y, -0.086, -0.064, 0.004) * (1 - soft(x, 0.016, 0.024))
+      v = Math.max(v, front * Math.max(forehead * 0.7, nose, lips * 0.6))
+    }
+    out[i] = v
+  }
+  return out
+}
+
+/** Where thin geometry should not glow (0..1): eyelids and lips are thin in the mesh (their inner faces are
+ *  millimetres away) but full of tissue and blood that keep the light in. */
+export function noGlow(P: ArrayLike<number>, eye: [number, number, number] | null): Float32Array {
+  const n = P.length / 3, out = new Float32Array(n)
+  if (!eye) return out
+  for (let i = 0; i < n; i++) {
+    const x = Math.abs(P[i * 3] - eye[0]), y = P[i * 3 + 1] - eye[1], z = P[i * 3 + 2] - eye[2]
+    if (z < -0.04) continue // the ears and the back of the head keep their glow
+    const lids = box(y, -0.035, 0.02, 0.008) * (1 - soft(x, 0.05, 0.062))
+    const lips = box(y, -0.1, -0.058, 0.008) * (1 - soft(x, 0.04, 0.048))
+    // the rest of the face front keeps a little glow (nostrils) but no big lit patches
+    const front = SKIN.faceFrontDamp * box(y, -0.13, 0.07, 0.01) * (1 - soft(x, 0.05, 0.06))
+    out[i] = Math.max(lids, lips, front)
+  }
+  return out
+}
+
+/** Work out (once) and attach the skinData attribute to a skinned skin mesh. */
+export function skinData(mesh: THREE.SkinnedMesh, eye: [number, number, number] | null): void {
+  const g = mesh.geometry
+  if (g.getAttribute('skinData')) return
+  const pos = g.getAttribute('position'), nrm = g.getAttribute('normal')
+  if (!pos || !nrm) return
+  const n = pos.count, P = new Float32Array(n * 3), N = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) { P[i * 3] = pos.getX(i); P[i * 3 + 1] = pos.getY(i); P[i * 3 + 2] = pos.getZ(i); N[i * 3] = nrm.getX(i); N[i * 3 + 1] = nrm.getY(i); N[i * 3 + 2] = nrm.getZ(i) }
+  const raw = thinness(P, N)
+  const keep = noGlow(P, eye)
+  for (let i = 0; i < n; i++) raw[i] *= 1 - keep[i]
+  const thin = smoothValues(P, raw, SKIN.smoothRadius)
+  for (let i = 0; i < n; i++) thin[i] *= 1 - keep[i] // smoothing must not leak glow back into lids and lips
+  const si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight')
+  const names = mesh.skeleton?.bones.map((b) => b.name) ?? []
+  const knuckle = (i: number) => {
+    if (!si || !sw) return 0
+    let w01 = 0, w02 = 0, hand = 0
+    for (let k = 0; k < 4; k++) {
+      const nm = names[si.getComponent(i, k)] ?? '', w = sw.getComponent(i, k)
+      if (/^(index|middle|ring|pinky)_01_/.test(nm)) w01 += w
+      else if (/^(index|middle|ring|pinky)_02_/.test(nm)) w02 += w
+      else if (/^hand_/.test(nm)) hand += w
+    }
+    // only the seam itself: weights split about evenly between the hand and the first joint (or first and second)
+    return Math.min(1, (4 * w01 * hand) ** 3 + 0.6 * (4 * w01 * w02) ** 3)
+  }
+  const oil = oiliness(P, eye, knuckle)
+  const data = new Float32Array(n * 2)
+  for (let i = 0; i < n; i++) { data[i * 2] = thin[i]; data[i * 2 + 1] = oil[i] }
+  g.setAttribute('skinData', new THREE.BufferAttribute(data, 2))
+}
+
+const SHADER_HEAD = /* glsl */ `
+varying vec2 vBfSkin;
+uniform vec4 bfSkin;       // x wrap scale, y translucency, z oil lobe, w unused
+uniform vec3 bfTransColor;
+vec3 bfUnshadowed = vec3( -1.0 );
+vec3 bfSkinShadow( float s ) {
+#ifdef BF_SKIN_SIMPLE
+  return vec3( s );
+#else
+  return pow( vec3( s ), vec3( ${SKIN.shadowEdge.map((v) => v.toFixed(3)).join(', ')} ) );
+#endif
+}
+`
+
+const SHADER_RE = /* glsl */ `
+#undef RE_Direct
+#define RE_Direct RE_Direct_Skin
+void RE_Direct_Skin( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+  float nl = dot( geometryNormal, directLight.direction );
+  float dotNL = saturate( nl );
+  vec3 irradiance = dotNL * directLight.color;
+#ifdef BF_SKIN_SIMPLE
+  float ws = ${SKIN.wrapSimple.toFixed(3)} * bfSkin.x;
+  vec3 diff = vec3( saturate( ( nl + ws ) / ( 1.0 + ws ) ) );
+  reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material );
+#else
+  vec3 w = vec3( ${SKIN.wrap.map((v) => v.toFixed(3)).join(', ')} ) * bfSkin.x;
+  vec3 diff = saturate( ( vec3( nl ) + w ) / ( 1.0 + w ) );
+  float oily = vBfSkin.y;
+  PhysicalMaterial oil = material;
+  oil.roughness = max( 0.1, material.roughness * ${SKIN.oilRoughness.toFixed(3)} );
+  reflectedLight.directSpecular += irradiance * ( BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, material ) * ( 1.0 - 0.3 * oily )
+    + BRDF_GGX( directLight.direction, geometryViewDir, geometryNormal, oil ) * oily * bfSkin.z );
+  // light through thin parts, from the light before the shadow (a thin ear shadows its own front)
+  vec3 lc = bfUnshadowed.x < 0.0 ? directLight.color : bfUnshadowed;
+  vec3 hb = normalize( directLight.direction + geometryNormal * ${SKIN.transDistortion.toFixed(3)} );
+  float back = pow( saturate( dot( geometryViewDir, -hb ) ), ${SKIN.transPower.toFixed(1)} );
+  reflectedLight.directDiffuse += lc * back * vBfSkin.x * bfSkin.y * bfTransColor * ( 0.35 + material.diffuseColor );
+  bfUnshadowed = vec3( -1.0 );
+#endif
+#ifdef USE_SHEEN
+  sheenSpecularDirect += irradiance * BRDF_Sheen( directLight.direction, geometryViewDir, geometryNormal, material.sheenColor, material.sheenRoughness );
+#endif
+  reflectedLight.directDiffuse += diff * directLight.color * BRDF_Lambert( material.diffuseColor );
+}
+`
+
+const SHADOW_LINE = /directLight\.color \*= (\( directLight\.visible && receiveShadow \) \? [^;]*? : 1\.0);/g
+
+/** The fragment / vertex edits (exported for the test). */
+export function patchSkinShader(s: { vertexShader: string; fragmentShader: string }, lightsChunk: string): number {
+  s.vertexShader = s.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec2 skinData;\nvarying vec2 vBfSkin;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBfSkin = skinData;')
+  let shadows = 0
+  const lights = lightsChunk.replace(SHADOW_LINE, (_m, expr: string) => { shadows++; return `bfUnshadowed = directLight.color;\n\t\tdirectLight.color *= bfSkinShadow( ${expr} );` })
+  s.fragmentShader = s.fragmentShader
+    .replace('#include <common>', '#include <common>\n' + SHADER_HEAD)
+    .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + SHADER_RE)
+    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.roughness = max( 0.0525, material.roughness * ( 1.0 - ${SKIN.oilRoughnessDrop.toFixed(3)} * vBfSkin.y ) );`)
+    .replace('#include <lights_fragment_begin>', lights)
+    .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n#ifdef BF_SKIN_DEBUG\ngl_FragColor = vec4( vBfSkin.x, vBfSkin.y, 0.0, 1.0 );\n#endif')
+  return shadows
+}
+
+/** Patch one skin material (once). simple: the phone version. */
+export function skinMaterial(m: THREE.Material, simple: boolean, dead = false): void {
+  if (m.userData.bfSkin || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return
+  m.userData.bfSkin = true
+  const d = dead ? SKIN.dead : SKIN
+  const uni = { bfSkin: { value: new THREE.Vector4(1, d.translucency, d.oil, 0) }, bfTransColor: { value: new THREE.Color(d.transColor) } }
+  m.userData.bfSkinUniforms = uni
+  if (simple) (m as THREE.MeshStandardMaterial).defines = { ...(m as THREE.MeshStandardMaterial).defines, BF_SKIN_SIMPLE: '' }
+  // &skindebug: show the per-vertex data (red = thinness, green = oiliness)
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('skindebug')) (m as THREE.MeshStandardMaterial).defines = { ...(m as THREE.MeshStandardMaterial).defines, BF_SKIN_DEBUG: '' }
+  const prev = m.onBeforeCompile
+  m.onBeforeCompile = (s, r) => {
+    prev.call(m, s, r)
+    Object.assign(s.uniforms, uni)
+    // expand the lights chunk now: High / Ultra's cascaded shadows install their own version of it
+    patchSkinShader(s, THREE.ShaderChunk.lights_fragment_begin)
+  }
+  const key = m.customProgramCacheKey.bind(m)
+  m.customProgramCacheKey = () => key() + (simple ? '|bfskin-s' : '|bfskin')
+  m.needsUpdate = true
+}
+
+/** Phones get the simple version. */
+export const simpleSkin = (tier: TierName): boolean => tier === 'low' || tier === 'medium'
+
+/** Give every skin mesh under root its skin data and the skin material. Safe to call again (late LOD meshes). */
+export function applySkin(root: THREE.Object3D, tier: TierName, opts: { dead?: boolean } = {}): number {
+  root.updateMatrixWorld(true)
+  let eye: [number, number, number] | null = null
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh
+    if (!eye && m.isSkinnedMesh && /eyes/.test((m.material as THREE.Material).name) && !/_lod|_far/.test(m.name)) {
+      m.geometry.computeBoundingBox()
+      const c = m.geometry.boundingBox!.getCenter(new THREE.Vector3())
+      eye = [c.x, c.y, c.z]
+    }
+  })
+  let n = 0
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh
+    if (!m.isSkinnedMesh) return
+    const mats = Array.isArray(m.material) ? m.material : [m.material]
+    if (!mats.some(isSkin)) return
+    skinData(m, /_lod|_far/.test(m.name) ? null : eye)
+    for (const x of mats) if (isSkin(x)) { skinMaterial(x, simpleSkin(tier), opts.dead); n++ }
+  })
+  return n
+}

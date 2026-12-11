@@ -1,6 +1,7 @@
 // One Blighthold session in Thornwick: everything made here is tracked and freed by dispose().
 // Step 10: the first playable shell. A placeholder square, the villager with a placeholder sword,
 // five of the dead walking in through the gate. Later phases replace each piece.
+import { applySkin } from './skin.ts'
 import * as THREE from 'three'
 import { Tracker } from './memory.ts'
 import { FpsPlayer } from '../engine/fps.ts'
@@ -127,6 +128,7 @@ export class World {
     this.reflections.bake(this.app.stage.renderer)
     this.village.fires.release()
     await this.hero.load()
+    applySkin(this.hero.c.root, this.app.tierName) // Step 30: skin shading (before the probe / shadow patches chain on)
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
@@ -134,11 +136,12 @@ export class World {
       const [id, kind] = KINDS[i % KINDS.length]
       const d = await Dead.load(id, kind)
       this.tracker.add(this.root, d.c.root)
+      applySkin(d.c.root, this.app.tierName, { dead: true })
       this.probes?.apply(d.c.root)
       this.shadows.setup(d.c.root)
       this.shadows.blob(d.c.root)
       // tier LOD distances; late .lod/.far meshes get the probe and shadow patches as they arrive
-      d.lod = new CharacterLod(d.c, this.app.tier.lodFade, (m) => { this.probes?.apply(m); this.shadows.setup(m) })
+      d.lod = new CharacterLod(d.c, this.app.tier.lodFade, (m) => { applySkin(m, this.app.tierName, { dead: true }); this.probes?.apply(m); this.shadows.setup(m) })
       d.lodDist = this.app.tier.lod
       this.spawn(d, i)
       this.dead.push(d)

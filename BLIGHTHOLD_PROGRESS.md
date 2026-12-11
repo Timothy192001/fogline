@@ -31,8 +31,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 26 | Light phase check | NEEDS PHONE TEST | d66e71e | Enter Blighthold on your phone and walk from the gate to the square. Does the night look dark but readable, and do the torches flicker nicely? (All spots x tiers shot, contact sheet; High/Ultra were over budget from shadows drawn twice per frame: fixed, now High 917k/502, Ultra 2.5M/813 worst) |
 | 27 | Forge setup for Blighthold | DONE | c13a284 | tools/forge/blight.py medieval painters via opt-in style flag; test recipe builds into public/blight/models (full/lod/far + per-tier map, within budget); WW1 zombie_runner GLBs byte-identical before/after |
 | 28 | The cast list (recipes) | DONE | 692d41d | 24 recipes (2 player looks, 8 Watch, 6 survivors, 8 dead) with scars and teeth; budgets fitted at build time; lineup in reference/blight/28 |
-| 29 | Skin texture density and the hero set | DONE |  | 2048 skin + KTX2 High set for all 24; player Ultra hero set (face 51-55, hands 57-71 texels/cm); numbers in LOOK_BIBLE; size ok |
-| 30 | Skin shader | TODO |  |  |
+| 29 | Skin texture density and the hero set | DONE | 0ac262e | 2048 skin + KTX2 High set for all 24; player Ultra hero set (face 51-55, hands 57-71 texels/cm); numbers in LOOK_BIBLE; size ok |
+| 30 | Skin shader | DONE |  | Ears, nostrils and finger edges glow red against a light behind; studio face reads as skin; Medium uses a cheap wrap-only version (NEEDS PHONE TEST) |
 | 31 | Pores and micro detail | TODO |  |  |
 | 32 | Hands and fingernails, part 1: geometry and texture | TODO |  |  |
 | 33 | Hands and fingernails, part 2: material | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 29/130
+Done: 30/130

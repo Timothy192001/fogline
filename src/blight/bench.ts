@@ -11,11 +11,12 @@ import { cutout, liveAa } from './post.ts'
 import type { BlightApp } from './app.ts'
 import { CAST } from './cast.ts'
 import { loadCast } from './castload.ts'
+import { applySkin } from './skin.ts'
 import type { TierName } from './tiers.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge'
 export const BENCH_VIEWS: BenchView[] = ['full', 'bust', 'hand', 'nails', 'eye', 'mouth', 'fabric', 'edge']
-export type BenchLight = 'studio' | 'moon' | 'torch'
+export type BenchLight = 'studio' | 'moon' | 'torch' | 'backlit'
 
 /** A view: where the camera looks, from which direction, how far. */
 export interface Framing { target: THREE.Vector3; dir: THREE.Vector3; dist: number }
@@ -69,8 +70,9 @@ function personViews(model: THREE.Object3D, bones: Map<string, THREE.Bone>): Par
 function forgePerson(id: string, label: string, url: string): BenchItem {
   return {
     id, label,
-    async make(t) {
+    async make(t, tier) {
       const c = await loadCharacter(url, { lod: false })
+      applySkin(c.root, tier, { dead: /zombie|dead/.test(url) })
       t.track(c.root)
       return { object: c.root, views: personViews(c.root, c.bones) }
     },
@@ -83,6 +85,7 @@ function castPerson(id: string, label: string): BenchItem {
     id, label,
     async make(t, tier) {
       const c = await loadCast(id, tier, { lod: false })
+      applySkin(c.root, tier, { dead: id.startsWith('dead_') })
       t.track(c.root)
       return { object: c.root, views: personViews(c.root, c.bones), note: c.set }
     },
@@ -93,10 +96,11 @@ function castPerson(id: string, label: string): BenchItem {
 function heroWithSword(): BenchItem {
   return {
     id: 'hero', label: 'Hero with sword',
-    async make(t) {
+    async make(t, tier) {
       const g = new THREE.Group()
       const h = new Hero(t, g)
       await h.load()
+      applySkin(h.c.root, tier)
       for (let i = 0; i < 30; i++) h.pose(1 / 30)
       g.updateMatrixWorld(true)
       const views = personViews(g, h.c.bones)
@@ -310,7 +314,7 @@ export class Bench {
     b('◀', () => void this.show((this.index + BENCH_ITEMS.length - 1) % BENCH_ITEMS.length))
     b('▶', () => void this.show((this.index + 1) % BENCH_ITEMS.length))
     for (const v of BENCH_VIEWS) b(v, () => this.frame(v))
-    for (const l of ['studio', 'moon', 'torch'] as BenchLight[]) b(l, () => this.setLight(l))
+    for (const l of ['studio', 'moon', 'torch', 'backlit'] as BenchLight[]) b(l, () => this.setLight(l))
     for (const tr of ['low', 'medium', 'high', 'ultra']) b(tr[0].toUpperCase() + tr.slice(1), () => { const q = new URLSearchParams(location.search); q.set('tier', tr); q.set('bench', BENCH_ITEMS[this.index].id); q.set('view', this.view); location.search = q.toString() })
     const label = document.createElement('span'); label.className = 'bench-label'; label.style.cssText = 'color:#ccc;padding:5px'; el.append(label)
     this.t.track(el)
@@ -367,6 +371,14 @@ export class Bench {
       dl(0x9fb3d9, 1.1, -2, 4, -3, true)
       this.lights.add(new THREE.HemisphereLight(0x1d2533, 0x0b0b0c, 0.25))
       this.scene.environmentIntensity = 0.05
+    } else if (l === 'backlit') {
+      // a torch just behind the subject (follows the view: update() keeps it behind the target), a dim moon fill in
+      // front: shows light through ears, nostrils and fingers (Step 30)
+      const p = new THREE.PointLight(0xff9a4a, 3, 3, 2)
+      this.torch = p; this.lights.add(p)
+      dl(0x9fb3d9, 0.25, 1.5, 2.5, 3)
+      this.lights.add(new THREE.HemisphereLight(0x10141c, 0x080606, 0.12))
+      this.scene.environmentIntensity = 0.03
     } else {
       const p = new THREE.PointLight(0xff9a4a, 6, 6, 2); p.position.set(0.5, 1.5, 0.7)
       if (this.app.tier.shadowMap) { p.castShadow = true; p.shadow.mapSize.set(512, 512); p.shadow.bias = -0.002 }
@@ -412,7 +424,13 @@ export class Bench {
     cam.near = Math.max(0.002, this.dist * 0.05); cam.updateProjectionMatrix()
     cam.position.copy(this.target).addScaledVector(d, this.dist)
     cam.lookAt(this.target)
-    if (this.torch) this.torch.intensity = 6 * (0.85 + 0.1 * Math.sin(this.time * 9) + 0.05 * Math.sin(this.time * 23.7))
+    const flick = 0.85 + 0.1 * Math.sin(this.time * 9) + 0.05 * Math.sin(this.time * 23.7)
+    if (this.torch && this.light === 'backlit') {
+      const back = this.target.clone().sub(this.camera.position).setY(0).normalize()
+      const side = new THREE.Vector3(-back.z, 0, back.x)
+      this.torch.position.copy(this.target).addScaledVector(back, Math.max(0.18, Math.min(0.4, this.dist * 0.6))).addScaledVector(side, 0.04).add(new THREE.Vector3(0, 0.03, 0))
+      this.torch.intensity = 3 * flick
+    } else if (this.torch) this.torch.intensity = 6 * flick
   }
 
 
