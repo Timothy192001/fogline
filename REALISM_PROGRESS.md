@@ -491,7 +491,8 @@ medieval knights". Done with the Blighthold plan's own people (Steps 28, 52.5, 5
 Pictures: `reference/realism/13-knights/kit.jpg` (knight, captain, spearman, crossbowman), `fight.jpg` (the Watch
 cutting down the dead at the gate, phone, Medium).
 
-Checks: types clean, 126/126 tests, size ok, perf all 14 views pass, memcheck ok (83 -> 42 MB after leaving),
+Checks: types clean, 126/126 tests, size ok, perf all 14 views pass, memcheck ok (83 -> 42 MB after leaving; with
+Stage 14 run as `PLAY_MS=45000 npm run memcheck`, 91 -> 77 MB: at 20 s the first visit is still loading),
 Blighthold playtest no errors (365k triangles / 225 draws on phone Medium with the Watch), fight test 5/5 dead killed.
 
 ## Stage 14: more real people, smoother movement, more detail (Dec 12)
@@ -516,3 +517,6 @@ Blighthold playtest no errors (365k triangles / 225 draws on phone Medium with t
   at a slant).
 
 Pictures: `reference/realism/14-people/ww1-squad.jpg`, `modern-dead.jpg` (the five new modern dead in the middle).
+
+Checks (Stage 14, with 13): types clean, 126/126 tests, size ok, perf all 14 views pass (stand 407k / 225),
+memcheck ok, phone controls ok, Blighthold playtest no errors (378k / 250 on phone Medium), Holdfast play no errors.
