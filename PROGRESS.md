@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 100: Release candidate (no deploy)
+Next up: Milestone 4 gate: Tim plays the release candidate and decides about deploying
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -104,8 +104,8 @@ Next up: Step 100: Release candidate (no deploy)
 | 97 | Performance pass | NEEDS PHONE TEST | see git log | 6 busy perf views added (round20, gas, boss, burn20, fogwall, stand-def), all under 480k/270 at Medium (after merging the graphics chat: worst burn20 443k/255); Low is 20-30% lighter. Shadow LOD (near characters and the Mudborn cast from simpler models), merged fire logs, lighter far helmets, capped limb pieces and wound marks, per-tier LOD and animation tables in QUALITY, 6 fewer zombies alive while the Mudborn is up. Phone test: Graphics Medium, reach round 15-20 (or Last Stand with all defences) and check ?debug fps stays about 30+; then Low should feel clearly smoother. |
 | 98 | Balance and bug bash | NEEDS PHONE TEST | see git log | PHONE: play Last Stand on Hot Sector and count the men lost each night (3+ a night: the game is too hard; 0-1: the simulator is too harsh), and check Hold the Line on Hot Sector feels like about 12-18 rounds without upgrades. Sim gets a "typical" phone player (fewer hits, slower aim, lapses, panic up close) and a Last Stand campaign sim (tools/stand-sim.ts, `npm run sim -- stand 20`). Hold the Line on target with no number changed: Hot typical median 13 [10 16], with upgrades median 26; Quiet 34; Salient with upgrades 9. Last Stand GAP: Hot typical wins 0/20 (target ~1 in 3; Quiet 30%, Hot good player 10%) even after tuning ammo use 12/2 -> 6/1, night toughness 1.5 -> 1, a new man every 2nd night, nest runners from night 8; the campaign sim leaves out defences, traps, MGs, grenades, the searchlight and more, so it is likely harsher than the game (reference/balance.md). Bug bash with ?debug, both modes, every day-screen tab: no exceptions; fixed debug keys clashing with game keys (now Shift+M / G / X / I / F) |
 | 99 | Tests and docs | DONE | see git log | rules/coverage.test.ts fails if any rules file has no test (70 files covered); captions for the Step 94 sounds (gasbag, static, fuse, build, grind); How to play covers Hold the Line, Last Stand, difficulty and medals; HANDOFF gains a Milestone 4 overview with ?debug test steps; CREDITS.md checked: no new assets in M4. |
-| 100 | Release candidate (no deploy) | TODO | | |
-Done: 99/100
+| 100 | Release candidate (no deploy) | DONE | see git log | check, test (102 files), build, perf (Medium and Low) and package all pass. fogline-web.zip 552 files, 131.6 MB (114 MB of it Blighthold), under itch.io's 1000 files / 500 MB; tools/iframe-check.cjs loads it from a sub-folder iframe: 0 missing files, 0 errors, first load 22.7 MB, title ready in 16 s headless. tools/shots/release-set.cjs took 9 shots into reference/release/ (title, mode, round 10, crate, bench, Mudborn, Last Stand day, raid, dawn). RELEASE_NOTES.md: what's in, how to play both modes, known limits, phone tests. Not deployed. |
+Done: 100/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

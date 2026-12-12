@@ -993,6 +993,14 @@ as the Realism one is, so High keeps full shadows; below High the Realism proxie
 shadowlod.ts the Mudborn. After the merge, at Medium: round20 419k/233, gas 390k/223, boss 429k/218, burn20 443k/255,
 fogwall 390k/211, stand-def 431k/246, mid5 367k/203; `--quality low` passes too.
 
+**Release candidate (Step 100):** `RELEASE_NOTES.md` (what Fogline has, how to play each mode, known limits, what to
+test on a phone). `npm run release:iframe` (tools/iframe-check.cjs) unzips fogline-web.zip (or serves dist/), serves it
+under /game/sub/ inside an iframe, waits for Play, and fails on any 4xx or failed request, page error, absolute address
+in index.html, or a zip over itch.io's 1000 files / 500 MB. `npm run release:shots -- --port P` (with `npx vite preview
+--port P` running; tools/shots/release-set.cjs, about 7 minutes) takes the 9 shots in reference/release/ through
+`window.fogline` without ?debug, each checked against the state it names (`--only`, `--out`, `--scale`, `--view`).
+Not deployed: Tim decides.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
