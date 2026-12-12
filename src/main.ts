@@ -22,6 +22,26 @@ if (mode === 'blight') {
     bar.textContent = 'Blighthold could not load. Tap Back.'
     throw err
   })
+} else if (mode === 'holdfast' || mode === 'chronicle' || mode === 'endure') {
+  // Genre plan Step A1 (lane: routes): each new mode is its own chunk, loaded only once picked
+  boot.hidden = true
+  const quit = () => location.replace('?')
+  const title = mode === 'holdfast' ? 'Holdfast' : mode === 'chronicle' ? 'The Chronicle' : 'Endure'
+  const panel = document.createElement('div')
+  panel.className = 'overlay title'
+  panel.innerHTML = `<section class="panel menu"><h1>${title}</h1><p class="sub">Loading…</p><div class="main"><button class="big" disabled style="--p:0">Loading… 0%</button><button data-a="back">Back</button></div></section>`
+  const bar = panel.querySelector<HTMLButtonElement>('.big')!
+  const progress = (f: number) => { bar.textContent = `Loading… ${Math.round(f * 100)}%`; bar.style.setProperty('--p', String(f)) }
+  panel.querySelector('[data-a=back]')!.addEventListener('click', quit)
+  ui.append(panel)
+  const host = { canvas, ui, settings, progress, quit }
+  const enter = mode === 'holdfast' ? import('./eras/modern/mode.ts').then((m) => m.enterHoldfast(host))
+    : mode === 'chronicle' ? import('./chronicle/mode.ts').then((m) => m.enterChronicle(host))
+      : import('./genre/placeholder.ts').then((m) => m.enterEndure(host))
+  void enter.then(() => panel.remove(), (err) => {
+    bar.textContent = `${title} could not load. Tap Back.`
+    throw err
+  })
 } else if (new URLSearchParams(location.search).has('lineup')) {
   void import('./game/lineup.ts').then((m) => m.runLineup(canvas, ui)).then(() => { boot.hidden = true })
 } else try {
