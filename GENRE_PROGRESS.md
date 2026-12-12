@@ -1,7 +1,7 @@
 # Genre progress
 Plan: GENRE_MASTER_PLAN.md
 Branch: claude/genre
-Next up: Phases D, E, F wait for Fogline Steps 87-89 (R4 gate closed); then G1
+Next up: G1 Music and sound hooks (Holdfast parts first; Phases D, E, F BLOCKED (gate) until Fogline Steps 87-89 are done)
 
 ## Baseline (Step 0.1, Dec 12 2026, main at aec73ac)
 - npm run check: exit 0. npm test: 87/87 test files passed. npm run build: exit 0 (entry chunk index 1,425.30 kB / 444.00 kB gzip; blight mode chunk 260.13 kB).
@@ -49,39 +49,39 @@ Next up: Phases D, E, F wait for Fogline Steps 87-89 (R4 gate closed); then G1
 | C16 | Leaders | NEEDS PHONE TEST | 7474e06 | Leaders picked in the Roster (Make leader / Step down); a demoted leader sulks (-10 morale for 2 days). Market Stall trades 3:1 (trader every 3 days 2:1). Armoury crafts ammo; Field Clinic cures below 70%; Sniper Roost gives the hunting rifle. Fixed a deadlock: Power research now lights the street lamps instead of gating the Generator. NEEDS PHONE TEST: open Roster, make a survivor leader, trade at the Market Stall with one thumb. |
 | C17 | Holdfast campaign loop, saves and screens | NEEDS PHONE TEST | 716e21c | Holdfast card: Continue (day, difficulty) or a New campaign on Quiet / Hard / Dire (tap twice to end a saved one). Each dawn runs the day, saves to fogline.holdfast.v1 and shows the day screen: report, stock with days left, people, build queue, research, a Ridgeway map (outposts, nests, the next swarm's side) with the countdown, and tonight's omens (Blood Moon, Hungry Dead, Bad Powder, Scattered Supplies are read by Holdfast). The save now also keeps the walls (tier, hp, floodlights) and searched containers; a reload starts at that dawn with past swarms done. Win / lose end screen with days, swarms, nests, saved and lost by name and an epitaph line; the save is cleared. Dire: no radio warnings for prowlers or Nightrunners. Debug keys (?debug): N skips to the next dawn (swarms on the way count as held), K breaks the desk. Checked in the browser: a debug Quiet campaign reached the win on day 30, a Dire one lost, and leave + Continue restored the save exactly. Shots reference/genre/C17/. PHONE TEST: start a Quiet campaign, play to the first dawn, tap Start the day; leave and Continue. |
 | C18 | Phase C gate | NEEDS PHONE TEST | this commit | Holdfast is ready: its card shows on the mode screen (GENRE.modes.holdfast.ready = true; modes.test updated). R8 checks: check, 122/122 tests, build, perf, genre:perf, genre:memcheck (flat), touch-layout (all clear), genre:phone (hold, crowd, holdfast, placeholders ok; Fogline's Last Stand route hit 272 draws once (budget 270) after main's new blood marks, then 259 on the rerun: not genre code, worth watching). Phase C merged into main. NEEDS PHONE TEST: Play Holdfast to the first swarm (use Quiet). Can you build a wall and a Bunkhouse in Plan mode with one thumb, and does the swarm feel scary but fair? |
-| D1 | Endure mode switch | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D2 | Needs with four levels | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D3 | Heat map | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D4 | Wounds by facing and infection | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D5 | Red Night | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D6 | World events | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D7 | Building and base | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D8 | Loot that runs out | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D9 | Stragglers | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D10 | Endure HUD and day screen | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D11 | End and score | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D12 | Endure in the simulator | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| D13 | Phase D gate | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E1 | Chronicle rules and save | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E2 | Chapter flow | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E3 | WW1 chapter from existing content | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E4 | WW2 map: Valmont Crossroads | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E5 | WW2 weapons | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E6 | WW2 dead | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E7 | WW2 chapter | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E8 | Modern chapter from Holdfast | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E9 | Medieval chapter (Blighthold) hook | TODO |  | also needs BLIGHTHOLD_PROGRESS.md Step 120 not TODO (TODO on Dec 12) |
-| E10 | Listener scenes | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E11 | Shards and unlocks | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E12 | Chronicle balance in the simulator | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E13 | Chronicle screens pass | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| E14 | Phase E gate | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| F1 | Era Rounds | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| F2 | Director in Hold the Line | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| F3 | Director in Last Stand nights | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| F4 | Director in Endure, Holdfast and Chronicle arrivals | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| F5 | Omens everywhere | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
-| F6 | Phase F gate | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D1 | Endure mode switch | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D2 | Needs with four levels | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D3 | Heat map | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D4 | Wounds by facing and infection | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D5 | Red Night | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D6 | World events | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D7 | Building and base | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D8 | Loot that runs out | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D9 | Stragglers | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D10 | Endure HUD and day screen | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D11 | End and score | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D12 | Endure in the simulator | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| D13 | Phase D gate | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E1 | Chronicle rules and save | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E2 | Chapter flow | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E3 | WW1 chapter from existing content | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E4 | WW2 map: Valmont Crossroads | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E5 | WW2 weapons | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E6 | WW2 dead | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E7 | WW2 chapter | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E8 | Modern chapter from Holdfast | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E9 | Medieval chapter (Blighthold) hook | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E10 | Listener scenes | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E11 | Shards and unlocks | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E12 | Chronicle balance in the simulator | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E13 | Chronicle screens pass | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| E14 | Phase E gate | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| F1 | Era Rounds | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| F2 | Director in Hold the Line | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| F3 | Director in Last Stand nights | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| F4 | Director in Endure, Holdfast and Chronicle arrivals | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| F5 | Omens everywhere | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
+| F6 | Phase F gate | BLOCKED (gate) |  | R4 gate (rechecked after Phase C): PROGRESS.md shows Fogline Steps 87 Difficulty, 88 End screens, 89 Hold the Line extras as TODO. Starts when they are done or Timothy says the Fogline chat has stopped. |
 | G1 | Music and sound hooks | TODO |  |  |
 | G2 | Accessibility for new UI | TODO |  |  |
 | G3 | Performance pass | TODO |  |  |
