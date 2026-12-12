@@ -19,7 +19,7 @@ const stock = { ammo: 2 }
 assert.equal(roundsLeft(g, stock.ammo), 2 * FIGHT.roundsPerAmmo)
 assert.ok(startReload(g, pistol, stock.ammo))
 assert.equal(tickGunner(g, pistol, pistol.reload + 0.01, stock), 'loaded')
-assert.equal(g.mag, 15); assert.equal(stock.ammo, 0); assert.equal(g.loose, 5)
+{ const units = Math.ceil(15 / FIGHT.roundsPerAmmo); assert.equal(g.mag, 15); assert.equal(stock.ammo, 2 - units); assert.equal(g.loose, units * FIGHT.roundsPerAmmo - 15) }
 // nothing left: no reload
 g.mag = 0; g.loose = 0
 assert.equal(startReload(g, pistol, 0), false)

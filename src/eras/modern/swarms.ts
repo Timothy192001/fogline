@@ -12,8 +12,8 @@ export const SWARMS = {
   jitterGameHours: 6,
   /** Swarms arrive at night: this hour of their day, plus or minus the jitter. */
   arriveHour: 23,
-  size: { base: 20, perSwarm: 14 },
-  finalMul: 3,
+  size: { base: 10, perSwarm: 4 }, // G4 balance (was 20 + 14 a swarm, final x3): see reference/genre/balance.md
+  finalMul: 1.6,
   prowlersFromDay: 8,
   prowlerSize: [3, 5] as [number, number],
   prowlerChancePerNight: 0.35,
@@ -108,5 +108,22 @@ export function sleepersTurned(doorSec: number, sleepers: number): number {
 }
 
 /** Tim: holding a swarm (C12.4) and how the Holdfast falls. */
-export const HOLD = { moraleHeld: 10, moraleDays: 2, standingPerFighter: 25, commandDeskHp: 2000 }
+/** Tim: holding a swarm. deskMendPerDay: the Command Desk's health patched back each dawn; deskPerRepairPt: more for
+ *  each repair point the Workshop and mechanics made that day. */
+export const HOLD = { moraleHeld: 10, moraleDays: 2, standingPerFighter: 25, commandDeskHp: 2000, deskMendPerDay: 300, deskPerRepairPt: 10 }
 export function holdfastFallen(o: { deskHp: number; alive: number }): boolean { return o.deskHp <= 0 || o.alive <= 0 }
+
+/** Tim: letting a swarm in. releasePerSec = how many step out of the dark each second; maxAlive = how many of a
+ *  swarm walk at once (the rest wait their turn: phones); runnerShare = how many are runners. */
+export const SWARM_RUN = { releasePerSec: 2.5, maxAlive: 110, runnerShare: 0.15, spreadM: 4 }
+
+/** Tim: guards (the Guard job) shoot from the walls during a swarm: kills a second each, and rounds a kill (from the
+ *  colony's ammo; with none they only watch). */
+export const GUARDS = { killsPerSec: 0.15, roundsPerKill: 3 }
+
+/** How many the guards kill this step (a whole number; `carry` keeps the fraction between steps). */
+export function guardKills(guards: number, dt: number, carry: number): { kills: number; carry: number } {
+  const want = carry + guards * GUARDS.killsPerSec * dt
+  const kills = Math.floor(want)
+  return { kills, carry: want - kills }
+}

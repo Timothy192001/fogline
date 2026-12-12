@@ -7,7 +7,9 @@
 import * as THREE from 'three'
 import type { Tracker } from '../../genre/track.ts'
 import { CLOCK } from '../../genre/clock.ts'
-import { swarmWarning, prowlersTonight, HOLD, HOLDFAST_DIFFICULTY, type Swarm } from './swarms.ts'
+import { swarmWarning, prowlersTonight, HOLD, HOLDFAST_DIFFICULTY, SWARM_RUN, GUARDS, guardKills, type Swarm } from './swarms.ts'
+import { FIGHT } from './fight.ts'
+export { SWARM_RUN }
 import { newSiege, siegeStep, wallBoxes, openPiles, killedAt, upgradeWall, repairWall, nextTier, bunkStep, doorOf, sleepersPer, SIEGE, type Siege, type WallSeg, type Bunk } from './siege.ts'
 import { makeDead, goTo, alive, type Dead } from './deadsim.ts'
 import { swarmKind, bloaterWalls } from './specials.ts'
@@ -17,9 +19,6 @@ import { HOLDFAST, entries, type Side } from './ridgeway.ts'
 import { calendarOf, swarmOver, omenEffect, type HoldfastSave, type SavedWall } from './campaign.ts'
 import type { DeadId } from './dead.ts'
 
-/** Tim: letting a swarm in. releasePerSec = how many step out of the dark each second; maxAlive = how many of a
- *  swarm walk at once (the rest wait their turn: phones); runnerShare = how many are runners. */
-export const SWARM_RUN = { releasePerSec: 2.5, maxAlive: 110, runnerShare: 0.15, spreadM: 4 }
 
 /** Tim: the walls' colours by tier, and the desk. */
 export const WALL_LOOK = {
@@ -123,6 +122,7 @@ export class SwarmRun {
     const due = this.cal.find((s) => !this.done.has(s.index) && h >= s.at)
     if (due && (!this.current || this.current.swarm !== due)) this.start(due)
     if (this.current) this.release(dt)
+    if (this.current) this.guardsShoot(dt)
     // prowlers: small runner groups some nights (TAB raiders), from day 8
     const day = Math.floor(h / 24) + 1
     if (o.night && this.prowlNight !== day && h % 24 >= 22) {
@@ -191,6 +191,40 @@ export class SwarmRun {
       if (this.current?.swarm === s) { for (const d of this.current.members) if (alive(d)) { d.hp = 0; d.deadT = 0 }; this.current = null }
       this.done.add(s.index)
       for (const l of swarmOver(this.h.save, s, true, this.h.save.colony.people.map((p) => p.name), this.siege.deskHp)) this.h.say(l)
+    }
+  }
+
+  /** G4: guards on the walls shoot the swarm's dead nearest the desk (colony ammo). */
+  private guardCarry = 0
+  private guardsShoot(dt: number): void {
+    const c = this.h.save.colony
+    const guards = c.people.filter((p) => p.job === 'guard' && p.injured < 60).length
+    if (!guards || c.stock.ammo * FIGHT.roundsPerAmmo < GUARDS.roundsPerKill) return
+    const g = guardKills(guards, dt, this.guardCarry)
+    this.guardCarry = g.carry
+    for (let i = 0; i < g.kills; i++) {
+      let best: Dead | null = null, bd = Infinity
+      for (const d of this.current!.members) if (alive(d)) { const k = Math.hypot(d.x - this.siege.desk.x, d.z - this.siege.desk.z); if (k < bd) { bd = k; best = d } }
+      if (!best) return
+      best.hp = 0; best.deadT = 0
+      this.killed(best)
+      c.stock.ammo = Math.max(0, c.stock.ammo - GUARDS.roundsPerKill / FIGHT.roundsPerAmmo)
+    }
+  }
+
+  /** G3 perf view: the last swarm at its peak now: `n` of its dead (up to maxAlive) in a ring 2-18 m outside the
+   *  yard, walking in. Debug and perf only. */
+  benchFinal(n = SWARM_RUN.maxAlive): void {
+    const s = this.cal.find((x) => x.final)
+    if (!s || this.current) return
+    this.start(s)
+    const c = this.current!
+    const y = HOLDFAST.yard, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2
+    for (let i = 0; i < Math.min(n, SWARM_RUN.maxAlive) && c.queue > 0; i++) {
+      const d = this.spawnOne(s.sides[i % s.sides.length], swarmKind(30, this.h.rnd()))
+      const a = this.h.rnd() * Math.PI * 2, r = 2 + this.h.rnd() * 16
+      d.x = cx + Math.sin(a) * ((y.x1 - y.x0) / 2 + r); d.z = cz + Math.cos(a) * ((y.z1 - y.z0) / 2 + r)
+      c.members.add(d); c.queue--
     }
   }
 

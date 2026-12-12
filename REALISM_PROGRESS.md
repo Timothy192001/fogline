@@ -21,6 +21,7 @@ stays out of its way: new files where possible, small and marked changes in shar
 | 8 | Gore, decals and damage | DONE, live | Fogline: blood on walls behind hits, pools under the dead, blood dries; Gore: Full only |
 | 9 | Final polish, performance pass and credits | DONE, live | All checks pass; contact sheet `reference/realism/final/contact.jpg` |
 | 10 | Zombie clips from UAL2 (Stage 5's open item) | DONE, live | Zombie walk, idle, scratch attack and get-up; Fogline and Blighthold |
+| 11 | People on phones (Tim: "the people look fake") | DONE, live | Hair under helmets, folds in the uniforms, dull dead skin; Fogline |
 
 ## Stage 0: baseline (main at 2437fe6)
 
@@ -391,3 +392,36 @@ draws with no errors. Worth a look by the Blighthold chat (its gate / AI changes
 
 Not done: climbing (`ClimbUp_1m_RM` is in the pack, but Thornwick has nothing 1 m high for the dead to climb and the
 trench climb is a code-made move) and the Source-only zombie clips (paid).
+
+## Stage 11: people on phones (Dec 12)
+
+Tim, after playing on his phone: "the people look fake". Looked at phone-size, Medium-quality close-ups (in the game
+and on `?lineup` with the game's skin shading). What read as fake, most visible first:
+1. **Bald heads under the helmets.** The hair model is hidden under any helmet or cap (gear.ts: it would poke
+   through), so the back and sides of every soldier's head were bare pale skin. From behind (how you see your squad)
+   that is the first thing you notice.
+2. **Uniforms like painted bodysuits:** no folds, slightly shiny.
+3. **Zombie skin like wet plastic:** sharp highlights on every bump.
+4. Faces smooth and doll-like, hands as fists, clothes skin-tight: these are in the character models themselves.
+
+Done (`src/game/look-flesh.ts`, shader only: nothing new to download, no extra triangles or draw calls):
+- **Short back and sides** painted on the scalp wherever the hair is hidden: placed from each figure's own head
+  bone (nape up behind the ears to the temples; ears and face left alone), clipped-short stubble with skin showing
+  through, a hair colour per figure (dark brown to sandy).
+- **Folds in the uniform:** a few soft, wandering creases across the limbs and body, deeper at elbows, knees,
+  shoulders and waist (from each figure's own joints). Cloth made duller (wool, not plastic). Tuning: `CLOTH`;
+  `setFold(0..1)` turns the folds down without recompiling.
+- **Dead skin is dull** (no wet highlights).
+
+What went wrong on the way: the first folds came out as fine ribbing on the sleeves, like a knitted jumper (the
+wandering term changed too fast); found by painting the fold height as brightness, then made wider and fewer.
+The first hairline sat too high (only a thin strip under the brim); checked by painting the hair bright green.
+
+Picture: `reference/realism/11-people/before-after.jpg`.
+
+Checks: types clean, 123/123 tests, size ok, perf passes (phone Medium, all 14 views; busiest stand 426k / 239).
+
+**Honest limit.** Faces (smooth, doll-like), hands (fists) and skin-tight clothes come from the character models
+(character-forge, MakeHuman base). Shading cannot fix shapes. The next real step for people is rebuilding the
+characters: real clothing meshes with volume, better faces and textures. That is a bigger job (the forge pipeline in
+`tools/forge/`), worth doing as its own stage.

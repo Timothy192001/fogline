@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict'
 import { seeded } from '../../director/director.ts'
-import { SWARMS, swarmCalendar, nextSwarm, swarmWarning, prowlersTonight, newPile, stepPile, pileKill, PILE, sleepersTurned, holdfastFallen } from './swarms.ts'
+import { guardKills, GUARDS, SWARMS, swarmCalendar, nextSwarm, swarmWarning, prowlersTonight, newPile, stepPile, pileKill, PILE, sleepersTurned, holdfastFallen } from './swarms.ts'
 
 // schedule and size
 const cal = swarmCalendar(seeded(4))
 assert.equal(cal.length, SWARMS.schedule.length + 1)
 assert.deepEqual(cal.map((s) => s.day), [...SWARMS.schedule, SWARMS.finalDay])
-assert.equal(cal[0].size, 20)
-assert.equal(cal[1].size, 34)
+assert.equal(cal[0].size, SWARMS.size.base)
+assert.equal(cal[1].size, SWARMS.size.base + SWARMS.size.perSwarm)
 const fin = cal[cal.length - 1]
 assert.ok(fin.final)
-assert.equal(fin.size, Math.round((20 + 14 * SWARMS.schedule.length) * 3))
+assert.equal(fin.size, Math.round((SWARMS.size.base + SWARMS.size.perSwarm * SWARMS.schedule.length) * SWARMS.finalMul))
 assert.equal(fin.sides.length, 4)
 for (const s of cal) {
   if (!s.final) { assert.equal(s.sides.length, 1); assert.ok(Math.abs(s.at - ((s.day - 1) * 24 + SWARMS.arriveHour)) <= SWARMS.jitterGameHours + 1e-9) }
@@ -19,8 +19,8 @@ for (const s of cal) {
 // seeded: same seed same calendar
 assert.deepEqual(swarmCalendar(seeded(4)), cal)
 // difficulty and nests scale size
-assert.equal(swarmCalendar(seeded(4), { difficulty: 'quiet' })[0].size, 12)
-assert.equal(swarmCalendar(seeded(4), { nestsDestroyed: 1 })[0].size, 18)
+assert.equal(swarmCalendar(seeded(4), { difficulty: 'quiet' })[0].size, Math.round(SWARMS.size.base * 0.6))
+assert.equal(swarmCalendar(seeded(4), { nestsDestroyed: 1 })[0].size, Math.round(SWARMS.size.base * 0.9))
 // radio mast warns earlier
 assert.equal(swarmCalendar(seeded(4), { hoursEarlier: 4 })[0].warnAt, cal[0].warnAt - 4)
 
@@ -29,7 +29,7 @@ assert.equal(swarmWarning(cal, cal[0].warnAt - 1), null)
 const w = swarmWarning(cal, cal[0].warnAt + 1)!
 assert.equal(w.swarm.index, 0)
 assert.ok(Math.abs(w.hoursLeft - (SWARMS.warnGameHours - 1)) < 1e-9)
-assert.match(w.text, /swarm of about 20/)
+assert.match(w.text, new RegExp(`swarm of about ${SWARMS.size.base}`))
 assert.match(swarmWarning(cal, fin.warnAt + 0.5)!.text, /last swarm.*every side/)
 assert.equal(nextSwarm(cal, fin.at + 1), null)
 
@@ -64,4 +64,7 @@ assert.equal(sleepersTurned(500, 4), 4)
 assert.equal(holdfastFallen({ deskHp: 0, alive: 3 }), true)
 assert.equal(holdfastFallen({ deskHp: 10, alive: 0 }), true)
 assert.equal(holdfastFallen({ deskHp: 10, alive: 1 }), false)
+// G4: guards on the walls kill at a steady rate, keeping the fraction between steps
+{ let carry = 0, k = 0; for (let i = 0; i < 100; i++) { const g = guardKills(2, 0.1, carry); carry = g.carry; k += g.kills } assert.equal(k, Math.floor(2 * GUARDS.killsPerSec * 10 + 1e-9)) }
+assert.deepEqual(guardKills(0, 1, 0), { kills: 0, carry: 0 })
 console.log('swarms ok')

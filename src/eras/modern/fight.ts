@@ -6,7 +6,7 @@ import type { MeleeDef } from '../../game/rules/melee.ts'
 import { PLAYER_HP, type DeadPart } from './deadsim.ts'
 
 /** Tim: rounds per unit of the colony's ammo; how far a shot carries; your start gun and melee weapon. */
-export const FIGHT = { roundsPerAmmo: 10, maxRange: 90, startGun: 'pistol', startMelee: 'crowbar' }
+export const FIGHT = { roundsPerAmmo: 15, /* G4 balance (was 10) */ maxRange: 90, startGun: 'pistol', startMelee: 'crowbar' }
 
 export interface Gunner {
   mag: number

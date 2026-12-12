@@ -1793,7 +1793,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - `nails.mjs` writes a metallic-roughness map with the nail texture: clear plate 0.28 (a soft keratin shine), free edge 0.5, cuticle line 0.62, dirt 0.9 (matte). The plate is clear (alpha) over the painted pink bed; the free edge is opaque. The dead: longer nails (`deadOverhang`, the beds shrink back), cracked and split, dried blood in the base fold and soil packed in, roughness 0.72.
 - Wet hands: `wet.ts WetHands` (30 s wet, 8 s drying; rain 0.7, water 1, blood 0.85). `world.ts` wets the hero's hands in rain and on every landed cut; `applyWetHands` sets `bfSkin.w` (skin shader lowers roughness where `skinData.z`, the hand weight, is high) and the nails' roughness. Bench `&wethands`.
 
-## Realism upgrade (claude/realism, Stages 0-10 done and merged)
+## Realism upgrade (claude/realism, Stages 0-11 done and merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1830,6 +1830,9 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
   (also in the KEEP lists of trim_anims.mjs / anims.mjs). `gait.ts walkGait(b, speed, lurch)`; `zombie.ts` / blight
   `dead.ts`: `LURCH` (share on the zombie walk, scratch attack), `lurch` per zombie; Fogline knock-downs end with
   `LayToIdle` (`gettingUp`); `poses.ts shamble(..., lean)`; `?lineup` buttons for the clips (and `lineup.camera`).
+- Stage 11 (Fogline people): `look-flesh.ts` paints short hair on the scalp where gear.ts hid the hair (`uHairOn`, from
+  the Head bone), soft cloth folds (bump from the rest pose, `CLOTH`, `setFold`), dull dead skin. `?lineup` has
+  `lineup.setHeight(cam, aim)` for close-ups.
 
 ## Genre plan (claude/genre)
 
@@ -1867,6 +1870,14 @@ Lane edits so far:
 - src/genre/track.ts (genre-owned): `Tracker.disposed`, so loads that finish after leaving stop.
 - C14: src/genre/eras.ts modern pack now reads its guns from src/eras/modern/arms.ts (genre-owned file; no lane file touched). tools/genre/forge_modern.py + forge_shim/ run tools/forge/ unchanged (the shim swaps trench.outfit at import time inside the forge's own subprocesses, for recipes with a "modern" section only).
 - C14 (lane: package.json): "genre:models" script (tools/genre/model-budget.mjs, the modern models' triangle and size budget).
+- G4 (lane: package.json): "genre:sim" script (tools/genre/holdfast-sim.ts, 100 Holdfast campaigns per difficulty).
+
+Holdfast: how to try it, test hooks and debug keys (G5):
+- Play: the mode screen's Holdfast card, or `?mode=holdfast` (title card: Continue / New on Quiet, Hard, Dire / How to play). `?mode=holdfast&play` skips the card (a new Hard campaign). Save: localStorage `fogline.holdfast.v1` (saved each dawn, cleared when a campaign ends).
+- URL flags: `&debug` (keys below), `&hour=22` (start at that hour), `&tier=low|medium|high`, `&bench=crowd` (the crowd bench), `&lineup` (the modern models in a row).
+- Debug keys (with `&debug`): N skip to the next dawn (swarms on the way count as held), K break the Command Desk (a loss), J jump to just before the next swarm, 1-9 put one of each kind of dead 12 m in front of you.
+- Hooks: `window.holdfast` (the app: `enter()`, `leave()`, `slot`, `sound`), `window.genre` (`ready`, `stats()`, `view(x, y, z, lx, ly, lz)`, `app`); `genre.app.world` has `save`, `fight`, `swarm` (`benchFinal(n)`, `next()`), `night`, `plan`, `roster`, `research`, `day`, `skipDay()`.
+- Checks: `npm run genre:perf` (views in reference/genre/perf-views.json, incl. the last swarm and the breach), `npm run genre:memcheck`, `npm run genre:phone`, `npm run genre:models`, `npm run genre:sim` (balance; reference/genre/balance.md).
 
 Things Tim can change easily (genre):
 - Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
@@ -2009,3 +2020,7 @@ Things Tim can change easily (genre):
 - `World.stop()`: leaving while loading frees late arrivals and stops.
 - Medium, 60 dead, after 20 s: wall 406,600 tris / 231 draws, square 268,597 / 265. `frame-profile.cjs` reads the first frames, before the dead settle their levels.
 - Tests: `crowd.test.ts`. Notes: `reference/blight/45/`.
+- src/eras/modern/sounds.ts HOLDFAST_SOUND: which code-made sound (any name in src/engine/sfx.ts SFX) each Holdfast gun and event plays (siren for a swarm, howl for a Nightrunner's shriek), how often the nearest dead groan and how often bites sound. HOLDFAST_MUSIC: the calm and fight music layers, their loudest level, how fast they fade, how many dead near you make it a fight.
+- src/eras/modern/plan.ts PLAN.zoomStep: how much one tap of Plan mode's + / - buttons zooms.
+- src/eras/modern/balance.ts STEADY: how the balance sim's steady player plays (kill rates, skill spread, what they bring home, recruits, build order, research); npm run genre:sim prints the win rates, reference/genre/balance.md has the results. swarms.ts GUARDS: guards' kills a second and rounds a kill during a swarm; HOLD.deskMendPerDay / deskPerRepairPt: how much of the Command Desk is patched each dawn; SWARMS.size / finalMul (tuned in G4); SWARM_RUN moved here from swarmui.ts. fight.ts FIGHT.roundsPerAmmo: rounds in a unit of ammo (15). siege.ts SIEGE.deskMul: the desk's share of wall damage (0.3).
+- src/eras/modern/app.ts HOW_TO_PLAY: the lines on the Holdfast card's How to play page.

@@ -14,7 +14,7 @@ export const SIEGE = {
   height: { fence: 2.2, sandbag: 1.5, barrier: 2.1, concrete: 2.7, gate: 2.2 } as Record<WallTier | 'gate', number>,
   thick: 0.3, clawM: 1.1, deskM: 1.9, doorM: 1.6, gateHalf: 2, pileM: 3,
   /** The desk is heavy steel: each zombie does this share of its wall damage to it. */
-  deskMul: 0.5,
+  deskMul: 0.3, // G4 balance (was 0.5)
 }
 
 export interface WallSeg extends Segment {

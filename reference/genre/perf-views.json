@@ -68,5 +68,39 @@
     "js": "genre.app.world.lights.power = true; genre.app.world.lights.level = -1; genre.view(4, 1.7, 14, -6, 1.5, -12)",
     "wait": 2500,
     "shot": "reference/genre/C2/night.png"
+  },
+  {
+    "id": "holdfast-final",
+    "q": "?mode=holdfast&play&hour=22",
+    "tier": "medium",
+    "label": "Holdfast's busiest moment: the day-30 last swarm at its peak (110 dead 2-18 m round the yard, the Bulwark), at night with power, your own camera at the south fence",
+    "js": "genre.app.world.lights.power = true; genre.app.world.player.spawn(0, 11, Math.PI); genre.app.world.swarm.benchFinal(110)",
+    "wait": 4000,
+    "shot": "reference/genre/G3/final.png"
+  },
+  {
+    "id": "holdfast-final-low",
+    "q": "?mode=holdfast&play&hour=22&tier=low",
+    "tier": "low",
+    "label": "the last swarm at its peak on Low, your camera at the south fence",
+    "js": "genre.app.world.player.spawn(0, 11, Math.PI); genre.app.world.swarm.benchFinal(110)",
+    "wait": 4000
+  },
+  {
+    "id": "holdfast-breach",
+    "q": "?mode=holdfast&play&hour=22",
+    "tier": "medium",
+    "label": "the last swarm through the wall: 40 of its 110 dead inside the yard in front of you, at night with power",
+    "js": "const w = genre.app.world; w.lights.power = true; w.player.spawn(0, 11, 0); w.swarm.benchFinal(110); [...w.swarm.current.members].slice(0, 40).forEach((d, i) => { d.x = (i % 10 - 5) * 3; d.z = 4 - Math.floor(i / 10) * 3 })",
+    "wait": 3000,
+    "shot": "reference/genre/G3/breach.png"
+  },
+  {
+    "id": "holdfast-breach-low",
+    "q": "?mode=holdfast&play&hour=22&tier=low",
+    "tier": "low",
+    "label": "the breach on Low",
+    "js": "const w = genre.app.world; w.player.spawn(0, 11, 0); w.swarm.benchFinal(110); [...w.swarm.current.members].slice(0, 40).forEach((d, i) => { d.x = (i % 10 - 5) * 3; d.z = 4 - Math.floor(i / 10) * 3 })",
+    "wait": 3000
   }
 ]

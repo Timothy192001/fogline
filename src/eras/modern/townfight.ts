@@ -9,6 +9,7 @@ import type { HeatMap, HeatRoll } from '../../genre/heat.ts'
 import type { CrowdTier } from '../../genre/crowdrules.ts'
 import { modernGun, modernMelee, MODERN_THROWN, lurePulls, molotovBurn, type ModernGunId, type ModernThrownId } from './arms.ts'
 import { nextGun, pickThrown, fireWear, launch, fly, blast, type Kit, type Flying } from './kit.ts'
+import type { SoundEvent } from './sounds.ts'
 import { KIND_MIX, SPECIAL, pickKind, screechStep, hitShare, grab } from './specials.ts'
 import { WORKSHOP } from '../../game/rules/workshop.ts'
 import { TURRET, newTurret, turretStep, type Turret } from './turrets.ts'
@@ -45,6 +46,8 @@ export interface FightHost {
   blast?(x: number, z: number): number
   /** C17: tonight's omens (gun jams, the dead's speed); all 1 without. */
   omens?(): { jamMul: number; zombieSpeedMul: number }
+  /** G1: a sound by its sounds.ts event name; at (x, z), or flat (your own gun) without. */
+  sound?(name: SoundEvent, x?: number, z?: number): void
 }
 
 /** Tim: the outpost flag, the nest gas damage (per second inside the cloud), how many from a heat pack or scout. */
@@ -142,6 +145,7 @@ export class TownFight {
     // the dead move and swing
     const hits = stepDead(this.dead, dt, { px, pz, visible: o.live, night: o.night, speedMul: walkerSpeedMul(o.night) * (this.h.omens?.().zombieSpeedMul ?? 1), boxes: o.boxes, rnd: this.h.rnd, lit: o.lit })
     let dmg = 0
+    if (hits.length && o.live) this.h.sound?.('bite', px, pz)
     for (const x of hits) {
       if (x.kind !== 'listener') { dmg += x.damage; continue }
       // a Listener's grab: a knife saves you once (and kills it); without one it is the end
@@ -171,10 +175,10 @@ export class TownFight {
       }
       if (this.stunT > 0) this.gunner.cool = Math.max(this.gunner.cool, this.stunT)
       const f = trigger(this.gunner, def, c.fire, c.firePressed)
-      if (f.shot && fireWear(this.h.kit, this.gun, this.h.rnd() / (this.h.omens?.().jamMul ?? 1))) { this.gunner.cool = WORKSHOP.clearSec; this.h.say(`${def.name} jammed: clearing it`) }
+      if (f.shot && fireWear(this.h.kit, this.gun, this.h.rnd() / (this.h.omens?.().jamMul ?? 1))) { this.gunner.cool = WORKSHOP.clearSec; this.h.say(`${def.name} jammed: clearing it`); this.h.sound?.('jam') }
       else if (f.shot) this.shoot(o.cam, o.survivor, o.boxes, px, pz)
-      if (f.empty) { if (!startReload(this.gunner, def, this.h.colony.stock.ammo)) this.h.say('Out of ammo: use melee (or bring some home)') }
-      if (c.melee && swing(this.gunner, modernMelee(this.h.kit.melee))) { o.survivor.act('Melee_Hook', 0.5, 1.3); this.sinceAct = 0 }
+      if (f.empty) { if (startReload(this.gunner, def, this.h.colony.stock.ammo)) this.h.sound?.('reload'); else this.h.say('Out of ammo: use melee (or bring some home)') }
+      if (c.melee && swing(this.gunner, modernMelee(this.h.kit.melee))) { o.survivor.act('Melee_Hook', 0.5, 1.3); this.sinceAct = 0; this.h.sound?.('swing') }
       if (blowLands(this.gunner, dt)) this.blow(px, pz, o.survivor.heading)
     }
     o.survivor.face = o.live && (this.sinceAct < 0.9 || c.aim) ? Math.atan2(-Math.sin(p.yaw), -Math.cos(p.yaw)) : null
@@ -205,6 +209,7 @@ export class TownFight {
     cam.getWorldDirection(this.v)
     sv.hand(this.flash.position).addScaledVector(this.v, 0.35)
     this.flashT = 0.05
+    this.h.sound?.('gun')
     const range = Math.min(def.range, FIGHT.maxRange)
     const wall = rayBoxes(this.o, this.v, boxes, range)
     const pellets = def.pellets ?? 1
@@ -217,6 +222,7 @@ export class TownFight {
       if (nest && (!hit || nest.t < hit.t)) { this.hurtNest(nest.m.nest, shotDamage(def, 'body', nest.t), nest.m.x, nest.m.z); continue }
       if (!hit) continue
       const share = hitShare(hit.d.kind, hit.d.heading, this.o.x, this.o.z, hit.d.x, hit.d.z, hit.part)
+      if (i === 0) this.h.sound?.('hit', hit.d.x, hit.d.z)
       if (hurtDead(hit.d, shotDamage(def, hit.part, hit.t) * share)) this.killed(hit.d)
       else this.view.flinch(hit.d)
     }
@@ -229,6 +235,7 @@ export class TownFight {
   private blow(px: number, pz: number, heading: number): void {
     const m = modernMelee(this.h.kit.melee)
     for (const d of meleeDead(this.dead, px, pz, heading, m.reach, m.cone * 2, m.hits)) {
+      this.h.sound?.('meleeHit', d.x, d.z)
       if (hurtDead(d, m.damage.torso * hitShare(d.kind, d.heading, px, pz, d.x, d.z, 'body'))) this.killed(d)
       else { this.view.flinch(d); d.x += Math.sin(heading) * m.knock; d.z += Math.cos(heading) * m.knock }
     }
@@ -237,6 +244,7 @@ export class TownFight {
 
   private killed(d: Dead): void {
     this.kills++
+    this.h.sound?.(d.kind === 'bloater' ? 'burst' : 'die', d.x, d.z)
     if (d.kind === 'bloater') {
       // it bursts: a cloud of gas, and the walls beside it take a beating
       this.nests.burst(d, SPECIAL.bloater.gasM)
@@ -278,6 +286,7 @@ export class TownFight {
     this.h.root.add(mesh)
     this.flying.push({ f, mesh })
     sv.act('Punch_Cross', 0.4, 1.2); this.sinceAct = 0
+    this.h.sound?.('throw')
     this.thrown = pickThrown(k, this.thrown)
   }
 
@@ -296,6 +305,7 @@ export class TownFight {
         this.view.screams.set(d.uid, 1)
         d.swing = 0.9; d.cooldown = 1.2
         this.h.say('A Screecher screams!')
+        this.h.sound?.('screech', d.x, d.z)
       }
     }
     // thrown things in the air
@@ -307,6 +317,7 @@ export class TownFight {
         const m = new THREE.Mesh(this.fireGeo, this.fireMat); m.position.set(f.x, 0.04, f.z); m.scale.setScalar(MODERN_THROWN.molotov.fireRadius)
         this.h.root.add(m); this.fires.push({ x: f.x, z: f.z, t: 0, mesh: m })
         hear(this.dead, f.x, f.z, 15)
+        this.h.sound?.('fire', f.x, f.z)
       }
       if (ev === 'land' && f.id === 'lure') { this.lures.push({ x: f.x, z: f.z, t: 0, next: 0, mesh }); this.flying.splice(i, 1); continue }
       if (ev === 'bang') {
@@ -314,6 +325,7 @@ export class TownFight {
         for (const d of this.dead) if (alive(d)) { const b = blast(Math.hypot(d.x - f.x, d.z - f.z)); if (b > 0 && hurtDead(d, b)) this.killed(d); else if (b > 0) this.view.flinch(d) }
         if (live) dmg += blast(Math.hypot(px - f.x, pz - f.z)) * 0.4
         hear(this.dead, f.x, f.z, 70)
+        this.h.sound?.('boom', f.x, f.z)
         this.h.heat.event('shotgun', f.x, f.z)
         const b = new THREE.Mesh(this.throwGeo, this.boomMat); b.position.set(f.x, 0.6, f.z); this.h.root.add(b); this.booms.push({ mesh: b, t: 0 })
         void g
@@ -337,6 +349,7 @@ export class TownFight {
       l.mesh.visible = Math.floor(l.t * 4) % 2 === 0
       if (l.next <= 0) {
         l.next = 1
+        this.h.sound?.('lure', l.x, l.z)
         for (const d of this.dead) if (alive(d) && d.kind !== 'nightrunner' && lurePulls(l, d, l.t) && !(d.mind === 'hunt' && d.aware > 0)) { d.mind = 'hunt'; d.aware = 0.01; d.tx = l.x; d.tz = l.z }
       }
       if (l.t > MODERN_THROWN.lure.seconds) { l.mesh.removeFromParent(); this.lures.splice(i, 1) }
@@ -377,6 +390,7 @@ export class TownFight {
       v.barrel.rotation.y = v.t.yaw
       if (uid === null) continue
       const d = targets.find((q) => q.uid === uid)!
+      this.h.sound?.('turret', s.x, s.z)
       if (hurtDead(d, TURRET.damage)) this.killed(d); else this.view.flinch(d)
       hear(this.dead, s.x, s.z, TURRET_LOOK.noiseM)
     }
