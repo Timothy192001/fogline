@@ -1755,7 +1755,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
 
-## Realism upgrade (claude/realism, Stages 0-9 done and merged)
+## Realism upgrade (claude/realism, Stages 0-10 done and merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1788,6 +1788,10 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - Stage 9: final checks and contact sheet (`reference/realism/final/contact.jpg`). Open items (UAL2 zombie clips,
   barricade climbing, moans) are listed at the end of `REALISM_PROGRESS.md`. A new chat continues with:
   "Read REALISM_PROGRESS.md and the HANDOFF Realism upgrade section and continue."
+- Stage 10: UAL2 zombie clips (CC0, from OpenGameArt) added to both animation files with `tools/blight/add-clips.mjs`
+  (also in the KEEP lists of trim_anims.mjs / anims.mjs). `gait.ts walkGait(b, speed, lurch)`; `zombie.ts` / blight
+  `dead.ts`: `LURCH` (share on the zombie walk, scratch attack), `lurch` per zombie; Fogline knock-downs end with
+  `LayToIdle` (`gettingUp`); `poses.ts shamble(..., lean)`; `?lineup` buttons for the clips (and `lineup.camera`).
 
 ## Genre plan (claude/genre)
 

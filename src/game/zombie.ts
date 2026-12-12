@@ -54,6 +54,24 @@ export function rayCapsule(o: THREE.Vector3, dir: THREE.Vector3, a: THREE.Vector
   return Math.max(0, sc - Math.sqrt(r * r - d2))
 }
 
+/**
+ * Realism Stage 10: the UAL2 zombie clips (Quaternius, CC0). A share of the walkers lurch on the hunched
+ * Zombie_Walk_Fwd_Loop (arms hanging, one foot dragging) instead of Walk_Loop with arms out, stand on
+ * Zombie_Idle_Loop, and often attack with Zombie_Scratch (rear up, slam down). Every zombie knocked flat gets
+ * up with LayToIdle. Runners, Stalkers and crawlers keep their own moves.
+ */
+export const LURCH = {
+  kinds: ['shambler', 'tank', 'howler', 'gasbag'] as string[],
+  /** Share of those that lurch (by the zombie's seed); the rest keep the classic arms-out walk. */
+  share: 0.65,
+  /** Chance a lurcher's swing is the scratch; its speed puts the slam on the blow (0.38 s into the swing). */
+  scratch: 0.55,
+  scratchSpeed: 1.85,
+  /** Get-up: at most this long (s) and this share of the knock-down; the clip is sped up to fit. */
+  getUp: 0.95,
+  getUpShare: 0.6,
+}
+
 export type ZombieKind = 'shambler' | 'runner' | 'crawler' | 'tank' | 'howler' | 'gasbag' | 'stalker'
 
 let nextUid = 1
@@ -133,10 +151,15 @@ export class Zombie {
   /** Realism Stage 5: goes limp a moment after death (High tier, near, capped: engine/ragdoll.ts). */
   private rag: Ragdoll | null = null
   private ragPush = new THREE.Vector3()
+  /** Realism Stage 10: walks on the UAL2 zombie clip (LURCH). */
+  readonly lurch: boolean
+  /** Realism Stage 10: getting up off the ground with LayToIdle (the last part of a knock-down). */
+  private gettingUp = false
 
   constructor(readonly c: Character, readonly kind: ZombieKind) {
     dress(c, c.meta.gear ?? {})
     this.body = new Body(c)
+    this.lurch = LURCH.kinds.includes(kind) && this.seed < LURCH.share && !!c.clips.get('Zombie_Walk_Fwd_Loop')
     this.limbs = prepareLimbs(c)
     c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
     applyRim(c.root) // Realism Stage 1: moonlit rim so the dead separate from the dark
@@ -150,6 +173,7 @@ export class Zombie {
   private loco(): void {
     if (this.crawling) { this.body.play('Idle_Loop', 0.2); return }
     if (this.kind === 'runner' || this.kind === 'stalker') this.body.play('Sprint_Loop', 0.2, (this.kind === 'stalker' ? 1.05 : 0.9) + this.seed * 0.2)
+    else if (this.lurch) this.body.play('Zombie_Walk_Fwd_Loop', 0.25, this.speed * 0.7)
     else this.body.play('Walk_Loop', 0.25, this.speed * 0.7)
   }
 
@@ -174,6 +198,7 @@ export class Zombie {
     this.slow = 1
     this.deadT = 0
     this.stun = 0
+    this.gettingUp = false
     this.aware = 0
     this.heardS = 0
     this.howl = 0
@@ -209,7 +234,9 @@ export class Zombie {
   /** Swing at whoever is in front (the horde deals the damage). */
   attack(): void {
     this.swing = this.crawling ? 0.7 : 0.8
-    if (!this.crawling) this.body.playOnce(Math.random() < 0.5 ? 'Punch_Cross' : 'Melee_Hook', 0.12, 1.1)
+    if (this.crawling) return
+    if (this.lurch && Math.random() < LURCH.scratch) this.body.playOnce('Zombie_Scratch', 0.12, LURCH.scratchSpeed)
+    else this.body.playOnce(Math.random() < 0.5 ? 'Punch_Cross' : 'Melee_Hook', 0.12, 1.1)
   }
 
   /** Lie face down and pull along with the arms (the model tips forward inside the upright root). */
@@ -275,12 +302,15 @@ export class Zombie {
     }
     // the Stalker runs low, tipped forward (Step 53)
     if (this.kind === 'stalker' && this.alive && !this.crawling && this.stun <= 0) this.c.model.rotation.x = STALKER.lean * (this.manual ? 0.4 : 1)
-    if (this.alive && !this.manual && !this.crawling && this.swing <= 0 && this.stun <= 0) walkGait(this.body, Math.hypot(this.steerX, this.steerZ) * this.speed * this.slow)
+    if (this.alive && !this.manual && !this.crawling && this.swing <= 0 && this.stun <= 0) walkGait(this.body, Math.hypot(this.steerX, this.steerZ) * this.speed * this.slow, this.lurch)
     this.body.update(dt)
     holdSevered(this.c, this.limbs)
     const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }
     if (this.alive && this.crawling && this.swing <= 0) crawl(this.body, this.time, this.seed, arms)
-    else if (this.alive && this.swing <= 0) shamble(this.body, this.time, this.seed, this.kind === 'runner' ? 0.45 : this.kind === 'stalker' ? 0.3 : 1, arms)
+    else if (this.alive && this.swing <= 0 && !this.gettingUp) {
+      if (this.lurch) shamble(this.body, this.time, this.seed, 0, arms, 0) // Realism Stage 10: head loll and sway only
+      else shamble(this.body, this.time, this.seed, this.kind === 'runner' ? 0.45 : this.kind === 'stalker' ? 0.3 : 1, arms)
+    }
     if (this.howl > 0) { this.howl = Math.max(0, this.howl - dt); if (this.alive && !this.crawling) howlPose(this.body, this.time, Math.min(1, this.howl / 0.3, (HOWLER.scream - this.howl) / 0.25 + 0.2)) }
     if (this.alive) zombieLife(this.body, dt, cam.position, { camDist: this.camDist, crawling: this.crawling, swinging: this.swing > 0, walking: !this.manual && Math.hypot(this.steerX, this.steerZ) * this.slow > 0.05, runner: this.kind === 'runner', armsGone: arms }) // Characters: each zombie's own way of moving
     if (this.flinch > 0) {
@@ -294,15 +324,23 @@ export class Zombie {
       // knocked flat: over onto its back fast, lie there, get up over the last third
       this.stun = Math.max(0, this.stun - dt)
       const u = 1 - this.stun / this.stunLen
-      const k = this.alive ? Math.min(1, u / 0.12, (1 - u) / 0.32) : 0
+      // Realism Stage 10: the last part is the LayToIdle clip (on its back, sits up, stands) instead of tipping
+      // the stiff body back up; the code tip fades out over the clip's first moment while the clip fades in
+      const up = Math.min(LURCH.getUp, this.stunLen * LURCH.getUpShare)
+      if (this.alive && !this.gettingUp && this.stun > 0 && this.stun <= up && this.body.action('LayToIdle')) {
+        this.gettingUp = true
+        this.swing = 0
+        this.body.playOnce('LayToIdle', 0.1, 1.53 / up)
+      }
+      const k = !this.alive ? 0 : this.gettingUp ? Math.max(0, 1 - (up - this.stun) / 0.1) : Math.min(1, u / 0.12, (1 - u) / 0.32)
       const e = k * k * (3 - 2 * k)
       this.c.model.rotation.x = -e * 1.3
       this.c.model.position.z = e * 0.25
       this.c.model.position.y += e * 0.1
-      if (this.stun <= 0 || !this.alive) { this.stun = 0; if (this.alive) { this.c.model.rotation.x = 0; this.c.model.position.z = 0 } }
+      if (this.stun <= 0 || !this.alive) { this.stun = 0; if (this.alive) { this.c.model.rotation.x = 0; this.c.model.position.z = 0; if (this.gettingUp) this.loco() } this.gettingUp = false }
     }
     // feet on the uneven mud (gait.ts); close ones only, where you can see the feet
-    if (!this.crawling && this.camDist < FEET.range[FEET.tier()]) plantFeet(this.body, groundAt, this.pos.y, this.react.baseY, this.alive && !this.manual ? 1 : 0, dt)
+    if (!this.crawling && this.camDist < FEET.range[FEET.tier()]) plantFeet(this.body, groundAt, this.pos.y, this.react.baseY, this.alive && !this.manual && !this.gettingUp ? 1 : 0, dt)
     if (!this.alive && !this.crawling) settleCorpse(this.body, groundAt, dt) // Characters: dead over a drop tip down onto the ground
     poseHands(this.body, dt, this.camDist, !this.alive ? 'limp' : this.swing > 0 ? 'grab' : 'claw') // Characters: clawing hands
     // Realism Stage 5: the clip starts the fall, a moment later the body goes limp (from this frame's pose)
