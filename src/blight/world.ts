@@ -40,7 +40,8 @@ export const SHELL = {
   playerHp: 100, regenAfter: 6, regen: 3,
 }
 
-const KINDS: [string, DeadKind][] = [['stand_dead_thin', 'shambler'], ['stand_dead_thin', 'shambler'], ['stand_dead_heavy', 'tank'], ['stand_dead_runner', 'shambler'], ['stand_dead_crawler', 'crawler']]
+// Realism stage 13: the Step 28 medieval dead walk in play (the Fogline stand-ins stay for the Bench)
+const KINDS: [string, DeadKind][] = [['dead_shambler_thin', 'shambler'], ['dead_shambler_woman', 'shambler'], ['dead_shambler_broad', 'tank'], ['dead_fevered', 'shambler'], ['dead_crawler', 'crawler']]
 
 export class World {
   readonly tracker = new Tracker()

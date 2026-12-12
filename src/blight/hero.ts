@@ -8,6 +8,7 @@ import { playStride, strideFor, breathe } from '../engine/gait.ts'
 import { poseHands } from '../engine/hands.ts'
 import type { FpsPlayer } from '../engine/fps.ts'
 import type { Tracker } from './memory.ts'
+import { wearKit, LOADOUTS } from './kit.ts'
 
 export const HERO = {
   /** Over-the-shoulder camera: distance back, right, height of the pivot (m). */
@@ -18,6 +19,8 @@ export const HERO = {
   swingTurn: -0.2, limbFactor: 1.9,
   /** Blade: grip to tip length (m). */
   blade: 0.95,
+  /** Realism stage 13: the knight's body (Step 28 cast; the knight's kit goes on in kit.ts). */
+  model: 'player_man',
 }
 
 export class Hero {
@@ -41,8 +44,9 @@ export class Hero {
   constructor(private t: Tracker, private scene: THREE.Object3D) {}
 
   async load(): Promise<void> {
-    this.c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/stand_villager.json`, { lod: false })
+    this.c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/${HERO.model}.json`, { lod: false })
     this.t.add(this.scene, this.c.root)
+    wearKit(this.c, LOADOUTS.knight) // Realism stage 13 (Blighthold Step 52.5): the player is a knight
     this.body = new Body(this.c)
     this.body.play('Sword_Idle', 0)
     this.buildSword()

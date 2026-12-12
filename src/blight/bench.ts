@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { Tracker } from './memory.ts'
 import { loadCharacter } from '../engine/character.ts'
+import { wearKit, loadoutFor, type Loadout } from './kit.ts'
 import { Hero } from './hero.ts'
 import { cutout, liveAa } from './post.ts'
 import type { BlightApp } from './app.ts'
@@ -64,11 +65,12 @@ function personViews(model: THREE.Object3D, bones: Map<string, THREE.Bone>): Par
   }
 }
 
-function forgePerson(id: string, label: string, url: string): BenchItem {
+function forgePerson(id: string, label: string, url: string, kit?: Loadout): BenchItem {
   return {
     id, label,
     async make(t) {
       const c = await loadCharacter(url, { lod: false })
+      if (kit) wearKit(c, kit) // Realism stage 13: the cast in their Step 52.5 loadouts
       t.track(c.root)
       return { object: c.root, views: personViews(c.root, c.bones) }
     },
@@ -220,6 +222,8 @@ export const BENCH_ITEMS: BenchItem[] = [
   placeholderShield(),
   placeholderCloth(),
   ...CAST.map((c) => forgePerson(c.id, c.label, BM(c.id))),
+  // Realism stage 13 (Step 52.5): the knight and the Watch in kit (kit_<id>)
+  ...CAST.filter((c) => loadoutFor(c.id)).map((c) => forgePerson('kit_' + c.id, c.label + ' in kit', BM(c.id), loadoutFor(c.id)!)),
 ]
 
 export class Bench {
