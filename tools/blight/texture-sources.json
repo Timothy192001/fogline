@@ -35,5 +35,9 @@
  "bark": {
   "id": "bark_brown_02",
   "author": "Rob Tuytel"
+ },
+ "leafmud": {
+  "id": "brown_mud_leaves_01",
+  "author": "Rob Tuytel"
  }
 }

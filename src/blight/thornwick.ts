@@ -12,6 +12,7 @@
 //   draw call per kind. Grass, reeds and trees sway in the wind in the vertex shader.
 // - Collision stays simple: one box per building / wall run (engine/collide.ts).
 import * as THREE from 'three'
+import { applySurface, SURFACE_TIERS, type SurfaceOpts } from './surface.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Walkable, Box } from '../engine/collide.ts'
 import type { Tracker } from './memory.ts'
@@ -212,6 +213,18 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     dark: std('dark', { color: 0x0b0908, roughness: 1 }),
     post: std('post', { color: 0x2a1e14, roughness: 0.9 }),
   }
+  // Realism Stage 3: surface variation, anti-tiling, micro detail per material (surface.ts; tier-switched)
+  const surf: [THREE.MeshStandardMaterial[], SurfaceOpts][] = [
+    [[mats.ground], { macro: 0.32, rough: 0.3, anti: true, detail: 0.55, sheen: 0.2 }],
+    [[mats.cobble], { macro: 0.22, rough: 0.35, anti: true, detail: 0.45, sheen: 0.45 }],
+    [[mats.plaster], { macro: 0.28, rough: 0.2, anti: true, detail: 0.35, sheen: 0.3 }],
+    [[mats.thatch], { macro: 0.25, rough: 0.2, anti: true, detail: 0.4, sheen: 0.25 }],
+    [[mats.stone, mats.slate], { macro: 0.22, rough: 0.3, anti: true, detail: 0.45, sheen: 0.5 }],
+    [[mats.timber, mats.post, mats.wood], { macro: 0.18, rough: 0.25, detail: 0.35, sheen: 0.4 }],
+    [[mats.bark], { macro: 0.2, rough: 0.2, detail: 0.35, sheen: 0.35 }],
+    [[mats.snow], { macro: 0.12, rough: 0.25 }],
+  ]
+  for (const [ms, o] of surf) for (const m of ms) applySurface(m, tier, o)
   const boxes: Box[] = []
   const solid = (cx: number, cz: number, hw: number, hd: number, top: number) => boxes.push({ minX: cx - hw, maxX: cx + hw, minZ: cz - hd, maxZ: cz + hd, top })
 
@@ -226,11 +239,27 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     metreUV(tg, THORN.tile.mud)
     shade(tg, (x, y, z) => {
       const out = outside(x, z)
-      const frost = smooth(0.35, 0.8, fbm(x * 0.07 + 2, z * 0.07 + 9)) * smooth(-4, 10, out) * 0.22
+      // Realism Stage 3: frost in specks and small crusts (LOOK_BIBLE: frozen mud with frost specks), not sheets
+      const frost = smooth(0.6, 0.82, fbm(x * 0.33 + 2, z * 0.33 + 9)) * smooth(0.45, 0.75, fbm(x * 0.05 + 6, z * 0.05 + 3)) * smooth(-4, 10, out) * 0.3
       const damp = 1 - 0.35 * smooth(-0.15, -0.9, y) // low ground holds water: darker
-      const v = (0.8 + 0.3 * fbm(x * 0.21, z * 0.21)) * damp
-      return [v * (1 + frost * 0.9), v * (1 + frost), v * (1 + frost * 1.25)]
+      const v = (0.8 + 0.3 * fbm(x * 0.21, z * 0.21)) * damp * (1 - 0.28 * smooth(0, 12, out)) // the fields: darker, wetter earth
+      // warm brown earth (LOOK_BIBLE #2b241d-#5a4a3a); the moon's blue would otherwise turn beige mud lilac
+      return [v * (1 + frost * 0.9), v * 0.93 * (1 + frost * 1.05), v * 0.82 * (1 + frost * 1.45)]
     })
+  }
+  {
+    // Realism Stage 3: where the leaf-strewn mud lies (surface.ts blends it in with a noisy edge): the fields and
+    // hedgerows; the road out of the gate, the trodden ground inside the palisade and the marsh stay bare mud
+    const p = tg.getAttribute('position'), w = new Float32Array(p.count)
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), out = outside(x, z)
+      let k = smooth(3, 16, out) * (0.45 + 0.75 * fbm(x * 0.045 + 4, z * 0.045 + 1))
+      k += smooth(-26, -12, out) * (1 - smooth(-12, -2, out)) * 0.35 * fbm(x * 0.2, z * 0.2) // a few leaves blown in under the wall
+      if (z < 0) k *= smooth(2.5, 6, Math.abs(x)) // the road north from the gate
+      k *= smooth(16, 30, Math.hypot(x - 70, z + 115)) // the marsh
+      w[i] = Math.min(1, k)
+    }
+    tg.setAttribute('surfB', new THREE.BufferAttribute(w, 1))
   }
   const terrain = new THREE.Mesh(tg, mats.ground)
   terrain.name = 'terrain'
@@ -663,6 +692,7 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     wetMats: [mats.ground, mats.cobble, mats.plaster, mats.timber, mats.thatch, mats.stone, mats.slate, mats.wood, mats.bark, mats.post],
     texSlots: [
       { set: 'mud', mats: [mats.ground], repeat: rep(1) },
+      ...(SURFACE_TIERS[tier]?.blend ? [{ set: 'leafmud' as const, mats: [mats.ground], repeat: rep(0.8), second: true }] : []),
       { set: 'cobble', mats: [mats.cobble], repeat: rep(1) },
       { set: 'plaster', mats: [mats.plaster], repeat: rep(1) },
       { set: 'timber', mats: [mats.timber, mats.post], repeat: rep(1), turn: 1 },
