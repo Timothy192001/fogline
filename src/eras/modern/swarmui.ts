@@ -194,6 +194,22 @@ export class SwarmRun {
     }
   }
 
+  /** G3 perf view: the last swarm at its peak now: `n` of its dead (up to maxAlive) in a ring 2-18 m outside the
+   *  yard, walking in. Debug and perf only. */
+  benchFinal(n = SWARM_RUN.maxAlive): void {
+    const s = this.cal.find((x) => x.final)
+    if (!s || this.current) return
+    this.start(s)
+    const c = this.current!
+    const y = HOLDFAST.yard, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2
+    for (let i = 0; i < Math.min(n, SWARM_RUN.maxAlive) && c.queue > 0; i++) {
+      const d = this.spawnOne(s.sides[i % s.sides.length], swarmKind(30, this.h.rnd()))
+      const a = this.h.rnd() * Math.PI * 2, r = 2 + this.h.rnd() * 16
+      d.x = cx + Math.sin(a) * ((y.x1 - y.x0) / 2 + r); d.z = cz + Math.cos(a) * ((y.z1 - y.z0) / 2 + r)
+      c.members.add(d); c.queue--
+    }
+  }
+
   /** C17: the next swarm not yet met (for the dawn screen). */
   next(clock: number): { sides: Side[]; inHours: number; size: number; final: boolean } | null {
     const s = this.cal.find((x) => !this.done.has(x.index))
