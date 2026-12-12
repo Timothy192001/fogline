@@ -18,6 +18,7 @@ import { loadCast } from './castload.ts'
 import { applySkin } from './skin.ts'
 import { applyEyes, setPupil, pupilFor } from './eyes.ts'
 import { applyLashesBrows, addArmHair } from './finehair.ts'
+import { applyMouth, seedOf } from './mouth.ts'
 import type { TierName } from './tiers.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge'
@@ -80,6 +81,11 @@ function benchEyes(root: THREE.Object3D, tier: TierName, t: Tracker, dead: boole
   if (!q.has('forgehair')) applyLashesBrows(root)
   const mats = applyEyes(root, tier, t, { dead })
   if (!dead) setPupil(mats, pupilFor(Number(q.get('lux') ?? 20)))
+  // Step 38: teeth and a jaw; `&jaw=0..1` opens it
+  if (!q.has('nomouth')) {
+    const rig = applyMouth(root, tier, t, { dead, seed: seedOf(root.name || 'bench') })
+    if (rig && q.has('jaw')) rig.open(Number(q.get('jaw')))
+  }
 }
 
 function forgePerson(id: string, label: string, url: string): BenchItem {

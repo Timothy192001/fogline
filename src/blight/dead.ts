@@ -6,6 +6,7 @@
 // other one), lose a leg and it falls and crawls, a head shot always kills. Stage 6 adds the real
 // behaviour and waves.
 import * as THREE from 'three'
+import type { MouthRig } from './mouth.ts'
 import { poseHands } from '../engine/hands.ts'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
 import type { CharacterLod } from './lod.ts'
@@ -59,6 +60,8 @@ export class Dead {
   alive = true
   deadT = 0
   readonly seed = Math.random()
+  /** Step 38: the jaw (mouth.ts), when this one has one: gapes on a lunge, groans now and then, slack when dead. */
+  mouth: MouthRig | null = null
   speed = 0.55 + Math.random() * 0.3
   heading = 0
   private time = Math.random() * 10
@@ -199,6 +202,10 @@ export class Dead {
     }
     if (this.alive && !this.manual && !this.crawling && this.swing <= 0) walkGait(this.body, Math.hypot(this.steerX, this.steerZ) * this.speed * this.slow)
     this.body.update(dt)
+    if (this.mouth && this.camDist < 25) {
+      const groan = Math.max(0, Math.sin(this.time * 0.8 + this.seed * 40)) ** 6
+      this.mouth.open(!this.alive ? 0.35 : this.swing > 0 ? 0.95 : 0.1 + 0.6 * groan)
+    }
     holdSevered(this.c, this.limbs)
     const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }
     if (this.alive && this.crawling && this.swing <= 0) crawl(this.body, this.time, this.seed, arms)

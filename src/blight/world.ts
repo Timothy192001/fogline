@@ -30,6 +30,7 @@ import { Wetness, applyWet, WetHands, applyWetHands } from './wet.ts'
 import { HandGrime, HAND_GRIME, applyHandGrime } from './handgrime.ts'
 import { applyEyes, setPupil, Pupil } from './eyes.ts'
 import { applyLashesBrows, disposeFineHair } from './finehair.ts'
+import { applyMouth, seedOf } from './mouth.ts'
 import { Wind } from './alive.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, READABLE, setMoonBoost, type SeenLight } from './light.ts'
@@ -163,6 +164,7 @@ export class World {
     applySkin(this.hero.c.root, this.app.tierName, { grime: true }) // Step 30: skin shading (before the probe / shadow patches chain on)
     this.heroEyes = applyEyes(this.hero.c.root, this.app.tierName, this.tracker) // Step 36: layered eyes
     applyLashesBrows(this.hero.c.root) // Step 37
+    applyMouth(this.hero.c.root, this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 38
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
@@ -175,6 +177,7 @@ export class World {
       applySkin(d.c.root, this.app.tierName, { dead: true })
       applyEyes(d.c.root, this.app.tierName, this.tracker, { dead: true })
       applyLashesBrows(d.c.root)
+      d.mouth = applyMouth(d.c.root, this.app.tierName, this.tracker, { dead: true, seed: seedOf(id) + i })
       this.probes?.apply(d.c.root)
       applyRim(d.c.root)
       this.shadows.setup(d.c.root)

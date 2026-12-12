@@ -39,8 +39,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 34 | First-person arms (the most-seen close-up) | DONE | 5d5301a | Knight's arms in first person (?fp) hold every loadout: placeholder weapons with grip frames, fingers closed to contact, shoulders follow far grips; reach miss 0 on all seven. Memcheck still fails only from the village barrels (other session). Sleeves Phase D, forearm hair Step 38. |
 | 35 | Hands that live | DONE | 875eb5d | First-person hands breathe, squeeze their grip, shift the thumb and shake when winded or badly hurt (stand-in stamina until Phase F); blood, mud and soot build up on the hands from knuckles and fingertips outward and stay until washed. Merged Realism stage 3; memcheck passes again. |
 | 36 | Eyes | DONE | 5ffbd0c | Layered eyes on Medium and up: sclera with veins and warm edge, iris with depth under a clear cornea (sharp highlight), limbal ring, pupils that shrink in firelight; lid shadow and a wet lower-lid line. The dead: milky, burst vessels, fixed pupils. Medium 245k tris/179 draws, High 608k/356. |
-| 37 | Eyelashes, brows and fine hair | DONE |  | Lashes finer and anti-aliased, brows soft, no card shadows; peach fuzz rim on faces; Ultra fine hair cards on forearms and backs of hands. Pan crawl 1.78 vs 1.89 before. |
-| 38 | Teeth, tongue and mouth | TODO |  |  |
+| 37 | Eyelashes, brows and fine hair | DONE | 2759e31 | Lashes finer and anti-aliased, brows soft, no card shadows; peach fuzz rim on faces; Ultra fine hair cards on forearms and backs of hands. Pan crawl 1.78 vs 1.89 before. |
+| 38 | Teeth, tongue and mouth | DONE |  | Jaw bone + reweighted chin, one-draw mouth (teeth, gums, tongue, dark inside); slit found by a mesh slice on all 11 faces; Medium 246k/181, memcheck ok. NEEDS PHONE TEST at distance. |
 | 39 | Hair, part 1: head hair cards | TODO |  |  |
 | 40 | Hair, part 2: beards and stubble | TODO |  |  |
 | 41 | Faces that move | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 37/130
+Done: 38/130

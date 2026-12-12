@@ -1836,3 +1836,13 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 ## Lashes, brows, fine hair (Step 37)
 - `src/blight/finehair.ts` (`HAIR` at the top): `applyLashesBrows(root)` (cutout per tier AA, alpha floor + thinning, no shadow casting); `addArmHair(skinMesh, tier, tracker)` (Ultra; scattered skinned cards with a generated strand texture; `disposeFineHair()` on leave).
 - skin.ts: peach fuzz rim (`SKIN.fuzz`, uniform `bfFuzz`, `&nofuzz`). Bench `&forgehair` keeps the forge lashes/brows.
+
+## Teeth, tongue and mouth (Step 38)
+- `src/blight/mouth.ts` (`MOUTH` at the top). `applyMouth(root, tier, tracker, {dead, seed})` (Medium and up) does three things:
+  - adds a `bf_jaw` bone under the head, including on skins that carry their own skeleton copy;
+  - moves the chin and lower lip onto the jaw (hard step between the lip corners, cheek ramp past them), cutting the lip lining that joins top and bottom;
+  - builds one skinned mesh `bf_mouth`: gums, period teeth, tongue and a dark inside, with roughness and depth darkening per vertex.
+- It returns `MouthRig.open(0..1)`.
+- The slit comes from `findMouth` (point profile), then `slitFromSlice` (mesh slice near the usual height under the eyes). Tested in `mouth.test.ts`.
+- dead.ts: within 25 m the jaw rests slightly open, groans now and then, gapes at 0.95 on a lunge, and hangs at 0.35 when dead. The hero also gets a mouth.
+- Bench: `&jaw=0..1`, `&nomouth`. Pictures and notes are in `reference/blight/38/`. Tuning knobs: `MOUTH.missing*`, `enamel`, `jawOpen`, `cornerHalf`, `occ*`.
