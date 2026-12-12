@@ -44,6 +44,13 @@ export const TEXTURE_SETS = {
   snow: { normalScale: 0.7, aoIntensity: 0.8, tint: 0xb4bcc8 },
   // Realism Stage 3: leaf-strewn mud blended into the ground in the fields (surface.ts; a `second` slot)
   leafmud: { normalScale: 1.0, aoIntensity: 1.0, tint: 0x8a8070 },
+  // Step 47: fabric weaves (grey detail; fabric.ts gives each fabric its dye tint)
+  fab_linen: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff },
+  fab_wool: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff },
+  fab_felt: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff },
+  fab_hessian: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff },
+  fab_gambeson_d: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff },
+  fab_gambeson_v: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff },
 } as const
 export type SetName = keyof typeof TEXTURE_SETS
 export type TexTier = 'low' | 'medium' | 'high'

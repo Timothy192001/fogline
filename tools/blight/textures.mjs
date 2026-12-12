@@ -16,6 +16,8 @@ import { encodeToKTX2 } from 'ktx2-encoder'
 
 // ---- tuning ----
 export const TEX_TIERS = { low: 512, medium: 1024, high: 2048 } // longest side per tier (caps: low/medium 1024, high 2048)
+// Step 47: fabric tiles (fab_*) are small tiling weaves (~27 cm a tile): plan size 512-1024 px
+export const FABRIC_TIERS = { low: 256, medium: 512, high: 1024 }
 const ETC1S_QUALITY = { low: 96, medium: 128, high: 160 } // 1..255, higher = better and bigger
 const WEBP_QUALITY = { col: 82, nrm: 90, orm: 80 }
 const UASTC_NORMALS = { low: false, medium: true, high: true }
@@ -53,7 +55,7 @@ async function ormSource(dir) {
 }
 
 async function build(name, tier) {
-  const size = TEX_TIERS[tier]
+  const size = (name.startsWith('fab_') ? FABRIC_TIERS : TEX_TIERS)[tier]
   const dir = path.join(SRC, name)
   const out = path.join(OUT, tier)
   fs.mkdirSync(out, { recursive: true })

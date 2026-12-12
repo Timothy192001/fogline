@@ -39,5 +39,21 @@
  "leafmud": {
   "id": "brown_mud_leaves_01",
   "author": "Rob Tuytel"
+ },
+ "linen": {
+  "id": "rough_linen",
+  "author": "Rico Cilliers, colormass"
+ },
+ "wool": {
+  "id": "poly_wool_herringbone",
+  "author": "Rico Cilliers, colormass"
+ },
+ "felt": {
+  "id": "caban",
+  "author": "Rico Cilliers, colormass"
+ },
+ "hessian": {
+  "id": "hessian_230",
+  "author": "Rico Cilliers, colormass"
  }
 }

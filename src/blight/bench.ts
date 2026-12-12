@@ -26,6 +26,8 @@ import { Grime, GRIME } from './grime.ts'
 import { applyLashesBrows, addArmHair } from './finehair.ts'
 import { applyMouth, seedOf, type MouthRig } from './mouth.ts'
 import type { TierName } from './tiers.ts'
+import { FABRICS, FABRIC_NAMES, fabricMaterial, type FabricName } from './fabric.ts'
+import { TextureSets } from './textures.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge' | 'head' | 'back' | 'arm'
 export const BENCH_VIEWS: BenchView[] = ['full', 'bust', 'hand', 'nails', 'eye', 'mouth', 'fabric', 'edge', 'head', 'back', 'arm']
@@ -38,7 +40,7 @@ export interface BenchItem {
   id: string
   label: string
   /** Build the item; return its object (placed at the origin, standing on y = 0) and its views. */
-  make(t: Tracker, tier: TierName): Promise<{ object: THREE.Object3D; views: Partial<Record<BenchView, Framing>>; note?: string; tick?: (dt: number, cam: THREE.PerspectiveCamera, light: THREE.Color) => void }>
+  make(t: Tracker, tier: TierName, renderer?: THREE.WebGLRenderer): Promise<{ object: THREE.Object3D; views: Partial<Record<BenchView, Framing>>; note?: string; tick?: (dt: number, cam: THREE.PerspectiveCamera, light: THREE.Color) => void }>
 }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
@@ -335,6 +337,45 @@ function placeholderCloth(): BenchItem {
   }
 }
 
+/** Step 47: every fabric as a draped swatch, 25 cm square at real weave scale (`&fab=<name>` picks the one the
+ *  fabric view looks at from 10 cm; full shows them all, two rows of five). */
+function fabrics(): BenchItem {
+  return {
+    id: 'fabrics', label: 'Fabric library',
+    async make(t, tier, renderer) {
+      const g = new THREE.Group()
+      const sets = new TextureSets(t, renderer!)
+      const S = 0.25, GAP = 0.04
+      const pick = (new URLSearchParams(location.search).get('fab') ?? FABRIC_NAMES[0]) as FabricName
+      const at = new Map<FabricName, THREE.Vector3>()
+      await Promise.all(FABRIC_NAMES.map(async (name, i) => {
+        const geo = new THREE.PlaneGeometry(S, S, 48, 48)
+        const pos = geo.getAttribute('position')
+        // a soft drape: two folds and a sag, so the light runs across the weave
+        for (let k = 0; k < pos.count; k++) { const x = pos.getX(k), y = pos.getY(k); pos.setZ(k, Math.sin(x * 26 + i) * 0.008 + Math.cos(y * 14) * 0.004 - (x * x) * 0.3) }
+        geo.computeVertexNormals()
+        geo.setAttribute('uv1', geo.getAttribute('uv'))
+        const m = new THREE.Mesh(geo, await fabricMaterial(t, sets, name, tier, S))
+        const col = i % 5, row = Math.floor(i / 5)
+        m.position.set((col - 2) * (S + GAP), 1.25 - row * (S + GAP), 0)
+        m.name = name
+        at.set(name, m.position.clone())
+        g.add(m)
+      }))
+      const p = at.get(pick) ?? at.get(FABRIC_NAMES[0])!
+      return {
+        object: g,
+        note: FABRICS[pick]?.label ?? '',
+        views: {
+          full: { target: V(0, 1.11, 0), dir: V(0, 0, 1), dist: 1.75 },
+          fabric: { target: p.clone().add(V(0, 0, 0.006)), dir: V(0.25, 0.15, 1).normalize(), dist: 0.1 },
+          edge: { target: p.clone(), dir: V(0.15, 0.05, 1).normalize(), dist: 0.35 },
+        },
+      }
+    },
+  }
+}
+
 /** A grey card with reference chips: 18% grey, white, black, skin, dyed wool, steel, fire orange (sRGB values). */
 function greyCard(): BenchItem {
   return {
@@ -372,6 +413,7 @@ export const BENCH_ITEMS: BenchItem[] = [
   placeholderSword(),
   placeholderShield(),
   placeholderCloth(),
+  fabrics(),
   ...CAST.map((c) => castPerson(c.id, c.label)),
   ...LOADOUTS.map((l) => gripItem(l.id)),
 ]
@@ -464,7 +506,7 @@ export class Bench {
     this.index = i
     if (this.item) { this.item.t.dispose(); this.item = null }
     const t = new Tracker()
-    const made = await BENCH_ITEMS[i].make(t, this.app.tierName)
+    const made = await BENCH_ITEMS[i].make(t, this.app.tierName, this.app.stage.renderer)
     t.add(this.scene, made.object)
     made.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = !/eyes|brows|lashes|_hair/.test(((o as THREE.Mesh).material as THREE.Material).name); o.receiveShadow = true } })
     this.item = { t, ...made }
