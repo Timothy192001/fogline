@@ -12,10 +12,13 @@ export const LOD_FADE = {
   seconds: 0.4,
   /** Hysteresis: switch out at d * (1 + band), back in at d * (1 - band), so standing on a line doesn't flicker. */
   band: 0.08,
+  /** Step 45: nobody this close (m) ever changes level: no pop on the player's own body or anyone within reach. */
+  near: 8,
 }
 
 /** Which level a distance wants, with hysteresis around the current one. `lod` = [to .lod, to .far, to impostor]. */
 export function pickLevel(d: number, cur: number, lod: readonly number[]): number {
+  if (d <= LOD_FADE.near) return 0
   let lv = 0
   for (let i = 0; i < lod.length; i++) {
     const edge = lod[i] * (cur > i ? 1 - LOD_FADE.band : 1 + LOD_FADE.band)

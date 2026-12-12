@@ -9,7 +9,7 @@ import { makePauseMenu, type PauseMenu } from '../engine/menu.ts'
 import { PARTS } from '../game/limbs.ts'
 import { CharacterLod } from './lod.ts'
 import { loadPropLevels, placeProps } from './props.ts'
-import { bakeImpostor, ImpostorCrowd } from './impostor.ts'
+import { bakeImpostor, crowdSplit, ImpostorCrowd } from './impostor.ts'
 import { loadCharacter } from '../engine/character.ts'
 import { startTierFor, texTierFor, TextureSets, type TexTier } from './textures.ts'
 import { buildVillage, type Village } from './village.ts'
@@ -213,7 +213,9 @@ export class World {
     this.shadows.blob(this.hero.c.root)
     // Step 34: first person (`?fp`): the player's own arms hold the loadout in front of the eyes
     if (new URLSearchParams(location.search).has('fp')) { await this.hero.loadFp(this.app.tierName); this.probes?.apply(this.hero.fp!.group); this.grimeShown = -1; this.handsShown = -1 }
-    for (let i = 0; i < SHELL.dead; i++) {
+    // Step 45: `&dead=N` asks for N dead; up to the tier's maxDead are full characters, the rest far impostors
+    const ask = crowdSplit(Number(new URLSearchParams(location.search).get('dead') ?? SHELL.dead), this.app.tier.maxDead)
+    for (let i = 0; i < ask.real; i++) {
       const [id, kind] = KINDS[i % KINDS.length]
       const d = await Dead.load(id, kind)
       this.tracker.add(this.root, d.c.root)
@@ -239,7 +241,7 @@ export class World {
       this.spawn(d, i)
       this.dead.push(d)
     }
-    const crowd = Number(new URLSearchParams(location.search).get('crowd') ?? 0)
+    const crowd = Number(new URLSearchParams(location.search).get('crowd') ?? 0) + ask.far
     if (crowd > 0) await this.makeCrowd(crowd)
     this.ready = true
     if (tq !== '0' && texTierFor(this.app.tierName) !== startTierFor(this.app.tierName)) void this.wearTextures(texTierFor(this.app.tierName))
@@ -250,6 +252,9 @@ export class World {
   crowd: { mesh: ImpostorCrowd; walkers: { x: number; z: number; h: number; v: number }[] } | null = null
   private async makeCrowd(n: number): Promise<void> {
     const c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/stand_dead_thin.json`, { lod: false })
+    // Step 45: copies share their geometry, and the dead's jaw rig (Step 38) re-weighted it to a jaw bone this
+    // copy doesn't have yet: give it the same jaw (the weights are already there, so nothing is re-weighted)
+    applyMouth(c.root, this.app.tierName, this.tracker, { dead: true, seed: 1 })
     const clip = c.clips.get('Walk_Loop')
     if (clip) { const mx = new THREE.AnimationMixer(c.model); mx.clipAction(clip).play(); mx.update(0.35) }
     const atlas = bakeImpostor(this.tracker, this.app.stage.renderer, c.root)

@@ -18,6 +18,13 @@ export const IMPOSTOR = {
   stepRate: 1.7,
 }
 
+/** Step 45: how many of `n` asked-for dead are full characters (up to the tier's `maxDead`) and how many far impostors. */
+export function crowdSplit(n: number, maxDead: number): { real: number; far: number } {
+  const all = Math.max(0, Math.floor(Number.isFinite(n) ? n : 0))
+  const real = Math.min(all, maxDead)
+  return { real, far: all - real }
+}
+
 export interface ImpostorAtlas { texture: THREE.Texture; target: THREE.WebGLRenderTarget; size: THREE.Vector2; views: number }
 
 /** Which atlas view shows a figure facing `heading` seen from `toCamera` (both on the ground plane). */
