@@ -1,0 +1,45 @@
+{
+ "name": "Dead police officer",
+ "id": "mod_police",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.55,
+  "muscle": 0.5,
+  "weight": 0.55,
+  "height": 0.6,
+  "proportions": 0.4,
+  "skin": "middleage_caucasian_male",
+  "hair": "short04",
+  "hair_color": "#2a2420",
+  "top": "male_casualsuit02"
+ },
+ "trench": {
+  "kind": "zombie",
+  "uniform": "#786c4c",
+  "mud": 0.15,
+  "grime": 0.5,
+  "decay": 0.8,
+  "tears": 0.3,
+  "wounds": 7,
+  "blood": 0.55,
+  "seed": 33,
+  "skin": "#b5bab1",
+  "livor": 0.6,
+  "kit_loss": 0.55,
+  "hair_loss": 0.55
+ },
+ "modern": {
+  "grime": 0.4,
+  "top": "#3a4c6e",
+  "legs": "#1c2230",
+  "shoes": "#101010"
+ },
+ "gear": {
+  "type": "shambler"
+ }
+}

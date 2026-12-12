@@ -7,6 +7,8 @@ import { CRATE } from '../game/rules/crate.ts'
 import { TONICS, type TonicId, type TonicEffects } from '../game/rules/tonics.ts'
 import { ARMOURER } from '../game/rules/armourer.ts'
 import { ZOMBIES } from '../game/rules/zombies.ts'
+import { modernGun, MODERN_GUNS, MODERN_THROWN, type ModernGunId, type ModernThrownId } from '../eras/modern/arms.ts'
+import { MAX_THROWN } from '../eras/modern/kit.ts'
 
 export type EraId = 'medieval' | 'ww1' | 'ww2' | 'modern'
 
@@ -151,40 +153,36 @@ export const WW2: EraPack = {
   palette: { fog: '#6f7480', key: '#e0a060', fill: '#283040' },
 }
 
-// ---- Modern: Holdfast, Ridgeway 2029 (numbers in Step C14) ------------------------------------------------------
+// ---- Modern: Holdfast, Ridgeway 2029 (numbers from src/eras/modern/, Step C14) ------------------------------------------------------
 
 export const MODERN: EraPack = {
   id: 'modern', year: '2029', currencyName: 'Scrip',
+  // guns: magazine and spare rounds straight from the modern gun table (src/eras/modern/arms.ts, Step C14)
   weapons: [
-    { id: 'pistol', name: 'Pistol', kind: 'gun', mag: 15, spare: 60, like: 'semi', from: 'start', todo: 'C14' },
-    { id: 'revolver', name: 'Revolver', kind: 'gun', mag: 6, spare: 36, like: 'pistol', todo: 'C14' },
-    { id: 'pump', name: 'Pump shotgun', kind: 'gun', mag: 6, spare: 30, like: 'shotgun', todo: 'C14' },
-    { id: 'lever', name: 'Lever rifle', kind: 'gun', mag: 10, spare: 50, like: 'rifle', todo: 'C14' },
-    { id: 'hunting', name: 'Hunting rifle', kind: 'gun', mag: 5, spare: 30, like: 'scoped', todo: 'C14' },
-    { id: 'carbine', name: 'Semi-auto carbine', kind: 'gun', mag: 30, spare: 120, like: 'mg', from: 'research', todo: 'C14' },
-    { id: 'smg', name: 'Compact SMG', kind: 'gun', mag: 25, spare: 125, like: 'smg', from: 'research', todo: 'C14' },
-    { id: 'nailgun', name: 'Nail gun', kind: 'tool', mag: 20, spare: 60, from: 'craft', todo: 'C14' },
+    ...(['pistol', 'revolver', 'pump', 'lever', 'hunting', 'carbine', 'smg'] as ModernGunId[]).map((id): EraWeapon => ({
+      id, name: modernGun(id).name, kind: 'gun', mag: modernGun(id).mag, spare: modernGun(id).spare, like: MODERN_GUNS[id].base,
+      ...(id === 'pistol' ? { from: 'start' as const } : id === 'carbine' || id === 'smg' ? { from: 'research' as const } : {}),
+    })),
+    { id: 'nailgun', name: modernGun('nailgun').name, kind: 'tool', mag: modernGun('nailgun').mag, spare: modernGun('nailgun').spare, like: MODERN_GUNS.nailgun.base, from: 'craft' },
     { id: 'crowbar', name: 'Crowbar', kind: 'melee', mag: 0, spare: 0, from: 'start' },
     { id: 'machete', name: 'Machete', kind: 'melee', mag: 0, spare: 0 },
     { id: 'axe', name: 'Fire axe', kind: 'melee', mag: 0, spare: 0 },
     { id: 'nailbat', name: 'Nail bat', kind: 'melee', mag: 0, spare: 0, from: 'craft' },
-    { id: 'pipebomb', name: 'Pipe bomb', kind: 'thrown', mag: 1, spare: 0, from: 'craft', todo: 'C14' },
-    { id: 'molotov', name: 'Molotov', kind: 'thrown', mag: 1, spare: 0, from: 'craft', todo: 'C14' },
-    { id: 'lure', name: 'Noise lure', kind: 'thrown', mag: 1, spare: 0, from: 'craft', todo: 'C14' },
+    ...(['pipebomb', 'molotov', 'lure'] as ModernThrownId[]).map((id): EraWeapon => ({ id, name: MODERN_THROWN[id].name, kind: 'thrown', mag: 1, spare: MAX_THROWN - 1, from: 'craft' })),
   ],
   wallBuys: [
-    { weapon: 'revolver', cost: 500, todo: 'C14' }, { weapon: 'lever', cost: 800, todo: 'C14' },
-    { weapon: 'pump', cost: 1200, todo: 'C14' }, { weapon: 'hunting', cost: 1500, todo: 'C14' },
+    { weapon: 'revolver', cost: 500 }, { weapon: 'lever', cost: 800 },
+    { weapon: 'pump', cost: 1200 }, { weapon: 'hunting', cost: 1500 },
   ],
   boxPool: [
-    { weapon: 'carbine', weight: 20, todo: 'C14' }, { weapon: 'smg', weight: 22, todo: 'C14' }, { weapon: 'pump', weight: 22, todo: 'C14' },
-    { weapon: 'hunting', weight: 14, todo: 'C14' }, { weapon: 'revolver', weight: 16, todo: 'C14' }, { weapon: 'nailgun', weight: 6, todo: 'C14' },
+    { weapon: 'carbine', weight: 20 }, { weapon: 'smg', weight: 22 }, { weapon: 'pump', weight: 22 },
+    { weapon: 'hunting', weight: 14 }, { weapon: 'revolver', weight: 16 }, { weapon: 'nailgun', weight: 6 },
   ],
   perks: [
-    { id: 'thickskin', name: 'Thick Skin', cost: 2500, effect: 'hurtMul', todo: 'C14' },
-    { id: 'speedloader', name: 'Speedloader', cost: 3000, effect: 'reloadMul', todo: 'C14' },
-    { id: 'adrenaline', name: 'Adrenaline Shot', cost: 1500, effect: 'selfRevive', todo: 'C14' },
-    { id: 'runnershigh', name: "Runner's High", cost: 2000, effect: 'drainMul', todo: 'C14' },
+    { id: 'thickskin', name: 'Thick Skin', cost: 2500, effect: 'hurtMul' },
+    { id: 'speedloader', name: 'Speedloader', cost: 3000, effect: 'reloadMul' },
+    { id: 'adrenaline', name: 'Adrenaline Shot', cost: 1500, effect: 'selfRevive' },
+    { id: 'runnershigh', name: "Runner's High", cost: 2000, effect: 'drainMul' },
   ],
   upgradeName: 'The Garage Bench', upgradeCost: ERA_PAY.upgrade, reupgradeCost: ERA_PAY.reupgrade,
   zombieKinds: [
@@ -196,8 +194,8 @@ export const MODERN: EraPack = {
     { id: 'screecher', name: 'Screecher', logic: 'howler' },
     { id: 'bloater', name: 'Bloater', logic: 'gasbag' },
     { id: 'armoured', name: 'Armoured', logic: 'tank' },
-    { id: 'listener', name: 'Listener', logic: 'listener', todo: 'C14' },
-    { id: 'nightrunner', name: 'Nightrunner', logic: 'nightrunner', todo: 'C14' },
+    { id: 'listener', name: 'Listener', logic: 'listener' },
+    { id: 'nightrunner', name: 'Nightrunner', logic: 'nightrunner' },
   ],
   boss: 'bulwark',
   palette: { fog: '#9aa0a6', key: '#f0e6d0', fill: '#2c3440' },

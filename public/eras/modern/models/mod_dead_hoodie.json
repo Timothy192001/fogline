@@ -1,0 +1,17 @@
+{
+  "name": "Dead in a hoodie",
+  "id": "mod_dead_hoodie",
+  "model": "mod_dead_hoodie.glb",
+  "lod": "mod_dead_hoodie.lod.glb",
+  "far": "mod_dead_hoodie.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.981,
+  "builtHeight": 1.981,
+  "rig": "makehuman",
+  "hipScale": 1.1643639655906732,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "era": "modern"
+}
