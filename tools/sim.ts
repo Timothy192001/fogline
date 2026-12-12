@@ -28,6 +28,8 @@ import { RACKS } from '../src/game/rules/racks.ts'
 import { TONICS, TonicSet, type TonicId } from '../src/game/rules/tonics.ts'
 import { DROPS, DropRules, Buffs } from '../src/game/rules/drops.ts'
 import { RUIN } from '../src/game/rules/ruin.ts'
+import { Director, type PaceState } from '../src/director/director.ts' // genre plan B4 (lane): --director
+import { Intensity, engaged } from '../src/director/intensity.ts'
 
 /** Tim: the simulated players. hit: share of shots that hit; head: share of hits that are head shots; aim: extra
  *  seconds per shot over the gun's own rate (finding the target, settling); buys: what they buy, in order, once
@@ -43,6 +45,8 @@ declare const process: { argv: string[]; exitCode?: number } // (no @types/node 
 const LINE = { x0: -100, x1: 100, wire: [7, 13, 22], wireDepth: 0.9, wallClimb: 1.3, crawlClimb: 0.6, runnerClimb: 1.6 }
 const DT = 0.1
 let MAX_WAVES = 100
+/** Genre plan B4: the Director paces spawns (npm run sim -- --director). */
+let DIRECTOR_ON = false
 
 let seed = 1
 function rnd(): number { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
@@ -52,11 +56,17 @@ interface Man extends Defender { skill: number; next: number; ammo: number; relo
 interface Z { kind: Kind; hp: number; speed: number; crawling: boolean; x: number; d: number; state: 'advance' | 'tear' | 'climb' | 'trench'; goal: number; t: number; cool: number; blow: { t: number; who: Defender } | null; howls?: number; howlT?: number; helmet?: number; plate?: number; chargeCool?: number }
 interface Held { id: GunId; mag: number; spare: number }
 
-export interface Result { wave: number; earned: number; spent: number; cause: string; kills: number }
+export interface DirStats { time: Record<PaceState, number>; peaks: number; mobs: number; specials: number; bossCards: number; hist: number[] }
+export interface Result { wave: number; earned: number; spent: number; cause: string; kills: number; seconds: number; dir?: DirStats }
 
 /** One game of Hold the Line. */
-export function playGame(modelName: string): Result {
+export function playGame(modelName: string, useDirector = DIRECTOR_ON): Result {
   const M = PLAYER_MODELS[modelName]
+  // genre plan B4: the Director watches your intensity and paces the round's spawns (never their number or health)
+  const director = useDirector ? new Director(Math.floor(rnd() * 1e9)) : null
+  const intensity = new Intensity()
+  const dstat: DirStats = { time: director ? director.time : { BUILD_UP: 0, SUSTAIN: 0, FADE: 0, RELAX: 0 }, peaks: 0, mobs: 0, specials: 0, bossCards: 0, hist: new Array(11).fill(0) }
+  let mobBurst = 0
   const me: Defender = { x: 0, hp: PLAYER.hp, alive: true, lure: 1.3, isPlayer: true }
   const men: Man[] = []
   for (let i = 0; i < SQUAD.men; i++) {
@@ -86,11 +96,13 @@ export function playGame(modelName: string): Result {
     if (who.isPlayer) {
       if (down >= 0) { down -= dmg * DOWN.hitCost; if (down <= 0) { me.alive = false; cause = kind } return }
       me.hp -= dmg * tonics.effects().hurtMul
+      intensity.hurt(dmg * tonics.effects().hurtMul / PLAYER.hp * 100)
       lastHurt = time
       if (me.hp <= 0) {
         if (tonics.secondLeft) { usedSecond = true }
         tonics.lose()
         down = DOWN.bleed
+        intensity.downed()
         // a squad man runs over: the nearest alive within range
         const m = men.filter((m) => m.alive && Math.abs(m.x - me.x) < REVIVE.range).sort((a, b) => Math.abs(a.x - me.x) - Math.abs(b.x - me.x))[0]
         reviveAt = usedSecond ? time + DOWN.selfRevive : m ? time + Math.abs(m.x - me.x) / REVIVE.speed + REVIVE.time : -1
@@ -103,6 +115,7 @@ export function playGame(modelName: string): Result {
   }
   const kill = (z: Z, part: string, weapon: string, byPlayer: boolean) => {
     z.hp = 0
+    intensity.killNear(z.state === 'trench' ? Math.abs(z.x - me.x) : Math.hypot(z.x - me.x, z.d + 1))
     // a Gasbag bursting in the trench beside you (Step 51): a few seconds of gas before you step out of it
     if (z.kind === 'gasbag' && (z.state === 'trench' || z.state === 'tear' || z.d < 2) && Math.abs(z.x - me.x) < GAS.cloud.radius) hurt(me, GAS.dps * 0.6 * GAS.sim, 'gasbag')
     if (!byPlayer) return
@@ -260,14 +273,25 @@ export function playGame(modelName: string): Result {
   while (me.alive && wave <= MAX_WAVES) {
     time += DT
     buffs.update(DT)
+    intensity.update(DT, engaged(zs.filter((z) => z.hp > 0).map((z) => z.state === 'trench' ? Math.abs(z.x - me.x) : Math.hypot(z.x - me.x, z.d + 1)))) // everything left is coming for the line
     // ---- waves
     if (inBreak) {
       breakT -= DT
       if (breakT <= 0) startWave()
     } else {
-      spawnT -= DT
       const alive = zs.filter((z) => z.hp > 0).length
-      if (queue.length && spawnT <= 0 && alive < maxAliveFor(wave, maxAlive)) {
+      let mul = 1
+      if (director) {
+        const o = director.update({ dt: DT, intensity: intensity.value, zombieNear: zs.some((z) => z.hp > 0 && z.state === 'trench' && Math.abs(z.x - me.x) < 10), progressM: null, maxAlive: maxAliveFor(wave, maxAlive) })
+        mul = o.spawnMul; mobBurst += o.mobNow
+        dstat.hist[Math.min(10, Math.floor(intensity.value / 10))] += DT
+        if (o.mobNow) dstat.mobs++
+        if (o.specialNow) dstat.specials++
+        if (o.bossNow) dstat.bossCards++
+      }
+      spawnT -= DT * mul
+      if (mobBurst > 0 && queue.length && alive < maxAliveFor(wave, maxAlive)) { spawn(); mobBurst-- } // a mob: the next ones from the round's own list, now
+      else if (queue.length && spawnT <= 0 && alive < maxAliveFor(wave, maxAlive)) {
         spawn()
         spawnT = isBig(wave) ? WAVES.bigGap : WAVES.spawnGap[0] + rnd() * (WAVES.spawnGap[1] - WAVES.spawnGap[0])
       }
@@ -287,7 +311,7 @@ export function playGame(modelName: string): Result {
       if (!queue.length && alive === 0 && !boss) {
         if (wave >= MAX_WAVES) break
         if (gasRound) takeDrop('resupply')
-        inBreak = true; breakT = WAVES.breakSec
+        inBreak = true; breakT = WAVES.breakSec; mobBurst = 0
         zs.length = 0
         breakActions()
       }
@@ -337,6 +361,7 @@ export function playGame(modelName: string): Result {
       if (z.kind === 'stalker' && z.state === 'advance' && z.d <= STALKER.pounceAt && me.alive && down < 0) {
         // the Stalker (Step 53) pounces on you: bites while you fight it off, then it's thrown down beside you
         hurt(me, STALKER.pin.dps * (0.5 + STALKER.pin.mash * 0.35), 'stalker')
+        intensity.grabbed()
         z.state = 'trench'; z.x = me.x + 1.3; z.goal = -1; z.cool = STALKER.pin.thrown
         continue
       }
@@ -393,7 +418,7 @@ export function playGame(modelName: string): Result {
       }
     }
   }
-  return { wave: me.alive ? wave : wave, earned, spent, cause: me.alive ? 'survived' : cause, kills }
+  return { wave: me.alive ? wave : wave, earned, spent, cause: me.alive ? 'survived' : cause, kills, seconds: time, dir: director ? { ...dstat, peaks: director.peaks } : undefined }
 }
 
 // ------------------------------------------------------------------ the report
@@ -429,14 +454,42 @@ function report(n: number): void {
   console.log(out.join('\n'))
 }
 
+/** Genre plan B4.2: `npm run sim -- director-report 100`: reference/genre/director-sim.md's numbers. */
+function directorReport(n: number, model = 'steady'): void {
+  const s0 = seed
+  const off: Result[] = [], on: Result[] = []
+  for (let i = 0; i < n; i++) off.push(playGame(model, false))
+  seed = s0
+  for (let i = 0; i < n; i++) on.push(playGame(model, true))
+  const med = (rs: Result[]) => { const w = rs.map((r) => r.wave).sort((a, b) => a - b); return w[Math.floor(w.length / 2)] }
+  const fight = (r: Result) => Object.values(r.dir!.time).reduce((a, b) => a + b, 0)
+  const peaks10 = on.map((r) => r.dir!.peaks / (fight(r) / 600)).sort((a, b) => a - b)
+  const relax = on.map((r) => r.dir!.time.RELAX / fight(r)).sort((a, b) => a - b)
+  const q = (a: number[], f: number) => a[Math.min(a.length - 1, Math.floor(f * a.length))]
+  const sum = (f: (r: Result) => number) => on.reduce((t, r) => t + f(r), 0)
+  const share = (k: PaceState) => Math.round(sum((r) => r.dir!.time[k]) / sum(fight) * 100)
+  console.log(`Director in a simulated Hold the Line (${n} games of the ${model} player, seed ${s0}, waves capped at ${MAX_WAVES})`)
+  console.log(`median round reached: without the Director ${med(off)}, with it ${med(on)} (target: within +-1)`)
+  console.log(`peaks per 10 minutes of fighting: median ${q(peaks10, 0.5).toFixed(1)} [10% ${q(peaks10, 0.1).toFixed(1)}, 90% ${q(peaks10, 0.9).toFixed(1)}] (target 3-6)`)
+  console.log(`relax share of fighting time: median ${Math.round(q(relax, 0.5) * 100)}% [10% ${Math.round(q(relax, 0.1) * 100)}%, 90% ${Math.round(q(relax, 0.9) * 100)}%] (target 20-35%)`)
+  console.log(`time in each state: BUILD_UP ${share('BUILD_UP')}%, SUSTAIN ${share('SUSTAIN')}%, FADE ${share('FADE')}%, RELAX ${share('RELAX')}%`)
+  console.log(`per game (mean): ${Math.round(sum((r) => r.dir!.mobs) / n)} mobs, ${Math.round(sum((r) => r.dir!.specials) / n)} special timers, ${Math.round(sum((r) => r.dir!.bossCards) / n)} boss cards, ${Math.round(sum((r) => r.dir!.peaks) / n)} peaks, ${Math.round(sum(fight) / n / 60)} min of fighting`)
+  const hist = new Array(11).fill(0); for (const r of on) r.dir!.hist.forEach((v, k) => { hist[k] += v })
+  const ht = hist.reduce((a, b) => a + b, 0)
+  console.log(`intensity while fighting (share of time per 10 points): ${hist.map((v, k) => `${k * 10}: ${(v / ht * 100).toFixed(1)}%`).join(', ')}`)
+  console.log(`deaths: without ${off.filter((r) => r.cause !== 'survived').length}/${n}, with ${on.filter((r) => r.cause !== 'survived').length}/${n}`)
+}
+
 function main(): void {
-  const args = process.argv.slice(2)
+  let args = process.argv.slice(2)
+  if (args.includes('--director')) { DIRECTOR_ON = true; args = args.filter((a) => a !== '--director') }
+  if (args[0] === 'director-report') { seed = Number(args[2] ?? 1); if (args[3]) MAX_WAVES = Number(args[3]); return directorReport(Number(args[1] ?? 100), args[4] ?? 'steady') }
   const which = args[0] && args[0] !== 'all' ? [args[0]] : Object.keys(PLAYER_MODELS)
   const n = Number(args[1] ?? 200)
   seed = Number(args[2] ?? 1)
   if (args[3]) MAX_WAVES = Number(args[3])
   if (args[0] === 'report') return report(n)
-  console.log(`Hold the Line, simulated: ${n} games per model (seed ${seed}; waves are capped at ${MAX_WAVES})`)
+  console.log(`Hold the Line, simulated: ${n} games per model (seed ${seed}; waves are capped at ${MAX_WAVES})${DIRECTOR_ON ? '; Director pacing on' : ''}`)
   console.log('model    waves reached: median  [10%  90%]  min-max   | Pay earned  spent  | your kills | what got you')
   for (const name of which) {
     if (!PLAYER_MODELS[name]) { console.log(`no model "${name}" (models: ${Object.keys(PLAYER_MODELS).join(', ')})`); process.exitCode = 1; continue }
