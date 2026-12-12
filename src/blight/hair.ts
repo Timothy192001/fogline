@@ -78,8 +78,17 @@ export const HEAD_HAIR = {
   envLight: 0.2,
   /** The dead: hair duller and greyer. */
   deadDull: 0.85,
+  /** The dead's hair: bald patches (share of the scalp; per cast id, else deadLoss), patch size (m), matted cards
+   *  (lift and width multipliers), dirt (a shade per lock, darker to lighter). */
+  loss: { dead_crawler: 0.35, dead_shrieker: 0.3, stand_dead_crawler: 0.35 } as Record<string, number>, deadLoss: 0.15,
+  patchSize: 0.028, mattedLift: 0.55, mattedWidth: 0.75, dirt: [0.45, 0.85] as [number, number],
+  /** Wet hair (rain): colour multiplier, roughness, extra highlight, clumping (alpha^(1 + clump)); soaking and
+   *  drying times (s). */
+  wet: { dark: 0.55, rough: 0.3, shine: 1.5, clump: 1.2, soak: 25, dry: 150 },
   /** Loose hair: how much wider a card is at its tip than at its root (a lock spreads as it falls). */
   looseSpread: 1.6,
+  /** Loose hair: alpha multiplier per layer (locks hang as sheets; without it they look sheer). */
+  looseBoost: [2.4, 1.8, 1.3],
   /** Cloth: linen colour, lift off the skin (m, scaled), veil columns per tier, veil length below the crown. */
   linen: 0xcfc4a8, linenDead: 0x8a7f66, clothLift: 0.003, veilCols: { medium: 14, high: 22, ultra: 30 } as Partial<Record<TierName, number>>, veilLen: 0.36,
 }
@@ -120,6 +129,18 @@ export function scalpMask(d: V3, s: number, style: HairStyle, o = HEAD_HAIR): nu
     m *= 1 - top
   }
   return m
+}
+
+/** Smooth value noise in 0..1 (cells `size` across): the dead's bald patches. */
+export function patchNoise(p: V3, size: number, seed = 1): number {
+  const h = (x: number, y: number, z: number) => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + seed * 17.3) * 43758.5453; return v - Math.floor(v) }
+  const q = [p[0] / size, p[1] / size, p[2] / size], f = q.map(Math.floor), t = q.map((v, i) => { const u = v - f[i]; return u * u * (3 - 2 * u) })
+  let out = 0
+  for (let dx = 0; dx < 2; dx++) for (let dy = 0; dy < 2; dy++) for (let dz = 0; dz < 2; dz++) {
+    const w = (dx ? t[0] : 1 - t[0]) * (dy ? t[1] : 1 - t[1]) * (dz ? t[2] : 1 - t[2])
+    out += w * h(f[0] + dx, f[1] + dy, f[2] + dz)
+  }
+  return out
 }
 
 /** Nearest-point queries on a cloud of surface points with normals (a uniform grid). */
@@ -263,7 +284,7 @@ function hairAtlas(): THREE.DataTexture {
       }
     }
     // the dense strip: a little coverage between strands too (inner cards read as a mass)
-    if (x0 === 0) for (let y = 0; y < H; y++) for (let x = x0; x < x1; x++) { const i = (y * W + x) * 4; px[i + 3] = Math.max(px[i + 3], Math.round(110 * (1 - y / H))) }
+    if (x0 === 0) for (let y = 0; y < H; y++) for (let x = x0; x < x1; x++) { const i = (y * W + x) * 4; px[i + 3] = Math.max(px[i + 3], Math.round(92 * (1 - y / H))) } // below the cut (0.42): fills under MSAA coverage, no solid blocks under an alpha test
   }
   atlas = new THREE.DataTexture(px, W, H, THREE.RGBAFormat)
   atlas.wrapS = THREE.ClampToEdgeWrapping; atlas.wrapT = THREE.ClampToEdgeWrapping
@@ -294,7 +315,27 @@ function weaveTex(): THREE.DataTexture {
 /** Free the shared textures (world dispose). */
 export function disposeHeadHair(): void { atlas?.dispose(); atlas = null; weave?.dispose(); weave = null }
 
-function hairMaterial(color: THREE.Color, o = HEAD_HAIR): THREE.MeshStandardMaterial {
+/** How wet all hair is (0..1): darker, clumped, shinier. One value for everyone (it's the weather). */
+export const HAIR_WET = { value: 0 }
+export function setHairWet(v: number): void { HAIR_WET.value = Math.max(0, Math.min(1, v)) }
+
+/** Hair shadows cut by the strands' alpha (under coverage the material has no alpha test, so the shadow pass
+ *  would draw whole cards: dark blocks on the face). */
+export function hairShadows(mesh: THREE.Mesh, t: Tracker, cut = 0.5): void {
+  // (three copies the main material's alphaTest (0 under coverage) onto these each time: the cut lives in the shader)
+  const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: hairAtlas() })
+  const dist = new THREE.MeshDistanceMaterial({ map: hairAtlas() })
+  for (const m of [depth, dist]) {
+    m.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', `if ( diffuseColor.a < ${cut.toFixed(3)} ) discard;`) }
+    m.customProgramCacheKey = () => 'bfhaircut' + cut
+  }
+  mesh.customDepthMaterial = depth
+  mesh.customDistanceMaterial = dist
+  t.track(depth); t.track(dist)
+}
+
+/** The card hair material (head hair and beards). */
+export function hairMaterial(color: THREE.Color, o = HEAD_HAIR): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({ color, map: hairAtlas(), roughness: o.rough, metalness: 0, side: THREE.DoubleSide, envMapIntensity: o.envLight })
   mat.name = 'bf_headhair'
   cutout(mat, liveAa, o.cut)
@@ -302,22 +343,28 @@ function hairMaterial(color: THREE.Color, o = HEAD_HAIR): THREE.MeshStandardMate
   const k = o.kk
   mat.onBeforeCompile = (sh, r) => {
     prev.call(mat, sh, r)
+    sh.uniforms.bfHairWet = HAIR_WET
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 hairT;\nattribute float hairA;\nvarying vec3 vHairT;\nvarying float vHairA;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 hairT;\nattribute float hairA;\nattribute float hairS;\nvarying vec3 vHairT;\nvarying float vHairA;\nvarying float vHairS;')
       .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
         vec3 bfHT = hairT;
         #ifdef USE_SKINNING
           bfHT = ( skinMatrix * vec4( bfHT, 0.0 ) ).xyz;
         #endif
         vHairT = normalize( ( modelViewMatrix * vec4( bfHT, 0.0 ) ).xyz );
-        vHairA = hairA;`)
+        vHairA = hairA;
+        vHairS = hairS;`)
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHairT;\nvarying float vHairA;\nfloat bfStrand = 1.0;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHairT;\nvarying float vHairA;\nvarying float vHairS;\nuniform float bfHairWet;\nfloat bfStrand = 1.0;')
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix( roughnessFactor, ${o.wet.rough.toFixed(3)}, bfHairWet );`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         bfStrand = sampledDiffuseColor.r;
-        diffuseColor.rgb = diffuse * mix( 0.75, 1.15, bfStrand ) * mix( ${o.rootDark.toFixed(3)}, 1.0, smoothstep( 0.0, 0.4, vMapUv.y ) );
-        // the cap (hairA 2..3) is its own coverage, the hairline feathered by it; cards use the strands' alpha
-        diffuseColor.a = vHairA > 1.5 ? clamp( ( vHairA - 2.5 ) * 2.6 + 0.5 + ( diffuseColor.a - 0.45 ) * 0.9, 0.0, 1.0 ) : diffuseColor.a * vHairA;`)
+        diffuseColor.rgb = diffuse * vHairS * mix( 1.0, ${o.wet.dark.toFixed(3)}, bfHairWet ) * mix( 0.75, 1.15, bfStrand ) * mix( ${o.rootDark.toFixed(3)}, 1.0, smoothstep( 0.0, 0.4, vMapUv.y ) );
+        diffuseColor.a = vHairA > 3.5 ? diffuseColor.a : pow( diffuseColor.a, 1.0 + ${o.wet.clump.toFixed(2)} * bfHairWet );
+        // the cap (hairA 4..5) is its own coverage, the hairline feathered by it; cards use the strands' alpha times
+        // hairA (above 1 for loose locks, which hang as sheets and would otherwise look sheer)
+        diffuseColor.a = vHairA > 3.5 ? clamp( ( vHairA - 4.5 ) * 2.6 + 0.5 + ( diffuseColor.a - 0.45 ) * 0.9, 0.0, 1.0 ) : min( 1.0, diffuseColor.a * vHairA );`)
       .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
         void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
           RE_Direct_Physical( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
@@ -328,7 +375,7 @@ function hairMaterial(color: THREE.Color, o = HEAD_HAIR): THREE.MeshStandardMate
           float s1 = pow( sqrt( max( 0.0, 1.0 - d1 * d1 ) ), ${k.exp1.toFixed(1)} );
           float s2 = pow( sqrt( max( 0.0, 1.0 - d2 * d2 ) ), ${k.exp2.toFixed(1)} );
           float wrap = saturate( dot( geometryNormal, directLight.direction ) * 0.5 + 0.5 );
-          reflectedLight.directSpecular += directLight.color * wrap * ( ${k.str1.toFixed(3)} * s1 * ( 0.6 + 0.8 * bfStrand ) + ${k.str2.toFixed(3)} * s2 * material.diffuseColor );
+          reflectedLight.directSpecular += directLight.color * wrap * ( 1.0 + ${o.wet.shine.toFixed(2)} * bfHairWet ) * ( ${k.str1.toFixed(3)} * s1 * ( 0.6 + 0.8 * bfStrand ) + ${k.str2.toFixed(3)} * s2 * material.diffuseColor );
         }
         #undef RE_Direct
         #define RE_Direct RE_Direct_Hair`)
@@ -350,11 +397,11 @@ function clothMaterial(color: THREE.Color): THREE.MeshStandardMaterial {
   return mat
 }
 
-interface Build { p: number[]; n: number[]; uv: number[]; t: number[]; a: number[]; i: number[]; w: number[] }
-const newBuild = (): Build => ({ p: [], n: [], uv: [], t: [], a: [], i: [], w: [] })
+export interface Build { p: number[]; n: number[]; uv: number[]; t: number[]; a: number[]; s: number[]; i: number[]; w: number[] }
+export const newBuild = (): Build => ({ p: [], n: [], uv: [], t: [], a: [], s: [], i: [], w: [] })
 
 /** A card along a strand: width direction flat on the surface (across the strand), tapering to the tip. */
-function card(b: Build, st: { p: V3[]; n: V3[]; t: V3[] }, width: number, u0: number, u1: number, wHead: (p: V3) => number, twist = 0, spread = 0): void {
+export function card(b: Build, st: { p: V3[]; n: V3[]; t: V3[] }, width: number, u0: number, u1: number, wHead: (p: V3) => number, twist = 0, spread = 0, shade = 1, boost = 1): void {
   const base = b.p.length / 3, m = st.p.length
   for (let k = 0; k < m; k++) {
     const v = k / (m - 1)
@@ -364,7 +411,7 @@ function card(b: Build, st: { p: V3[]; n: V3[]; t: V3[] }, width: number, u0: nu
     for (const sgn of [-1, 1]) {
       const q = add(st.p[k], mul(side, sgn * w))
       b.p.push(q[0], q[1], q[2]); b.n.push(st.n[k][0], st.n[k][1], st.n[k][2]); b.t.push(st.t[k][0], st.t[k][1], st.t[k][2])
-      b.uv.push(sgn < 0 ? u0 : u1, v); b.a.push(1); b.w.push(wHead(q))
+      b.uv.push(sgn < 0 ? u0 : u1, v); b.a.push(boost); b.s.push(shade); b.w.push(wHead(q))
     }
     if (k) { const a = base + (k - 1) * 2; b.i.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) }
   }
@@ -427,6 +474,9 @@ export function applyHeadHair(root: THREE.Object3D, id: string, tier: TierName, 
   for (let i = 0; i < P.count; i++) { PP[i * 3] = P.getX(i); PP[i * 3 + 1] = P.getY(i); PP[i * 3 + 2] = P.getZ(i) }
   const mask = new Float32Array(P.count)
   for (let i = 0; i < P.count; i++) mask[i] = scalpMask([PP[i * 3] - e[0], PP[i * 3 + 1] - e[1], PP[i * 3 + 2] - e[2]], s, style, o)
+  // the dead lose hair in patches (value noise: about `loss` of the scalp goes bare)
+  const loss = opts.dead ? (o.loss[id] ?? o.deadLoss) : 0
+  if (loss > 0) for (let i = 0; i < P.count; i++) mask[i] *= sstep(loss - 0.06, loss + 0.06, patchNoise([PP[i * 3], PP[i * 3 + 1], PP[i * 3 + 2]], o.patchSize * s, opts.seed ?? 1))
   const ix = I.array
   const rnd = hrng(opts.seed ?? 1)
   const wHead = (q: V3) => chestI < 0 ? 1 : sstep(e[1] - 0.2 * s, e[1] - 0.13 * s, q[1])
@@ -447,7 +497,7 @@ export function applyHeadHair(root: THREE.Object3D, id: string, tier: TierName, 
       const az = Math.atan2(p[0] - e[0], p[2] - e[2] + o.centreBack * s)
       b.p.push(...p); b.n.push(...n); b.t.push(...f)
       b.uv.push(0.02 + ((az / Math.PI + 1) * 6 % 1) * 0.46, 0.45 + ((p[1] - e[1]) / (0.05 * s)) % 0.5)
-      b.a.push(2 + mask[v] * st.capAlpha); b.w.push(1)
+      b.a.push(4 + mask[v] * st.capAlpha); b.s.push(1); b.w.push(1)
       return k
     }
     for (let t3 = 0; t3 < ix.length; t3 += 3) {
@@ -472,10 +522,13 @@ export function applyHeadHair(root: THREE.Object3D, id: string, tier: TierName, 
         // strands toward the tie stop at the gather point; others by the style's length (a little varied)
         let length = hairLen * (0.75 + rnd() * 0.4)
         if (st.flow === 'back') length = Math.min(length, len(sub(add(e, mul(o.gather as V3, s)), root)) * 1.05)
-        const strand = growStrand(root, rn, e, s, style, surf, L.lift * s, length, segs, rnd, o)
+        const matted = opts.dead ? o.mattedLift : 1
+        const strand = growStrand(root, rn, e, s, style, surf, L.lift * s * matted, length, segs, rnd, o)
         const u0 = L.strip ? 0.52 : 0.02, u1 = L.strip ? 0.98 : 0.48
         // loose hair fans out as it falls (one card stands for a lock that spreads); short hair tapers
-        card(b, strand, L.width * s * tt.widthMul * (0.8 + rnd() * 0.4), st.loose ? 0.02 : u0, st.loose ? 0.48 : u1, wHead, li ? (rnd() - 0.5) * 0.6 : 0, st.loose ? o.looseSpread : 0)
+        // the dead: matted locks (narrower, flatter, stuck together) in uneven dirt
+        const shade = opts.dead ? o.dirt[0] + rnd() * (o.dirt[1] - o.dirt[0]) : 1
+        card(b, strand, L.width * s * tt.widthMul * (0.8 + rnd() * 0.4) * (opts.dead ? o.mattedWidth : 1), st.loose ? 0.02 : u0, st.loose ? 0.48 : u1, wHead, li ? (rnd() - 0.5) * 0.6 : 0, st.loose ? o.looseSpread * (opts.dead ? 0.4 : 1) : 0, shade, st.loose ? o.looseBoost[li] ?? 1 : 1)
       }
     })
     // ---- a tail (tied) or a braid from the gather point down the back
@@ -516,6 +569,7 @@ export function applyHeadHair(root: THREE.Object3D, id: string, tier: TierName, 
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(bb.uv, 2))
     geo.setAttribute('hairT', new THREE.Float32BufferAttribute(bb.t, 3))
     geo.setAttribute('hairA', new THREE.Float32BufferAttribute(bb.a, 1))
+    geo.setAttribute('hairS', new THREE.Float32BufferAttribute(bb.s, 1))
     const n = bb.p.length / 3, sI: number[] = [], sW: number[] = []
     for (let k = 0; k < n; k++) {
       const w = bb.w[k]
@@ -535,7 +589,7 @@ export function applyHeadHair(root: THREE.Object3D, id: string, tier: TierName, 
     t.track(geo); t.track(mat)
     return mesh
   }
-  if (b.i.length) { out.hair = skinned(b, hairMaterial(color, o), '_headhair'); out.tris += b.i.length / 3 }
+  if (b.i.length) { out.hair = skinned(b, hairMaterial(color, o), '_headhair'); hairShadows(out.hair, t); out.tris += b.i.length / 3 }
   // ---- cloth: a coif (head, ears, neck; the face open) or a linen cap with a veil down the back
   if (st.cloth) {
     const cb = newBuild()
@@ -558,7 +612,7 @@ export function applyHeadHair(root: THREE.Object3D, id: string, tier: TierName, 
       const p: V3 = add([PP[v * 3], PP[v * 3 + 1], PP[v * 3 + 2]], mul(n, o.clothLift * s))
       const az = Math.atan2(p[0] - e[0], p[2] - e[2] + o.centreBack * s)
       cb.p.push(...p); cb.n.push(...n); cb.t.push(0, 1, 0)
-      cb.uv.push(az * 0.1 / 0.004, (p[1] - e[1]) / 0.004 * 0.1); cb.a.push(covered(sub([PP[v * 3], PP[v * 3 + 1], PP[v * 3 + 2]], e))); cb.w.push(wHead(p))
+      cb.uv.push(az * 0.1 / 0.004, (p[1] - e[1]) / 0.004 * 0.1); cb.a.push(covered(sub([PP[v * 3], PP[v * 3 + 1], PP[v * 3 + 2]], e))); cb.s.push(1); cb.w.push(wHead(p))
       return k
     }
     const cloth = [fm, ...skins.filter((m) => m !== fm)]
@@ -576,7 +630,7 @@ export function applyHeadHair(root: THREE.Object3D, id: string, tier: TierName, 
         const p: V3 = add([mp.getX(v), mp.getY(v), mp.getZ(v)], mul(n, o.clothLift * s * 1.2))
         const az = Math.atan2(p[0] - e[0], p[2] - e[2] + o.centreBack * s)
         cb.p.push(...p); cb.n.push(...n); cb.t.push(0, 1, 0)
-        cb.uv.push(az * 0.1 / 0.004, (p[1] - e[1]) / 0.004 * 0.1); cb.a.push(covered([mp.getX(v) - e[0], mp.getY(v) - e[1], mp.getZ(v) - e[2]])); cb.w.push(wHead(p))
+        cb.uv.push(az * 0.1 / 0.004, (p[1] - e[1]) / 0.004 * 0.1); cb.a.push(covered([mp.getX(v) - e[0], mp.getY(v) - e[1], mp.getZ(v) - e[2]])); cb.s.push(1); cb.w.push(wHead(p))
         return k
       }
       const mix = mi.array
@@ -600,7 +654,7 @@ export function applyHeadHair(root: THREE.Object3D, id: string, tier: TierName, 
           const h = surf.nearest(cur)
           const n: V3 = h ? h.n : [0, 0, -1]
           cb.p.push(...cur); cb.n.push(...n); cb.t.push(...dir)
-          cb.uv.push(c / cols * 6, k / vsegs * 9); cb.a.push(1); cb.w.push(wHead(cur))
+          cb.uv.push(c / cols * 6, k / vsegs * 9); cb.a.push(1); cb.s.push(1); cb.w.push(wHead(cur))
           const onHead = !!h && h.d < 0.03 * s && h.q[1] > e[1] - 0.06 * s
           const want: V3 = onHead ? norm(sub(add(dir, [0, -0.5, 0]), mul(n, dot(add(dir, [0, -0.5, 0]), n)))) : norm([Math.sin(a) * 0.25, -1, -0.1])
           dir = norm(add(mul(dir, 0.5), mul(want, 0.5)))

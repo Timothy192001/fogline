@@ -46,6 +46,11 @@ export const SKIN = {
     poreTight: 1.4,           // pore pattern scale on the nose and cheeks (tighter)
     poreWide: 0.75,           // and on the forehead (larger)
     medium: 0.5,              // Medium's strength (Low has none)
+    stubbleDepth: 0.00018,    // m, Step 40: cut hairs in the beard (skinStubble attribute, beard.ts)
+    stubbleTile: 3.7,         // their pattern this much finer than the pores
+    stubbleRough: 0.12,       // and the beard this much rougher (hair, not skin)
+    beardGrain: [1400, 380],  // cells per m (across, down) of the beard-root hash under a beard
+    beardCover: 0.55,         // how much of the skin's colour under a full beard the roots take at least
   },
   dead: { translucency: 0.35, transColor: 0x7a6a52, oil: 0.25 }, // the dead: little blood to glow, a waxy sheen
 }
@@ -234,6 +239,12 @@ vec3 bfSkinShadow( float s ) {
 
 const D = SKIN.detail
 const SHADER_DETAIL = /* glsl */ `
+#ifdef BF_SKIN_STUBBLE
+varying float vBfStubble;
+#endif
+#ifdef BF_SKIN_BEARD
+varying vec4 vBfBeard;
+#endif
 #ifdef BF_SKIN_DETAIL
 uniform sampler2D bfDetail;
 uniform float bfDetailK;
@@ -263,6 +274,12 @@ const DETAIL_APPLY = /* glsl */ `
   float pr = texture2D( bfDetail, q.yz ).r * bw.x + texture2D( bfDetail, q.xz ).r * bw.y + texture2D( bfDetail, q.xy ).r * bw.z;
   vec2 lc = texture2D( bfDetail, p.yz ).gb * bw.x + texture2D( bfDetail, p.xz ).gb * bw.y + texture2D( bfDetail, p.xy ).gb * bw.z;
   float h = fade * ( ( pr - 0.5 ) * ${D.poreDepth.toExponential(3)} + ( lc.x - 0.5 ) * ${D.lineDepth.toExponential(3)} * vBfDetail.y + ( lc.y - 0.5 ) * ${D.creaseDepth.toExponential(3)} * vBfDetail.z );
+#ifdef BF_SKIN_STUBBLE
+  // stubble: the cut ends of short hairs, a finer, sharper bump than pores where the beard grows
+  vec3 qs = p * ${D.stubbleTile.toFixed(2)};
+  float st = texture2D( bfDetail, qs.yz ).r * bw.x + texture2D( bfDetail, qs.xz ).r * bw.y + texture2D( bfDetail, qs.xy ).r * bw.z;
+  h += fade * vBfStubble * pow( st, 3.0 ) * ${D.stubbleDepth.toExponential(3)};
+#endif
   normal = bfPerturb( - vViewPosition, normal, vec2( dFdx( h ), dFdy( h ) ), faceDirection );
 }
 #endif
@@ -290,6 +307,17 @@ float bfCover( float lv, float seed ) {
   return vBfSkin.z * step( 0.001, lv ) * smoothstep( t, t + ${GR.edge.toFixed(3)}, s );
 }
 float bfGrimeRough = 0.0;
+#endif
+`
+// Step 40: the skin under a beard takes the beard's colour (vec4 skinBeard: linear rgb, amount), broken by a fine
+// hash so it reads as packed hair roots rather than paint; the cards over it then only add the loose tips.
+const BEARD_APPLY = /* glsl */ `
+#ifdef BF_SKIN_BEARD
+{
+  vec3 qb = floor( vBfObj * vec3( ${D.beardGrain[0]}.0, ${D.beardGrain[1]}.0, ${D.beardGrain[0]}.0 ) );
+  float hb = fract( sin( dot( qb, vec3( 12.9898, 78.233, 37.719 ) ) ) * 43758.5453 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, vBfBeard.rgb * ( 0.6 + 0.6 * hb ), vBfBeard.a * ( ${D.beardCover.toFixed(2)} + ${(1 - D.beardCover).toFixed(2)} * hb ) );
+}
 #endif
 `
 const GRIME_APPLY = /* glsl */ `
@@ -346,16 +374,16 @@ const SHADOW_LINE = /directLight\.color \*= (\( directLight\.visible && receiveS
 export function patchSkinShader(s: { vertexShader: string; fragmentShader: string }, lightsChunk: string): number {
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec3 skinData;\nvarying vec3 vBfSkin;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBfSkin = skinData;\n#ifdef BF_SKIN_GRIME\nvBfGrime = vec4( position, skinGrime );\n#endif\n#ifdef BF_SKIN_DETAIL\nvBfObj = position;\nvBfObjN = normal;\nvBfDetail = skinDetail;\n#endif')
-    .replace('#include <common>', '#include <common>\n#ifdef BF_SKIN_GRIME\nattribute float skinGrime;\nvarying vec4 vBfGrime;\n#endif\n#ifdef BF_SKIN_DETAIL\nattribute vec3 skinDetail;\nvarying vec3 vBfObj;\nvarying vec3 vBfObjN;\nvarying vec3 vBfDetail;\n#endif')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBfSkin = skinData;\n#ifdef BF_SKIN_STUBBLE\nvBfStubble = skinStubble;\n#endif\n#ifdef BF_SKIN_BEARD\nvBfBeard = skinBeard;\n#endif\n#ifdef BF_SKIN_GRIME\nvBfGrime = vec4( position, skinGrime );\n#endif\n#ifdef BF_SKIN_DETAIL\nvBfObj = position;\nvBfObjN = normal;\nvBfDetail = skinDetail;\n#endif')
+    .replace('#include <common>', '#include <common>\n#ifdef BF_SKIN_STUBBLE\nattribute float skinStubble;\nvarying float vBfStubble;\n#endif\n#ifdef BF_SKIN_BEARD\nattribute vec4 skinBeard;\nvarying vec4 vBfBeard;\n#endif\n#ifdef BF_SKIN_GRIME\nattribute float skinGrime;\nvarying vec4 vBfGrime;\n#endif\n#ifdef BF_SKIN_DETAIL\nattribute vec3 skinDetail;\nvarying vec3 vBfObj;\nvarying vec3 vBfObjN;\nvarying vec3 vBfDetail;\n#endif')
   let shadows = 0
   const lights = lightsChunk.replace(SHADOW_LINE, (_m, expr: string) => { shadows++; return `bfUnshadowed = directLight.color;\n\t\tdirectLight.color *= bfSkinShadow( ${expr} );` })
   s.fragmentShader = s.fragmentShader
     .replace('#include <common>', '#include <common>\n' + SHADER_HEAD + SHADER_DETAIL + SHADER_GRIME)
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + DETAIL_APPLY)
-    .replace('#include <color_fragment>', '#include <color_fragment>\n' + GRIME_APPLY)
+    .replace('#include <color_fragment>', '#include <color_fragment>\n' + BEARD_APPLY + GRIME_APPLY)
     .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + SHADER_RE)
-    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.roughness = max( 0.0525, material.roughness * ( 1.0 - ${SKIN.oilRoughnessDrop.toFixed(3)} * vBfSkin.y ) );\nmaterial.roughness = mix( material.roughness, ${SKIN.wetRoughness.toFixed(3)}, bfSkin.w * vBfSkin.z );\n#ifdef BF_SKIN_GRIME\nmaterial.roughness = mix( material.roughness, ${GR.roughDry.toFixed(3)}, bfGrimeRough * ( 1.0 - bfSkin.w ) );\n#endif`)
+    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.roughness = max( 0.0525, material.roughness * ( 1.0 - ${SKIN.oilRoughnessDrop.toFixed(3)} * vBfSkin.y ) );\nmaterial.roughness = mix( material.roughness, ${SKIN.wetRoughness.toFixed(3)}, bfSkin.w * vBfSkin.z );\n#ifdef BF_SKIN_STUBBLE\nmaterial.roughness = min( 1.0, material.roughness + ${D.stubbleRough.toFixed(3)} * vBfStubble );\n#endif\n#ifdef BF_SKIN_GRIME\nmaterial.roughness = mix( material.roughness, ${GR.roughDry.toFixed(3)}, bfGrimeRough * ( 1.0 - bfSkin.w ) );\n#endif`)
     .replace('#include <lights_fragment_begin>', lights)
     .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n#ifdef BF_SKIN_DEBUG\ngl_FragColor = vec4( vBfSkin.x, vBfSkin.y, 0.0, 1.0 );\n#endif')
   return shadows

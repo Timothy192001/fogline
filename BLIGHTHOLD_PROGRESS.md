@@ -41,8 +41,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 36 | Eyes | DONE | 5ffbd0c | Layered eyes on Medium and up: sclera with veins and warm edge, iris with depth under a clear cornea (sharp highlight), limbal ring, pupils that shrink in firelight; lid shadow and a wet lower-lid line. The dead: milky, burst vessels, fixed pupils. Medium 245k tris/179 draws, High 608k/356. |
 | 37 | Eyelashes, brows and fine hair | DONE | 2759e31 | Lashes finer and anti-aliased, brows soft, no card shadows; peach fuzz rim on faces; Ultra fine hair cards on forearms and backs of hands. Pan crawl 1.78 vs 1.89 before. |
 | 38 | Teeth, tongue and mouth | DONE | 8684b01 | Jaw bone + reweighted chin, one-draw mouth (teeth, gums, tongue, dark inside); slit found by a mesh slice on all 11 faces; Medium 246k/181, memcheck ok. NEEDS PHONE TEST at distance. |
-| 39 | Hair, part 1: head hair cards | DONE |  | 8 styles from cards (cap + 3 layers, tails, braids, coif, veil), Kajiya-Kay highlights, one draw; Medium 250k/171, cards <=2k/head on phones; memcheck ok. Ultra calls ~950 vs ~900 (907 before this step) -> Step 127. NEEDS PHONE TEST. |
-| 40 | Hair, part 2: beards and stubble | TODO |  |  |
+| 39 | Hair, part 1: head hair cards | DONE | 9bd81fc | 8 styles from cards (cap + 3 layers, tails, braids, coif, veil), Kajiya-Kay highlights, one draw; Medium 250k/171, cards <=2k/head on phones; memcheck ok. Ultra calls ~950 vs ~900 (907 before this step) -> Step 127. NEEDS PHONE TEST. |
+| 40 | Hair, part 2: beards and stubble | DONE |  | Beards (short/full/moustache) as skin root tint plus jaw-skinned cards, stubble bump, wet hair in rain, dead hair loss/matting; shadow cut in shader. Medium 250k/186, High 957k/499. |
 | 41 | Faces that move | TODO |  |  |
 | 42 | Scars, wounds and bruises (living) | TODO |  |  |
 | 43 | Skin tone, age and weather realism | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 39/130
+Done: 40/130

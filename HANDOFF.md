@@ -1911,3 +1911,15 @@ Things Tim can change easily (genre):
   - all 8 styles are worn;
   - the per-tier triangle caps.
 - To change someone's style, edit `HEAD_HAIR.cast`. Bench: `&style=`, views `head` / `back`. Pictures: `reference/blight/39/`.
+
+## Beards, stubble, wet and dead hair (Step 40)
+
+- `src/blight/beard.ts` (new): `BEARD` table at the top (who wears what, stubble from the recipes' `blight.stubble`,
+  area, styles short/full/moustache, per-tier cards). `applyBeard(root, id, tier, tracker, {dead, seed})` adds
+  three things: a `skinStubble` weight (short-hair bump, `BF_SKIN_STUBBLE`), a `skinBeard` colour+amount
+  (packed roots tinting the skin, `BF_SKIN_BEARD`, kept on every LOD), and a `_beard` card mesh skinned to each
+  root's bones (so it follows the jaw). `bfBeardInfo` on the face mesh.
+- `hair.ts`: wet hair (`setHairWet(0..1)`, one shared uniform; world.ts soaks it in rain), dead hair loss
+  patches, matting and dirt, `looseBoost` for long locks, and `hairShadows()` (the alpha cut in the shadow
+  shader; three overwrites alphaTest on custom depth materials). The scalp cap now encodes hairA 4..5 (was 2..3).
+- Shared files touched: none outside src/blight.

@@ -17,7 +17,8 @@ import { CAST } from './cast.ts'
 import { loadCast } from './castload.ts'
 import { applySkin } from './skin.ts'
 import { applyEyes, setPupil, pupilFor } from './eyes.ts'
-import { applyHeadHair, HEAD_HAIR, type HairStyle } from './hair.ts'
+import { applyHeadHair, HEAD_HAIR, setHairWet, type HairStyle } from './hair.ts'
+import { applyBeard } from './beard.ts'
 import { applyLashesBrows, addArmHair } from './finehair.ts'
 import { applyMouth, seedOf } from './mouth.ts'
 import type { TierName } from './tiers.ts'
@@ -120,6 +121,9 @@ function castPerson(id: string, label: string): BenchItem {
         const cast = style ? { ...HEAD_HAIR, cast: { ...HEAD_HAIR.cast, [id]: [style, HEAD_HAIR.cast[id]?.[1] ?? '#3a2a1c'] as [HairStyle, string] } } : HEAD_HAIR
         applyHeadHair(c.root, id, tier, t, { dead: id.startsWith('dead_'), seed: seedOf(id) }, cast)
       }
+      // Step 40: stubble bump and beards (`&nobeard`); `&hairwet=0..1` wets all hair
+      if (!q.has('nobeard')) applyBeard(c.root, id, tier, t, { dead: id.startsWith('dead_'), seed: seedOf(id) })
+      setHairWet(Number(q.get('hairwet') ?? 0) || 0)
       t.track(c.root)
       return { object: c.root, views: personViews(c.root, c.bones), note: c.set }
     },

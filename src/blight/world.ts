@@ -31,7 +31,8 @@ import { HandGrime, HAND_GRIME, applyHandGrime } from './handgrime.ts'
 import { applyEyes, setPupil, Pupil } from './eyes.ts'
 import { applyLashesBrows, disposeFineHair } from './finehair.ts'
 import { applyMouth, seedOf } from './mouth.ts'
-import { applyHeadHair, disposeHeadHair } from './hair.ts'
+import { applyHeadHair, disposeHeadHair, setHairWet, HEAD_HAIR } from './hair.ts'
+import { applyBeard } from './beard.ts'
 import { Wind } from './alive.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, READABLE, setMoonBoost, type SeenLight } from './light.ts'
@@ -90,6 +91,8 @@ export class World {
   reflections: ReflectionProbes
   wet = new Wetness()
   private wetShown = -1
+  /** Step 40: how wet everyone's hair is (0..1). */
+  hairWet = 0
   /** Step 33: rain, water or blood make the hero's hands and nails shiny for a while. */
   wetHands = new WetHands()
   /** Step 35: blood, mud and soot on the hero's hands; the stand-in stamina that makes winded hands shake. */
@@ -180,6 +183,7 @@ export class World {
     applyMouth(this.hero.c.root, this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 38
     const noHair = new URLSearchParams(location.search).has('forgehead') // Step 39: `&forgehead` keeps the forge's hair
     if (!noHair) applyHeadHair(this.hero.c.root, 'stand_villager', this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 39
+    if (!noHair) applyBeard(this.hero.c.root, 'stand_villager', this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 40
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
@@ -194,6 +198,7 @@ export class World {
       applyLashesBrows(d.c.root)
       d.mouth = applyMouth(d.c.root, this.app.tierName, this.tracker, { dead: true, seed: seedOf(id) + i })
       if (!noHair) applyHeadHair(d.c.root, id, this.app.tierName, this.tracker, { dead: true, seed: seedOf(id) + i })
+      if (!noHair) applyBeard(d.c.root, id, this.app.tierName, this.tracker, { dead: true, seed: seedOf(id) + i })
       this.probes?.apply(d.c.root)
       applyRim(d.c.root)
       this.shadows.setup(d.c.root)
@@ -352,6 +357,9 @@ export class World {
     const w = this.wet.update(dt)
     if (Math.abs(w - this.wetShown) > 0.003) { applyWet(this.village.wetMats, w); this.wetShown = w }
     if (this.wet.rain) this.wetHands.wet('rain')
+    // Step 40: hair soaks in rain and dries slowly after
+    this.hairWet = this.wet.rain ? Math.min(1, this.hairWet + dt / HEAD_HAIR.wet.soak) : Math.max(0, this.hairWet - dt / HEAD_HAIR.wet.dry)
+    setHairWet(this.hairWet)
     const hw = this.wetHands.update(dt)
     if (Math.abs(hw - this.handsShown) > 0.01 || (hw === 0 && this.handsShown !== 0)) { if (this.hero.c) { applyWetHands(this.hero.c.root, hw); if (this.hero.fp) applyWetHands(this.hero.fp.group, hw); this.handsShown = hw } }
     if (this.heroEyes.length && this.hero.c) {
@@ -467,6 +475,6 @@ export class World {
     this.sky.dispose()
     this.probes?.dispose()
     this.tracker.dispose()
-    disposeSkinDetail(); disposeFineHair(); disposeHeadHair()
+    disposeSkinDetail(); disposeFineHair(); disposeHeadHair(); setHairWet(0)
   }
 }
