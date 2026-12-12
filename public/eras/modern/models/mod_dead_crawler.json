@@ -1,0 +1,17 @@
+{
+  "name": "Crawling dead",
+  "id": "mod_dead_crawler",
+  "model": "mod_dead_crawler.glb",
+  "lod": "mod_dead_crawler.lod.glb",
+  "far": "mod_dead_crawler.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.725,
+  "builtHeight": 1.725,
+  "rig": "makehuman",
+  "hipScale": 0.9918435075821125,
+  "kind": "zombie",
+  "gear": {
+    "type": "crawler"
+  },
+  "era": "modern"
+}

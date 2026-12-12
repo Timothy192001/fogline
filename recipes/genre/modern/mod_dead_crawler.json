@@ -1,0 +1,42 @@
+{
+ "name": "Crawling dead",
+ "id": "mod_dead_crawler",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.55,
+  "muscle": 0.15,
+  "weight": 0.35,
+  "height": 0.5,
+  "proportions": 0.4,
+  "skin": "middleage_african_male",
+  "hair": "none",
+  "hair_color": "#2a2420",
+  "top": "male_casualsuit06"
+ },
+ "trench": {
+  "kind": "zombie",
+  "uniform": "#786c4c",
+  "mud": 0.15,
+  "grime": 0.5,
+  "decay": 1.0,
+  "tears": 0.6,
+  "wounds": 9,
+  "blood": 0.8,
+  "seed": 28,
+  "skin": "#9b9880",
+  "livor": 0.6,
+  "kit_loss": 0.55,
+  "hair_loss": 0.55
+ },
+ "modern": {
+  "grime": 0.7
+ },
+ "gear": {
+  "type": "crawler"
+ }
+}

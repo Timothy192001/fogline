@@ -25,6 +25,8 @@ export interface ScavHost {
   say(line: string): void
   /** Searched container ids from a save. */
   searched?: readonly string[]
+  /** C14: a rifle or shotgun brought home becomes a gun you own; returns its name (or null if nothing new). */
+  gotGun?(what: 'rifle' | 'shotgun'): string | null
 }
 
 export class Scavenging {
@@ -107,13 +109,14 @@ export class Scavenging {
     const inside = (y: { x0: number; x1: number; z0: number; z1: number }) => x >= y.x0 && x <= y.x1 && z >= y.z0 && z <= y.z1
     if (!inside(HOLDFAST.yard) && !extra.some(inside)) return null
     const got = Object.entries(this.carried).filter(([, v]) => (v ?? 0) > 0) as [Supply, number][]
-    if (!got.length) return null
+    const guns = this.carriedItems.filter((i): i is 'rifle' | 'shotgun' => i === 'rifle' || i === 'shotgun').map((i) => this.h.gotGun?.(i)).filter(Boolean)
+    if (!got.length && !guns.length) return null
     const sack = this.rucksack
     for (const [k, v] of got) this.h.colony.stock[k] = Math.round((this.h.colony.stock[k] + v) * 100) / 100
     const me = this.h.me()
     if (me && sack) gainStanding(me, STANDING.xp.rucksack)
     this.carried = {}; this.carriedItems = []
-    return `Brought home ${got.map(([k, v]) => `${v} ${k}`).join(', ')}${sack ? ' (a rucksack: +10 standing)' : ''}`
+    return `Brought home ${[...got.map(([k, v]) => `${v} ${k}`), ...guns].join(', ')}${sack ? ' (a rucksack: +10 standing)' : ''}`
   }
 
   /** You went down: everything you carried is lost. Returns true if there was anything. */

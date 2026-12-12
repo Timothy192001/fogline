@@ -19,7 +19,10 @@ import { NightWatch } from './nightui.ts'
 import { gainStanding, STANDING } from './people.ts'
 import { PLAYER_HP } from './deadsim.ts'
 import { OUTPOST } from './outposts.ts'
-import { buildingFacts } from './buildings.ts'
+import { buildingFacts, footprint } from './buildings.ts'
+import { lootGun, researchGuns, nextCraft, craft, CRAFT, type CraftId } from './kit.ts'
+import { modernGun, MODERN_THROWN, modernMelee } from './arms.ts'
+import { DEAD_IDS, MODERN_DEAD } from './dead.ts'
 import { Scavenging } from './scavui.ts'
 import { HeatMap } from '../../genre/heat.ts'
 import { HOLDFAST, BLOCKS, searchRoom } from './ridgeway.ts'
@@ -59,7 +62,8 @@ export class HoldfastWorld {
   private heatHour = 0
   private wasNight = false
   /** What the USE button does now. */
-  private useFor: '' | 'BUILD' | 'SEARCH' | 'CLAIM' = ''
+  private useFor: '' | 'BUILD' | 'SEARCH' | 'CLAIM' | 'CRAFT' = ''
+  private craftPick: CraftId | null = null
   private hud: HTMLElement
   ready = false
   readonly lights: TownLights
@@ -102,6 +106,7 @@ export class HoldfastWorld {
     this.fight = new TownFight({
       root: this.root, ui, renderer: app.stage.renderer, tier: app.tier, colony: this.save.colony, outposts: this.save.outposts, nests: this.save.nests,
       heat: this.heat, rnd: Math.random, say: (l) => this.toast(l), onKill: (d) => this.onKill(d),
+      kit: this.save.kit, blast: (x, z) => this.swarm.blast(x, z),
     }, t)
     this.night = new NightWatch({
       root: this.root, save: this.save, dead: this.fight.dead, segs: () => this.swarm.siege.segs, rnd: Math.random, say: (l) => this.toast(l),
@@ -141,10 +146,17 @@ export class HoldfastWorld {
     this.scav = new Scavenging({
       root: this.root, colony: this.save.colony, heat: this.heat, seed: Math.floor(Math.random() * 1e6),
       me: () => this.save.colony.people.find((p) => p.name === this.playing), say: (l) => this.toast(l),
+      gotGun: (w) => { const id = lootGun(this.save.kit, w); return id ? `a ${modernGun(id).name.toLowerCase()}` : null },
     }, t)
     for (const sp of this.scav.spots) this.fixedBoxes.push({ minX: sp.x - 0.45, maxX: sp.x + 0.45, minZ: sp.z - 0.45, maxZ: sp.z + 0.45, top: 0.8 })
     this.refreshBoxes()
-    if (new URLSearchParams(location.search).has('debug')) t.on(window, 'keydown', (e) => { if ((e as KeyboardEvent).code === 'KeyJ') this.clock = this.swarm.skipToNext(this.clock) })
+    if (new URLSearchParams(location.search).has('debug')) t.on(window, 'keydown', (e) => {
+      const code = (e as KeyboardEvent).code
+      if (code === 'KeyJ') this.clock = this.swarm.skipToNext(this.clock)
+      // C14: 1-9 put one of each kind of dead 12 m in front of you
+      const n = /^Digit([1-9])$/.exec(code)
+      if (n) { const k = DEAD_IDS[Number(n[1]) - 1]; this.fight.spawn(k, this.player.pos.x, this.player.pos.z, this.player.yaw); this.toast(`Debug: a ${MODERN_DEAD[k].name}`) }
+    })
     this.status = t.track(document.createElement('div'))
     this.status.className = 'genre-status'
     this.status.style.cssText = 'position:fixed;left:50%;bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));transform:translateX(-50%);max-width:70vw;text-align:center;color:#f0e8d4;font:13px system-ui,sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4;white-space:pre-line'
@@ -171,11 +183,20 @@ export class HoldfastWorld {
     const box = live ? this.scav.near(px, pz) : null
     const near = live && !box ? this.plan.nearUnfinished(px, pz) : null
     const here = live ? this.fight.claimHere(px, pz) : null
-    const want = box ? 'SEARCH' : near ? 'BUILD' : here?.check.ok ? 'CLAIM' : ''
+    const bench = live && !box && !near ? this.workshopNear(px, pz) : false
+    if (bench && !this.craftPick) this.craftPick = nextCraft(this.save.kit, this.save.colony.stock)
+    const want = box ? 'SEARCH' : near ? 'BUILD' : here?.check.ok ? 'CLAIM' : bench && this.craftPick ? 'CRAFT' : ''
     if (want !== this.useFor) { this.useFor = want; input.showUse(!!want, want || 'USE') }
     if (near && c.useHeld) this.plan.hammer(near, dt)
     if (box) { const line = this.scav.search(box, c.useHeld, this.player.crouching, dt, NightWatch.rewards(isNight(this.clock), this.inYard()).loot); if (line) this.toast(line) }
     if (want === 'CLAIM' && c.use && here) this.fight.claim(here.block)
+    if (want === 'CRAFT' && c.use && this.craftPick) {
+      const id = this.craftPick
+      if (craft(this.save.kit, id, this.save.colony.stock)) this.toast(`Made ${craftName(id)} (${CRAFT[id].materials} materials${CRAFT[id].fuel ? `, ${CRAFT[id].fuel} fuel` : ''})`)
+      this.craftPick = nextCraft(this.save.kit, this.save.colony.stock, id)
+    }
+    if (!bench) this.craftPick = null
+    for (const g of researchGuns(this.save.kit, this.save.research.done)) this.toast(`Firearms research: the ${modernGun(g).name.toLowerCase()} is yours`)
     const home = this.scav.dropOff(px, pz, this.fight.lockers())
     if (home) this.toast(home)
     this.player.slow = this.scav.slow
@@ -189,7 +210,8 @@ export class HoldfastWorld {
     const carried = Object.entries(this.scav.carried).filter(([, v]) => (v ?? 0) > 0).map(([k, v]) => `${v} ${k}`).join(', ')
     const prog = box && this.scav.progress > 0 ? `Searching ${'▮'.repeat(Math.round(this.scav.progress * 10))}${'▯'.repeat(10 - Math.round(this.scav.progress * 10))}${this.player.crouching ? ' (careful)' : ' (quick, loud)'}` : ''
     const block = here ? `${here.check.ok ? `${this.scav.where(px, pz)}: clear. CLAIM it as an outpost (${OUTPOST.cost} materials)` : here.left ? `${this.scav.where(px, pz)}: ${here.left} dead left` : `${this.scav.where(px, pz)}: ${here.check.why}`}` : ''
-    if (this.toastT <= 0) this.status.textContent = [prog, carried ? `Carrying ${carried}${this.scav.rucksack ? ' · heavy' : ''}` : '', !prog && !carried ? block : ''].filter(Boolean).join('\n')
+    const craftLine = want === 'CRAFT' && this.craftPick ? `Workshop: USE to make ${craftName(this.craftPick)} (${CRAFT[this.craftPick].materials} materials${CRAFT[this.craftPick].fuel ? `, ${CRAFT[this.craftPick].fuel} fuel` : ''})` : ''
+    if (this.toastT <= 0) this.status.textContent = [craftLine, prog, carried ? `Carrying ${carried}${this.scav.rucksack ? ' · heavy' : ''}` : '', !prog && !carried ? block : ''].filter(Boolean).join('\n')
 
     this.survivor.update(live ? dt : dt * 0.5, this.player)
     const cam = this.app.stage.camera
@@ -215,6 +237,11 @@ export class HoldfastWorld {
     this.fight.reset()
     this.player.spawn(RIDGEWAY.start.x, RIDGEWAY.start.z, RIDGEWAY.start.yaw)
     this.toast(`You went down. Someone dragged you back to the yard${lost ? ', but what you carried is gone' : ''}.`)
+  }
+
+  /** A finished Workshop within reach (C14: crafting). */
+  private workshopNear(x: number, z: number): boolean {
+    return this.save.placed.some((p) => p.done && (p.id === 'workshop' || p.id === 'workshop2') && (() => { const r = footprint(p); return x > r.x0 - 1.5 && x < r.x1 + 1.5 && z > r.z0 - 1.5 && z < r.z1 + 1.5 })())
   }
 
   /** Inside the yard's fence. */
@@ -255,4 +282,8 @@ export class HoldfastWorld {
 function searchRoomAt(x: number, z: number): boolean {
   for (const b of BLOCKS) { const r = searchRoom(b); if (r && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return true }
   return false
+}
+
+function craftName(id: CraftId): string {
+  return id === 'nailgun' ? 'a nail gun' : id === 'nailbat' || id === 'machete' || id === 'axe' ? `a ${modernMelee(id).name.toLowerCase()}` : id === 'knife' ? 'a knife' : `a ${MODERN_THROWN[id].name.toLowerCase()}`
 }

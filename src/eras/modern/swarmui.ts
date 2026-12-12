@@ -10,6 +10,7 @@ import { CLOCK } from '../../genre/clock.ts'
 import { swarmWarning, prowlersTonight, HOLD, type Swarm } from './swarms.ts'
 import { newSiege, siegeStep, wallBoxes, openPiles, killedAt, upgradeWall, repairWall, nextTier, bunkStep, doorOf, sleepersPer, SIEGE, type Siege, type WallSeg, type Bunk } from './siege.ts'
 import { makeDead, goTo, alive, type Dead } from './deadsim.ts'
+import { swarmKind, bloaterWalls } from './specials.ts'
 import { WALLS, repairCost } from './walls.ts'
 import { HOLDFAST, entries, type Side } from './ridgeway.ts'
 import { calendarOf, swarmOver, type HoldfastSave } from './campaign.ts'
@@ -155,6 +156,8 @@ export class SwarmRun {
     this.current = { swarm: s, queue: s.size, members: new Set(), carry: 0 }
     // the last swarm brings every zombie still standing in the blocks you never cleared
     if (s.final) for (const d of this.h.dead) if (alive(d) && d.block) { goTo(d, this.siege.desk.x, this.siege.desk.z); d.siege = true; this.current.members.add(d) }
+    // C14: the last swarm brings the Bulwark (a huge armoured mass: shoot it in the back or the legs)
+    if (s.final) { this.current.members.add(this.spawnOne(s.sides[0], 'bulwark')); this.h.say('The Bulwark is with them.') }
     this.h.say(s.final ? 'They are coming from every side. Hold the desk.' : `The swarm is here: about ${s.size} from ${sideName({ nx: 0, nz: 0 }, s.sides[0])}.`)
   }
 
@@ -165,7 +168,7 @@ export class SwarmRun {
     while (c.carry >= 1 && c.queue > 0 && walking + 1 <= SWARM_RUN.maxAlive) {
       c.carry -= 1; c.queue--
       const side = c.swarm.sides[Math.floor(this.h.rnd() * c.swarm.sides.length)]
-      const d = this.spawnOne(side, this.h.rnd() < SWARM_RUN.runnerShare ? 'runner' : 'walker')
+      const d = this.spawnOne(side, swarmKind(this.h.save.colony.day, this.h.rnd()))
       c.members.add(d)
     }
     if (c.carry > 3) c.carry = 3
@@ -190,6 +193,15 @@ export class SwarmRun {
     this.current = null
     this.h.save.deskHp = this.siege.deskHp
     for (const l of swarmOver(this.h.save, c.swarm, true, this.h.save.colony.people.map((p) => p.name), this.siege.deskHp)) this.h.say(l)
+  }
+
+  /** C14: a Bloater burst at (x, z): the walls within reach take SPECIAL.bloater.wallDamage. Returns how many. */
+  blast(x: number, z: number): number {
+    const segs = this.siege.segs
+    const hits = bloaterWalls(x, z, segs.map((q) => ({ x: Math.max(q.x0, Math.min(q.x1, x)), z: Math.max(q.z0, Math.min(q.z1, z)), hp: q.hp })))
+    for (const h of hits) segs[h.i].hp = Math.max(0, segs[h.i].hp - h.damage)
+    if (hits.length) { this.drawWalls(); this.h.changed() }
+    return hits.length
   }
 
   /** A zombie died here (piles give way). */

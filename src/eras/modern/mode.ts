@@ -1,6 +1,6 @@
 // Holdfast (genre plan Phase C), its own lazy chunk: only `import('./eras/modern/mode.ts')` from main.ts.
 // ?mode=holdfast: the Holdfast card and world; ?mode=holdfast&bench=crowd: the crowd bench (Step A5);
-// &play skips the card (tests).
+// &play skips the card (tests); &lineup: the modern people and dead in a row (C14).
 import type { ModeHost } from '../../genre/placeholder.ts'
 
 let close: (() => void) | null = null
@@ -10,6 +10,11 @@ export async function enterHoldfast(o: ModeHost): Promise<void> {
   if (q.get('bench') === 'crowd') {
     const m = await import('../../genre/crowdbench.ts')
     close = await m.runCrowdBench({ ...o, quit: () => { leaveHoldfast(); o.quit() } })
+    return
+  }
+  if (q.has('lineup')) {
+    const m = await import('./lineup.ts')
+    close = await m.runLineup(o)
     return
   }
   const { HoldfastApp } = await import('./app.ts')

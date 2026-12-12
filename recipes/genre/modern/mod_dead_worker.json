@@ -1,0 +1,48 @@
+{
+ "name": "Bloated worker",
+ "id": "mod_dead_worker",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.55,
+  "muscle": 0.15,
+  "weight": 1.0,
+  "height": 0.35,
+  "proportions": 0.4,
+  "skin": "middleage_caucasian_male",
+  "hair": "short04",
+  "hair_color": "#2a2420",
+  "top": "male_worksuit01",
+  "face": {
+   "cheek/l-cheek-volume-incr": 1.0,
+   "cheek/r-cheek-volume-incr": 1.0
+  }
+ },
+ "trench": {
+  "kind": "zombie",
+  "uniform": "#786c4c",
+  "mud": 0.15,
+  "grime": 0.5,
+  "decay": 0.9,
+  "tears": 0.4,
+  "wounds": 7,
+  "blood": 0.55,
+  "seed": 27,
+  "skin": "#b3b48c",
+  "livor": 0.8,
+  "kit_loss": 0.55,
+  "hair_loss": 0.55
+ },
+ "modern": {
+  "grime": 0.55,
+  "tint": "#c8823a",
+  "tintAmt": 0.55
+ },
+ "gear": {
+  "type": "gasbag"
+ }
+}

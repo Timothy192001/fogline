@@ -1,0 +1,43 @@
+{
+ "name": "Dead in a hoodie",
+ "id": "mod_dead_hoodie",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.55,
+  "muscle": 0.15,
+  "weight": 0.3,
+  "height": 0.7,
+  "proportions": 0.4,
+  "skin": "young_african_male",
+  "hair": "short02",
+  "hair_color": "#2a2420",
+  "top": "male_casualsuit01"
+ },
+ "trench": {
+  "kind": "zombie",
+  "uniform": "#786c4c",
+  "mud": 0.15,
+  "grime": 0.5,
+  "decay": 0.8,
+  "tears": 0.4,
+  "wounds": 7,
+  "blood": 0.55,
+  "seed": 22,
+  "skin": "#8f9488",
+  "livor": 0.6,
+  "kit_loss": 0.55,
+  "hair_loss": 0.55
+ },
+ "modern": {
+  "grime": 0.45,
+  "top": "#4a5260"
+ },
+ "gear": {
+  "type": "shambler"
+ }
+}

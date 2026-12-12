@@ -2,6 +2,7 @@
 // are "inside"). Each stands at their job's spot in the yard. Bodies use Fogline's soldier models (recruits.ts
 // modelFor) until the modern recipes (C14).
 import * as THREE from 'three'
+import { modelUrl } from './recruits.ts'
 import { loadCharacter, updateDetail, type Character } from '../../engine/character.ts'
 import { Body } from '../../engine/body.ts'
 import { breathe } from '../../engine/gait.ts'
@@ -47,7 +48,7 @@ export class Crew {
         m = { name: p.name, model: modelFor(p.name), c: null, body: null, loading: true }
         this.members.set(p.name, m)
         const mm = m
-        void loadCharacter(`./models/${m.model}.json`, { lod: true }).then((c) => {
+        void loadCharacter(modelUrl(m.model), { lod: true }).then((c) => {
           if (this.gone || this.members.get(mm.name) !== mm) { disposeTree(c.root); return }
           this.root.add(c.root)
           mm.c = c; mm.body = new Body(c); mm.body.play('Idle_Loop', 0); mm.loading = false

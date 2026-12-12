@@ -1813,6 +1813,8 @@ Lane edits so far:
 - B5: `src/game/game.ts` field `dirWatch`, a lazy `import('../director/debug.ts')` only with `?debug&director`, and one `dirWatch.update(dt)` line in `frame()` for Hold the Line (watch only: nothing in the game changes).
 - C1: `package.json` script `genre:memcheck`.
 - src/genre/track.ts (genre-owned): `Tracker.disposed`, so loads that finish after leaving stop.
+- C14: src/genre/eras.ts modern pack now reads its guns from src/eras/modern/arms.ts (genre-owned file; no lane file touched). tools/genre/forge_modern.py + forge_shim/ run tools/forge/ unchanged (the shim swaps trench.outfit at import time inside the forge's own subprocesses, for recipes with a "modern" section only).
+- C14 (lane: package.json): "genre:models" script (tools/genre/model-budget.mjs, the modern models' triangle and size budget).
 
 Things Tim can change easily (genre):
 - Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
@@ -1844,3 +1846,8 @@ Things Tim can change easily (genre):
 - Outposts and Blight Nests: `OUTPOST` and `NESTS` in `src/eras/modern/outposts.ts`; the flag, locker size and nest gas damage are `TERRITORY` in `src/eras/modern/townfight.ts`; how a nest looks is `NEST_LOOK` and which bodies the dead wear is `DEAD_LOOK` in `src/eras/modern/deadui.ts`.
 - Swarms in play: `SWARMS`, `HOLDFAST_DIFFICULTY`, `PILE`, `BUNK_INFECT` and `HOLD` in `src/eras/modern/swarms.ts` (calendar, warnings, sizes, prowlers, the climbers' pile, the Bunkhouse door, the Command Desk's 2000 hp); `SWARM_RUN` and `WALL_LOOK` in `src/eras/modern/swarmui.ts` (how fast a swarm steps in, how many walk at once, runner share, wall colours); `SIEGE` in `src/eras/modern/siege.ts` (wall heights, claw reach, how hard they hit the desk).
 - Holdfast nights: `NIGHT` in `src/eras/modern/night.ts` (walkers +15%, Nightrunner speed 7, 400 hp, sight cone 50 m / 70 degrees, call 30 m, flee 3 s, Pursuit levels, out-at-night rewards) and `NIGHT_RUN` in `src/eras/modern/nightui.ts` (how many Nightrunners roam, where they appear, floodlight and UV torch cones).
+- src/eras/modern/specials.ts: KIND_MIX (which kinds turn up in the blocks and in each swarm, by day) and SPECIAL (Screecher scream range/stun/call, Bloater wall damage 300 within 4 m and its gas, the Bulwark's size and hit points, knives you start with).
+- src/eras/modern/kit.ts: CRAFT (what the Workshop makes and for how much: pipe bomb, molotov, lure, knife, nail bat, machete, fire axe, nail gun), LOOT_GUNS (what a scavenged rifle or shotgun becomes), MAX_THROWN.
+- src/eras/modern/deadui.ts DEAD_LOOK: which modern bodies each group of the dead wears (civ / riot / bloater / crawler) and how many of the near-body pool each special group keeps. recipes/genre/modern/*.json: the 15 modern people (their "modern" section: tint, top, legs, vest, shoes colours, grime); rebuild with tools/genre/forge_modern.py (FAR there = the far level's triangle share).
+- src/eras/modern/recruits.ts RECRUIT.models: which modern survivor bodies the colony wears.
+- src/eras/modern/townfight.ts THROW_PICK_SEC: how long to hold the throw button to switch between pipe bomb, molotov and lure (a tap throws).

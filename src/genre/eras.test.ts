@@ -48,3 +48,12 @@ assert.equal(repairCap(1), 40); assert.equal(repairCap(2), 90); assert.equal(rep
 assert.equal(doorCost(0), 750); assert.equal(doorCost(1), 1500); assert.equal(doorCost(0.5), 1150); assert.equal(doorCost(9), 1500)
 assert.equal(downedLoss(2000), 100); assert.equal(downedLoss(-5), 0)
 console.log('genre era pack tests passed')
+
+// C14: the modern pack is filled in, its guns' numbers read from the modern gun table
+{
+  const { MODERN } = await import('./eras.ts')
+  const { modernGun } = await import('../eras/modern/arms.ts')
+  assert.equal(todos(MODERN).length, 0, 'modern has no placeholders after C14')
+  for (const w of MODERN.weapons.filter((x) => x.kind === 'gun' || x.kind === 'tool')) assert.equal(w.mag, modernGun(w.id as 'pistol').mag, w.id)
+  console.log('eras modern ok')
+}

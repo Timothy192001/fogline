@@ -2,6 +2,7 @@
 // this body follows it and the camera sits over the shoulder. Placeholder body: a Fogline recipe until the modern
 // Forge recipes arrive (Step C14).
 import * as THREE from 'three'
+import { modelUrl } from './recruits.ts'
 import { loadCharacter, type Character } from '../../engine/character.ts'
 import { Body } from '../../engine/body.ts'
 import { playStride, strideFor, breathe } from '../../engine/gait.ts'
@@ -25,7 +26,7 @@ export function disposeTree(o: THREE.Object3D): void {
 }
 
 /** Tim: the over-the-shoulder camera (m), its field of view, and which body you wear. */
-export const SURVIVOR = { camBack: 2.8, camRight: 0.55, camUp: 1.62, fov: 62, model: 'soldier_2', portraitBack: 3.6, portraitRight: 0.18 }
+export const SURVIVOR = { camBack: 2.8, camRight: 0.55, camUp: 1.62, fov: 62, model: 'eras/modern/models/mod_surv_man', portraitBack: 3.6, portraitRight: 0.18 }
 
 export class Survivor {
   c: Character | null = null
@@ -48,7 +49,7 @@ export class Survivor {
   }
 
   async load(t: Tracker, scene: THREE.Object3D, model = SURVIVOR.model): Promise<void> {
-    const c = await loadCharacter(`./models/${model}.json`, { lod: false })
+    const c = await loadCharacter(modelUrl(model), { lod: false })
     t.track(c.root)
     if (this.c) { const old = this.c.root; old.removeFromParent(); disposeTree(old) } // play as someone else: the old body goes
     scene.add(c.root)

@@ -1,10 +1,12 @@
 // Genre C9 (pure): who joins the Holdfast. The radio (a Radio Mast with power: once a day, 40% someone answers),
 // someone hiding in a search building (25% on its first search) and a rescue on a Prowler raid. You start with
-// one other. And which body each survivor wears (Fogline's six soldier models, re-used until the modern recipes).
+// one other. And which body each survivor wears (the modern survivor models, C14).
 import { rollSurvivor, type Survivor } from './people.ts'
 
 /** Tim: recruiting chances, who you start with, and the bodies survivors wear. */
-export const RECRUIT = { radioChance: 0.4, hidingChance: 0.25, startWith: 1, models: ['soldier_1', 'soldier_2', 'soldier_3', 'soldier_4', 'soldier_5', 'soldier_6'] }
+export const RECRUIT = { radioChance: 0.4, hidingChance: 0.25, startWith: 1, models: ['eras/modern/models/mod_surv_man', 'eras/modern/models/mod_surv_woman', 'eras/modern/models/mod_surv_worker', 'eras/modern/models/mod_surv_young'] }
+/** Where a model's json is: a bare id is one of Fogline's (public/models/), a path is relative to the site. */
+export const modelUrl = (m: string): string => (m.includes('/') ? `./${m}.json` : `./models/${m}.json`)
 
 export type RecruitWay = 'radio' | 'hiding' | 'rescue' | 'start'
 

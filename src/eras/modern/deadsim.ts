@@ -5,6 +5,7 @@
 // Plain code: no three, no page (plan rule R6).
 import { makeMember, type Member } from '../../genre/crowdrules.ts'
 import { deadHp, MODERN_DEAD, type DeadId } from './dead.ts'
+import { SPECIAL } from './specials.ts'
 import type { BlockId } from './outposts.ts'
 import { runnerSees, NIGHT } from './night.ts'
 
@@ -23,6 +24,8 @@ export const TOWN_DEAD = {
   corpseSec: 8,
   /** They keep this far apart (cheap push, only near the player). */
   personalM: 0.7, crowdCheckM: 30,
+  /** A blind Listener still notices you this close (your steps). */
+  listenerNearM: 3,
 }
 
 export type Mind = 'idle' | 'hunt' | 'swarm'
@@ -62,14 +65,15 @@ let uid = 1
 export function makeDead(kind: DeadId, x: number, z: number, rnd: () => number, block: BlockId | null = null): Dead {
   const [a, b] = TOWN_DEAD.speed[kind]
   const m = makeMember(x, z, x, z, a + (b - a) * rnd(), rnd)
-  const hp = deadHp(kind) || 2000
+  const hp = kind === 'bulwark' ? SPECIAL.bulwark.hp : deadHp(kind) || 2000
+  if (kind === 'bulwark') m.scale = SPECIAL.bulwark.scale
   return { ...m, uid: uid++, kind, hp, max: hp, block, mind: 'idle', homeX: x, homeZ: z, aware: 0, wander: rnd() * 3, swing: 0, cooldown: 0, deadT: -1, goalX: x, goalZ: z, flee: 0, siege: false, clawing: false }
 }
 
 export const alive = (d: Dead): boolean => d.deadT < 0
 
 /** Fill the blocks with their dead. `rect(b)` is the block's ground; `blocked(x, z)` is true inside a building. */
-export function populate(rnd: () => number, o: { blocks: readonly BlockId[]; nests: readonly BlockId[]; outposts: readonly BlockId[]; rect(b: BlockId): { x0: number; x1: number; z0: number; z1: number }; blocked(x: number, z: number): boolean; perBlock?: number }): Dead[] {
+export function populate(rnd: () => number, o: { blocks: readonly BlockId[]; nests: readonly BlockId[]; outposts: readonly BlockId[]; rect(b: BlockId): { x0: number; x1: number; z0: number; z1: number }; blocked(x: number, z: number): boolean; perBlock?: number; pick?: (r: number) => DeadId }): Dead[] {
   const out: Dead[] = []
   for (const b of o.blocks) {
     if (o.outposts.includes(b)) continue
@@ -78,7 +82,7 @@ export function populate(rnd: () => number, o: { blocks: readonly BlockId[]; nes
     for (let i = 0; i < n; i++) {
       let x = 0, z = 0
       for (let k = 0; k < 20; k++) { x = r.x0 + 1 + rnd() * (r.x1 - r.x0 - 2); z = r.z0 + 1 + rnd() * (r.z1 - r.z0 - 2); if (!o.blocked(x, z)) break }
-      const kind: DeadId = rnd() < 0.12 ? 'runner' : 'walker' // crawlers join with their own bodies (C14)
+      const kind: DeadId = o.pick ? o.pick(rnd()) : rnd() < 0.12 ? 'runner' : 'walker'
       out.push(makeDead(kind, x, z, rnd, b))
     }
   }
@@ -124,7 +128,7 @@ export function stepDead(list: Dead[], dt: number, c: DeadCtx): DeadHit[] {
     // the mind: see you (blind Listeners only hear: hear() below), forget you, or keep to the swarm
     // Nightrunners see in a long cone (C13) and call the others near them; the rest see a circle
     const sees = d.kind === 'nightrunner' ? runnerSees({ x: d.x, z: d.z, yaw: d.heading }, { x: c.px, z: c.pz }) || pd < 4 : pd < (d.siege ? TOWN_DEAD.reach * 2.5 : sight)
-    if (c.visible && d.kind !== 'listener' && sees) {
+    if (c.visible && (d.kind === 'listener' ? pd < TOWN_DEAD.listenerNearM : sees)) {
       if (d.kind === 'nightrunner' && d.mind !== 'hunt') for (const o of list) if (o !== d && o.kind === 'nightrunner' && alive(o) && Math.hypot(o.x - d.x, o.z - d.z) <= NIGHT.runner.callM) { o.mind = 'hunt'; o.aware = TOWN_DEAD.forgetSec }
       d.aware = d.siege ? 2 : TOWN_DEAD.forgetSec; d.mind = 'hunt'
     }

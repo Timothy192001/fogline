@@ -1,0 +1,17 @@
+{
+  "name": "Dead woman",
+  "id": "mod_dead_woman",
+  "model": "mod_dead_woman.glb",
+  "lod": "mod_dead_woman.lod.glb",
+  "far": "mod_dead_woman.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.529,
+  "builtHeight": 1.529,
+  "rig": "makehuman",
+  "hipScale": 0.8487261022166528,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "era": "modern"
+}

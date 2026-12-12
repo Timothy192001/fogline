@@ -1,0 +1,77 @@
+[
+ {
+  "id": "mod_dead_crawler",
+  "name": "Crawling dead",
+  "kind": "zombie"
+ },
+ {
+  "id": "mod_dead_hoodie",
+  "name": "Dead in a hoodie",
+  "kind": "zombie"
+ },
+ {
+  "id": "mod_dead_jeans",
+  "name": "Dead in jeans",
+  "kind": "zombie"
+ },
+ {
+  "id": "mod_dead_jogger",
+  "name": "Dead jogger",
+  "kind": "zombie"
+ },
+ {
+  "id": "mod_dead_office",
+  "name": "Dead office worker",
+  "kind": "zombie"
+ },
+ {
+  "id": "mod_dead_shirt",
+  "name": "Dead in a shirt",
+  "kind": "zombie"
+ },
+ {
+  "id": "mod_dead_woman",
+  "name": "Dead woman",
+  "kind": "zombie"
+ },
+ {
+  "id": "mod_dead_worker",
+  "name": "Bloated worker",
+  "kind": "zombie"
+ },
+ {
+  "id": "mod_police",
+  "name": "Dead police officer",
+  "kind": "zombie"
+ },
+ {
+  "id": "mod_riot_1",
+  "name": "Dead riot officer",
+  "kind": "zombie"
+ },
+ {
+  "id": "mod_riot_2",
+  "name": "Dead riot officer",
+  "kind": "zombie"
+ },
+ {
+  "id": "mod_surv_man",
+  "name": "Survivor",
+  "kind": "soldier"
+ },
+ {
+  "id": "mod_surv_woman",
+  "name": "Survivor",
+  "kind": "soldier"
+ },
+ {
+  "id": "mod_surv_worker",
+  "name": "Survivor",
+  "kind": "soldier"
+ },
+ {
+  "id": "mod_surv_young",
+  "name": "Survivor",
+  "kind": "soldier"
+ }
+]

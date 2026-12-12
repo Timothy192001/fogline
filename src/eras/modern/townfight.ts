@@ -7,7 +7,11 @@ import type { FpsPlayer } from '../../engine/fps.ts'
 import type { Tracker } from '../../genre/track.ts'
 import type { HeatMap, HeatRoll } from '../../genre/heat.ts'
 import type { CrowdTier } from '../../genre/crowdrules.ts'
-import { modernGun, modernMelee, type ModernGunId, type ModernMeleeId } from './arms.ts'
+import { modernGun, modernMelee, MODERN_THROWN, lurePulls, molotovBurn, type ModernGunId, type ModernThrownId } from './arms.ts'
+import { nextGun, pickThrown, fireWear, launch, fly, blast, type Kit, type Flying } from './kit.ts'
+import { KIND_MIX, SPECIAL, pickKind, screechStep, hitShare, grab } from './specials.ts'
+import { WORKSHOP } from '../../game/rules/workshop.ts'
+import type { DeadId } from './dead.ts'
 import { FIGHT, newGunner, trigger, startReload, tickGunner, shotDamage, swing, blowLands, roundsLeft, newHealth, stepHealth, type Gunner, type Health } from './fight.ts'
 import { populate, stepDead, hear, rayDead, rayBoxes, meleeDead, hurtDead, stepClear, makeDead, goTo, alive, PLAYER_HP, type Dead, type Rect2 } from './deadsim.ts'
 import { DeadView, NestView } from './deadui.ts'
@@ -31,6 +35,10 @@ export interface FightHost {
   say(line: string): void
   /** A zombie died (the swarm's piles give way). */
   onKill?(d: Dead): void
+  /** C14: what you carry (guns, melee, thrown things, knives). */
+  kit: Kit
+  /** C14: a Bloater burst at (x, z): the walls near it take damage (the swarm's walls). */
+  blast?(x: number, z: number): number
 }
 
 /** Tim: the outpost flag, the nest gas damage (per second inside the cloud), how many from a heat pack or scout. */
@@ -45,7 +53,22 @@ export class TownFight {
   readonly view: DeadView
   readonly nests: NestView
   gun: ModernGunId = FIGHT.startGun as ModernGunId
-  melee: ModernMeleeId = FIGHT.startMelee as ModernMeleeId
+  /** Rounds left in each gun you are not holding. */
+  private mags: Partial<Record<ModernGunId, number>> = {}
+  thrown: ModernThrownId = 'lure'
+  private flying: { f: Flying; mesh: THREE.Mesh }[] = []
+  private fires: { x: number; z: number; t: number; mesh: THREE.Mesh }[] = []
+  private lures: { x: number; z: number; t: number; next: number; mesh: THREE.Mesh }[] = []
+  private booms: { mesh: THREE.Mesh; t: number }[] = []
+  private screamT = new Map<number, { t: number }>()
+  private stunT = 0
+  private throwHold = 0
+  private picked = false
+  private throwGeo: THREE.BufferGeometry
+  private throwMat: Record<ModernThrownId, THREE.Material>
+  private fireGeo: THREE.BufferGeometry
+  private fireMat: THREE.MeshBasicMaterial
+  private boomMat: THREE.MeshBasicMaterial
   readonly gunner: Gunner
   readonly health: Health = newHealth()
   readonly clear: Partial<Record<BlockId, number>> = {}
@@ -70,13 +93,22 @@ export class TownFight {
   constructor(h: FightHost, t: Tracker) {
     this.h = h; this.t = t
     this.dead = populate(h.rnd, {
+      pick: (r) => pickKind(KIND_MIX.town, r),
       blocks: BLOCK_IDS, nests: h.nests.filter((n) => !n.dead).map((n) => n.block), outposts: h.outposts,
       rect: rectOf, blocked: (x, z) => blockedAt(x, z, 0.6) || nearNest(h.nests, x, z),
     })
     this.view = new DeadView(t, h.root, h.tier)
     this.nests = new NestView(t, h.root)
     this.nests.sync(h.nests, (n) => openSpot(blockOf(n.block)))
+    this.gun = h.kit.guns[0] ?? 'pistol'
+    this.thrown = pickThrown(h.kit, this.thrown)
     this.gunner = newGunner(modernGun(this.gun))
+    this.throwGeo = t.track(new THREE.SphereGeometry(0.07, 8, 6))
+    const tm = (c: number) => t.track(new THREE.MeshStandardMaterial({ color: c, roughness: 0.6 }))
+    this.throwMat = { pipebomb: tm(0x6a6a66), molotov: tm(0x5a8a40), lure: tm(0xd8c040) }
+    this.fireGeo = t.track(new THREE.CircleGeometry(1, 20).rotateX(-Math.PI / 2))
+    this.fireMat = t.track(new THREE.MeshBasicMaterial({ color: 0xff7a20, transparent: true, opacity: 0.55, depthWrite: false }))
+    this.boomMat = t.track(new THREE.MeshBasicMaterial({ color: 0xffb050, transparent: true, opacity: 0.8, depthWrite: false }))
     this.flash = new THREE.Mesh(t.track(new THREE.SphereGeometry(0.09, 8, 6)), t.track(new THREE.MeshBasicMaterial({ color: 0xffd890 })))
     this.flash.visible = false
     h.root.add(this.flash)
@@ -103,18 +135,39 @@ export class TownFight {
     // the dead move and swing
     const hits = stepDead(this.dead, dt, { px, pz, visible: o.live, night: o.night, speedMul: walkerSpeedMul(o.night), boxes: o.boxes, rnd: this.h.rnd, lit: o.lit })
     let dmg = 0
-    for (const x of hits) dmg += x.damage
+    for (const x of hits) {
+      if (x.kind !== 'listener') { dmg += x.damage; continue }
+      // a Listener's grab: a knife saves you once (and kills it); without one it is the end
+      const g = grab(this.h.kit.knives)
+      this.h.kit.knives = g.knives
+      dmg += g.damage
+      const d = this.dead.find((q) => q.uid === x.uid)
+      if (g.killsIt && d && hurtDead(d, 99999)) { this.killed(d); this.h.say('A Listener grabbed you. Your knife saved you (it broke).') }
+      else if (!g.killsIt) this.h.say('A Listener grabbed you, and you had no knife.')
+    }
     if (this.nests.update(dt, px, pz) && o.live) dmg += TERRITORY.gasDps * dt
+    dmg += this.specials(dt, px, pz, o.live)
     // your gun and fists
     this.sinceAct += dt
     const loaded = tickGunner(this.gunner, def, dt, this.h.colony.stock)
     if (loaded) this.h.say(`${def.name} loaded`)
     if (o.live) {
       if (c.reload && !startReload(this.gunner, def, this.h.colony.stock.ammo) && this.gunner.mag < def.mag) this.h.say('No ammo left in the colony')
+      if (c.swap && this.h.kit.guns.length > 1) this.swapTo(nextGun(this.h.kit, this.gun))
+      // the throw button: a tap throws, a hold picks the next thing to throw (pipe bomb / molotov / lure)
+      if (c.grenadeHeld) {
+        this.throwHold += dt
+        if (this.throwHold >= THROW_PICK_SEC && !this.picked) { this.picked = true; this.pickNext() }
+      } else if (this.throwHold > 0) {
+        if (!this.picked) this.throwOne(o.cam, o.survivor)
+        this.throwHold = 0; this.picked = false
+      }
+      if (this.stunT > 0) this.gunner.cool = Math.max(this.gunner.cool, this.stunT)
       const f = trigger(this.gunner, def, c.fire, c.firePressed)
-      if (f.shot) this.shoot(o.cam, o.survivor, o.boxes, px, pz)
+      if (f.shot && fireWear(this.h.kit, this.gun, this.h.rnd())) { this.gunner.cool = WORKSHOP.clearSec; this.h.say(`${def.name} jammed: clearing it`) }
+      else if (f.shot) this.shoot(o.cam, o.survivor, o.boxes, px, pz)
       if (f.empty) { if (!startReload(this.gunner, def, this.h.colony.stock.ammo)) this.h.say('Out of ammo: use melee (or bring some home)') }
-      if (c.melee && swing(this.gunner, modernMelee(this.melee))) { o.survivor.act('Melee_Hook', 0.5, 1.3); this.sinceAct = 0 }
+      if (c.melee && swing(this.gunner, modernMelee(this.h.kit.melee))) { o.survivor.act('Melee_Hook', 0.5, 1.3); this.sinceAct = 0 }
       if (blowLands(this.gunner, dt)) this.blow(px, pz, o.survivor.heading)
     }
     o.survivor.face = o.live && (this.sinceAct < 0.9 || c.aim) ? Math.atan2(-Math.sin(p.yaw), -Math.cos(p.yaw)) : null
@@ -129,7 +182,9 @@ export class TownFight {
     stepClear(this.clear, this.dead, dt, BLOCK_IDS, rectOf)
     this.view.update(dt, this.dead, px, pz, o.cam)
     const hp = Math.round(this.health.hp), bars = Math.round(hp / 10)
-    this.hud.textContent = `Health ${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}\n${def.name} ${this.gunner.reloadT > 0 ? 'reloading' : `${this.gunner.mag}/${def.mag}`} · ${roundsLeft(this.gunner, this.h.colony.stock.ammo)} spare${this.note ? `\n${this.note}` : ''}`
+    const k = this.h.kit, cond = Math.round((k.cond[this.gun] ?? 1) * 100)
+    const th = k.thrown[this.thrown] > 0 ? ` · ${MODERN_THROWN[this.thrown].name} ×${k.thrown[this.thrown]}` : ''
+    this.hud.textContent = `Health ${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}\n${def.name} ${this.gunner.reloadT > 0 ? 'reloading' : `${this.gunner.mag}/${def.mag}`} · ${roundsLeft(this.gunner, this.h.colony.stock.ammo)} spare${cond < 100 ? ` · ${cond}%` : ''}\n${modernMelee(k.melee).name}${th}${k.knives ? ` · knife ×${k.knives}` : ''}${this.stunT > 0 ? '\nStunned!' : ''}${this.note ? `\n${this.note}` : ''}`
     this.hud.style.whiteSpace = 'pre'
     this.dot.style.display = o.live ? '' : 'none'
     this.hud.style.display = o.live || !this.h.ui.querySelector('.genre-plan:not([hidden])') ? '' : 'none'
@@ -154,7 +209,8 @@ export class TownFight {
       const nest = this.nests.hit(this.o, v, wall)
       if (nest && (!hit || nest.t < hit.t)) { this.hurtNest(nest.m.nest, shotDamage(def, 'body', nest.t), nest.m.x, nest.m.z); continue }
       if (!hit) continue
-      if (hurtDead(hit.d, shotDamage(def, hit.part, hit.t))) this.killed(hit.d)
+      const share = hitShare(hit.d.kind, hit.d.heading, this.o.x, this.o.z, hit.d.x, hit.d.z, hit.part)
+      if (hurtDead(hit.d, shotDamage(def, hit.part, hit.t) * share)) this.killed(hit.d)
       else this.view.flinch(hit.d)
     }
     // the noise: the dead within earshot come; the heat map warms
@@ -164,15 +220,136 @@ export class TownFight {
   }
 
   private blow(px: number, pz: number, heading: number): void {
-    const m = modernMelee(this.melee)
+    const m = modernMelee(this.h.kit.melee)
     for (const d of meleeDead(this.dead, px, pz, heading, m.reach, m.cone * 2, m.hits)) {
-      if (hurtDead(d, m.damage.torso)) this.killed(d)
+      if (hurtDead(d, m.damage.torso * hitShare(d.kind, d.heading, px, pz, d.x, d.z, 'body'))) this.killed(d)
       else { this.view.flinch(d); d.x += Math.sin(heading) * m.knock; d.z += Math.cos(heading) * m.knock }
     }
     for (const nm of this.nests.list) if (!nm.nest.dead && Math.hypot(nm.x - px, nm.z - pz) < m.reach + 1.8) this.hurtNest(nm.nest, m.damage.torso, nm.x, nm.z)
   }
 
-  private killed(d: Dead): void { this.kills++; this.h.onKill?.(d) }
+  private killed(d: Dead): void {
+    this.kills++
+    if (d.kind === 'bloater') {
+      // it bursts: a cloud of gas, and the walls beside it take a beating
+      this.nests.burst(d, SPECIAL.bloater.gasM)
+      const walls = this.h.blast?.(d.x, d.z) ?? 0
+      this.h.say(walls ? 'A Bloater burst against the wall!' : 'A Bloater burst. Stay out of the gas.')
+    }
+    this.h.onKill?.(d)
+  }
+
+  /** Hold another gun (its rounds are kept). */
+  swapTo(id: ModernGunId): void {
+    if (id === this.gun || !this.h.kit.guns.includes(id)) return
+    this.mags[this.gun] = this.gunner.mag
+    this.gun = id
+    this.gunner.mag = this.mags[id] ?? modernGun(id).mag
+    this.gunner.reloadT = 0; this.gunner.cool = 0.4
+    this.h.say(modernGun(id).name)
+  }
+
+  /** Pick the next thing to throw that you have. */
+  pickNext(): void {
+    const k = this.h.kit, was = this.thrown
+    this.thrown = pickThrown(k, this.thrown, true)
+    this.h.say(k.thrown[this.thrown] > 0 ? `Throw: ${MODERN_THROWN[this.thrown].name} ×${k.thrown[this.thrown]}` : 'Nothing to throw: make some at the Workshop')
+    void was
+  }
+
+  /** Throw the selected thing (a pipe bomb, a molotov or a noise lure) from your hand along the aim. */
+  private throwOne(cam: THREE.Camera, sv: Survivor): void {
+    const k = this.h.kit
+    this.thrown = pickThrown(k, this.thrown)
+    if (k.thrown[this.thrown] <= 0) { this.h.say('Nothing to throw: make some at the Workshop'); return }
+    k.thrown[this.thrown]--
+    cam.getWorldDirection(this.v)
+    const hand = sv.hand(new THREE.Vector3())
+    const f = launch(this.thrown, hand, this.v)
+    const mesh = new THREE.Mesh(this.throwGeo, this.throwMat[this.thrown])
+    mesh.position.copy(hand)
+    this.h.root.add(mesh)
+    this.flying.push({ f, mesh })
+    sv.act('Punch_Cross', 0.4, 1.2); this.sinceAct = 0
+    this.thrown = pickThrown(k, this.thrown)
+  }
+
+  /** The specials and the thrown things, one frame. Returns the damage to you. */
+  private specials(dt: number, px: number, pz: number, live: boolean): number {
+    let dmg = 0
+    this.stunT = Math.max(0, this.stunT - dt)
+    // Screechers scream: a short stun, and every dead within earshot comes to look
+    for (const d of this.dead) {
+      if (d.kind !== 'screecher' || !alive(d)) continue
+      let tm = this.screamT.get(d.uid)
+      if (!tm) { tm = { t: SPECIAL.screech.everySec * 0.4 }; this.screamT.set(d.uid, tm) }
+      if (screechStep(tm, dt, d.mind === 'hunt' && live, Math.hypot(d.x - px, d.z - pz))) {
+        this.stunT = SPECIAL.screech.stunSec
+        hear(this.dead, d.x, d.z, SPECIAL.screech.callM)
+        this.view.screams.set(d.uid, 1)
+        d.swing = 0.9; d.cooldown = 1.2
+        this.h.say('A Screecher screams!')
+      }
+    }
+    // thrown things in the air
+    for (let i = this.flying.length - 1; i >= 0; i--) {
+      const { f, mesh } = this.flying[i]
+      const ev = fly(f, dt)
+      mesh.position.set(f.x, f.y, f.z)
+      if (ev === 'land' && f.id === 'molotov') {
+        const m = new THREE.Mesh(this.fireGeo, this.fireMat); m.position.set(f.x, 0.04, f.z); m.scale.setScalar(MODERN_THROWN.molotov.fireRadius)
+        this.h.root.add(m); this.fires.push({ x: f.x, z: f.z, t: 0, mesh: m })
+        hear(this.dead, f.x, f.z, 15)
+      }
+      if (ev === 'land' && f.id === 'lure') { this.lures.push({ x: f.x, z: f.z, t: 0, next: 0, mesh }); this.flying.splice(i, 1); continue }
+      if (ev === 'bang') {
+        const g = MODERN_THROWN.pipebomb.grenade
+        for (const d of this.dead) if (alive(d)) { const b = blast(Math.hypot(d.x - f.x, d.z - f.z)); if (b > 0 && hurtDead(d, b)) this.killed(d); else if (b > 0) this.view.flinch(d) }
+        if (live) dmg += blast(Math.hypot(px - f.x, pz - f.z)) * 0.4
+        hear(this.dead, f.x, f.z, 70)
+        this.h.heat.event('shotgun', f.x, f.z)
+        const b = new THREE.Mesh(this.throwGeo, this.boomMat); b.position.set(f.x, 0.6, f.z); this.h.root.add(b); this.booms.push({ mesh: b, t: 0 })
+        void g
+      }
+      if ((ev === 'land' && f.id === 'molotov') || ev === 'bang') { mesh.removeFromParent(); this.flying.splice(i, 1) }
+    }
+    // fire burns whoever stands in it
+    for (let i = this.fires.length - 1; i >= 0; i--) {
+      const fi = this.fires[i]
+      fi.t += dt
+      ;(fi.mesh.material as THREE.MeshBasicMaterial).opacity = 0.55
+      fi.mesh.scale.setScalar(MODERN_THROWN.molotov.fireRadius * (0.9 + 0.1 * Math.sin(fi.t * 13)))
+      for (const d of this.dead) if (alive(d)) { const b = molotovBurn(Math.hypot(d.x - fi.x, d.z - fi.z), fi.t) * dt; if (b > 0 && hurtDead(d, b)) this.killed(d) }
+      if (live) dmg += molotovBurn(Math.hypot(px - fi.x, pz - fi.z), fi.t) * dt
+      if (fi.t > MODERN_THROWN.molotov.fireSec) { fi.mesh.removeFromParent(); this.fires.splice(i, 1) }
+    }
+    // lures ring and draw the dead in
+    for (let i = this.lures.length - 1; i >= 0; i--) {
+      const l = this.lures[i]
+      l.t += dt; l.next -= dt
+      l.mesh.visible = Math.floor(l.t * 4) % 2 === 0
+      if (l.next <= 0) {
+        l.next = 1
+        for (const d of this.dead) if (alive(d) && d.kind !== 'nightrunner' && lurePulls(l, d, l.t) && !(d.mind === 'hunt' && d.aware > 0)) { d.mind = 'hunt'; d.aware = 0.01; d.tx = l.x; d.tz = l.z }
+      }
+      if (l.t > MODERN_THROWN.lure.seconds) { l.mesh.removeFromParent(); this.lures.splice(i, 1) }
+    }
+    for (let i = this.booms.length - 1; i >= 0; i--) {
+      const b = this.booms[i]; b.t += dt
+      b.mesh.scale.setScalar(4 + b.t * 60); (b.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.8 - b.t * 3)
+      if (b.t > 0.3) { b.mesh.removeFromParent(); this.booms.splice(i, 1) }
+    }
+    this.boomMat.opacity = this.booms.length ? Math.max(0, 0.8 - this.booms[0].t * 3) : 0.8
+    return dmg
+  }
+
+  /** Debug (?debug, the number keys): one of each kind, 12 m in front of (x, z) facing `yaw` (camera yaw). */
+  spawn(kind: DeadId, x: number, z: number, yaw: number): Dead {
+    const d = makeDead(kind, x - Math.sin(yaw) * 12, z - Math.cos(yaw) * 12, this.h.rnd)
+    d.heading = Math.atan2(x - d.x, z - d.z)
+    this.dead.push(d)
+    return d
+  }
 
   private hurtNest(n: Nest, dmg: number, x: number, z: number): void {
     const r = hurtNest(n, dmg)
@@ -286,6 +463,9 @@ export class TownFight {
 
   get living(): number { return this.dead.filter(alive).length }
 }
+
+/** Tim: hold the throw button this long (s) to pick the next thing to throw instead of throwing. */
+export const THROW_PICK_SEC = 0.45
 
 const clampMap = (v: number) => Math.max(-78, Math.min(78, v))
 const spotXZ = (id: BlockId): [number, number] => { const r = blockRect(BLOCKS.find((b) => b.id === id)!); return [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2] }

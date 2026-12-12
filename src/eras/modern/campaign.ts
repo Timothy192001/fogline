@@ -11,6 +11,7 @@ import { newResearch, loadResearch, addPoints, pointsPerDay, type ResearchState,
 import { placeNests, outpostYield, nestsLeft, BLOCK_IDS, type Nest, type BlockId } from './outposts.ts'
 import { swarmCalendar, HOLDFAST_DIFFICULTY, HOLD, holdfastFallen, type Difficulty, type Swarm } from './swarms.ts'
 import { RECRUIT } from './recruits.ts'
+import { newKit, loadKit, type Kit } from './kit.ts'
 
 export interface HoldfastSave {
   seed: number
@@ -30,6 +31,8 @@ export interface HoldfastSave {
   over: null | 'won' | 'lost'
   /** Survivors lost by name, for the end screen (the colony keeps the cause). */
   saved: string[]
+  /** C14: the guns, melee weapon, thrown things and knives you carry. */
+  kit: Kit
 }
 
 /** A counting random, so the save can record how far along the seed it is. */
@@ -49,7 +52,7 @@ export function newCampaign(seed: number, difficulty: Difficulty = 'hard'): Hold
   const nests = placeNests(r.next)
   return {
     seed, difficulty, rolls: r.n, colony: newColony(people), placed: [], morale: [], research: newResearch(), outposts: [], nests, searched: [],
-    leader: null, swarmsHeld: 0, deskHp: HOLD.commandDeskHp, over: null, saved: [],
+    leader: null, swarmsHeld: 0, deskHp: HOLD.commandDeskHp, over: null, saved: [], kit: newKit(),
   }
 }
 
@@ -172,6 +175,7 @@ export function readSave(raw: unknown): HoldfastSave | null {
     nests, searched: Array.isArray(o.searched) ? o.searched.filter((x): x is string => typeof x === 'string') : [],
     leader, swarmsHeld: isNum(o.swarmsHeld) ? o.swarmsHeld : 0, deskHp: isNum(o.deskHp) ? o.deskHp : HOLD.commandDeskHp,
     over: o.over === 'won' || o.over === 'lost' ? o.over : null, saved: Array.isArray(o.saved) ? o.saved.filter((x): x is string => typeof x === 'string') : [],
+    kit: loadKit(o.kit),
   }
 }
 
