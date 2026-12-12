@@ -19,14 +19,41 @@ export const FLESH = {
   sssColor: [1.0, 0.32, 0.22] as [number, number, number],
 }
 
-const shared = { uSss: { value: FLESH.sss.medium } }
+const shared = { uSss: { value: FLESH.sss.medium }, uFold: { value: 1 } }
 /** Follow the quality tier (no recompile: a uniform). */
 export function setFleshTier(tier: string): void { shared.uSss.value = FLESH.sss[tier] ?? FLESH.sss.medium }
+/** Realism Stage 11: fold depth 0..1 (0 = flat cloth, as before; for comparison pictures and tuning). */
+export function setFold(k: number): void { shared.uFold.value = k }
 
 export type FleshKind = 'living' | 'dead'
 interface Figure {
   uTone: { value: THREE.Vector3 }; uPallor: { value: number }; uDirt: { value: number }
   uFade: { value: number }; uBlood: { value: number }; uSeed: { value: number }
+  // Realism Stage 11: hair clipped short under a helmet or cap, and folds in the uniform
+  uHead: { value: THREE.Vector3 }; uHeadH: { value: number }; uHairOn: { value: number }; uHairCol: { value: THREE.Color }
+  uJoints: { value: THREE.Vector3[] }
+}
+
+/** Realism Stage 11 tuning (REALISM_PROGRESS.md). */
+export const CLOTH = {
+  /** Fold depth (bump strength) everywhere, and extra at elbows, knees, waist and armpits. */
+  fold: 0.25, foldJoint: 1.1,
+  /** How rough the cloth is (less plastic sheen); only raises it. */
+  rough: 0.88,
+  /** Hair colours (dark brown to sandy) for the clipped hair under a helmet. */
+  hair: [0x1c140e, 0x2a1d13, 0x3b2a1b, 0x15110e, 0x4a3522, 0x241a12],
+}
+
+const JOINTS = ['lowerarm_l', 'lowerarm_r', 'calf_l', 'calf_r', 'upperarm_l', 'upperarm_r', 'pelvis', 'spine_02']
+/** Bind-pose (rest) position of each named bone, from the first skinned mesh's skeleton. */
+function bindBones(c: Character, names: string[]): (THREE.Vector3 | null)[] {
+  let sk: THREE.Skeleton | null = null
+  c.root.traverse((o) => { if (!sk && (o as THREE.SkinnedMesh).isSkinnedMesh) sk = (o as THREE.SkinnedMesh).skeleton })
+  const s = sk as THREE.Skeleton | null
+  return names.map((n) => {
+    const i = s ? s.bones.findIndex((b) => b.name === n) : -1
+    return s && i >= 0 ? new THREE.Vector3().setFromMatrixPosition(s.boneInverses[i].clone().invert()) : null
+  })
 }
 
 let seedN = 1
@@ -49,18 +76,57 @@ function figureOf(c: Character, kind: FleshKind): Figure {
     uFade: { value: r(6) * (kind === 'living' ? 0.35 : 0.55) },
     uBlood: { value: kind === 'living' ? 0 : 0.35 + r(7) * 0.65 },
     uSeed: { value: r(8) * 100 },
+    uHead: { value: new THREE.Vector3(0, 1.6, 0.046) },
+    uHeadH: { value: 0.16 },
+    uHairOn: { value: 0 },
+    uHairCol: { value: new THREE.Color(CLOTH.hair[Math.floor(r(9) * CLOTH.hair.length)]) },
+    uJoints: { value: JOINTS.map(() => new THREE.Vector3(0, -9, 0)) },
   }
+  // Realism Stage 11: where the head and joints are in the rest pose (the stains and hair are placed in it)
+  const [head, neck, ...joints] = bindBones(c, ['Head', 'neck_01', ...JOINTS])
+  if (head) { f.uHead.value.copy(head); f.uHeadH.value = neck ? (head.y - neck.y) * 1.65 : 0.16 }
+  joints.forEach((j, i) => { if (j) f.uJoints.value[i].copy(j) })
+  // hair hidden under a helmet or cap (gear.ts): paint it clipped short on the scalp instead of bare skin
+  c.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && /hair/.test(m.name) && o.userData.hidden) f.uHairOn.value = 1 })
   c.root.userData.flesh = f
   return f
 }
 
 const NOISE = /* glsl */ `
   uniform float uSss, uPallor, uDirt, uFade, uBlood, uSeed; uniform vec3 uTone;
+  uniform vec3 uHead, uHairCol; uniform float uHeadH, uHairOn, uFold; uniform vec3 uJoints[${8}];
   float lf_h(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float lf_n(vec3 x) {
     vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(mix(lf_h(i), lf_h(i + vec3(1,0,0)), f.x), mix(lf_h(i + vec3(0,1,0)), lf_h(i + vec3(1,1,0)), f.x), f.y),
                mix(mix(lf_h(i + vec3(0,0,1)), lf_h(i + vec3(1,0,1)), f.x), mix(lf_h(i + vec3(0,1,1)), lf_h(i + vec3(1,1,1)), f.x), f.y), f.z);
+  }`
+
+/** Realism Stage 11: fold height in the rest pose, and the bump that tilts the normal by its slope. */
+const FOLD = /* glsl */ `
+  float lf_fold(vec3 p) {
+    // near a joint (elbow, knee, shoulder, waist) the folds are deeper
+    float lfJ = 0.0;
+    for (int i = 0; i < 8; i++) lfJ = max(lfJ, 1.0 - smoothstep(0.05, 0.16, distance(p, uJoints[i])));
+    // arms (out to the side, above the waist) fold across x, the rest across y; the bands wander with noise
+    float lfArm = smoothstep(0.2, 0.3, abs(p.x)) * smoothstep(uJoints[6].y + 0.15, uJoints[6].y + 0.3, p.y);
+    float lfAlong = mix(p.y, abs(p.x), lfArm);
+    float lfW = lf_n(p * 3.0 + uSeed) * 1.5 + lf_n(p * 8.0) * 0.4;
+    // a few soft, uneven folds (not ribbing): wide bands that come and go along the limb
+    float lfBand = 1.0 - abs(sin(lfAlong * 9.0 + lfW * 0.9));
+    lfBand = lfBand * lfBand * smoothstep(0.35, 0.75, lf_n(p * vec3(3.0, 9.0, 3.0) + uSeed + 7.0));
+    float lfSoft = lf_n(p * 9.0 + 3.0);
+    return (lfBand * (${CLOTH.fold.toFixed(2)} + ${CLOTH.foldJoint.toFixed(2)} * lfJ) + lfSoft * 0.3) * 0.005 * uFold;
+  }
+  // three's perturbNormalArb, with the height's slope per metre (the folds are sized in metres)
+  vec3 lf_bump(vec3 pos, vec3 n, vec2 dH, float fd) {
+    vec3 dpx = dFdx(pos), dpy = dFdy(pos);
+    vec2 slope = dH / vec2(max(length(dpx), 1e-6), max(length(dpy), 1e-6));
+    vec3 vSigmaX = normalize(dpx), vSigmaY = normalize(dpy);
+    vec3 R1 = cross(vSigmaY, n), R2 = cross(n, vSigmaX);
+    float fDet = dot(vSigmaX, R1) * fd;
+    vec3 vGrad = sign(fDet) * (slope.x * R1 + slope.y * R2);
+    return normalize(abs(fDet) * n - vGrad);
   }`
 
 type Part = 'skin' | 'outfit' | 'eyes' | 'other'
@@ -104,7 +170,8 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLfBind = position;')
     let f = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLfBind;\n' + NOISE)
     const body = part === 'skin'
-      ? `{
+      ? `float lfHairK = 0.0;
+        {
           float lfN = lf_n(vLfBind * 11.0 + uSeed) * 0.6 + lf_n(vLfBind * 33.0 + uSeed) * 0.4;
           diffuseColor.rgb *= uTone;
           float lfG = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
@@ -113,6 +180,19 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
           diffuseColor.rgb = mix(diffuseColor.rgb, lfPale, uPallor);
           ${kind === 'dead' ? 'diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.55, 0.85, lfN); // mottling, livid blotches' : ''}
           diffuseColor.rgb *= 1.0 - 0.3 * uDirt * smoothstep(0.5, 0.8, lf_n(vLfBind * 7.0 + uSeed + 4.0)); // grime
+          // Realism Stage 11: short back and sides under the helmet (the hair mesh is hidden there): head-relative
+          // position in head heights; the hairline runs from the nape up behind the ears to the temples
+          if (uHairOn > 0.5) {
+            vec3 lfR = (vLfBind - uHead) / uHeadH;
+            float lfLine = mix(-0.22, 0.62, smoothstep(-0.05, 0.55, lfR.z)) + (lf_n(vLfBind * 90.0) - 0.5) * 0.06;
+            float lfHair = smoothstep(lfLine, lfLine + 0.07, lfR.y);
+            vec3 lfEar = (lfR - vec3(sign(lfR.x) * 0.52, 0.36, 0.08)) / vec3(0.14, 0.22, 0.17);
+            lfHair *= smoothstep(0.85, 1.25, length(lfEar)); // ears stay skin
+            lfHair *= 1.0 - smoothstep(0.62, 0.8, lfR.z); // never on the face
+            float lfStub = lf_n(vLfBind * 260.0 + uSeed) * 0.6 + lf_n(vLfBind * 520.0) * 0.4; // clipped: skin shows through
+            diffuseColor.rgb = mix(diffuseColor.rgb, uHairCol * (0.75 + 0.5 * lfStub), lfHair * (0.72 + 0.28 * lfStub));
+            lfHairK = lfHair;
+          }
         }`
       : `float lfB = 0.0;
         {
@@ -132,9 +212,22 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.05, 0.025, 0.015), vec3(0.07, 0.018, 0.01), lfEdge), lfB);
         }`
     f = f.replace('#include <map_fragment>', '#include <map_fragment>\n' + body)
+    if (part === 'outfit') {
+      // Realism Stage 11: soft folds and creases, deepest where cloth bunches (elbows, knees, waist, armpits).
+      // Bands run across each limb (arms hang out to the side in the rest pose: across x; legs and body: across y)
+      f = f.replace(NOISE, NOISE + FOLD)
+      f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          float lfH = lf_fold(vLfBind);
+          vec2 lfD = vec2(dFdx(lfH), dFdy(lfH));
+          normal = lf_bump(-vViewPosition, normal, lfD, faceDirection);
+        }`)
+    }
     if (part === 'skin' && kind === 'living') f = f.replace('#include <lights_physical_pars_fragment>', sssLights())
     // dried blood is dull (a gloss would mirror the fires as a pink wash)
-    if (part === 'outfit') f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, lfB);')
+    if (part === 'outfit') f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = max(roughnessFactor, ${CLOTH.rough.toFixed(2)}); // Realism Stage 11: wool, not plastic\nroughnessFactor = mix(roughnessFactor, 0.95, lfB);`)
+    if (part === 'skin') f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.8, lfHairK);' +
+      (kind === 'dead' ? '\nroughnessFactor = max(roughnessFactor, 0.78); // Realism Stage 11: dead skin is dull, not wet plastic' : ''))
     sh.fragmentShader = f
   }
   m.customProgramCacheKey = () => `${prevKey()}|flesh-${kind}-${part}`

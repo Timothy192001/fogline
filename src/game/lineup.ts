@@ -80,13 +80,13 @@ export async function runLineup(canvas: HTMLCanvasElement, ui: HTMLElement): Pro
   ui.append(title)
 
   // orbit camera: drag to turn the whole row's facing, pinch / wheel to zoom
-  let yaw = 0, dist = total * 0.62 + 2.2, look = 0
+  let yaw = 0, dist = total * 0.62 + 2.2, look = 0, camY = 1.25, aimY = 1.0 // camY / aimY: Realism Stage 11 close-ups
   let drag: { x: number } | null = null
   canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX } })
   addEventListener('pointerup', () => { drag = null })
   addEventListener('pointermove', (e) => { if (drag) { yaw += (e.clientX - drag.x) * 0.01; drag.x = e.clientX } })
   canvas.addEventListener('wheel', (e) => { dist = THREE.MathUtils.clamp(dist + e.deltaY * 0.01, 1.5, 20) })
-  ;(window as unknown as { lineup: unknown }).lineup = { setYaw: (v: number) => { yaw = v }, setDist: (v: number) => { dist = v }, setLook: (v: number) => { look = v }, camera: st.camera, setMode: (m: string) => { mode = m }, setReach: (v: number) => { reach = v }, gore: () => gore.click(), people }
+  ;(window as unknown as { lineup: unknown }).lineup = { setYaw: (v: number) => { yaw = v }, setDist: (v: number) => { dist = v }, setLook: (v: number) => { look = v }, camera: st.camera, setHeight: (c: number, a: number) => { camY = c; aimY = a }, setMode: (m: string) => { mode = m }, setReach: (v: number) => { reach = v }, gore: () => gore.click(), people }
 
   const clock = new THREE.Clock()
   let t = 0
@@ -107,8 +107,8 @@ export async function runLineup(canvas: HTMLCanvasElement, ui: HTMLElement): Pro
       else if (z) shamble(p.body, t * 0.5, p.seed, 0.6, gone)
       if (!z && mode === 'aim') rifleReady(p.body, new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)))
     }
-    st.camera.position.set(look, 1.25, dist)
-    st.camera.lookAt(look, 1.0, 0)
+    st.camera.position.set(look, camY, dist)
+    st.camera.lookAt(look, aimY, 0)
     st.follow(new THREE.Vector3())
     st.renderer.render(st.scene, st.camera)
   })

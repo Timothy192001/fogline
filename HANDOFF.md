@@ -1755,7 +1755,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
 
-## Realism upgrade (claude/realism, Stages 0-10 done and merged)
+## Realism upgrade (claude/realism, Stages 0-11 done and merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1792,6 +1792,9 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
   (also in the KEEP lists of trim_anims.mjs / anims.mjs). `gait.ts walkGait(b, speed, lurch)`; `zombie.ts` / blight
   `dead.ts`: `LURCH` (share on the zombie walk, scratch attack), `lurch` per zombie; Fogline knock-downs end with
   `LayToIdle` (`gettingUp`); `poses.ts shamble(..., lean)`; `?lineup` buttons for the clips (and `lineup.camera`).
+- Stage 11 (Fogline people): `look-flesh.ts` paints short hair on the scalp where gear.ts hid the hair (`uHairOn`, from
+  the Head bone), soft cloth folds (bump from the rest pose, `CLOTH`, `setFold`), dull dead skin. `?lineup` has
+  `lineup.setHeight(cam, aim)` for close-ups.
 
 ## Genre plan (claude/genre)
 
