@@ -38,8 +38,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 33 | Hands and fingernails, part 2: material | DONE | 0ea751e | Nail roughness map (soft shine, matte dirt), clear plate over the pink bed with an opaque free edge; dead nails longer, cracked, with blood and soil; hands and nails go shiny for 30 s after rain or blood. Memcheck fails on main too (Realism village, reported) |
 | 34 | First-person arms (the most-seen close-up) | DONE | 5d5301a | Knight's arms in first person (?fp) hold every loadout: placeholder weapons with grip frames, fingers closed to contact, shoulders follow far grips; reach miss 0 on all seven. Memcheck still fails only from the village barrels (other session). Sleeves Phase D, forearm hair Step 38. |
 | 35 | Hands that live | DONE | 875eb5d | First-person hands breathe, squeeze their grip, shift the thumb and shake when winded or badly hurt (stand-in stamina until Phase F); blood, mud and soot build up on the hands from knuckles and fingertips outward and stay until washed. Merged Realism stage 3; memcheck passes again. |
-| 36 | Eyes | DONE |  | Layered eyes on Medium and up: sclera with veins and warm edge, iris with depth under a clear cornea (sharp highlight), limbal ring, pupils that shrink in firelight; lid shadow and a wet lower-lid line. The dead: milky, burst vessels, fixed pupils. Medium 245k tris/179 draws, High 608k/356. |
-| 37 | Eyelashes, brows and fine hair | TODO |  |  |
+| 36 | Eyes | DONE | 5ffbd0c | Layered eyes on Medium and up: sclera with veins and warm edge, iris with depth under a clear cornea (sharp highlight), limbal ring, pupils that shrink in firelight; lid shadow and a wet lower-lid line. The dead: milky, burst vessels, fixed pupils. Medium 245k tris/179 draws, High 608k/356. |
+| 37 | Eyelashes, brows and fine hair | DONE |  | Lashes finer and anti-aliased, brows soft, no card shadows; peach fuzz rim on faces; Ultra fine hair cards on forearms and backs of hands. Pan crawl 1.78 vs 1.89 before. |
 | 38 | Teeth, tongue and mouth | TODO |  |  |
 | 39 | Hair, part 1: head hair cards | TODO |  |  |
 | 40 | Hair, part 2: beards and stubble | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 36/130
+Done: 37/130

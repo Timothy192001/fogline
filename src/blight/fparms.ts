@@ -9,6 +9,7 @@ import { Body } from '../engine/body.ts'
 import type { Character } from '../engine/character.ts'
 import { loadCast } from './castload.ts'
 import { applySkin } from './skin.ts'
+import { addArmHair, applyLashesBrows } from './finehair.ts'
 import { Holding, poseMatrix, type HoldPose } from './hold.ts'
 import { HandLife, FINGER_NAMES, type LifeFrame } from './alive.ts'
 import type { Loadout, WeaponId } from './weapons.ts'
@@ -95,6 +96,9 @@ export class FpArms {
     c.root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh) })
     for (const m of meshes) { const g = armsOnly(m); if (g) { m.geometry = g; this.t.track(g) } else m.visible = false }
     applySkin(c.root, tier, { grime: true })
+    // Step 37: Ultra puts fine hair on the forearms and backs of the hands
+    for (const m of meshes) if (m.visible && /mh_skin/.test((m.material as THREE.Material).name)) addArmHair(m, tier, this.t)
+    applyLashesBrows(c.root)
     c.root.traverse((o) => { o.frustumCulled = false; o.castShadow = false })
     c.root.rotation.y = Math.PI // the body faces +z; the view looks down -z
     this.group.add(c.root)

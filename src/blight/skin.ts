@@ -33,6 +33,8 @@ export const SKIN = {
   /** Step 35 hand grime (handgrime.ts): where it starts (m), colours, roughness of dry blood / mud / soot, noise scale. */
   grimeKnuckleRadius: 0.009,
   grime: { blood: 0x320504, bloodDry: 0x1f0806, mud: 0x3a2918, soot: 0x141210, roughDry: 0.82, cell: 70, fine: 260, edge: 0.18 },
+  /** Step 37 peach fuzz: a faint lit rim at grazing angles on skin that isn't hands (living / dead), power, tint. */
+  fuzz: 0.13, fuzzDead: 0.05, fuzzPower: 3.5, fuzzColor: [1.0, 0.93, 0.86] as [number, number, number],
   wetRoughness: 0.22,         // hands' roughness when fully wet (rain, water, blood: wet.ts)     // how much lower the base roughness gets where oily
   detail: {
     tile: 40,                 // height-map tiles per metre (one tile ~2.5 cm of skin)
@@ -219,6 +221,7 @@ const SHADER_HEAD = /* glsl */ `
 varying vec3 vBfSkin;
 uniform vec4 bfSkin;       // x wrap scale, y translucency, z oil lobe, w hand wetness (wet.ts)
 uniform vec3 bfTransColor;
+uniform float bfFuzz;
 vec3 bfUnshadowed = vec3( -1.0 );
 vec3 bfSkinShadow( float s ) {
 #ifdef BF_SKIN_SIMPLE
@@ -326,6 +329,9 @@ void RE_Direct_Skin( const in IncidentLight directLight, const in vec3 geometryP
   float back = pow( saturate( dot( geometryViewDir, -hb ) ), ${SKIN.transPower.toFixed(1)} );
   reflectedLight.directDiffuse += lc * back * vBfSkin.x * bfSkin.y * bfTransColor * ( 0.35 + material.diffuseColor );
   bfUnshadowed = vec3( -1.0 );
+  // peach fuzz: fine hairs catch the light along the silhouette (faces, not hands)
+  float fz = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), ${SKIN.fuzzPower.toFixed(2)} ) * saturate( nl + 0.5 ) * ( 1.0 - vBfSkin.z );
+  reflectedLight.directDiffuse += directLight.color * fz * bfFuzz * vec3( ${SKIN.fuzzColor.map((v) => v.toFixed(3)).join(', ')} );
 #endif
 #ifdef USE_SHEEN
   sheenSpecularDirect += irradiance * BRDF_Sheen( directLight.direction, geometryViewDir, geometryNormal, material.sheenColor, material.sheenRoughness );
@@ -379,8 +385,9 @@ export function skinMaterial(m: THREE.Material, simple: boolean, dead = false, d
   if (m.userData.bfSkin || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return
   m.userData.bfSkin = true
   const d = dead ? SKIN.dead : SKIN
-  const uni = { bfSkin: { value: new THREE.Vector4(1, d.translucency, d.oil, 0) }, bfTransColor: { value: new THREE.Color(d.transColor) } }
+  const uni = { bfSkin: { value: new THREE.Vector4(1, d.translucency, d.oil, 0) }, bfTransColor: { value: new THREE.Color(d.transColor) }, bfFuzz: { value: dead ? SKIN.fuzzDead : SKIN.fuzz } }
   m.userData.bfSkinUniforms = uni
+  if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('nofuzz')) uni.bfFuzz.value = 0
   if (grime) {
     Object.assign(uni, { bfGrime: { value: new THREE.Vector4() } })
     ;(m as THREE.MeshStandardMaterial).defines = { ...(m as THREE.MeshStandardMaterial).defines, BF_SKIN_GRIME: '' }

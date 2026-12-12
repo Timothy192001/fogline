@@ -1832,3 +1832,7 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - `src/blight/eyes.ts` (`EYE` at the top): `applyEyes(root, tier, tracker, {dead})` replaces each `fire_eyes` mesh (full models only, Medium and up) with a ring-mesh eyeball skinned like the forge eye (nearest vertex), plus two child layers bound to the same skeleton: an additive cornea dome (highlight only) and the tear line. The iris colour comes from the forge texture through a per-eye affine uv fit; our own pupil, limbal ring and fibres are drawn over it. Lids are found from the lash roots (`lidLines`).
 - The hero's pupil follows the light at the head (`Pupil`, `world.ts`); the dead have fixed pupils (`BF_EYE_DEAD`). Bench `&lux=` and `&forgeeyes`.
 - Generated geometries are cached per forge geometry and tier and tracked (freed on leave). Material names contain `eyes` so the LOD shadow rule skips them.
+
+## Lashes, brows, fine hair (Step 37)
+- `src/blight/finehair.ts` (`HAIR` at the top): `applyLashesBrows(root)` (cutout per tier AA, alpha floor + thinning, no shadow casting); `addArmHair(skinMesh, tier, tracker)` (Ultra; scattered skinned cards with a generated strand texture; `disposeFineHair()` on leave).
+- skin.ts: peach fuzz rim (`SKIN.fuzz`, uniform `bfFuzz`, `&nofuzz`). Bench `&forgehair` keeps the forge lashes/brows.

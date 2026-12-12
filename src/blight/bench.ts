@@ -17,6 +17,7 @@ import { CAST } from './cast.ts'
 import { loadCast } from './castload.ts'
 import { applySkin } from './skin.ts'
 import { applyEyes, setPupil, pupilFor } from './eyes.ts'
+import { applyLashesBrows, addArmHair } from './finehair.ts'
 import type { TierName } from './tiers.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge'
@@ -76,6 +77,7 @@ function personViews(model: THREE.Object3D, bones: Map<string, THREE.Bone>): Par
 function benchEyes(root: THREE.Object3D, tier: TierName, t: Tracker, dead: boolean): void {
   const q = new URLSearchParams(location.search)
   if (q.has('forgeeyes')) return
+  if (!q.has('forgehair')) applyLashesBrows(root)
   const mats = applyEyes(root, tier, t, { dead })
   if (!dead) setPupil(mats, pupilFor(Number(q.get('lux') ?? 20)))
 }
@@ -136,6 +138,8 @@ function gripItem(loadout: string): BenchItem {
     async make(t, tier) {
       const c = await loadCast('player_man', tier, { lod: false })
       applySkin(c.root, tier)
+      // Step 37: Ultra's fine arm hair, as in first person
+      c.root.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && /mh_skin/.test((m.material as THREE.Material).name)) addArmHair(m, tier, t) })
       t.track(c.root)
       const b = new Body(c)
       b.play('Sword_Idle', 0)
@@ -377,7 +381,7 @@ export class Bench {
     const t = new Tracker()
     const made = await BENCH_ITEMS[i].make(t, this.app.tierName)
     t.add(this.scene, made.object)
-    made.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
+    made.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = !/eyes|brows|lashes|_hair/.test(((o as THREE.Mesh).material as THREE.Material).name); o.receiveShadow = true } })
     this.item = { t, ...made }
     // &wethands: hands and nails as just after rain or blood (Step 33)
     if (new URLSearchParams(location.search).has('wethands')) applyWetHands(made.object, 1)
