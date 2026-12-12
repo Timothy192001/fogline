@@ -1775,6 +1775,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
 
+## Realism upgrade (claude/realism, Stages 1-4 merged)
 ## Skin shader (Step 30)
 - `src/blight/skin.ts` patches MakeHuman skin (`mh_skin*`) via `onBeforeCompile`: per-channel wrap diffuse and a soft red shadow edge, back-light translucency weighted by a baked per-vertex `skinData` attribute (thinness × not-lids/lips/face-front, smoothed over 6 mm; oil on T-zone, lips, knuckles), and an oily second specular lobe. Tuning table `SKIN` at the top.
 - Low/Medium use the simple version (`BF_SKIN_SIMPLE`: wrap only). The Dead get a dull grey-brown glow and less oil (`applySkin(root, tier, {dead:true})`).
@@ -1810,6 +1811,9 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
   micro detail, rough-surface sheen); `textures.ts` `leafmud` set + TexSlot `second`; `lod.ts` respects shadow stand-ins
   (`isShadowProxy`); `world.ts` calls `setCheapShadows` below Ultra. thornwick.ts `Kit.lean` = materials that cast no
   shadow below Ultra. Barrel stand-ins share one tracked geometry (memcheck leak).
+- Stage 4: `src/game/look-flesh.ts` (new): per-figure skin tone / pallor / dirt / faded cloth / dried blood, wet or
+  clouded eyes, subsurface on living skin (`FLESH`, `setFleshTier` from `game.ts` onTier). `applyFlesh(c, kind)` in
+  `squad.ts` (re-applied when .lod/.far meshes arrive) and `zombie.ts` (constructor and spawn). Fogline only.
 
 
 ## Weapons, grips and first-person arms (Step 34)
