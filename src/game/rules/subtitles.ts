@@ -54,6 +54,13 @@ export const CAPTIONS: Record<string, Caption> = {
   ring: { text: 'Ears ringing', again: 6 },
   heartbeat: { text: 'Heart pounding', again: 10 },
   sdie: { text: 'A man cries out', again: 3 },
+  // Step 99: the Step 94 sounds that carry news. buzz, chime, medal and pickup always come with text on screen,
+  // and rip and burst play beside sounds already captioned (barricade, gasBurst), so they have no line of their own.
+  gasbag: { text: 'Gasbag wheezes', again: 8 },
+  static: { text: 'Radio crackles', again: 6 },
+  fuse: { text: 'Fuse fizzing' },
+  build: { text: 'Hammering and sawing', again: 4 },
+  grind: { text: 'Blade on the grindstone', again: 6 },
 }
 
 export type Side = 'ahead' | 'left' | 'right' | 'behind'

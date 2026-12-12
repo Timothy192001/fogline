@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 97: Performance pass (then 99, 100)
+Next up: Step 97: Performance pass (then 100)
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -103,9 +103,9 @@ Next up: Step 97: Performance pass (then 99, 100)
 | 96 | Fog and light pass | NEEDS PHONE TEST | see git log | PHONE: start a Hold the Line round: the fog wall rolling in should read as fog (not a flat sheet) without dropping the frame rate; start the generator and check the searchlight beam. rules/foglight.ts (+test) + foglight.ts: a fog wall (one instanced draw, 16/30/44 puffs by tier) rolls in over 18 s, settles over 12 s, scene fog up to +35% as it arrives, stronger in later rounds; Last Stand walls at dusk and the small hours (+22% fog till dawn); searchlight beam with drifting fog and lens glow, flare light shafts (fade, never flash, brighter in thicker fog); low warm dawn with lifting fog (Last Stand, Signal Quest). Fixed Step 79's searchlight cone pointing backwards. 9 shots in reference/look/ next to reference/baseline/: still dark green-grey with warm fires. Perf passed (mid5 478k / 258) |
 | 97 | Performance pass | TODO | | |
 | 98 | Balance and bug bash | NEEDS PHONE TEST | see git log | PHONE: play Last Stand on Hot Sector and count the men lost each night (3+ a night: the game is too hard; 0-1: the simulator is too harsh), and check Hold the Line on Hot Sector feels like about 12-18 rounds without upgrades. Sim gets a "typical" phone player (fewer hits, slower aim, lapses, panic up close) and a Last Stand campaign sim (tools/stand-sim.ts, `npm run sim -- stand 20`). Hold the Line on target with no number changed: Hot typical median 13 [10 16], with upgrades median 26; Quiet 34; Salient with upgrades 9. Last Stand GAP: Hot typical wins 0/20 (target ~1 in 3; Quiet 30%, Hot good player 10%) even after tuning ammo use 12/2 -> 6/1, night toughness 1.5 -> 1, a new man every 2nd night, nest runners from night 8; the campaign sim leaves out defences, traps, MGs, grenades, the searchlight and more, so it is likely harsher than the game (reference/balance.md). Bug bash with ?debug, both modes, every day-screen tab: no exceptions; fixed debug keys clashing with game keys (now Shift+M / G / X / I / F) |
-| 99 | Tests and docs | TODO | | |
+| 99 | Tests and docs | DONE | see git log | rules/coverage.test.ts fails if any rules file has no test (70 files covered); captions for the Step 94 sounds (gasbag, static, fuse, build, grind); How to play covers Hold the Line, Last Stand, difficulty and medals; HANDOFF gains a Milestone 4 overview with ?debug test steps; CREDITS.md checked: no new assets in M4. |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 97/100
+Done: 98/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

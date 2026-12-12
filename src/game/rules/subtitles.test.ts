@@ -44,4 +44,6 @@ assert.equal(q.lines[0].text, '[Howler screams, behind]')
 const q2 = new SubQueue()
 q2.say('Operator', 'x'.repeat(10)); q2.say('Operator', 'y'.repeat(300))
 assert.ok(q2.lines[1].t > q2.lines[0].t && q2.lines[1].t <= SUBS.max)
+// Step 99: the Step 94 sounds that carry news have lines
+for (const id of ['gasbag', 'static', 'fuse', 'build', 'grind']) assert.ok(CAPTIONS[id], id)
 console.log('subtitles ok')

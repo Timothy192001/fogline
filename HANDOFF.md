@@ -960,11 +960,52 @@ MG heat; ◧ under a top notch; short-screen menu and prompt rules. Tools: tools
 tools/shots/phone-gallery.cjs (every screen at every size -> reference/phone/); tools/touch-layout.cjs `THUMB`
 (reachPx 340), `NOTCH`, `USE_WORDS`, `--only WxH` (a full run takes about 20 min).
 
+**Tests and docs (Step 99):** `src/game/rules/coverage.test.ts` reads every `src/game/rules/*.ts` and fails if no
+`*.test.ts` under src/game imports it (src/engine/node-fs.d.ts types the two node:fs calls it needs). CAPTIONS in
+rules/subtitles.ts gain `gasbag`, `static`, `fuse`, `build` and `grind`; buzz, chime, medal and pickup always come
+with on-screen text, and rip and burst play beside sounds already captioned, so they have no line. How to play
+(src/engine/menu.ts) has short Hold the Line and Last Stand sections plus difficulty and medals. The Milestone 4
+overview at the top of this file lists each step and how to see it with `?debug`. CREDITS.md: no new outside assets.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
 193). Since Step 84, tools/perf-check.cjs waits until the count of `_lod`/`_far` meshes in the scene has stopped
 growing (3 s the same, 40 s at most) before it measures.
+
+## Milestone 4 overview (Steps 86–100)
+
+Milestone 4 polished the game for release. Every system below has its numbers in a table at the top of its file
+(listed under "Things Tim can change easily") and its rules in a tested `src/game/rules/*.ts` file. Since Step 99,
+`src/game/rules/coverage.test.ts` fails if a rules file has no test.
+
+How to test with `?debug` (adds the debug keys; keys the game also uses (M, G, X, I, F) need Shift held):
+`N` next wave, `K` kill all, `Y` all guns, `Shift+M` +5000 Pay, `Shift+F` fog off, `Shift+I` radio part,
+`H` Howler, `B` Gasbag, `U` gas round next, `L` Stalker, `T` Brute, `Z` Mudborn, `J` jump to dawn,
+`Shift+G` Last Stand to the last night, `Shift+X` Last Stand the section falls, `O` a drop.
+Useful addresses: `?mode=stand` (Last Stand), `?night=N` (start Last Stand on night N), `?diff=quiet|hot|salient`,
+`?daily` (today's Daily Challenge), `?test` (skip the title screen).
+
+| Step | What | Where | How to see it |
+|---|---|---|---|
+| 86 | Medals and cosmetics (9 medals; helmet covers, gun finishes) | rules/medals.ts, medals.ts | Title → Records and medals; Stood Fast: hold 10 rounds in a row without going down |
+| 87 | Difficulty: Quiet / Hot / Salient | rules/difficulty.ts | Play → the picker, or `?diff=salient` |
+| 88 | End-of-run cards, shared as a picture | rules/endcard.ts, endshare.ts | `?debug`, die, or `Shift+X` in Last Stand |
+| 89 | Daily Challenge, Start at round 10, top-ten runs | rules/daily.ts, rules/runs.ts, holdruns.ts | Play → Daily Challenge; Records page |
+| 90 | HUD pass: round tally, HUD size | rules/hudview.ts, hud.ts | Settings → HUD size; `N` a few times for the tally |
+| 91 | Menus: pad/keys navigation, loadout | engine/menunav.ts, rules/loadout.ts | Title with arrow keys or a pad; Play → loadout |
+| 92 | Accessibility: subtitles, text size, colour-blind shapes, shake and flashing, aim assist strength, gore effects | engine/access.ts, rules/subtitles.ts, rules/gorefx.ts | Settings → Subtitles on, then `B` for a Gasbag |
+| 93 | Phone layout: capped scales, safe areas, thumb reach | style.css (Step 93 block) | `node tools/touch-layout.cjs`; reference/phone/ |
+| 94 | 11 new code-made sounds and the buy/drop/fuse cues | engine/sfx.ts, cues.ts | Buy at a rack; `O` then pick it up |
+| 95 | Music by round and threat | rules/music.ts, music.ts | Settings → Music up; `N` to a big round |
+| 96 | Searchlight, flare shafts, warmer dawn | rules/foglight.ts, foglight.ts | `?mode=stand`, `J` for dawn; reference/look/ |
+| 97 | Performance pass | (see the Step 97 note) | `npm run perf` |
+| 98 | Balance pass with the simulator | tools/sim.ts, tools/stand-sim.ts, reference/balance.md | `npm run sim` |
+| 99 | Tests and docs: coverage guard, captions for the Step 94 sounds, How to play for both modes | rules/coverage.test.ts, rules/subtitles.ts, engine/menu.ts | Title → How to play |
+| 100 | Release candidate | RELEASE_NOTES.md, reference/release/ | `npm run package` |
+
+CREDITS.md: Milestone 4 added no outside assets. Every new sound is made by code and the fonts are the phone's own,
+so CREDITS.md needed no new lines (checked in Step 99 with `git diff --name-only 5be47c3 HEAD -- public`).
 
 ## Status
 - **Stage 0 — DONE.** `reference/STYLE_GUIDE.md`.
@@ -1056,6 +1097,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Subtitle lines for sounds (add a row to caption a new sound): `CAPTIONS` (src/game/rules/subtitles.ts).
 - Phone layout: how big HUD words may grow (Text size x HUD size caps): `--words-max`, `--mid-max`, `--subs-max` at the top of style.css's Step 93 block; the thumb-reach rule: `THUMB.reachPx` (tools/touch-layout.cjs).
 - HUD: size scales, rounds shown as tally marks, when stamina hides, the chalk strokes: `HUD` (src/game/rules/hudview.ts); HUD colours: the `--hud-*` variables in style.css's Step 90 block.
 - Hold the Line start guns and their unlocks: `LOADOUT` (src/game/rules/loadout.ts); the back swipe and pad buttons: `BACK` (src/engine/menunav.ts); menu paper / ink colours and fonts: the `:root` variables in style.css's Step 91 block.

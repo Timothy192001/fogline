@@ -824,3 +824,6 @@ body.reduce-flash .status span.l3 { animation: none; }
 @media (orientation: portrait) and (max-height: 720px) {
   #ui.touch-on .prompt { top: auto; bottom: calc(50% + 24px); transform-origin: 0 100%; }
 }
+
+/* Step 99: the mode headings on How to play */
+.panel.menu .page.how h3 { margin: 14px 0 4px; font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--accent); font-weight: 600; }

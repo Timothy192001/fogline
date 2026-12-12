@@ -253,6 +253,14 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
       <div class="page how" hidden><h2>How to play</h2>${how}
         <p>Stand on the fire step to see over the sandbags; crouch to duck. Ladders: walk into them.
         Head shots kill outright; shoot limbs off to slow them. Hold until the wave breaks.</p>
+        <h3>Hold the Line</h3>
+        <p>One night, endless rounds, each harder than the last. Kills earn <b>Pay</b>: spend it on guns from the racks, the supply crate,
+        mods, tonics and opening gates to more of the trench. The <b>Daily Challenge</b> gives everyone the same night for that date;
+        <b>Start at round 10</b> opens once you have reached round 20.</p>
+        <h3>Last Stand</h3>
+        <p>Fourteen nights in the line with a day between. By day: feed and arm your men, build defences, answer HQ's orders on the
+        field telephone. Men who fall stay dead. Hold to the last night's Big Push, or blow up every nest with charges and hold one night more.</p>
+        <p><b>Difficulty</b> (Quiet, Hot, Salient) is picked before you start. Medals open helmet covers and gun finishes under Records.</p>
         <button data-a="tips-again">Show the tips again next game</button></div>
       <div class="page settings" hidden></div>
       <div class="page records" hidden></div>
