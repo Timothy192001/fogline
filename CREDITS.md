@@ -108,3 +108,14 @@ Built by `tools/blight/textures.mjs` from 2k sources (resized, ORM-packed, KTX2 
 | `public/blight/textures/*/bark_*` (Thornwick palisade logs, trees, Realism stage 2) | https://polyhaven.com/a/bark_brown_02 | Rob Tuytel / Poly Haven | CC0 |
 | `public/blight/textures/*/leafmud_*` (Thornwick fields: leaf-strewn mud blended into the ground, Realism stage 3) | https://polyhaven.com/a/brown_mud_leaves_01 | Rob Tuytel / Poly Haven | CC0 |
 | `public/blight/basis/basis_transcoder.*` | three.js (examples/jsm/libs/basis), Binomial Basis Universal | Binomial LLC | Apache-2.0 |
+
+## Genre plan (claude/genre)
+Holdfast (`?mode=holdfast`) adds no downloaded art or sound files:
+
+| What | Source | Licence |
+|---|---|---|
+| `public/eras/modern/models/*` (the 15 modern people and dead: bodies, faces, hair, everyday clothes and shoes) | Built with Fogline's Character Forge (`tools/forge/`, recipes in `recipes/genre/modern/`) from MakeHuman's body, targets, skins, hair and clothes (the MakeHuman project and the MPFB add-on, via the character-forge repo's `assets/makehuman`) | CC0 |
+| Their animations (`public/models/animations.glb`, shared with Fogline) | Quaternius Universal Animation Library | CC0 |
+| Modern clothes colours, police vests, grime and the dead's wounds | painted by code (`tools/genre/forge_shim/sitecustomize.py`, `tools/forge/trench.py`) | original |
+| Holdfast's sounds and music layers | Fogline's code-made sounds (`src/engine/sfx.ts`); no recordings are downloaded in Holdfast | original |
+| Ridgeway's buildings, walls, crowd cards and effects | made by code (`src/eras/modern/`) | original |

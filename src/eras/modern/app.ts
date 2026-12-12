@@ -12,6 +12,15 @@ import { GenreSlot } from '../../genre/save.ts'
 import { HOLDFAST_SLOT, type HoldfastSave } from './campaign.ts'
 import { HOLDFAST_DIFFICULTY, type Difficulty } from './swarms.ts'
 
+/** Tim: the Holdfast card's How to play lines (short). */
+export const HOW_TO_PLAY = [
+  '<b>Hold Ridgeway for 30 days.</b> Swarms come every few nights and from every side on day 30. Lose the Command Desk, or everyone, and it is over.',
+  '<b>By day</b> search the town for food, medicine, ammo, materials and fuel, and people hiding. Clear a block of the dead and CLAIM it as an outpost.',
+  '<b>Plan</b> (top left) places buildings and upgrades walls; tap a building, tap the ground, Build, then hold USE beside it (or give someone the Builder job).',
+  '<b>Roster</b> gives everyone a job, picks a leader and trades. <b>Research</b> unlocks better walls, power, turrets and guns.',
+  '<b>At night</b> the dead are faster and Nightrunners hunt in the open: keep to the light. Each dawn the day is saved.',
+]
+
 /** Tim: the difficulty a new campaign starts on (the card remembers the last pick while the page is open). */
 export const HOLDFAST_START = { difficulty: 'quiet' as Difficulty }
 
@@ -32,6 +41,7 @@ export class HoldfastApp {
   readonly slot: GenreSlot<HoldfastSave>
   private pick: Difficulty = HOLDFAST_START.difficulty
   private confirmNew = false
+  private how = false
 
   constructor(host: ModeHost) {
     this.host = host
@@ -59,6 +69,7 @@ export class HoldfastApp {
         this.slot.wipe(); this.confirmNew = false
         this.enter({ difficulty: this.pick })
       }
+      if (a === 'how') { this.how = !this.how; this.drawCard() }
       if (a === 'back') host.quit()
     })
     this.drawCard()
@@ -78,7 +89,12 @@ export class HoldfastApp {
       <div style="display:flex;gap:6px" class="genre-diff">${diff}</div>
       <p class="sub" style="margin:2px 0">${this.pick === 'quiet' ? 'Smaller swarms, lighter upkeep.' : this.pick === 'hard' ? 'The town as it is.' : 'Bigger swarms, prowlers from day 5, no radio warnings.'}</p>
       <button ${live ? '' : 'class="big" '}data-a="new">${this.confirmNew ? 'Tap again: this ends the saved campaign' : `New campaign (${HOLDFAST_DIFFICULTY[this.pick].name})`}</button>
+      <button data-a="how" style="min-height:44px">How to play</button>
       <button data-a="back" style="min-height:44px">Back to Fogline</button></div></section>`
+    // How to play takes the card's place while it is open (a sideways phone has no room for both)
+    if (this.how) this.card.innerHTML = `<section class="panel menu genre-how" style="max-height:92vh;overflow-y:auto"><h1>Holdfast</h1>
+      <div style="text-align:left;font-size:14px;line-height:1.45">${HOW_TO_PLAY.map((l) => `<p style="margin:6px 0">${l}</p>`).join('')}</div>
+      <div class="main"><button data-a="how" class="big" style="min-height:44px">Back</button></div></section>`
   }
 
   private onResize = (): void => this.stage.resize()

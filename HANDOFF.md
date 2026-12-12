@@ -1827,6 +1827,13 @@ Lane edits so far:
 - C14 (lane: package.json): "genre:models" script (tools/genre/model-budget.mjs, the modern models' triangle and size budget).
 - G4 (lane: package.json): "genre:sim" script (tools/genre/holdfast-sim.ts, 100 Holdfast campaigns per difficulty).
 
+Holdfast: how to try it, test hooks and debug keys (G5):
+- Play: the mode screen's Holdfast card, or `?mode=holdfast` (title card: Continue / New on Quiet, Hard, Dire / How to play). `?mode=holdfast&play` skips the card (a new Hard campaign). Save: localStorage `fogline.holdfast.v1` (saved each dawn, cleared when a campaign ends).
+- URL flags: `&debug` (keys below), `&hour=22` (start at that hour), `&tier=low|medium|high`, `&bench=crowd` (the crowd bench), `&lineup` (the modern models in a row).
+- Debug keys (with `&debug`): N skip to the next dawn (swarms on the way count as held), K break the Command Desk (a loss), J jump to just before the next swarm, 1-9 put one of each kind of dead 12 m in front of you.
+- Hooks: `window.holdfast` (the app: `enter()`, `leave()`, `slot`, `sound`), `window.genre` (`ready`, `stats()`, `view(x, y, z, lx, ly, lz)`, `app`); `genre.app.world` has `save`, `fight`, `swarm` (`benchFinal(n)`, `next()`), `night`, `plan`, `roster`, `research`, `day`, `skipDay()`.
+- Checks: `npm run genre:perf` (views in reference/genre/perf-views.json, incl. the last swarm and the breach), `npm run genre:memcheck`, `npm run genre:phone`, `npm run genre:models`, `npm run genre:sim` (balance; reference/genre/balance.md).
+
 Things Tim can change easily (genre):
 - Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
 - Genre save keys: `GENRE_SAVE_KEYS` in `src/genre/save.ts` (`fogline.holdfast.v1`, `fogline.endure.v1`,
@@ -1870,3 +1877,4 @@ Things Tim can change easily (genre):
 - src/eras/modern/sounds.ts HOLDFAST_SOUND: which code-made sound (any name in src/engine/sfx.ts SFX) each Holdfast gun and event plays (siren for a swarm, howl for a Nightrunner's shriek), how often the nearest dead groan and how often bites sound. HOLDFAST_MUSIC: the calm and fight music layers, their loudest level, how fast they fade, how many dead near you make it a fight.
 - src/eras/modern/plan.ts PLAN.zoomStep: how much one tap of Plan mode's + / - buttons zooms.
 - src/eras/modern/balance.ts STEADY: how the balance sim's steady player plays (kill rates, skill spread, what they bring home, recruits, build order, research); npm run genre:sim prints the win rates, reference/genre/balance.md has the results. swarms.ts GUARDS: guards' kills a second and rounds a kill during a swarm; HOLD.deskMendPerDay / deskPerRepairPt: how much of the Command Desk is patched each dawn; SWARMS.size / finalMul (tuned in G4); SWARM_RUN moved here from swarmui.ts. fight.ts FIGHT.roundsPerAmmo: rounds in a unit of ammo (15). siege.ts SIEGE.deskMul: the desk's share of wall damage (0.3).
+- src/eras/modern/app.ts HOW_TO_PLAY: the lines on the Holdfast card's How to play page.
