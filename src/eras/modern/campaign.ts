@@ -101,6 +101,9 @@ export function dawn(s: HoldfastSave): string[] {
   const bd = buildingDay(c, s.placed, { research: s.research.done })
   const report0 = dayTick(c, r.next, { ...bd.mods, upkeepMul: d.upkeepMul * fx.upkeepMul, xpMul: fx.xpMul * bd.xpMul })
   c.repairPts += bd.repairPts
+  // G4: the Command Desk is patched up (a little each dawn, more with the Workshop's and mechanics' repair points)
+  s.deskHp = Math.min(HOLD.commandDeskHp, s.deskHp + HOLD.deskMendPerDay + c.repairPts * HOLD.deskPerRepairPt)
+  c.repairPts = 0
   report.push(...report0, ...bd.report)
   for (const line of report0) if (/did not come back|turned|starved|died/.test(line)) morale.add('death', line)
   // builders and research
