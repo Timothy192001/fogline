@@ -1814,3 +1814,4 @@ Things Tim can change easily (genre):
 - Crowd near/far: `CROWD` in `src/genre/crowdrules.ts` (near radius 25 m Medium / 18 m Low, 2 m band, 0.25 s fade, 24 / 14 full zombies); look and near-zombie detail distances: `CROWD_LOOK` in `src/genre/crowd.ts`; the bench: `CROWD_BENCH` and `CROWD_BODIES` in `src/genre/crowdbench.ts`.
 - Genre phone budgets: `reference/genre/perf-budget.json` (Medium 350k / 220, Low 180k / 140); the views `reference/genre/perf-views.json`; phone routes in `ROUTES` at the top of `tools/genre/phone.cjs`.
 - Director intensity: `INTENSITY` in `src/director/intensity.ts` (what raises it, decay 6/s after 3 s disengaged).
+- Director pacing: `DIRECTOR` in `src/director/director.ts` (peak 70, sustain 3-5 s, relax 30-45 s, mobs every 90-180 s of 10-18, specials timers, boss deck, spawnMul per state).
