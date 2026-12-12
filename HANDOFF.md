@@ -1807,3 +1807,5 @@ Things Tim can change easily (genre):
 - Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
 - Genre save keys: `GENRE_SAVE_KEYS` in `src/genre/save.ts` (`fogline.holdfast.v1`, `fogline.endure.v1`,
   `fogline.chronicle.v1`). Each mode saves `{ version, data }` through `GenreSlot`; raise `version` and add a `steps` entry to change a shape.
+- Era packs (weapons, wall buys, box odds, perks, upgrade, dead) for ww2/modern/medieval: `WW2`, `MODERN`, `MEDIEVAL` in
+  `src/genre/eras.ts`. The ww1 pack is read from Fogline's own tables: change those, not WW1. Pay for new eras: `ERA_PAY`.
