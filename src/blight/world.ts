@@ -34,6 +34,7 @@ import { applyMouth, seedOf } from './mouth.ts'
 import { applyFace, BreathSteam, FACE, type FaceRig } from './face.ts'
 import { Marks, MARKS, pickWound } from './marks.ts'
 import { applyWinter, sweatStep, type WinterUniforms } from './winter.ts'
+import { Grime, GRIME } from './grime.ts'
 import { applyHeadHair, disposeHeadHair, setHairWet, HEAD_HAIR } from './hair.ts'
 import { applyBeard } from './beard.ts'
 import { Wind } from './alive.ts'
@@ -52,6 +53,8 @@ export const SHELL = {
 }
 
 const KINDS: [string, DeadKind][] = [['stand_dead_thin', 'shambler'], ['stand_dead_thin', 'shambler'], ['stand_dead_heavy', 'tank'], ['stand_dead_runner', 'shambler'], ['stand_dead_crawler', 'crawler']]
+
+const FRONT = new THREE.Vector3(0, 0, 1), BACK = new THREE.Vector3(0, 0, -1)
 
 export class World {
   readonly tracker = new Tracker()
@@ -117,6 +120,8 @@ export class World {
   /** Step 43: the hero's face in the cold (and sweat when winded). */
   private heroWinter: WinterUniforms | null = null
   private sweat = 0
+  /** Step 44: mud, blood, soot and wet on the hero's body and clothes. */
+  grime: Grime | null = null
   private stamina = 1
   private steamLight = new THREE.Color()
   private pupil = new Pupil()
@@ -202,6 +207,7 @@ export class World {
     this.heroFace = applyFace(this.hero.c.root, this.app.tierName, { seed: seedOf('player'), mouth: heroMouth, steam: this.steam })
     if (MARKS.tiers.includes(this.app.tierName)) this.heroMarks = new Marks(this.hero.c.root, seedOf('player'))
     this.heroWinter = applyWinter(this.hero.c.root, 'stand_villager', this.app.tierName)
+    if (GRIME.tiers.includes(this.app.tierName)) this.grime = new Grime(this.hero.c.root)
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
@@ -371,6 +377,15 @@ export class World {
       }, true) // Blighthold is a winter night: always cold enough to see breath
     }
     this.heroMarks?.update(dt)
+    if (this.grime) {
+      const g = this.grime, P = this.player
+      g.weather(dt, this.wet.rain)
+      // kneeling in the mud: knees and shins (more moving, more on wet ground)
+      if (P.crouching) g.kneel(dt * (P.speed > 0.3 ? GRIME.kneelMoving : GRIME.kneel) * (0.5 + this.wetShown))
+      // a torch soots the hand holding it and, slowly, the face
+      if (this.hero.loadout.left === 'torch') { g.region('soot', /^(hand_l|lowerarm_l)$/, dt * GRIME.sootRate); g.region('soot', /^Head$/, dt * GRIME.sootRate * 0.3, FRONT, 0.3) }
+      g.update(dt)
+    }
     if (this.heroWinter) { this.sweat = sweatStep(this.sweat, 1 - this.stamina, dt); this.heroWinter.bfWSweat.value = this.sweat }
     if (this.steam) {
       // the steam takes the moon and the sky (it is lit, not glowing)
@@ -486,6 +501,8 @@ export class World {
       if (r.result !== 'hit') this.kills++
       this.wetHands.wet('blood')
       this.handGrime.add('blood', HAND_GRIME.bloodPerHit)
+      // the blow throws blood back up the sword arm and onto the chest
+      if (this.grime) { this.grime.region('blood', /^(hand_r|lowerarm_r)$/, GRIME.spatter[1], FRONT, -0.2); this.grime.region('blood', /^spine_0[23]$/, GRIME.spatter[1] * 0.4, FRONT, 0.4) }
       this.player.shake(0.08)
     }
   }
@@ -495,16 +512,22 @@ export class World {
     this.hp -= dmg
     this.lastHurt = this.time
     this.heroFace?.flinch()
+    let woundAt: THREE.Vector3 | null = null, woundDir: THREE.Vector3 | null = null
     if (this.heroMarks && this.hero.c) {
       // the wound goes on the side facing the attacker (in the figure's own space)
       const local = this.hero.c.root.worldToLocal(from.clone()).sub(new THREE.Vector3(0, 1.2, 0)).normalize()
       const w = pickWound(Math.random(), Math.random(), local.x >= 0 ? 1 : -1)
-      this.heroMarks.wound(w.part, w.kind, local)
+      const m = this.heroMarks.wound(w.part, w.kind, local)
+      if (m && w.kind !== 'bruise') { woundAt = new THREE.Vector3(...m.centre); woundDir = new THREE.Vector3(...m.normal) }
     }
     this.player.hit(dmg, from)
     this.handGrime.add('blood', HAND_GRIME.bloodPerWound)
     this.player.shake(0.2 + dmg / 60)
+    // Step 44: the blood goes where the wound is
+    if (this.grime && woundAt) this.grime.splash('blood', woundAt, GRIME.hitBlood[0], GRIME.hitBlood[1], woundDir ?? undefined)
     if (this.hp <= 0) {
+      // fallen in the square: the back in the mud
+      this.grime?.region('mud', /^(spine_0[123]|pelvis|thigh_[lr])$/, GRIME.fall[1], BACK, 0.1)
       this.over = true
       this.app.input.releaseMouse()
       this.msg(`You fell in the square. ${this.kills} of the dead put down. Esc / ❚❚ to leave.`)

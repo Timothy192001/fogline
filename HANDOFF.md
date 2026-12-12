@@ -1995,3 +1995,8 @@ Things Tim can change easily (genre):
 - world.ts: hero (stand_villager fallback traits) sweats when winded; the dead get age lines. bench: every cast
   member, `&sweat=0..1`.
 - Shared files touched: none outside src/blight.
+
+## Dirt, blood, wet and soot layers (Step 44)
+- `src/blight/grime.ts`: per-vertex `bfLayers` (mud, blood, soot, dryness) on every hero mesh; `Grime.splash/region/kneel/weather/wash/update`. Tuning in `GRIME` at the top.
+- `world.ts`: hits splash blood at the wound mark; landed blows spatter the right arm and chest; crouching muds the knees; the torch soots the left hand and face; falling muds the back; rain wets.
+- Bench: `&grime=fight`, `&wet=1`, `&wash`. Tests: `grime.test.ts`. Pictures: `reference/blight/44/`.

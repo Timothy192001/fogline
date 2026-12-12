@@ -22,6 +22,7 @@ import { applyBeard } from './beard.ts'
 import { applyFace, BreathSteam, type FaceState } from './face.ts'
 import { Marks, MARKS } from './marks.ts'
 import { applyWinter } from './winter.ts'
+import { Grime, GRIME } from './grime.ts'
 import { applyLashesBrows, addArmHair } from './finehair.ts'
 import { applyMouth, seedOf, type MouthRig } from './mouth.ts'
 import type { TierName } from './tiers.ts'
@@ -137,6 +138,24 @@ function castPerson(id: string, label: string): BenchItem {
       // Step 43: age lines, winter on the face; `&sweat=0..1`
       const winter = applyWinter(c.root, id, tier, { dead: id.startsWith('dead_') })
       if (winter) winter.bfWSweat.value = Number(q.get('sweat') ?? 0) || 0
+      // Step 44: `&grime=fight` (after a fight: blood where hits landed, muddy knees and back, sooty hands), `&wet=0..1`,
+      // `&wash` (washed after)
+      const gq = q.get('grime'), wq = Number(q.get('wet') ?? 0)
+      const grime = (gq || wq) && GRIME.tiers.includes(tier) ? new Grime(c.root) : null
+      if (grime) {
+        const F = new THREE.Vector3(0, 0, 1), B = new THREE.Vector3(0, 0, -1)
+        if (gq === 'fight') {
+          grime.kneel(0.9)
+          grime.region('mud', /^(spine_0[123]|pelvis|thigh_[lr])$/, 0.7, B, 0.1)
+          grime.region('blood', /^(hand_r|lowerarm_r)$/, 0.6, F, -0.2)
+          grime.region('blood', /^spine_0[23]$/, 0.35, F, 0.4)
+          grime.region('soot', /^(hand_l|lowerarm_l)$/, 0.6)
+          grime.region('soot', /^Head$/, 0.25, F, 0.3)
+        }
+        for (let i = 0; i < 60; i++) grime.weather(1, wq > 0)
+        if (wq > 0) grime.region('wet', /./, 0)
+        grime.update(Number(q.get('woundage') ?? 5))
+      }
       // Step 42: scars from the recipe; `&wound=forearm_l:cut,chest:bruise` (facing the camera side), `&woundage=s`,
       // `&bandage` wraps each wound
       let marks: Marks | null = null
@@ -147,10 +166,12 @@ function castPerson(id: string, label: string): BenchItem {
           const [part, kind] = w.split(':')
           const side = /_l$/.test(part) ? 1 : /_r$/.test(part) ? -1 : 0
           const m = marks.wound(part, (kind ?? 'cut') as 'cut' | 'scrape' | 'bruise', new THREE.Vector3(side * 0.3, 0, 1).normalize())
+          if (m && grime && kind !== 'bruise') grime.splash('blood', new THREE.Vector3(...m.centre), GRIME.hitBlood[0], GRIME.hitBlood[1], new THREE.Vector3(...m.normal))
           if (m && q.has('bandage')) marks.bandage(m)
         }
         marks.update(Number(q.get('woundage') ?? 0))
       }
+      if (grime) { if (q.has('wash')) grime.wash(); grime.update(0) }
       if (!id.startsWith('dead_')) {
         const mouth = (c.root.userData.bfMouthRig as MouthRig | null | undefined) ?? null
         const steam = q.has('steam') ? new BreathSteam(t) : null
