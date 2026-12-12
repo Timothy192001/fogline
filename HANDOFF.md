@@ -2055,3 +2055,9 @@ Things Tim can change easily (genre):
 
 ## Plate and steel (Step 51)
 - `src/blight/plate.ts` `steelMaterial(...)` (sets `plate` + `rust` from `tools/blight/plate.py`): hammer marks, polish, file-marked edges, rust stages by amount (`PLATE.rust` presets: watch light, dead_knight heavy). Rivets `rivetGeometry()`. Bench `breastplate`.
+
+## The Layered Kit (Step 52)
+- `src/blight/kit.ts`: `PIECES` (gambeson, mail shirt, breastplate, coat of plates, surcoat, tabard, coif, hood, bascinet, kettle hat, gloves, gauntlets, chausses, sabatons), `LOADOUTS` (knight, watch_captain, watch_spear[_bascinet], watch_crossbow, watch_archer), `loadoutFor(id)`, `protection`, `burden`, `applyKit(root, loadout, tier, tracker, sets)` and `kitClearance`.
+- Pieces are cut from the figure's own skinned mesh and offset along its normals, so they deform with any clip. Skirts (`hideMin`) do not hide below the hip.
+- Wired: bench `castPerson` (`&kit=auto|<loadout>|a,b,`, `&anim=&at=`) and the play hero (`world.ts` `heroKit`, `&kit=none` turns it off).
+- Pictures and numbers: `reference/blight/52/NOTES.md`.

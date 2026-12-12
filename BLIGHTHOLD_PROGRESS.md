@@ -53,8 +53,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 48 | Cloth shading | DONE | 7ac651d | sheen MeshPhysicalMaterial per fabric + distance-faded triplanar weave bump; wool vs linen differ in moonlight |
 | 49 | Leather | DONE | a164d5c | veg-tan, rawhide, worn black from a CC0 scan; stitching, burnished edges, worn shine, bend cracks; boots get leather; kit items adopt it in Step 52 |
 | 50 | Mail (chainmail) | DONE | a74acdd | textured riveted 4-in-1 mail, 9 mm rings, cut gaps, rust and polish; rings read at 1 m on Ultra, solid with no shimmer at 10 m |
-| 51 | Plate and steel | DONE |  | hammer marks, polish, file-marked edges, rivets, straps; rust bloom/pitting/flaking stages (Watch light, Dead Knight heavy); reflects the torch |
-| 52 | The Layered Kit (KCD II idea) | TODO |  |  |
+| 51 | Plate and steel | DONE | e9d5101 | hammer marks, polish, file-marked edges, rivets, straps; rust bloom/pitting/flaking stages (Watch light, Dead Knight heavy); reflects the torch |
+| 52 | The Layered Kit (KCD II idea) | DONE |  | kit pieces cut from the skinned body, knight and Watch loadouts on the cast; medium square 286k tris / 205 calls |
 | 53 | Cloth motion | TODO |  |  |
 | 54 | Wear, tear and damage on kit | TODO |  |  |
 | 55 | Heraldry and dyes (original only) | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 51/130
+Done: 52/130

@@ -30,6 +30,7 @@ import type { TierName } from './tiers.ts'
 import { FABRICS, FABRIC_NAMES, fabricMaterial, type FabricName } from './fabric.ts'
 import { TextureSets } from './textures.ts'
 import { mailMaterial } from './mail.ts'
+import { applyKit, kitClearance, loadoutFor, type KitResult } from './kit.ts'
 import { steelMaterial, breastplateGeometry, rivetGeometry } from './plate.ts'
 import { LEATHERS, LEATHER_NAMES, leatherMaterial, leatherPiece, type LeatherName } from './leather.ts'
 
@@ -143,6 +144,13 @@ function castPerson(id: string, label: string): BenchItem {
       // Step 40: stubble bump and beards (`&nobeard`); `&hairwet=0..1` wets all hair
       if (!q.has('nobeard')) applyBeard(c.root, id, tier, t, { dead: id.startsWith('dead_'), seed: seedOf(id) })
       setHairWet(Number(q.get('hairwet') ?? 0) || 0)
+      // Step 52: the layered kit (`&kit=auto` = the cast member's loadout, or a loadout name, or `&kit=a,b,c` pieces)
+      let kit: KitResult | null = null
+      const kq = q.get('kit')
+      if (kq && renderer) {
+        const lo = kq === 'auto' ? loadoutFor(id) : kq
+        if (lo) kit = await applyKit(c.root, lo.includes(',') ? lo.split(',') : lo, tier, t, new TextureSets(t, renderer))
+      }
       t.track(c.root)
       // Step 41: living faces blink, breathe and move (`&blink=0..1` holds the lids, `&expr=effort|pain|fear`,
       // `&winded`, `&steam` breathes steam)
@@ -201,7 +209,22 @@ function castPerson(id: string, label: string): BenchItem {
           for (let i = 0; i < 40; i++) tick(1 / 30, new THREE.PerspectiveCamera(), new THREE.Color(0.4, 0.45, 0.55))
         }
       }
-      return { object: c.root, views: personViews(c.root, c.bones), note: c.set, tick }
+      // Step 52: `&anim=<clip>&at=<s>` holds a pose (walk, run, swing ...); the kit's clearance is in the note
+      let note = c.set
+      const an = q.get('anim')
+      if (an) {
+        const b = new Body(c)
+        b.play(an, 0)
+        const at = Number(q.get('at') ?? 0.3)
+        for (let k = 0; k < Math.round(at * 30); k++) b.update(1 / 30)
+        c.root.updateMatrixWorld(true)
+      }
+      if (kit) {
+        const cl = kitClearance(kit)
+        note += ` | kit ${kit.loadout.length} pieces +${kit.added} tris -${kit.hidden} hidden | clearance worst ${cl.worst.toFixed(2)} under ${cl.under}/${cl.total} ${kit.debug ?? ''}`
+        c.root.userData.bfKit = { added: kit.added, hidden: kit.hidden, ...cl }
+      }
+      return { object: c.root, views: personViews(c.root, c.bones), note, tick }
     },
   }
 }

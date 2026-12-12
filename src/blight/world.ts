@@ -36,6 +36,7 @@ import { Marks, MARKS, pickWound } from './marks.ts'
 import { applyWinter, sweatStep, type WinterUniforms } from './winter.ts'
 import { Grime, GRIME } from './grime.ts'
 import { applyCloth, loadWeaves } from './clothshade.ts'
+import { applyKit } from './kit.ts'
 import { applyHeadHair, disposeHeadHair, setHairWet, HEAD_HAIR } from './hair.ts'
 import { applyBeard } from './beard.ts'
 import { Wind } from './alive.ts'
@@ -129,6 +130,8 @@ export class World {
   private tmpHead = new THREE.Vector3()
   private handsShown = -1
   private textures: TextureSets
+  /** Step 52: what the player wears (Phase F reads the loadout's protection, noise and stamina). */
+  heroKit: { loadout: string[]; added: number; hidden: number } | null = null
   /** Which texture folder the village wears, how long it took, ktx2 or webp (tools and notes read this). */
   texInfo: { tier: TexTier; ms: number; formats: string } | null = null
   probeInfo = { from: 'none', ms: 0 }
@@ -205,6 +208,13 @@ export class World {
     if (this.stop()) return
     applySkin(this.hero.c.root, this.app.tierName, { grime: true }) // Step 30: skin shading (before the probe / shadow patches chain on)
     applyCloth(this.hero.c.root, 'player_man', this.app.tierName, weaves) // Step 48: cloth sheen and weave (before grime chains on)
+    // Step 52: the player is a knight (`&kit=none` for the forge clothes, `&kit=<loadout>` for another)
+    const kitName = new URLSearchParams(location.search).get('kit') ?? 'knight'
+    if (kitName !== 'none') {
+      const kit = await applyKit(this.hero.c.root, kitName, this.app.tierName, this.tracker, this.textures)
+      if (this.stop()) return
+      this.heroKit = { loadout: kit.loadout, added: kit.added, hidden: kit.hidden }
+    }
     this.heroEyes = applyEyes(this.hero.c.root, this.app.tierName, this.tracker) // Step 36: layered eyes
     applyLashesBrows(this.hero.c.root) // Step 37
     const heroMouth = applyMouth(this.hero.c.root, this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 38
