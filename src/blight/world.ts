@@ -31,6 +31,7 @@ import { HandGrime, HAND_GRIME, applyHandGrime } from './handgrime.ts'
 import { applyEyes, setPupil, Pupil } from './eyes.ts'
 import { applyLashesBrows, disposeFineHair } from './finehair.ts'
 import { applyMouth, seedOf } from './mouth.ts'
+import { applyHeadHair, disposeHeadHair } from './hair.ts'
 import { Wind } from './alive.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, READABLE, setMoonBoost, type SeenLight } from './light.ts'
@@ -171,6 +172,8 @@ export class World {
     this.heroEyes = applyEyes(this.hero.c.root, this.app.tierName, this.tracker) // Step 36: layered eyes
     applyLashesBrows(this.hero.c.root) // Step 37
     applyMouth(this.hero.c.root, this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 38
+    const noHair = new URLSearchParams(location.search).has('forgehead') // Step 39: `&forgehead` keeps the forge's hair
+    if (!noHair) applyHeadHair(this.hero.c.root, 'stand_villager', this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 39
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
@@ -184,6 +187,7 @@ export class World {
       applyEyes(d.c.root, this.app.tierName, this.tracker, { dead: true })
       applyLashesBrows(d.c.root)
       d.mouth = applyMouth(d.c.root, this.app.tierName, this.tracker, { dead: true, seed: seedOf(id) + i })
+      if (!noHair) applyHeadHair(d.c.root, id, this.app.tierName, this.tracker, { dead: true, seed: seedOf(id) + i })
       this.probes?.apply(d.c.root)
       applyRim(d.c.root)
       this.shadows.setup(d.c.root)
@@ -456,6 +460,6 @@ export class World {
     this.sky.dispose()
     this.probes?.dispose()
     this.tracker.dispose()
-    disposeSkinDetail(); disposeFineHair()
+    disposeSkinDetail(); disposeFineHair(); disposeHeadHair()
   }
 }

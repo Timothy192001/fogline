@@ -1899,3 +1899,13 @@ Things Tim can change easily (genre):
 - The slit comes from `findMouth` (point profile), then `slitFromSlice` (mesh slice near the usual height under the eyes). Tested in `mouth.test.ts`.
 - dead.ts: within 25 m the jaw rests slightly open, groans now and then, gapes at 0.95 on a lunge, and hangs at 0.35 when dead. The hero also gets a mouth.
 - Bench: `&jaw=0..1`, `&nomouth`. Pictures and notes are in `reference/blight/38/`. Tuning knobs: `MOUTH.missing*`, `enamel`, `jawOpen`, `cornerHalf`, `occ*`.
+
+## Head hair cards (Step 39)
+- `src/blight/hair.ts` (`HEAD_HAIR` at the top: styles, who wears what, hairline table, layers, per-tier counts, highlight lobes).
+- `applyHeadHair(root, id, tier, tracker, {dead, seed})` (Medium and up) builds a feathered cap, 3 card layers, tails and braids, or a coif or cap-and-veil. The forge hair on the full-detail level gets `setDrawRange(0, 0)`; the .lod / .far levels keep theirs.
+- `disposeHeadHair()` runs in world dispose. The world gives the hero and the dead hair; `&forgehead` turns it off. The stand-in models have their own entries in `HEAD_HAIR.cast`.
+- hair.test.ts checks:
+  - every cast member's colour equals its recipe's `hair_color`;
+  - all 8 styles are worn;
+  - the per-tier triangle caps.
+- To change someone's style, edit `HEAD_HAIR.cast`. Bench: `&style=`, views `head` / `back`. Pictures: `reference/blight/39/`.

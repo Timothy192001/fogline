@@ -17,12 +17,13 @@ import { CAST } from './cast.ts'
 import { loadCast } from './castload.ts'
 import { applySkin } from './skin.ts'
 import { applyEyes, setPupil, pupilFor } from './eyes.ts'
+import { applyHeadHair, HEAD_HAIR, type HairStyle } from './hair.ts'
 import { applyLashesBrows, addArmHair } from './finehair.ts'
 import { applyMouth, seedOf } from './mouth.ts'
 import type { TierName } from './tiers.ts'
 
-export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge'
-export const BENCH_VIEWS: BenchView[] = ['full', 'bust', 'hand', 'nails', 'eye', 'mouth', 'fabric', 'edge']
+export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge' | 'head' | 'back'
+export const BENCH_VIEWS: BenchView[] = ['full', 'bust', 'hand', 'nails', 'eye', 'mouth', 'fabric', 'edge', 'head', 'back']
 export type BenchLight = 'studio' | 'moon' | 'torch' | 'backlit'
 
 /** A view: where the camera looks, from which direction, how far. */
@@ -67,6 +68,9 @@ function personViews(model: THREE.Object3D, bones: Map<string, THREE.Bone>): Par
   return {
     full: { target: pelvis.clone().add(V(0, -0.05, 0)), dir: fwd.clone().add(V(0, 0.08, 0)).normalize(), dist: 2.7 },
     bust: { target: neck.clone().lerp(head, 0.6), dir: fwd.clone().addScaledVector(side, 0.25).normalize(), dist: 0.75 },
+    // Step 39: the hair from three-quarters and from behind
+    head: { target: eyeC.clone().add(V(0, 0.02, -0.06)), dir: fwd.clone().addScaledVector(side, 0.75).add(V(0, 0.18, 0)).normalize(), dist: 0.5 },
+    back: { target: neck.clone().lerp(head, 0.3), dir: fwd.clone().multiplyScalar(-1).addScaledVector(side, 0.35).add(V(0, 0.12, 0)).normalize(), dist: 0.85 },
     eye: { target: eyeL, dir: fwd.clone().addScaledVector(side, 0.35).normalize(), dist: 0.06 },
     mouth: { target: mouth, dir: fwd.clone().addScaledVector(side, 0.2).normalize(), dist: 0.13 },
     hand: { target: hand.clone().lerp(tip, 0.45), dir: back.clone().addScaledVector(fwd, 0.4).normalize(), dist: 0.28 },
@@ -109,6 +113,13 @@ function castPerson(id: string, label: string): BenchItem {
       const c = await loadCast(id, tier, { lod: false })
       applySkin(c.root, tier, { dead: id.startsWith('dead_') })
       benchEyes(c.root, tier, t, id.startsWith('dead_'))
+      // Step 39: card hair (`&forgehead` keeps the forge's hair, `&style=` tries another style on this head)
+      const q = new URLSearchParams(location.search)
+      if (!q.has('forgehead')) {
+        const style = q.get('style')
+        const cast = style ? { ...HEAD_HAIR, cast: { ...HEAD_HAIR.cast, [id]: [style, HEAD_HAIR.cast[id]?.[1] ?? '#3a2a1c'] as [HairStyle, string] } } : HEAD_HAIR
+        applyHeadHair(c.root, id, tier, t, { dead: id.startsWith('dead_'), seed: seedOf(id) }, cast)
+      }
       t.track(c.root)
       return { object: c.root, views: personViews(c.root, c.bones), note: c.set }
     },
