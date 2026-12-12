@@ -10,16 +10,17 @@ import { urlFor } from './assets.ts'
 
 export const PROBES = {
   /** Grid area (x, z) and spacing (m); probes sit at `height` above the ground. */
-  min: [-30, -26] as [number, number],
-  max: [30, 26] as [number, number],
-  step: 4,
+  // Realism Stage 2: the whole village inside the palisade (was the placeholder square, -30..30 x -26..26 at 4 m)
+  min: [-66, -58] as [number, number],
+  max: [66, 56] as [number, number],
+  step: 6,
   height: 1.2,
   /** Cube render size per face (pixels). */
   cube: 16,
   /** Brightness of the probe light on characters (1 = as baked). */
   gain: 1,
   /** Bump when the village changes so old caches are ignored. */
-  version: 6,
+  version: 7,
   /** Metres over which probe light fades back to the plain sky fill outside the grid. */
   edge: 4,
 }

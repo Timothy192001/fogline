@@ -4,7 +4,7 @@
 // no double blending, no sorting). Low/Medium switch at once. Distances come from TIERS[tier].lod.
 // Characters: `CharacterLod` wraps engine/character.ts setDetail. Props: `PropLod` holds full/.lod/.far groups.
 import * as THREE from 'three'
-import { setDetail, type Character, type Detail } from '../engine/character.ts'
+import { isShadowProxy, setDetail, type Character, type Detail } from '../engine/character.ts'
 
 /** Tim: tune here. */
 export const LOD_FADE = {
@@ -125,11 +125,20 @@ export class CharacterLod {
     return [...d.high, ...d.low, ...d.far].filter((m) => m.visible)
   }
 
+  /** Whether this figure casts a moon shadow at all (Medium: only the player does; the dead get contact blobs). */
+  casts = true
+
   update(dt: number, distance: number, lod: readonly number[]): void {
     this.catchUp()
+    // setDetail (engine) and late-loading levels turn the full model's shadow back on: keep it off when this figure casts none
+    if (!this.casts) { const d = this.c.detail; for (const m of [...d.high, ...d.low, ...d.far]) m.castShadow = false; this.c.root.traverse((o) => { if (o.castShadow) o.castShadow = false }) }
     if (this.fade?.step(dt)) this.fade = null
     const want = Math.min(2, pickLevel(distance, this.level, lod.slice(0, 2)))
-    if (want === this.level) return
+    if (want === this.level) {
+      // picks up cheap shadows switching on, or the .lod meshes arriving (setDetail does nothing if nothing changed)
+      if (!this.fade) setDetail(this.c, this.c.detail.level)
+      return
+    }
     if (this.fade) { this.fade.end(); this.fade = null }
     const before = this.visible()
     const shadowed = new Set(before.filter((m) => (m as THREE.Mesh).castShadow))
@@ -138,11 +147,13 @@ export class CharacterLod {
     // first switch, a pop on the ground no cross-fade can hide. Small parts (eyes, lashes) stay shadowless.
     // The .far level (beyond lod[1], deep in the fog) casts none: its shadow is too small to see and costs a
     // draw per cascade per figure.
-    if (LEVELS.indexOf(this.c.detail.level) <= 1) for (const m of this.visible()) if (!/eyes|brows|lashes/.test(((m as THREE.Mesh).material as THREE.Material).name)) m.castShadow = true
+    // (cheap shadows, engine/character.ts: at full detail the .lod meshes cast instead, shown for the shadow pass only)
+    const proxied = (this.c.detail as { proxy?: boolean }).proxy === true
+    if (this.casts && !(proxied && this.c.detail.level === 'high') && LEVELS.indexOf(this.c.detail.level) <= 1) for (const m of this.visible()) if (!/eyes|brows|lashes/.test(((m as THREE.Mesh).material as THREE.Material).name)) m.castShadow = true
     // the outgoing level keeps its shadow while it fades only when the incoming one has none (.far); otherwise
     // the incoming level casts the same shape and two casters would double the shadow passes mid-fade
     const toFar = LEVELS.indexOf(this.c.detail.level) === 2
-    for (const m of shadowed) m.castShadow = toFar
+    for (const m of shadowed) if (!isShadowProxy(m)) m.castShadow = toFar && this.casts
     this.level = LEVELS.indexOf(this.c.detail.level) // a level not loaded yet falls back to a nearer one
     this.switches++
     if (!this.dither) return

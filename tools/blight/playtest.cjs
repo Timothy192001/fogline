@@ -25,11 +25,12 @@ const SIZES = { desktop: [1280, 720], phone: [844, 390], phoneP: [390, 844] }
       const wd = a.world
       if (!wd || wd.over) { inp.holdKey('KeyW', false); return }
       const pl = wd.player.pos
+      const gz = wd.village && wd.village.gate ? wd.village.gate.z : -12
       let best = null, bd = 1e9
       // defend the gate from inside: go for the dead that are in (or near), otherwise wait at the post
-      for (const d of wd.dead) { if (!d.alive) continue; const dd = Math.hypot(d.pos.x - pl.x, d.pos.z - pl.z); if ((d.pos.z > -12.5 || dd < 5) && dd < bd) { bd = dd; best = d } }
+      for (const d of wd.dead) { if (!d.alive) continue; const dd = Math.hypot(d.pos.x - pl.x, d.pos.z - pl.z); if ((d.pos.z > gz - 0.5 || dd < 5) && dd < bd) { bd = dd; best = d } }
       if (!best) {
-        const hx = 0 - pl.x, hz = -6 - pl.z, hd = Math.hypot(hx, hz)
+        const hx = 0 - pl.x, hz = gz + 6 - pl.z, hd = Math.hypot(hx, hz)
         if (hd > 0.6) { wd.player.yaw = Math.atan2(-hx, -hz); inp.holdKey('KeyW', true) } else { wd.player.yaw = 0; inp.holdKey('KeyW', false) }
         return
       }
@@ -44,7 +45,7 @@ const SIZES = { desktop: [1280, 720], phone: [844, 390], phoneP: [390, 844] }
     await p.waitForTimeout(10000)
     if (out && (t === 20 || t === 40)) { const f = `${out}/play-${size}-${t + 10}s.jpg`; await p.screenshot({ path: f, type: 'jpeg', quality: 85 }); shots.push(f) }
   }
-  const res = await p.evaluate(() => { const a = window.blight, wd = a.world, bt = window.__bot; const ms = bt.ms.slice().sort((x, y) => x - y); return { kills: wd.kills, hp: Math.round(wd.hp), over: wd.over, swings: bt.swings, maxTris: bt.maxTris, maxCalls: bt.maxCalls, medianFrameMs: +ms[ms.length >> 1].toFixed(2), tier: a.tierName, estimateMB: +(wd.tracker.estimate().total / 1e6).toFixed(1) } })
+  const res = await p.evaluate(() => { const a = window.blight, wd = a.world, bt = window.__bot; const dbg = { sword: wd.debug, pl: [+wd.player.pos.x.toFixed(1), +wd.player.pos.z.toFixed(1)], gate: wd.village.gate, dead: wd.dead.filter(d => d.alive).map(d => [+d.pos.x.toFixed(1), +d.pos.z.toFixed(1)]) }; const ms = bt.ms.slice().sort((x, y) => x - y); return { dbg, kills: wd.kills, hp: Math.round(wd.hp), over: wd.over, swings: bt.swings, maxTris: bt.maxTris, maxCalls: bt.maxCalls, medianFrameMs: +ms[ms.length >> 1].toFixed(2), tier: a.tierName, estimateMB: +(wd.tracker.estimate().total / 1e6).toFixed(1) } })
   await b.close(); srv.stop()
   console.log(JSON.stringify({ ...res, errors: errs, shots }))
   process.exit(errs.length ? 1 : 0)

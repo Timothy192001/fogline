@@ -100,4 +100,11 @@ Built by `tools/blight/textures.mjs` from 2k sources (resized, ORM-packed, KTX2 
 | `public/blight/textures/*/mud_*` | https://polyhaven.com/a/brown_mud_02 | Rob Tuytel / Poly Haven | CC0 |
 | `public/blight/textures/*/stone_*` | https://polyhaven.com/a/castle_wall_varriation | Rob Tuytel / Poly Haven | CC0 |
 | `public/blight/textures/*/wood_*` | https://polyhaven.com/a/brown_planks_04 | Rob Tuytel / Poly Haven | CC0 |
+| `public/blight/textures/*/thatch_*` (Thornwick roofs, Realism stage 2) | https://polyhaven.com/a/thatch_roof_angled | Rob Tuytel, Dimitrios Savva / Poly Haven | CC0 |
+| `public/blight/textures/*/plaster_*` (Thornwick house walls, Realism stage 2) | https://polyhaven.com/a/white_plaster_rough_02 | Rob Tuytel / Poly Haven | CC0 |
+| `public/blight/textures/*/timber_*` (Thornwick timber frames, posts, Realism stage 2) | https://polyhaven.com/a/rough_wood | Rob Tuytel / Poly Haven | CC0 |
+| `public/blight/textures/*/cobble_*` (Thornwick village square, Realism stage 2) | https://polyhaven.com/a/cobblestone_floor_05 | Rob Tuytel / Poly Haven | CC0 |
+| `public/blight/textures/*/snow_*` (Thornwick snow patches, Realism stage 2) | https://polyhaven.com/a/snow_03 | Rob Tuytel / Poly Haven | CC0 |
+| `public/blight/textures/*/bark_*` (Thornwick palisade logs, trees, Realism stage 2) | https://polyhaven.com/a/bark_brown_02 | Rob Tuytel / Poly Haven | CC0 |
+| `public/blight/textures/*/leafmud_*` (Thornwick fields: leaf-strewn mud blended into the ground, Realism stage 3) | https://polyhaven.com/a/brown_mud_leaves_01 | Rob Tuytel / Poly Haven | CC0 |
 | `public/blight/basis/basis_transcoder.*` | three.js (examples/jsm/libs/basis), Binomial Basis Universal | Binomial LLC | Apache-2.0 |

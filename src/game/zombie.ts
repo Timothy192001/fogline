@@ -6,6 +6,7 @@ import { FLAME } from './rules/flame.ts'
 import * as THREE from 'three'
 import { poseHands } from '../engine/hands.ts'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
+import { applyRim } from '../engine/rim.ts'
 import { Body } from '../engine/body.ts'
 import { walkGait, plantFeet, settleCorpse } from '../engine/gait.ts'
 import { dress } from './gear.ts'
@@ -132,6 +133,7 @@ export class Zombie {
     this.body = new Body(c)
     this.limbs = prepareLimbs(c)
     c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+    applyRim(c.root) // Realism Stage 1: moonlit rim so the dead separate from the dark
     if (kind === 'tank') c.root.scale.setScalar(1.12)
     if (kind === 'gasbag') this.sacks = addSacks(c)
     if (kind === 'tank') { this.pieces = buildArmour(c); this.setBrute(false) }
@@ -183,6 +185,7 @@ export class Zombie {
     this.body.mixer.stopAllAction() // a reused zombie's death clip must not stay mixed into its walk
     this.body.current = ''
     this.loco()
+    applyRim(this.c.root) // Realism Stage 1: the .lod/.far meshes arrive after the first spawn
     this.c.root.visible = true
   }
 

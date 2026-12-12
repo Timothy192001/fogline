@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
 import { colorSpaceFor, urlFor } from './assets.ts'
 import type { Tracker } from './memory.ts'
+import { setSecond } from './surface.ts'
 
 const loader = new THREE.TextureLoader()
 
@@ -34,6 +35,15 @@ export const TEXTURE_SETS = {
   mud: { normalScale: 1.0, aoIntensity: 1.0, tint: 0x9a948c },
   stone: { normalScale: 1.2, aoIntensity: 1.0, tint: 0x8c8a88 },
   wood: { normalScale: 0.9, aoIntensity: 1.0, tint: 0x8a7a6c },
+  // Realism Stage 2: the village's own surfaces (vertex colours add per-building weathering on top of the tint)
+  cobble: { normalScale: 1.1, aoIntensity: 1.0, tint: 0x8a857e },
+  plaster: { normalScale: 0.8, aoIntensity: 1.0, tint: 0xa39b8e },
+  timber: { normalScale: 1.0, aoIntensity: 1.0, tint: 0x7a6656 },
+  thatch: { normalScale: 1.2, aoIntensity: 1.0, tint: 0x8c7d62 },
+  bark: { normalScale: 1.1, aoIntensity: 1.0, tint: 0x7c7068 },
+  snow: { normalScale: 0.7, aoIntensity: 0.8, tint: 0xb4bcc8 },
+  // Realism Stage 3: leaf-strewn mud blended into the ground in the fields (surface.ts; a `second` slot)
+  leafmud: { normalScale: 1.0, aoIntensity: 1.0, tint: 0x8a8070 },
 } as const
 export type SetName = keyof typeof TEXTURE_SETS
 export type TexTier = 'low' | 'medium' | 'high'
@@ -54,7 +64,11 @@ export function mapPath(name: SetName, kind: MapKind, tier: TexTier, ext: 'ktx2'
 }
 
 /** A material slot: the materials that wear one set, and the UV repeat they use. */
-export interface TexSlot { set: SetName; mats: THREE.MeshStandardMaterial[]; repeat: [number, number]; /** quarter turns (planks upright) */ turn?: number }
+export interface TexSlot {
+  set: SetName; mats: THREE.MeshStandardMaterial[]; repeat: [number, number]; /** quarter turns (planks upright) */ turn?: number
+  /** Realism Stage 3: blend this set into materials that already wear another (surface.ts), at repeat[0] x their UVs. List it after their own slot. */
+  second?: boolean
+}
 type MapSet = Record<MapKind, THREE.Texture>
 
 export class TextureSets {
@@ -123,6 +137,16 @@ export class TextureSets {
     for (const s of slots) {
       const m = sets[names.indexOf(s.set)]
       const cfg = TEXTURE_SETS[s.set]
+      if (s.second) {
+        for (const mat of s.mats) {
+          const base = (mat.userData.dry as { color: THREE.Color } | undefined)?.color ?? mat.color
+          const tint = new THREE.Color(cfg.tint)
+          tint.setRGB(tint.r / Math.max(0.01, base.r), tint.g / Math.max(0.01, base.g), tint.b / Math.max(0.01, base.b))
+          setSecond(mat, m.col, m.nrm, m.orm, s.repeat[0], tint)
+        }
+        this.on.set(s.set, tier)
+        continue
+      }
       for (const mat of s.mats) {
         for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap'] as const) if (mat[k]) old.add(mat[k]!)
         const first = !mat.normalMap

@@ -39,6 +39,8 @@ export interface Settings extends AccessSettings {
   showFps: boolean
   /** Step 90: how big the HUD readouts are drawn (scales in rules/hudview.ts `HUD.sizes`). */
   hudSize: 'small' | 'normal' | 'large'
+  /** Realism Stage 1: lifts the night on a dim screen (1 = as designed; scales exposure in both modes). */
+  brightness: number
   masterVolume: number
   sfxVolume: number
   voiceVolume: number
@@ -65,6 +67,7 @@ export const DEFAULTS: Settings = {
   turnedMen: false,
   showFps: false,
   hudSize: 'normal',
+  brightness: 1,
   masterVolume: 0.9,
   sfxVolume: 1,
   voiceVolume: 1,
@@ -111,4 +114,11 @@ export function getStored(key: string): string | null {
 }
 export function setStored(key: string, value: string): void {
   try { localStorage.setItem(key, value) } catch { /* blocked: forget it */ }
+}
+
+/** Exposure multiplier from Settings > Brightness. Dark tones lift more than highlights (the tone mapper rolls the
+ *  fires off), so the night stays a night. Clamped so a bad saved value can't blind or black out the screen. */
+export function brightnessGain(s: Settings = settings): number {
+  const b = Number.isFinite(s.brightness) ? s.brightness : 1
+  return Math.min(2, Math.max(0.5, b))
 }

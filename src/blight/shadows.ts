@@ -20,6 +20,9 @@ export const SHADOWS = {
   ultraRadius: 2.5,
   /** Low tier blob shadow: radius (m) and darkness. */
   blob: { radius: 0.45, opacity: 0.55 },
+  /** Realism Stage 1: Medium keeps its moon shadow map and adds a fainter contact disc under the feet, the cheap
+   *  stand-in for the ambient occlusion High gets (feet stop floating in torch light, where there is no moon shadow). */
+  contact: { radius: 0.36, opacity: 0.32 },
 }
 
 export type ShadowMode = 'csm' | 'single' | 'blob'
@@ -67,7 +70,8 @@ export class Shadows {
       const c = stage.sun.shadow.camera
       c.left = c.bottom = -SHADOWS.single.half; c.right = c.top = SHADOWS.single.half
       c.updateProjectionMatrix()
-    } else {
+    }
+    if (this.mode !== 'csm') {
       const c = document.createElement('canvas')
       c.width = c.height = 64
       const g = c.getContext('2d')!
@@ -76,7 +80,8 @@ export class Shadows {
       g.fillStyle = gr; g.fillRect(0, 0, 64, 64)
       this.blobTex = t.track(new THREE.CanvasTexture(c))
       this.blobGeo = t.track(new THREE.PlaneGeometry(1, 1))
-      this.blobMat = t.track(new THREE.MeshBasicMaterial({ map: this.blobTex, transparent: true, opacity: SHADOWS.blob.opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
+      const op = this.mode === 'blob' ? SHADOWS.blob.opacity : SHADOWS.contact.opacity
+      this.blobMat = t.track(new THREE.MeshBasicMaterial({ map: this.blobTex, transparent: true, opacity: op, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }))
     }
   }
 
@@ -102,14 +107,14 @@ export class Shadows {
     })
   }
 
-  /** Low tier: a soft dark disc under a character (a child of its root, so it follows). */
+  /** Low (and, fainter, Medium): a soft dark disc under a character (a child of its root, so it follows). */
   blob(root: THREE.Object3D, scale = 1): void {
-    if (this.mode !== 'blob' || !this.blobGeo || !this.blobMat) return
+    if (this.mode === 'csm' || !this.blobGeo || !this.blobMat) return
     const m = new THREE.Mesh(this.blobGeo, this.blobMat)
     m.name = 'blob-shadow'
     m.rotation.x = -Math.PI / 2
     m.position.y = 0.02
-    m.scale.setScalar(SHADOWS.blob.radius * 2 * scale)
+    m.scale.setScalar((this.mode === 'blob' ? SHADOWS.blob.radius : SHADOWS.contact.radius) * 2 * scale)
     m.renderOrder = 1
     root.add(m)
   }

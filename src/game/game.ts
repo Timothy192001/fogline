@@ -23,9 +23,10 @@ import { createStage, type Stage } from '../engine/stage.ts'
 import { Input, type Controls } from '../engine/input.ts'
 import { FpsPlayer, FPS } from '../engine/fps.ts'
 import { PerfGovernor } from '../engine/perf.ts'
-import { settings, onSettings, getStored, setStored, updateSettings } from '../engine/settings.ts'
+import { settings, onSettings, getStored, setStored, updateSettings, brightnessGain } from '../engine/settings.ts'
 import { flashK } from '../engine/accessui.ts'
 import { FLASH } from '../engine/access.ts'
+import { setCheapShadows } from '../engine/character.ts'
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { startMenuNav, type MenuNav } from '../engine/menunavui.ts'
 import { loadoutMenu, chosenStartGuns } from './loadoutview.ts'
@@ -450,7 +451,8 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
     this.input = new Input(canvas, ui)
-    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t) } })
+    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high') } })
+    setCheapShadows(this.stage.renderer, this.perf.tier !== 'high') // Realism: near figures' shadows from their .lod meshes below High
     this.perf.setMode(settings.quality)
     this.post = new Post(this.stage.renderer, () => this.perf.tier)
     this.post.camera = this.stage.camera // graphics pass 2: ambient occlusion needs the world camera
@@ -2753,7 +2755,7 @@ export class Game {
     st.sun.intensity *= L.sunIntensity / base.sunIntensity
     st.scene.environmentIntensity *= L.envIntensity / base.envIntensity
     st.sun.color.setHex(L.sunColor); st.hemi.color.setHex(L.hemiSky); st.hemi.groundColor.setHex(L.hemiGround)
-    st.renderer.toneMappingExposure = L.exposure
+    st.renderer.toneMappingExposure = L.exposure * brightnessGain() // Realism Stage 1: Settings > Brightness
     const u = (st.sky.material as THREE.ShaderMaterial).uniforms
     u.uHorizon.value.setRGB(...L.horizon, THREE.SRGBColorSpace); u.uMid.value.setRGB(...L.mid, THREE.SRGBColorSpace); u.uZenith.value.setRGB(...L.zenith, THREE.SRGBColorSpace)
     u.uGlow.value.setRGB(...L.glow, THREE.SRGBColorSpace); u.uCloudLit.value.setRGB(...L.cloudLit, THREE.SRGBColorSpace); u.uCloudShade.value.setRGB(...L.cloudShade, THREE.SRGBColorSpace)
