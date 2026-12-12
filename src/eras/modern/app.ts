@@ -7,6 +7,12 @@ import { settings } from '../../engine/settings.ts'
 import { setCheapShadows } from '../../engine/character.ts'
 import type { ModeHost } from '../../genre/placeholder.ts'
 import { HoldfastWorld } from './world.ts'
+import { GenreSlot } from '../../genre/save.ts'
+import { HOLDFAST_SLOT, type HoldfastSave } from './campaign.ts'
+import { HOLDFAST_DIFFICULTY, type Difficulty } from './swarms.ts'
+
+/** Tim: the difficulty a new campaign starts on (the card remembers the last pick while the page is open). */
+export const HOLDFAST_START = { difficulty: 'quiet' as Difficulty }
 
 export class HoldfastApp {
   readonly stage: Stage
@@ -19,6 +25,10 @@ export class HoldfastApp {
   readonly tier: 'low' | 'medium' | 'high'
 
   readonly host: ModeHost
+  /** C17: the campaign save (fogline.holdfast.v1). */
+  readonly slot: GenreSlot<HoldfastSave>
+  private pick: Difficulty = HOLDFAST_START.difficulty
+  private confirmNew = false
 
   constructor(host: ModeHost) {
     this.host = host
@@ -32,25 +42,49 @@ export class HoldfastApp {
     setCheapShadows(this.stage.renderer, this.tier !== 'high')
     this.card = document.createElement('div')
     this.card.className = 'overlay title'
-    this.card.innerHTML = `<section class="panel menu"><h1>Holdfast</h1><p class="sub">Ridgeway, 2029. Build a town. Survive the swarms.</p>
-      <div class="main"><button class="big" data-a="enter">Enter Ridgeway</button><button data-a="back">Back to Fogline</button></div></section>`
+    let store: Storage | null = null
+    try { store = localStorage } catch { /* blocked: SafeStore keeps it in memory */ }
+    this.slot = new GenreSlot(HOLDFAST_SLOT, store ?? { getItem: () => null, setItem: () => {}, removeItem: () => {} })
     this.card.addEventListener('click', (e) => {
-      const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
-      if (a === 'enter') this.enter()
+      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')
+      const a = el?.dataset.a
+      if (a === 'continue') { const s = this.slot.load(); if (s && !s.over) this.enter({ save: s }) }
+      if (a === 'diff' && el?.dataset.d) { this.pick = el.dataset.d as Difficulty; this.confirmNew = false; this.drawCard() }
+      if (a === 'new') {
+        const s = this.slot.load()
+        if (s && !s.over && !this.confirmNew) { this.confirmNew = true; this.drawCard(); return }
+        this.slot.wipe(); this.confirmNew = false
+        this.enter({ difficulty: this.pick })
+      }
       if (a === 'back') host.quit()
     })
+    this.drawCard()
     host.ui.append(this.card)
     addEventListener('resize', this.onResize)
     this.stage.resize()
     this.stage.renderer.setAnimationLoop(() => this.frame())
   }
 
+  /** The title card: Continue (a saved campaign), or a new one on Quiet, Hard or Dire. */
+  private drawCard(): void {
+    const s = this.slot.load()
+    const live = s && !s.over ? s : null
+    const diff = (Object.keys(HOLDFAST_DIFFICULTY) as Difficulty[]).map((d) => `<button data-a="diff" data-d="${d}" aria-pressed="${d === this.pick}" style="flex:1;min-height:44px${d === this.pick ? ';outline:2px solid #e8d8a8' : ''}">${HOLDFAST_DIFFICULTY[d].name}</button>`).join('')
+    this.card.innerHTML = `<section class="panel menu"><h1>Holdfast</h1><p class="sub">Ridgeway, 2029. Build a town. Survive the swarms.</p>
+      <div class="main">${live ? `<button class="big" data-a="continue">Continue: day ${live.colony.day}, ${HOLDFAST_DIFFICULTY[live.difficulty].name}</button>` : ''}
+      <div style="display:flex;gap:6px" class="genre-diff">${diff}</div>
+      <p class="sub" style="margin:2px 0">${this.pick === 'quiet' ? 'Smaller swarms, lighter upkeep.' : this.pick === 'hard' ? 'The town as it is.' : 'Bigger swarms, prowlers from day 5, no radio warnings.'}</p>
+      <button ${live ? '' : 'class="big" '}data-a="new">${this.confirmNew ? 'Tap again: this ends the saved campaign' : `New campaign (${HOLDFAST_DIFFICULTY[this.pick].name})`}</button>
+      <button data-a="back">Back to Fogline</button></div></section>`
+  }
+
   private onResize = (): void => this.stage.resize()
 
-  enter(): void {
+  /** Into Ridgeway: a saved campaign, or a new one (default Hard: the perf and memory checks call enter()). */
+  enter(start: { save?: HoldfastSave; difficulty?: Difficulty } = {}): void {
     if (this.world) return
     this.card.hidden = true
-    this.world = new HoldfastWorld(this)
+    this.world = new HoldfastWorld(this, start)
   }
 
   /** Back to the Holdfast card; everything the world made is freed. */
@@ -58,6 +92,8 @@ export class HoldfastApp {
     if (!this.world) return
     this.world.dispose()
     this.world = null
+    this.confirmNew = false
+    this.drawCard()
     this.card.hidden = false
   }
 

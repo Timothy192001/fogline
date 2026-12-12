@@ -3,6 +3,7 @@
 // when the Command Desk falls or everyone is dead. Saved in fogline.holdfast.v1 through src/genre/save.ts.
 import { seeded } from '../../director/director.ts'
 import type { SlotSpec } from '../../genre/save.ts'
+import { OMEN_CARDS, drawOmens, combine, type FullEffect } from '../../director/omens.ts'
 import { newColony, dayTick, SUPPLIES, type Colony, type Supply } from './colony.ts'
 import { rollSurvivor, loadSurvivors, gainStanding, STANDING } from './people.ts'
 import { Morale, moraleEffects, MORALE, type Timed } from './morale.ts'
@@ -35,7 +36,25 @@ export interface HoldfastSave {
   kit: Kit
   /** C16: demoted leaders sulking (their morale comes back when the days run out). */
   sulks: { name: string; daysLeft: number }[]
+  /** C17: the yard's wall segments by id (tier, hp, floodlight); empty = the starting fence. */
+  walls: SavedWall[]
+  /** C17: tonight's omens (ids), dealt at dawn. */
+  omens: string[]
 }
+
+export interface SavedWall { id: number; tier: string; hp: number; max: number; light: boolean }
+
+/** Tim: the Director's omen cards Holdfast deals at dawn for the night ahead (the ones it honours: swarm size,
+ *  the dead's speed, gun jams, loot). Add an id here only once Holdfast reads that card's effect. */
+export const HOLDFAST_OMEN_IDS = ['hungry', 'badpowder', 'bloodmoon', 'scattered']
+
+/** Deal the omens for night `day` (seeded by the campaign, so a reload deals the same). */
+export function dealOmens(seed: number, day: number): string[] {
+  return drawOmens(day, seed, [], OMEN_CARDS.filter((c) => HOLDFAST_OMEN_IDS.includes(c.id))).map((c) => c.id)
+}
+
+/** Tonight's omens as one effect (all 1 when none). */
+export function omenEffect(s: HoldfastSave): FullEffect { return combine(OMEN_CARDS.filter((c) => s.omens.includes(c.id))) }
 
 /** A counting random, so the save can record how far along the seed it is. */
 export class Rolls {
@@ -54,7 +73,7 @@ export function newCampaign(seed: number, difficulty: Difficulty = 'hard'): Hold
   const nests = placeNests(r.next)
   return {
     seed, difficulty, rolls: r.n, colony: newColony(people), placed: [], morale: [], research: newResearch(), outposts: [], nests, searched: [],
-    leader: null, swarmsHeld: 0, deskHp: HOLD.commandDeskHp, over: null, saved: [], kit: newKit(), sulks: [],
+    leader: null, swarmsHeld: 0, deskHp: HOLD.commandDeskHp, over: null, saved: [], kit: newKit(), sulks: [], walls: [], omens: dealOmens(seed, 1),
   }
 }
 
@@ -108,6 +127,7 @@ export function dawn(s: HoldfastSave): string[] {
   s.sulks = s.sulks.filter((k) => k.daysLeft > 0)
   s.morale = morale.timed
   s.rolls = r.n
+  s.omens = dealOmens(s.seed, c.day)
   if (!c.people.some((p) => p.name === 'You')) { s.over = 'lost'; report.push('You did not live to see the dawn') }
   else if (holdfastFallen({ deskHp: s.deskHp, alive: c.people.length })) s.over = 'lost'
   return report
@@ -184,6 +204,8 @@ export function readSave(raw: unknown): HoldfastSave | null {
     leader, swarmsHeld: isNum(o.swarmsHeld) ? o.swarmsHeld : 0, deskHp: isNum(o.deskHp) ? o.deskHp : HOLD.commandDeskHp,
     over: o.over === 'won' || o.over === 'lost' ? o.over : null, saved: Array.isArray(o.saved) ? o.saved.filter((x): x is string => typeof x === 'string') : [],
     kit: loadKit(o.kit),
+    walls: Array.isArray(o.walls) ? o.walls.filter((w) => w && isNum(w.id) && typeof w.tier === 'string' && isNum(w.hp) && isNum(w.max)).map((w) => ({ id: w.id, tier: w.tier, hp: Math.max(0, Math.min(w.hp, w.max)), max: w.max, light: !!w.light })) : [],
+    omens: Array.isArray(o.omens) ? o.omens.filter((x): x is string => typeof x === 'string') : [],
     sulks: Array.isArray(o.sulks) ? o.sulks.filter((x) => x && typeof x.name === 'string' && isNum(x.daysLeft)).map((x) => ({ name: x.name, daysLeft: x.daysLeft })) : [],
   }
 }

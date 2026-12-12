@@ -43,6 +43,8 @@ export interface FightHost {
   powered?(): boolean
   /** C14: a Bloater burst at (x, z): the walls near it take damage (the swarm's walls). */
   blast?(x: number, z: number): number
+  /** C17: tonight's omens (gun jams, the dead's speed); all 1 without. */
+  omens?(): { jamMul: number; zombieSpeedMul: number }
 }
 
 /** Tim: the outpost flag, the nest gas damage (per second inside the cloud), how many from a heat pack or scout. */
@@ -138,7 +140,7 @@ export class TownFight {
     const p = o.player, px = p.pos.x, pz = p.pos.z
     const def = this.gunDef
     // the dead move and swing
-    const hits = stepDead(this.dead, dt, { px, pz, visible: o.live, night: o.night, speedMul: walkerSpeedMul(o.night), boxes: o.boxes, rnd: this.h.rnd, lit: o.lit })
+    const hits = stepDead(this.dead, dt, { px, pz, visible: o.live, night: o.night, speedMul: walkerSpeedMul(o.night) * (this.h.omens?.().zombieSpeedMul ?? 1), boxes: o.boxes, rnd: this.h.rnd, lit: o.lit })
     let dmg = 0
     for (const x of hits) {
       if (x.kind !== 'listener') { dmg += x.damage; continue }
@@ -169,7 +171,7 @@ export class TownFight {
       }
       if (this.stunT > 0) this.gunner.cool = Math.max(this.gunner.cool, this.stunT)
       const f = trigger(this.gunner, def, c.fire, c.firePressed)
-      if (f.shot && fireWear(this.h.kit, this.gun, this.h.rnd())) { this.gunner.cool = WORKSHOP.clearSec; this.h.say(`${def.name} jammed: clearing it`) }
+      if (f.shot && fireWear(this.h.kit, this.gun, this.h.rnd() / (this.h.omens?.().jamMul ?? 1))) { this.gunner.cool = WORKSHOP.clearSec; this.h.say(`${def.name} jammed: clearing it`) }
       else if (f.shot) this.shoot(o.cam, o.survivor, o.boxes, px, pz)
       if (f.empty) { if (!startReload(this.gunner, def, this.h.colony.stock.ammo)) this.h.say('Out of ammo: use melee (or bring some home)') }
       if (c.melee && swing(this.gunner, modernMelee(this.h.kit.melee))) { o.survivor.act('Melee_Hook', 0.5, 1.3); this.sinceAct = 0 }

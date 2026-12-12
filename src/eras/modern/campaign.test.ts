@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { newCampaign, dawn, swarmOver, calendarOf, readSave, HOLDFAST_SLOT, setLeader, epitaph, skipDay, type HoldfastSave } from './campaign.ts'
+import { dealOmens, omenEffect, HOLDFAST_OMEN_IDS, newCampaign, dawn, swarmOver, calendarOf, readSave, HOLDFAST_SLOT, setLeader, epitaph, skipDay, type HoldfastSave } from './campaign.ts'
 import { migrate } from '../../genre/save.ts'
+import { OMEN_CARDS } from '../../director/omens.ts'
 import { STANDING } from './people.ts'
 import { rollSurvivor } from './people.ts'
 import { seeded } from '../../director/director.ts'
@@ -85,4 +86,21 @@ if (pm && ld.colony.people.includes(pm)) assert.ok(pm.morale >= m1 + 10 - 1e-9 |
 assert.equal(ld.sulks.length, 0)
 // debug skip
 const sk = crew(7); skipDay(sk); assert.equal(sk.colony.day, 2)
+// C17: omens for the night ahead, dealt at dawn the same way after a reload; only cards Holdfast honours
+for (const id of HOLDFAST_OMEN_IDS) assert.ok(OMEN_CARDS.some((c) => c.id === id), id)
+assert.deepEqual(dealOmens(9, 7), dealOmens(9, 7))
+const om = crew(8)
+for (let i = 0; i < 10; i++) { dawn(om); assert.deepEqual(om.omens, dealOmens(om.seed, om.colony.day)); for (const id of om.omens) assert.ok(HOLDFAST_OMEN_IDS.includes(id)) }
+let swell = false
+for (let d = 1; d <= 30; d++) { const s = { ...om, omens: dealOmens(3, d) }; if (omenEffect(s).swarmMul > 1) swell = true }
+assert.ok(swell, 'a Blood Moon turns up in 30 nights')
+assert.equal(omenEffect({ ...om, omens: [] }).swarmMul, 1)
+// C17: the walls are saved (tier, hp, floodlight) and junk is dropped
+const wsave = crew(9)
+wsave.walls = [{ id: 3, tier: 'sandbag', hp: 120, max: 400, light: true }, { id: 4, tier: 'gate', hp: 999, max: 600, light: false }]
+const wback = readSave(JSON.parse(JSON.stringify({ ...wsave, walls: [...wsave.walls, { id: 'x' }] })))!
+assert.deepEqual(wback.walls, [{ id: 3, tier: 'sandbag', hp: 120, max: 400, light: true }, { id: 4, tier: 'gate', hp: 600, max: 600, light: false }])
+// C17: difficulties change the calendar and upkeep
+const quiet = calendarOf(newCampaign(11, 'quiet')), dire = calendarOf(newCampaign(11, 'dire'))
+assert.ok(dire[0].size > quiet[0].size)
 console.log('campaign ok')

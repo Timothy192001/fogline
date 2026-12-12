@@ -18,7 +18,10 @@ import { MARKET, trade, traderToday } from './market.ts'
 import type { Supply } from './colony.ts'
 import { Crew } from './crew.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
-import { newCampaign, type HoldfastSave } from './campaign.ts'
+import { newCampaign, dawn, omenEffect, type HoldfastSave } from './campaign.ts'
+import { DayScreen } from './dayui.ts'
+import { HOLDFAST_DIFFICULTY, type Difficulty } from './swarms.ts'
+import { nestsLeft } from './outposts.ts'
 import { TownFight } from './townfight.ts'
 import { SwarmRun } from './swarmui.ts'
 import { NightWatch } from './nightui.ts'
@@ -33,7 +36,7 @@ import { Scavenging } from './scavui.ts'
 import { HeatMap } from '../../genre/heat.ts'
 import { HOLDFAST, BLOCKS, searchRoom } from './ridgeway.ts'
 import type { Box } from '../../engine/collide.ts'
-import { timeAt, dayOf, isNight, CLOCK } from '../../genre/clock.ts'
+import { timeAt, dayOf, isNight, hourOf, skipToDawn, CLOCK } from '../../genre/clock.ts'
 import type { HoldfastApp } from './app.ts'
 
 /** Tim: the size of the play area (m) and where you start. */
@@ -47,7 +50,7 @@ export class HoldfastWorld {
   readonly walk: Walkable
   readonly pause: PauseMenu
   readonly plan: PlanMode
-  /** The campaign (Step C17 loads and saves it; until then a fresh one each visit). */
+  /** The campaign (C17: loaded from fogline.holdfast.v1, saved at each dawn). */
   save: HoldfastSave
   readonly fight: TownFight
   readonly swarm: SwarmRun
@@ -72,6 +75,10 @@ export class HoldfastWorld {
   private useFor: '' | 'BUILD' | 'SEARCH' | 'CLAIM' | 'CRAFT' = ''
   private craftPick: CraftId | null = null
   private hud: HTMLElement
+  readonly day: DayScreen
+  private ended = false
+  /** Tonight's omens (all 1 by day). */
+  private omen = { jamMul: 1, zombieSpeedMul: 1, lootMul: 1 }
   ready = false
   readonly lights: TownLights
   /** Clock seconds (src/genre/clock.ts). Day 1 starts at 09:00; ?hour=22 starts at that hour (screenshots). */
@@ -82,7 +89,7 @@ export class HoldfastWorld {
 
   readonly app: HoldfastApp
 
-  constructor(app: HoldfastApp) {
+  constructor(app: HoldfastApp, start: { save?: HoldfastSave; difficulty?: Difficulty } = {}) {
     this.app = app
     const t = this.tracker, half = RIDGEWAY.size / 2
     app.stage.scene.add(this.root)
@@ -95,7 +102,9 @@ export class HoldfastWorld {
     this.fixedBoxes = buildBlockout(t, this.root, (p) => p.kind === 'fence')
     this.lights = new TownLights(app.stage, t, this.root, app.tier)
     const hour = Number(new URLSearchParams(location.search).get('hour'))
-    this.clock = timeAt(1, hour >= 0 && hour < 24 && new URLSearchParams(location.search).has('hour') ? hour : 9)
+    // C17: a loaded campaign starts at its dawn (the day was run and saved then); a new one at 09:00 on day 1
+    this.save = start.save ?? newCampaign(Math.floor(Math.random() * 1e9), start.difficulty ?? 'hard')
+    this.clock = start.save ? timeAt(this.save.colony.day, CLOCK.dayStart) + 1 : timeAt(1, hour >= 0 && hour < 24 && new URLSearchParams(location.search).has('hour') ? hour : 9)
     this.walk = { ground: () => 0, boxes: [...this.fixedBoxes], ladders: [], minX: -half + 1, maxX: half - 1, minZ: -half + 1, maxZ: half - 1 }
     this.player = new FpsPlayer(this.walk)
     this.player.spawn(RIDGEWAY.start.x, RIDGEWAY.start.z, RIDGEWAY.start.yaw)
@@ -109,11 +118,11 @@ export class HoldfastWorld {
     this.hud.textContent = app.input.touch ? 'Holdfast · left thumb: move · drag right: look' : 'Holdfast · click to play · WASD move · mouse look · Esc: pause'
     ui.append(this.hud)
     app.input.showTouch(true)
-    this.save = newCampaign(Math.floor(Math.random() * 1e9))
     this.fight = new TownFight({
       root: this.root, ui, renderer: app.stage.renderer, tier: app.tier, colony: this.save.colony, outposts: this.save.outposts, nests: this.save.nests,
       heat: this.heat, rnd: Math.random, say: (l) => this.toast(l), onKill: (d) => this.onKill(d),
       kit: this.save.kit, blast: (x, z) => this.swarm.blast(x, z),
+      omens: () => this.omen,
       turrets: () => this.save.placed.filter((p) => p.id === 'turret' && p.done).map((p) => ({ x: p.x, z: p.z })), powered: () => this.save.colony.power,
     }, t)
     this.night = new NightWatch({
@@ -121,6 +130,8 @@ export class HoldfastWorld {
       safe: (x, z) => this.fight.nearOutpost(x, z),
     }, t)
     this.swarm = new SwarmRun({ root: this.root, ui, save: this.save, dead: this.fight.dead, rnd: Math.random, say: (l) => this.toast(l), changed: () => this.refreshBoxes() }, t)
+    this.swarm.loadWalls(this.save.walls)
+    this.swarm.skipBefore(this.clock)
     this.plan = new PlanMode({
       camera: app.stage.camera, canvas: app.host.canvas, ui, root: this.root, save: this.save, touch: app.input.touch,
       areas: () => [HOLDFAST.yard, ...this.fight.outpostAreas()], from: () => ({ x: this.player.pos.x, z: this.player.pos.z }),
@@ -169,7 +180,7 @@ export class HoldfastWorld {
     }, t)
     this.crew.sync(this.save.colony.people, this.playing)
     this.scav = new Scavenging({
-      root: this.root, colony: this.save.colony, heat: this.heat, seed: Math.floor(Math.random() * 1e6),
+      root: this.root, colony: this.save.colony, heat: this.heat, seed: this.save.seed % 1e6, searched: this.save.searched,
       me: () => this.save.colony.people.find((p) => p.name === this.playing), say: (l) => this.toast(l),
       pickup: () => researchFx(this.save.research.done).pickup,
       gotGun: (w) => { const id = lootGun(this.save.kit, w); return id ? `a ${modernGun(id).name.toLowerCase()}` : null },
@@ -179,6 +190,9 @@ export class HoldfastWorld {
     if (new URLSearchParams(location.search).has('debug')) t.on(window, 'keydown', (e) => {
       const code = (e as KeyboardEvent).code
       if (code === 'KeyJ') this.clock = this.swarm.skipToNext(this.clock)
+      // C17: N skips to the next dawn (any swarm on the way counts as held); K breaks the Command Desk
+      if (code === 'KeyN') this.skipDay()
+      if (code === 'KeyK') this.swarm.siege.deskHp = 0
       // C14: 1-9 put one of each kind of dead 12 m in front of you
       const n = /^Digit([1-9])$/.exec(code)
       if (n) { const k = DEAD_IDS[Number(n[1]) - 1]; this.fight.spawn(k, this.player.pos.x, this.player.pos.z, this.player.yaw); this.toast(`Debug: a ${MODERN_DEAD[k].name}`) }
@@ -188,6 +202,14 @@ export class HoldfastWorld {
     this.status.style.cssText = 'position:fixed;left:50%;bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));transform:translateX(-50%);max-width:70vw;text-align:center;color:#f0e8d4;font:13px system-ui,sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4;white-space:pre-line'
     ui.append(this.status)
     t.later(() => { app.input.showTouch(false); app.input.showUse(false); app.input.releaseMouse(); app.input.enabled = true })
+    this.day = new DayScreen({
+      ui, save: () => this.save, nextSwarm: () => this.swarm.next(this.clock),
+      researchers: () => this.save.colony.people.filter((p) => p.job === 'researcher' && p.injured < 60).length,
+      openRoster: () => this.roster.open(), openResearch: () => this.research.open(),
+      onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); this.roster.btn.hidden = open; this.research.btn.hidden = open; if (open) app.input.releaseMouse() },
+      quit: () => app.leave(),
+    }, t)
+    if (this.save.over) this.ended = true
     void Promise.all([this.survivor.load(t, this.root, modelFor('You')), this.fight.load()]).then(() => { if (!t.disposed) this.ready = true })
   }
 
@@ -201,6 +223,13 @@ export class HoldfastWorld {
     const c = input.read(dt)
     if (c.pause && !this.pause.isOpen) { this.pause.open(); input.enabled = false; input.releaseMouse() }
     this.crew.update(dt, this.app.stage.camera)
+    if (this.day.isOpen) return
+    // C17: the campaign ended (the last swarm held, the desk fell, or no one left)
+    if (this.save.over && !this.ended) { this.ended = true; this.app.slot.wipe(); this.day.end(); return }
+    // C17: dawn runs the day, saves, and shows the day screen
+    if (!this.save.over && hourOf(this.clock) >= CLOCK.dayStart && dayOf(this.clock) > this.save.colony.day) { this.dawnNow(); return }
+    const o = isNight(this.clock) ? omenEffect(this.save) : null
+    this.omen.jamMul = o?.jamMul ?? 1; this.omen.zombieSpeedMul = o?.zombieSpeedMul ?? 1; this.omen.lootMul = o?.lootMul ?? 1
     if (this.roster.isOpen || this.research.isOpen) return
     if (this.plan.active) { this.plan.update(dt); this.fightStep(dt, c, false); this.survivor.update(dt * 0.5, this.player); return }
     const live = this.ready && !this.pause.isOpen && input.locked
@@ -216,7 +245,7 @@ export class HoldfastWorld {
     const want = box ? 'SEARCH' : near ? 'BUILD' : here?.check.ok ? 'CLAIM' : bench && this.craftPick ? 'CRAFT' : ''
     if (want !== this.useFor) { this.useFor = want; input.showUse(!!want, want || 'USE') }
     if (near && c.useHeld) this.plan.hammer(near, dt)
-    if (box) { const line = this.scav.search(box, c.useHeld, this.player.crouching, dt, NightWatch.rewards(isNight(this.clock), this.inYard()).loot); if (line) this.toast(line) }
+    if (box) { const line = this.scav.search(box, c.useHeld, this.player.crouching, dt, NightWatch.rewards(isNight(this.clock), this.inYard()).loot * this.omen.lootMul); if (line) this.toast(line) }
     if (want === 'CLAIM' && c.use && here) this.fight.claim(here.block)
     if (want === 'CRAFT' && c.use && this.craftPick) {
       const id = this.craftPick
@@ -235,7 +264,14 @@ export class HoldfastWorld {
     if (h !== this.heatHour) { this.heatHour = h; const r = this.heat.hour(h, Math.random); if (r) this.fight.heatRoll(r) }
     this.fightStep(dt, c, live)
     const night = isNight(this.clock)
-    if (this.fight.view.ready) { if (night && !this.wasNight) this.fight.nightfall(HOLDFAST.gate); this.wasNight = night }
+    if (this.fight.view.ready) {
+      if (night && !this.wasNight) {
+        this.fight.nightfall(HOLDFAST.gate)
+        // C17: the radio warns of Nightrunners (not on Dire)
+        if (nestsLeft(this.save.nests) > 0 && HOLDFAST_DIFFICULTY[this.save.difficulty].radioWarnsProwlers) this.toast('Radio: Nightrunners are out tonight. Keep to the light.')
+      }
+      this.wasNight = night
+    }
     this.toastT -= dt
     const carried = Object.entries(this.scav.carried).filter(([, v]) => (v ?? 0) > 0).map(([k, v]) => `${v} ${k}`).join(', ')
     const prog = box && this.scav.progress > 0 ? `Searching ${'▮'.repeat(Math.round(this.scav.progress * 10))}${'▯'.repeat(10 - Math.round(this.scav.progress * 10))}${this.player.crouching ? ' (careful)' : ' (quick, loud)'}` : ''
@@ -267,6 +303,33 @@ export class HoldfastWorld {
     this.fight.reset()
     this.player.spawn(RIDGEWAY.start.x, RIDGEWAY.start.z, RIDGEWAY.start.yaw)
     this.toast(`You went down. Someone dragged you back to the yard${lost ? ', but what you carried is gone' : ''}.`)
+  }
+
+  /** C17: dawn. Run the day (as many as the clock passed), save, and show the day screen. */
+  private dawnNow(): void {
+    const report: string[] = []
+    while (!this.save.over && dayOf(this.clock) > this.save.colony.day) report.push(...dawn(this.save))
+    this.swarm.recal()
+    this.crew.sync(this.save.colony.people, this.playing)
+    if (!this.save.colony.people.some((p) => p.name === this.playing)) this.playAs('You')
+    if (this.save.over) return // the end screen next frame
+    this.persist()
+    this.day.open(report)
+  }
+
+  /** C17: write the save (walls and searched containers are kept live elsewhere). */
+  persist(): void {
+    this.save.walls = this.swarm.wallsForSave()
+    this.save.searched = this.scav.searchedIds()
+    this.app.slot.save(this.save)
+  }
+
+  /** C17 debug: to the next dawn; swarms on the way count as held. */
+  skipDay(): void {
+    if (this.day.isOpen || this.save.over) return
+    const t = skipToDawn(this.clock)
+    this.swarm.debugHoldUntil(t)
+    this.clock = t
   }
 
   /** A finished Workshop within reach (C14: crafting). */

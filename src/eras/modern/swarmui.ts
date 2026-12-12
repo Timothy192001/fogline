@@ -7,14 +7,14 @@
 import * as THREE from 'three'
 import type { Tracker } from '../../genre/track.ts'
 import { CLOCK } from '../../genre/clock.ts'
-import { swarmWarning, prowlersTonight, HOLD, type Swarm } from './swarms.ts'
+import { swarmWarning, prowlersTonight, HOLD, HOLDFAST_DIFFICULTY, type Swarm } from './swarms.ts'
 import { newSiege, siegeStep, wallBoxes, openPiles, killedAt, upgradeWall, repairWall, nextTier, bunkStep, doorOf, sleepersPer, SIEGE, type Siege, type WallSeg, type Bunk } from './siege.ts'
 import { makeDead, goTo, alive, type Dead } from './deadsim.ts'
 import { swarmKind, bloaterWalls } from './specials.ts'
 import { researchFx } from './research.ts'
 import { WALLS, repairCost } from './walls.ts'
 import { HOLDFAST, entries, type Side } from './ridgeway.ts'
-import { calendarOf, swarmOver, type HoldfastSave } from './campaign.ts'
+import { calendarOf, swarmOver, omenEffect, type HoldfastSave, type SavedWall } from './campaign.ts'
 import type { DeadId } from './dead.ts'
 
 /** Tim: letting a swarm in. releasePerSec = how many step out of the dark each second; maxAlive = how many of a
@@ -128,7 +128,7 @@ export class SwarmRun {
     if (o.night && this.prowlNight !== day && h % 24 >= 22) {
       this.prowlNight = day
       const n = prowlersTonight(day, this.h.rnd, this.h.save.difficulty)
-      if (n) { this.spawnGroup(n, ['N', 'E', 'S', 'W'][Math.floor(this.h.rnd() * 4)] as Side, 'runner'); this.h.say(`Prowlers: ${n} runners in the dark.`) }
+      if (n) { this.spawnGroup(n, ['N', 'E', 'S', 'W'][Math.floor(this.h.rnd() * 4)] as Side, 'runner'); if (HOLDFAST_DIFFICULTY[this.h.save.difficulty].radioWarnsProwlers) this.h.say(`Prowlers: ${n} runners in the dark.`) }
     }
     // the siege
     const broke = siegeStep(this.h.dead, this.siege, dt)
@@ -157,7 +157,8 @@ export class SwarmRun {
   }
 
   private start(s: Swarm): void {
-    this.current = { swarm: s, queue: s.size, members: new Set(), carry: 0 }
+    // C17: tonight's omens (Blood Moon) swell it
+    this.current = { swarm: s, queue: Math.round(s.size * omenEffect(this.h.save).swarmMul), members: new Set(), carry: 0 }
     // the last swarm brings every zombie still standing in the blocks you never cleared
     if (s.final) for (const d of this.h.dead) if (alive(d) && d.block) { goTo(d, this.siege.desk.x, this.siege.desk.z); d.siege = true; this.current.members.add(d) }
     // C14: the last swarm brings the Bulwark (a huge armoured mass: shoot it in the back or the legs)
@@ -176,6 +177,38 @@ export class SwarmRun {
       c.members.add(d)
     }
     if (c.carry > 3) c.carry = 3
+  }
+
+  /** C17: swarms due before clock `t` (seconds) already happened (a loaded save starts at dawn). */
+  skipBefore(t: number): void { for (const s of this.cal) if (s.at * CLOCK.realSecPerGameHour < t) this.done.add(s.index) }
+
+  /** C17: the calendar again at dawn (a Radio Mast warns sooner; destroyed nests shrink swarms). */
+  recal(): void { this.cal = calendarOf(this.h.save) }
+
+  /** C17 debug (skip-day): every swarm due before clock `t` counts as held, without a fight. */
+  debugHoldUntil(t: number): void {
+    for (const s of this.cal) if (!this.done.has(s.index) && s.at * CLOCK.realSecPerGameHour < t && !this.h.save.over) {
+      if (this.current?.swarm === s) { for (const d of this.current.members) if (alive(d)) { d.hp = 0; d.deadT = 0 }; this.current = null }
+      this.done.add(s.index)
+      for (const l of swarmOver(this.h.save, s, true, this.h.save.colony.people.map((p) => p.name), this.siege.deskHp)) this.h.say(l)
+    }
+  }
+
+  /** C17: the next swarm not yet met (for the dawn screen). */
+  next(clock: number): { sides: Side[]; inHours: number; size: number; final: boolean } | null {
+    const s = this.cal.find((x) => !this.done.has(x.index))
+    return s ? { sides: s.sides, inHours: s.at - this.hourOf(clock), size: s.size, final: s.final } : null
+  }
+
+  /** C17: the walls as saved (tier, hp, floodlight). */
+  wallsForSave(): SavedWall[] { return this.siege.segs.map((g) => ({ id: g.id, tier: g.tier, hp: g.hp, max: g.max, light: !!g.light })) }
+  loadWalls(ws: readonly SavedWall[]): void {
+    for (const w of ws) {
+      const g = this.siege.segs.find((x) => x.id === w.id)
+      if (!g || !(w.tier === 'gate' ? g.tier === 'gate' : w.tier in WALLS.tiers)) continue
+      g.tier = w.tier as WallSeg['tier']; g.max = w.max; g.hp = w.hp; g.light = w.light
+    }
+    this.drawWalls()
   }
 
   private spawnOne(side: Side, kind: DeadId): Dead {
