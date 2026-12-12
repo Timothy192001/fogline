@@ -1,11 +1,11 @@
 {
-  "when": "2026-12-12T13:28:28.186Z",
+  "when": "2026-12-12T14:06:48.091Z",
   "viewport": "844x390",
   "results": {
     "crowd-bench": {
       "label": "crowd bench: 150 walkers coming at the camera",
       "tier": "medium",
-      "triangles": 25040,
+      "triangles": 25038,
       "calls": 29,
       "budget": {
         "triangles": 350000,
@@ -16,7 +16,7 @@
     "crowd-close": {
       "label": "crowd bench: 60 walkers pulled inside 25 m (near cap full), the rest far",
       "tier": "medium",
-      "triangles": 155609,
+      "triangles": 159797,
       "calls": 97,
       "budget": {
         "triangles": 350000,

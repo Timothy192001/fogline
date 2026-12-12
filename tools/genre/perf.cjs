@@ -19,7 +19,7 @@ const budget = JSON.parse(fs.readFileSync(path.join(root, 'reference/genre/perf-
 
 ;(async () => {
   if (!argv.includes('--no-build')) execSync('npx vite build --logLevel warn', { cwd: root, stdio: 'inherit' })
-  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore' })
+  const server = spawn(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(PORT), '--strictPort'], { cwd: root, stdio: 'ignore' }) // node itself, so kill() stops the server
   const stop = () => { try { server.kill() } catch { /* gone */ } }
   process.on('exit', stop)
   await new Promise((r) => setTimeout(r, 2500))
