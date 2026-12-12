@@ -2052,3 +2052,6 @@ Things Tim can change easily (genre):
 ## Mail (Step 50)
 - `src/blight/mail.ts` `mailMaterial(t, sets, tier, mode)`: textured riveted mail (set `mail` from `tools/blight/mail.py`, ORM blue = ring coverage). 'piece' mode needs a `bfPiece` attribute (`leatherPiece`), 'bind' mode is for skinned kit (Step 52). Fades to solid per tier (`MAIL.fade`).
 - Bench `&dist=<m>` sets the camera distance for any view.
+
+## Plate and steel (Step 51)
+- `src/blight/plate.ts` `steelMaterial(...)` (sets `plate` + `rust` from `tools/blight/plate.py`): hammer marks, polish, file-marked edges, rust stages by amount (`PLATE.rust` presets: watch light, dead_knight heavy). Rivets `rivetGeometry()`. Bench `breastplate`.

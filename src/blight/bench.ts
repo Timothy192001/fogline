@@ -30,6 +30,7 @@ import type { TierName } from './tiers.ts'
 import { FABRICS, FABRIC_NAMES, fabricMaterial, type FabricName } from './fabric.ts'
 import { TextureSets } from './textures.ts'
 import { mailMaterial } from './mail.ts'
+import { steelMaterial, breastplateGeometry, rivetGeometry } from './plate.ts'
 import { LEATHERS, LEATHER_NAMES, leatherMaterial, leatherPiece, type LeatherName } from './leather.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge' | 'head' | 'back' | 'arm'
@@ -423,6 +424,60 @@ function fabrics(): BenchItem {
   }
 }
 
+/** Step 51: two breastplates, a Watch plate (light rust) and the Dead Knight's (heavy), with domed rivets and
+ *  leather straps. `&rust=0..1` sets the first plate's rust, `&plate=dead` points the close views at the second. */
+function breastplates(): BenchItem {
+  return {
+    id: 'breastplate', label: 'Breastplates (Watch, Dead Knight)',
+    async make(t, tier, renderer) {
+      const g = new THREE.Group()
+      const sets = new TextureSets(t, renderer!)
+      const q = new URLSearchParams(location.search)
+      const W = 0.38, H = 0.46
+      const rusts: (number | string)[] = [q.has('rust') ? Number(q.get('rust')) : 'watch', 'dead_knight']
+      const centres: THREE.Vector3[] = []
+      for (let k = 0; k < 2; k++) {
+        const geo = breastplateGeometry(W, H)
+        const mat = await steelMaterial(t, sets, tier, rusts[k], 'piece', [W, H])
+        const plate = new THREE.Mesh(geo, mat)
+        const grp = new THREE.Group(); grp.add(plate)
+        // rivets and straps on both sides at three heights
+        const P = geo.getAttribute('position'), N = geo.getAttribute('normal'), seg = 64
+        const rg = rivetGeometry()
+        const strapMat = await leatherMaterial(t, sets, k ? 'black_worn' : 'veg_tan', tier, 0.03, 0.14, null)
+        for (const v of [0.32, 0.62, 0.86]) for (const u of [0.035, 0.965]) {
+          const vi = Math.round(v * seg) * (seg + 1) + Math.round(u * seg)
+          const at = new THREE.Vector3().fromBufferAttribute(P, vi), n = new THREE.Vector3().fromBufferAttribute(N, vi)
+          const r = new THREE.Mesh(rg, mat)
+          r.position.copy(at).addScaledVector(n, 0.0005)
+          r.quaternion.setFromUnitVectors(V(0, 0, 1), n)
+          grp.add(r)
+          if (v < 0.9) {
+            const sg = leatherPiece(new THREE.PlaneGeometry(0.14, 0.03), 0.14, 0.03)
+            const strap = new THREE.Mesh(sg, strapMat)
+            strap.position.copy(at).addScaledVector(n, -0.002).add(V(u < 0.5 ? -0.06 : 0.06, 0, -0.02))
+            strap.rotation.y = u < 0.5 ? 0.5 : -0.5
+            grp.add(strap)
+          }
+        }
+        grp.position.set(k === 0 ? -0.25 : 0.25, 1.25, 0)
+        g.add(grp)
+        centres.push(grp.position.clone())
+      }
+      const c = centres[q.get('plate') === 'dead' ? 1 : 0]
+      return {
+        object: g,
+        note: `rust ${rusts[0]} / dead_knight`,
+        views: {
+          full: { target: V(0, 1.25, 0.05), dir: V(0.15, 0.1, 1).normalize(), dist: 1.4 },
+          edge: { target: c.clone().add(V(0.15, 0.06, 0.04)), dir: V(0.35, 0.15, 1).normalize(), dist: 0.35 },
+          fabric: { target: c.clone().add(V(0.06, 0.02, 0.1)), dir: V(0.2, 0.1, 1).normalize(), dist: 0.1 },
+        },
+      }
+    },
+  }
+}
+
 /** A grey card with reference chips: 18% grey, white, black, skin, dyed wool, steel, fire orange (sRGB values). */
 function greyCard(): BenchItem {
   return {
@@ -461,6 +516,7 @@ export const BENCH_ITEMS: BenchItem[] = [
   placeholderShield(),
   placeholderCloth(),
   fabrics(),
+  breastplates(),
   ...CAST.map((c) => castPerson(c.id, c.label)),
   ...LOADOUTS.map((l) => gripItem(l.id)),
 ]

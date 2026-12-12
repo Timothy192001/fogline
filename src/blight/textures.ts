@@ -53,6 +53,8 @@ export const TEXTURE_SETS = {
   fab_gambeson_v: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff },
   fab_leather: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff }, // Step 49: ORM blue = crack network
   mail: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff }, // Step 50: ORM blue = ring coverage (alpha)
+  plate: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff }, // Step 51: ORM blue = where rust starts first
+  rust: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff }, // Step 51: ORM blue = lifted flakes
 } as const
 export type SetName = keyof typeof TEXTURE_SETS
 export type TexTier = 'low' | 'medium' | 'high'
