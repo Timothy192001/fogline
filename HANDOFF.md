@@ -1755,7 +1755,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
 
-## Realism upgrade (claude/realism, Stages 1-5 merged)
+## Realism upgrade (claude/realism, Stages 0-9 done and merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1778,6 +1778,16 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - Stage 5: `src/engine/ragdoll.ts` (new): Verlet limp-body deaths for the MakeHuman rig (`Ragdoll`, `RAGDOLL`: on,
   max 6, delay, range). `zombie.ts`: after `RAGDOLL.delay` s dead it goes limp (skips mixer/poses/react while limp;
   `reset()` on spawn restores the bones). `game.ts` turns `RAGDOLL.on` on for the High tier only.
+- Stage 6 (Blighthold): `src/blight/flow.ts` (FlowField over `village.walk`, `FLOW`), `src/blight/ai.ts` (DeadAI: drift /
+  notice / chase, `AI` tuning). `world.ts` updateDead: `this.ai.update(...)` sets steering, `ai.reset(d)` in spawn,
+  and each dead's move is passed through `collide.ts slide()` (skipped if it starts inside a box).
+- Stage 7 (Blighthold): `src/blight/firefx.ts` (FireFx: embers as Points, smoke as an InstancedMesh, animated in the
+  shader from `uFxTime`; tuning in `FIREFX`). `world.ts` builds it from `village.torches` and calls `fireFx.update(time)`.
+- Stage 8 (Fogline): `src/game/bloodmarks.ts` (BloodMarks, `BLOODMARKS`): `combat.ts` traces 2.2 m on behind a body hit
+  for a wall spray, queues a pool on a kill, and calls `blood.update(dt)`. Gore: Full only.
+- Stage 9: final checks and contact sheet (`reference/realism/final/contact.jpg`). Open items (UAL2 zombie clips,
+  barricade climbing, moans) are listed at the end of `REALISM_PROGRESS.md`. A new chat continues with:
+  "Read REALISM_PROGRESS.md and the HANDOFF Realism upgrade section and continue."
 
 ## Genre plan (claude/genre)
 

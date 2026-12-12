@@ -14,6 +14,7 @@ import { blastDamage, type GrenadeDef } from './rules/grenades.ts'
 import { Puffs } from './effects.ts'
 import { Hud } from './hud.ts'
 import { Impacts } from './impacts.ts' // Sound chat: bullet holes, splinters, sparks
+import { BloodMarks, BLOODMARKS } from './bloodmarks.ts'
 import { groundAt, type MapBuild } from './map.ts'
 import type { Zombie } from './zombie.ts'
 import { PART, type PartId } from './limbs.ts'
@@ -29,6 +30,8 @@ export interface ShotResult {
 
 const DEG = Math.PI / 180
 
+const _bm = new THREE.Vector3()
+
 export class Combat {
   /** Sharp Steel drop (Step 31): any hit kills. */
   sharp = false
@@ -37,6 +40,8 @@ export class Combat {
   readonly hud: Hud
   readonly gore: Gore
   readonly impacts: Impacts
+  /** Realism Stage 8: blood on walls, pools under the dead, drying (Gore: Full). */
+  readonly blood: BloodMarks
   zombies: Zombie[] = []
   /** The Mudborn (Step 55), when it's up: bullets and blasts reach it too. */
   boss: Mudborn | null = null
@@ -70,6 +75,7 @@ export class Combat {
     this.hud = new Hud(ui)
     this.gore = new Gore(scene, this.puffs)
     this.impacts = new Impacts(scene, this.audio)
+    this.blood = new BloodMarks(scene) // Realism Stage 8
     scene.add(this.muzzleLight)
     this.vm = new ViewModel({
       shot: (def, muzzle) => this.shoot(def, muzzle),
@@ -178,6 +184,10 @@ export class Combat {
           const out = hit.result
           r.zombie = z; r.part = res.part; r.result = out
           if (goreLeft-- > 0) this.gore.hit(res.point, dir, res.part === 'head', z.c) // z.c: wound mark on the body (gore.ts)
+          if (goreLeft >= 0 && this.blood.on) { // Realism Stage 8: blood thrown on to whatever is right behind the body
+            const b = this.trace(_bm.copy(res.point).addScaledVector(dir, 0.25), dir, BLOODMARKS.reach, new Set(this.zombies))
+            if (b.t < Infinity && !b.zombie && !b.boss && b.normal) this.blood.spray(dir, { point: b.point, normal: b.normal, t: b.t + 0.25 })
+          }
           if (hit.severed.length) {
             const first = hit.severed[0]
             const bone = z.c.bones.get(PART[first].sever!)
@@ -190,6 +200,7 @@ export class Combat {
           if (wasAlive && out !== 'hit') this.stats.kills++
           if (wasAlive && out === 'head') this.stats.headshots++
           if (rank[out] > rank[best]) best = out
+          if (wasAlive && out !== 'hit') this.blood.pool(() => z.chest(new THREE.Vector3())) // Realism Stage 8: a pool spreads under the body
           if (wasAlive) {
             bus.emit('zombieHit', { kind: z.kind, part: res.part, weapon: gunId, by: 'player', result: out, at: atOf(res.point), target: z.uid })
             if (out !== 'hit') bus.emit('zombieKilled', { kind: z.kind, part: res.part, weapon: gunId, by: 'player', head: out === 'head', at: atOf(res.point) })
@@ -367,6 +378,7 @@ export class Combat {
     this.puffs.update(dt, this.scene.fog as THREE.FogExp2)
     this.gore.update(dt)
     this.impacts.update(dt)
+    this.blood.update(dt)
     const vm = this.vm
     this.hud.setAmmo(vm.gun.name, vm.ammo, vm.spare, vm.state === 'reload', this.touch)
   }

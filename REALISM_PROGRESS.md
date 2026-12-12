@@ -15,11 +15,11 @@ stays out of its way: new files where possible, small and marked changes in shar
 | 2 | Real environment for Blighthold (the village) | DONE (first pass), live | Built from code + Poly Haven textures; no outside model kits yet |
 | 3 | Surface and material quality | DONE, live | Village surfaces; High back under budget; memory leak fixed |
 | 4 | Better people and zombies (look) | DONE, live | Fogline soldiers and zombies; Blighthold people left to the Blighthold chat (its Steps 29-46) |
-| 5 | Real movement and animation | DONE (part) | Limp-body deaths on High; new zombie clips wait on a download only Tim can do (UAL2) |
-| 6 | Zombie AI and hordes that move like a crowd | TODO | |
-| 7 | Atmosphere and post-processing | TODO | |
-| 8 | Gore, decals and damage | TODO | |
-| 9 | Final polish, performance pass and credits | TODO | |
+| 5 | Real movement and animation | DONE (part), live | Limp-body deaths on High; new zombie clips wait on a download only Tim can do (UAL2) |
+| 6 | Zombie AI and hordes that move like a crowd | DONE, live | Blighthold: flow-field paths, no walking through walls, notice beat, rationed thinking |
+| 7 | Atmosphere and post-processing | DONE (part), live | Blighthold fires: embers and fire-lit smoke; most of the list already existed or is the Blighthold chat's |
+| 8 | Gore, decals and damage | DONE, live | Fogline: blood on walls behind hits, pools under the dead, blood dries; Gore: Full only |
+| 9 | Final polish, performance pass and credits | DONE, live | All checks pass; contact sheet `reference/realism/final/contact.jpg` |
 
 ## Stage 0: baseline (main at 2437fe6)
 
@@ -245,3 +245,106 @@ ok, no errors in the death test.
 4. In GitHub, open https://github.com/Timothy192001/character-forge, go into the `assets` folder, click
    "Add file" > "Upload files", drop the .glb in, and click "Commit changes".
 5. Tell me "UAL2 is uploaded". I will take only the clips the game plays from it (small download for players).
+
+## Stage 6: zombie AI and hordes that move like a crowd
+
+**Before:** Blighthold's dead walked in a straight line at you (heading for the gate first if outside the wall), and
+nothing stopped them walking through houses, gate towers or the stakes in front of the wall.
+
+**Now (Blighthold):**
+- `src/blight/flow.ts`: a "flow field". The ground for 36 m round you is cut into 1 m squares; one search from you
+  writes into each square how far it is from you on foot, going round anything solid and never down a bank too
+  steep to step. Each of the dead steps toward the next-closer square. One search serves every one of them, so a
+  big crowd costs no more than one. It reruns only when you move to another square (at most 2.5 times a second);
+  measured 1.4 ms a rebuild (desktop CPU); the first, slower build happens while the level loads.
+- The dead now slide along walls like the player does (the same collision rules), so they never walk through a
+  house or a wall.
+- `src/blight/ai.ts`, behaviour: before they notice you they drift toward the village, slowly and weaving, each its
+  own way. Within 22 m (or the moment you hurt one) they notice: they stop, turn to face you for about half a
+  second, then come. They keep apart from each other.
+- Thinking is rationed as the plan asked: the nearest 40 decide 10 times a second, the rest twice a second, spread
+  over different frames.
+- Already there and kept: stagger and knee buckle when shot in the leg (reactions.ts), different speeds per kind.
+
+Picture: `reference/realism/06-ai/paths-before-after.jpg` (top-down paths of the dead over about a minute).
+
+Tests: `src/blight/flow.test.ts` (round a wall through its gap, round a house, not down a 2 m bank, no rebuild
+while you stand still) and `src/blight/ai.test.ts` (drift, notice beat, chase from outside the wall through the gate
+to you without entering anything solid, thinking rationed). Bot playtest on a phone, Medium: the dead come in through
+the gate and fight (151 swings, the bot was overrun), peak 330k triangles / 155 draw calls, no errors.
+
+**Not done:** climbing low barricades (Thornwick has none yet to climb) and moaning while they wander (needs sounds;
+Blighthold's audio belongs to the Blighthold chat's plan). Fogline's trench zombies keep their own system
+(steer.ts, waves.ts, perception.ts): the trench has no houses to path round.
+
+## Stage 7: atmosphere and post-processing
+
+**Already in Blighthold before this stage (kept):** height fog, light shafts from fires and moon in the fog on
+High/Ultra and glow sprites on Medium/Low (its Step 19), mild bloom, film grain, colour grade and vignette (Step 23),
+wet ground with reflections (Step 20), ambient occlusion (Step 22), flickering real fire lights (Step 16). Fogline
+already has fog banks, smoke, rain, flares and camera sway (atmosphere.ts, camfeel.ts).
+
+**New: fires that move** (`src/blight/firefx.ts`). Every torch, brazier, the forge and the beacon now sends up
+embers (sparks that rise, wobble, cool from yellow to deep red and wink out, carried by the wind) and smoke (lit
+orange just above the flame, greying as it rises and spreads). All the motion is worked out by the graphics card
+from the clock, so the processor does nothing per frame; two draw calls for the whole village; counts follow the
+tier (Low 0.4x ... Ultra 1.3x). Phone Medium: square 244k / 183, gate 354k / 218 (budget 480k / 270).
+Before/after: `reference/realism/07-atmosphere/before-after.jpg`.
+
+**Left out, and why:**
+- Weather presets (sleet, wind, river fog) and steam breath belong to the Blighthold chat's own Steps 76 and 41.
+- Lens dirt and motion blur: the Blighthold plan's post rule (its Step 23, "KCD II style": no lens flare, minimal
+  post) says no, and each would cost a full-screen pass on phones.
+- Screen-space reflections: Blighthold already reflects torches in puddles with baked probes, which is far cheaper.
+- Heat shimmer: needs a full-screen distortion pass in the Blighthold chat's post pipeline; not worth its cost yet.
+- Depth of field: exists in Blighthold's bench (photo) view only, as the plan asked.
+
+Checks: types clean, 98/98 tests, size ok, Fogline perf passes, memcheck ok (nothing left behind after leaving
+Blighthold five times), Blighthold bot playtest no errors.
+
+## Stage 8: gore, decals and damage
+
+**Already in Fogline before this stage (kept):** bullet holes that stay in timber, mud and sandbags, splinters, mud
+clods and sparks (impacts.ts, 96 holes, 40 on Low); blood drops that splat on the ground, wet wound marks that stick
+to bodies, limbs that come off with torn flesh-and-bone ends (gore.ts, limbs.ts); bodies cleared after a while.
+
+**New** (`src/game/bloodmarks.ts`), only with Gore: Full (Reduced and Off add none and hide any already there):
+- Blood on walls: a bullet that goes through a body carries blood on; if a wall, sandbag, post or crate is within
+  2.2 m behind, a spray lands there, stretched along the bullet's path (longer when it hits at a glancing angle).
+- Pools: a body that dies bleeds a dark pool on the ground under its chest, spreading over about nine seconds.
+- Drying: fresh blood is dark red and wet (shiny); over two minutes it dries to dark brown and dull.
+- One draw call for all of it; the spreading and drying are worked out by the graphics card. Kept at once: 200 on
+  High, 60 on Medium, none on Low (oldest reused first).
+
+Pictures (`reference/realism/08-gore/`): `pool-under-body-high.jpg` (real shots fired by the game's own code: two
+kills, two pools); `spray-on-crate-debug-green.jpg` (sprays painted bright green for one test frame, to prove where
+they land: at night in true colour they are dark, as real blood on dark wood is); `gore-reduced-no-marks.jpg`
+(Gore: Reduced: none).
+
+**Left to the Blighthold chat:** blood that builds up on bodies with a per-character mask is its Steps 42-44
+(grime.ts), already planned there. Blighthold has no guns yet, so no bullet holes there.
+
+Checks: types clean, 98/98 tests, size ok, Fogline perf passes, phone controls ok, no page errors.
+
+## Stage 9: final checks and summary
+
+Contact sheet of every stage: `reference/realism/final/contact.jpg`.
+
+Final checks on `claude/realism` after Stage 8 (same as live main):
+- `npm run check` (types): clean. `npm test`: 98/98. `npm run size`: ok (180 textures, 76 models).
+- `npm run perf` (phone Medium budget 480k triangles / 270 draws): mid5 414k / 239, stand 425k / 235,
+  stand-field 272k / 146. All pass.
+- `npm run memcheck`: ok. Entered and left Blighthold five times; nothing left behind (geometries 3 -> 2, textures 9 -> 2, memory 74 -> 43 MB).
+- Phone controls (Title > Play, touch move / look / fire): ok at every stage.
+- Credits: every outside file is CC0 (Poly Haven) and listed in `CREDITS.md`. Nothing over 2 MB was committed.
+
+### What is honestly not done
+- **New zombie movements (Stage 5):** the zombie animation pack (Quaternius UAL2) cannot be downloaded from this
+  computer; its site is blocked. Tim's checklist is in the Stage 5 section above. Limp-body deaths only on High.
+- **Stage 6:** the dead do not climb barricades and have no moans tied to the new thinking (no sound files yet).
+- **Stage 7:** weather presets, breath steam, lens dirt, motion blur, screen-space reflections and heat shimmer were
+  left out: they are the Blighthold chat's planned steps, against its "minimal post" rule, or too costly on a phone
+  (reasons in the Stage 7 section). Light shafts, fog, bloom and grading were already there.
+- **Blighthold people and bloody bodies:** left to the Blighthold chat (its Steps 29-46), so two chats do not fight.
+- **Stage 2:** the village is built from code and photo textures, not bought or downloaded 3D model kits
+  (kenney.nl refuses downloads from here).
