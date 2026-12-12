@@ -1818,3 +1818,8 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - `src/blight/hold.ts`: `Holding` = weapon + hands. Third person rides the clip's hand; two-handed weapons use `HOLD.third` poses. `gaps()` reports finger gaps and reach misses (mm in the bench note).
 - `src/blight/fparms.ts`: `FpArms` (`?fp`) cuts `player_man` to its arms, places the shoulders every frame (`FP.shoulders`, pulled toward far grips by `FP.reach`) and drives holds/swing from `FP` (top of file).
 - The hero's old box sword is gone; `hero.holding` carries the weapon. Bench items `grip_<loadout>`.
+
+## Hands that live (Step 35)
+- `src/blight/alive.ts` (`ALIVE` at the top): `HandLife` gives breath / tremble offsets for the FP hold and per-finger extra curl; `Wind` is the stand-in stamina until Phase F. FpArms applies it (`HandRig.nudge` bends a finger after the grip closes).
+- `src/blight/handgrime.ts` (`HAND_GRIME`): blood (hits landed / wounds), mud (crouch-moving on wet ground), soot (holding a torch). `applyHandGrime` sets the skin uniform `bfGrime` (define `BF_SKIN_GRIME`, only on the hero and FP arms: `applySkin(..., { grime: true })`) and tints `mh_nails`. `&grime=b,m,s[,dry]` starts with grimy hands.
+- skin.ts: new attribute `skinGrime` (knuckle seams widened + distal finger segments) and `SKIN.grime` colours. Step 44 should fold the hand layer into its whole-body masks.

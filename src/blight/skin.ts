@@ -30,6 +30,9 @@ export const SKIN = {
   oil: 0.35,                  // strength of the tight oily lobe
   oilRoughness: 0.42,         // its roughness, as a share of the skin's own
   oilRoughnessDrop: 0.25,
+  /** Step 35 hand grime (handgrime.ts): where it starts (m), colours, roughness of dry blood / mud / soot, noise scale. */
+  grimeKnuckleRadius: 0.009,
+  grime: { blood: 0x320504, bloodDry: 0x1f0806, mud: 0x3a2918, soot: 0x141210, roughDry: 0.82, cell: 70, fine: 260, edge: 0.18 },
   wetRoughness: 0.22,         // hands' roughness when fully wet (rain, water, blood: wet.ts)     // how much lower the base roughness gets where oily
   detail: {
     tile: 40,                 // height-map tiles per metre (one tile ~2.5 cm of skin)
@@ -196,6 +199,17 @@ export function skinData(mesh: THREE.SkinnedMesh, eye: [number, number, number] 
     return Math.min(1, h)
   }
   g.setAttribute('skinDetail', new THREE.BufferAttribute(skinDetailData(P, eye, hand, knuckle), 3))
+  // Step 35: where grime settles first on a hand: the knuckles (widened a little) and the fingertips / nail folds
+  const kn = new Float32Array(n)
+  for (let i = 0; i < n; i++) kn[i] = knuckle(i)
+  const knW = smoothValues(P, kn, SKIN.grimeKnuckleRadius)
+  const grime = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    let tip = 0
+    if (si && sw) for (let k = 0; k < 4; k++) if (/^(thumb|index|middle|ring|pinky)_03_/.test(names[si.getComponent(i, k)] ?? '')) tip += sw.getComponent(i, k)
+    grime[i] = Math.min(1, Math.max(knW[i] * 2.5, tip * 0.8))
+  }
+  g.setAttribute('skinGrime', new THREE.BufferAttribute(grime, 1))
   const data = new Float32Array(n * 3)
   for (let i = 0; i < n; i++) { data[i * 3] = thin[i]; data[i * 3 + 1] = oil[i]; data[i * 3 + 2] = hand(i) }
   g.setAttribute('skinData', new THREE.BufferAttribute(data, 3))
@@ -251,6 +265,42 @@ const DETAIL_APPLY = /* glsl */ `
 #endif
 `
 
+const GR = SKIN.grime
+const hex3 = (c: number) => new THREE.Color(c).toArray().map((v) => v.toFixed(4)).join(', ')
+const SHADER_GRIME = /* glsl */ `
+#ifdef BF_SKIN_GRIME
+uniform vec4 bfGrime;      // x blood, y mud, z soot (0..1, handgrime.ts), w blood dryness
+varying vec4 vBfGrime;     // object position, where grime settles first
+float bfHash( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
+float bfNoise( vec3 x ) {
+  vec3 i = floor( x ), f = fract( x );
+  f = f * f * ( 3.0 - 2.0 * f );
+  return mix( mix( mix( bfHash( i ), bfHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( bfHash( i + vec3( 0, 1, 0 ) ), bfHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+              mix( mix( bfHash( i + vec3( 0, 0, 1 ) ), bfHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( bfHash( i + vec3( 0, 1, 1 ) ), bfHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
+}
+// how much of a layer at level lv covers this spot: the settle spots first, spreading over the hand as lv rises
+float bfCover( float lv, float seed ) {
+  vec3 p = vBfGrime.xyz;
+  float n = bfNoise( p * ${GR.cell.toFixed(1)} + seed ) * 0.65 + bfNoise( p * ${GR.fine.toFixed(1)} + seed * 3.1 ) * 0.35;
+  float s = vBfGrime.w * 0.6 + n * 0.55;
+  float t = 1.1 - lv * 0.95;
+  return vBfSkin.z * step( 0.001, lv ) * smoothstep( t, t + ${GR.edge.toFixed(3)}, s );
+}
+float bfGrimeRough = 0.0;
+#endif
+`
+const GRIME_APPLY = /* glsl */ `
+#ifdef BF_SKIN_GRIME
+{
+  float cm = bfCover( bfGrime.y, 1.7 ), cs = bfCover( bfGrime.z, 5.3 ), cb = bfCover( bfGrime.x, 9.1 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${hex3(GR.mud)} ), cm * 0.85 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( ${hex3(GR.soot)} ), cs * 0.8 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( ${hex3(GR.blood)} ), vec3( ${hex3(GR.bloodDry)} ), bfGrime.w ), cb * 0.9 );
+  bfGrimeRough = max( max( cm, cs ), cb * bfGrime.w );
+}
+#endif
+`
+
 const SHADER_RE = /* glsl */ `
 #undef RE_Direct
 #define RE_Direct RE_Direct_Skin
@@ -290,15 +340,16 @@ const SHADOW_LINE = /directLight\.color \*= (\( directLight\.visible && receiveS
 export function patchSkinShader(s: { vertexShader: string; fragmentShader: string }, lightsChunk: string): number {
   s.vertexShader = s.vertexShader
     .replace('#include <common>', '#include <common>\nattribute vec3 skinData;\nvarying vec3 vBfSkin;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBfSkin = skinData;\n#ifdef BF_SKIN_DETAIL\nvBfObj = position;\nvBfObjN = normal;\nvBfDetail = skinDetail;\n#endif')
-    .replace('#include <common>', '#include <common>\n#ifdef BF_SKIN_DETAIL\nattribute vec3 skinDetail;\nvarying vec3 vBfObj;\nvarying vec3 vBfObjN;\nvarying vec3 vBfDetail;\n#endif')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBfSkin = skinData;\n#ifdef BF_SKIN_GRIME\nvBfGrime = vec4( position, skinGrime );\n#endif\n#ifdef BF_SKIN_DETAIL\nvBfObj = position;\nvBfObjN = normal;\nvBfDetail = skinDetail;\n#endif')
+    .replace('#include <common>', '#include <common>\n#ifdef BF_SKIN_GRIME\nattribute float skinGrime;\nvarying vec4 vBfGrime;\n#endif\n#ifdef BF_SKIN_DETAIL\nattribute vec3 skinDetail;\nvarying vec3 vBfObj;\nvarying vec3 vBfObjN;\nvarying vec3 vBfDetail;\n#endif')
   let shadows = 0
   const lights = lightsChunk.replace(SHADOW_LINE, (_m, expr: string) => { shadows++; return `bfUnshadowed = directLight.color;\n\t\tdirectLight.color *= bfSkinShadow( ${expr} );` })
   s.fragmentShader = s.fragmentShader
-    .replace('#include <common>', '#include <common>\n' + SHADER_HEAD + SHADER_DETAIL)
+    .replace('#include <common>', '#include <common>\n' + SHADER_HEAD + SHADER_DETAIL + SHADER_GRIME)
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + DETAIL_APPLY)
+    .replace('#include <color_fragment>', '#include <color_fragment>\n' + GRIME_APPLY)
     .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + SHADER_RE)
-    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.roughness = max( 0.0525, material.roughness * ( 1.0 - ${SKIN.oilRoughnessDrop.toFixed(3)} * vBfSkin.y ) );\nmaterial.roughness = mix( material.roughness, ${SKIN.wetRoughness.toFixed(3)}, bfSkin.w * vBfSkin.z );`)
+    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.roughness = max( 0.0525, material.roughness * ( 1.0 - ${SKIN.oilRoughnessDrop.toFixed(3)} * vBfSkin.y ) );\nmaterial.roughness = mix( material.roughness, ${SKIN.wetRoughness.toFixed(3)}, bfSkin.w * vBfSkin.z );\n#ifdef BF_SKIN_GRIME\nmaterial.roughness = mix( material.roughness, ${GR.roughDry.toFixed(3)}, bfGrimeRough * ( 1.0 - bfSkin.w ) );\n#endif`)
     .replace('#include <lights_fragment_begin>', lights)
     .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n#ifdef BF_SKIN_DEBUG\ngl_FragColor = vec4( vBfSkin.x, vBfSkin.y, 0.0, 1.0 );\n#endif')
   return shadows
@@ -322,7 +373,7 @@ export function disposeSkinDetail(): void { detailTex?.dispose(); detailTex = nu
 export const detailStrength = (tier: TierName): number => (tier === 'low' ? 0 : tier === 'medium' ? SKIN.detail.medium : 1)
 
 /** Patch one skin material (once). simple: the phone version; detail: micro-detail strength (0 = none). */
-export function skinMaterial(m: THREE.Material, simple: boolean, dead = false, detail = 0): void {
+export function skinMaterial(m: THREE.Material, simple: boolean, dead = false, detail = 0, grime = false): void {
   // &nodetail: switch the micro detail off (to compare)
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('nodetail')) detail = 0
   if (m.userData.bfSkin || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return
@@ -330,6 +381,10 @@ export function skinMaterial(m: THREE.Material, simple: boolean, dead = false, d
   const d = dead ? SKIN.dead : SKIN
   const uni = { bfSkin: { value: new THREE.Vector4(1, d.translucency, d.oil, 0) }, bfTransColor: { value: new THREE.Color(d.transColor) } }
   m.userData.bfSkinUniforms = uni
+  if (grime) {
+    Object.assign(uni, { bfGrime: { value: new THREE.Vector4() } })
+    ;(m as THREE.MeshStandardMaterial).defines = { ...(m as THREE.MeshStandardMaterial).defines, BF_SKIN_GRIME: '' }
+  }
   if (detail > 0) {
     Object.assign(uni, { bfDetail: { value: detailTexture() }, bfDetailK: { value: detail } })
     ;(m as THREE.MeshStandardMaterial).defines = { ...(m as THREE.MeshStandardMaterial).defines, BF_SKIN_DETAIL: '' }
@@ -345,7 +400,7 @@ export function skinMaterial(m: THREE.Material, simple: boolean, dead = false, d
     patchSkinShader(s, THREE.ShaderChunk.lights_fragment_begin)
   }
   const key = m.customProgramCacheKey.bind(m)
-  m.customProgramCacheKey = () => key() + (simple ? '|bfskin-s' : '|bfskin') + (detail > 0 ? 'd' : '')
+  m.customProgramCacheKey = () => key() + (simple ? '|bfskin-s' : '|bfskin') + (detail > 0 ? 'd' : '') + (grime ? 'g' : '')
   m.needsUpdate = true
 }
 
@@ -353,7 +408,7 @@ export function skinMaterial(m: THREE.Material, simple: boolean, dead = false, d
 export const simpleSkin = (tier: TierName): boolean => tier === 'low' || tier === 'medium'
 
 /** Give every skin mesh under root its skin data and the skin material. Safe to call again (late LOD meshes). */
-export function applySkin(root: THREE.Object3D, tier: TierName, opts: { dead?: boolean } = {}): number {
+export function applySkin(root: THREE.Object3D, tier: TierName, opts: { dead?: boolean; grime?: boolean } = {}): number {
   root.updateMatrixWorld(true)
   let eye: [number, number, number] | null = null
   root.traverse((o) => {
@@ -371,7 +426,7 @@ export function applySkin(root: THREE.Object3D, tier: TierName, opts: { dead?: b
     const mats = Array.isArray(m.material) ? m.material : [m.material]
     if (!mats.some(isSkin)) return
     skinData(m, /_lod|_far/.test(m.name) ? null : eye)
-    for (const x of mats) if (isSkin(x)) { skinMaterial(x, simpleSkin(tier), opts.dead, detailStrength(tier)); n++ }
+    for (const x of mats) if (isSkin(x)) { skinMaterial(x, simpleSkin(tier), opts.dead, detailStrength(tier), opts.grime); n++ }
   })
   return n
 }

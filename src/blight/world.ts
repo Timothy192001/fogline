@@ -27,6 +27,8 @@ import { sunDirection, SKIES } from '../engine/sky.ts'
 import { Shadows } from './shadows.ts'
 import { ReflectionProbes } from './reflect.ts'
 import { Wetness, applyWet, WetHands, applyWetHands } from './wet.ts'
+import { HandGrime, HAND_GRIME, applyHandGrime } from './handgrime.ts'
+import { Wind } from './alive.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, READABLE, setMoonBoost, type SeenLight } from './light.ts'
 import { applyRim, setRim } from '../engine/rim.ts'
@@ -79,6 +81,15 @@ export class World {
   private wetShown = -1
   /** Step 33: rain, water or blood make the hero's hands and nails shiny for a while. */
   wetHands = new WetHands()
+  /** Step 35: blood, mud and soot on the hero's hands; the stand-in stamina that makes winded hands shake. */
+  handGrime = (() => {
+    // &grime=blood,mud,soot[,dry]: start with grimy hands (to look at them)
+    const g = new HandGrime(), q = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('grime') : null
+    if (q) { const [b = 0, m = 0, s = 0, d = 1] = q.split(',').map(Number); g.add('blood', b); g.add('mud', m); g.add('soot', s); g.update(d * HAND_GRIME.bloodDrySeconds, {}) }
+    return g
+  })()
+  private grimeShown = -1
+  wind = new Wind()
   private handsShown = -1
   private textures: TextureSets
   /** Which texture folder the village wears, how long it took, ktx2 or webp (tools and notes read this). */
@@ -143,12 +154,12 @@ export class World {
     this.reflections.bake(this.app.stage.renderer)
     this.village.fires.release()
     await this.hero.load()
-    applySkin(this.hero.c.root, this.app.tierName) // Step 30: skin shading (before the probe / shadow patches chain on)
+    applySkin(this.hero.c.root, this.app.tierName, { grime: true }) // Step 30: skin shading (before the probe / shadow patches chain on)
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
     // Step 34: first person (`?fp`): the player's own arms hold the loadout in front of the eyes
-    if (new URLSearchParams(location.search).has('fp')) { await this.hero.loadFp(this.app.tierName); this.probes?.apply(this.hero.fp!.group) }
+    if (new URLSearchParams(location.search).has('fp')) { await this.hero.loadFp(this.app.tierName); this.probes?.apply(this.hero.fp!.group); this.grimeShown = -1; this.handsShown = -1 }
     for (let i = 0; i < SHELL.dead; i++) {
       const [id, kind] = KINDS[i % KINDS.length]
       const d = await Dead.load(id, kind)
@@ -300,7 +311,8 @@ export class World {
       app.stage.follow(cam.position)
     } else {
       this.hero.camera(cam, this.player)
-      this.hero.fpUpdate(live ? dt : dt * 0.5, cam)
+      const stamina = this.wind.update(dt, this.player.sprinting, this.hero.swingT >= 0)
+      this.hero.fpUpdate(live ? dt : dt * 0.5, cam, stamina, Math.max(0, this.hp) / SHELL.playerHp)
       app.stage.follow(this.player.pos)
     }
     cam.updateMatrixWorld()
@@ -310,7 +322,14 @@ export class World {
     if (Math.abs(w - this.wetShown) > 0.003) { applyWet(this.village.wetMats, w); this.wetShown = w }
     if (this.wet.rain) this.wetHands.wet('rain')
     const hw = this.wetHands.update(dt)
-    if (Math.abs(hw - this.handsShown) > 0.01 || (hw === 0 && this.handsShown !== 0)) { if (this.hero.c) { applyWetHands(this.hero.c.root, hw); this.handsShown = hw } }
+    if (Math.abs(hw - this.handsShown) > 0.01 || (hw === 0 && this.handsShown !== 0)) { if (this.hero.c) { applyWetHands(this.hero.c.root, hw); if (this.hero.fp) applyWetHands(this.hero.fp.group, hw); this.handsShown = hw } }
+    this.handGrime.update(dt, { crouchMoving: this.player.crouching && this.player.speed > 0.3, groundWet: w, torch: this.hero.loadout.left === 'torch' })
+    const gk = this.handGrime.key()
+    if (gk !== this.grimeShown && this.hero.c) {
+      applyHandGrime(this.hero.c.root, this.handGrime)
+      if (this.hero.fp) applyHandGrime(this.hero.fp.group, this.handGrime)
+      this.grimeShown = gk
+    }
     if (this.ready && !this.pause.isOpen) this.updateDead(dt)
     // health comes back slowly when out of reach
     if (!this.over && this.time - this.lastHurt > SHELL.regenAfter) this.hp = Math.min(SHELL.playerHp, this.hp + dt * SHELL.regen)
@@ -387,6 +406,7 @@ export class World {
       const r = d.damage(best.part, best.part === 'head' ? 999 : HERO.damage * (limb ? HERO.limbFactor : 1), dir, false)
       if (r.result !== 'hit') this.kills++
       this.wetHands.wet('blood')
+      this.handGrime.add('blood', HAND_GRIME.bloodPerHit)
       this.player.shake(0.08)
     }
   }
@@ -396,6 +416,7 @@ export class World {
     this.hp -= dmg
     this.lastHurt = this.time
     this.player.hit(dmg, from)
+    this.handGrime.add('blood', HAND_GRIME.bloodPerWound)
     this.player.shake(0.2 + dmg / 60)
     if (this.hp <= 0) {
       this.over = true

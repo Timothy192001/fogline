@@ -10,6 +10,7 @@ import type { Character } from '../engine/character.ts'
 import { loadCast } from './castload.ts'
 import { applySkin } from './skin.ts'
 import { Holding, poseMatrix, type HoldPose } from './hold.ts'
+import { HandLife, FINGER_NAMES, type LifeFrame } from './alive.ts'
 import type { Loadout, WeaponId } from './weapons.ts'
 import type { TierName } from './tiers.ts'
 import type { Tracker } from './memory.ts'
@@ -79,6 +80,9 @@ export class FpArms {
   holding!: Holding
   private mid0 = new THREE.Vector3()
   private cuts = false
+  /** Step 35: breath, squeezes, the thumb and the shakes. */
+  readonly life = new HandLife()
+  lastLife: LifeFrame | null = null
   constructor(private readonly t: Tracker, private readonly scene: THREE.Object3D, private readonly loadout: Loadout) {
     this.group.name = 'fp-arms'
     this.group.matrixAutoUpdate = false
@@ -90,7 +94,7 @@ export class FpArms {
     const meshes: THREE.SkinnedMesh[] = []
     c.root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh) })
     for (const m of meshes) { const g = armsOnly(m); if (g) { m.geometry = g; this.t.track(g) } else m.visible = false }
-    applySkin(c.root, tier)
+    applySkin(c.root, tier, { grime: true })
     c.root.traverse((o) => { o.frustumCulled = false; o.castShadow = false })
     c.root.rotation.y = Math.PI // the body faces +z; the view looks down -z
     this.group.add(c.root)
@@ -110,7 +114,7 @@ export class FpArms {
   }
 
   /** Follow the camera, ease the hold through a swing (k: 0..1 of the swing, or < 0), reach and close the hands. */
-  update(dt: number, cam: THREE.Camera, swingK: number): void {
+  update(dt: number, cam: THREE.Camera, swingK: number, stamina = 1, health = 1): void {
     if (!this.c) return
     cam.updateMatrixWorld()
     this.group.matrix.copy(cam.matrixWorld)
@@ -124,7 +128,15 @@ export class FpArms {
         : swingK < k2 ? lerpPose(FP.raised, FP.through, ease((swingK - k1) / (k2 - k1)))
           : lerpPose(FP.through, ready, ease((swingK - k2) / (k3 - k2)))
     }
+    // alive: the breath and any shake move the whole hold (the off-hand item too)
+    const life = (this.lastLife = this.life.update(dt, stamina, health))
+    const live = (p: HoldPose): HoldPose => ({
+      ...p, at: p.at.map((v, i) => v + life.move[i]),
+      up: [p.up[0] + life.turn[1], p.up[1], p.up[2] + life.turn[0]],
+    })
+    hold = live(hold)
     this.holding.poses.main = hold
+    if (this.loadout.left) this.holding.poses.left = live(FP.holds[this.loadout.left])
     // the shoulders where they belong this frame (the clip moves them), then toward the anchor grip if it's too far
     const c = this.c, inv = this.group.matrixWorld.clone().invert()
     const sh = (s: string) => c.bones.get(`upperarm_${s}`)!.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv)
@@ -144,6 +156,17 @@ export class FpArms {
     }
     if (pull.lengthSq() > 0) { c.root.position.add(pull); c.root.updateMatrixWorld(true) }
     this.holding.update()
+    // then each hand's fingers tighten and loosen a little on what they hold
+    for (const s of ['l', 'r'] as const) {
+      if (!this.holds(s)) continue
+      for (const f of FINGER_NAMES) this.holding.rig.nudge(s, f, life.curl[s][f])
+      this.holding.rig.nudge(s, 'thumb', life.curl[s].thumb)
+    }
+  }
+
+  /** Whether hand `s` holds something (a hand with nothing in it keeps its clip pose). */
+  private holds(s: 'l' | 'r'): boolean {
+    return !!this.holding.main.grips[s] || (s === 'l' && !!this.holding.left)
   }
 
   /** Blade base and tip in world space. */

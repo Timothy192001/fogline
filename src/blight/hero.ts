@@ -113,9 +113,9 @@ export class Hero {
   }
 
   /** First person: after the camera is set, the arms follow it (and the blade that hits is theirs). */
-  fpUpdate(dt: number, cam: THREE.Camera): void {
+  fpUpdate(dt: number, cam: THREE.Camera, stamina = 1, health = 1): void {
     if (!this.fp) return
-    this.fp.update(dt, cam, this.swingT >= 0 ? this.swingT / this.swingLen : -1)
+    this.fp.update(dt, cam, this.swingT >= 0 ? this.swingT / this.swingLen : -1, stamina, health)
     this.prevBase.copy(this.base); this.prevTip.copy(this.tip)
     this.fp.edge(this.base, this.tip)
   }

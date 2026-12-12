@@ -193,6 +193,16 @@ export class HandRig {
     return out
   }
 
+  /** Bend a finger (or the thumb) a little further than it is now (rad, shared over its joints: more at the knuckle). */
+  nudge(s: 'l' | 'r', f: Finger | 'thumb', rad: number): void {
+    const side = this.sides[s]
+    if (!side || !rad) return
+    const joints = f === 'thumb' ? side.thumb : side.fingers[f]
+    const share = [0.5, 0.3, 0.2]
+    joints.forEach((j, i) => j.bone.quaternion.multiply(_q2.setFromAxisAngle(j.axis, rad * (share[i] ?? 0.2))))
+    joints[0]?.bone.updateMatrixWorld(true)
+  }
+
   /** How far each fingertip ends from the grip's surface (m; negative = sunk in). For the bench and tests. */
   gaps(s: 'l' | 'r', g: ReturnType<typeof HandRig.world>): Record<string, number> {
     const side = this.sides[s], out: Record<string, number> = {}
