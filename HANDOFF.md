@@ -1809,3 +1809,4 @@ Things Tim can change easily (genre):
   `fogline.chronicle.v1`). Each mode saves `{ version, data }` through `GenreSlot`; raise `version` and add a `steps` entry to change a shape.
 - Era packs (weapons, wall buys, box odds, perks, upgrade, dead) for ww2/modern/medieval: `WW2`, `MODERN`, `MEDIEVAL` in
   `src/genre/eras.ts`. The ww1 pack is read from Fogline's own tables: change those, not WW1. Pay for new eras: `ERA_PAY`.
+- World clock for Endure/Holdfast: `CLOCK` in `src/genre/clock.ts` (60 real s per game hour, day 06:00, night 21:00, 45 s dusk/dawn).
