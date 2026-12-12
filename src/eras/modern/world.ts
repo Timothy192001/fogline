@@ -20,6 +20,8 @@ import { Crew } from './crew.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
 import { newCampaign, dawn, omenEffect, type HoldfastSave } from './campaign.ts'
 import { DayScreen } from './dayui.ts'
+import { HOLDFAST_SOUND, type SoundEvent } from './sounds.ts'
+import { alive, type Dead as TownDead } from './deadsim.ts'
 import { HOLDFAST_DIFFICULTY, type Difficulty } from './swarms.ts'
 import { nestsLeft } from './outposts.ts'
 import { TownFight } from './townfight.ts'
@@ -79,6 +81,10 @@ export class HoldfastWorld {
   private ended = false
   /** Tonight's omens (all 1 by day). */
   private omen = { jamMul: 1, zombieSpeedMul: 1, lootMul: 1 }
+  /** G1: the Pursuit level last frame (a rise is a Nightrunner's shriek) and whether a swarm was walking. */
+  private pursuitWas = 0
+  private swarmWas = false
+  private biteAt = -9
   ready = false
   readonly lights: TownLights
   /** Clock seconds (src/genre/clock.ts). Day 1 starts at 09:00; ?hour=22 starts at that hour (screenshots). */
@@ -123,6 +129,7 @@ export class HoldfastWorld {
       heat: this.heat, rnd: Math.random, say: (l) => this.toast(l), onKill: (d) => this.onKill(d),
       kit: this.save.kit, blast: (x, z) => this.swarm.blast(x, z),
       omens: () => this.omen,
+      sound: (n, x, z) => this.sound(n, x, z),
       turrets: () => this.save.placed.filter((p) => p.id === 'turret' && p.done).map((p) => ({ x: p.x, z: p.z })), powered: () => this.save.colony.power,
     }, t)
     this.night = new NightWatch({
@@ -201,6 +208,7 @@ export class HoldfastWorld {
     this.status.className = 'genre-status'
     this.status.style.cssText = 'position:fixed;left:50%;bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));transform:translateX(-50%);max-width:70vw;text-align:center;color:#f0e8d4;font:13px system-ui,sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4;white-space:pre-line'
     ui.append(this.status)
+    t.later(() => app.sound.stop())
     t.later(() => { app.input.showTouch(false); app.input.showUse(false); app.input.releaseMouse(); app.input.enabled = true })
     this.day = new DayScreen({
       ui, save: () => this.save, nextSwarm: () => this.swarm.next(this.clock),
@@ -280,6 +288,9 @@ export class HoldfastWorld {
     if (this.toastT <= 0) this.status.textContent = [craftLine, prog, carried ? `Carrying ${carried}${this.scav.rucksack ? ' · heavy' : ''}` : '', !prog && !carried ? block : ''].filter(Boolean).join('\n')
 
     this.survivor.update(live ? dt : dt * 0.5, this.player)
+    // G1: groans from the nearest dead, and the music: calm, or the fight layer for a swarm, a chase or a crowd
+    const nearDead = this.nearestDead(), crowd = this.fight.dead.reduce((n, d) => n + (alive(d) && Math.abs(d.x - px) < 20 && Math.abs(d.z - pz) < 20 ? 1 : 0), 0)
+    this.app.sound.update(dt, this.app.stage.camera, { swarm: !!this.swarm.current, pursuit: this.pursuitWas, near: crowd, night, down: false }, nearDead, Math.random)
     const cam = this.app.stage.camera
     if (this.view) { cam.position.set(this.view.x, this.view.y, this.view.z); cam.lookAt(this.view.lx, this.view.ly, this.view.lz) }
     else this.survivor.camera(cam, this.player, this.walk.boxes)
@@ -294,6 +305,10 @@ export class HoldfastWorld {
     const night = isNight(this.clock)
     const aim = { x: this.player.pos.x, z: this.player.pos.z, yaw: Math.atan2(-Math.sin(this.player.yaw), -Math.cos(this.player.yaw)) }
     const lvl = this.night.update(dt, night, aim, this.survivor.hand(this.handV))
+    // G1: a Nightrunner shrieks when the chase grows; the siren when a swarm walks in
+    if (lvl > this.pursuitWas) { const r = this.nearestDead((d) => d.kind === 'nightrunner'); this.sound('shriek', r?.x ?? this.player.pos.x, r?.z ?? this.player.pos.z) }
+    this.pursuitWas = lvl
+    if (!!this.swarm.current !== this.swarmWas) { this.swarmWas = !!this.swarm.current; if (this.swarmWas) this.sound('siren') }
     this.fight.note = lvl ? `Pursuit ${'▲'.repeat(lvl)}${'△'.repeat(4 - lvl)}` : night && this.night.torchOn ? 'UV torch on' : ''
     const down = this.fight.update(dt, c, { live, player: this.player, cam: this.app.stage.camera, boxes: this.deadBoxes, night, survivor: this.survivor, lit: this.night.litFn(night, aim) })
     if (!down) return
@@ -330,6 +345,21 @@ export class HoldfastWorld {
     const t = skipToDawn(this.clock)
     this.swarm.debugHoldUntil(t)
     this.clock = t
+  }
+
+  /** G1: one of sounds.ts's events ('gun' is the gun in your hands). */
+  sound(n: SoundEvent, x?: number, z?: number): void {
+    if (n === 'bite') { if (this.time - this.biteAt < HOLDFAST_SOUND.biteEverySec) return; this.biteAt = this.time }
+    const name = n === 'gun' ? HOLDFAST_SOUND.guns[this.fight.gun] : HOLDFAST_SOUND[n]
+    this.app.sound.play(name, x, z)
+  }
+
+  /** The nearest living dead (optionally of one sort) and how far. */
+  private nearestDead(f: (d: TownDead) => boolean = () => true): { x: number; z: number; d: number } | null {
+    let best: { x: number; z: number; d: number } | null = null
+    const px = this.player.pos.x, pz = this.player.pos.z
+    for (const d of this.fight.dead) if (alive(d) && f(d)) { const k = Math.hypot(d.x - px, d.z - pz); if (!best || k < best.d) best = { x: d.x, z: d.z, d: k } }
+    return best
   }
 
   /** A finished Workshop within reach (C14: crafting). */

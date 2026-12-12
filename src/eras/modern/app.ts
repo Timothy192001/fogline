@@ -7,6 +7,7 @@ import { settings } from '../../engine/settings.ts'
 import { setCheapShadows } from '../../engine/character.ts'
 import type { ModeHost } from '../../genre/placeholder.ts'
 import { HoldfastWorld } from './world.ts'
+import { HoldfastSound } from './soundui.ts'
 import { GenreSlot } from '../../genre/save.ts'
 import { HOLDFAST_SLOT, type HoldfastSave } from './campaign.ts'
 import { HOLDFAST_DIFFICULTY, type Difficulty } from './swarms.ts'
@@ -25,6 +26,8 @@ export class HoldfastApp {
   readonly tier: 'low' | 'medium' | 'high'
 
   readonly host: ModeHost
+  /** G1: Holdfast's sound (code-made, one for the page's life). */
+  readonly sound = new HoldfastSound()
   /** C17: the campaign save (fogline.holdfast.v1). */
   readonly slot: GenreSlot<HoldfastSave>
   private pick: Difficulty = HOLDFAST_START.difficulty
