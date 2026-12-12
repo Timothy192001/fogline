@@ -74,7 +74,7 @@ import { WAVES } from './rules/waves.ts'
 
 export { DOWN } from './rules/player.ts'
 /** The fog's colour at dawn (the Signal Quest's ending). */
-const DAWN = new THREE.Color(0xb8a48a)
+const DAWN = new THREE.Color(0xa08a72) // Step 96: a warmer grey
 /** Last Stand's starting kit, and what using things does until wounds and needs exist (Step 58). Tim: change these. */
 const STARTING_KIT: [ItemId, number][] = [['bandage', 3], ['ration', 2], ['water', 1], ['rifleRounds', 20]]
 const USE = { bandage: 20, medicine: 45 }
@@ -138,6 +138,8 @@ import { SKILL, SKILLS, SKILL_IDS, newSkills, loadSkills, levelOf, toNext, learn
 import { TURNING, treatBitten } from './rules/turning.ts'
 import { SEARCHLIGHT } from './rules/searchlight.ts'
 import { Searchlight } from './searchlight.ts'
+import { FogLight } from './foglight.ts' // Step 96
+import { dawnFog } from './rules/foglight.ts'
 import { ORDERS, ORDER_IDS, nearest, ahead, followSpot, orderLabels, type OrderId } from './rules/orders.ts'
 import { TRAITS, rollPerson, sectionEffects, newManDue, loadPeople, manEffects, swapWith, nextMan, MY_SHARP_SWAY, type Person } from './rules/people.ts'
 import { NERVE, settle, drift, jolt, dawnNerve, nerveEffects, nerveWord, loadNerve, type NerveEffects } from './rules/nerve.ts'
@@ -406,6 +408,8 @@ export class Game {
   private menTreated: string[] = []
   /** Step 79: the lookout's searchlight; you're working its crank; it was on tonight (Last Stand: fuel at dawn). */
   searchlight!: Searchlight
+  /** Step 96: the fog wall each round, dawn's lifting fog and warm light. */
+  fogLight!: FogLight
   lightCtl = false
   private lightUsed = false
   /** Step 80: defences placed on the day screen (the campaign's list), what draws them, and the third mounted gun. */
@@ -1196,6 +1200,7 @@ export class Game {
     this.look = new Look(this.stage, this.map, this.perf.tier) // graphics pass
     this.atmo = new Atmosphere(this.stage.scene, this.map.lanterns)
     this.atmo.setTier(this.perf.tier)
+    this.fogLight = new FogLight(this.stage.scene, () => this.perf.tier) // Step 96
     this.applyRain()
     this.fires = new Fires(this.stage.scene, this.map.lanterns)
     this.fires.setTier(this.perf.tier)
@@ -1695,6 +1700,7 @@ export class Game {
     this.atmo.thickness = (1 + this.horde.gloom * 0.8) * (this.state.mode === 'stand' && this.campaign ? WEATHER[this.weather].fog : 1)
     if (this.runs.daily && !this.fogOff) { this.atmo.thickness *= this.runs.daily.fog; (this.stage.scene.fog as THREE.FogExp2).density *= this.runs.daily.fog } // Step 89: the day's fog
     this.atmo.busy = !this.horde.inBreak
+    this.fogLight.update(dt, this.stage.scene, { hold: this.state.mode === 'hold' && this.started, wave: this.horde.wave, inBreak: this.horde.inBreak, stand: this.state.mode === 'stand' && !!this.campaign && this.dawnT < 0, nightT: this.nightT, signalK: this.dawnT >= 0 ? dawnLift(this.dawnT) : 0, off: this.fogOff, flare: this.atmo.flareLevel }) // Step 96: the fog wall, dawn
     this.sound.update(dt, {
       zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded, climbing: this.player.climbing, hp: this.downed ? 6 : this.hp, winded: this.stamina.winded,
       inWave: !this.horde.inBreak, cam: this.stage.camera, onBoom: (k) => { this.player.shake(k); this.squad.blast(k) },
@@ -2771,11 +2777,12 @@ export class Game {
     this.dawnT += dt
     const k = dawnLift(this.dawnT)
     const fog = this.stage.scene.fog as THREE.FogExp2, st = this.stage
-    fog.density *= 1 - 0.85 * k
+    fog.density *= dawnFog(k, true).mul // Step 96: the lift is in rules/foglight.ts
     fog.color.copy(this.fogBase).lerp(DAWN, k * 0.7)
+    this.fogLight.dawn(st, k) // Step 96: low warm light; puts the night back at the end
     if (st.scene.background instanceof THREE.Color) st.scene.background.copy(fog.color)
-    st.hemi.intensity *= 1 + 0.8 * k; st.sun.intensity *= 1 + 0.8 * k
-    if (this.dawnT > SIGNAL.liftIn + SIGNAL.liftSecs + SIGNAL.liftOut) { this.dawnT = -1; fog.color.copy(this.fogBase); if (st.scene.background instanceof THREE.Color) st.scene.background.copy(this.fogBase) }
+    st.hemi.intensity *= 1 + 0.5 * k; st.sun.intensity *= 1 + 0.4 * k // Step 96: a little less, the warm light adds to it
+    if (this.dawnT > SIGNAL.liftIn + SIGNAL.liftSecs + SIGNAL.liftOut) { this.dawnT = -1; this.fogLight.dawn(st, 0); fog.color.copy(this.fogBase); if (st.scene.background instanceof THREE.Color) st.scene.background.copy(this.fogBase) }
   }
 
   /** Timed drops on or off. */

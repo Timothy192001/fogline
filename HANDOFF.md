@@ -886,6 +886,18 @@ drum), notes scheduled 0.25 s ahead; the recorded music_1 loop follows the bed l
 `Soundscape.musicBed`. game.ts: `music` field and one block after `sound.update`. Debug: `fogline.music.gains()`,
 `fogline.music.mind.levels`, `.fightOn`, `.lastSting`; N, Z, J keys. Mix levels set by measurement, not by ear.
 
+**Fog and light (Step 96):** rules/foglight.ts (+test): `FOGLIGHT` (wall: from/to z, rollSec, settleSec, density bump,
+round strength, puffs per tier, sizes, opacity; stand: walls at shares of the night, smallFog; beams: gain from fog,
+searchlight / lens / flare shaft brightness, fade; dawn: lift, signal light and mix, rise), `wallAt`, `roundStrength`,
+`standWall`, `smallHoursFog`, `dawnFog`, `beamGain`, `beamFade`. game/foglight.ts `FogLight` (game.fogLight): the wall
+(one instanced draw of soft puffs, fades out within 14 m of the camera), started each round (Hold) or by the night
+clock (Last Stand), thickens the scene fog after every other fog setting (Daily fog included); at dawn the band rises
+and thins; `dawn(stage, k)` gives the Signal Quest ending warm light and restores everything at k=0. searchlight.ts:
+beam fades, follows fog density, fog ripples, lens glow; fixed the cone opening backwards. atmosphere.ts: flare light
+shaft. rules/night.ts `STAND_DAWN`: low warm light. At most 3 extra draws, only while active. Zombie sight reads scene
+fog, so it shortens a little while a wall arrives. Test: `fogline.fogLight.wallT = 8`, `.state`, `.tune` (live table),
+`fogline.generator.power.start()`, `fogline.atmo.launchFlare()`, `fogline.dawnT = 5`, `?mode=stand` + `fogline.nightT = 696`.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -982,6 +994,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Fog wall, Last Stand fog, beams and dawn: `FOGLIGHT` (src/game/rules/foglight.ts); Last Stand dawn colours: `STAND_DAWN` (src/game/rules/night.ts).
 - Music: how loud each layer is per scene, what brings the drums in and out, fade speed, extra tension, tempo, stingers: `MUSIC` (src/game/rules/music.ts); layer loudness, chords and drum pattern: `MUSIC_MIX` (src/game/music.ts).
 - New cue sounds (which sound, volume, pitch, reach, least gap; the dawn phone's delay): `CUES` (src/game/cues.ts); Signal Quest radio static: `RADIO` (src/game/signal.ts).
 - Daily Challenge difficulty, fog range and the reshuffle word: `DAILY` (src/game/rules/daily.ts); top ten size, days of daily bests, Start at round 10 (round, unlock, Pay): `RUNS`, `START_AT` (src/game/rules/runs.ts).

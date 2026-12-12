@@ -77,15 +77,16 @@ export const STAND_DUSK: SkyLook = {
   glow: [0.6, 0.32, 0.2], cloudLit: [0.4, 0.28, 0.24], cloudShade: [0.12, 0.11, 0.12],
 }
 
-/** Dawn in the line (new preset, Step 57): a cold grey-rose light coming up behind the fog. */
+/** Dawn in the line (Step 57; Step 96 made it a low warm light): the sun just under the cloud deck, a warm band on
+ *  the horizon, the fog going a warm grey as it lifts. Still dim: it's barely morning. */
 export const STAND_DAWN: SkyLook = {
   ...SKIES.fogline,
   name: 'Last Stand dawn',
-  sunColor: 0xd8c2b0, sunIntensity: 3.4,
-  hemiSky: 0x8c8a90, hemiGround: 0x3e3630, hemiIntensity: 3.0, envIntensity: 0.55,
-  fogColor: 0x77706a, exposure: 1.35,
-  horizon: [0.55, 0.46, 0.42], mid: [0.34, 0.33, 0.36], zenith: [0.16, 0.17, 0.21],
-  glow: [0.75, 0.55, 0.45], cloudLit: [0.55, 0.47, 0.44], cloudShade: [0.22, 0.21, 0.23],
+  sunColor: 0xd6a486, sunIntensity: 3.4,
+  hemiSky: 0x8a8480, hemiGround: 0x44362a, hemiIntensity: 3.0, envIntensity: 0.55,
+  fogColor: 0x746a5e, exposure: 1.35,
+  horizon: [0.66, 0.46, 0.33], mid: [0.36, 0.33, 0.34], zenith: [0.16, 0.17, 0.21],
+  glow: [0.95, 0.6, 0.36], cloudLit: [0.66, 0.5, 0.4], cloudShade: [0.22, 0.2, 0.21],
   haze: 0.9,
 }
 

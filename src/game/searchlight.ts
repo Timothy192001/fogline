@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { SEARCHLIGHT, inBeam, sweepAt, dirTo } from './rules/searchlight.ts'
 import { T, outsideHeight } from './map.ts'
+import { FOGLIGHT, beamFade, beamGain } from './rules/foglight.ts' // Step 96: the beam through the fog
 import type { Zombie } from './zombie.ts'
 
 const MAX_MARKS = 24
@@ -17,6 +18,17 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number, c
   for (let i = 0; i < n; i++) { const k = 0.85 + ((i * 7919) % 13) / 60; col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
   return g
+}
+
+/** A soft round glow for the lens (drawn once). */
+function lensTexture(): THREE.Texture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const x = c.getContext('2d')!
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32)
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.15, 'rgba(255,255,255,0.55)'); g.addColorStop(0.5, 'rgba(255,255,255,0.12)'); g.addColorStop(1, 'rgba(255,255,255,0)')
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64)
+  return new THREE.CanvasTexture(c)
 }
 
 export class Searchlight {
@@ -34,8 +46,13 @@ export class Searchlight {
   private markT = new Map<Zombie, number>()
   private time = 0
   private dir = new THREE.Vector3(0, 0, -1)
+  private scene: THREE.Scene
+  /** Step 96: the lens's soft glow (seen from the field and the line), and the beam's level (fades, never flashes). */
+  private lens: THREE.Sprite
+  private level = 0
 
   constructor(scene: THREE.Scene) {
+    this.scene = scene
     const S = SEARCHLIGHT
     const gz = T.back + S.behind, gy = outsideHeight(S.x, gz)
     this.lamp = new THREE.Vector3(S.x, gy + S.lampY, gz)
@@ -72,12 +89,13 @@ export class Searchlight {
     this.light.target.position.set(S.x, 0, -30)
     // the beam: an open cone, apex at the lamp, soft at the edges and fading along its length
     const len = S.range * 0.7, r = Math.tan(S.angle) * len
-    const cg = new THREE.ConeGeometry(r, len, 28, 1, true).translate(0, -len / 2, 0).rotateX(-Math.PI / 2) // apex at 0, opening along -z
+    const cg = new THREE.ConeGeometry(r, len, 28, 1, true).translate(0, -len / 2, 0).rotateX(-Math.PI / 2) // apex at 0, opening along +z (Step 96: it said -z, so the beam shone backwards)
     const cm = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      uniforms: { uOn: { value: 0 }, uLen: { value: len } },
-      vertexShader: 'varying float vAlong; varying vec3 vN; varying vec3 vV; void main(){ vAlong = -position.z; vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'uniform float uOn; uniform float uLen; varying float vAlong; varying vec3 vN; varying vec3 vV; void main(){ float edge = pow(abs(dot(normalize(vN), normalize(vV))), 2.0); float fade = pow(1.0 - clamp(vAlong / uLen, 0.0, 1.0), 1.6); gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * edge * fade * 0.22 * uOn, 1.0); }',
+      uniforms: { uOn: { value: 0 }, uLen: { value: len }, uTime: { value: 0 } },
+      // Step 96: fog drifting through the beam (slow world-space ripples), brighter in thicker fog (uOn carries the gain)
+      vertexShader: 'varying float vAlong; varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ vAlong = position.z; vW = (modelMatrix * vec4(position,1.0)).xyz; vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform float uOn; uniform float uLen; uniform float uTime; varying float vAlong; varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ float edge = pow(abs(dot(normalize(vN), normalize(vV))), 2.0); float fade = pow(1.0 - clamp(vAlong / uLen, 0.0, 1.0), 1.6); float drift = 0.75 + 0.25 * sin(vW.x * 0.21 + vW.z * 0.13 + uTime * 0.6) * sin(vW.y * 0.5 - vW.z * 0.07 + uTime * 0.37); float near = smoothstep(0.0, 3.0, vAlong); gl_FragColor = vec4(vec3(1.0, 0.95, 0.82) * edge * fade * drift * (0.35 + 0.65 * near) * uOn, 1.0); }',
     })
     this.cone = new THREE.Mesh(cg, cm)
     this.cone.position.copy(this.lamp)
@@ -94,7 +112,12 @@ export class Searchlight {
     })
     this.marks = new THREE.Points(pg, pm)
     this.marks.frustumCulled = false
-    this.group.add(tower, crank, this.drum, this.light, this.light.target, this.cone, this.marks)
+    // Step 96: the lens's glow, a soft additive sprite (drawn over the fog so you can see where the light comes from)
+    this.lens = new THREE.Sprite(new THREE.SpriteMaterial({ map: lensTexture(), color: 0xfff0d0, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0 }))
+    this.lens.scale.setScalar(FOGLIGHT.beams.lens.size)
+    this.lens.position.copy(this.lamp)
+    this.lens.visible = false
+    this.group.add(tower, crank, this.drum, this.light, this.light.target, this.cone, this.marks, this.lens)
     scene.add(this.group)
   }
 
@@ -110,12 +133,19 @@ export class Searchlight {
     this.dir.set(d.x, d.y, d.z)
     this.light.target.position.copy(this.target)
     this.light.target.updateMatrixWorld()
-    this.light.intensity = on ? SEARCHLIGHT.intensity : 0
-    this.cone.visible = on
-    ;(this.cone.material as THREE.ShaderMaterial).uniforms.uOn!.value = on ? 1 : 0
-    this.cone.lookAt(this.cone.position.clone().sub(this.dir)) // the cone opens along its -z: look the other way
+    // Step 96: the beam fades up and down (no flash) and shows more in thick fog
+    this.level = beamFade(this.level, on ? 1 : 0, dt)
+    const B = FOGLIGHT.beams, gain = beamGain((this.scene.fog as THREE.FogExp2 | null)?.density ?? B.ref)
+    this.light.intensity = SEARCHLIGHT.intensity * this.level
+    this.cone.visible = this.level > 0
+    const cu = (this.cone.material as THREE.ShaderMaterial).uniforms
+    cu.uOn!.value = this.level * gain * B.search; cu.uTime!.value = this.time
+    this.lens.visible = this.level > 0
+    this.lens.position.copy(this.lamp).addScaledVector(this.dir, 0.35)
+    ;(this.lens.material as THREE.SpriteMaterial).opacity = this.level * B.lens.glow * Math.min(1.2, gain)
+    this.cone.lookAt(this.cone.position.clone().add(this.dir)) // the cone opens along its +z (Step 96 fix)
     this.drum.lookAt(this.drum.position.clone().sub(this.dir))
-    ;(this.drum.material as THREE.MeshStandardMaterial).emissiveIntensity = on ? 2 : 0
+    ;(this.drum.material as THREE.MeshStandardMaterial).emissiveIntensity = 2 * this.level
     // the zombies it falls on
     const chest = new THREE.Vector3()
     for (const [z, t] of this.markT) { const n = t - dt; if (n <= 0 || !z.alive) this.markT.delete(z); else this.markT.set(z, n) }

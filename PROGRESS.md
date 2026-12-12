@@ -100,12 +100,12 @@ Next up: Step 90: HUD pass (Steps 94 and up partly done in parallel: see rows)
 | 93 | Phone layout pass | TODO | | |
 | 94 | Sounds for the new systems | DONE | see git log | 11 code-made sounds in sfx.ts (chime, buzz, rip, grind, pickup, burst, gasbag, static, fuse, build, medal) + cues.ts (+test) playing bus-driven ones; not-enough-Pay buzzes everywhere (trap and mine buys were silent); audit of every listed action in HANDOFF (most already had sounds). Audio download unchanged: 1.98 MB (176 files), under 3 MB. Headless (Hold + ?mode=stand): every new sound decodes; chime, pickup, Gasbag burst, rip, static, grind, buzz, medal, fuse, dawn ring, build all played on their events; no console errors. Merged before Steps 90-93 (independent of them) |
 | 95 | Music that follows the fight | NEEDS PHONE TEST | see git log | PHONE: play a wave with Music at about 70%: drums should come in when many zombies are close, nothing should cut in or out suddenly, and the Music slider should change all of it. rules/music.ts (+test: smooth, no flicker, stingers, pause, game over) picks five layer levels (bed, calm, tense, fight, boss) with capped fade speeds and on/off hysteresis for the fight layer; music.ts plays code-made Web Audio layers + original round start / end stingers through the mixer's music bus; the recorded loop follows the bed level. Headless (Hold + Last Stand): largest layer change 0.033 per 0.25 s, stingers at wave start / end, fight in with the crowd, boss up and out, tense in the small hours; no console errors |
-| 96 | Fog and light pass | TODO | | |
+| 96 | Fog and light pass | NEEDS PHONE TEST | see git log | PHONE: start a Hold the Line round: the fog wall rolling in should read as fog (not a flat sheet) without dropping the frame rate; start the generator and check the searchlight beam. rules/foglight.ts (+test) + foglight.ts: a fog wall (one instanced draw, 16/30/44 puffs by tier) rolls in over 18 s, settles over 12 s, scene fog up to +35% as it arrives, stronger in later rounds; Last Stand walls at dusk and the small hours (+22% fog till dawn); searchlight beam with drifting fog and lens glow, flare light shafts (fade, never flash, brighter in thicker fog); low warm dawn with lifting fog (Last Stand, Signal Quest). Fixed Step 79's searchlight cone pointing backwards. 9 shots in reference/look/ next to reference/baseline/: still dark green-grey with warm fires. Perf passed (mid5 478k / 258) |
 | 97 | Performance pass | TODO | | |
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 91/100
+Done: 92/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

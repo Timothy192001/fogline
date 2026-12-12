@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { bus, NOISE } from './events.ts'
 import type { ConcreteTier } from '../engine/perf.ts'
 import { T, outsideHeight } from './map.ts'
+import { FOGLIGHT, beamGain } from './rules/foglight.ts' // Step 96: the flare's light through the fog
 
 export function softTexture(seed: number): THREE.Texture {
   // a soft, lumpy cloud puff (drawn once into a canvas)
@@ -149,10 +150,27 @@ const FLARE_POWER = 420
 
 interface Flare { t: number; life: number; x: number; z: number; y: number; vy: number }
 
+/** Step 96: the flare's light falling through the fog, an open cone from the flare to the ground (one additive draw,
+ *  only while a flare burns). Soft at its edges, brightest near the flare, with fog drifting through it. */
+function makeShaft(): THREE.Mesh {
+  const g = new THREE.ConeGeometry(0.5, 1, 24, 1, true).translate(0, -0.5, 0) // apex at 0, opening down to y = -1
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { uLevel: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: 'varying float vDown; varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ vDown = -position.y; vW = (modelMatrix * vec4(position,1.0)).xyz; vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform float uLevel; uniform float uTime; varying float vDown; varying vec3 vN; varying vec3 vV; varying vec3 vW; void main(){ float edge = pow(abs(dot(normalize(vN), normalize(vV))), 2.5); float fall = pow(1.0 - clamp(vDown, 0.0, 1.0), 1.3) * smoothstep(0.0, 0.06, vDown); float drift = 0.7 + 0.3 * sin(vW.x * 0.17 + vW.y * 0.23 + uTime * 0.5) * sin(vW.z * 0.19 - vW.y * 0.11 - uTime * 0.31); gl_FragColor = vec4(vec3(1.0, 0.9, 0.74) * edge * fall * drift * uLevel, 1.0); }',
+  })
+  const mesh = new THREE.Mesh(g, m)
+  mesh.frustumCulled = false
+  mesh.visible = false
+  return mesh
+}
+
 export class Atmosphere {
   private fog: Billboards
   private glows: Billboards
   private flareGlow: Billboards
+  private shaft: THREE.Mesh
   private rain: THREE.LineSegments
   readonly flareLight: THREE.PointLight
   private flare: Flare | null = null
@@ -194,6 +212,8 @@ export class Atmosphere {
     this.flareLight = new THREE.PointLight(0xffe2b0, 0, 90, 1.4)
     this.flareLight.castShadow = false
     scene.add(this.flareLight)
+    this.shaft = makeShaft()
+    scene.add(this.shaft)
     this.rain = makeRain(2600)
     scene.add(this.rain)
   }
@@ -246,7 +266,14 @@ export class Atmosphere {
       this.flareGlow.set(0, p, 3, 3, 0, 0, lit * flick)
       this.flareGlow.set(1, p, 40, 40, 0, 0, lit * 0.35)
       this.flareGlow.mat.uniforms.uOpacity.value = 1
-      if (f.t > f.life) { this.flare = null; this.flareLight.intensity = 0; this.flareGlow.mat.uniforms.uOpacity.value = 0 }
+      // Step 96: its light falling through the fog (follows the smooth rise and fade, not the flicker)
+      const gy = outsideHeight(f.x, f.z), hgt = Math.max(1, f.y - gy), B = FOGLIGHT.beams
+      this.shaft.visible = lit > 0.002
+      this.shaft.position.set(f.x, f.y, f.z)
+      this.shaft.scale.set(B.flareWidth, hgt, B.flareWidth)
+      const su = (this.shaft.material as THREE.ShaderMaterial).uniforms
+      su.uLevel!.value = lit * B.flare * beamGain(fog.density); su.uTime!.value = this.time
+      if (f.t > f.life) { this.flare = null; this.flareLight.intensity = 0; this.flareGlow.mat.uniforms.uOpacity.value = 0; this.shaft.visible = false }
     }
   }
 
