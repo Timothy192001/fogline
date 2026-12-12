@@ -1755,7 +1755,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
 
-## Realism upgrade (claude/realism, Stages 1-6 merged)
+## Realism upgrade (claude/realism, Stages 1-7 merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1781,6 +1781,8 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - Stage 6 (Blighthold): `src/blight/flow.ts` (FlowField over `village.walk`, `FLOW`), `src/blight/ai.ts` (DeadAI: drift /
   notice / chase, `AI` tuning). `world.ts` updateDead: `this.ai.update(...)` sets steering, `ai.reset(d)` in spawn,
   and each dead's move is passed through `collide.ts slide()` (skipped if it starts inside a box).
+- Stage 7 (Blighthold): `src/blight/firefx.ts` (FireFx: embers as Points, smoke as an InstancedMesh, animated in the
+  shader from `uFxTime`; tuning in `FIREFX`). `world.ts` builds it from `village.torches` and calls `fireFx.update(time)`.
 
 ## Genre plan (claude/genre)
 

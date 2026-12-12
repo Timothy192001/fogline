@@ -16,8 +16,8 @@ stays out of its way: new files where possible, small and marked changes in shar
 | 3 | Surface and material quality | DONE, live | Village surfaces; High back under budget; memory leak fixed |
 | 4 | Better people and zombies (look) | DONE, live | Fogline soldiers and zombies; Blighthold people left to the Blighthold chat (its Steps 29-46) |
 | 5 | Real movement and animation | DONE (part), live | Limp-body deaths on High; new zombie clips wait on a download only Tim can do (UAL2) |
-| 6 | Zombie AI and hordes that move like a crowd | DONE | Blighthold: flow-field paths, no walking through walls, notice beat, rationed thinking |
-| 7 | Atmosphere and post-processing | TODO | |
+| 6 | Zombie AI and hordes that move like a crowd | DONE, live | Blighthold: flow-field paths, no walking through walls, notice beat, rationed thinking |
+| 7 | Atmosphere and post-processing | DONE (part) | Blighthold fires: embers and fire-lit smoke; most of the list already existed or is the Blighthold chat's |
 | 8 | Gore, decals and damage | TODO | |
 | 9 | Final polish, performance pass and credits | TODO | |
 
@@ -276,3 +276,28 @@ the gate and fight (151 swings, the bot was overrun), peak 330k triangles / 155 
 **Not done:** climbing low barricades (Thornwick has none yet to climb) and moaning while they wander (needs sounds;
 Blighthold's audio belongs to the Blighthold chat's plan). Fogline's trench zombies keep their own system
 (steer.ts, waves.ts, perception.ts): the trench has no houses to path round.
+
+## Stage 7: atmosphere and post-processing
+
+**Already in Blighthold before this stage (kept):** height fog, light shafts from fires and moon in the fog on
+High/Ultra and glow sprites on Medium/Low (its Step 19), mild bloom, film grain, colour grade and vignette (Step 23),
+wet ground with reflections (Step 20), ambient occlusion (Step 22), flickering real fire lights (Step 16). Fogline
+already has fog banks, smoke, rain, flares and camera sway (atmosphere.ts, camfeel.ts).
+
+**New: fires that move** (`src/blight/firefx.ts`). Every torch, brazier, the forge and the beacon now sends up
+embers (sparks that rise, wobble, cool from yellow to deep red and wink out, carried by the wind) and smoke (lit
+orange just above the flame, greying as it rises and spreads). All the motion is worked out by the graphics card
+from the clock, so the processor does nothing per frame; two draw calls for the whole village; counts follow the
+tier (Low 0.4x ... Ultra 1.3x). Phone Medium: square 244k / 183, gate 354k / 218 (budget 480k / 270).
+Before/after: `reference/realism/07-atmosphere/before-after.jpg`.
+
+**Left out, and why:**
+- Weather presets (sleet, wind, river fog) and steam breath belong to the Blighthold chat's own Steps 76 and 41.
+- Lens dirt and motion blur: the Blighthold plan's post rule (its Step 23, "KCD II style": no lens flare, minimal
+  post) says no, and each would cost a full-screen pass on phones.
+- Screen-space reflections: Blighthold already reflects torches in puddles with baked probes, which is far cheaper.
+- Heat shimmer: needs a full-screen distortion pass in the Blighthold chat's post pipeline; not worth its cost yet.
+- Depth of field: exists in Blighthold's bench (photo) view only, as the plan asked.
+
+Checks: types clean, 98/98 tests, size ok, Fogline perf passes, memcheck ok (nothing left behind after leaving
+Blighthold five times), Blighthold bot playtest no errors.
