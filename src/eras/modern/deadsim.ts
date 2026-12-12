@@ -48,6 +48,10 @@ export interface Dead extends Member {
   goalX: number; goalZ: number
   /** Seconds left fleeing a light (Nightrunners, C13). */
   flee: number
+  /** Part of a swarm at the walls (siege.ts steers it; it only turns on you when you are right there). */
+  siege: boolean
+  /** Clawing at a wall or the desk this step (it swings without walking). */
+  clawing: boolean
 }
 
 export interface Rect2 { minX: number; maxX: number; minZ: number; maxZ: number }
@@ -58,7 +62,7 @@ export function makeDead(kind: DeadId, x: number, z: number, rnd: () => number, 
   const [a, b] = TOWN_DEAD.speed[kind]
   const m = makeMember(x, z, x, z, a + (b - a) * rnd(), rnd)
   const hp = deadHp(kind) || 2000
-  return { ...m, uid: uid++, kind, hp, max: hp, block, mind: 'idle', homeX: x, homeZ: z, aware: 0, wander: rnd() * 3, swing: 0, cooldown: 0, deadT: -1, goalX: x, goalZ: z, flee: 0 }
+  return { ...m, uid: uid++, kind, hp, max: hp, block, mind: 'idle', homeX: x, homeZ: z, aware: 0, wander: rnd() * 3, swing: 0, cooldown: 0, deadT: -1, goalX: x, goalZ: z, flee: 0, siege: false, clawing: false }
 }
 
 export const alive = (d: Dead): boolean => d.deadT < 0
@@ -115,7 +119,7 @@ export function stepDead(list: Dead[], dt: number, c: DeadCtx): DeadHit[] {
     d.flee = Math.max(0, d.flee - dt)
     const pd = Math.hypot(c.px - d.x, c.pz - d.z)
     // the mind: see you (blind Listeners only hear: hear() below), forget you, or keep to the swarm
-    if (c.visible && d.kind !== 'listener' && pd < sight) { d.aware = TOWN_DEAD.forgetSec; d.mind = 'hunt' }
+    if (c.visible && d.kind !== 'listener' && pd < (d.siege ? TOWN_DEAD.reach * 2.5 : sight)) { d.aware = d.siege ? 2 : TOWN_DEAD.forgetSec; d.mind = 'hunt' }
     if (d.mind === 'hunt') {
       d.aware -= dt
       if (d.aware > 0 && c.visible) { d.tx = c.px; d.tz = c.pz }
@@ -139,7 +143,7 @@ export function stepDead(list: Dead[], dt: number, c: DeadCtx): DeadHit[] {
       if (before > at && d.swing <= at && pd < TOWN_DEAD.reach + 0.35 && c.visible) hits.push({ uid: d.uid, kind: d.kind, damage: TOWN_DEAD.damage[d.kind] })
     } else if (d.mind === 'hunt' && pd < TOWN_DEAD.reach && d.cooldown <= 0 && c.visible) {
       d.swing = TOWN_DEAD.swingSec; d.cooldown = TOWN_DEAD.cooldownSec
-    }
+    } else if (d.clawing && d.cooldown <= 0) { d.swing = TOWN_DEAD.swingSec; d.cooldown = TOWN_DEAD.swingSec + 0.2 }
     // walk (slowly while swinging), away from a light while fleeing
     let dx = d.tx - d.x, dz = d.tz - d.z
     if (d.flee > 0) { dx = d.x - c.px; dz = d.z - c.pz }

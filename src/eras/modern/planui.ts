@@ -33,6 +33,8 @@ export interface PlanHost {
   touch: boolean
   /** Where Plan mode starts (the player). */
   from?: () => { x: number; z: number }
+  /** The yard's wall pieces (C12): a tap near one picks it; Upgrade / Repair act on it. */
+  walls?: { tap(x: number, z: number): string | null; act(a: 'upgrade' | 'repair'): string }
 }
 
 export class PlanMode {
@@ -55,6 +57,8 @@ export class PlanMode {
   private tween = 0
   private pointers = new Map<number, { x: number; y: number; x0: number; y0: number; t0: number }>()
   private pinchD = 0
+  /** A wall piece is picked: the Turn / Build buttons read Upgrade / Repair. */
+  wallMode = false
 
   constructor(h: PlanHost, t: Tracker) {
     this.h = h
@@ -92,7 +96,8 @@ export class PlanMode {
     this.panel.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-b],[data-a]')
       if (!el) return
-      if (el.dataset.b) this.pick(el.dataset.b as BuildingId)
+      if (el.dataset.b) { this.setWallMode(false); this.pick(el.dataset.b as BuildingId) }
+      if (this.wallMode && this.h.walls && (el.dataset.a === 'rotate' || el.dataset.a === 'build')) { this.say(this.h.walls.act(el.dataset.a === 'rotate' ? 'upgrade' : 'repair')); return }
       if (el.dataset.a === 'rotate') { this.rot = this.rot ? 0 : 1; if (this.ghostAt) this.place(this.ghostAt.x, this.ghostAt.z) }
       if (el.dataset.a === 'build') this.confirm()
       if (el.dataset.a === 'cancel') this.cancel()
@@ -173,8 +178,19 @@ export class PlanMode {
     this.say(why ? `Can't build here: ${why}` : `${b.name} here: ${b.materials} materials${b.medicine ? ` + ${b.medicine} medicine` : ''}, ${b.bp} build points. Tap Build.`)
   }
 
-  /** A tap on the ground: an unfinished building there becomes the target; otherwise place the ghost. */
+  private setWallMode(on: boolean): void {
+    this.wallMode = on
+    const r = this.panel.querySelector<HTMLElement>('[data-a=rotate]'), b = this.panel.querySelector<HTMLElement>('[data-a=build]')
+    if (r) r.textContent = on ? 'Upgrade' : 'Turn'
+    if (b) b.textContent = on ? 'Repair' : 'Build'
+  }
+
+  /** A tap on the ground: a wall piece there is picked (C12); an unfinished building there becomes the target;
+   *  otherwise place the ghost. */
   tap(x: number, z: number): void {
+    const wall = this.h.walls?.tap(x, z) ?? null
+    this.setWallMode(!!wall)
+    if (wall) { this.target = null; this.ghost.visible = false; this.ghostAt = null; this.say(wall); return }
     const hit = this.h.save.placed.find((p) => { const f = footprint(p); return !p.done && x >= f.x0 && x <= f.x1 && z >= f.z0 && z <= f.z1 })
     if (hit) {
       this.target = hit

@@ -29,6 +29,8 @@ export interface FightHost {
   heat: HeatMap
   rnd: () => number
   say(line: string): void
+  /** A zombie died (the swarm's piles give way). */
+  onKill?(d: Dead): void
 }
 
 /** Tim: the outpost flag, the nest gas damage (per second inside the cloud), how many from a heat pack or scout. */
@@ -128,6 +130,7 @@ export class TownFight {
     this.hud.textContent = `Health ${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}\n${def.name} ${this.gunner.reloadT > 0 ? 'reloading' : `${this.gunner.mag}/${def.mag}`} · ${roundsLeft(this.gunner, this.h.colony.stock.ammo)} spare`
     this.hud.style.whiteSpace = 'pre'
     this.dot.style.display = o.live ? '' : 'none'
+    this.hud.style.display = o.live || !this.h.ui.querySelector('.genre-plan:not([hidden])') ? '' : 'none'
     return down && o.live
   }
 
@@ -167,7 +170,7 @@ export class TownFight {
     for (const nm of this.nests.list) if (!nm.nest.dead && Math.hypot(nm.x - px, nm.z - pz) < m.reach + 1.8) this.hurtNest(nm.nest, m.damage.torso, nm.x, nm.z)
   }
 
-  private killed(d: Dead): void { this.kills++; void d }
+  private killed(d: Dead): void { this.kills++; this.h.onKill?.(d) }
 
   private hurtNest(n: Nest, dmg: number, x: number, z: number): void {
     const r = hurtNest(n, dmg)

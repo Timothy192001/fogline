@@ -14,6 +14,7 @@ import { Crew } from './crew.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
 import { newCampaign, type HoldfastSave } from './campaign.ts'
 import { TownFight } from './townfight.ts'
+import { SwarmRun } from './swarmui.ts'
 import { PLAYER_HP } from './deadsim.ts'
 import { OUTPOST } from './outposts.ts'
 import { buildingFacts } from './buildings.ts'
@@ -38,6 +39,9 @@ export class HoldfastWorld {
   /** The campaign (Step C17 loads and saves it; until then a fresh one each visit). */
   save: HoldfastSave
   readonly fight: TownFight
+  readonly swarm: SwarmRun
+  /** Colliders the dead use (the gate is shut to them). */
+  deadBoxes: Box[] = []
   private fixedBoxes: Box[]
   readonly roster: Roster
   readonly crew: Crew
@@ -73,7 +77,7 @@ export class HoldfastWorld {
     ground.receiveShadow = true
     this.root.add(ground)
     // Ridgeway's placeholder blockout (Step C2): blocks, the fenced yard, roads (ridgeway.ts, blockout.ts)
-    this.fixedBoxes = buildBlockout(t, this.root)
+    this.fixedBoxes = buildBlockout(t, this.root, (p) => p.kind === 'fence')
     this.lights = new TownLights(app.stage, t, this.root, app.tier)
     const hour = Number(new URLSearchParams(location.search).get('hour'))
     this.clock = timeAt(1, hour >= 0 && hour < 24 && new URLSearchParams(location.search).has('hour') ? hour : 9)
@@ -93,13 +97,15 @@ export class HoldfastWorld {
     this.save = newCampaign(Math.floor(Math.random() * 1e9))
     this.fight = new TownFight({
       root: this.root, ui, renderer: app.stage.renderer, tier: app.tier, colony: this.save.colony, outposts: this.save.outposts, nests: this.save.nests,
-      heat: this.heat, rnd: Math.random, say: (l) => this.toast(l),
+      heat: this.heat, rnd: Math.random, say: (l) => this.toast(l), onKill: (d) => this.swarm.killed(d),
     }, t)
+    this.swarm = new SwarmRun({ root: this.root, ui, save: this.save, dead: this.fight.dead, rnd: Math.random, say: (l) => this.toast(l), changed: () => this.refreshBoxes() }, t)
     this.plan = new PlanMode({
       camera: app.stage.camera, canvas: app.host.canvas, ui, root: this.root, save: this.save, touch: app.input.touch,
       areas: () => [HOLDFAST.yard, ...this.fight.outpostAreas()], from: () => ({ x: this.player.pos.x, z: this.player.pos.z }),
       onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse(); if (this.roster) this.roster.btn.hidden = open },
-      onChange: () => { this.walk.boxes = [...this.fixedBoxes, ...this.plan.boxes()] },
+      onChange: () => this.refreshBoxes(),
+      walls: { tap: (x, z) => this.swarm.tapWall(x, z), act: (a) => this.swarm.wallAct(a) },
     }, t)
     this.crew = new Crew(t, this.root)
     this.roster = new Roster({
@@ -129,7 +135,8 @@ export class HoldfastWorld {
       me: () => this.save.colony.people.find((p) => p.name === this.playing), say: (l) => this.toast(l),
     }, t)
     for (const sp of this.scav.spots) this.fixedBoxes.push({ minX: sp.x - 0.45, maxX: sp.x + 0.45, minZ: sp.z - 0.45, maxZ: sp.z + 0.45, top: 0.8 })
-    this.walk.boxes = [...this.fixedBoxes, ...this.plan.boxes()]
+    this.refreshBoxes()
+    if (new URLSearchParams(location.search).has('debug')) t.on(window, 'keydown', (e) => { if ((e as KeyboardEvent).code === 'KeyJ') this.clock = this.swarm.skipToNext(this.clock) })
     this.status = t.track(document.createElement('div'))
     this.status.className = 'genre-status'
     this.status.style.cssText = 'position:fixed;left:50%;bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));transform:translateX(-50%);max-width:70vw;text-align:center;color:#f0e8d4;font:13px system-ui,sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4;white-space:pre-line'
@@ -186,7 +193,9 @@ export class HoldfastWorld {
   /** The dead, your gun and your health; going down sends you back to the yard, hurt and empty-handed. */
   private fightStep(dt: number, c: ReturnType<HoldfastApp['input']['read']>, live: boolean): void {
     if (!this.fight.view.ready) return
-    const down = this.fight.update(dt, c, { live, player: this.player, cam: this.app.stage.camera, boxes: this.walk.boxes, night: isNight(this.clock), survivor: this.survivor })
+    this.swarm.update(dt, this.clock, { night: isNight(this.clock), playing: this.playing })
+    if (this.swarm.talking) this.hud.hidden = true
+    const down = this.fight.update(dt, c, { live, player: this.player, cam: this.app.stage.camera, boxes: this.deadBoxes, night: isNight(this.clock), survivor: this.survivor })
     if (!down) return
     const me = this.save.colony.people.find((p) => p.name === this.playing)
     if (me) me.injured = Math.min(100, me.injured + PLAYER_HP.downInjury)
@@ -194,6 +203,13 @@ export class HoldfastWorld {
     this.fight.reset()
     this.player.spawn(RIDGEWAY.start.x, RIDGEWAY.start.z, RIDGEWAY.start.yaw)
     this.toast(`You went down. Someone dragged you back to the yard${lost ? ', but what you carried is gone' : ''}.`)
+  }
+
+  /** Colliders: yours (the gate opens for you) and the dead's. */
+  refreshBoxes(): void {
+    const built = this.plan.boxes()
+    this.walk.boxes = [...this.fixedBoxes, ...built, ...this.swarm.boxes(false)]
+    this.deadBoxes = [...this.fixedBoxes, ...built, ...this.swarm.boxes(true)]
   }
 
   /** A line at the bottom for a few seconds. */

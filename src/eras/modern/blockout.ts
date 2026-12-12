@@ -25,11 +25,12 @@ function partGeometry(p: Part): THREE.BufferGeometry {
 }
 
 /** Build the blockout under `root`; returns the collision boxes for the Walkable. */
-export function buildBlockout(t: Tracker, root: THREE.Object3D): Box[] {
+/** `skip`: parts drawn elsewhere (the yard fence is the wall pieces of siege.ts, drawn by swarmui.ts). */
+export function buildBlockout(t: Tracker, root: THREE.Object3D, skip?: (p: Part) => boolean): Box[] {
   const mat = t.track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }))
   const boxes: Box[] = []
   for (const b of BLOCKS) {
-    const parts = blockParts(b)
+    const parts = blockParts(b).filter((p) => !skip?.(p))
     const geos = parts.map(partGeometry)
     const merged = t.track(mergeGeometries(geos)!)
     for (const g of geos) g.dispose()
