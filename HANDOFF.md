@@ -1781,3 +1781,47 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - Stage 6 (Blighthold): `src/blight/flow.ts` (FlowField over `village.walk`, `FLOW`), `src/blight/ai.ts` (DeadAI: drift /
   notice / chase, `AI` tuning). `world.ts` updateDead: `this.ai.update(...)` sets steering, `ai.reset(d)` in spawn,
   and each dead's move is passed through `collide.ts slide()` (skipped if it starts inside a box).
+
+## Genre plan (claude/genre)
+
+Plan: `GENRE_MASTER_PLAN.md`. Progress and "Next up": `GENRE_PROGRESS.md`. A new chat continues with:
+"Read GENRE_MASTER_PLAN.md, HANDOFF.md and GENRE_PROGRESS.md and continue."
+
+Adds the Director (pacing + Omens), Holdfast (modern colony, `?mode=holdfast`), Endure (survival on the WW1 map,
+`?mode=endure`) and the Chronicle (time-travel campaign, `?mode=chronicle`) plus Era Rounds. Unfinished modes stay
+hidden behind `GENRE.showUnfinished = false` (src/genre/modes.ts); `?genre=all` shows them marked "early".
+
+File lanes (plan rule R4):
+- Genre chat owns (creates freely): `src/genre/` (shared rules and parts), `src/director/`, `src/survive/` (Endure),
+  `src/chronicle/`, `src/eras/ww2/`, `src/eras/modern/` (Holdfast), `public/eras/`, `tools/genre/`,
+  `reference/genre/`, `recipes/genre/`, `GENRE_*.md`.
+- Small flagged edits only (commit message says "lane:"; listed below as they happen): `src/main.ts` (routes),
+  `src/game/state.ts` (Mode type), the mode screen file, `src/game/waves.ts` and `src/game/game.ts` (Director hooks,
+  Endure switch), `src/game/rules/*.ts` (new optional parameters with defaults that keep today's behaviour),
+  `tools/sim.ts`, `tools/perf-check.cjs`, `package.json` (new scripts), this section of HANDOFF.md, and a
+  "Genre plan" section of CREDITS.md.
+- Never edited by the genre chat: `src/blight/`, `public/blight/`, `tools/blight/`, `BLIGHTHOLD_*.md` (except the one
+  Step E9 hook, once Blighthold Step 120 is done). Fogline plan Steps 82-100 files while that chat runs.
+- Start gates: Phases D, E and F change the Fogline game itself and wait until PROGRESS.md shows Fogline Steps 82-89
+  done (or Tim says the Fogline chat is stopped).
+
+Lane edits so far:
+- A1: `src/main.ts` route for `?mode=holdfast|chronicle|endure` (lazy imports, loading panel, Back);
+  `src/game/state.ts` Mode adds `'endure'` (modeFromQuery unchanged); `src/engine/menu.ts` (mode screen) takes
+  optional `genreCards` and sends `mode-genre` taps to `onMode`; `src/game/game.ts` passes
+  `visibleModes(genreFlags(location.search))` and skips `medalKeeper.newGame` for 'endure'; `package.json` test runs
+  `tools/genre/no-static-import.mjs`.
+- A6: `package.json` scripts `genre:perf` and `genre:phone`.
+
+Things Tim can change easily (genre):
+- Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
+- Genre save keys: `GENRE_SAVE_KEYS` in `src/genre/save.ts` (`fogline.holdfast.v1`, `fogline.endure.v1`,
+  `fogline.chronicle.v1`). Each mode saves `{ version, data }` through `GenreSlot`; raise `version` and add a `steps` entry to change a shape.
+- Era packs (weapons, wall buys, box odds, perks, upgrade, dead) for ww2/modern/medieval: `WW2`, `MODERN`, `MEDIEVAL` in
+  `src/genre/eras.ts`. The ww1 pack is read from Fogline's own tables: change those, not WW1. Pay for new eras: `ERA_PAY`.
+- World clock for Endure/Holdfast: `CLOCK` in `src/genre/clock.ts` (60 real s per game hour, day 06:00, night 21:00, 45 s dusk/dawn).
+- Crowd near/far: `CROWD` in `src/genre/crowdrules.ts` (near radius 25 m Medium / 18 m Low, 2 m band, 0.25 s fade, 24 / 14 full zombies); look and near-zombie detail distances: `CROWD_LOOK` in `src/genre/crowd.ts`; the bench: `CROWD_BENCH` and `CROWD_BODIES` in `src/genre/crowdbench.ts`.
+- Genre phone budgets: `reference/genre/perf-budget.json` (Medium 350k / 220, Low 180k / 140); the views `reference/genre/perf-views.json`; phone routes in `ROUTES` at the top of `tools/genre/phone.cjs`.
+- Director intensity: `INTENSITY` in `src/director/intensity.ts` (what raises it, decay 6/s after 3 s disengaged).
+- Director pacing: `DIRECTOR` in `src/director/director.ts` (peak 70, sustain 3-5 s, relax 30-45 s, mobs every 90-180 s of 10-18, specials timers, boss deck, spawnMul per state).
+- Omens: `OMEN_CARDS` and `OMENS` in `src/director/omens.ts` (16 cards: name, card line, weight, first night, effect).

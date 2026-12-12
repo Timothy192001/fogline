@@ -1,0 +1,6 @@
+{
+  "note": "Genre plan rule R5: new modes on phone Medium (844x390) in their busiest view stay at or under 350k triangles / 220 draw calls; Low at or under 180k / 140. A view may name its tier.",
+  "medium": { "triangles": 350000, "calls": 220 },
+  "low": { "triangles": 180000, "calls": 140 },
+  "views": {}
+}
