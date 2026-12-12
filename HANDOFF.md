@@ -1825,6 +1825,7 @@ Lane edits so far:
 - src/genre/track.ts (genre-owned): `Tracker.disposed`, so loads that finish after leaving stop.
 - C14: src/genre/eras.ts modern pack now reads its guns from src/eras/modern/arms.ts (genre-owned file; no lane file touched). tools/genre/forge_modern.py + forge_shim/ run tools/forge/ unchanged (the shim swaps trench.outfit at import time inside the forge's own subprocesses, for recipes with a "modern" section only).
 - C14 (lane: package.json): "genre:models" script (tools/genre/model-budget.mjs, the modern models' triangle and size budget).
+- G4 (lane: package.json): "genre:sim" script (tools/genre/holdfast-sim.ts, 100 Holdfast campaigns per difficulty).
 
 Things Tim can change easily (genre):
 - Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
@@ -1868,3 +1869,4 @@ Things Tim can change easily (genre):
 - src/eras/modern/campaign.ts HOLDFAST_OMEN_IDS: which of the Director's omen cards Holdfast deals at dawn for the night ahead (only add a card whose effect Holdfast reads: swarm size, the dead's speed, gun jams, loot). app.ts HOLDFAST_START.difficulty: the difficulty picked on the Holdfast card at first. swarms.ts HOLDFAST_DIFFICULTY: Quiet / Hard / Dire (swarm size, upkeep, prowlers from which day, radio warnings).
 - src/eras/modern/sounds.ts HOLDFAST_SOUND: which code-made sound (any name in src/engine/sfx.ts SFX) each Holdfast gun and event plays (siren for a swarm, howl for a Nightrunner's shriek), how often the nearest dead groan and how often bites sound. HOLDFAST_MUSIC: the calm and fight music layers, their loudest level, how fast they fade, how many dead near you make it a fight.
 - src/eras/modern/plan.ts PLAN.zoomStep: how much one tap of Plan mode's + / - buttons zooms.
+- src/eras/modern/balance.ts STEADY: how the balance sim's steady player plays (kill rates, skill spread, what they bring home, recruits, build order, research); npm run genre:sim prints the win rates, reference/genre/balance.md has the results. swarms.ts GUARDS: guards' kills a second and rounds a kill during a swarm; HOLD.deskMendPerDay / deskPerRepairPt: how much of the Command Desk is patched each dawn; SWARMS.size / finalMul (tuned in G4); SWARM_RUN moved here from swarmui.ts. fight.ts FIGHT.roundsPerAmmo: rounds in a unit of ammo (15). siege.ts SIEGE.deskMul: the desk's share of wall damage (0.3).

@@ -325,6 +325,7 @@ export class HoldfastWorld {
     const report: string[] = []
     while (!this.save.over && dayOf(this.clock) > this.save.colony.day) report.push(...dawn(this.save))
     this.swarm.recal()
+    this.swarm.siege.deskHp = this.save.deskHp // G4: patched up at dawn
     this.crew.sync(this.save.colony.people, this.playing)
     if (!this.save.colony.people.some((p) => p.name === this.playing)) this.playAs('You')
     if (this.save.over) return // the end screen next frame
