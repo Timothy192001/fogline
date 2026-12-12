@@ -17,6 +17,15 @@ export const LOD_FADE = {
 }
 
 /** Which level a distance wants, with hysteresis around the current one. `lod` = [to .lod, to .far, to impostor]. */
+/** Step 45: which figures may be at full detail: the `full` nearest, ranked by distance, with the ones already
+ *  at full detail given `stick` metres' head start so two figures at nearly the same distance don't trade places. */
+export function fullSet(dist: readonly number[], atFull: readonly boolean[], full: number, stick = 1.5): boolean[] {
+  const order = dist.map((d, i) => [d - (atFull[i] ? stick : 0), i] as const).sort((a, b) => a[0] - b[0])
+  const out = dist.map(() => false)
+  for (let k = 0; k < Math.min(full, order.length); k++) out[order[k][1]] = true
+  return out
+}
+
 export function pickLevel(d: number, cur: number, lod: readonly number[]): number {
   if (d <= LOD_FADE.near) return 0
   let lv = 0
@@ -131,12 +140,12 @@ export class CharacterLod {
   /** Whether this figure casts a moon shadow at all (Medium: only the player does; the dead get contact blobs). */
   casts = true
 
-  update(dt: number, distance: number, lod: readonly number[]): void {
+  update(dt: number, distance: number, lod: readonly number[], minLevel = 0): void {
     this.catchUp()
     // setDetail (engine) and late-loading levels turn the full model's shadow back on: keep it off when this figure casts none
     if (!this.casts) { const d = this.c.detail; for (const m of [...d.high, ...d.low, ...d.far]) m.castShadow = false; this.c.root.traverse((o) => { if (o.castShadow) o.castShadow = false }) }
     if (this.fade?.step(dt)) this.fade = null
-    const want = Math.min(2, pickLevel(distance, this.level, lod.slice(0, 2)))
+    const want = Math.min(2, Math.max(distance > LOD_FADE.near ? minLevel : 0, pickLevel(distance, this.level, lod.slice(0, 2))))
     if (want === this.level) {
       // picks up cheap shadows switching on, or the .lod meshes arriving (setDetail does nothing if nothing changed)
       if (!this.fade) setDetail(this.c, this.c.detail.level)

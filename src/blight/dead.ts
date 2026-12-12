@@ -92,6 +92,8 @@ export class Dead {
   hitCooldown = 0
   /** Distance to the camera (for cheaper updates far away). */
   camDist = 0
+  /** Step 45: 1 when this one is not among the tier's `fullDead` nearest (kept off full detail). */
+  minLevel = 0
   private skipDt = 0
   private frameNo = Math.floor(Math.random() * 3)
   /** Hit flinch (0..1) to jolt the body when shot. */
@@ -172,7 +174,7 @@ export class Dead {
   update(dt: number, cam: THREE.Camera): void {
     this.time += dt
     this.camDist = this.pos.distanceTo(cam.position)
-    if (this.lod) this.lod.update(dt, this.camDist, this.lodDist)
+    if (this.lod) this.lod.update(dt, this.camDist, this.lodDist, this.minLevel)
     else updateDetail(this.c, cam, 7, 24)
     const L = this.limbs.lost
     this.hitCooldown = Math.max(0, this.hitCooldown - dt)

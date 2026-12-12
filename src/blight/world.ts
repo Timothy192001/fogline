@@ -7,7 +7,7 @@ import { Tracker } from './memory.ts'
 import { FpsPlayer } from '../engine/fps.ts'
 import { makePauseMenu, type PauseMenu } from '../engine/menu.ts'
 import { PARTS } from '../game/limbs.ts'
-import { CharacterLod } from './lod.ts'
+import { fullSet, CharacterLod } from './lod.ts'
 import { loadPropLevels, placeProps } from './props.ts'
 import { bakeImpostor, crowdSplit, ImpostorCrowd } from './impostor.ts'
 import { loadCharacter } from '../engine/character.ts'
@@ -444,6 +444,9 @@ export class World {
   private updateDead(dt: number): void {
     const p = this.player.pos, cam = this.app.stage.camera
     this.ai.update(this.dead, p.x, p.z, dt, SHELL.reach)
+    // Step 45: only the tier's fullDead nearest may be at full detail (60 dead on Medium stay inside the phone budget)
+    const full = fullSet(this.dead.map((d) => d.camDist), this.dead.map((d) => (d.lod?.level ?? 0) === 0), this.app.tier.fullDead)
+    this.dead.forEach((d, i) => { d.minLevel = full[i] ? 0 : 1 })
     for (const d of this.dead) {
       if (!d.alive) {
         if (d.deadT > 7 && d.sink(dt)) this.spawn(d)
