@@ -1,5 +1,5 @@
 {
- "date": "2026-12-12T17:53:22.899Z",
+ "date": "2026-12-12T18:04:40.627Z",
  "cycles": 5,
  "playMs": 8000,
  "before": {
@@ -12,6 +12,30 @@
    "inside": {
     "geometries": 65,
     "textures": 105,
+    "nodes": 101
+   },
+   "after": {
+    "geometries": 2,
+    "textures": 2,
+    "nodes": 12
+   }
+  },
+  {
+   "inside": {
+    "geometries": 66,
+    "textures": 111,
+    "nodes": 101
+   },
+   "after": {
+    "geometries": 2,
+    "textures": 2,
+    "nodes": 12
+   }
+  },
+  {
+   "inside": {
+    "geometries": 66,
+    "textures": 111,
     "nodes": 101
    },
    "after": {
@@ -36,30 +60,6 @@
    "inside": {
     "geometries": 66,
     "textures": 111,
-    "nodes": 101
-   },
-   "after": {
-    "geometries": 2,
-    "textures": 2,
-    "nodes": 12
-   }
-  },
-  {
-   "inside": {
-    "geometries": 58,
-    "textures": 95,
-    "nodes": 101
-   },
-   "after": {
-    "geometries": 2,
-    "textures": 2,
-    "nodes": 12
-   }
-  },
-  {
-   "inside": {
-    "geometries": 65,
-    "textures": 103,
     "nodes": 101
    },
    "after": {

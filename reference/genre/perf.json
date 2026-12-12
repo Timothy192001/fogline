@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-12T17:52:10.347Z",
+  "when": "2026-12-12T18:03:28.747Z",
   "viewport": "844x390",
   "results": {
     "crowd-bench": {
@@ -38,8 +38,8 @@
     "holdfast-yard": {
       "label": "Holdfast: inside the yard, looking at the shop and forecourt",
       "tier": "medium",
-      "triangles": 60154,
-      "calls": 30,
+      "triangles": 59834,
+      "calls": 29,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -49,8 +49,8 @@
     "holdfast-street": {
       "label": "Holdfast: down the east street from the south edge",
       "tier": "medium",
-      "triangles": 33407,
-      "calls": 29,
+      "triangles": 33775,
+      "calls": 30,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -60,7 +60,7 @@
     "holdfast-roof": {
       "label": "Holdfast: from the shop roof over the whole town",
       "tier": "medium",
-      "triangles": 39943,
+      "triangles": 39871,
       "calls": 31,
       "budget": {
         "triangles": 350000,
@@ -71,7 +71,7 @@
     "holdfast-roof-low": {
       "label": "Holdfast on Low: the roof view",
       "tier": "low",
-      "triangles": 39789,
+      "triangles": 39504,
       "calls": 30,
       "budget": {
         "triangles": 180000,
@@ -82,8 +82,8 @@
     "holdfast-night": {
       "label": "Holdfast at 22:00 with Power on (street lamps and the yard's lights)",
       "tier": "medium",
-      "triangles": 62001,
-      "calls": 33,
+      "triangles": 59158,
+      "calls": 31,
       "budget": {
         "triangles": 350000,
         "calls": 220
