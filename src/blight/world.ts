@@ -30,6 +30,8 @@ import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts
 import { applyMoon, applyTone, EyeAdapt, luxAt, READABLE, setMoonBoost, type SeenLight } from './light.ts'
 import { applyRim, setRim } from '../engine/rim.ts'
 import { brightnessGain } from '../engine/settings.ts'
+import { DeadAI } from './ai.ts'
+import { slide, blocked } from '../engine/collide.ts'
 
 export const SHELL = {
   /** How many dead walk at once, where they come from (z), their swing damage and reach. */
@@ -47,6 +49,8 @@ export class World {
   player: FpsPlayer
   hero: Hero
   dead: Dead[] = []
+  /** Realism Stage 6: how the dead find you (ai.ts, flow.ts). */
+  ai!: DeadAI
   hp = SHELL.playerHp
   private lastHurt = -99
   over = false
@@ -108,6 +112,8 @@ export class World {
     { const q = new URLSearchParams(location.search); this.wet.rain = q.has('rain'); this.wet.value = Number(q.get('wet') ?? 0) || 0 }
     setDeadGround(this.village.ground)
     this.player = new FpsPlayer(this.village.walk)
+    this.ai = new DeadAI(this.village.walk, this.village.gate) // Realism Stage 6
+    this.ai.flow.update(this.village.start.x, this.village.start.z, 1) // the first (slowest) build happens while loading
     this.player.spawn(this.village.start.x, this.village.start.z, this.village.start.yaw) // inside the gate, looking out at the fields (-z)
     this.hero = new Hero(this.tracker, this.root)
     this.hud = document.createElement('div')
@@ -252,6 +258,7 @@ export class World {
     const z = sp.z[0] + (sp.z[1] - sp.z[0]) * Math.random()
     d.place(x, z, 0)
     d.speed *= 0.9 + (i % 3) * 0.1
+    this.ai.reset(d) // Realism Stage 6: a new body has not seen you yet
   }
 
   private msg(text: string): void { (this.hud.querySelector('.msg') as HTMLElement).textContent = text }
@@ -307,37 +314,31 @@ export class World {
 
   private updateDead(dt: number): void {
     const p = this.player.pos, cam = this.app.stage.camera
+    this.ai.update(this.dead, p.x, p.z, dt, SHELL.reach)
     for (const d of this.dead) {
       if (!d.alive) {
         if (d.deadT > 7 && d.sink(dt)) this.spawn(d)
         d.update(dt, cam)
         continue
       }
-      // outside the wall and not at the gate: head for the gate first
+      // Realism Stage 6: steering comes from ai.ts (drift, notice, chase along the flow field round the houses)
       const pos = d.pos
-      let tx = p.x, tz = p.z
-      const gate = this.village.gate
-      if (pos.z < gate.z - 0.4 && Math.abs(pos.x - gate.x) > gate.half - 0.7) { tx = gate.x; tz = gate.z + 1 }
-      let sx = tx - pos.x, sz = tz - pos.z
       const dist = Math.hypot(p.x - pos.x, p.z - pos.z)
-      const m = Math.hypot(sx, sz) || 1
-      sx /= m; sz /= m
-      // keep apart
-      for (const o of this.dead) {
-        if (o === d || !o.alive) continue
-        const ox = pos.x - o.pos.x, oz = pos.z - o.pos.z, od = Math.hypot(ox, oz)
-        if (od < 0.9 && od > 0.001) { sx += (ox / od) * (0.9 - od) * 1.5; sz += (oz / od) * (0.9 - od) * 1.5 }
-      }
-      const close = dist < SHELL.reach
-      d.steerX = close ? 0 : sx
-      d.steerZ = close ? 0 : sz
-      if (close) d.heading = Math.atan2(p.x - pos.x, p.z - pos.z)
+      const close = dist < SHELL.reach && this.ai.stateOf(d) === 'chase'
+      if (close) { d.steerX = d.steerZ = 0; d.heading = Math.atan2(p.x - pos.x, p.z - pos.z) }
       if (close && d.hitCooldown <= 0 && d.swing <= 0 && !this.over) {
         d.attack()
         d.hitCooldown = SHELL.attackEvery
         this.pending.push({ at: this.time + SHELL.hitDelay, d })
       }
+      // Realism Stage 6: the dead no longer walk through houses and walls: slide along them like the player
+      const ox = pos.x, oz = pos.z
       d.update(dt, cam)
+      const oy = this.village.walk.ground(ox, oz)
+      if ((pos.x !== ox || pos.z !== oz) && !blocked(this.village.walk, ox, oz, oy, 0.3)) { // (one that starts inside something walks out)
+        const [nx, nz] = slide(this.village.walk, ox, oz, pos.x - ox, pos.z - oz, oy, 0.3)
+        pos.x = nx; pos.z = nz; pos.y = this.village.ground(nx, nz)
+      }
     }
     // swings that land
     this.pending = this.pending.filter((h) => {

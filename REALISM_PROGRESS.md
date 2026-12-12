@@ -15,8 +15,8 @@ stays out of its way: new files where possible, small and marked changes in shar
 | 2 | Real environment for Blighthold (the village) | DONE (first pass), live | Built from code + Poly Haven textures; no outside model kits yet |
 | 3 | Surface and material quality | DONE, live | Village surfaces; High back under budget; memory leak fixed |
 | 4 | Better people and zombies (look) | DONE, live | Fogline soldiers and zombies; Blighthold people left to the Blighthold chat (its Steps 29-46) |
-| 5 | Real movement and animation | DONE (part) | Limp-body deaths on High; new zombie clips wait on a download only Tim can do (UAL2) |
-| 6 | Zombie AI and hordes that move like a crowd | TODO | |
+| 5 | Real movement and animation | DONE (part), live | Limp-body deaths on High; new zombie clips wait on a download only Tim can do (UAL2) |
+| 6 | Zombie AI and hordes that move like a crowd | DONE | Blighthold: flow-field paths, no walking through walls, notice beat, rationed thinking |
 | 7 | Atmosphere and post-processing | TODO | |
 | 8 | Gore, decals and damage | TODO | |
 | 9 | Final polish, performance pass and credits | TODO | |
@@ -245,3 +245,34 @@ ok, no errors in the death test.
 4. In GitHub, open https://github.com/Timothy192001/character-forge, go into the `assets` folder, click
    "Add file" > "Upload files", drop the .glb in, and click "Commit changes".
 5. Tell me "UAL2 is uploaded". I will take only the clips the game plays from it (small download for players).
+
+## Stage 6: zombie AI and hordes that move like a crowd
+
+**Before:** Blighthold's dead walked in a straight line at you (heading for the gate first if outside the wall), and
+nothing stopped them walking through houses, gate towers or the stakes in front of the wall.
+
+**Now (Blighthold):**
+- `src/blight/flow.ts`: a "flow field". The ground for 36 m round you is cut into 1 m squares; one search from you
+  writes into each square how far it is from you on foot, going round anything solid and never down a bank too
+  steep to step. Each of the dead steps toward the next-closer square. One search serves every one of them, so a
+  big crowd costs no more than one. It reruns only when you move to another square (at most 2.5 times a second);
+  measured 1.4 ms a rebuild (desktop CPU); the first, slower build happens while the level loads.
+- The dead now slide along walls like the player does (the same collision rules), so they never walk through a
+  house or a wall.
+- `src/blight/ai.ts`, behaviour: before they notice you they drift toward the village, slowly and weaving, each its
+  own way. Within 22 m (or the moment you hurt one) they notice: they stop, turn to face you for about half a
+  second, then come. They keep apart from each other.
+- Thinking is rationed as the plan asked: the nearest 40 decide 10 times a second, the rest twice a second, spread
+  over different frames.
+- Already there and kept: stagger and knee buckle when shot in the leg (reactions.ts), different speeds per kind.
+
+Picture: `reference/realism/06-ai/paths-before-after.jpg` (top-down paths of the dead over about a minute).
+
+Tests: `src/blight/flow.test.ts` (round a wall through its gap, round a house, not down a 2 m bank, no rebuild
+while you stand still) and `src/blight/ai.test.ts` (drift, notice beat, chase from outside the wall through the gate
+to you without entering anything solid, thinking rationed). Bot playtest on a phone, Medium: the dead come in through
+the gate and fight (151 swings, the bot was overrun), peak 330k triangles / 155 draw calls, no errors.
+
+**Not done:** climbing low barricades (Thornwick has none yet to climb) and moaning while they wander (needs sounds;
+Blighthold's audio belongs to the Blighthold chat's plan). Fogline's trench zombies keep their own system
+(steer.ts, waves.ts, perception.ts): the trench has no houses to path round.
