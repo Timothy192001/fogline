@@ -967,6 +967,32 @@ with on-screen text, and rip and burst play beside sounds already captioned, so 
 (src/engine/menu.ts) has short Hold the Line and Last Stand sections plus difficulty and medals. The Milestone 4
 overview at the top of this file lists each step and how to see it with `?debug`. CREDITS.md: no new outside assets.
 
+**Performance pass (Step 97):** `tools/perf-check.cjs` gains views round20, gas, boss, burn20, fogwall and stand-def
+(`ROUND(n)` jumps to round n with the player unhurtable; `CROWD` tops the horde up to `horde.maxAlive` 6-46 m ahead,
+since the headless clock is too slow to fill a round; `DEFENCES` fills every Step 80 socket and lights the petrol pits),
+and flags `--quality low|medium|high` (writes reference/perf-low.json etc.) and `--shots dir`; with `--only` no json is
+written. `src/engine/shadowlod.ts`: `installShadowLod(renderer)` (once, in game.ts) wraps the shadow pass, and
+`shadowFrom(mesh, geo)` makes a mesh's shadow use lighter geometry with the same draw calls; used by engine/character.ts
+(each full-detail part casts from its `_lod` twin; the player now loads with `lod: true`) and mudborn.ts (its far set);
+Blighthold never installs it. `src/game/rules/quality.ts` (tested): `QUALITY`, `animNow`, `spriteKept`, `pickHigh`, used
+by zombie.ts, squad.ts, waves.ts (only the nearest N zombies get the full model, never dead ones), gore.ts, fires.ts and
+flame.ts. game.ts sets `horde.maxAlive` each live frame to `WAVES.maxAlive[tier]` minus `bossCrowd` while the Mudborn is
+up (follows Auto changing the tier). engine/perf.ts `PIXEL_RATIO`: high 2, medium 1.5, low 0.85. Also: fire logs merged
+into 1 draw (was ~24); eyes, brows and lashes never cast shadows; the shoulder-view gun casts from its 2 biggest parts
+(`GUN_SHADOW_PARTS`, third.ts); far helmets 12-sided and chin straps near only (gear.ts); limb pieces shadow only from
+their main part while flying, wound marks hide on far bodies, blood drops 20 triangles; zombies grown mid-fight join
+once their `_lod`/`_far` models are in (at most 4 s). Worst of two runs at Medium (tris/draws, before -> after):
+round20 459k/265 -> 424k/237, gas 470k/264 -> 419k/232, boss 595k/301 -> 458k/229, burn20 528k/285 -> 447k/266,
+fogwall 563k/313 -> 480k/242, stand-def 532k/317 -> 443k/257, mid5 476k/255 -> 395k/213. Low: 339k-375k, 160-199 draws.
+Margin is thin in fogwall and boss. Test: `PERF_PORT=Q npm run perf -- --only boss,stand-def --shots /tmp/x`; with
+?debug the overlay shows tier, triangles and draws. For Tim to decide: `bossCrowd` makes boss rounds a little easier;
+Medium zombies go to simpler models at 5/16 m (was 7/24) with only the 2 nearest on the full model; Medium squad men at 3 m (was 3.5).
+Merged with the graphics chat's Realism stage 3 (which also draws near figures' shadows from their `.lod` meshes
+below High, in character.ts `setCheapShadows`): `setShadowLod(on)` in shadowlod.ts turns Step 97's swap off on High,
+as the Realism one is, so High keeps full shadows; below High the Realism proxies handle near figures and
+shadowlod.ts the Mudborn. After the merge, at Medium: round20 419k/233, gas 390k/223, boss 429k/218, burn20 443k/255,
+fogwall 390k/211, stand-def 431k/246, mid5 367k/203; `--quality low` passes too.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -1097,6 +1123,7 @@ so CREDITS.md needed no new lines (checked in Step 99 with `git diff --name-only
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Detail and speed per graphics tier: `QUALITY` (src/game/rules/quality.ts): `zombieDetail` / `squadDetail` [near, far] m, `zombieHigh` (how many get the full model), `zombieAnim` / `squadAnim`, `limbPieces`, `sprites`, `bossCrowd` (fewer alive while the Mudborn is up); `PIXEL_RATIO` (src/engine/perf.ts); `GUN_SHADOW_PARTS` (src/engine/third.ts).
 - Subtitle lines for sounds (add a row to caption a new sound): `CAPTIONS` (src/game/rules/subtitles.ts).
 - Phone layout: how big HUD words may grow (Text size x HUD size caps): `--words-max`, `--mid-max`, `--subs-max` at the top of style.css's Step 93 block; the thumb-reach rule: `THUMB.reachPx` (tools/touch-layout.cjs).
 - HUD: size scales, rounds shown as tally marks, when stamina hides, the chalk strokes: `HUD` (src/game/rules/hudview.ts); HUD colours: the `--hud-*` variables in style.css's Step 90 block.

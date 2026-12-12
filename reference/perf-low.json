@@ -1,0 +1,227 @@
+{
+  "when": "2026-12-12T04:43:42.223Z",
+  "tier": "low",
+  "viewport": "844x390",
+  "results": {
+    "front": {
+      "label": "start, looking out at x 0",
+      "triangles": 308522,
+      "calls": 121,
+      "gameMsInfoOnly": 8.9,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "along-left": {
+      "label": "along the trench, left",
+      "triangles": 342438,
+      "calls": 177,
+      "gameMsInfoOnly": 12,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "along-right": {
+      "label": "along the trench, right",
+      "triangles": 358013,
+      "calls": 180,
+      "gameMsInfoOnly": 8.8,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "support": {
+      "label": "support trench (Step 23), looking along it",
+      "triangles": 223323,
+      "calls": 133,
+      "gameMsInfoOnly": 7.5,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "comm": {
+      "label": "communication trench (Step 23), looking back up it",
+      "triangles": 227780,
+      "calls": 105,
+      "gameMsInfoOnly": 8.3,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "hq": {
+      "label": "HQ dugout (Step 24), from its door",
+      "triangles": 150706,
+      "calls": 85,
+      "gameMsInfoOnly": 7.2,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "ruin": {
+      "label": "ruined farm (Step 25), inside looking back at the line",
+      "triangles": 264780,
+      "calls": 160,
+      "gameMsInfoOnly": 8.2,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "ruin-out": {
+      "label": "ruined farm (Step 25), from the wire lane",
+      "triangles": 192410,
+      "calls": 92,
+      "gameMsInfoOnly": 8.3,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "over-top": {
+      "label": "out of the trench at the x 24 wire lane, looking out",
+      "triangles": 275669,
+      "calls": 106,
+      "gameMsInfoOnly": 8.6,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "burn": {
+      "label": "mid-wave 3, all burning, flamethrower firing",
+      "triangles": 324410,
+      "calls": 147,
+      "gameMsInfoOnly": 9.6,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "coil": {
+      "label": "mid-wave 3, Storm Coil arcs",
+      "triangles": 316753,
+      "calls": 142,
+      "gameMsInfoOnly": 9.2,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "mid5": {
+      "label": "mid-wave 5, looking out",
+      "triangles": 333121,
+      "calls": 166,
+      "gameMsInfoOnly": 11.8,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "stand": {
+      "label": "Last Stand, the small hours, looking out",
+      "triangles": 340229,
+      "calls": 155,
+      "gameMsInfoOnly": 11,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "round20": {
+      "label": "round 20, the crowd up, looking out",
+      "triangles": 340918,
+      "calls": 162,
+      "gameMsInfoOnly": 29,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "gas": {
+      "label": "a gas round (12), the gas in, looking out",
+      "triangles": 333361,
+      "calls": 141,
+      "gameMsInfoOnly": 37,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "boss": {
+      "label": "round 15, the Mudborn up (raised at once), looking out",
+      "triangles": 356407,
+      "calls": 152,
+      "gameMsInfoOnly": 11.5,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "burn20": {
+      "label": "round 20, the crowd all burning, flamethrower firing",
+      "triangles": 371733,
+      "calls": 196,
+      "gameMsInfoOnly": 14.4,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "fogwall": {
+      "label": "round 20, the crowd up, the fog wall held mid-roll",
+      "triangles": 344579,
+      "calls": 170,
+      "gameMsInfoOnly": 13.4,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "stand-def": {
+      "label": "Last Stand, every defence placed, pits alight, the small hours, the crowd up",
+      "triangles": 363154,
+      "calls": 184,
+      "gameMsInfoOnly": 227.9,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    },
+    "stand-field": {
+      "label": "Last Stand, out by the packs, looking at the farm",
+      "triangles": 206580,
+      "calls": 95,
+      "gameMsInfoOnly": 7.3,
+      "budget": {
+        "triangles": 480000,
+        "calls": 270
+      },
+      "ok": true
+    }
+  }
+}

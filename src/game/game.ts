@@ -20,6 +20,7 @@ import { MUDBORN, splashDamage } from './rules/mudborn.ts'
 import { GAS, GAS_ROUND, gasDamage, coughGap, roundGas } from './rules/gas.ts'
 const GAS_FOG = new THREE.Color(0x5d6626)
 import { createStage, type Stage } from '../engine/stage.ts'
+import { installShadowLod, setShadowLod } from '../engine/shadowlod.ts'
 import { Input, type Controls } from '../engine/input.ts'
 import { FpsPlayer, FPS } from '../engine/fps.ts'
 import { PerfGovernor } from '../engine/perf.ts'
@@ -76,6 +77,7 @@ import { findVault, vaultArc, VAULT } from './rules/vault.ts'
 import { STAMINA } from './stamina.ts'
 import { DOWN, PLAYER } from './rules/player.ts'
 import { WAVES } from './rules/waves.ts'
+import { QUALITY } from './rules/quality.ts'
 
 export { DOWN } from './rules/player.ts'
 /** The fog's colour at dawn (the Signal Quest's ending). */
@@ -450,9 +452,10 @@ export class Game {
 
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
+    installShadowLod(this.stage.renderer) // Step 97: near characters and the Mudborn cast their shadow from a simpler shape
     this.input = new Input(canvas, ui)
-    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high') } })
-    setCheapShadows(this.stage.renderer, this.perf.tier !== 'high') // Realism: near figures' shadows from their .lod meshes below High
+    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high'); setShadowLod(t !== 'high') } })
+    setCheapShadows(this.stage.renderer, this.perf.tier !== 'high'); setShadowLod(this.perf.tier !== 'high') // Realism: near figures' shadows from their .lod meshes below High
     this.perf.setMode(settings.quality)
     this.post = new Post(this.stage.renderer, () => this.perf.tier)
     this.post.camera = this.stage.camera // graphics pass 2: ambient occlusion needs the world camera
@@ -1680,6 +1683,7 @@ export class Game {
       this.squad.update(dt, this.stage.camera, this.horde.all)
       this.squad.checkLosses()
       if (this.boss.up) this.updateBoss(dt)
+      this.horde.maxAlive = WAVES.maxAlive[this.perf.tier] - (this.boss.up ? QUALITY.bossCrowd : 0) // Step 97: per tier; the Mudborn is a crowd of its own
     } else if (!this.over) {
       // paused or not yet clicked in: still pose the men (rifle ready), or they keep the bind pose, arms out
       this.squad.update(0, this.stage.camera, [])

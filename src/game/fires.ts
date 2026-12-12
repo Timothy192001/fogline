@@ -3,9 +3,11 @@
 // calls). The big fires each have one real flickering light that throws orange onto the mud and turns the
 // zombies walking past into silhouettes. Two more lights follow the trench lanterns nearest the camera.
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { ConcreteTier } from '../engine/perf.ts'
 import { outsideHeight } from './map.ts'
 import { RUIN } from './rules/ruin.ts'
+import { spriteKept } from './rules/quality.ts'
 
 interface Fire { p: THREE.Vector3; size: number; lit: boolean; light?: THREE.PointLight; phase: number }
 interface Puff { fire: number; t: number; life: number; x: number; z: number; spin: number; smoke: boolean }
@@ -143,6 +145,7 @@ export class Fires {
   private s = new THREE.Vector3()
   private q = new THREE.Quaternion()
   private litOn = true
+  private tier: ConcreteTier = 'high'
 
   constructor(private scene: THREE.Scene, private lanterns: THREE.Vector3[]) {
     // big fires (with light) roughly in front of the middle and both flanks; small ones only glow
@@ -181,7 +184,8 @@ export class Fires {
       }
     })
     const charred = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.9, emissive: 0x401204, emissiveIntensity: 0.6 })
-    for (const g of logs) scene.add(Object.assign(new THREE.Mesh(g, charred), { name: 'fire-logs' }))
+    // one draw for every fire's timbers (Step 97: they were a draw call each, ~24 in view)
+    if (logs.length) scene.add(Object.assign(new THREE.Mesh(mergeGeometries(logs), charred), { name: 'fire-logs' }))
     // lantern lights: two, moved to the lanterns nearest the camera
     for (let i = 0; i < 2; i++) {
       const l = new THREE.PointLight(0xffa050, 0, 9, 1.8)
@@ -198,6 +202,7 @@ export class Fires {
 
   /** Low quality: big-fire lights off (glows stay). Changing it rebuilds shaders once. */
   setTier(t: ConcreteTier): void {
+    this.tier = t // Step 97: Low draws half the flame and smoke sprites (rules/quality.ts)
     const on = t !== 'low'
     if (on === this.litOn) return
     this.litOn = on
@@ -220,8 +225,9 @@ export class Fires {
       f.light.intensity = 120 * f.size * f.size * fl
       f.light.position.y = f.p.y + 1.4 * f.size + Math.sin(t * 4.1) * 0.15
     }
-    let fi = 0, si = 0
+    let fi = 0, si = 0, pi = 0
     for (const p of this.puffs) {
+      if (!spriteKept(this.tier, pi++)) continue
       const f = this.fires[p.fire]
       p.t += dt / p.life
       if (p.t >= 1) p.t -= 1
@@ -250,6 +256,7 @@ export class Fires {
         si++
       }
     }
+    this.flames.mesh.count = fi; this.smoke.mesh.count = si
     for (const q of [this.flames, this.smoke]) {
       q.mesh.instanceMatrix.needsUpdate = true
       q.col.needsUpdate = true

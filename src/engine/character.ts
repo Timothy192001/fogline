@@ -7,6 +7,7 @@
 // Files are cached, so loading the same character twice (a squad of soldiers) downloads it once;
 // every copy gets its own skeleton and materials.
 import * as THREE from 'three'
+import { shadowFrom } from './shadowlod.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -96,7 +97,14 @@ export function setDetail(c: Character, level: Detail): void {
   }
   // helmets, caps and scarves (gear.ts) cast a shadow only when the body does: no floating helmet shadows,
   // and far soldiers' gear stops costing a shadow draw each (plan Step 9)
-  c.root.traverse((o) => { if (o.userData.gear && (o as THREE.Mesh).isMesh) o.castShadow = level === 'high' })
+  c.root.traverse((o) => {
+    if (!o.userData.gear || !(o as THREE.Mesh).isMesh) return
+    const m = o as THREE.Mesh
+    m.castShadow = level === 'high'
+    // Step 97: far away, gear with a lighter shape (userData.farGeo) wears it, and small bits (nearOnly) go
+    if (m.userData.farGeo) { m.userData.nearGeo ??= m.geometry; m.geometry = level === 'far' ? m.userData.farGeo : m.userData.nearGeo }
+    if (m.userData.nearOnly) m.visible = level !== 'far'
+  })
 }
 
 /** Pick the detail level from the distance to the camera (with a little slack so it doesn't flicker). */
@@ -231,7 +239,8 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
   inner.traverse((o: THREE.Object3D) => {
     const m = o as THREE.SkinnedMesh
     if (!m.isSkinnedMesh) return
-    m.castShadow = true
+    // eyes, brows and lashes never cast (setDetail's rule; a character starts at 'high', so setDetail skips it then)
+    m.castShadow = !/eyes|brows|lashes/.test(((Array.isArray(m.material) ? m.material[0] : m.material) as THREE.Material).name)
     m.receiveShadow = true
     // Skinned bounds don't follow the animation, so instead of never culling (the old way: every soldier and
     // zombie was drawn every frame, behind you too, and again into the shadow map) each body gets a roomy
@@ -273,6 +282,9 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
       high[0].parent!.add(m)
       m.bind(skeleton, high[0].bindMatrix)
       out.push(m)
+      // Step 97: the full model's shadow is drawn with this simpler one (same bones, same bind): shadowlod.ts
+      const h = tag === '_lod' ? high.find((x) => x.name === s.name) : undefined
+      if (h && h.bindMatrix.equals(high[0].bindMatrix) && h.skeleton.bones.length === skeleton.bones.length && h.skeleton.bones.every((b, i) => b === skeleton.bones[i])) shadowFrom(h, s.geometry)
     })
   }
   const low: THREE.SkinnedMesh[] = [], far: THREE.SkinnedMesh[] = []

@@ -19,6 +19,7 @@ import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs
 import { settings } from '../engine/settings.ts'
 import { groundAt } from './map.ts'
 import { HitReact, FEET } from './reactions.ts'
+import { QUALITY, animNow } from './rules/quality.ts'
 import { ZOMBIES, HOWLER, zombieSpeed } from './rules/zombies.ts'
 
 export interface Hit {
@@ -120,6 +121,8 @@ export class Zombie {
   hitCooldown = 0
   /** Distance to the camera (for cheaper updates far away). */
   camDist = 0
+  /** Step 97: may have the full model this frame (the horde lets only the nearest few, rules/quality.ts). */
+  highOk = true
   private skipDt = 0
   private frameNo = Math.floor(Math.random() * 3)
   /** Hit flinch (0..1) to jolt the body when shot. */
@@ -132,7 +135,7 @@ export class Zombie {
     dress(c, c.meta.gear ?? {})
     this.body = new Body(c)
     this.limbs = prepareLimbs(c)
-    c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+    c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = !/eyes|brows|lashes/.test(((o as THREE.Mesh).material as THREE.Material)?.name ?? '') }) // Step 97: not the eyes (a draw each)
     applyRim(c.root) // Realism Stage 1: moonlit rim so the dead separate from the dark
     if (kind === 'tank') c.root.scale.setScalar(1.12)
     if (kind === 'gasbag') this.sacks = addSacks(c)
@@ -213,7 +216,8 @@ export class Zombie {
   update(dt: number, cam: THREE.Camera): void {
     this.time += dt
     this.camDist = this.pos.distanceTo(cam.position)
-    updateDetail(this.c, cam, 7, 24)
+    const tier = FEET.tier(), [dNear, dFar] = QUALITY.zombieDetail[tier] // Step 97: per quality tier (rules/quality.ts)
+    updateDetail(this.c, cam, this.highOk ? dNear : 0, dFar) // highOk: the horde's few nearest (QUALITY.zombieHigh)
     const L = this.limbs.lost
     this.hitCooldown = Math.max(0, this.hitCooldown - dt)
     if (this.swing > 0) {
@@ -243,10 +247,10 @@ export class Zombie {
       }
     } else if (!this.alive) this.deadT += dt
     this.c.root.rotation.y = this.heading
-    // far away: animate every third frame (with the time saved up) to save phone CPU
+    // far away: animate every third frame (with the time saved up) to save phone CPU (Step 97: per tier)
     this.frameNo++
     this.skipDt += dt
-    if (this.camDist > 45 && this.frameNo % 3 !== 0) return
+    if (!animNow('zombie', tier, this.camDist, this.frameNo)) return
     dt = this.skipDt
     this.skipDt = 0
     if (this.crawling) {

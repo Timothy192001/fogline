@@ -27,6 +27,10 @@ const HUD_UPDATE_INTERVAL_MS = 250
 
 const TIER_ORDER: ConcreteTier[] = ['low', 'medium', 'high']
 
+/** Step 97: the most device pixels drawn per CSS pixel on each tier. Low draws under one (a softer picture, about
+ *  a quarter fewer pixels to fill than 1:1) for weak phones; the HUD is the page's own text, still sharp. */
+export const PIXEL_RATIO: Record<ConcreteTier, number> = { high: 2, medium: 1.5, low: 0.85 }
+
 function detectInitialTier(): ConcreteTier {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return 'high'
   const touchPoints = navigator.maxTouchPoints ?? 0
@@ -228,14 +232,11 @@ export class PerfGovernor {
     this.currentTier = tier
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
     const wantShadows = tier !== 'low'
+    this.renderer.setPixelRatio(tier === 'low' ? PIXEL_RATIO.low : Math.min(dpr, PIXEL_RATIO[tier]))
     if (tier === 'high') {
-      this.renderer.setPixelRatio(Math.min(dpr, 2))
       if (this.light) this.configureShadowMap(2048)
     } else if (tier === 'medium') {
-      this.renderer.setPixelRatio(Math.min(dpr, 1.5))
       if (this.light) this.configureShadowMap(1024)
-    } else {
-      this.renderer.setPixelRatio(1)
     }
     this.applyCanvasSize()
     // In Auto, once shadows are built into the shaders they stay built in: a tier without shadows draws nothing

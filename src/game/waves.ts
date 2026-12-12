@@ -19,6 +19,8 @@ import { STALKER, aimedAt, leapAt, circleFor } from './rules/stalker.ts'
 import { BRUTE, startCharge } from './rules/brute.ts'
 import { ROUNDS } from './rules/rounds.ts'
 import { isBossRound, bossMakeup } from './rules/mudborn.ts'
+import { QUALITY, pickHigh } from './rules/quality.ts'
+import { FEET } from './reactions.ts'
 import { ZOMBIES, HOWLER, blowDamage, howlCalls, howlerMove } from './rules/zombies.ts'
 import { bus } from './events.ts'
 import { BARRICADE, pickBarricade, tearTime } from './rules/barricade.ts'
@@ -131,8 +133,11 @@ export class Horde {
     await Promise.all(want.flatMap(([k, n]) => Array.from({ length: n }, (_, i) => this.make(k, MODELS[k][i % MODELS[k].length]))))
   }
 
-  private async make(kind: ZombieKind, id: string): Promise<Zombie> {
+  private async make(kind: ZombieKind, id: string, waitLod = false): Promise<Zombie> {
     const z = await Zombie.load(id, kind)
+    // Step 97: one grown mid-fight joins once its simpler models are in (at most 4 s): till then it would be drawn,
+    // and cast its shadow, at full detail at any distance
+    for (let t = 0; waitLod && t < 40 && !(z.c.detail.low.length && z.c.detail.far.length); t++) await new Promise((r) => setTimeout(r, 100))
     z.alive = false
     z.deadT = 999
     z.c.root.visible = false
@@ -150,7 +155,7 @@ export class Horde {
     if (!this.loading.has(key) && this.all.length < this.maxAlive + 10) {
       this.loading.add(key)
       const ids = MODELS[kind]
-      void this.make(kind, ids[(Math.random() * ids.length) | 0]).finally(() => this.loading.delete(key))
+      void this.make(kind, ids[(Math.random() * ids.length) | 0], true).finally(() => this.loading.delete(key))
     }
     // recycle the oldest corpse of this kind
     let old: Zombie | null = null
@@ -422,6 +427,10 @@ export class Horde {
     const sep = this.sep
     sep.length = 0
     for (const z of this.all) if (z.alive) sep.push({ x: z.pos.x, z: z.pos.z, r: z.kind === 'tank' ? 0.45 : 0.32 })
+    // Step 97: the full model only for the nearest few (camDist from last frame); the dead, once down, never
+    const shown = this.all.filter((z) => z.c.root.visible), tier = FEET.tier()
+    const ok = pickHigh(shown.map((z) => (z.alive || z.deadT < 1.5 ? z.camDist : Infinity)), shown.map((z) => z.c.detail.level === 'high'), QUALITY.zombieHigh[tier], QUALITY.zombieDetail[tier][0])
+    shown.forEach((z, i) => { z.highOk = ok[i]! })
     let si = 0
     for (const z of this.all) {
       if (!z.c.root.visible) continue

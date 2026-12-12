@@ -94,6 +94,8 @@ const UP = new THREE.Vector3(0, 1, 0)
 /** The ladders' rungs as map.ts builds them: 7 rungs rising 2.2 m from 0.1 above the floor, leaning back
  *  0.62 m; the first rung's line is 0.27 m in front of the ladder spot. Change both together. */
 const LADDER = { rungs: 7, base: 0.1, rise: 2.2, z0: -0.27, run: 0.62, standOff: 0.34 }
+/** Step 97: how many of a held gun's parts (the biggest) cast a shadow in the shoulder view. */
+const GUN_SHADOW_PARTS = 2
 
 export interface HeldState {
   aiming: boolean
@@ -189,7 +191,7 @@ export class ThirdPerson {
   /** Loads even in first person (hidden), so setOn(true) can switch to it later. */
   async load(url = 'models/soldier_1.json'): Promise<void> {
     this.modelUrl = url
-    const c = await loadCharacter(url, { lod: false })
+    const c = await loadCharacter(url, { lod: true }) // Step 97: its simpler model (kept hidden) draws its shadow (shadowlod.ts)
     dress(c, c.meta.gear ?? {}); this.onDressed?.(c)
     setDetail(c, 'high')
     this.c = c
@@ -204,7 +206,10 @@ export class ThirdPerson {
       if (g.parts.clip) g.parts.clip.visible = GUNS[id].feed !== 'clip' // the rifle's stripper clip only shows while reloading
       if (g.parts.shell) g.parts.shell.visible = false
       g.root.visible = id === 'rifle'
-      g.root.traverse((o) => { o.castShadow = true })
+      // Step 97: only the gun's biggest parts cast a shadow (a draw each; bolts, sights and bands made none you could see)
+      const parts: THREE.Mesh[] = []
+      g.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) { const m = o as THREE.Mesh; m.geometry.computeBoundingSphere(); m.castShadow = false; parts.push(m) } })
+      parts.sort((a, b) => b.geometry.boundingSphere!.radius - a.geometry.boundingSphere!.radius).slice(0, GUN_SHADOW_PARTS).forEach((m) => { m.castShadow = true })
       // the butt end (the gun points along -z, so the butt is its furthest +z), for shouldering
       g.root.updateMatrixWorld(true)
       this.buttZ.set(id, new THREE.Box3().setFromObject(g.root).max.z)
@@ -218,7 +223,7 @@ export class ThirdPerson {
   async setModel(url: string): Promise<void> {
     if (url === this.modelUrl) return
     this.modelUrl = url
-    const c = await loadCharacter(url, { lod: false })
+    const c = await loadCharacter(url, { lod: true }) // Step 97: its simpler model (kept hidden) draws its shadow (shadowlod.ts)
     if (this.modelUrl !== url) return
     dress(c, c.meta.gear ?? {}); this.onDressed?.(c)
     setDetail(c, 'high')

@@ -8,6 +8,8 @@
 //   npm run perf                 build + check
 //   npm run perf -- --no-build   use the dist/ that's there
 //   npm run perf -- --only front,mid5
+//   npm run perf -- --quality low          another tier (writes reference/perf-low.json; the budget is still judged)
+//   npm run perf -- --shots /some/dir      also save a screenshot of each view (to compare the look before/after)
 const { chromium } = require('playwright')
 const { spawn, execSync } = require('child_process')
 const fs = require('fs')
@@ -17,6 +19,23 @@ const root = path.join(__dirname, '..')
 const argv = process.argv.slice(2)
 const only = (() => { const i = argv.indexOf('--only'); return i >= 0 ? argv[i + 1].split(',') : null })()
 const PORT = Number(process.env.PERF_PORT || 47339) // PERF_PORT: several checks at once (parallel worktrees)
+const flag = (k) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : null }
+const QUALITY = flag('quality') || 'medium'
+const SHOTS = flag('shots')
+
+// Step 97: busy views. ROUND(n) ends whatever is on and starts round n (the break's clock run out), with the player
+// unhurtable so a hard round can't end the game before it's measured; `pre` runs just before it starts, `then` just
+// after.
+const ROUND = (n, then = '', pre = '') => `new Promise((r) => { const g = fogline, h = g.horde; g.hurt = () => {}; g.input.forceLive = true; const go = () => { if (h.inBreak) { h.wave = ${n - 1}; ${pre}; h.breakT = 0; setTimeout(() => { ${then}; r(1) }, 600) } else { h.debugNextWave(); setTimeout(go, 2500) } }; go() })`
+// The headless clock runs slow (a few game seconds a minute), so a round never fills up by itself before it's measured:
+// CROWD tops it up to the phone's cap (horde.maxAlive) from the round's own queue (or Last Stand's flow) every 0.3 s,
+// put down 6-46 m out in front of the player (walking in), as at the height of a fight.
+const CROWD = 'setInterval(() => { const h = fogline.horde, p = fogline.player.pos; if (h.aliveCount >= h.maxAlive) return; if (!h.queue.length && h.flow) h.queue = h.flow.batch(); if (!h.queue.length) return; const was = new Set(h.all.filter((z) => z.alive)); h.spawnOne(); for (const z of h.all) if (z.alive && !was.has(z)) { const a = Math.random(); z.place(p.x + (Math.random() - 0.5) * 50, -6 - a * a * 40, 0) } }, 300)'
+// the flamethrower going at the crowd and every zombie alight (as the burn view)
+const FLAME = 'const cam = g.stage.camera; setInterval(() => { const d = cam.getWorldDirection(cam.position.clone()); g.combat.onFlame(cam.position.clone().addScaledVector(d, 0.6), d, 0.05); for (const z of h.all) if (z.alive) g.burns.ignite(z) }, 50)'
+// Last Stand with every defence socket filled (Step 80: wire, sandbags, mines, petrol, wire, sandbags; the third gun)
+// and both petrol pits alight, in the small hours
+const DEFENCES = 'const g = fogline; g.input.forceLive = true; g.hurt = () => {}; g.defences = [["wire",0],["sandbags",1],["mines",2],["petrol",3],["petrol",4],["sandbags",5],["gun",6]].map(([id, s]) => ({ s, id, hp: 100 })); g.campaign.defences = g.defences; g.showDefences(); g.defScene.fire.set(3, 60); g.defScene.fire.set(4, 60); g.nightT = 520'
 
 /** The views. `js` runs in the page once the game is up; it may return a promise. */
 const VIEWS = [
@@ -37,6 +56,13 @@ const VIEWS = [
   { id: 'mid5', label: 'mid-wave 5, looking out', wait: 20000, js: 'new Promise((r) => { let i = 9; const go = () => { fogline.horde.debugNextWave(); if (--i > 0) setTimeout(go, 2500); else r(1) }; go() })' },
   // Last Stand (Steps 56-59): a night's small hours, the flow busy, searchable spots out; and from the farm (cupboards, packs)
   { id: 'stand', q: '?mode=stand', label: 'Last Stand, the small hours, looking out', wait: 20000, js: 'fogline.input.forceLive = true; fogline.nightT = 520' },
+  // Step 97: the busiest moments
+  { id: 'round20', label: 'round 20, the crowd up, looking out', wait: 25000, js: ROUND(20, CROWD) },
+  { id: 'gas', label: 'a gas round (12), the gas in, looking out', wait: 25000, js: ROUND(12, CROWD, 'h.nextGas = 12') },
+  { id: 'boss', label: 'round 15, the Mudborn up (raised at once), looking out', wait: 25000, js: ROUND(15, CROWD + '; g.raiseBoss()') },
+  { id: 'burn20', label: 'round 20, the crowd all burning, flamethrower firing', wait: 25000, js: ROUND(20, CROWD + '; ' + FLAME) },
+  { id: 'fogwall', label: 'round 20, the crowd up, the fog wall held mid-roll', wait: 25000, js: ROUND(20, CROWD + '; setTimeout(() => setInterval(() => { g.fogLight.wallT = 8 }, 100), 15000)') },
+  { id: 'stand-def', q: '?mode=stand', label: 'Last Stand, every defence placed, pits alight, the small hours, the crowd up', wait: 25000, js: DEFENCES + '; ' + CROWD },
   { id: 'stand-field', q: '?mode=stand', label: 'Last Stand, out by the packs, looking at the farm', wait: 4000, js: 'fogline.input.forceLive = true; fogline.player.pos.set(-28, 0.3, -36); fogline.player.yaw = 0.5' },
 ]
 
@@ -56,7 +82,7 @@ function sh(cmd) { execSync(cmd, { cwd: root, stdio: 'inherit' }) }
   for (const v of VIEWS) {
     if (only && !only.includes(v.id)) continue
     const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 })
-    await ctx.addInitScript(() => { try { localStorage.setItem('fogline.settings.v1', JSON.stringify({ quality: 'medium' })) } catch { /* blocked */ } })
+    await ctx.addInitScript((q) => { try { localStorage.setItem('fogline.settings.v1', JSON.stringify({ quality: q })) } catch { /* blocked */ } }, QUALITY)
     const page = await ctx.newPage()
     const errors = []
     page.on('pageerror', (e) => errors.push(String(e)))
@@ -80,6 +106,7 @@ function sh(cmd) { execSync(cmd, { cwd: root, stdio: 'inherit' }) }
       tris = Math.max(tris, s.t); calls = Math.max(calls, s.c); ms = Math.max(ms, s.ms)
       await page.waitForTimeout(700)
     }
+    if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `${v.id}-${QUALITY}.png`) }) }
     const lim = { ...budget.default, ...(budget.views?.[v.id] ?? {}) }
     const over = tris > lim.triangles || calls > lim.calls
     if (over || errors.length) failed++
@@ -89,7 +116,7 @@ function sh(cmd) { execSync(cmd, { cwd: root, stdio: 'inherit' }) }
   }
   await browser.close()
   stop()
-  fs.writeFileSync(path.join(root, 'reference/perf.json'), JSON.stringify({ when: new Date().toISOString(), tier: 'medium', viewport: '844x390', results }, null, 2) + '\n')
+  if (!only) fs.writeFileSync(path.join(root, QUALITY === 'medium' ? 'reference/perf.json' : `reference/perf-${QUALITY}.json`), JSON.stringify({ when: new Date().toISOString(), tier: QUALITY, viewport: '844x390', results }, null, 2) + '\n')
   console.log(failed ? `perf check FAILED: ${failed} view(s) over budget` : 'perf check passed')
   process.exit(failed ? 1 : 0)
 })().catch((e) => { console.error(e); process.exit(1) })

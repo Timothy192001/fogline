@@ -5,6 +5,8 @@ import * as THREE from 'three'
 import { Quads, flameTexture } from './fires.ts'
 import { goreFx } from './rules/gorefx.ts'
 import { settings } from '../engine/settings.ts'
+import { FEET } from './reactions.ts'
+import { spriteKept } from './rules/quality.ts'
 
 const STREAM = 90
 const BODY = 36
@@ -16,6 +18,7 @@ export class FlameScene {
   private body: Quads
   private bits: Bit[] = Array.from({ length: STREAM }, () => ({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, life: 0.5, spin: 0 }))
   private next = 0
+  private made = 0
   readonly light = new THREE.PointLight(0xff8a3a, 0, 14, 1.6)
   private gushT = 1
   private time = 0
@@ -38,7 +41,9 @@ export class FlameScene {
 
   /** One burst from the nozzle at `from` along `dir` (world), with `n` sprites. */
   emit(from: THREE.Vector3, dir: THREE.Vector3, n = 3): void {
+    const tier = FEET.tier()
     for (let i = 0; i < n; i++) {
+      if (!spriteKept(tier, this.made++)) continue // Step 97: Low draws half (rules/quality.ts)
       const b = this.bits[this.next]
       this.next = (this.next + 1) % STREAM
       const sp = 11 + Math.random() * 4
@@ -77,10 +82,12 @@ export class FlameScene {
     this.stream.mesh.count = n
     if (n) { this.stream.mesh.instanceMatrix.needsUpdate = true; this.stream.col.needsUpdate = true; this.stream.spin.needsUpdate = true }
     // burning bodies: three tongues each, nearest first
-    let m = 0
+    let m = 0, k = 0
+    const tier = FEET.tier()
     const near = burning.slice().sort((a, b) => a.distanceToSquared(cam) - b.distanceToSquared(cam)).slice(0, BODY / 3)
     const gx = goreFx(settings.gore) // Step 92: Gore Reduced / Off: fewer, smaller flames on a burning body
     for (const p of near) for (let i = 0; i < gx.burnTongues; i++) {
+      if (!spriteKept(tier, k++)) continue
       const t = (this.time * 1.6 + i / 3 + p.x * 0.37) % 1
       const w = (0.55 - t * 0.3) * gx.burnSize, h = (0.8 + t * 0.4) * gx.burnSize
       this.m4.compose(this.v.set(p.x + Math.sin(i * 2.1 + this.time * 3) * 0.15, p.y + 0.5 + t * 1.3, p.z + Math.cos(i * 2.1) * 0.15), this.q, this.s.set(w, h, 1))

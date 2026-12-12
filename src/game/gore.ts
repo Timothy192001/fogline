@@ -15,6 +15,7 @@ import { groundAt } from './map.ts'
 import { capParts, type PartId, type Piece } from './limbs.ts'
 import { FEET } from './reactions.ts'
 import { goreFx } from './rules/gorefx.ts'
+import { QUALITY } from './rules/quality.ts'
 
 /** Tuning. Colours are deliberately dark: fresh blood is near black-red except where light hits it. */
 export const GORE = {
@@ -168,7 +169,7 @@ class Drops {
   private z = new THREE.Vector3(0, 0, 1)
   private splashes = 0
   constructor(scene: THREE.Scene, private n: number, private splats: Splats) {
-    const g = new THREE.SphereGeometry(1, 6, 4)
+    const g = new THREE.SphereGeometry(1, 5, 3) // Step 97: a few-mm drop needs no more (36 -> 20 triangles, x360 in a fight)
     const mat = new THREE.MeshStandardMaterial({ color: GORE.blood, roughness: 0.2, metalness: 0 })
     this.mesh = new THREE.InstancedMesh(g, mat, n)
     this.mesh.frustumCulled = false
@@ -373,7 +374,7 @@ export class Gore {
       const g = new THREE.Group()
       for (let k = 0; k < PIECE_MESHES; k++) {
         const m = new THREE.Mesh(undefined, undefined)
-        m.castShadow = true
+        m.castShadow = k === 0 // Step 97: the main part only (each shadow is a draw; clothes and eyes added none you'd see)
         m.visible = false
         g.add(m)
       }
@@ -426,6 +427,7 @@ export class Gore {
     w.updateMatrixWorld()
     best.attach(w)
     w.userData.owner = c.root
+    w.userData.char = c
     const list: THREE.Object3D[] = c.root.userData.wounds ?? (c.root.userData.wounds = [])
     list.push(w)
   }
@@ -483,7 +485,8 @@ export class Gore {
   /** Send the zombie's own lost part flying, posed as it was, tumbling along the bullet. */
   private throwPiece(piece: Piece, stump: THREE.Object3D, dir: THREE.Vector3): void {
     const g = this.pieces[this.nextPiece]
-    this.nextPiece = (this.nextPiece + 1) % this.pieces.length
+    // Step 97: fewer lying about on Medium and Low (each is up to 11 draws): reuse the oldest sooner
+    this.nextPiece = (this.nextPiece + 1) % Math.min(this.pieces.length, QUALITY.limbPieces[FEET.tier()])
     const old = this.flying.findIndex((f) => f.g === g)
     if (old >= 0) this.flying.splice(old, 1)
     // posed as the limb was at the cut: the stored piece is in the lost bone's own frame
@@ -509,12 +512,16 @@ export class Gore {
     cap.scale.setScalar(Math.min(0.07, piece.len * 0.18))
     cap.position.set(0, 0, 0)
     g.visible = true
+    g.children[0]!.castShadow = true // flying: its shadow (the main part only)
     const v = dir.clone().setY(0).normalize().multiplyScalar(1.5 + Math.random() * 2.5)
     v.y = 1.8 + Math.random() * 2.2
     this.flying.push({ g, v, w: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14), t: 0, resting: false, bleed: 1.6 })
   }
 
   update(dt: number): void {
+    // Step 97: a wound mark (a draw each) shows only while its body isn't on its simplest, far model: past ~16 m it
+    // is two pixels, and a crowd being shot carried up to 32 of them
+    for (const w of this.wounds) if (w.userData.owner) w.visible = (w.userData.char as Character).detail.level !== 'far'
     this.drops.update(dt)
     this.bone.update(dt)
     this.flesh.update(dt)
@@ -539,6 +546,7 @@ export class Gore {
         f.w.multiplyScalar(0.45)
         if (f.v.lengthSq() < 0.25) {
           f.resting = true
+          f.g.children[0]!.castShadow = false // Step 97: lying flat it throws next to no shadow; one draw less a piece
           // lie along the ground
           f.g.rotation.x = Math.PI / 2 + (Math.random() - 0.5) * 0.3
           f.g.rotation.z = 0

@@ -6,6 +6,7 @@
 //
 // Under 60k triangles near (about 32k), with a lighter set of the same parts (about 6k) swapped in past LOD_FAR metres.
 import * as THREE from 'three'
+import { shadowFrom } from '../engine/shadowlod.ts'
 import { MUDBORN, bossDamage, bombGap, bombAt } from './rules/mudborn.ts'
 import { T, groundAt } from './map.ts'
 import type { Puffs } from './effects.ts'
@@ -195,6 +196,7 @@ export class Mudborn {
     const add = (parent: THREE.Object3D, hi: THREE.BufferGeometry, lo: THREE.BufferGeometry, mat: THREE.Material = mudMat) => {
       const mesh = new THREE.Mesh(hi, mat)
       mesh.castShadow = true
+      shadowFrom(mesh, lo) // Step 97: its shadow from the light set (32k -> 6k triangles in the shadow map)
       parent.add(mesh)
       this.parts.push({ mesh, hi, lo })
       return mesh

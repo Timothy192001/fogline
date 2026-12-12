@@ -11,11 +11,13 @@ export interface Gear {
 }
 
 let helmetGeo: THREE.BufferGeometry | null = null
+let helmetFarGeo: THREE.BufferGeometry | null = null
 let helmetMat: THREE.MeshStandardMaterial | null = null
 
 /** A shallow steel bowl with a wide flat brim and a rolled edge (generic WW1-era shape). */
-function helmetGeometry(): THREE.BufferGeometry {
-  if (helmetGeo) return helmetGeo
+function helmetGeometry(far = false): THREE.BufferGeometry {
+  if (far && helmetFarGeo) return helmetFarGeo
+  if (!far && helmetGeo) return helmetGeo
   // profile from the crown (x = 0) out to the brim edge, y up; metres
   const pts: THREE.Vector2[] = []
   const crownR = 0.104, crownH = 0.088
@@ -31,11 +33,13 @@ function helmetGeometry(): THREE.BufferGeometry {
   pts.push(new THREE.Vector2(crownR + 0.032, -0.027))
   pts.push(new THREE.Vector2(crownR + 0.004, -0.013)) // underside back to the bowl
   pts.push(new THREE.Vector2(crownR - 0.006, -0.006))
-  const g = new THREE.LatheGeometry(pts, 40)
+  // Step 97: far away (setDetail 'far', engine/character.ts) a helmet of 12 sides and every other crown point
+  const g = new THREE.LatheGeometry(far ? pts.filter((_, i) => i > 12 || i % 2 === 0) : pts, far ? 12 : 40)
   // slightly oval (longer front to back), like the real thing
   g.scale(1.0, 1.0, 1.1)
   g.computeVertexNormals()
-  helmetGeo = g
+  if (far) helmetFarGeo = g
+  else helmetGeo = g
   return g
 }
 
@@ -176,7 +180,7 @@ export function dress(c: Character, gear: Gear): THREE.Object3D[] {
     const hp = head.getWorldPosition(new THREE.Vector3())
     const thing = gear.helmet ? new THREE.Mesh(helmetGeometry(), helmetMaterial()) : capMesh()
     if (gear.helmet) thing.userData.helmet = true // Step 86: coverHelmet() finds it
-    if (gear.helmet) thing.add(chinStrap())
+    if (gear.helmet) { thing.userData.farGeo = helmetGeometry(true); const strap = chinStrap(); strap.userData.nearOnly = true; thing.add(strap) } // Step 97: lighter far
     thing.traverse((o) => { o.castShadow = true; o.userData.gear = true })
     // crown just above the top of the skull, centred over the head, a touch forward
     const local = c.root.worldToLocal(hp.clone())

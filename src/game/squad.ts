@@ -10,7 +10,8 @@ import { dress } from './gear.ts'
 import { rifleReady } from './poses.ts'
 import { poseHands } from '../engine/hands.ts'
 import { standGait, settleCorpse } from '../engine/gait.ts'
-import { HitReact } from './reactions.ts'
+import { HitReact, FEET } from './reactions.ts'
+import { QUALITY, animNow } from './rules/quality.ts'
 import { SQUAD, REVIVE, squadHitChance, squadHitPart, squadDamage } from './rules/squad.ts'
 import { manEffects, nerveHit, type Person } from './rules/people.ts'
 import { SKILL, learn, levelOf, boost } from './rules/skills.ts'
@@ -114,7 +115,8 @@ class Soldier implements Defender {
 
   update(dt: number, cam: THREE.Camera): void {
     this.camDist = this.pos.distanceTo(cam.position)
-    updateDetail(this.c, cam, 3.5, 14)
+    const tier = FEET.tier(), [dNear, dFar] = QUALITY.squadDetail[tier] // Step 97: per quality tier (rules/quality.ts)
+    updateDetail(this.c, cam, dNear, dFar)
     if (!this.alive) {
       this.deadT += dt
       this.body.update(dt)
@@ -131,10 +133,10 @@ class Soldier implements Defender {
     let d = yaw - this.c.root.rotation.y
     d = Math.atan2(Math.sin(d), Math.cos(d))
     this.c.root.rotation.y += d * Math.min(1, dt * 4)
-    // far away: animate every third frame
+    // far away: animate every third frame (Step 97: per tier)
     this.frameNo++
     this.skipDt += dt
-    if (this.camDist > 35 && this.frameNo % 3 !== 0) { this.placeRifle(); return }
+    if (!animNow('squad', tier, this.camDist, this.frameNo)) { this.placeRifle(); return }
     this.body.update(this.skipDt)
     standGait(this.body, this.c.root.rotation.y, this.skipDt)
     this.skipDt = 0
