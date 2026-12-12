@@ -1754,3 +1754,18 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   (torch 150 lm at 1900 K, brazier, beacon, candle, forge), the moon in lux. `nightGain` brightens every fire at
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
+
+## Realism upgrade (claude/realism, Stages 1-2 merged)
+
+Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
+- `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
+  `stage.ts`, Last Stand nights (`game.ts`) and Blighthold (`world.ts`).
+- `src/engine/rim.ts` (new): cool rim light on characters (`applyRim`, `setRim`); Fogline zombies get it in `zombie.ts`.
+- `src/engine/sky.ts`: Fogline night preset brighter fill/moon/fog, exposure 1.34.
+- `src/engine/character.ts`: **cheap character shadows** (`setCheapShadows`): below High a figure at full detail casts
+  its shadow from its `.lod` meshes, shown only while the shadow map draws. `game.ts` turns it on for Low/Medium.
+  This is what brings `npm run perf` under budget in the crowded views (stand, mid5).
+- Blighthold: `src/blight/thornwick.ts` (the village; `?village=shell` = old placeholder), `light.ts` `READABLE`,
+  `village.ts` gate/start/deadSpawn, `lod.ts` `casts` (dead cast no moon shadow on Low/Medium), probes re-baked.
+- `tools/controls-check.cjs`: phone Title > Play, then touch move / look / FIRE; exits 1 if any fails.
+

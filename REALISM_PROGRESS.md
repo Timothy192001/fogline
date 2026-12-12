@@ -11,8 +11,8 @@ stays out of its way: new files where possible, small and marked changes in shar
 | Stage | What | Status | Notes |
 |---|---|---|---|
 | 0 | Audit and baseline (no look changes) | DONE | Numbers and weak spots below; shots in `reference/realism/00-baseline/` |
-| 1 | Readable, moody light; Brightness slider | DONE on branch, NOT on main | `npm run perf` fails, also on untouched main (see below) |
-| 2 | Real environment for Blighthold (the village) | DONE (first pass) on branch, NOT on main | Built from code + Poly Haven textures; no outside model kits yet |
+| 1 | Readable, moody light; Brightness slider | DONE, live | |
+| 2 | Real environment for Blighthold (the village) | DONE (first pass), live | Built from code + Poly Haven textures; no outside model kits yet |
 | 3 | Surface and material quality | TODO | |
 | 4 | Better people and zombies (look) | TODO | |
 | 5 | Real movement and animation | TODO | |
@@ -91,10 +91,11 @@ over 0.3 MB.
   High/Ultra a little (they already have eye adaptation and real shadows). Medium gets soft contact shadows under feet.
 - Before/after: `reference/realism/01-light/before-after.jpg`.
 
-**Why it is not live yet:** `npm run perf` (Fogline, phone Medium) fails 8 of 14 views, and it fails the same way on
-untouched `main` (2437fe6): the squad is drawn at full detail for the first seconds after Play, before its lighter
-models stream in (up to 1.1M triangles). Not caused by this work; the rules say do not merge while a check fails.
-Waiting on Tim: (1) let the check wait for the lighter models, or (2) fix that start-of-play spike in the game.
+**Speed check fix (Tim said yes, Dec 12):** `npm run perf` was failing one crowded view even on untouched main
+(stand 497k, budget 480k). Now, below High, a soldier or zombie close to the camera draws its shadow from its lighter
+model (about a quarter of the triangles; same shape on a phone's shadow map). Result, phone Medium: all 14 views pass,
+busiest 433k (along-right), stand 430k, mid5 417k. Phone controls checked (`tools/controls-check.cjs`): move, look
+and fire all work after Title > Play.
 
 ## Stage 2: the village of Thornwick (`src/blight/thornwick.ts`)
 
