@@ -1,0 +1,95 @@
+# Body-by-body realism and night lighting plan (Realism stages 15+)
+
+Tim (Dec 12): "make me a plan step-by-step, very specific with each body part to make it more realistic. Step one
+the hands, step two the feet and the toes, etc., all the way to the body, the neck, the arms, and work out very
+detailed lighting graphics to match this image ... work on each thing one little bit at a time and do not finish
+until the goal is complete."
+
+Reference: a phone recording of State of Decay 3 gameplay Tim sent (not kept in the repo: it is someone else's game). What to match:
+the night look and how real the people are. Rules: we match the *kind* of picture (light, mood, detail), never that
+game's characters, art, logos or names. Free assets only (CC0 / MIT), credited.
+
+What the reference shows, and so what "done" means:
+- **People:** real proportions, hands that hold things, feet planted on the ground (no sliding, no sinking), the
+  body leans and twists as it moves, the head looks where it is going, clothes with folds and sheen, a backpack.
+- **Light:** a dark blue-green night; a fire is the brightest thing, glowing (bloom), flickering, throwing warm light
+  on everything near it, with embers and smoke; moonlit haze between trees; black, crushed shadows; rim light that
+  picks the person out of the dark; wet, dense grass and tall trees.
+- **Camera:** over the shoulder, the person low in the frame on one side.
+
+Where: the body work is in the shared engine (`src/engine/`), so every Fogline game gets it (WW1, Holdfast, Endure,
+Blighthold where it uses the same helpers). The lighting work is for **Holdfast's night** (`src/eras/modern/`), the
+game that is the same kind of game as the reference (third person, modern, survivors, open ground at night).
+
+Each step: build it, look at it close up on a phone-size screen (before / after picture in
+`reference/realism/15-*`), check tests and the phone budget (480k triangles / 270 draws on Medium), then the next.
+
+## Part A: the body, one part at a time
+
+### A1. Hands
+1. Holdfast's survivor, recruits and crew get the hand rig (`engine/hands.ts`); now their hands are the clips' fists.
+   - standing: `relaxed`; walking: `relaxed`; running: `loose`; holding a gun: `trigger` right, `cradle` left;
+     swinging a melee weapon: `fist`.
+2. Modern dead get `claw` reaching, `grab` when swinging, `limp` when dead (the WW1 dead already do).
+3. Each person's fingers differ a little (`variety`), and the fingers settle slowly, not instantly.
+4. Skin of the hand: knuckle creases and darker skin in the finger folds (shader, from the hand bones), so a hand
+   reads as a hand at a distance and not a mitten.
+
+### A2. Feet and toes
+1. Foot planting: each foot is placed on the real ground height under it (two-bone leg IK: thigh, calf, foot), so
+   on slopes, kerbs and rubble feet don't float or sink.
+2. The ankle tilts to the slope of the ground under it.
+3. Toes: the ball joint bends as the heel lifts (push-off) and when crouching, instead of the shoe staying flat
+   like a plank.
+4. No foot sliding: the stride speed follows how fast the person really moves (already), and turning in place
+   steps instead of skating round.
+
+### A3. Legs and knees
+1. The knee follows from the foot planting (the hip drops on the lower foot's side).
+2. Standing still: weight shifts slowly from one leg to the other.
+3. Crouching: knees bend over the toes (with A2.3).
+
+### A4. Hips and body
+1. Lean into speed (forward when starting to run, back when stopping) and bank into turns.
+2. Breath follows effort: fast and deep after a sprint, slow when standing.
+3. Hip sway when walking; the spine counter-twists so the shoulders stay square.
+
+### A5. Neck and head
+1. The head looks where you are about to go (turning), and at the nearest danger (a zombie close by).
+2. The head stays steady while running (the neck takes out the bounce, as people do).
+
+### A6. Arms
+1. When aiming, both arms bring the gun to the line of sight (right arm to the crosshair, left hand on the fore-end).
+2. Arms swing with the stride a little more when unarmed, and relax down to the sides when standing.
+
+### A7. Face, skin, hair, clothes
+1. Skin: soft light through thin skin (ears, nose, fingers glow warm against a fire), a faint sheen.
+2. Eyes: a wet highlight.
+3. Hair: softer edges (no hard cards), darker roots.
+4. Clothes: folds and dull cloth sheen on the modern people too (Stage 11's look on WW1 only now).
+5. A backpack for the survivor.
+
+## Part B: the night light (Holdfast)
+
+1. **Post effects at night:** Holdfast gets the WW1 game's bloom, colour grade, vignette and contrast
+   (`engine/post.ts`), tuned to the reference: shadows to blue-green, black blacks, warm highlights.
+2. **Fires:** burning wrecks and barrels round the town: flame cards that glow, a flickering warm light, embers rising,
+   smoke lit from below.
+3. **Moonlight and haze:** a cool moon with soft shadows, and haze that glows round lights.
+4. **Rim light:** a cool edge light on people so they stand out from the dark (the WW1 game has `engine/rim.ts`).
+5. **Ground and trees:** dense dark grass round the town edge, trees with tall bare trunks at the edges.
+6. **Camera:** over the shoulder, closer and lower, the person low and to one side of the frame.
+7. **Check against the reference:** side-by-side pictures, phone Medium within budget.
+
+## Progress
+
+| Step | State | Notes |
+|---|---|---|
+| A1 Hands | done | Holdfast survivor / crew / dead have the hand rig (relaxed, loose running, fist swinging, trigger + loose aiming; dead: claw, grab, limp). Fingers drawn together per shape (`TOGETHER`): the Rocketbox hands are modelled spread, which read as claws. A1.4 skin creases skipped: the Rocketbox hand textures already have them, and a hand is ~20 px on a phone. |
+| A2 Feet and toes | todo | |
+| A3 Legs | todo | |
+| A4 Hips and body | todo | |
+| A5 Neck and head | todo | |
+| A6 Arms | todo | |
+| A7 Face, skin, hair, clothes | todo | |
+| B1-B7 Night light | todo | |

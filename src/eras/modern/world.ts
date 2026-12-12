@@ -397,7 +397,9 @@ export class HoldfastWorld {
   }
 
   /** The camera to draw with (Plan mode may use an orthographic one). */
-  get renderCamera(): THREE.Camera { return this.plan.active ? this.plan.camera : this.app.stage.camera }
+  /** Test hook (close-up pictures): draw through this camera instead. */
+  shotCamera: THREE.Camera | null = null
+  get renderCamera(): THREE.Camera { return this.shotCamera ?? (this.plan.active ? this.plan.camera : this.app.stage.camera) }
 
   dispose(): void { this.tracker.dispose() }
 }

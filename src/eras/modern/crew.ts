@@ -6,6 +6,7 @@ import { modelUrl } from './recruits.ts'
 import { loadCharacter, updateDetail, type Character } from '../../engine/character.ts'
 import { Body } from '../../engine/body.ts'
 import { breathe } from '../../engine/gait.ts'
+import { poseHands } from '../../engine/hands.ts'
 import type { Tracker } from '../../genre/track.ts'
 import type { Survivor } from './people.ts'
 import type { JobId } from './people.ts'
@@ -64,5 +65,5 @@ export class Crew {
   /** How many bodies are loaded and shown. */
   get shown(): number { let n = 0; for (const m of this.members.values()) if (m.c) n++; return n }
 
-  update(dt: number, cam: THREE.Camera): void { for (const m of this.members.values()) if (m.body && m.c) { updateDetail(m.c, cam); m.body.update(dt); breathe(m.body, dt) } }
+  update(dt: number, cam: THREE.Camera): void { for (const m of this.members.values()) if (m.body && m.c) { updateDetail(m.c, cam); m.body.update(dt); breathe(m.body, dt); poseHands(m.body, dt, m.c.root.position.distanceTo(cam.position), 'relaxed') /* Realism stage 15 (A1) */ } }
 }

@@ -6,6 +6,7 @@ import { modelUrl } from './recruits.ts'
 import { loadCharacter, type Character } from '../../engine/character.ts'
 import { Body } from '../../engine/body.ts'
 import { playStride, strideFor, breathe } from '../../engine/gait.ts'
+import { poseHands } from '../../engine/hands.ts'
 import type { FpsPlayer } from '../../engine/fps.ts'
 import type { Tracker } from '../../genre/track.ts'
 import type { Box } from '../../engine/collide.ts'
@@ -75,6 +76,11 @@ export class Survivor {
     else this.body.play('Idle_Loop', 0.25)
     this.body.update(dt)
     breathe(this.body, dt)
+    // Realism stage 15 (A1 hands): fists in a swing, the right hand round a grip and the left ready when aiming,
+    // half-closed running, a loose natural curl otherwise (the clips clench both hands all the time)
+    const right = this.busy > 0 ? 'fist' : this.face !== null ? 'trigger' : s && p.speed > 2.4 ? 'loose' : 'relaxed'
+    const left = this.busy > 0 ? 'fist' : this.face !== null ? 'loose' : s && p.speed > 2.4 ? 'loose' : 'relaxed'
+    poseHands(this.body, dt, 0, left, right)
   }
 
   /** Place the camera behind the shoulder; `blockers` (walls) pull it in so it never ends up inside one. */

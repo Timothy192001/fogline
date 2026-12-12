@@ -5,6 +5,7 @@
 // worker as a Bloater and a crawler crawls. Also the Blight Nests (C11.2).
 import * as THREE from 'three'
 import { loadCharacter, setDetail, updateDetail, type Character } from '../../engine/character.ts'
+import { poseHands } from '../../engine/hands.ts'
 import { Body } from '../../engine/body.ts'
 import { dress } from '../../game/gear.ts'
 import { shamble, crawl, howlPose } from '../../game/poses.ts'
@@ -130,6 +131,9 @@ export class DeadView {
       if (alive(d) && (this.screams.get(d.uid) ?? 0) > 0) howlPose(s.body, this.time, Math.min(1, this.screams.get(d.uid)! / 0.3))
       const [n, f] = CROWD_LOOK.detail[this.tier]
       updateDetail(s.c, cam, n, f)
+      // Realism stage 15 (A1 hands): grasping claws as they come, hooked open in a swing, slack once dead
+      const shape = !alive(d) ? 'limp' : d.swing > 0 || d.kind === 'crawler' ? 'grab' : 'claw'
+      poseHands(s.body, dt, Math.hypot(d.x - cam.position.x, d.z - cam.position.z), shape)
     }
     for (const [k, v] of this.screams) if (v - dt <= 0) this.screams.delete(k); else this.screams.set(k, v - dt)
     this.far.sync(list)
