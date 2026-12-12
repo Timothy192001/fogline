@@ -2034,3 +2034,7 @@ Things Tim can change easily (genre):
 - `src/blight/fabric.ts`: 10 fabrics (`fabricMaterial(t, sets, name, tier, size)`), texture sets `fab_*` in `textures.ts`.
 - Sources fetched by `tools/blight/fetch-textures.mjs`, prepared by `tools/blight/fabrics.py`, encoded by `textures.mjs` (`FABRIC_TIERS` caps size per tier).
 - Bench `?mode=blight&bench=fabrics&view=fabric&fab=<name>`; pictures in `reference/blight/47/`. Not worn by anyone yet (Step 52).
+
+## Cloth shading (Step 48)
+- `src/blight/clothshade.ts`: `applyCloth(root, id, tier, weaves)` swaps `mh_outfit` for a sheen `MeshPhysicalMaterial` plus a fading triplanar weave bump. Call it right after `applySkin` (before grime / probes / shadows chain onto the material). `loadWeaves(sets, ids, tier)` loads the weave maps.
+- Wired in `world.ts` (hero, dead, late LOD meshes) and the bench (`&cloth=`, `&nocloth`, `&noweave`, `&dir=x,y,z`). Fabric swatches get sheen too.

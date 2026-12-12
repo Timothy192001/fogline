@@ -23,6 +23,7 @@ import { applyFace, BreathSteam, type FaceState } from './face.ts'
 import { Marks, MARKS } from './marks.ts'
 import { applyWinter } from './winter.ts'
 import { Grime, GRIME } from './grime.ts'
+import { applyCloth, clothOf, loadWeaves } from './clothshade.ts'
 import { applyLashesBrows, addArmHair } from './finehair.ts'
 import { applyMouth, seedOf, type MouthRig } from './mouth.ts'
 import type { TierName } from './tiers.ts'
@@ -119,9 +120,15 @@ function forgePerson(id: string, label: string, url: string): BenchItem {
 function castPerson(id: string, label: string): BenchItem {
   return {
     id, label,
-    async make(t, tier) {
+    async make(t, tier, renderer) {
       const c = await loadCast(id, tier, { lod: false })
       applySkin(c.root, tier, { dead: id.startsWith('dead_') })
+      // Step 48: cloth shading (`&cloth=<fabric>` dresses them in another fabric, `&nocloth` keeps the forge's)
+      const cq = new URLSearchParams(location.search)
+      if (!cq.has('nocloth') && renderer) {
+        const fab = (cq.get('cloth') as FabricName | null) ?? clothOf(id)
+        applyCloth(c.root, id, tier, await loadWeaves(new TextureSets(t, renderer), [], tier, [fab]), fab)
+      }
       benchEyes(c.root, tier, t, id.startsWith('dead_'))
       // Step 39: card hair (`&forgehead` keeps the forge's hair, `&style=` tries another style on this head)
       const q = new URLSearchParams(location.search)
@@ -526,6 +533,9 @@ export class Bench {
     this.view = this.item?.views[v] ? v : 'full'
     this.target.copy(f.target); this.baseDir.copy(f.dir).normalize(); this.dist = f.dist * this.zoom
     this.yaw = 0; this.pitch = 0
+    // `&dir=x,y,z` looks from another side (Step 48: from the moon's side to see the cloth's sheen at the rim)
+    const dq = new URLSearchParams(location.search).get('dir')?.split(',').map(Number)
+    if (dq && dq.length === 3 && dq.every(Number.isFinite)) this.baseDir.set(dq[0], dq[1], dq[2]).normalize()
     this.fitShadows()
     const l = this.ui.querySelector('.bench-label') as HTMLElement | null
     if (l) l.textContent = `${BENCH_ITEMS[this.index].label} · ${this.view} · ${this.light} · ${this.app.tierName}${this.note ? " · " + this.note : ""}`

@@ -35,6 +35,7 @@ import { applyFace, BreathSteam, FACE, type FaceRig } from './face.ts'
 import { Marks, MARKS, pickWound } from './marks.ts'
 import { applyWinter, sweatStep, type WinterUniforms } from './winter.ts'
 import { Grime, GRIME } from './grime.ts'
+import { applyCloth, loadWeaves } from './clothshade.ts'
 import { applyHeadHair, disposeHeadHair, setHairWet, HEAD_HAIR } from './hair.ts'
 import { applyBeard } from './beard.ts'
 import { Wind } from './alive.ts'
@@ -197,9 +198,13 @@ export class World {
     this.village.fires.focus(new THREE.Vector3(0, 1.6, 0)) // real lights near the square while its reflection bakes
     this.reflections.bake(this.app.stage.renderer)
     this.village.fires.release()
+    // Step 48: the weave maps for everyone's cloth (one small set per fabric in use)
+    const weaves = await loadWeaves(this.textures, ['player_man', ...KINDS.map((k) => k[0])], this.app.tierName)
+    if (this.stop()) return
     await this.hero.load()
     if (this.stop()) return
     applySkin(this.hero.c.root, this.app.tierName, { grime: true }) // Step 30: skin shading (before the probe / shadow patches chain on)
+    applyCloth(this.hero.c.root, 'player_man', this.app.tierName, weaves) // Step 48: cloth sheen and weave (before grime chains on)
     this.heroEyes = applyEyes(this.hero.c.root, this.app.tierName, this.tracker) // Step 36: layered eyes
     applyLashesBrows(this.hero.c.root) // Step 37
     const heroMouth = applyMouth(this.hero.c.root, this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 38
@@ -225,6 +230,7 @@ export class World {
       if (this.stop(d.c.root)) return
       this.tracker.add(this.root, d.c.root)
       applySkin(d.c.root, this.app.tierName, { dead: true })
+      applyCloth(d.c.root, id, this.app.tierName, weaves)
       applyEyes(d.c.root, this.app.tierName, this.tracker, { dead: true })
       applyLashesBrows(d.c.root)
       d.mouth = applyMouth(d.c.root, this.app.tierName, this.tracker, { dead: true, seed: seedOf(id) + i })
@@ -240,7 +246,7 @@ export class World {
       // their feet: four of them at the gate doubled their triangles in the shadow pass and broke the 480k budget
       const casts = this.shadows.mode === 'csm'
       if (!casts) d.c.root.traverse((o) => { o.castShadow = false })
-      d.lod = new CharacterLod(d.c, this.app.tier.lodFade, (m) => { applySkin(m, this.app.tierName, { dead: true }); this.probes?.apply(m); applyRim(m); this.shadows.setup(m); if (!casts) m.castShadow = false })
+      d.lod = new CharacterLod(d.c, this.app.tier.lodFade, (m) => { applySkin(m, this.app.tierName, { dead: true }); applyCloth(m, id, this.app.tierName, weaves); this.probes?.apply(m); applyRim(m); this.shadows.setup(m); if (!casts) m.castShadow = false })
       d.lod.casts = casts
       d.lodDist = this.app.tier.lod
       this.spawn(d, i)

@@ -49,8 +49,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 44 | Dirt, blood, wet and soot layers (KCD II idea) | DONE | efd3b57 | Per-vertex layers (no atlas): blood at wounds, mud at knees/back, soot, wet, wash clears |
 | 45 | The crowd and far people | DONE | 769cffe | 60 dead on Medium: 406,600 tris / 231 draws (wall), 268,597 / 265 (square); full-detail cap; no LOD change within 8 m; leave mid-load frees memory |
 | 46 | People phase check | DONE | 2217238 | 288 bench shots, 0 errors; sheets in reference/blight/46; soldier_6.lod overage predates Blighthold; NEEDS PHONE TEST hand/nails |
-| 47 | Fabric library | DONE | 727d657 | 10 fabrics from 4 CC0 Poly Haven scans + generated gambeson; weave readable at 10 cm on Ultra; credited |
-| 48 | Cloth shading | TODO |  |  |
+| 47 | Fabric library | DONE | ed1e3b2 | 10 fabrics from 4 CC0 Poly Haven scans + generated gambeson; weave readable at 10 cm on Ultra; credited |
+| 48 | Cloth shading | DONE |  | sheen MeshPhysicalMaterial per fabric + distance-faded triplanar weave bump; wool vs linen differ in moonlight |
 | 49 | Leather | TODO |  |  |
 | 50 | Mail (chainmail) | TODO |  |  |
 | 51 | Plate and steel | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 47/130
+Done: 48/130

@@ -5,6 +5,8 @@
 import * as THREE from 'three'
 import type { Tracker } from './memory.ts'
 import { TextureSets, texTierFor, type SetName } from './textures.ts'
+import { clothTier, sheenOf } from './clothshade.ts'
+import type { TierName } from './tiers.ts'
 
 /** Tim: tune here. tint = the dyed / natural colour (sRGB), tile = metres one texture repeat covers on the body,
  *  rough = roughness multiplier, normal = normal strength, sheen = soft fuzzy edge strength (used from Step 48). */
@@ -42,11 +44,17 @@ export async function fabricMaterial(t: Tracker, sets: TextureSets, name: Fabric
   const rep = fabricRepeat(name, size)
   const clone = (tex: THREE.Texture) => { const c = tex.clone(); c.repeat.set(rep, rep); return t.track(c) }
   const orm = clone(m.orm)
-  const mat = t.track(new THREE.MeshStandardMaterial({
+  // Step 48: sheen on the tiers that get cloth shading (wool's fuzzy rim, linen almost none)
+  const Mat = clothTier(tier as TierName) ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial
+  const mat = t.track(new Mat({
     name: `fabric_${name}`, color: fabricColor(name), map: clone(m.col), normalMap: clone(m.nrm),
     roughnessMap: orm, aoMap: orm, roughness: f.rough, metalness: 0, side: THREE.DoubleSide,
   }))
   mat.normalScale.setScalar(f.normal)
+  if ((mat as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) {
+    const s = sheenOf(name), p = mat as THREE.MeshPhysicalMaterial
+    p.sheen = s.sheen; p.sheenColor.copy(s.color); p.sheenRoughness = s.rough
+  }
   mat.userData.fabric = name
   return mat
 }
