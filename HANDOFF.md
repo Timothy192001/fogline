@@ -1810,6 +1810,7 @@ Lane edits so far:
   `tools/genre/no-static-import.mjs`.
 - A6: `package.json` scripts `genre:perf` and `genre:phone`.
 - B4: `tools/sim.ts` `--director` flag and `director-report N seed cap model` command (the Director paces spawns; output without the flag unchanged).
+- B5: `src/game/game.ts` field `dirWatch`, a lazy `import('../director/debug.ts')` only with `?debug&director`, and one `dirWatch.update(dt)` line in `frame()` for Hold the Line (watch only: nothing in the game changes).
 
 Things Tim can change easily (genre):
 - Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
@@ -1823,3 +1824,4 @@ Things Tim can change easily (genre):
 - Director intensity: `INTENSITY` in `src/director/intensity.ts` (what raises it, decay 6/s after 3 s disengaged).
 - Director pacing: `DIRECTOR` in `src/director/director.ts` (peak 70, sustain 3-5 s, relax 30-45 s, mobs every 90-180 s of 10-18, specials timers, boss deck, spawnMul per state).
 - Omens: `OMEN_CARDS` and `OMENS` in `src/director/omens.ts` (16 cards: name, card line, weight, first night, effect).
+- Director debug overlay: `DIRECTOR_DEBUG` in `src/director/debug.ts` (seconds of history, state letters). Open it with `?mode=hold&debug&director`.
