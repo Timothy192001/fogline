@@ -13,8 +13,8 @@ stays out of its way: new files where possible, small and marked changes in shar
 | 0 | Audit and baseline (no look changes) | DONE | Numbers and weak spots below; shots in `reference/realism/00-baseline/` |
 | 1 | Readable, moody light; Brightness slider | DONE, live | |
 | 2 | Real environment for Blighthold (the village) | DONE (first pass), live | Built from code + Poly Haven textures; no outside model kits yet |
-| 3 | Surface and material quality | DONE | Village surfaces; High back under budget; memory leak fixed |
-| 4 | Better people and zombies (look) | TODO | |
+| 3 | Surface and material quality | DONE, live | Village surfaces; High back under budget; memory leak fixed |
+| 4 | Better people and zombies (look) | DONE | Fogline soldiers and zombies; Blighthold people left to the Blighthold chat (its Steps 29-46) |
 | 5 | Real movement and animation | TODO | |
 | 6 | Zombie AI and hordes that move like a crowd | TODO | |
 | 7 | Atmosphere and post-processing | TODO | |
@@ -175,3 +175,35 @@ shared, registered shape. `npm run memcheck` passes (after leave: 3 -> 2 geometr
 
 Download: the leaf mud set adds ~0.58 MB to Medium/High first play (Low does not load it). Blighthold first play is now
 Low 16.8 / Medium 24.0 MB; most of the growth since Stage 2 is the other chat's new character models, not this stage.
+
+## Stage 4: better people and zombies (look)
+
+**Scope.** Fogline's soldiers and zombies. Blighthold's people are not touched here: the Blighthold chat's plan
+already has them (skin, eyes, hair, crowd variety: its Steps 29-46), and doing it twice would clash.
+
+New file `src/game/look-flesh.ts`, layered on top of graphics pass 2 (`look-people.ts`, left as it is):
+| What | Low | Medium | High/Ultra |
+|---|---|---|---|
+| Living skin: light bleeds a little past the shadow line, warm red, as it does through real skin | off | yes | stronger |
+| Dead skin: grey-green-yellow pallor and darker blotches instead of chalk white | yes | yes | yes |
+| Eyes: wet and glossy (living), clouded milky (dead) | yes | yes | yes |
+| Every figure its own: skin tone, how pale, how dirty, how faded the uniform | yes | yes | yes |
+| Zombies: old dried blood around the collar and chest, a few splashes, different on each | yes | yes | yes |
+
+All of it is shader maths on the existing materials: no new files to download, no extra triangles or draw calls.
+The values are per character, so a figure's lighter far-away models match its close one.
+
+**What went wrong on the way.** The first blood covered the whole chest and arms; under the fires it read as a pink
+wash. Painting it bright green for a test showed where it really went; it is now a collar band near the middle of the
+body plus a few patches, and dull (dried blood does not shine).
+
+Before/after: `reference/realism/04-people/before-after.jpg` (zombies and squad, High desktop and Medium phone).
+The zombies in those shots are frozen in their T-pose for the camera; in play they move.
+
+Numbers (close-up shots): squad High 515k / 288, Medium phone 442k / 296 (the same as before this stage: the view
+looks down the whole trench); zombie High 431k / 186, Medium phone 355k / 174. `npm run perf` passes (busiest view mid5
+442k / 248). Checks: types clean, 87/87 tests, size ok, phone controls (move, look, fire) ok, Blighthold loads with no
+errors.
+
+Honest limits: faces are still lit quite pale by the player's light at point-blank range; the models' own textures
+are light. Proper new faces (pores, better heads) would need new character models, which is outside this stage.
