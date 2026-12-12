@@ -367,7 +367,7 @@ function fabrics(): BenchItem {
         object: g,
         note: FABRICS[pick]?.label ?? '',
         views: {
-          full: { target: V(0, 1.11, 0), dir: V(0, 0, 1), dist: 1.75 },
+          full: { target: V(0, 1.11, 0), dir: V(0, 0, 1), dist: 2.7 },
           fabric: { target: p.clone().add(V(0, 0, 0.006)), dir: V(0.25, 0.15, 1).normalize(), dist: 0.1 },
           edge: { target: p.clone(), dir: V(0.15, 0.05, 1).normalize(), dist: 0.35 },
         },
