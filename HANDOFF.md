@@ -1832,3 +1832,4 @@ Things Tim can change easily (genre):
 - Holdfast jobs and upkeep: `JOBS` and `UPKEEP` (food each, medicine per injured, fuel per generator, starving, untreated wounds, infection a day, scavenging risks) in `src/eras/modern/colony.ts`.
 - Holdfast morale: `MORALE` in `src/eras/modern/morale.ts` (lasting and timed modifiers, fight and leaving thresholds, good-times bonuses).
 - Holdfast Plan mode: `PLAN` in `src/eras/modern/plan.ts` (camera height 28 m, 60 degrees, zoom 0.6-1.6, pan speed, portrait ortho size). Buildings and the grid: `BUILDINGS` and `BUILD` in `src/eras/modern/buildings.ts` (costs, build points, footprints, 2 m grid, 24 at most, hammering 10 BP a second).
+- What buildings do each day: `BUILDING_DAY` in `src/eras/modern/buildings.ts` (Infirmary healing with Medicine I, Workshop repair points, Workshop II, Field Clinic).

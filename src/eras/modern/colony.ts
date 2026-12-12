@@ -72,7 +72,18 @@ const round2 = (n: number) => Math.round(n * 100) / 100
 const kill = (c: Colony, s: Survivor, cause: string) => { c.people = c.people.filter((p) => p !== s); c.dead.push({ name: s.name, cause, day: c.day }) }
 
 /** One day passes (at dawn). `rnd` gives 0..1 rolls. `o.mods` lets the morale and difficulty layers scale things. */
-export function dayTick(c: Colony, rnd: () => number, o: { upkeepMul?: number; lootMul?: number; xpMul?: number } = {}): string[] {
+/** What the buildings (buildings.ts buildingDay) and the morale / difficulty layers change in a day. */
+export interface DayMods {
+  upkeepMul?: number; lootMul?: number; xpMul?: number
+  /** Food eaten (kitchen), infection speed (infirmary), medics' healing (infirmary, research), extra food (greenhouse). */
+  foodMul?: number; infectionMul?: number; healMul?: number; foodAdd?: number
+  /** Heal every injury overnight (Field Clinic). */
+  healAll?: boolean
+  /** Most of each supply the colony can store (storage). */
+  cap?: number
+}
+
+export function dayTick(c: Colony, rnd: () => number, o: DayMods = {}): string[] {
   const report: string[] = []
   const upkeepMul = o.upkeepMul ?? 1, lootMul = o.lootMul ?? 1, xpMul = o.xpMul ?? 1
   const working = (j: JobId) => c.people.filter((p) => p.job === j && p.injured < 60)
@@ -105,7 +116,8 @@ export function dayTick(c: Colony, rnd: () => number, o: { upkeepMul?: number; l
   const medics = working('medic')
   // 2. upkeep
   const n = c.people.length
-  const fed = take(c, 'food', UPKEEP.foodPerSurvivor * n * upkeepMul)
+  if (o.foodAdd) c.stock.food = round2(c.stock.food + o.foodAdd)
+  const fed = take(c, 'food', UPKEEP.foodPerSurvivor * n * upkeepMul * (o.foodMul ?? 1))
   c.short.food = fed ? 0 : c.short.food + 1
   if (!fed) {
     for (const s of c.people) { s.health = Math.max(0, s.health + UPKEEP.starveHealth); s.morale = Math.max(-100, s.morale + UPKEEP.starveMorale) }
@@ -115,10 +127,10 @@ export function dayTick(c: Colony, rnd: () => number, o: { upkeepMul?: number; l
   const hurt = c.people.filter((s) => s.injured > 0)
   const treated = take(c, 'medicine', UPKEEP.medicinePerInjured * hurt.length * upkeepMul)
   c.short.medicine = treated ? 0 : c.short.medicine + 1
-  const heal = medics.reduce((t, s) => t + (JOBS.medic.heal ?? 0) * survivorEffects(s).healMul, 0)
+  const heal = medics.reduce((t, s) => t + (JOBS.medic.heal ?? 0) * survivorEffects(s).healMul, 0) * (o.healMul ?? 1)
   for (const s of hurt) {
     if (!treated) { s.injured = Math.min(100, s.injured + UPKEEP.untreatedWorse); continue }
-    s.injured = Math.max(0, s.injured - UPKEEP.restHeal - heal / Math.max(1, hurt.length))
+    s.injured = o.healAll ? 0 : Math.max(0, s.injured - UPKEEP.restHeal - heal / Math.max(1, hurt.length))
   }
   if (hurt.length && !treated) report.push('No medicine: the injured got worse')
   const fuelUse = UPKEEP.fuelPerGenerator * c.generators * Math.max(0.25, 1 - (JOBS.mechanic.fuelSave ?? 0) * mechanics.length) * upkeepMul
@@ -131,12 +143,13 @@ export function dayTick(c: Colony, rnd: () => number, o: { upkeepMul?: number; l
   const slow = medics.length ? (JOBS.medic.infectionSlow ?? 1) : 1
   for (const s of [...c.people]) {
     if (s.infected > 0) {
-      s.infected = Math.min(1, s.infected + UPKEEP.infectionPerDay * slow)
+      s.infected = Math.min(1, s.infected + UPKEEP.infectionPerDay * slow * (o.infectionMul ?? 1))
       if (s.infected >= 1) { kill(c, s, 'turned'); report.push(`${s.name} turned`); continue }
     }
     if (s.health <= 0) { kill(c, s, 'starved'); report.push(`${s.name} starved`); continue }
     if (s.injured >= 100) { kill(c, s, 'died of wounds'); report.push(`${s.name} died of their wounds`) }
   }
+  if (o.cap !== undefined) for (const k of SUPPLIES) if (c.stock[k] > o.cap) { c.stock[k] = o.cap; report.push(`The store is full: some ${k} spoiled or was left behind`) }
   c.day++
   return report
 }

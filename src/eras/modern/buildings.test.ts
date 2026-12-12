@@ -49,4 +49,40 @@ const g = newColony([f], { food: 9, fuel: 3 })
 applyBuildings(g, [{ id: 'generator', x: 0, z: 0, rot: 0, bpDone: 60, done: true }])
 dayTick(g, seeded(1)); assert.equal(g.power, true); dayTick(g, seeded(1)); assert.equal(g.power, false)
 assert.equal(buildingFacts([{ id: 'storage', x: 0, z: 0, rot: 0, bpDone: 30, done: true }]).storageCap, 60)
+
+// C7: every building can be built, and shows its effect in the daily report
+import { BUILDING_IDS, buildingDay } from './buildings.ts'
+import { lasting } from './morale.ts'
+const words: Record<string, RegExp> = {
+  bunkhouse: /^Beds: 4/, garden: /^Garden/, raintanks: /^Rain Tanks/, kitchen: /^Kitchen/, infirmary: /^Infirmary/, workshop: /^Workshop:/,
+  watchtower: /^Watchtower/, storage: /^Storage: room for 60/, generator: /^Generator/, radiomast: /^Radio Mast/, bench: /^Research Bench/,
+  workshop2: /^Workshop II/, sniperroost: /^Sniper Roost/, trainingyard: /^Training Yard/, fieldclinic: /^Field Clinic/, marketstall: /^Market Stall/,
+  greenhouse: /^Greenhouse: \+3 food/, armoury: /^Armoury/, barracks: /^Barracks: 6 more beds/,
+}
+for (const id of BUILDING_IDS) {
+  // build it from nothing with build points alone
+  const one: Placed[] = [{ id, x: 0, z: 0, rot: 0, bpDone: 0, done: false }]
+  assert.deepEqual(spendBuildPoints(one, BUILDINGS[id].bp), { left: 0, finished: [BUILDINGS[id].name] }, id)
+  const col = newColony([rollSurvivor(seeded(3))])
+  applyBuildings(col, one)
+  const d = buildingDay(col, one)
+  assert.ok(d.report.some((l) => words[id].test(l)), `${id}: ${d.report.join(' / ')}`)
+}
+// effects are real
+const eat = (ps: Placed[]) => { const col = newColony([rollSurvivor(seeded(4)), rollSurvivor(seeded(5))], { food: 10 }); applyBuildings(col, ps); dayTick(col, () => 0.99, buildingDay(col, ps).mods); return col.stock.food }
+const k: Placed = { id: 'kitchen', x: 0, z: 0, rot: 0, bpDone: 50, done: true }
+assert.ok(Math.abs(eat([k]) - eat([]) - 0.3) < 1e-6, 'kitchen: 15% less food for 2')
+assert.ok(Math.abs(eat([{ id: 'greenhouse', x: 0, z: 0, rot: 0, bpDone: 80, done: true }]) - eat([]) - 3) < 1e-6, 'greenhouse +3')
+const sick = rollSurvivor(seeded(6)); sick.infected = 0.1; sick.injured = 50
+const ward = newColony([sick], { food: 9, medicine: 9 })
+const fc: Placed[] = [{ id: 'fieldclinic', x: 0, z: 0, rot: 0, bpDone: 80, done: true }, { id: 'infirmary', x: 9, z: 0, rot: 0, bpDone: 60, done: true }]
+dayTick(ward, () => 0.99, buildingDay(ward, fc).mods)
+assert.equal(sick.injured, 0, 'field clinic heals all')
+assert.ok(Math.abs(sick.infected - (0.1 + 0.34 * 0.5)) < 1e-6, 'infirmary halves infection')
+const full2 = newColony([rollSurvivor(seeded(7))], { food: 100 })
+const rep2 = dayTick(full2, () => 0.99, buildingDay(full2, []).mods)
+assert.equal(full2.stock.food, BUILD.baseCap); assert.ok(rep2.some((l) => /store is full/.test(l)))
+assert.equal(buildingDay(newColony([]), [{ id: 'trainingyard', x: 0, z: 0, rot: 0, bpDone: 60, done: true }]).xpMul, 1.25)
+assert.equal(buildingDay(newColony([]), [{ id: 'workshop', x: 0, z: 0, rot: 0, bpDone: 60, done: true }, { id: 'workshop2', x: 9, z: 0, rot: 0, bpDone: 60, done: true }]).repairPts, 6)
+assert.ok(lasting({ watchtower: true, beds: 6, people: 1, hotMeals: false, power: false, pillarLeader: false, hotheads: 0, barracks: 1 }).some((m) => m.value === -3))
 console.log('holdfast building tests passed')

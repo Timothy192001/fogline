@@ -1,7 +1,7 @@
 // Holdfast buildings (genre plan C7) and the placing rules (C6's grid): costs in materials (M), build points (BP),
 // upkeep, workers, footprint (m). Effects are read by the daily tick and morale. Plain code: no three, no page.
-import type { Colony } from './colony.ts'
-import type { ColonyFacts } from './morale.ts'
+import type { Colony, DayMods } from './colony.ts'
+import { MORALE, type ColonyFacts } from './morale.ts'
 
 export type BuildingId = 'bunkhouse' | 'garden' | 'raintanks' | 'kitchen' | 'infirmary' | 'workshop' | 'watchtower' | 'storage' | 'generator' | 'radiomast' | 'bench'
   | 'workshop2' | 'sniperroost' | 'trainingyard' | 'fieldclinic' | 'marketstall' | 'greenhouse' | 'armoury' | 'barracks'
@@ -46,7 +46,7 @@ export const BUILD = {
   infirmary: { infectionMul: 0.5 },
   storageCapMul: 1.5, baseCap: 40,
   generator: { power: 10, fuelPerDay: 2, heatPerHour: 3 },
-  greenhouseFood: 3, barracksMorale: -3,
+  greenhouseFood: 3,
 }
 
 export interface Placed { id: BuildingId; x: number; z: number; rot: 0 | 1; bpDone: number; done: boolean }
@@ -117,5 +117,38 @@ export function applyBuildings(c: Colony, placed: Placed[]): void {
 /** The morale facts the buildings decide. */
 export function moraleFacts(c: Colony, placed: Placed[], o: { pillarLeader: boolean; hotheads: number }): ColonyFacts {
   const f = buildingFacts(placed)
-  return { watchtower: f.watchtower, beds: f.beds, people: c.people.length, hotMeals: f.kitchen, power: c.power, pillarLeader: o.pillarLeader, hotheads: o.hotheads }
+  return { watchtower: f.watchtower, beds: f.beds, people: c.people.length, hotMeals: f.kitchen, power: c.power, pillarLeader: o.pillarLeader, hotheads: o.hotheads, ...(f.barracks ? { barracks: f.barracks } : {}) }
+}
+
+/** Tim: what the rest of the buildings do each day (the Infirmary's healing, the Workshop's repair points...). */
+export const BUILDING_DAY = { infirmaryHeal: 1.5, workshopRepair: 4, workshop2RepairMul: 1.5, fieldClinicHealAll: true }
+
+/** One day's building effects: the tick's modifiers and a line in the daily report for each finished building. */
+export function buildingDay(c: Colony, placed: Placed[], o: { research?: readonly string[] } = {}): { mods: DayMods; report: string[]; repairPts: number; xpMul: number } {
+  const f = buildingFacts(placed)
+  const has = (id: BuildingId) => count(placed, id) > 0
+  const mods: DayMods = { cap: f.storageCap }
+  const report: string[] = []
+  let repairPts = 0, xpMul = 1
+  const people = c.people.length
+  if (f.beds) report.push(`Beds: ${f.beds} for ${people}${f.beds < people ? ` (${people - f.beds} sleep rough)` : ''}`)
+  if (f.farms) report.push(c.farms ? `Garden: ${c.farms} plot${c.farms > 1 ? 's' : ''} worked` : 'Garden: dry; it needs Rain Tanks after day 10')
+  if (f.rainTanks) report.push('Rain Tanks: the garden has water')
+  if (f.kitchen) { mods.foodMul = BUILD.kitchen.foodMul; report.push(`Kitchen: hot meals, ${Math.round((1 - BUILD.kitchen.foodMul) * 100)}% less food eaten`) }
+  if (f.infirmary) { mods.infectionMul = BUILD.infirmary.infectionMul; mods.healMul = (o.research?.includes('medicine1') ? BUILDING_DAY.infirmaryHeal : 1) * 1.2; report.push('Infirmary: the sick are tended, infection slowed') }
+  if (has('workshop')) { repairPts += BUILDING_DAY.workshopRepair; report.push(`Workshop: ${BUILDING_DAY.workshopRepair} repair points`) }
+  if (has('workshop2')) { repairPts *= BUILDING_DAY.workshop2RepairMul; report.push('Workshop II: repairs half as fast again') }
+  if (f.watchtower) report.push('Watchtower: a lookout watches the roads')
+  report.push(`Storage: room for ${Math.round(f.storageCap)} of each supply`)
+  if (f.generators) report.push(c.power ? `Generator: power on (${f.generators * BUILD.generator.fuelPerDay} fuel a day)` : 'Generator: no fuel, no power')
+  if (f.radio) report.push(c.power ? 'Radio Mast: listening for survivors and swarms' : 'Radio Mast: silent without power')
+  if (f.research) report.push(c.power ? 'Research Bench: working' : 'Research Bench: dark without power')
+  if (f.greenhouses) { mods.foodAdd = f.greenhouses * BUILD.greenhouseFood; report.push(`Greenhouse: +${mods.foodAdd} food`) }
+  if (f.barracks) report.push(`Barracks: ${f.barracks * 6} more beds, cramped (${MORALE.lasting.perBarracks} morale)`)
+  if (has('trainingyard')) { xpMul = 1.25; report.push('Training Yard: +25% skill experience') }
+  if (has('fieldclinic')) { mods.healAll = BUILDING_DAY.fieldClinicHealAll; report.push('Field Clinic: every injury healed overnight') }
+  if (has('marketstall')) report.push('Market Stall: open for trade')
+  if (has('armoury')) report.push('Armoury: any ammo can be made')
+  if (has('sniperroost')) report.push('Sniper Roost: manned')
+  return { mods, report, repairPts, xpMul }
 }

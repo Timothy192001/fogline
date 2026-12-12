@@ -7,7 +7,7 @@ export const MORALE = {
   lasting: {
     watchtower: 5, noWatchtower: -7,
     bedsForAll: 5, perMissingBed: -2,
-    hotMeals: 5, power: 4, pillarLeader: 5, perHothead: -3,
+    hotMeals: 5, power: 4, pillarLeader: 5, perHothead: -3, perBarracks: -3,
   },
   timed: {
     death: { value: -15, days: 3 },
@@ -26,7 +26,7 @@ export const MORALE = {
 
 export type TimedId = keyof typeof MORALE.timed
 
-export interface ColonyFacts { watchtower: boolean; beds: number; people: number; hotMeals: boolean; power: boolean; pillarLeader: boolean; hotheads: number }
+export interface ColonyFacts { watchtower: boolean; beds: number; people: number; hotMeals: boolean; power: boolean; pillarLeader: boolean; hotheads: number; barracks?: number }
 export interface Timed { id: TimedId | string; label: string; value: number; daysLeft: number }
 export interface Modifier { label: string; value: number; daysLeft: number | null }
 
@@ -39,6 +39,7 @@ export function lasting(f: ColonyFacts): Modifier[] {
   if (f.hotMeals) out.push({ label: 'Hot meals', value: L.hotMeals, daysLeft: null })
   if (f.power) out.push({ label: 'Power', value: L.power, daysLeft: null })
   if (f.pillarLeader) out.push({ label: 'A Pillar leads', value: L.pillarLeader, daysLeft: null })
+  if (f.barracks) out.push({ label: 'Cramped barracks', value: L.perBarracks * f.barracks, daysLeft: null })
   if (f.hotheads) out.push({ label: `Hothead${f.hotheads > 1 ? 's' : ''}`, value: L.perHothead * f.hotheads, daysLeft: null })
   return out
 }
