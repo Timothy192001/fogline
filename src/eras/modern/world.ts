@@ -17,6 +17,8 @@ import { setLeader } from './campaign.ts'
 import { MARKET, trade, traderToday } from './market.ts'
 import type { Supply } from './colony.ts'
 import { Crew } from './crew.ts'
+import { FootContacts } from '../../engine/contact.ts'
+import type { Character } from '../../engine/character.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
 import { newCampaign, dawn, omenEffect, type HoldfastSave } from './campaign.ts'
 import { DayScreen } from './dayui.ts'
@@ -64,6 +66,8 @@ export class HoldfastWorld {
   readonly roster: Roster
   readonly research: ResearchScreen
   readonly crew: Crew
+  /** Realism stage 15 (A2): soft contact shadows under everyone's feet. */
+  readonly contacts = new FootContacts()
   /** Who you play (Fogline's 'play as someone else'). */
   playing = 'You'
   private radioDay = 0
@@ -147,6 +151,8 @@ export class HoldfastWorld {
       walls: { tap: (x, z) => this.swarm.tapWall(x, z), act: (a) => this.swarm.wallAct(a) },
     }, t)
     this.crew = new Crew(t, this.root)
+    this.root.add(this.contacts.mesh)
+    t.later(() => this.contacts.dispose())
     this.roster = new Roster({
       ui, people: () => this.save.colony.people, playing: () => this.playing,
       radio: () => {
@@ -295,6 +301,14 @@ export class HoldfastWorld {
     if (this.view) { cam.position.set(this.view.x, this.view.y, this.view.z); cam.lookAt(this.view.lx, this.view.ly, this.view.lz) }
     else this.survivor.camera(cam, this.player, this.walk.boxes)
     this.app.stage.follow(this.player.pos)
+    this.contacts.update(cam, this.walk.ground, this.people())
+  }
+
+  /** Everyone on their feet near you: you, the crew, the near dead. */
+  private *people(): Generator<Character | null> {
+    yield this.survivor.c
+    yield* this.crew.characters()
+    if (this.fight.view.ready) yield* this.fight.view.characters()
   }
 
   /** The dead, your gun and your health; going down sends you back to the yard, hurt and empty-handed. */

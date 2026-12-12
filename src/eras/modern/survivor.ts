@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import { modelUrl } from './recruits.ts'
 import { loadCharacter, type Character } from '../../engine/character.ts'
 import { Body } from '../../engine/body.ts'
-import { playStride, strideFor, breathe } from '../../engine/gait.ts'
+import { playStride, strideFor, breathe, footToGround } from '../../engine/gait.ts'
 import { poseHands } from '../../engine/hands.ts'
 import type { FpsPlayer } from '../../engine/fps.ts'
 import type { Tracker } from '../../genre/track.ts'
@@ -28,6 +28,9 @@ export function disposeTree(o: THREE.Object3D): void {
 
 /** Tim: the over-the-shoulder camera (m), its field of view, and which body you wear. */
 export const SURVIVOR = { camBack: 2.8, camRight: 0.55, camUp: 1.62, fov: 62, model: 'eras/modern/models/mod_rb_surv_man' /* Realism stage 14: Rocketbox (MIT) */, portraitBack: 3.6, portraitRight: 0.18 }
+
+/** Ridgeway's ground is flat (roads 1 cm up). */
+const FLAT = (): number => 0.012
 
 export class Survivor {
   c: Character | null = null
@@ -76,6 +79,7 @@ export class Survivor {
     else this.body.play('Idle_Loop', 0.25)
     this.body.update(dt)
     breathe(this.body, dt)
+    footToGround(this.body, FLAT) // Realism stage 15 (A2): toes roll instead of going through the floor
     // Realism stage 15 (A1 hands): fists in a swing, the right hand round a grip and the left ready when aiming,
     // half-closed running, a loose natural curl otherwise (the clips clench both hands all the time)
     const right = this.busy > 0 ? 'fist' : this.face !== null ? 'trigger' : s && p.speed > 2.4 ? 'loose' : 'relaxed'

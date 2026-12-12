@@ -194,6 +194,60 @@ export function plantFeet(b: Body, ground: (x: number, z: number) => number, roo
   tr.y += ((gr - rootY) * w)
   if (Math.abs(tl.y - (_fl.y + drop)) > FEET.minOff) twoBone(b, 'thigh_l', 'calf_l', 'foot_l', tl, _pole)
   if (Math.abs(tr.y - (_fr.y + drop)) > FEET.minOff) twoBone(b, 'thigh_r', 'calf_r', 'foot_r', tr, _pole)
+  footToGround(b, ground, w)
+}
+
+/** Realism stage 15 (A2): soles. Toe tip above this over the ground (m) is left alone; most toe bend (rad); most ankle tilt (rad). */
+export const SOLE = { toeClear: 0.012, toeMax: 0.75, tiltMax: 0.35, plantedBelow: 0.06 }
+const _sh = new THREE.Vector3(), _t = new THREE.Vector3(), _tip = new THREE.Vector3(), _sax = new THREE.Vector3(), _fq = new THREE.Quaternion()
+const _pq = new THREE.Quaternion(), _wq = new THREE.Quaternion()
+
+/** Turn a bone about a world axis by `angle` (keeps its parent's frame). */
+function turnWorld(bone: THREE.Bone, axis: THREE.Vector3, angle: number): void {
+  if (!bone.parent) return
+  bone.getWorldQuaternion(_wq).premultiply(_fq.setFromAxisAngle(axis, angle))
+  bone.parent.getWorldQuaternion(_pq)
+  bone.quaternion.copy(_pq.invert().multiply(_wq))
+  bone.updateMatrixWorld(true)
+}
+
+/**
+ * Realism stage 15 (A2, feet and toes): after the legs are placed, each planted foot's sole follows the ground
+ * under it (the ankle tilts to a slope, heel to toe), and the toes bend up at the ball of the foot where the clip
+ * (or the slope) would push them into the ground: a shoe rolls over its toes instead of sinking like a plank.
+ * `w` 0..1 fades it (0 in the air). Call after the legs have their final pose.
+ */
+export function footToGround(b: Body, ground: (x: number, z: number) => number, w = 1): void {
+  if (w <= 0) return
+  for (const s of ['l', 'r'] as const) {
+    const foot = b.bone(`foot_${s}`), ball = b.bone(`ball_${s}`), tipB = b.bone(`ball_leaf_${s}`)
+    if (!foot || !ball) continue
+    foot.getWorldPosition(_sh)
+    ball.getWorldPosition(_t)
+    // across the foot (the axis the ankle and toes bend about): up x forward
+    _sax.set(_t.x - _sh.x, 0, _t.z - _sh.z)
+    const len = _sax.length()
+    if (len < 1e-3) continue
+    _sax.divideScalar(len)
+    _sax.set(_sax.z, 0, -_sax.x)
+    const gh = ground(_sh.x, _sh.z), gt = ground(_t.x, _t.z)
+    // ankle: only a foot that is down (heel near its ground) takes the slope, so a swinging foot keeps the clip's
+    if (_sh.y - gh < 0.085 + SOLE.plantedBelow) {
+      const want = Math.atan2(gt - gh, len) // the ground's slope along the foot
+      const tilt = THREE.MathUtils.clamp(want, -SOLE.tiltMax, SOLE.tiltMax) * w
+      // positive slope (toe higher): turn the toes up, about the across axis
+      if (Math.abs(tilt) > 0.01) turnWorld(foot, _sax, -tilt)
+    }
+    // toes: where the toe tip ends up below the ground, bend at the ball until it rests on it
+    if (!tipB) continue
+    ball.getWorldPosition(_t)
+    tipB.getWorldPosition(_tip)
+    const under = ground(_tip.x, _tip.z) + SOLE.toeClear - _tip.y
+    if (under <= 0) continue
+    const reach = Math.max(0.03, _tip.distanceTo(_t))
+    const bend = Math.min(SOLE.toeMax, Math.asin(Math.min(1, under / reach))) * w
+    turnWorld(ball, _sax, -bend)
+  }
 }
 
 const FINGERS = ['index', 'middle', 'ring', 'pinky'] as const

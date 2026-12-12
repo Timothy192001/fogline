@@ -65,5 +65,7 @@ export class Crew {
   /** How many bodies are loaded and shown. */
   get shown(): number { let n = 0; for (const m of this.members.values()) if (m.c) n++; return n }
 
+  /** Realism stage 15: the bodies standing in the yard (foot contact shadows). */
+  *characters(): Generator<Character> { for (const m of this.members.values()) if (m.c) yield m.c }
   update(dt: number, cam: THREE.Camera): void { for (const m of this.members.values()) if (m.body && m.c) { updateDetail(m.c, cam); m.body.update(dt); breathe(m.body, dt); poseHands(m.body, dt, m.c.root.position.distanceTo(cam.position), 'relaxed') /* Realism stage 15 (A1) */ } }
 }

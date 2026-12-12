@@ -86,7 +86,7 @@ Each step: build it, look at it close up on a phone-size screen (before / after 
 | Step | State | Notes |
 |---|---|---|
 | A1 Hands | done | Holdfast survivor / crew / dead have the hand rig (relaxed, loose running, fist swinging, trigger + loose aiming; dead: claw, grab, limp). Fingers drawn together per shape (`TOGETHER`): the Rocketbox hands are modelled spread, which read as claws. A1.4 skin creases skipped: the Rocketbox hand textures already have them, and a hand is ~20 px on a phone. |
-| A2 Feet and toes | todo | |
+| A2 Feet and toes | done | `engine/contact.ts`: soft contact shadow under every foot (one instanced draw for everyone; fades and grows as a foot lifts). `gait.ts` `footToGround`: a planted foot tilts to the ground's slope, the toes bend at the ball instead of going through the floor (every game: called from `plantFeet`, and for Holdfast's survivor and near dead). Foot IK on uneven ground was already there (`plantFeet`). |
 | A3 Legs | todo | |
 | A4 Hips and body | todo | |
 | A5 Neck and head | todo | |
