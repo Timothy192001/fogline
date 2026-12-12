@@ -2029,3 +2029,8 @@ Things Tim can change easily (genre):
 - All 24 people shot in full/bust/hand/nails/eye/mouth views on Medium and Ultra: contact sheets in `reference/blight/46/`.
 - Tricount: `soldier_6.lod.glb` is 2 tris over its budget, but it is a WW1 file identical to main — left alone.
 - Follow-up: dead knuckle wound rims read a bit bright on Ultra. NEEDS PHONE TEST: bench hand/nails views on a phone.
+
+## Fabric library (Step 47)
+- `src/blight/fabric.ts`: 10 fabrics (`fabricMaterial(t, sets, name, tier, size)`), texture sets `fab_*` in `textures.ts`.
+- Sources fetched by `tools/blight/fetch-textures.mjs`, prepared by `tools/blight/fabrics.py`, encoded by `textures.mjs` (`FABRIC_TIERS` caps size per tier).
+- Bench `?mode=blight&bench=fabrics&view=fabric&fab=<name>`; pictures in `reference/blight/47/`. Not worn by anyone yet (Step 52).

@@ -108,6 +108,11 @@ Built by `tools/blight/textures.mjs` from 2k sources (resized, ORM-packed, KTX2 
 | `public/blight/textures/*/snow_*` (Thornwick snow patches, Realism stage 2) | https://polyhaven.com/a/snow_03 | Rob Tuytel / Poly Haven | CC0 |
 | `public/blight/textures/*/bark_*` (Thornwick palisade logs, trees, Realism stage 2) | https://polyhaven.com/a/bark_brown_02 | Rob Tuytel / Poly Haven | CC0 |
 | `public/blight/textures/*/leafmud_*` (Thornwick fields: leaf-strewn mud blended into the ground, Realism stage 3) | https://polyhaven.com/a/brown_mud_leaves_01 | Rob Tuytel / Poly Haven | CC0 |
+| `public/blight/textures/*/fab_linen_*` (Blighthold fabric library: linen, Step 47) | https://polyhaven.com/a/rough_linen | colormass (photography), Rico Cilliers (processing) / Poly Haven | CC0 |
+| `public/blight/textures/*/fab_wool_*` (Blighthold fabric library: herringbone wool, Step 47) | https://polyhaven.com/a/poly_wool_herringbone | Rico Cilliers / Poly Haven | CC0 |
+| `public/blight/textures/*/fab_felt_*` (Blighthold fabric library: felted wool, Step 47) | https://polyhaven.com/a/caban | colormass (photography), Rico Cilliers (processing) / Poly Haven | CC0 |
+| `public/blight/textures/*/fab_hessian_*` (Blighthold fabric library: hessian, Step 47) | https://polyhaven.com/a/hessian_230 | Rico Cilliers / Poly Haven | CC0 |
+| `public/blight/textures/*/fab_gambeson_*` (quilted gambeson, Step 47) | made by code (`tools/blight/fabrics.py`) from the rough_linen scan above | original + CC0 |
 | `public/blight/basis/basis_transcoder.*` | three.js (examples/jsm/libs/basis), Binomial Basis Universal | Binomial LLC | Apache-2.0 |
 
 ## Genre plan (claude/genre)
