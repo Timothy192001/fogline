@@ -2024,3 +2024,8 @@ Things Tim can change easily (genre):
 - src/eras/modern/plan.ts PLAN.zoomStep: how much one tap of Plan mode's + / - buttons zooms.
 - src/eras/modern/balance.ts STEADY: how the balance sim's steady player plays (kill rates, skill spread, what they bring home, recruits, build order, research); npm run genre:sim prints the win rates, reference/genre/balance.md has the results. swarms.ts GUARDS: guards' kills a second and rounds a kill during a swarm; HOLD.deskMendPerDay / deskPerRepairPt: how much of the Command Desk is patched each dawn; SWARMS.size / finalMul (tuned in G4); SWARM_RUN moved here from swarmui.ts. fight.ts FIGHT.roundsPerAmmo: rounds in a unit of ammo (15). siege.ts SIEGE.deskMul: the desk's share of wall damage (0.3).
 - src/eras/modern/app.ts HOW_TO_PLAY: the lines on the Holdfast card's How to play page.
+
+## People phase check (Step 46)
+- All 24 people shot in full/bust/hand/nails/eye/mouth views on Medium and Ultra: contact sheets in `reference/blight/46/`.
+- Tricount: `soldier_6.lod.glb` is 2 tris over its budget, but it is a WW1 file identical to main — left alone.
+- Follow-up: dead knuckle wound rims read a bit bright on Ultra. NEEDS PHONE TEST: bench hand/nails views on a phone.

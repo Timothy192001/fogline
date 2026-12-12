@@ -47,8 +47,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 42 | Scars, wounds and bruises (living) | DONE | 5f02685 | Shader marks in bind space on skin and cloth: recipe scars, cuts (sleeve tears with soaking blood), scrapes, bruises darkening over minutes, bandages with seep; hero wounded where struck. Medium 250k/186, High 957k/499. |
 | 43 | Skin tone, age and weather realism | DONE | efb291c | Face shader from eyes and mouth: age lines (forehead, crow's feet, folds, neck) and pallor from recipe age; chapped cheeks/nose and cracked lips from weather; sweat sheen and beads when winded. Medium 250k/186, High 957k/499. |
 | 44 | Dirt, blood, wet and soot layers (KCD II idea) | DONE | efd3b57 | Per-vertex layers (no atlas): blood at wounds, mud at knees/back, soot, wet, wash clears |
-| 45 | The crowd and far people | DONE | 0da489c | 60 dead on Medium: 406,600 tris / 231 draws (wall), 268,597 / 265 (square); full-detail cap; no LOD change within 8 m; leave mid-load frees memory |
-| 46 | People phase check | TODO |  |  |
+| 45 | The crowd and far people | DONE | 769cffe | 60 dead on Medium: 406,600 tris / 231 draws (wall), 268,597 / 265 (square); full-detail cap; no LOD change within 8 m; leave mid-load frees memory |
+| 46 | People phase check | DONE |  | 288 bench shots, 0 errors; sheets in reference/blight/46; soldier_6.lod overage predates Blighthold; NEEDS PHONE TEST hand/nails |
 | 47 | Fabric library | TODO |  |  |
 | 48 | Cloth shading | TODO |  |  |
 | 49 | Leather | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 45/130
+Done: 46/130
