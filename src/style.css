@@ -516,7 +516,7 @@ body.cb-shapes .status span.l3::after { content: var(--st-cue3, '!!'); }
 /* reduce flashing: no pulsing status icon */
 body.reduce-flash .status span.l3 { animation: none; }
 
-/* ==================== Step 91: one look for every menu ====================
+/* ==================== Step 91: one look for every menu =============
    Title, mode screen and loadout, Records, Settings, pause, day screen, Kit / Make, field map, end card: dark
    paper and ink, typewriter headings (system fonts only: no downloads), every control at least 44 px tall, a
    visible focus ring for the keyboard and the controller, and Back kept in reach. */
@@ -574,3 +574,153 @@ body.reduce-flash .status span.l3 { animation: none; }
   .overlay .panel.menu h1 { font-size: 34px; }
 }
 /* ==================== end Step 91 ==================== */
+=======
+/* ---------- Step 90: HUD pass. One look for every readout (thin, off-white, half see-through, small; colour only for
+   trouble), one place for each on desktop, phone sideways and phone upright, and the HUD size setting: --hud (set on
+   #ui by hud.ts from Settings > HUD size) scales each readout from the corner it hangs from. The crosshair, the scope
+   and the hit markers never scale. Banners and the round report sit just above the crosshair, growing upward, so
+   nothing ever covers it. */
+#ui { --hud: 1; --hud-ink: rgba(236, 230, 214, 0.9); --hud-dim: rgba(236, 230, 214, 0.55); --hud-line: rgba(236, 230, 214, 0.28);
+  --hud-warm: rgba(226, 210, 160, 0.9); --hud-warn: #cf9e5a; --hud-bad: #c45a48; }
+.wave, .objective, .hp, .pay, .ammo, .heat, .callout, .compass, .buffs, .status, .banner, .report, .prompt, .tip, .downed span { scale: var(--hud); }
+/* the round counter (top left): ROUND, chalk tally marks for rounds 1-5 then the number, and "8 left" beside it */
+.wave { font: 500 12px/1 system-ui, sans-serif; color: var(--hud-ink); transform-origin: 0 0; white-space: nowrap; }
+.wave small { display: block; font-size: 9px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--hud-dim); margin-bottom: 3px; }
+.wave .rc { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+.wave .tally { display: block; overflow: visible; fill: none; stroke: rgba(236, 230, 214, 0.82); stroke-width: 2.1; stroke-linecap: round; filter: drop-shadow(0 1px 1.5px #000); }
+.wave .rc b { font: 400 22px/1 Georgia, 'Times New Roman', serif; color: rgba(236, 230, 214, 0.85); }
+.wave em { font-style: normal; color: var(--hud-dim); letter-spacing: 0.03em; }
+.wave.night em { color: var(--hud-ink); }
+.objective { color: var(--hud-warm); font-weight: 400; transform-origin: 0 0; top: calc(max(12px, env(safe-area-inset-top)) + 40px * var(--hud)); }
+.objective::before { opacity: 0.55; }
+/* health: a thin bar; stamina a hairline under it (only while not full); tonics as small outlined tags above it,
+   the bleeding tag to its right */
+.hp { height: 4px; bottom: max(26px, env(safe-area-inset-bottom)); background: rgba(0, 0, 0, 0.35); border-color: var(--hud-line); transform-origin: 0 100%; }
+.hp i { background: rgba(222, 214, 192, 0.78); }
+.hp.low i { background: var(--hud-bad); }
+.hp b.stamina { top: calc(100% + 4px); height: 1.5px; background: rgba(222, 214, 192, 0.45); }
+.hp b.stamina.spent { background: rgba(196, 130, 100, 0.6); }
+.hp .tonics span { font-weight: 600; color: color-mix(in srgb, var(--c) 40%, #ece6d6); background: rgba(14, 13, 11, 0.5); border-color: color-mix(in srgb, var(--c) 55%, transparent); box-shadow: none; border-radius: 2px; padding: 1px 3px; }
+.hp .bleed { left: calc(100% + 10px); top: -4px; margin-top: 0; white-space: nowrap; color: var(--hud-bad); }
+.hp .bleed.bad { color: #d4604c; }
+.hp .bleed.wrap { color: var(--hud-ink); }
+.hp:has(.tonics:not(:empty)) .bleed { top: auto; bottom: calc(100% + 7px); left: auto; right: 0; } /* desktop: tonics above on the left, the tag above on the right */
+.callout { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 40px * var(--hud)); transform-origin: 0 100%; color: var(--hud-ink); font-weight: 400; }
+.callout b { color: var(--hud-warm); font-weight: 600; }
+/* ammo and Pay (bottom right) */
+.ammo { color: var(--hud-ink); font-weight: 500; transform-origin: 100% 100%; }
+.ammo b { font-size: 26px; font-weight: 500; }
+.ammo b.low, .pay i.spend { color: var(--hud-bad); }
+.ammo small, .heat small { opacity: 1; color: var(--hud-dim); }
+.ammo em { color: var(--hud-dim); }
+.pay { color: var(--hud-ink); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 64px * var(--hud)); transform-origin: 100% 100%; }
+.pay small { color: var(--hud-dim); opacity: 1; }
+.pay i { color: var(--hud-warm); }
+.heat { color: var(--hud-ink); font-weight: 500; transform-origin: 100% 100%; }
+.heat .bar { height: 4px; background: rgba(0, 0, 0, 0.35); border-color: var(--hud-line); }
+.heat .bar i { background: rgba(222, 214, 192, 0.78); }
+.heat.hot .bar i { background: var(--hud-bad); }
+.heat span { color: var(--hud-warn); }
+/* by the crosshair: prompt under it, tip lower; centred ones scale from their left edge (they're moved -50%) */
+.prompt, .tip { transform-origin: 0 0; color: var(--hud-ink); font-weight: 500; }
+/* compass and drop timers (top middle) */
+.compass { transform-origin: 0 0; color: var(--hud-ink); opacity: 0.9; width: calc(min(44vw, 380px) / var(--hud)); } /* the strip keeps its width; its letters scale */
+.compass .cmp-in i.n { color: var(--hud-bad); }
+.compass .mk { color: var(--hud-warm); font-weight: 500; }
+.compass .mk.line { color: #b9c49c; }
+.compass .mk.crate { color: var(--hud-ink); }
+.buffs { transform-origin: 0 0; gap: 6px; top: calc(max(8px, env(safe-area-inset-top)) + 38px * var(--hud)); }
+.buffs span { width: 28px; height: 28px; background: conic-gradient(color-mix(in srgb, var(--c) 45%, #ddd6c2) var(--f, 360deg), rgba(236, 230, 214, 0.12) 0); box-shadow: none; opacity: 0.9; }
+.buffs i { width: 23px; height: 23px; font: 600 10px system-ui, sans-serif; color: var(--hud-ink); background: rgba(16, 15, 12, 0.82); }
+/* status icons (right edge) */
+.status { transform-origin: 100% 0; }
+.status span { background: rgba(0, 0, 0, 0.3); color: var(--hud-ink); opacity: 0.75; }
+.status span.l2 { color: var(--hud-warn); border-color: rgba(207, 158, 90, 0.4); }
+.status span.l3 { color: var(--hud-bad); border-color: rgba(196, 90, 72, 0.55); }
+/* banners and the round report: just above the crosshair, growing upward */
+.banner { top: auto; bottom: calc(50% + 40px); transform-origin: 0 100%; }
+.banner b { font-size: 26px; font-weight: 600; color: var(--hud-ink); }
+.banner span { font-size: 14px; color: var(--hud-ink); opacity: 1; max-width: min(560px, 86vw); margin-left: auto; margin-right: auto; }
+.report { top: auto; bottom: calc(50% + 40px); transform-origin: 0 100%; background: rgba(14, 14, 12, 0.55); border-color: var(--hud-line); color: var(--hud-ink); font-weight: 400; }
+.report b { font-size: 14px; color: var(--hud-ink); }
+.report td:last-child { font-weight: 600; }
+.report span { color: var(--hud-warm); }
+@media (max-height: 420px) { .report { top: auto; } }
+/* downed: "Bleeding out" under the crosshair */
+.downed span { top: calc(50% + 44px); transform-origin: 0 0; }
+
+/* phones (both ways): round counter top left, health under it, objective / Pay / call-outs placed per orientation */
+#ui.touch-on .wave { left: max(14px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); }
+#ui.touch-on .hp { top: calc(max(10px, env(safe-area-inset-top)) + 40px * var(--hud)); transform-origin: 0 0; }
+#ui.touch-on .hp .tonics { top: -7px; }
+#ui.touch-on .hp .bleed { left: calc(100% + 8px); top: 10px; bottom: auto; right: auto; }
+#ui.touch-on .ammo { transform-origin: 0 100%; } /* bottom middle (moved -50%) */
+#ui.touch-on .heat { transform-origin: 0 100%; }
+#ui.touch-on .pay { transform-origin: 100% 0; }
+#ui.touch-on .compass { top: calc(max(8px, env(safe-area-inset-top)) + 4px + 50px * var(--hud)); width: calc(min(46vw, 320px) / var(--hud)); } /* clear of the pause button and the health bar */
+#ui.touch-on .buffs { top: calc(max(8px, env(safe-area-inset-top)) + 4px + 86px * var(--hud)); }
+#ui.touch-on .buffs span { width: 26px; height: 26px; }
+#ui.touch-on .buffs i { width: 21px; height: 21px; font-size: 9px; }
+@media (orientation: landscape) {
+  /* sideways: the left column (round, health, objective, call-outs) stays above the move stick; the middle (compass,
+     drop timers) stays above the banners */
+  #ui.touch-on .objective { left: max(14px, env(safe-area-inset-left)); transform: none; top: calc(max(10px, env(safe-area-inset-top)) + 58px * var(--hud)); max-width: calc(28vw / var(--hud)); white-space: normal; }
+  #ui.touch-on .callout { top: calc(max(10px, env(safe-area-inset-top)) + 98px * var(--hud)); bottom: auto; max-width: calc(24vw / var(--hud)); transform-origin: 0 0; }
+  #ui.touch-on .compass { width: calc(min(34vw, 300px) / var(--hud)); }
+  /* status icons: a row (two if many) between the pause button and Pay */
+  #ui.touch-on .status { transform-origin: 100% 0; flex-wrap: wrap; max-width: calc(max(33vw - 100px, 30px) / var(--hud)); } /* right of the compass */
+  #ui.touch-on .ammo { scale: min(var(--hud), 1.08); }
+  /* compass just under the pause button, the drop timers under it, the (one-line) banners under them */
+  #ui.touch-on .compass { top: calc(max(8px, env(safe-area-inset-top)) + 48px); }
+  #ui.touch-on .buffs { top: calc(max(8px, env(safe-area-inset-top)) + 48px + 32px * var(--hud)); gap: 4px; }
+  #ui.touch-on .buffs span { width: 24px; height: 24px; }
+  #ui.touch-on .buffs i { width: 19px; height: 19px; } /* bottom middle, between the move stick and the crouch button */
+  /* mirrored (stick on the right): the shoulder button is top left, so the objective and call-outs go top right */
+  #ui.touch-on.stick-right .objective, #ui.touch-on.stick-right .callout { left: auto; right: max(14px, env(safe-area-inset-right)); text-align: right; transform-origin: 100% 0; }
+  #ui.touch-on.stick-right .objective { top: calc(max(10px, env(safe-area-inset-top)) + 96px * var(--hud)); }
+  #ui.touch-on.stick-right .callout { top: calc(max(10px, env(safe-area-inset-top)) + 134px * var(--hud)); }
+  #ui.touch-on .banner, #ui.touch-on .report { bottom: calc(50% + 26px); }
+  #ui.touch-on .banner { width: max-content; max-width: calc(46vw / var(--hud)); } /* between the call-outs and the buttons */
+  #ui.touch-on .banner b { display: inline; font-size: 21px; margin-right: 10px; } /* title and line side by side: low and short */
+  #ui.touch-on .banner span { display: inline; font-size: 13px; }
+  #ui.touch-on .report { scale: min(var(--hud), 1.05); } /* clear of the pause button */
+  /* the round report: rows in two columns; the compass and drop timers step aside while it's up */
+  #ui.touch-on .report { padding: 6px 12px 7px; font-size: 12px; }
+  #ui.touch-on .report b { font-size: 13px; margin-bottom: 2px; }
+  #ui.touch-on .report table, #ui.touch-on .report tbody { display: block; }
+  #ui.touch-on .report tbody { columns: 2; column-gap: 20px; }
+  #ui.touch-on .report tr { display: flex; justify-content: space-between; gap: 10px; break-inside: avoid; }
+  #ui.touch-on .report td { padding: 1px 0; white-space: nowrap; }
+  #ui.touch-on .report span { margin-top: 3px; }
+  #ui.touch-on:has(.report.on) .compass, #ui.touch-on:has(.report.on) .buffs { opacity: 0; transition: opacity 0.4s; }
+  #ui.touch-on .downed span { top: calc(50% + 34px); }
+}
+@media (orientation: portrait) {
+  /* upright: a column down the left (round, health, Pay), the compass in the middle under the pause button, then the
+     objective, the drop timers and the call-outs; the status icons down the right edge */
+  #ui.touch-on .hp { width: 84px; }
+  #ui.touch-on .hp .tonics { left: 0; top: calc(100% + 9px); }
+  #ui.touch-on .hp .bleed { left: 0; top: calc(100% + 11px); }
+  #ui.touch-on .hp:has(.tonics:not(:empty)) .bleed { top: calc(100% + 29px); }
+  #ui.touch-on .pay { top: calc(max(10px, env(safe-area-inset-top)) + 92px * var(--hud)); transform-origin: 0 0; }
+  #ui.touch-on.stick-right .pay { transform-origin: 100% 0; top: calc(max(12px, env(safe-area-inset-top)) + 52px); }
+  #ui.touch-on .ammo, #ui.touch-on .heat { transform-origin: 100% 0; }
+  #ui.touch-on .heat { width: calc(min(130px, 30vw) / var(--hud)); } /* clear of the pause button */
+  #ui.touch-on .objective { top: calc(max(10px, env(safe-area-inset-top)) + 94px * var(--hud)); max-width: calc(50vw / var(--hud)); white-space: normal; text-align: center; }
+  #ui.touch-on .buffs { top: calc(max(10px, env(safe-area-inset-top)) + 136px * var(--hud)); }
+  #ui.touch-on .callout { top: calc(max(10px, env(safe-area-inset-top)) + 176px * var(--hud)); bottom: auto; transform-origin: 0 0; max-width: 72vw; }
+  #ui.touch-on .status { top: calc(max(10px, env(safe-area-inset-top)) + 106px); flex-wrap: wrap; max-height: calc(min(196px, 24vh) / var(--hud)); } /* a second column before the context button */
+  /* mirrored (stick on the right): the shoulder button is top left, so the tonics step right of it and the middle
+     column steps down */
+  #ui.touch-on.stick-right .hp .tonics, #ui.touch-on.stick-right .hp .bleed { left: 66px; }
+  #ui.touch-on.stick-right .compass { top: calc(max(8px, env(safe-area-inset-top)) + 26px + 50px * var(--hud)); }
+  #ui.touch-on.stick-right .objective { top: calc(max(10px, env(safe-area-inset-top)) + 22px + 94px * var(--hud)); }
+  #ui.touch-on.stick-right .buffs { top: calc(max(10px, env(safe-area-inset-top)) + 22px + 136px * var(--hud)); }
+  #ui.touch-on.stick-right .callout { top: calc(max(10px, env(safe-area-inset-top)) + 22px + 176px * var(--hud)); }
+}
+/* the weapon / order wheel: on phones big enough that the names don't run into each other; banners, the report and
+   the prompts step aside while it's open */
+.wheel .slot { width: max-content; }
+@media (orientation: portrait) { #ui.touch-on .wheel:not(.orders) { width: 64vw; height: 64vw; } }
+@media (orientation: landscape) { #ui.touch-on .wheel:not(.orders) { width: 52vmin; height: 52vmin; } }
+#ui:has(.wheel.on) :is(.banner, .report, .prompt, .tip, .ammo) { opacity: 0 !important; }

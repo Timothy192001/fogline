@@ -13,6 +13,7 @@ type Row =
 const ROWS: Row[] = [
   { kind: 'choice', key: 'quality', label: 'Graphics', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
   { kind: 'choice', key: 'view', label: 'View', options: [['shoulder', 'Over the shoulder'], ['first', 'First person']] },
+  { kind: 'choice', key: 'hudSize', label: 'HUD size', options: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] }, // Step 90
   { kind: 'choice', key: 'gore', label: 'Gore', options: [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'Off']] },
   { kind: 'toggle', key: 'rain', label: 'Rain' },
   { kind: 'toggle', key: 'trenchRot', label: 'Trench Rot in Hold the Line' },

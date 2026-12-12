@@ -97,6 +97,7 @@ import { RuinDoor } from './ruin.ts'
 import { Racks } from './racks.ts'
 import { QuartermasterCrate } from './crate.ts'
 import { HoldRuns } from './holdruns.ts'
+import { showCompass } from './rules/hudview.ts'
 import { Generator } from './generator.ts'
 import { TonicPosts } from './tonics.ts'
 import { GUNS } from './guns.ts'
@@ -1323,7 +1324,7 @@ export class Game {
         this.waveStart = { kills: st0.kills, heads: st0.headshots, line: this.horde.killed, men: this.squad.men.filter((m) => m.alive).length, pay: this.wallet.earned }
         this.combat.hud.hideReport()
         this.atmo.launchFlare(this.player.pos.x + (Math.random() - 0.5) * 30) // flare up as they come
-        this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
+        this.combat.hud.banner(`Round ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
         if (e.gas) { // Step 52: a gas round
           this.roundGasT = 0; this.roundGasClear = -1
           this.combat.hud.banner('Gas! Gas! Gas!', this.hasMask ? 'Mask on — Gasbags and runners coming' : 'No mask — find one: the HQ dugout, or a fallen man', 4)
@@ -1333,17 +1334,17 @@ export class Game {
         if (e.boss) setTimeout(() => this.raiseBoss(), 6000) // Step 55: the Mudborn, once the wave is under way
         this.squad.say('wave')
         if (e.n > 1) this.grenadeBag.newRound()
-        if (e.n === 2 || e.n === 5) { const h = this.pickups.hint(); if (h) this.combat.hud.banner(`Wave ${e.n}`, h, 4) } // the LMG is a pick-up now (pickups.ts)
+        if (e.n === 2 || e.n === 5) { const h = this.pickups.hint(); if (h) this.combat.hud.banner(`Round ${e.n}`, h, 4) } // the LMG is a pick-up now (pickups.ts)
       } else if (e.type === 'clear') {
         this.waveReport(e.n)
         const back = this.squad.reinforce(2)
-        this.combat.hud.banner(`Wave ${e.n} held`, back.length ? `Ammunition and ${back.length === 1 ? 'a fresh man' : 'fresh men'} coming down the line` : 'Ammunition coming down the line', 3)
+        this.combat.hud.banner(`Round ${e.n} held`, back.length ? `Ammunition and ${back.length === 1 ? 'a fresh man' : 'fresh men'} coming down the line` : 'Ammunition coming down the line', 3)
         this.combat.vm.resupply()
         if (e.gas) { // the gas clears, and a Resupply crate comes down
           this.roundGasT = -1; this.roundGasClear = 0
           const p = this.player.pos, fx = -Math.sin(this.player.yaw), fz = -Math.cos(this.player.yaw)
           this.drops.spawn('resupply', p.x + fx * 2.5, p.z + fz * 2.5)
-          this.combat.hud.banner(`Wave ${e.n} held`, 'The gas is clearing. A Resupply crate has come down the line', 4)
+          this.combat.hud.banner(`Round ${e.n} held`, 'The gas is clearing. A Resupply crate has come down the line', 4)
         }
       }
     }
@@ -1702,7 +1703,7 @@ export class Game {
     cb.hud.setStatus(!this.started || this.over || !this.state.inGame ? [] : statusIcons({ bleed: this.wounds.bleed, rot: this.rot.p, needs: this.state.mode === 'stand' && this.campaign ? this.needs : null, nerve: this.nerve, gas: this.masked ? 0 : this.gasNow, winded: this.stamina.winded }))
     cb.hud.setStamina(this.stamina.share, this.stamina.spent)
     cb.hud.tick(dt, this.hp)
-    if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
+    if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null, this.runs.from)
     // the fog creeps in as the waves go on
     ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : 0.011 + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     this.look.update(dt) // graphics pass: sky clock, far guns, wet
@@ -2486,9 +2487,9 @@ export class Game {
   /** Step 82: the compass strip: the way you face, and markers for the line (when you're out), tonight's raid targets
    *  (Last Stand) and the Crate (Hold the Line). */
   private updateCompass(): void {
-    const show = this.started && this.state.inGame && !this.over && !this.mgs.manned && !this.state.paused
-    if (!show) { this.combat.hud.setCompass(null, []); return }
     const p = this.player.pos, head = heading(this.player.yaw)
+    const show = this.started && this.state.inGame && !this.over && !this.mgs.manned && !this.state.paused && showCompass(this.state.mode, this.ruin.open, p.z < T.front - COMPASS.lineFrom) // Step 90: Hold the Line: once the ruin is open
+    if (!show) { this.combat.hud.setCompass(null, []); return }
     const marks: { at: number; edge: number; label: string; dist: string; kind: string }[] = []
     const add = (x: number, z: number, label: string, kind: string) => {
       const rel = relative(bearing(p.x, p.z, x, z), head), at = stripAt(rel)
@@ -3186,12 +3187,12 @@ export class Game {
     const next = waveSize(m)
     const warn = m === 2 ? 'Crawlers in the mud from now on' : m === 3 ? 'Runners from now on: they come fast' : big ? 'A big push: tanks among them' : ''
     this.sound.paper(3) // Sound chat: paper rustle as the report card appears (hud.report's default wait)
-    this.combat.hud.report(`Wave ${n} report`, [
+    this.combat.hud.report(`Round ${n} report`, [
       ['Your kills', heads ? `${kills} (${heads} head${heads === 1 ? '' : 's'})` : String(kills)],
       ['Whole line', `${line} down`],
       ['Men lost', lost ? String(lost) : 'none'],
       ['Pay earned', `${(this.wallet.earned - w.pay).toLocaleString('en-GB')}  (${this.wallet.pay.toLocaleString('en-GB')} to spend)`],
-      [`Wave ${m}`, `${next} coming`],
+      [`Round ${m}`, `${next} coming`],
     ], warn)
   }
 

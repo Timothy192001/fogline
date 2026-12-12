@@ -16,6 +16,7 @@ const LAYOUTS = [
   { name: 'mirrored', s: { stickRight: true } },
   { name: 'large', s: { buttonSize: 'large' } },
   { name: 'large-mirrored', s: { buttonSize: 'large', stickRight: true } },
+  { name: 'large-hud', s: { buttonSize: 'large', hudSize: 'large' } }, // Step 90: the HUD size setting at its biggest
 ]
 
 ;(async () => {
@@ -33,6 +34,8 @@ const LAYOUTS = [
     await page.goto(`http://localhost:${port}/?mode=hold`, { waitUntil: 'load', timeout: 60000 })
     await page.waitForFunction(() => document.querySelector('#boot')?.hidden, null, { timeout: 60000 }).catch(() => {})
     await page.waitForTimeout(3000)
+    await page.evaluate(() => window.fogline.ruin.openFree()) // Step 90: Hold the Line shows the compass once the ruin is open
+    await page.waitForTimeout(1500)
     const res = await page.evaluate(() => {
       window.fogline.input.showUse(true, 'TAKE') // the context button, as when standing by something
       window.fogline.combat.hud.setStatus(['bleeding', 'rot', 'gassed', 'winded', 'shaken', 'hungry', 'thirsty', 'tired'].map((id) => ({ id, level: 2 }))) // every status icon (Step 72)
@@ -41,7 +44,7 @@ const LAYOUTS = [
       const rect = (el) => el.getBoundingClientRect()
       const items = []
       for (const b of document.querySelectorAll('.touch .tb')) if (vis(b)) items.push({ n: 'btn:' + b.dataset.btn, r: rect(b), btn: true })
-      for (const sel of ['.hp', '.ammo', '.pay', '.objective', '.buffs', '.status', '.compass']) { const e = document.querySelector(sel); if (e && vis(e) && rect(e).width > 0) items.push({ n: sel, r: rect(e), btn: false }) }
+      for (const sel of ['.wave', '.hp', '.ammo', '.pay', '.objective', '.buffs', '.status', '.compass']) { const e = document.querySelector(sel); if (e && vis(e) && rect(e).width > 0) items.push({ n: sel, r: rect(e), btn: false }) }
       const stick = document.querySelector('.touch .stick')
       if (stick) items.push({ n: 'stick', r: rect(stick), btn: true })
       const probs = []

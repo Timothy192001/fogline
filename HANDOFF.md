@@ -938,6 +938,18 @@ toggle only with input enabled and no overlay open. style.css: one block "Step 9
 (`--paper`, `--pen`, `--type`, `--serif`), scoped to `.overlay`. Test: `fogline.openPause()`, `openInv()`, `openMap()`,
 `fogline.menuNav.back()`; `?mode=stand` + `fogline.debugDawn()`; stub `navigator.getGamepads` in --init.
 
+**HUD pass (Step 90):** rules/hudview.ts (+test): `HUD` (sizes small 0.85 / normal 1 / large 1.2, `tallyUpTo` 5,
+`staminaFull`, chalk stroke size / lean / wobble), `hudScale`, `roundView(wave, left, breakIn, from)`, `tallyStrokes`,
+`tallyWidth`, `showCompass(mode, ruinOpen, outPastLine)`. hud.ts: `setWave(n, left, breakIn, from)` draws the counter as
+a small svg with a chalk filter; `setNight` splits "Night 1 · ..." into label and line; `--hud` on #ui from
+`settings.hudSize` (settings.ts `hudSize`, menu.ts "HUD size" row). style.css block "Step 90: HUD pass": `--hud-ink`,
+`--hud-dim`, `--hud-line`, `--hud-warm`, `--hud-warn`, `--hud-bad`; every readout `scale: var(--hud)` from its corner;
+banners and the report grow upward from `bottom: calc(50% + 40px)`; phone sideways / upright / mirrored sections; the
+wheel hides banners, report, prompts and ammo. game.ts: "Round" in banners and the report; `setWave` gets `runs.from`;
+`updateCompass` asks `showCompass`. touch-layout.cjs opens the ruin (compass), checks the round counter, adds a
+large-HUD layout. Test: `?test`, `fogline.input.forceLive = true` runs the desktop fight headless;
+`fogline.ruin.openFree()` shows the compass; `hudSize: 'large'` in fogline.settings.v1.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -1034,6 +1046,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- HUD: size scales, rounds shown as tally marks, when stamina hides, the chalk strokes: `HUD` (src/game/rules/hudview.ts); HUD colours: the `--hud-*` variables in style.css's Step 90 block.
 - Hold the Line start guns and their unlocks: `LOADOUT` (src/game/rules/loadout.ts); the back swipe and pad buttons: `BACK` (src/engine/menunav.ts); menu paper / ink colours and fonts: the `:root` variables in style.css's Step 91 block.
 - Simulated players and how the campaign sim plays: `PLAYER_MODELS` (`typical` is the phone player), `NIGHT_SIM` (tools/sim.ts), `STAND_SIM` (tools/stand-sim.ts).
 - Accessibility: text sizes `TEXT_SIZE`, reduced-flash strengths `FLASH`, marker / status colours and marks `MARK_COLOURS`, `STATUS_CUE` (src/engine/access.ts); subtitle lines, timing and wording `SUBS`, `CAPTIONS` (src/game/rules/subtitles.ts); what each Gore level does to Brute plates, the Mudborn and burning bodies `GORE_FX` (src/game/rules/gorefx.ts).

@@ -4,7 +4,8 @@ export type Mark = 'hit' | 'kill' | 'head'
 import { STATUS_TIP, type StatusIcon, type StatusId } from './rules/status.ts'
 import { stripMarks } from './rules/compass.ts'
 import { Subtitles } from './subtitles.ts'
-import { settings } from '../engine/settings.ts'
+import { HUD, hudScale, roundView, tallyStrokes, tallyWidth } from './rules/hudview.ts'
+import { settings, onSettings } from '../engine/settings.ts'
 
 /** Step 72: original simple pictograms (24x24, drawn in the HUD's thin line). */
 const ICON: Record<StatusId, string> = {
@@ -36,6 +37,9 @@ export class Hud {
     this.tip = document.createElement('div')
     this.tip.className = 'tip'
     ui.append(this.mark, box, this.tip)
+    // Step 90: the HUD size setting, live: every readout in style.css scales by --hud (the crosshair doesn't)
+    const size = (): void => ui.style.setProperty('--hud', String(hudScale(settings.hudSize)))
+    size(); onSettings(size)
     ;(box.querySelector('span') as HTMLElement).textContent = ''
     this.spare = box.querySelector('span')!
   }
@@ -92,14 +96,33 @@ export class Hud {
     this.callT = Math.max(3.2, text.length * 0.065) // long lines (the Signal Quest's hints) stay up longer
   }
 
-  setWave(n: number, left: number, breakIn: number | null): void {
-    const txt = n === 0 ? (breakIn !== null ? `Stand to… ${Math.ceil(breakIn)}` : '') : breakIn !== null ? `Wave ${n} cleared · next in ${Math.ceil(breakIn)}` : `Wave ${n} · ${left} left`
-    if (this.waveEl.textContent !== txt) this.waveEl.textContent = txt
+  private waveKey = '-'
+  /** Step 90: the Hold the Line round counter, top left: a small ROUND label, chalk tally marks for rounds 1-5 (then
+   *  the number) and "8 left" / "held · next in 12" beside it. `from`: the round the run started at (Step 89). */
+  setWave(n: number, left: number, breakIn: number | null, from = 1): void {
+    const v = roundView(n, left, breakIn, from)
+    const key = `${v.label}|${v.tally}|${v.num}|${v.line}`
+    if (key === this.waveKey) return
+    this.waveKey = key
+    this.waveEl.classList.remove('night')
+    this.waveEl.hidden = !v.label
+    const h = HUD.tally.h + 2
+    const mark = v.tally
+      ? `<svg class="tally" viewBox="-1 0 ${tallyWidth(v.tally) + 1} ${h}" style="width:${tallyWidth(v.tally) + 1}px;height:${h}px"><filter id="chalk"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="1" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter><g filter="url(#chalk)">${tallyStrokes(v.tally).map(([a, b, c, d]) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`).join('')}</g></svg>`
+      : v.num ? `<b>${v.num}</b>` : ''
+    this.waveEl.innerHTML = `<small>${v.label}</small><span class="rc">${mark}<em>${v.line}</em></span>`
   }
 
-  /** Last Stand (Step 56): the night's line in place of the wave line ("Night 2 · 7:41 to dawn"). */
+  /** Last Stand (Step 56): the night's line in place of the round counter ("Night 2 · Fog · 7:41 to dawn"): Step 90
+   *  shows its first part as the small label, like ROUND, and the rest beside it. */
   setNight(txt: string): void {
-    if (this.waveEl.textContent !== txt) this.waveEl.textContent = txt
+    const key = 'n|' + txt
+    if (key === this.waveKey) return
+    this.waveKey = key
+    this.waveEl.classList.add('night')
+    this.waveEl.hidden = !txt
+    const cut = txt.indexOf(' · ')
+    this.waveEl.innerHTML = cut > 0 ? `<small>${txt.slice(0, cut)}</small><span class="rc"><em>${txt.slice(cut + 3)}</em></span>` : `<span class="rc"><em>${txt}</em></span>`
   }
 
   private tonicEl: HTMLElement | null = null
@@ -259,7 +282,7 @@ export class Hud {
   private stEl!: HTMLElement
   /** Stamina under the health bar, only while it isn't full (Step 10). */
   setStamina(share: number, spent: boolean): void {
-    this.stEl.style.opacity = share >= 0.999 ? '0' : '1'
+    this.stEl.style.opacity = share >= HUD.staminaFull ? '0' : '1'
     this.stEl.style.width = `${Math.max(0, share) * 100}%`
     this.stEl.classList.toggle('spent', spent)
   }

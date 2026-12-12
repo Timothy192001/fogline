@@ -37,6 +37,8 @@ export interface Settings extends AccessSettings {
   /** Step 78: bitten squad men can turn in Hold the Line (always on in Last Stand). */
   turnedMen: boolean
   showFps: boolean
+  /** Step 90: how big the HUD readouts are drawn (scales in rules/hudview.ts `HUD.sizes`). */
+  hudSize: 'small' | 'normal' | 'large'
   masterVolume: number
   sfxVolume: number
   voiceVolume: number
@@ -62,6 +64,7 @@ export const DEFAULTS: Settings = {
   trenchRot: true,
   turnedMen: false,
   showFps: false,
+  hudSize: 'normal',
   masterVolume: 0.9,
   sfxVolume: 1,
   voiceVolume: 1,
