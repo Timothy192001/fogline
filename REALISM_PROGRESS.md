@@ -22,6 +22,7 @@ stays out of its way: new files where possible, small and marked changes in shar
 | 9 | Final polish, performance pass and credits | DONE, live | All checks pass; contact sheet `reference/realism/final/contact.jpg` |
 | 10 | Zombie clips from UAL2 (Stage 5's open item) | DONE, live | Zombie walk, idle, scratch attack and get-up; Fogline and Blighthold |
 | 11 | People on phones (Tim: "the people look fake") | DONE, live | Hair under helmets, folds in the uniforms, dull dead skin; Fogline |
+| 12 | Rocketbox people test (Tim: "use another person's realistic characters") | DONE, live | One Rocketbox (MIT) soldier and one zombie fitted to our skeleton, in the Fogline squad and waves |
 
 ## Stage 0: baseline (main at 2437fe6)
 
@@ -425,3 +426,44 @@ Checks: types clean, 123/123 tests, size ok, perf passes (phone Medium, all 14 v
 (character-forge, MakeHuman base). Shading cannot fix shapes. The next real step for people is rebuilding the
 characters: real clothing meshes with volume, better faces and textures. That is a bigger job (the forge pipeline in
 `tools/forge/`), worth doing as its own stage.
+
+## Stage 12: Rocketbox people test (Dec 12)
+
+Tim asked whether we could take realistic characters from someone else's repo and put them in the game. Picked
+**Microsoft Rocketbox** (github.com/microsoft/Microsoft-Rocketbox): 115 rigged, scanned-quality people, MIT licence
+(free to use, modify and ship; keep the notice: `public/models/Rocketbox-License.txt`, CREDITS.md). Test agreed
+with Tim: one soldier and one zombie, in Fogline.
+
+How (`tools/forge/rocketbox.sh <repo> <Folder/Avatar> <ww1|dead> <id> "<name>" <height>`):
+1. FBX -> glTF with FBX2glTF (npm `fbx2gltf`).
+2. `rocketbox.py`: our UAL skeleton (from soldier_1) is moved joint by joint onto the Rocketbox (3ds Max Biped)
+   joints and turned the least amount to point at its child, exactly as the forge fits MakeHuman bodies, so the
+   shared animations play unchanged. The mesh is not touched; its skin weights are summed onto our joints (face
+   bones -> Head, 2-joint fingers -> our 3-joint fingers). hipScale from the pelvis height, as mh_body.py.
+3. Look: `ww1` re-dyes the modern digital camo to plain khaki wool, re-dyes the patrol cap baked into the head
+   (it shows as a liner under the brim), drops the modern helmet and knife; the game's own helmet goes on (gear).
+   `dead` greys the skin with blotches and fades the clothes to period colours with dirt and dried blood.
+4. pack.mjs LODs (25% / 8%) and meshopt, like every forge model.
+
+Result:
+- `rb_soldier` (Rocketbox Military_Male_02): 8.2k triangles (ours are ~28k), 1.1 MB. First in the squad's model
+  list, so he is the man nearest you at the start, and every 7th man after.
+- `rb_zombie` (Rocketbox Male_Adult_08): 7.4k triangles, 1.0 MB. One of the shambler models.
+- All moves work on them (walk, run, rifle ready, zombie walk / idle / scratch / get-up, knock-downs) and the gore
+  cuts work on the zombie.
+- Faces, hands and clothes are clearly more real than ours (real face detail and proportions, loose sleeves and
+  trouser legs, proper hands), at a third of the triangles.
+
+Pictures: `reference/realism/12-rocketbox/before-after.jpg` (in game on a phone, old vs Rocketbox; and the lineup),
+`moves.jpg` (walk, rifle ready, zombie walk).
+
+Checks: types clean, 125/125 tests, size ok, perf passes all 14 views (stand 397k / 226: fewer triangles than before,
+the Rocketbox men are lighter), memcheck ok, phone controls ok.
+
+Limits seen: Rocketbox has no WW1 people. The military avatars are modern US Army (helmets or patrol caps baked into
+the head; the ones with goggles / headsets on the head mesh were not used), so the soldier relies on the re-dye.
+The civilian's hair cards look a bit dark and stringy at distance. Bodies are ~1.81 m tall, scaled to 1.72-1.74.
+
+Next if Tim likes it: run the script on more avatars (Military_Male_05 / 06, civilians for zombies; Adults folder
+has ~40 men and women) and give each a squad slot or zombie kind; then retire the old models one by one.
+

@@ -1,0 +1,17 @@
+{
+  "name": "Labourer",
+  "id": "rb_zombie",
+  "model": "rb_zombie.glb",
+  "lod": "rb_zombie.lod.glb",
+  "far": "rb_zombie.far.glb",
+  "animations": "animations.glb",
+  "height": 1.72,
+  "builtHeight": 1.81,
+  "rig": "makehuman",
+  "hipScale": 0.9657812884390445,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "source": "Microsoft Rocketbox (MIT), see CREDITS.md"
+}

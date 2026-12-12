@@ -29,7 +29,8 @@ import type { Puffs } from './effects.ts'
 export { SQUAD, REVIVE } from './rules/squad.ts'
 import type { Gore } from './gore.ts'
 
-const MODELS = ['soldier_1', 'soldier_2', 'soldier_3', 'soldier_4', 'soldier_5', 'soldier_6']
+// Realism stage 12: 'rb_soldier' is a Microsoft Rocketbox (MIT) person fitted to our skeleton (first in the line, so he stands nearest)
+const MODELS = ['rb_soldier', 'soldier_1', 'soldier_2', 'soldier_3', 'soldier_4', 'soldier_5', 'soldier_6']
 /** Step 77: the soldier model of the man at place `i` in the line. */
 export const modelOf = (i: number): string => `models/${MODELS[i % MODELS.length]}.json`
 const NAMES = ['Hale', 'Mercer', 'Okafor', 'Byrne', 'Novak', 'Lin', 'Ashdown', 'Pryce', 'Doyle', 'Tanner', 'Weir', 'Clegg', 'Fenn', 'Marsh', 'Rudd', 'Kemp', 'Lowe', 'Vance', 'Gibbs', 'Holt', 'Sykes', 'Bell', 'Crane', 'Dunn']
