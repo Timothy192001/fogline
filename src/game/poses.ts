@@ -21,18 +21,19 @@ function frame(body: Body): void {
 }
 
 /** Zombie walking: reaching arms, hunch, lolling head. `seed` (0..1) varies each zombie, `t` = time. */
-export function shamble(body: Body, t: number, seed: number, reach = 1, armsGone = { l: false, r: false }): void {
+export function shamble(body: Body, t: number, seed: number, reach = 1, armsGone = { l: false, r: false }, lean = 1): void {
   frame(body)
   const s = seed * 10
   // hunch the upper back forward (negative about R: this was +0.22, which leaned them back) and tilt
-  body.twist('spine_02', R, -(0.22 + Math.sin(t * 1.3 + s) * 0.04) * (0.6 + reach * 0.4))
+  // (`lean` 0: the UAL2 zombie clips are already hunched, Realism Stage 10)
+  body.twist('spine_02', R, -(0.22 + Math.sin(t * 1.3 + s) * 0.04) * (0.6 + reach * 0.4) * lean)
   body.twist('spine_03', F, Math.sin(t * 0.9 + s) * 0.08 + (seed - 0.5) * 0.2)
   // head lolls
   body.twist('neck_01', R, -0.15 + Math.sin(t * 0.7 + s * 2) * 0.12)
   body.twist('Head', F, Math.sin(t * 0.5 + s) * 0.25 + (seed - 0.5) * 0.4)
   // arms reach forward (each a little different, swaying)
   for (const side of ['l', 'r'] as const) {
-    if (armsGone[side]) continue
+    if (armsGone[side] || reach <= 0) continue
     const sg = side === 'l' ? -1 : 1
     const lift = reach * (0.55 + 0.25 * Math.sin(t * 1.1 + s + (side === 'l' ? 0 : 2)))
     const k = reach * (side === 'l' ? 0.9 : 0.75 + seed * 0.3)

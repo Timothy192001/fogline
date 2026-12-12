@@ -20,6 +20,7 @@ stays out of its way: new files where possible, small and marked changes in shar
 | 7 | Atmosphere and post-processing | DONE (part), live | Blighthold fires: embers and fire-lit smoke; most of the list already existed or is the Blighthold chat's |
 | 8 | Gore, decals and damage | DONE, live | Fogline: blood on walls behind hits, pools under the dead, blood dries; Gore: Full only |
 | 9 | Final polish, performance pass and credits | DONE, live | All checks pass; contact sheet `reference/realism/final/contact.jpg` |
+| 10 | Zombie clips from UAL2 (Stage 5's open item) | DONE, live | Zombie walk, idle, scratch attack and get-up; Fogline and Blighthold |
 
 ## Stage 0: baseline (main at 2437fe6)
 
@@ -237,7 +238,7 @@ with `tools/blight/anims.mjs` / `tools/forge/trim_anims.mjs` (add names to KEEP)
 Checks: types clean, 87/87 tests, size ok (no new files), perf passes (busiest view stand 426k / 237), phone controls
 ok, no errors in the death test.
 
-### What Tim must download (optional, for zombie clips later)
+### What Tim must download (no longer needed: Stage 10 found the pack on OpenGameArt)
 1. Open https://quaternius.com/packs/universalanimationlibrary2.html in your browser.
 2. Click the download button (it is free; "name your own price" can be 0). You get a .zip file.
 3. Open the zip. Find the file that ends in `.glb` (for example `UAL2.glb` or `Universal Animation Library 2.glb`;
@@ -339,8 +340,8 @@ Final checks on `claude/realism` after Stage 8 (same as live main):
 - Credits: every outside file is CC0 (Poly Haven) and listed in `CREDITS.md`. Nothing over 2 MB was committed.
 
 ### What is honestly not done
-- **New zombie movements (Stage 5):** the zombie animation pack (Quaternius UAL2) cannot be downloaded from this
-  computer; its site is blocked. Tim's checklist is in the Stage 5 section above. Limp-body deaths only on High.
+- **New zombie movements (Stage 5):** done in Stage 10 (below) with the free UAL2 Standard pack. The paid "Source"
+  version has more zombie clips (crawls, more attacks, climbs); not used. Limp-body deaths only on High.
 - **Stage 6:** the dead do not climb barricades and have no moans tied to the new thinking (no sound files yet).
 - **Stage 7:** weather presets, breath steam, lens dirt, motion blur, screen-space reflections and heat shimmer were
   left out: they are the Blighthold chat's planned steps, against its "minimal post" rule, or too costly on a phone
@@ -348,3 +349,44 @@ Final checks on `claude/realism` after Stage 8 (same as live main):
 - **Blighthold people and bloody bodies:** left to the Blighthold chat (its Steps 29-46), so two chats do not fight.
 - **Stage 2:** the village is built from code and photo textures, not bought or downloaded 3D model kits
   (kenney.nl refuses downloads from here).
+
+## Stage 10: zombie clips from UAL2 (Dec 12)
+
+Stage 5 waited on a download from quaternius.com (blocked here). The same pack, Quaternius "Universal Animation
+Library 2" Standard (free, CC0), is also published by Quaternius on OpenGameArt
+(https://opengameart.org/content/universal-animation-library-2), which this computer can reach. Its skeleton has
+the same bone names and rest pose as the clips already in the game, so the clips drop straight in (no retargeting).
+
+The free Standard pack has 43 clips; 4 are of use here (the rest are farming, shields, phone calls...):
+
+| Clip | Used for |
+|---|---|
+| `Zombie_Walk_Fwd_Loop` | Hunched lurch, arms hanging, one foot dragging. About 2 in 3 shamblers, tanks, howlers and gasbags (Fogline) and shamblers and tanks (Blighthold); the rest keep the old arms-out walk, so a crowd is not all alike |
+| `Zombie_Idle_Loop` | Those same zombies standing still (was the walk clip barely turning over) |
+| `Zombie_Scratch` | Rear up and slam down: about half of their attacks, sped up 1.85x so the slam lands with the blow (0.38 s into the swing) |
+| `LayToIdle` | Fogline: the end of a knock-down (trench club, thrown-off Stalker), for every zombie: on its back, sits up, stands. Before, the stiff body was tipped back upright by code |
+
+How:
+- `tools/blight/add-clips.mjs` copies the clips into `public/models/animations.glb` and
+  `public/blight/models/anims.glb`, trimmed like the other clips. The old clips are not re-compressed, so they are
+  unchanged (checked against the source: same 0.7 degree rounding as before). The new clips match UAL2 exactly.
+  Both files got smaller: Fogline 1.46 -> 0.43 MB, Blighthold 1.06 -> 0.71 MB (better packing).
+- `walkGait(b, speed, lurch)` (gait.ts) picks the zombie walk / idle; the foot speed of the zombie walk was
+  measured against the normal walk (about 3% faster: `GAIT.zwalk` 1.5 m/s) so the feet do not slide.
+- On the zombie walk the code-made shamble only lolls the head and sways (`shamble(..., reach 0, lean 0)`): adding
+  the arms-out reach on top of an already hunched clip folded them over too far (checked in pictures).
+- Tuning: `LURCH` in `src/game/zombie.ts` and `src/blight/dead.ts`. `?lineup` has buttons for the four clips.
+- Test: `src/game/zombie-clips.test.ts` (both files hold the clips; the scratch's slam stays on the blow).
+
+Pictures (`reference/realism/10-zombie-clips/`): `walk-before-after.jpg`, `getup-and-scratch.jpg`.
+
+Checks: types clean, 99/99 tests, size ok (downloads smaller), perf passes (phone Medium, all 14 views; "ruin" is
+at exactly 480k this run: animation does not change triangles, it is where the zombies stood), memcheck ok,
+phone controls ok, Blighthold playtest no errors.
+
+Found on the way, not caused by this stage: the Blighthold bot playtest (`tools/blight/playtest.cjs`) now makes no
+swings and no kills in 120 s, on untouched main too (the dead stay 1-15 m outside the gate). It still loads and
+draws with no errors. Worth a look by the Blighthold chat (its gate / AI changes since Stage 6).
+
+Not done: climbing (`ClimbUp_1m_RM` is in the pack, but Thornwick has nothing 1 m high for the dead to climb and the
+trench climb is a code-made move) and the Source-only zombie clips (paid).

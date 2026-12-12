@@ -16,6 +16,8 @@ export const KEEP = [
   'Jump_Start', 'Jump_Loop', 'Jump_Land',
   'Punch_Cross', 'Melee_Hook',
   'Death01', 'Hit_Chest', 'Hit_Head', 'Hit_Knockback', 'Roll',
+  // Realism Stage 10: from UAL2 (tools/blight/add-clips.mjs adds them; not in character-forge's animations.glb)
+  'Zombie_Walk_Fwd_Loop', 'Zombie_Idle_Loop', 'Zombie_Scratch', 'LayToIdle',
 ]
 
 const [src, dst] = process.argv.slice(2)

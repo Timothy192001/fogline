@@ -8,6 +8,10 @@ import { dress } from './gear.ts'
 import { shamble, rifleReady } from './poses.ts'
 import { prepareLimbs, sever, restoreLimbs, holdSevered, type Limbs, type PartId } from './limbs.ts'
 
+/** Realism Stage 10: lineup buttons that play a UAL2 zombie clip, and the shamble kept on top of each. */
+const ZCLIP: Record<string, string> = { zwalk: 'Zombie_Walk_Fwd_Loop', zidle: 'Zombie_Idle_Loop', scratch: 'Zombie_Scratch', getup: 'LayToIdle' }
+const ZREACH: Record<string, number> = { zwalk: 0.35, zidle: 0.25 }
+
 interface Entry { id: string; name: string; kind: 'soldier' | 'zombie' }
 
 export async function runLineup(canvas: HTMLCanvasElement, ui: HTMLElement): Promise<void> {
@@ -37,7 +41,10 @@ export async function runLineup(canvas: HTMLCanvasElement, ui: HTMLElement): Pro
   bar.style.cssText = 'position:fixed;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));display:flex;gap:6px;justify-content:center;flex-wrap:wrap;'
   let mode = 'stand'
   let detail: Detail = 'high'
-  const modes: [string, string][] = [['stand', 'Stand'], ['walk', 'Walk / shamble'], ['run', 'Run'], ['aim', 'Rifle ready']]
+  const modes: [string, string][] = [['stand', 'Stand'], ['walk', 'Walk / shamble'], ['run', 'Run'], ['aim', 'Rifle ready'],
+    // Realism Stage 10: the UAL2 zombie clips (zombies only; soldiers stand)
+    ['zwalk', 'Zombie walk'], ['zidle', 'Zombie idle'], ['scratch', 'Scratch'], ['getup', 'Get up']]
+  let reach = -1 // Realism Stage 10: shamble strength on top of the zombie clips (-1 = the game's value)
   for (const [m, t] of modes) {
     const b = document.createElement('button')
     b.textContent = t
@@ -79,7 +86,7 @@ export async function runLineup(canvas: HTMLCanvasElement, ui: HTMLElement): Pro
   addEventListener('pointerup', () => { drag = null })
   addEventListener('pointermove', (e) => { if (drag) { yaw += (e.clientX - drag.x) * 0.01; drag.x = e.clientX } })
   canvas.addEventListener('wheel', (e) => { dist = THREE.MathUtils.clamp(dist + e.deltaY * 0.01, 1.5, 20) })
-  ;(window as unknown as { lineup: unknown }).lineup = { setYaw: (v: number) => { yaw = v }, setDist: (v: number) => { dist = v }, setLook: (v: number) => { look = v }, setMode: (m: string) => { mode = m }, gore: () => gore.click(), people }
+  ;(window as unknown as { lineup: unknown }).lineup = { setYaw: (v: number) => { yaw = v }, setDist: (v: number) => { dist = v }, setLook: (v: number) => { look = v }, camera: st.camera, setMode: (m: string) => { mode = m }, setReach: (v: number) => { reach = v }, gore: () => gore.click(), people }
 
   const clock = new THREE.Clock()
   let t = 0
@@ -89,12 +96,14 @@ export async function runLineup(canvas: HTMLCanvasElement, ui: HTMLElement): Pro
     for (const p of people) {
       const z = p.e.kind === 'zombie'
       p.c.root.rotation.y = yaw
-      const clip = mode === 'walk' ? 'Walk_Loop' : mode === 'run' ? (z ? 'Sprint_Loop' : 'Jog_Fwd_Loop') : 'Idle_Loop'
-      p.body.play(clip, 0.3, mode === 'walk' && z ? 0.55 + p.seed * 0.2 : 1)
+      const zc = z ? ZCLIP[mode] : undefined
+      const clip = zc ?? (mode === 'walk' ? 'Walk_Loop' : mode === 'run' ? (z ? 'Sprint_Loop' : 'Jog_Fwd_Loop') : 'Idle_Loop')
+      p.body.play(clip, 0.3, mode === 'walk' && z ? 0.55 + p.seed * 0.2 : zc === 'Zombie_Walk_Fwd_Loop' ? 0.7 + p.seed * 0.2 : 1)
       p.body.update(dt)
       holdSevered(p.c, p.limbs)
       const gone = { l: p.limbs.lost.has('upperarm_l'), r: p.limbs.lost.has('upperarm_r') }
-      if (z && mode !== 'stand') shamble(p.body, t, p.seed, mode === 'run' ? 0.5 : 1, gone)
+      if (zc) { const k = reach >= 0 ? reach : ZREACH[mode] ?? 0; if (k > 0) shamble(p.body, t, p.seed, k, gone) }
+      else if (z && mode !== 'stand') shamble(p.body, t, p.seed, mode === 'run' ? 0.5 : 1, gone)
       else if (z) shamble(p.body, t * 0.5, p.seed, 0.6, gone)
       if (!z && mode === 'aim') rifleReady(p.body, new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)))
     }

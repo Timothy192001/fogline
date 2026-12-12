@@ -21,6 +21,8 @@ export const GAIT = {
   walk: 1.45,
   jog: 3.4,
   sprint: 5.6,
+  /** Realism Stage 10: UAL2 Zombie_Walk_Fwd_Loop (measured by foot travel against Walk_Loop: ~3% faster). */
+  zwalk: 1.5,
   /** Turning faster than this while standing (rad/s) steps the feet round. */
   stepTurn: 0.6,
   /** Step-turn clip speed, and how long the steps go on after the turn slows (s). */
@@ -32,7 +34,7 @@ export const GAIT = {
 }
 
 /** Clips that share one stride clock. */
-const LOCO = new Set(['Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'])
+const LOCO = new Set(['Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop', 'Zombie_Walk_Fwd_Loop'])
 
 /** Cross-fade to a loop; within the walk / jog / sprint family the stride phase carries over. */
 export function playStride(b: Body, clip: string, fade: number, speed: number): void {
@@ -103,8 +105,14 @@ export function standGait(b: Body, yaw: number, dt: number): void {
  * crowding, mid-swing), with runners on the jog clip at their speed rather than an over-fast sprint.
  * Call before `body.update`; leaves swings and crawling to the caller.
  */
-export function walkGait(b: Body, speed: number): void {
+export function walkGait(b: Body, speed: number, lurch = false): void {
   const g = strideFor(speed, false)
+  // Realism Stage 10: `lurch` = the UAL2 zombie walk (hunched, one foot dragging) and its swaying idle
+  if (lurch && (!g || g.clip === 'Walk_Loop') && b.action('Zombie_Walk_Fwd_Loop')) {
+    if (!g) b.play('Zombie_Idle_Loop', 0.35)
+    else playStride(b, 'Zombie_Walk_Fwd_Loop', 0.3, THREE.MathUtils.clamp(speed / GAIT.zwalk, 0.3, 1.3))
+    return
+  }
   if (!g) {
     // shuffling on the spot: the walk barely turning over, so it never freezes stiff
     playStride(b, 'Walk_Loop', 0.3, 0.3)
