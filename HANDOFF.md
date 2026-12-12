@@ -950,6 +950,16 @@ wheel hides banners, report, prompts and ammo. game.ts: "Round" in banners and t
 large-HUD layout. Test: `?test`, `fogline.input.forceLive = true` runs the desktop fight headless;
 `fogline.ruin.openFree()` shows the compass; `hudSize: 'large'` in fogline.settings.v1.
 
+**Phone layout (Step 93):** style.css block "Step 93: phone layout pass": word-scale caps `--words-max`, `--mid-max`,
+`--subs-max` -> `--kw` (round counter, objective, call-outs), `--kc` (banner, report, prompt, tip), `--ks` (subtitles,
+tips) = HUD size x Text size, capped (lower on `#ui.touch-on`); banner width caps (sideways banners hide the compass,
+timers and boss bar); subtitle places for desktop, sideways and upright; safe-area padding on `.overlay`; the context
+button sideways at `right: max(272px, inset+244px)` with ammo / heat centred in the gap and the prompt above it; compact
+MG heat; ◧ under a top notch; short-screen menu and prompt rules. Tools: tools/shots/shot.cjs views `small`,
+`small-land`, `big`, `big-land`, `tablet`, `tablet-land` and `--notch t,r,b,l` (Chromium safe-area override);
+tools/shots/phone-gallery.cjs (every screen at every size -> reference/phone/); tools/touch-layout.cjs `THUMB`
+(reachPx 340), `NOTCH`, `USE_WORDS`, `--only WxH` (a full run takes about 20 min).
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -1046,6 +1056,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Phone layout: how big HUD words may grow (Text size x HUD size caps): `--words-max`, `--mid-max`, `--subs-max` at the top of style.css's Step 93 block; the thumb-reach rule: `THUMB.reachPx` (tools/touch-layout.cjs).
 - HUD: size scales, rounds shown as tally marks, when stamina hides, the chalk strokes: `HUD` (src/game/rules/hudview.ts); HUD colours: the `--hud-*` variables in style.css's Step 90 block.
 - Hold the Line start guns and their unlocks: `LOADOUT` (src/game/rules/loadout.ts); the back swipe and pad buttons: `BACK` (src/engine/menunav.ts); menu paper / ink colours and fonts: the `:root` variables in style.css's Step 91 block.
 - Simulated players and how the campaign sim plays: `PLAYER_MODELS` (`typical` is the phone player), `NIGHT_SIM` (tools/sim.ts), `STAND_SIM` (tools/stand-sim.ts).

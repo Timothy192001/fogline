@@ -6,6 +6,10 @@
 //
 // <name>     file name: saved as <out>/<name>.png (default out: shots/)
 // view       desktop 1280x720, phone 844x390 landscape (touch), portrait 390x844 (touch). Default desktop.
+//            Step 93 sizes (touch): small 360x640 / small-land 640x360, big 430x932 / big-land 932x430,
+//            tablet 820x1180 / tablet-land 1180x820.
+// --notch    safe-area insets to emulate, "top,right,bottom,left" in px (e.g. a phone with a notch upright "47,0,34,0",
+//            on its side "0,47,21,47"): the page's env(safe-area-inset-*) take these values
 // js         optional JavaScript run in the page after loading (window.fogline is the game; its value is printed), e.g.
 //            "fogline.player.yaw = Math.PI / 2"
 // --q        query string added to the address (default ?test, which skips the title screen; pass "" for the title)
@@ -40,6 +44,12 @@ const VIEWS = {
   desktop: { viewport: { width: 1280, height: 720 } },
   phone: { viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true },
   portrait: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
+  small: { viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true },
+  'small-land': { viewport: { width: 640, height: 360 }, isMobile: true, hasTouch: true },
+  big: { viewport: { width: 430, height: 932 }, isMobile: true, hasTouch: true },
+  'big-land': { viewport: { width: 932, height: 430 }, isMobile: true, hasTouch: true },
+  tablet: { viewport: { width: 820, height: 1180 }, isMobile: true, hasTouch: true },
+  'tablet-land': { viewport: { width: 1180, height: 820 }, isMobile: true, hasTouch: true },
 }
 
 ;(async () => {
@@ -54,6 +64,10 @@ const VIEWS = {
   }, quality)
   if (flags.init) await ctx.addInitScript(flags.init) // --init 'js run before the page loads' (set storage...)
   const page = await ctx.newPage()
+  if (flags.notch) { // Step 93: emulate a notch / rounded corners (Chromium's safe-area override)
+    const [top, right, bottom, left] = flags.notch.split(',').map(Number)
+    await (await ctx.newCDPSession(page)).send('Emulation.setSafeAreaInsetsOverride', { insets: { top, right, bottom, left } })
+  }
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.goto(`http://localhost:${port}/${q}`, { waitUntil: 'load', timeout: 60000 })

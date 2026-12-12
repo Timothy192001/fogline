@@ -493,7 +493,8 @@ body.scoping .cross { display: none; }
 #ui.touch-on .subs p { font-size: 13px; }
 @media (orientation: portrait) { #ui.touch-on .subs { width: 90vw; bottom: max(250px, calc(env(safe-area-inset-bottom) + 236px)); } }
 /* text size (Settings > Text size sets --text): the HUD's words and the settings rows */
-:is(.subs, .callout, .banner, .objective, .report, .prompt, .tip, .wave, .coach, .status-tip) { zoom: var(--text, 1); }
+/* (the HUD's words take the text size through one capped scale with the HUD size: see Step 93 at the end) */
+.status-tip { zoom: var(--text, 1); }
 .set-row > span, .set-row > .tog { font-size: calc(1em * var(--text, 1)); }
 .set-row .seg button { font-size: calc(13px * var(--text, 1)); }
 .set-head { font-size: calc(12px * var(--text, 1)); }
@@ -574,7 +575,6 @@ body.reduce-flash .status span.l3 { animation: none; }
   .overlay .panel.menu h1 { font-size: 34px; }
 }
 /* ==================== end Step 91 ==================== */
-=======
 /* ---------- Step 90: HUD pass. One look for every readout (thin, off-white, half see-through, small; colour only for
    trouble), one place for each on desktop, phone sideways and phone upright, and the HUD size setting: --hud (set on
    #ui by hud.ts from Settings > HUD size) scales each readout from the corner it hangs from. The crosshair, the scope
@@ -582,7 +582,9 @@ body.reduce-flash .status span.l3 { animation: none; }
    nothing ever covers it. */
 #ui { --hud: 1; --hud-ink: rgba(236, 230, 214, 0.9); --hud-dim: rgba(236, 230, 214, 0.55); --hud-line: rgba(236, 230, 214, 0.28);
   --hud-warm: rgba(226, 210, 160, 0.9); --hud-warn: #cf9e5a; --hud-bad: #c45a48; }
-.wave, .objective, .hp, .pay, .ammo, .heat, .callout, .compass, .buffs, .status, .banner, .report, .prompt, .tip, .downed span { scale: var(--hud); }
+.hp, .pay, .ammo, .heat, .compass, .buffs, .status, .downed span { scale: var(--hud); }
+.wave, .objective, .callout { scale: var(--kw); } /* words: HUD size x Text size, capped (Step 93) */
+.banner, .report, .prompt, .tip { scale: var(--kc); }
 /* the round counter (top left): ROUND, chalk tally marks for rounds 1-5 then the number, and "8 left" beside it */
 .wave { font: 500 12px/1 system-ui, sans-serif; color: var(--hud-ink); transform-origin: 0 0; white-space: nowrap; }
 .wave small { display: block; font-size: 9px; font-weight: 600; letter-spacing: 0.18em; text-transform: uppercase; color: var(--hud-dim); margin-bottom: 3px; }
@@ -591,7 +593,7 @@ body.reduce-flash .status span.l3 { animation: none; }
 .wave .rc b { font: 400 22px/1 Georgia, 'Times New Roman', serif; color: rgba(236, 230, 214, 0.85); }
 .wave em { font-style: normal; color: var(--hud-dim); letter-spacing: 0.03em; }
 .wave.night em { color: var(--hud-ink); }
-.objective { color: var(--hud-warm); font-weight: 400; transform-origin: 0 0; top: calc(max(12px, env(safe-area-inset-top)) + 40px * var(--hud)); }
+.objective { color: var(--hud-warm); font-weight: 400; transform-origin: 0 0; top: calc(max(12px, env(safe-area-inset-top)) + 40px * var(--kw)); }
 .objective::before { opacity: 0.55; }
 /* health: a thin bar; stamina a hairline under it (only while not full); tonics as small outlined tags above it,
    the bleeding tag to its right */
@@ -651,7 +653,7 @@ body.reduce-flash .status span.l3 { animation: none; }
 
 /* phones (both ways): round counter top left, health under it, objective / Pay / call-outs placed per orientation */
 #ui.touch-on .wave { left: max(14px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); }
-#ui.touch-on .hp { top: calc(max(10px, env(safe-area-inset-top)) + 40px * var(--hud)); transform-origin: 0 0; }
+#ui.touch-on .hp { top: calc(max(10px, env(safe-area-inset-top)) + 40px * var(--kw)); transform-origin: 0 0; }
 #ui.touch-on .hp .tonics { top: -7px; }
 #ui.touch-on .hp .bleed { left: calc(100% + 8px); top: 10px; bottom: auto; right: auto; }
 #ui.touch-on .ammo { transform-origin: 0 100%; } /* bottom middle (moved -50%) */
@@ -664,8 +666,8 @@ body.reduce-flash .status span.l3 { animation: none; }
 @media (orientation: landscape) {
   /* sideways: the left column (round, health, objective, call-outs) stays above the move stick; the middle (compass,
      drop timers) stays above the banners */
-  #ui.touch-on .objective { left: max(14px, env(safe-area-inset-left)); transform: none; top: calc(max(10px, env(safe-area-inset-top)) + 58px * var(--hud)); max-width: calc(28vw / var(--hud)); white-space: normal; }
-  #ui.touch-on .callout { top: calc(max(10px, env(safe-area-inset-top)) + 98px * var(--hud)); bottom: auto; max-width: calc(24vw / var(--hud)); transform-origin: 0 0; }
+  #ui.touch-on .objective { left: max(14px, env(safe-area-inset-left)); transform: none; top: calc(max(10px, env(safe-area-inset-top)) + 58px * var(--kw)); max-width: calc(28vw / var(--kw)); white-space: normal; }
+  #ui.touch-on .callout { top: calc(max(10px, env(safe-area-inset-top)) + 98px * var(--kw)); bottom: auto; max-width: calc(24vw / var(--kw)); transform-origin: 0 0; }
   #ui.touch-on .compass { width: calc(min(34vw, 300px) / var(--hud)); }
   /* status icons: a row (two if many) between the pause button and Pay */
   #ui.touch-on .status { transform-origin: 100% 0; flex-wrap: wrap; max-width: calc(max(33vw - 100px, 30px) / var(--hud)); } /* right of the compass */
@@ -677,13 +679,13 @@ body.reduce-flash .status span.l3 { animation: none; }
   #ui.touch-on .buffs i { width: 19px; height: 19px; } /* bottom middle, between the move stick and the crouch button */
   /* mirrored (stick on the right): the shoulder button is top left, so the objective and call-outs go top right */
   #ui.touch-on.stick-right .objective, #ui.touch-on.stick-right .callout { left: auto; right: max(14px, env(safe-area-inset-right)); text-align: right; transform-origin: 100% 0; }
-  #ui.touch-on.stick-right .objective { top: calc(max(10px, env(safe-area-inset-top)) + 96px * var(--hud)); }
-  #ui.touch-on.stick-right .callout { top: calc(max(10px, env(safe-area-inset-top)) + 134px * var(--hud)); }
+  #ui.touch-on.stick-right .objective { top: calc(max(10px, env(safe-area-inset-top)) + 96px * var(--kw)); }
+  #ui.touch-on.stick-right .callout { top: calc(max(10px, env(safe-area-inset-top)) + 134px * var(--kw)); }
   #ui.touch-on .banner, #ui.touch-on .report { bottom: calc(50% + 26px); }
-  #ui.touch-on .banner { width: max-content; max-width: calc(46vw / var(--hud)); } /* between the call-outs and the buttons */
+  #ui.touch-on .banner { width: max-content; max-width: calc(46vw / var(--kc)); } /* between the call-outs and the buttons */
   #ui.touch-on .banner b { display: inline; font-size: 21px; margin-right: 10px; } /* title and line side by side: low and short */
   #ui.touch-on .banner span { display: inline; font-size: 13px; }
-  #ui.touch-on .report { scale: min(var(--hud), 1.05); } /* clear of the pause button */
+  #ui.touch-on .report { scale: min(var(--kc), 1.05); } /* clear of the pause button */
   /* the round report: rows in two columns; the compass and drop timers step aside while it's up */
   #ui.touch-on .report { padding: 6px 12px 7px; font-size: 12px; }
   #ui.touch-on .report b { font-size: 13px; margin-bottom: 2px; }
@@ -702,21 +704,21 @@ body.reduce-flash .status span.l3 { animation: none; }
   #ui.touch-on .hp .tonics { left: 0; top: calc(100% + 9px); }
   #ui.touch-on .hp .bleed { left: 0; top: calc(100% + 11px); }
   #ui.touch-on .hp:has(.tonics:not(:empty)) .bleed { top: calc(100% + 29px); }
-  #ui.touch-on .pay { top: calc(max(10px, env(safe-area-inset-top)) + 92px * var(--hud)); transform-origin: 0 0; }
+  #ui.touch-on .pay { top: calc(max(10px, env(safe-area-inset-top)) + 92px * var(--kw)); transform-origin: 0 0; }
   #ui.touch-on.stick-right .pay { transform-origin: 100% 0; top: calc(max(12px, env(safe-area-inset-top)) + 52px); }
   #ui.touch-on .ammo, #ui.touch-on .heat { transform-origin: 100% 0; }
   #ui.touch-on .heat { width: calc(min(130px, 30vw) / var(--hud)); } /* clear of the pause button */
-  #ui.touch-on .objective { top: calc(max(10px, env(safe-area-inset-top)) + 94px * var(--hud)); max-width: calc(50vw / var(--hud)); white-space: normal; text-align: center; }
-  #ui.touch-on .buffs { top: calc(max(10px, env(safe-area-inset-top)) + 136px * var(--hud)); }
-  #ui.touch-on .callout { top: calc(max(10px, env(safe-area-inset-top)) + 176px * var(--hud)); bottom: auto; transform-origin: 0 0; max-width: 72vw; }
+  #ui.touch-on .objective { top: calc(max(10px, env(safe-area-inset-top)) + 94px * var(--hud)); max-width: calc(50vw / var(--kw)); white-space: normal; text-align: center; }
+  #ui.touch-on .buffs { top: calc(max(10px, env(safe-area-inset-top)) + 136px * var(--kw)); }
+  #ui.touch-on .callout { top: calc(max(10px, env(safe-area-inset-top)) + 176px * var(--kw)); bottom: auto; transform-origin: 0 0; max-width: 72vw; }
   #ui.touch-on .status { top: calc(max(10px, env(safe-area-inset-top)) + 106px); flex-wrap: wrap; max-height: calc(min(196px, 24vh) / var(--hud)); } /* a second column before the context button */
   /* mirrored (stick on the right): the shoulder button is top left, so the tonics step right of it and the middle
      column steps down */
   #ui.touch-on.stick-right .hp .tonics, #ui.touch-on.stick-right .hp .bleed { left: 66px; }
   #ui.touch-on.stick-right .compass { top: calc(max(8px, env(safe-area-inset-top)) + 26px + 50px * var(--hud)); }
-  #ui.touch-on.stick-right .objective { top: calc(max(10px, env(safe-area-inset-top)) + 22px + 94px * var(--hud)); }
-  #ui.touch-on.stick-right .buffs { top: calc(max(10px, env(safe-area-inset-top)) + 22px + 136px * var(--hud)); }
-  #ui.touch-on.stick-right .callout { top: calc(max(10px, env(safe-area-inset-top)) + 22px + 176px * var(--hud)); }
+  #ui.touch-on.stick-right .objective { top: calc(max(10px, env(safe-area-inset-top)) + 22px + 94px * var(--kw)); }
+  #ui.touch-on.stick-right .buffs { top: calc(max(10px, env(safe-area-inset-top)) + 22px + 136px * var(--kw)); }
+  #ui.touch-on.stick-right .callout { top: calc(max(10px, env(safe-area-inset-top)) + 22px + 176px * var(--kw)); }
 }
 /* the weapon / order wheel: on phones big enough that the names don't run into each other; banners, the report and
    the prompts step aside while it's open */
@@ -724,3 +726,101 @@ body.reduce-flash .status span.l3 { animation: none; }
 @media (orientation: portrait) { #ui.touch-on .wheel:not(.orders) { width: 64vw; height: 64vw; } }
 @media (orientation: landscape) { #ui.touch-on .wheel:not(.orders) { width: 52vmin; height: 52vmin; } }
 #ui:has(.wheel.on) :is(.banner, .report, .prompt, .tip, .ammo) { opacity: 0 !important; }
+
+/* ==================== Step 93: phone layout pass ====================
+   Text size x HUD size: the HUD's words grow by one scale, their product, capped, so the biggest settings together
+   stay readable without covering the crosshair. (zoom also grew the offsets, which pushed the subtitles and banners
+   up onto the crosshair.) Change the caps here:
+     --words-max  round counter, objective, call-outs (corners)       --mid-max  banners, round report, prompts (middle)
+     --subs-max   subtitles and first-time tips                        (#ui.touch-on: the same on phones and tablets) */
+#ui { --words-max: 1.6; --mid-max: 1.5; --subs-max: 1.4;
+  --kw: min(calc(var(--hud, 1) * var(--text, 1)), var(--words-max));
+  --kc: min(calc(var(--hud, 1) * var(--text, 1)), var(--mid-max));
+  --ks: min(var(--text, 1), var(--subs-max)); }
+#ui.touch-on { --words-max: 1.4; --mid-max: 1.2; --subs-max: 1.25; }
+/* subtitles and tips: scaled from their bottom middle (they're moved -50%: origin 0 is the middle); the width stays
+   the same on screen, so bigger words wrap sooner. Subtitles keep the newest lines and drop the oldest off the top
+   rather than climb onto the crosshair. */
+.subs { scale: var(--ks); transform-origin: 0 100%; width: calc(min(92vw, 620px) / var(--ks)); justify-content: flex-end; overflow: hidden;
+  max-height: calc((50vh - max(118px, calc(env(safe-area-inset-bottom) + 100px)) - 46px) / var(--ks)); }
+#ui.touch-on .subs { width: calc(min(56vw, 460px) / var(--ks)); max-height: calc((50vh - max(104px, calc(env(safe-area-inset-bottom) + 90px)) - 22px) / var(--ks)); }
+.coach { scale: var(--ks); transform-origin: 0 100%; max-width: calc(min(520px, 80vw) / var(--ks)); }
+#ui.touch-on .coach { max-width: calc(46vw / var(--ks)); }
+/* upright: under the buttons there's no room above the crosshair's level, so the subtitles take the call-outs' place
+   (call-outs go to the subtitles while they're on), top middle under the drop timers, newest nearest the crosshair,
+   the newest three at most; while a banner is up they step under the crosshair instead (the newest two) */
+@media (orientation: portrait) {
+  #ui.touch-on .subs { width: calc(90vw / var(--ks)); bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + 172px * var(--kw)); transform-origin: 0 0;
+    max-height: calc((50vh - 30px - max(10px, env(safe-area-inset-top)) - 172px * var(--kw)) / var(--ks)); }
+  #ui.touch-on.stick-right .subs { top: calc(max(10px, env(safe-area-inset-top)) + 22px + 172px * var(--kw)); max-height: calc((50vh - 52px - max(10px, env(safe-area-inset-top)) - 172px * var(--kw)) / var(--ks)); }
+  #ui.touch-on .subs p:nth-last-child(n+4), #ui.touch-on:has(.banner.on) .subs p:nth-last-child(n+3) { display: none; }
+  #ui.touch-on:has(.banner.on) .subs { top: calc(50% + 52px); max-height: none; }
+  #ui.touch-on .coach { transform-origin: 0 0; max-width: calc(76vw / var(--ks)); }
+}
+/* short screens upright: under the crosshair is all buttons, so the subtitles wait out a banner (3 s) hidden */
+@media (orientation: portrait) and (max-height: 720px) { #ui.touch-on:has(.banner.on) .subs { opacity: 0; } }
+/* phones on their side: at 640 px wide the buttons reach past the middle, so the subtitles sit left-aligned between
+   the left edge and the buttons (over the move stick's faint resting ring: it floats to the thumb anyway), under the
+   crosshair; mirrored, right-aligned */
+@media (orientation: landscape) {
+  #ui.touch-on { --subs-max: 1.15; }
+  #ui.touch-on .subs { left: max(14px, env(safe-area-inset-left)); transform: none; transform-origin: 0 100%; align-items: flex-start;
+    width: calc(min(460px, 100% - 312px - env(safe-area-inset-left) - env(safe-area-inset-right)) / var(--ks)); }
+  #ui.touch-on .subs p { text-align: left; }
+  #ui.touch-on.stick-right .subs { left: auto; right: max(14px, env(safe-area-inset-right)); transform-origin: 100% 100%; align-items: flex-end; }
+  #ui.touch-on.stick-right .subs p { text-align: right; }
+  #ui.touch-on .banner { bottom: calc(50% + 46px); } /* clear of the grenade button on narrow phones */
+}
+/* phones on their side: a banner gets the whole top middle; the compass, drop timers and boss bar step aside while
+   it's up (like the round report), and it wraps narrower when the words are big */
+.banner { width: max-content; max-width: calc(min(620px, 92vw) / var(--kc)); } /* at left: 50% it would only get half the screen */
+.banner span { max-width: calc(min(560px, 86vw) / var(--kc)); }
+@media (orientation: landscape) {
+  #ui.touch-on:has(.banner.on) :is(.compass, .buffs, .boss-bar) { opacity: 0; transition: opacity 0.4s; }
+  #ui.touch-on .banner { max-width: calc(min(46vw, 420px, 100vw - 420px) / var(--kc)); } /* narrow phones: two lines rather than into the buttons */
+}
+/* the context button fits its longest word (UPGRADE) */
+.tb.use { width: auto; min-width: 64px; padding: 0 8px; white-space: nowrap; }
+/* Thumb reach (93.3; the rule and its check: tools/touch-layout.cjs THUMB). Sideways the context button (MG, TAKE,
+   BUY, ORDERS...) leaves the bottom middle, where neither thumb reaches without letting go, for the right thumb's bottom
+   row left of crouch; the ammo (or the machine gun's heat) moves to the middle of the gap between the move stick's
+   resting place and it. Mirrored, all of it flips. */
+@media (orientation: landscape) {
+  .tb.use { left: auto; transform: none; transform-origin: bottom right; width: auto; min-width: 60px; height: 36px; padding: 0 5px; font-size: 11px;
+    right: max(272px, calc(env(safe-area-inset-right) + 244px)); bottom: max(20px, calc(env(safe-area-inset-bottom) + 4px)); }
+  .touch[data-size=small] .tb.use { zoom: 1; scale: 0.85; }
+  .touch[data-size=large] .tb.use { zoom: 1; scale: 1.18; }
+  /* middle of the gap: from the stick's resting ring (18% + 60 px) to the context button's left edge (large size) */
+  #ui.touch-on :is(.ammo, .heat) { left: calc((18% + 60px + 100% - max(272px, calc(env(safe-area-inset-right) + 244px)) - 78px) / 2); }
+  #ui.touch-on.stick-right :is(.ammo, .heat) { left: calc(100% - (18% + 60px + 100% - max(272px, calc(env(safe-area-inset-right) + 244px)) - 78px) / 2); }
+  #ui.touch-on .heat { width: calc(92px / var(--hud)); }
+  #ui.touch-on .heat small { display: none; }
+  /* "Tap MG  man the machine gun" sits just above the button it means, in the gap left of the buttons (centred under
+     the crosshair it ran into them on narrow phones) */
+  #ui.touch-on .prompt { top: auto; transform: none; transform-origin: 100% 100%; text-align: right; white-space: normal;
+    left: auto; right: max(272px, calc(env(safe-area-inset-right) + 244px)); bottom: calc(max(20px, calc(env(safe-area-inset-bottom) + 4px)) + 46px);
+    width: max-content; max-width: calc((82% - 68px - max(272px, calc(env(safe-area-inset-right) + 244px))) / var(--kc)); }
+  #ui.touch-on.stick-right .prompt { right: auto; left: max(272px, calc(env(safe-area-inset-left) + 244px)); text-align: left; transform-origin: 0 100%; }
+}
+/* upright: the machine gun's heat stays one short block in the top right corner, clear of the ◧ button and the compass */
+@media (orientation: portrait) {
+  #ui.touch-on .heat small { display: none; }
+  #ui.touch-on .heat span { white-space: nowrap; font-size: 11px; margin-top: 3px; }
+  .touch .stick { top: 73%; }
+}
+/* a notch on top (upright): the ◧ button steps down under the ammo */
+.tb.shoulder { top: max(64px, calc(env(safe-area-inset-top) + 50px)); }
+/* Safe areas (93.1): every screen keeps clear of a notch, rounded corners and the home bar (all 0 without one) */
+.overlay { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+.overlay > .panel { max-width: 100%; max-height: min(92vh, 100%); }
+.overlay > .day-panel { max-height: min(94vh, 100%); }
+.overlay > .panel.over { max-height: min(calc(100dvh - 16px), 100%); max-width: min(96vw, 100%); }
+.overlay > .panel.map-panel { max-width: min(96vw, 900px, 100%); }
+/* short screens upright (360x640...): a menu page's own heading is enough (as sideways), and nothing shows under the
+   sticky Back */
+@media (max-height: 720px) { .panel.menu:has(.page:not([hidden])) > :is(h1, .sub) { display: none; } }
+.overlay .panel:has(> .back:not([hidden])) { padding-bottom: 0; }
+/* short screens upright: the buttons start just under the crosshair, so "Tap MG..." goes just above it */
+@media (orientation: portrait) and (max-height: 720px) {
+  #ui.touch-on .prompt { top: auto; bottom: calc(50% + 24px); transform-origin: 0 100%; }
+}
