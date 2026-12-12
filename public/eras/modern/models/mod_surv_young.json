@@ -1,0 +1,15 @@
+{
+  "name": "Survivor",
+  "id": "mod_surv_young",
+  "model": "mod_surv_young.glb",
+  "lod": "mod_surv_young.lod.glb",
+  "far": "mod_surv_young.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.351,
+  "builtHeight": 1.351,
+  "rig": "makehuman",
+  "hipScale": 0.7663354247004678,
+  "kind": "soldier",
+  "gear": {},
+  "era": "modern"
+}

@@ -1,0 +1,35 @@
+{
+ "name": "Survivor",
+ "id": "mod_surv_young",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 0.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes01",
+  "age": 0.3,
+  "muscle": 0.5,
+  "weight": 0.45,
+  "height": 0.45,
+  "proportions": 0.5,
+  "top": "female_casualsuit01",
+  "skin": "young_caucasian_female",
+  "hair": "bob02",
+  "hair_color": "#7a4a24"
+ },
+ "trench": {
+  "kind": "soldier",
+  "mud": 0.1,
+  "grime": 0.35,
+  "stubble": 0,
+  "weather": 0.5,
+  "seed": 44
+ },
+ "modern": {
+  "grime": 0.3,
+  "top": "#7a3a2a",
+  "topAmt": 0.5
+ },
+ "gear": {}
+}

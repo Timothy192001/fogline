@@ -1,0 +1,17 @@
+{
+  "name": "Dead police officer",
+  "id": "mod_police",
+  "model": "mod_police.glb",
+  "lod": "mod_police.lod.glb",
+  "far": "mod_police.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.852,
+  "builtHeight": 1.852,
+  "rig": "makehuman",
+  "hipScale": 1.0773221409174676,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "era": "modern"
+}

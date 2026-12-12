@@ -1,0 +1,17 @@
+{
+  "name": "Dead in a shirt",
+  "id": "mod_dead_shirt",
+  "model": "mod_dead_shirt.glb",
+  "lod": "mod_dead_shirt.lod.glb",
+  "far": "mod_dead_shirt.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.834,
+  "builtHeight": 1.834,
+  "rig": "makehuman",
+  "hipScale": 1.0621602168600541,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "era": "modern"
+}

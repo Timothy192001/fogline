@@ -9,7 +9,7 @@ export interface GenreMode { title: string; blurb: string; ready: boolean }
 export const GENRE: { showUnfinished: boolean; modes: Record<GenreModeId, GenreMode> } = {
   showUnfinished: false,
   modes: {
-    holdfast: { title: 'Holdfast', blurb: 'Build a town. Survive the swarms.', ready: false },
+    holdfast: { title: 'Holdfast', blurb: 'Build a town. Survive the swarms.', ready: true },
     endure: { title: 'Endure', blurb: 'Alone on the line. How many days?', ready: false },
     chronicle: { title: 'The Chronicle', blurb: 'Follow the fog through time.', ready: false },
   },

@@ -1,0 +1,17 @@
+{
+  "name": "Dead riot officer",
+  "id": "mod_riot_1",
+  "model": "mod_riot_1.glb",
+  "lod": "mod_riot_1.lod.glb",
+  "far": "mod_riot_1.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.991,
+  "builtHeight": 1.991,
+  "rig": "makehuman",
+  "hipScale": 1.1715656118426834,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "era": "modern"
+}

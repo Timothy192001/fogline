@@ -1,0 +1,17 @@
+{
+  "name": "Dead in jeans",
+  "id": "mod_dead_jeans",
+  "model": "mod_dead_jeans.glb",
+  "lod": "mod_dead_jeans.lod.glb",
+  "far": "mod_dead_jeans.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.844,
+  "builtHeight": 1.844,
+  "rig": "makehuman",
+  "hipScale": 1.0721715956785345,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "era": "modern"
+}

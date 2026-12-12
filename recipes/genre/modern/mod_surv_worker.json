@@ -1,0 +1,35 @@
+{
+ "name": "Survivor",
+ "id": "mod_surv_worker",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.6,
+  "muscle": 0.65,
+  "weight": 0.6,
+  "height": 0.55,
+  "proportions": 0.5,
+  "top": "male_worksuit01",
+  "skin": "middleage_african_male",
+  "hair": "short04",
+  "hair_color": "#141010"
+ },
+ "trench": {
+  "kind": "soldier",
+  "mud": 0.1,
+  "grime": 0.35,
+  "stubble": 0.4,
+  "weather": 0.5,
+  "seed": 43
+ },
+ "modern": {
+  "grime": 0.4,
+  "tint": "#5d6a48",
+  "tintAmt": 0.5
+ },
+ "gear": {}
+}

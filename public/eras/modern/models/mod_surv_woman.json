@@ -1,0 +1,15 @@
+{
+  "name": "Survivor",
+  "id": "mod_surv_woman",
+  "model": "mod_surv_woman.glb",
+  "lod": "mod_surv_woman.lod.glb",
+  "far": "mod_surv_woman.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.483,
+  "builtHeight": 1.483,
+  "rig": "makehuman",
+  "hipScale": 0.8374092240884442,
+  "kind": "soldier",
+  "gear": {},
+  "era": "modern"
+}

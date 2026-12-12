@@ -28,7 +28,8 @@ const ROUTES = [
   { id: 'stand', q: '?mode=stand', hook: 'fogline', budget: fogBudget,
     bot: `(() => { const g = window.fogline; if (!g || !g.player) return; g.input.forceLive = true; g.player.yaw = Math.sin(performance.now() / 5000) * 1.2 })()` },
   { id: 'crowd', q: '?mode=holdfast&bench=crowd', hook: 'genre', budget: genreBudget, bot: '1' },
-  { id: 'holdfast', q: '?mode=holdfast', hook: 'panel', placeholderUntil: 'C1', bot: '1' },
+  { id: 'holdfast', q: '?mode=holdfast&play', hook: 'genre', budget: genreBudget,
+    bot: `(() => { const a = window.genre?.app; const w = a?.world; if (!w) return; a.input.forceLive = true; w.player.yaw = Math.sin(performance.now() / 5000) * 2.5 })()` },
   { id: 'endure', q: '?mode=endure', hook: 'panel', placeholderUntil: 'D1', bot: '1' },
   { id: 'chronicle', q: '?mode=chronicle', hook: 'panel', placeholderUntil: 'E2', bot: '1' },
 ]

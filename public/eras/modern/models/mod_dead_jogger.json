@@ -1,0 +1,17 @@
+{
+  "name": "Dead jogger",
+  "id": "mod_dead_jogger",
+  "model": "mod_dead_jogger.glb",
+  "lod": "mod_dead_jogger.lod.glb",
+  "far": "mod_dead_jogger.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.565,
+  "builtHeight": 1.565,
+  "rig": "makehuman",
+  "hipScale": 0.8747085296324055,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "era": "modern"
+}
