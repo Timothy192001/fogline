@@ -4,7 +4,7 @@
 // the nearest zombie in front of you (rules/melee.ts); where the crosshair is decides head or body.
 import * as THREE from 'three'
 import type { Game } from './game.ts'
-import { MELEE, pickTargets, meleeDamage, meleeFor, type MeleeDef, type MeleeId } from './rules/melee.ts'
+import { MELEE, MELEE_ON_BOSS, pickTargets, meleeDamage, meleeFor, type MeleeDef, type MeleeId } from './rules/melee.ts'
 import type { Zombie } from './zombie.ts'
 import { STAMINA } from './stamina.ts'
 import { bus, at } from './events.ts'
@@ -64,13 +64,28 @@ export class Melee {
     const p = g.player.pos
     const zs = g.horde.all
     const idx = pickTargets(zs.map((z) => ({ x: z.pos.x, z: z.pos.z, alive: z.alive && z.c.root.visible })), p.x, p.z, g.player.yaw, d)
-    if (!idx.length) return
+    const boss = g.combat.boss
+    if (!idx.length && !boss?.alive) return
     // the crosshair decides: on the head (and close enough to swing at it) or anywhere else
     const cam = g.stage.camera
     const o = cam.getWorldPosition(new THREE.Vector3())
     const look = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
     const tr = g.combat.trace(o, look, o.distanceTo(p) + d.reach + 1.5)
+    // Step 86: the Mudborn, when the crosshair is on it and it's within reach
+    if (tr.boss && boss?.alive && Math.hypot(tr.point.x - p.x, tr.point.z - p.z) <= d.reach + MELEE_ON_BOSS.reachPlus) this.strikeBoss(d, tr.point, tr.boss.weak)
     idx.forEach((i, n) => this.strike(zs[i], d, tr.zombie === zs[i] ? tr.part : undefined, n === 0))
+  }
+
+  /** Step 86: a blow on the Mudborn (its glowing spots hurt it most; Sharp Steel cuts deeper, as with bullets). */
+  private strikeBoss(d: MeleeDef, pt: THREE.Vector3, weak: boolean): void {
+    const g = this.game, b = g.combat.boss!, p = g.player.pos
+    this.dir.set(pt.x - p.x, 0, pt.z - p.z).normalize()
+    const killed = b.hit(d.damage.torso * this.dmgMul * MELEE_ON_BOSS.damageMul * (g.combat.sharp ? 3 : 1), weak, pt, this.dir)
+    g.audio.play(weak ? 'flesh' : 'thud', { at: pt, volume: 1, ref: 6, rate: 0.7 })
+    g.audio.play(d.blow, { at: pt, volume: 0.8, ref: 4, rate: 0.8 })
+    g.player.shake(0.18)
+    g.combat.hud.hit(killed ? 'kill' : 'hit')
+    bus.emit('bossHit', { weak, weapon: 'melee', at: at(pt), killed })
   }
 
   /** One blow on z (`part`: where the crosshair is on it, if it is). The first of a swing shakes the view. */

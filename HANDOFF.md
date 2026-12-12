@@ -819,6 +819,21 @@ blows, `endNight` checks `won` and calls `campaignWon` (the Relieved screen, sav
 is still `gameOver` when nobody is left to take over (Step 77). Debug: `debugNight(n)`, `debugLose()`, ?debug keys G
 and X, and `?mode=stand&debug&night=N` (a new campaign starts on night N). hud.ts `gameOver` takes the button's label. The mode screen's Last Stand button lost its '(early)'.
 
+**Medals and unlocks (Step 86):** rules/medals.ts (+test): `MEDALS` (9 feats: the plan's five plus First Night,
+Twenty Rounds, A Thousand Dead, Sapper), each unlocking looks only from `COSMETICS` (6 soldier faces = the six
+soldier models, 4 helmet covers, 4 gun finishes, 3 title scenes; `DEFAULT_KIT` is what everybody starts with);
+`newMedals(have, facts)`, `cleanKit` (locked or broken picks fall back), `equip`, `addRecords` (lifetime records:
+games, kills, heads, bestNights, wins, nests in the save's `records`; best round stays in `best`). Save file: new
+`medals` and `kit` fields (same version 1, older saves load with none). game/medals.ts `MedalKeeper` (game.medalKeeper):
+listens on the bus (waveStart/End, playerDowned, zombieKilled by the player, bossHit by melee, signalSent, dawn,
+campaignWon, nestDestroyed), a 'Medal' call-out when one is earned, records flushed at wave end, dawn, game over and
+page hide; `apply()` puts the finish (guns.ts `setGunFinish`, tints the shared gun materials) and helmet cover
+(gear.ts `coverHelmet`, the player's body only: third.ts `onDressed` hook) on; the face is the body `start()` wears;
+title scenes in the title branch of the update loop (flares every 7 s / looking along the line). Title menu: "Records
+and medals" page (engine/menu.ts `onRecords`) with records, medals (how to earn the missing ones) and the kit
+buttons. Melee can now hit the Mudborn (melee.ts `strikeBoss`, crosshair on it within reach + `MELEE_ON_BOSS.reachPlus`).
+Game-over cards list medals earned that game. Test without playing: set `fogline.save.v1` in localStorage (medals ids).
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -915,6 +930,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Medals: what each takes and unlocks: `MEDALS` and `MEDAL_RULES` (src/game/rules/medals.ts); the looks: `COSMETICS`; helmet cover colours `HELMET_COVERS` (gear.ts); gun finish tints `FINISHES` (guns.ts); melee on the Mudborn `MELEE_ON_BOSS` (rules/melee.ts).
 - Turned squad men: the bite chance, how long until a man turns, what treating costs: `TURNING` (src/game/rules/turning.ts); Settings has an on/off for Hold the Line.
 - Searchlight: beam width and range, sweep speed, how long zombies stay marked, fuel a night: `SEARCHLIGHT` (src/game/rules/searchlight.ts).
 - Defences: prices, how fast each wears, how slow wire makes them, the pit's burn, where the sockets are: `DEFENCES` (src/game/rules/defences.ts).
