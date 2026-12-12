@@ -1825,6 +1825,10 @@ Lane edits so far:
 - A6: `package.json` scripts `genre:perf` and `genre:phone`.
 - B4: `tools/sim.ts` `--director` flag and `director-report N seed cap model` command (the Director paces spawns; output without the flag unchanged).
 - B5: `src/game/game.ts` field `dirWatch`, a lazy `import('../director/debug.ts')` only with `?debug&director`, and one `dirWatch.update(dt)` line in `frame()` for Hold the Line (watch only: nothing in the game changes).
+- C1: `package.json` script `genre:memcheck`.
+- src/genre/track.ts (genre-owned): `Tracker.disposed`, so loads that finish after leaving stop.
+- C14: src/genre/eras.ts modern pack now reads its guns from src/eras/modern/arms.ts (genre-owned file; no lane file touched). tools/genre/forge_modern.py + forge_shim/ run tools/forge/ unchanged (the shim swaps trench.outfit at import time inside the forge's own subprocesses, for recipes with a "modern" section only).
+- C14 (lane: package.json): "genre:models" script (tools/genre/model-budget.mjs, the modern models' triangle and size budget).
 
 Things Tim can change easily (genre):
 - Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
@@ -1839,3 +1843,30 @@ Things Tim can change easily (genre):
 - Director pacing: `DIRECTOR` in `src/director/director.ts` (peak 70, sustain 3-5 s, relax 30-45 s, mobs every 90-180 s of 10-18, specials timers, boss deck, spawnMul per state).
 - Omens: `OMEN_CARDS` and `OMENS` in `src/director/omens.ts` (16 cards: name, card line, weight, first night, effect).
 - Director debug overlay: `DIRECTOR_DEBUG` in `src/director/debug.ts` (seconds of history, state letters). Open it with `?mode=hold&debug&director`.
+- Holdfast camera: `SURVIVOR` in `src/eras/modern/survivor.ts` (over-the-shoulder distance and offset, the portrait-phone distance and offset, field of view, which body you wear).
+- Ridgeway's plan and placeholder look: `TOWN`, `HOLDFAST` (yard, shop, forecourt, car wash, gate) and `BLOCKOUT` (colours, room size, door width) in `src/eras/modern/ridgeway.ts`; drawn in `reference/genre/RIDGEWAY_LAYOUT.md`. Day and night light: `TOWN_LIGHT` in `src/eras/modern/lights.ts`.
+- Holdfast survivors: `MODERN_TRAITS`, `MODERN_NUMBERS`, `STANDING` (xp per kill, rucksack, mission; Resident 100, Pillar 300), `PILLAR_PERKS`, `MODERN_NAMES` in `src/eras/modern/people.ts`.
+- Holdfast jobs and upkeep: `JOBS` and `UPKEEP` (food each, medicine per injured, fuel per generator, starving, untreated wounds, infection a day, scavenging risks) in `src/eras/modern/colony.ts`.
+- Holdfast morale: `MORALE` in `src/eras/modern/morale.ts` (lasting and timed modifiers, fight and leaving thresholds, good-times bonuses).
+- Holdfast Plan mode: `PLAN` in `src/eras/modern/plan.ts` (camera height 28 m, 60 degrees, zoom 0.6-1.6, pan speed, portrait ortho size). Buildings and the grid: `BUILDINGS` and `BUILD` in `src/eras/modern/buildings.ts` (costs, build points, footprints, 2 m grid, 24 at most, hammering 10 BP a second).
+- What buildings do each day: `BUILDING_DAY` in `src/eras/modern/buildings.ts` (Infirmary healing with Medicine I, Workshop repair points, Workshop II, Field Clinic).
+- Holdfast walls and traps: `WALLS` (Fence 2M 200 hp, Sandbags 4M 600, Barrier 6M + Workshop 1200, Concrete 10M + Fortification 2500, Gate, Spikes, Wire, Floodlight) and `WALL_DAMAGE` (walker 6/s, runner 4, Brute 30, Bloater burst 300 in 4 m, pick radius 20 m) in `src/eras/modern/walls.ts`.
+- Holdfast recruits and crew: `RECRUIT` in `src/eras/modern/recruits.ts` (radio 40%, hiding 25%, start with 1, the bodies survivors wear) and `CREW` in `src/eras/modern/crew.ts` (6 shown at most, where each job stands).
+- Scavenging: `SCAVENGE` in `src/eras/modern/scavenge.ts` (containers per building, search seconds, quick-search noise, rucksack slow-down) and `MODERN_LOOT` (what each building kind holds).
+- Noise memory: `HEAT` in `src/genre/heat.ts` (how much each noise adds, how fast it cools per hour, how many extra dead hot cells draw).
+- Indoor light: `TOWN_LIGHT.indoorHemi` in `src/eras/modern/lights.ts` (fill light inside searchable rooms).
+- Ridgeway's dead: `TOWN_DEAD` in `src/eras/modern/deadsim.ts` (how many per block and round a nest, sight by day/night, how long they hunt, reach, damage and speed per kind, corpse time) and `PLAYER_HP` (your health, regeneration, the injury for going down).
+- Holdfast fighting: `FIGHT` in `src/eras/modern/fight.ts` (rounds per unit of ammo, range, starting gun and melee weapon); the guns and melee themselves are `MODERN_GUNS` / `MODERN_MELEE` in `src/eras/modern/arms.ts`.
+- Outposts and Blight Nests: `OUTPOST` and `NESTS` in `src/eras/modern/outposts.ts`; the flag, locker size and nest gas damage are `TERRITORY` in `src/eras/modern/townfight.ts`; how a nest looks is `NEST_LOOK` and which bodies the dead wear is `DEAD_LOOK` in `src/eras/modern/deadui.ts`.
+- Swarms in play: `SWARMS`, `HOLDFAST_DIFFICULTY`, `PILE`, `BUNK_INFECT` and `HOLD` in `src/eras/modern/swarms.ts` (calendar, warnings, sizes, prowlers, the climbers' pile, the Bunkhouse door, the Command Desk's 2000 hp); `SWARM_RUN` and `WALL_LOOK` in `src/eras/modern/swarmui.ts` (how fast a swarm steps in, how many walk at once, runner share, wall colours); `SIEGE` in `src/eras/modern/siege.ts` (wall heights, claw reach, how hard they hit the desk).
+- Holdfast nights: `NIGHT` in `src/eras/modern/night.ts` (walkers +15%, Nightrunner speed 7, 400 hp, sight cone 50 m / 70 degrees, call 30 m, flee 3 s, Pursuit levels, out-at-night rewards) and `NIGHT_RUN` in `src/eras/modern/nightui.ts` (how many Nightrunners roam, where they appear, floodlight and UV torch cones).
+- src/eras/modern/specials.ts: KIND_MIX (which kinds turn up in the blocks and in each swarm, by day) and SPECIAL (Screecher scream range/stun/call, Bloater wall damage 300 within 4 m and its gas, the Bulwark's size and hit points, knives you start with).
+- src/eras/modern/kit.ts: CRAFT (what the Workshop makes and for how much: pipe bomb, molotov, lure, knife, nail bat, machete, fire axe, nail gun), LOOT_GUNS (what a scavenged rifle or shotgun becomes), MAX_THROWN.
+- src/eras/modern/deadui.ts DEAD_LOOK: which modern bodies each group of the dead wears (civ / riot / bloater / crawler) and how many of the near-body pool each special group keeps. recipes/genre/modern/*.json: the 15 modern people (their "modern" section: tint, top, legs, vest, shoes colours, grime); rebuild with tools/genre/forge_modern.py (FAR there = the far level's triangle share).
+- src/eras/modern/recruits.ts RECRUIT.models: which modern survivor bodies the colony wears.
+- src/eras/modern/townfight.ts THROW_PICK_SEC: how long to hold the throw button to switch between pipe bomb, molotov and lure (a tap throws).
+- src/eras/modern/research.ts RESEARCH_FX: Gardening's extra food per farmer, how fresh a bite the Antiviral still cures (and its medicine), Fortification's gate multiplier. (RESEARCH / RESEARCH_COST there: the nodes and their costs.)
+- src/eras/modern/turrets.ts TURRET (auto-turret range, rate, damage, health, rounds per ammo) and townfight.ts TURRET_LOOK (gun height, how far its shots are heard); buildings.ts turret (its cost: 5 materials stands in for the plan's 3 materials + 2 parts).
+- src/eras/modern/market.ts MARKET: the Market Stall's rate (3 for 1), the visiting trader's rate (2 for 1) and how often the trader comes (every 3 days).
+- src/eras/modern/buildings.ts BUILDING_DAY.fieldClinicCureBelow: how old a bite (infection share, about 2 days) the Marshal's Field Clinic still cures. kit.ts CRAFT.ammo: what the Warden's Armoury charges for a unit of ammo. research.ts DEMOTE: the morale a demoted leader loses and for how many days.
+- src/eras/modern/campaign.ts HOLDFAST_OMEN_IDS: which of the Director's omen cards Holdfast deals at dawn for the night ahead (only add a card whose effect Holdfast reads: swarm size, the dead's speed, gun jams, loot). app.ts HOLDFAST_START.difficulty: the difficulty picked on the Holdfast card at first. swarms.ts HOLDFAST_DIFFICULTY: Quiet / Hard / Dire (swarm size, upkeep, prowlers from which day, radio warnings).

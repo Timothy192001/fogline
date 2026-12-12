@@ -1,0 +1,17 @@
+{
+  "name": "Bloated worker",
+  "id": "mod_dead_worker",
+  "model": "mod_dead_worker.glb",
+  "lod": "mod_dead_worker.lod.glb",
+  "far": "mod_dead_worker.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.629,
+  "builtHeight": 1.629,
+  "rig": "makehuman",
+  "hipScale": 0.9099159401983397,
+  "kind": "zombie",
+  "gear": {
+    "type": "gasbag"
+  },
+  "era": "modern"
+}

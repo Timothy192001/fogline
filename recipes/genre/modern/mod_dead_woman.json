@@ -1,0 +1,42 @@
+{
+ "name": "Dead woman",
+ "id": "mod_dead_woman",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 0.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes04",
+  "age": 0.55,
+  "muscle": 0.15,
+  "weight": 0.35,
+  "height": 0.4,
+  "proportions": 0.4,
+  "skin": "young_asian_female",
+  "hair": "bob02",
+  "hair_color": "#1a1410",
+  "top": "female_casualsuit01"
+ },
+ "trench": {
+  "kind": "zombie",
+  "uniform": "#786c4c",
+  "mud": 0.15,
+  "grime": 0.5,
+  "decay": 0.8,
+  "tears": 0.4,
+  "wounds": 7,
+  "blood": 0.55,
+  "seed": 25,
+  "skin": "#b5bab1",
+  "livor": 0.6,
+  "kit_loss": 0.55,
+  "hair_loss": 0.55
+ },
+ "modern": {
+  "grime": 0.45
+ },
+ "gear": {
+  "type": "shambler"
+ }
+}

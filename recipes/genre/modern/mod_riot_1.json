@@ -1,0 +1,46 @@
+{
+ "name": "Dead riot officer",
+ "id": "mod_riot_1",
+ "outfit": "makehuman",
+ "springs": false,
+ "makehuman": {
+  "gender": 1.0,
+  "eye_color": "brown",
+  "eyebrows": "eyebrow001",
+  "shoes": "shoes03",
+  "age": 0.55,
+  "muscle": 0.7,
+  "weight": 0.6,
+  "height": 0.7,
+  "proportions": 0.4,
+  "skin": "young_caucasian_male",
+  "hair": "short02",
+  "hair_color": "#2a2420",
+  "top": "male_worksuit01"
+ },
+ "trench": {
+  "kind": "zombie",
+  "uniform": "#786c4c",
+  "mud": 0.15,
+  "grime": 0.5,
+  "decay": 0.8,
+  "tears": 0.15,
+  "wounds": 7,
+  "blood": 0.5,
+  "seed": 31,
+  "skin": "#b5bab1",
+  "livor": 0.6,
+  "kit_loss": 0.55,
+  "hair_loss": 0.55
+ },
+ "modern": {
+  "grime": 0.35,
+  "tint": "#232a38",
+  "tintAmt": 0.9,
+  "vest": "#15181c",
+  "shoes": "#101010"
+ },
+ "gear": {
+  "type": "shambler"
+ }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "Dead office worker",
+  "id": "mod_dead_office",
+  "model": "mod_dead_office.glb",
+  "lod": "mod_dead_office.lod.glb",
+  "far": "mod_dead_office.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.841,
+  "builtHeight": 1.841,
+  "rig": "makehuman",
+  "hipScale": 1.078618299052775,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "era": "modern"
+}

@@ -39,7 +39,11 @@ export class Tracker {
     this.offs.push(() => target.removeEventListener(type, fn, opts))
   }
   later(fn: () => void): void { this.offs.push(fn) }
+  /** Set once dispose() has run: async loads that finish later must stop (and track nothing new). */
+  disposed = false
+
   dispose(): void {
+    this.disposed = true
     for (const f of this.offs.splice(0)) f()
     for (const n of this.nodes) n.remove()
     for (const s of [this.geos, this.mats, this.texs, this.targets, this.other] as Set<Disposable>[]) { for (const x of s) x.dispose(); s.clear() }
