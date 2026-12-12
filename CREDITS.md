@@ -6,6 +6,7 @@ Everything in Fogline is original or from free CC0 (public domain) sources.
 |---|---|---|
 | Human bodies, faces, skins, hair, eyes, clothing bases (repainted as uniforms) | MakeHuman system assets + MPFB 2 (makehumancommunity.org), via Tim's Character Forge | CC0 |
 | Skeleton and animation clips | Quaternius Universal Animation Library (quaternius.com) | CC0 (`public/models/UAL-License.txt`) |
+| Zombie walk, zombie idle, zombie scratch and get-up clips (`Zombie_Walk_Fwd_Loop`, `Zombie_Idle_Loop`, `Zombie_Scratch`, `LayToIdle`) | Quaternius Universal Animation Library 2, Standard (https://opengameart.org/content/universal-animation-library-2) | CC0 |
 | Helmet, cap, scarf, stumps, uniforms' wool / mud / puttee painting, zombie skin | Made in code for Fogline | original |
 | Burlap and plain wood textures (`tools/textures.py`) | Made in code for Fogline | original |
 | Rifle, revolver, machine gun, self-loading pistol, submachine gun (generic period designs), arms, trench, wire, trees, fog, rain, flares, blood | Made in code for Fogline | original |

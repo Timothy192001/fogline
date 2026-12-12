@@ -17,6 +17,13 @@ import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs
 import { settings } from '../engine/settings.ts'
 import { HitReact, FEET } from '../game/reactions.ts'
 
+/**
+ * Realism Stage 10: the UAL2 zombie clips (Quaternius, CC0), as in Fogline's zombie.ts LURCH: a share of the
+ * dead lurch on Zombie_Walk_Fwd_Loop (hunched, arms hanging), stand on Zombie_Idle_Loop and often attack with
+ * Zombie_Scratch (sped up so the slam comes early in the swing).
+ */
+export const LURCH = { share: 0.65, scratch: 0.55, scratchSpeed: 1.85 }
+
 /** Ground height under (x, z) in Thornwick (the world sets it). */
 let groundAt: (x: number, z: number) => number = () => 0
 export function setDeadGround(fn: (x: number, z: number) => number): void { groundAt = fn }
@@ -92,9 +99,12 @@ export class Dead {
   private flinchDir = new THREE.Vector3()
   /** Stagger, knock-back and directional death falls (reactions.ts, Sound chat). */
   readonly react = new HitReact()
+  /** Realism Stage 10: walks on the UAL2 zombie clip (see LURCH). */
+  readonly lurch: boolean
 
   constructor(readonly c: Character, readonly kind: DeadKind) {
     this.body = new Body(c)
+    this.lurch = kind !== 'runner' && kind !== 'crawler' && this.seed < LURCH.share && !!c.clips.get('Zombie_Walk_Fwd_Loop')
     this.limbs = prepareLimbs(c)
     c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
     if (kind === 'tank') c.root.scale.setScalar(1.12)
@@ -104,6 +114,7 @@ export class Dead {
   private loco(): void {
     if (this.crawling) { this.body.play('Idle_Loop', 0.2); return }
     if (this.kind === 'runner') this.body.play('Sprint_Loop', 0.2, 0.9 + this.seed * 0.2)
+    else if (this.lurch) this.body.play('Zombie_Walk_Fwd_Loop', 0.25, this.speed * 0.7)
     else this.body.play('Walk_Loop', 0.25, this.speed * 0.7)
   }
 
@@ -146,7 +157,9 @@ export class Dead {
   /** Swing at whoever is in front (the horde deals the damage). */
   attack(): void {
     this.swing = this.crawling ? 0.7 : 0.8
-    if (!this.crawling) this.body.playOnce(Math.random() < 0.5 ? 'Punch_Cross' : 'Melee_Hook', 0.12, 1.1)
+    if (this.crawling) return
+    if (this.lurch && Math.random() < LURCH.scratch) this.body.playOnce('Zombie_Scratch', 0.12, LURCH.scratchSpeed)
+    else this.body.playOnce(Math.random() < 0.5 ? 'Punch_Cross' : 'Melee_Hook', 0.12, 1.1)
   }
 
   /** Lie face down and pull along with the arms (the model tips forward inside the upright root). */
@@ -200,7 +213,7 @@ export class Dead {
       this.c.model.position.set(0, k * 0.16, -k * 0.95)
       if (this.alive && this.swing <= 0 && this.body.current !== 'Idle_Loop') this.body.play('Idle_Loop', 0.2)
     }
-    if (this.alive && !this.manual && !this.crawling && this.swing <= 0) walkGait(this.body, Math.hypot(this.steerX, this.steerZ) * this.speed * this.slow)
+    if (this.alive && !this.manual && !this.crawling && this.swing <= 0) walkGait(this.body, Math.hypot(this.steerX, this.steerZ) * this.speed * this.slow, this.lurch)
     this.body.update(dt)
     if (this.mouth && this.camDist < 25) {
       const groan = Math.max(0, Math.sin(this.time * 0.8 + this.seed * 40)) ** 6
@@ -209,6 +222,7 @@ export class Dead {
     holdSevered(this.c, this.limbs)
     const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }
     if (this.alive && this.crawling && this.swing <= 0) crawl(this.body, this.time, this.seed, arms)
+    else if (this.alive && this.swing <= 0 && this.lurch) shamble(this.body, this.time, this.seed, 0, arms, 0) // Realism Stage 10: head loll and sway only
     else if (this.alive && this.swing <= 0) shamble(this.body, this.time, this.seed, this.kind === 'runner' ? 0.45 : 1, arms)
     if (this.alive) zombieLife(this.body, dt, cam.position, { camDist: this.camDist, crawling: this.crawling, swinging: this.swing > 0, walking: !this.manual && Math.hypot(this.steerX, this.steerZ) * this.slow > 0.05, runner: this.kind === 'runner', armsGone: arms }) // Characters: each zombie's own way of moving
     if (this.flinch > 0) {

@@ -21,7 +21,7 @@ export const FILES: AssetEntry[] = [
   {id: 'basis/basis_transcoder',path: 'basis/basis_transcoder.js',kind: 'code',tiers: ['low','medium','high','ultra'],bytes: 57529},
   {id: 'basis/basis_transcoder',path: 'basis/basis_transcoder.wasm',kind: 'code',tiers: ['low','medium','high','ultra'],bytes: 527333},
   {id: 'light/probes',path: 'light/probes.json',kind: 'json',tiers: ['low','medium','high','ultra'],bytes: 39219},
-  {id: 'models/anims',path: 'models/anims.glb',kind: 'glb',tiers: ['low','medium','high','ultra'],bytes: 1055584},
+  {id: 'models/anims',path: 'models/anims.glb',kind: 'glb',tiers: ['low','medium','high','ultra'],bytes: 709380},
   {id: 'models/dead_bloater_2k',path: 'models/dead_bloater_2k.glb',kind: 'glb',tiers: ['high','ultra'],bytes: 1986000,late: true},
   {id: 'models/dead_bloater.far',path: 'models/dead_bloater.far.glb',kind: 'glb',tiers: ['low','medium','high','ultra'],bytes: 119076,late: true},
   {id: 'models/dead_bloater',path: 'models/dead_bloater.glb',kind: 'glb',tiers: ['low','medium','high','ultra'],bytes: 1102532,late: true},
