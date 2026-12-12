@@ -33,6 +33,7 @@ import { applyLashesBrows, disposeFineHair } from './finehair.ts'
 import { applyMouth, seedOf } from './mouth.ts'
 import { applyFace, BreathSteam, FACE, type FaceRig } from './face.ts'
 import { Marks, MARKS, pickWound } from './marks.ts'
+import { applyWinter, sweatStep, type WinterUniforms } from './winter.ts'
 import { applyHeadHair, disposeHeadHair, setHairWet, HEAD_HAIR } from './hair.ts'
 import { applyBeard } from './beard.ts'
 import { Wind } from './alive.ts'
@@ -113,6 +114,9 @@ export class World {
   private steam: BreathSteam | null = null
   /** Step 42: wounds on the hero where the dead strike (skin and clothes). */
   private heroMarks: Marks | null = null
+  /** Step 43: the hero's face in the cold (and sweat when winded). */
+  private heroWinter: WinterUniforms | null = null
+  private sweat = 0
   private stamina = 1
   private steamLight = new THREE.Color()
   private pupil = new Pupil()
@@ -197,6 +201,7 @@ export class World {
     if (FACE.steam.tiers.includes(this.app.tierName)) { this.steam = new BreathSteam(this.tracker); this.tracker.add(this.root, this.steam.points) }
     this.heroFace = applyFace(this.hero.c.root, this.app.tierName, { seed: seedOf('player'), mouth: heroMouth, steam: this.steam })
     if (MARKS.tiers.includes(this.app.tierName)) this.heroMarks = new Marks(this.hero.c.root, seedOf('player'))
+    this.heroWinter = applyWinter(this.hero.c.root, 'stand_villager', this.app.tierName)
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
@@ -212,6 +217,7 @@ export class World {
       d.mouth = applyMouth(d.c.root, this.app.tierName, this.tracker, { dead: true, seed: seedOf(id) + i })
       if (!noHair) applyHeadHair(d.c.root, id, this.app.tierName, this.tracker, { dead: true, seed: seedOf(id) + i })
       if (!noHair) applyBeard(d.c.root, id, this.app.tierName, this.tracker, { dead: true, seed: seedOf(id) + i })
+      applyWinter(d.c.root, id, this.app.tierName, { dead: true }) // Step 43: age lines
       this.probes?.apply(d.c.root)
       applyRim(d.c.root)
       this.shadows.setup(d.c.root)
@@ -365,6 +371,7 @@ export class World {
       }, true) // Blighthold is a winter night: always cold enough to see breath
     }
     this.heroMarks?.update(dt)
+    if (this.heroWinter) { this.sweat = sweatStep(this.sweat, 1 - this.stamina, dt); this.heroWinter.bfWSweat.value = this.sweat }
     if (this.steam) {
       // the steam takes the moon and the sky (it is lit, not glowing)
       const st = app.stage

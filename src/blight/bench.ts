@@ -21,6 +21,7 @@ import { applyHeadHair, HEAD_HAIR, setHairWet, type HairStyle } from './hair.ts'
 import { applyBeard } from './beard.ts'
 import { applyFace, BreathSteam, type FaceState } from './face.ts'
 import { Marks, MARKS } from './marks.ts'
+import { applyWinter } from './winter.ts'
 import { applyLashesBrows, addArmHair } from './finehair.ts'
 import { applyMouth, seedOf, type MouthRig } from './mouth.ts'
 import type { TierName } from './tiers.ts'
@@ -133,6 +134,9 @@ function castPerson(id: string, label: string): BenchItem {
       // Step 41: living faces blink, breathe and move (`&blink=0..1` holds the lids, `&expr=effort|pain|fear`,
       // `&winded`, `&steam` breathes steam)
       let tick: ((dt: number, cam: THREE.PerspectiveCamera, light: THREE.Color) => void) | undefined
+      // Step 43: age lines, winter on the face; `&sweat=0..1`
+      const winter = applyWinter(c.root, id, tier, { dead: id.startsWith('dead_') })
+      if (winter) winter.bfWSweat.value = Number(q.get('sweat') ?? 0) || 0
       // Step 42: scars from the recipe; `&wound=forearm_l:cut,chest:bruise` (facing the camera side), `&woundage=s`,
       // `&bandage` wraps each wound
       let marks: Marks | null = null

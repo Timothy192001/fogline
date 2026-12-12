@@ -1981,3 +1981,13 @@ Things Tim can change easily (genre):
 - src/eras/modern/market.ts MARKET: the Market Stall's rate (3 for 1), the visiting trader's rate (2 for 1) and how often the trader comes (every 3 days).
 - src/eras/modern/buildings.ts BUILDING_DAY.fieldClinicCureBelow: how old a bite (infection share, about 2 days) the Marshal's Field Clinic still cures. kit.ts CRAFT.ammo: what the Warden's Armoury charges for a unit of ammo. research.ts DEMOTE: the morale a demoted leader loses and for how many days.
 - src/eras/modern/campaign.ts HOLDFAST_OMEN_IDS: which of the Director's omen cards Holdfast deals at dawn for the night ahead (only add a card whose effect Holdfast reads: swarm size, the dead's speed, gun jams, loot). app.ts HOLDFAST_START.difficulty: the difficulty picked on the Holdfast card at first. swarms.ts HOLDFAST_DIFFICULTY: Quiet / Hard / Dire (swarm size, upkeep, prowlers from which day, radio warnings).
+
+## Skin tone, age and weather (Step 43)
+
+- `src/blight/winter.ts` (new): `WINTER` table at the top (each cast member's age and weather, copied from the
+  recipes and checked by winter.test.ts; line depths; chapping; sweat). `applyWinter(root, id, tier, {dead})`
+  patches the face skin material (after applyMouth, which places the slit) and returns its uniforms
+  (`bfWSweat` 0..1). `sweatStep(sweat, winded, dt)` for the world.
+- world.ts: hero (stand_villager fallback traits) sweats when winded; the dead get age lines. bench: every cast
+  member, `&sweat=0..1`.
+- Shared files touched: none outside src/blight.
