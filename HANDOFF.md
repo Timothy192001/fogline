@@ -1755,7 +1755,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
 
-## Realism upgrade (claude/realism, Stages 1-8 merged)
+## Realism upgrade (claude/realism, Stages 0-9 done and merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1785,6 +1785,9 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
   shader from `uFxTime`; tuning in `FIREFX`). `world.ts` builds it from `village.torches` and calls `fireFx.update(time)`.
 - Stage 8 (Fogline): `src/game/bloodmarks.ts` (BloodMarks, `BLOODMARKS`): `combat.ts` traces 2.2 m on behind a body hit
   for a wall spray, queues a pool on a kill, and calls `blood.update(dt)`. Gore: Full only.
+- Stage 9: final checks and contact sheet (`reference/realism/final/contact.jpg`). Open items (UAL2 zombie clips,
+  barricade climbing, moans) are listed at the end of `REALISM_PROGRESS.md`. A new chat continues with:
+  "Read REALISM_PROGRESS.md and the HANDOFF Realism upgrade section and continue."
 
 ## Genre plan (claude/genre)
 

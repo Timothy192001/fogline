@@ -18,8 +18,8 @@ stays out of its way: new files where possible, small and marked changes in shar
 | 5 | Real movement and animation | DONE (part), live | Limp-body deaths on High; new zombie clips wait on a download only Tim can do (UAL2) |
 | 6 | Zombie AI and hordes that move like a crowd | DONE, live | Blighthold: flow-field paths, no walking through walls, notice beat, rationed thinking |
 | 7 | Atmosphere and post-processing | DONE (part), live | Blighthold fires: embers and fire-lit smoke; most of the list already existed or is the Blighthold chat's |
-| 8 | Gore, decals and damage | DONE | Fogline: blood on walls behind hits, pools under the dead, blood dries; Gore: Full only |
-| 9 | Final polish, performance pass and credits | TODO | |
+| 8 | Gore, decals and damage | DONE, live | Fogline: blood on walls behind hits, pools under the dead, blood dries; Gore: Full only |
+| 9 | Final polish, performance pass and credits | DONE, live | All checks pass; contact sheet `reference/realism/final/contact.jpg` |
 
 ## Stage 0: baseline (main at 2437fe6)
 
@@ -325,3 +325,26 @@ they land: at night in true colour they are dark, as real blood on dark wood is)
 (grime.ts), already planned there. Blighthold has no guns yet, so no bullet holes there.
 
 Checks: types clean, 98/98 tests, size ok, Fogline perf passes, phone controls ok, no page errors.
+
+## Stage 9: final checks and summary
+
+Contact sheet of every stage: `reference/realism/final/contact.jpg`.
+
+Final checks on `claude/realism` after Stage 8 (same as live main):
+- `npm run check` (types): clean. `npm test`: 98/98. `npm run size`: ok (180 textures, 76 models).
+- `npm run perf` (phone Medium budget 480k triangles / 270 draws): mid5 414k / 239, stand 425k / 235,
+  stand-field 272k / 146. All pass.
+- `npm run memcheck`: ok. Entered and left Blighthold five times; nothing left behind (geometries 3 -> 2, textures 9 -> 2, memory 74 -> 43 MB).
+- Phone controls (Title > Play, touch move / look / fire): ok at every stage.
+- Credits: every outside file is CC0 (Poly Haven) and listed in `CREDITS.md`. Nothing over 2 MB was committed.
+
+### What is honestly not done
+- **New zombie movements (Stage 5):** the zombie animation pack (Quaternius UAL2) cannot be downloaded from this
+  computer; its site is blocked. Tim's checklist is in the Stage 5 section above. Limp-body deaths only on High.
+- **Stage 6:** the dead do not climb barricades and have no moans tied to the new thinking (no sound files yet).
+- **Stage 7:** weather presets, breath steam, lens dirt, motion blur, screen-space reflections and heat shimmer were
+  left out: they are the Blighthold chat's planned steps, against its "minimal post" rule, or too costly on a phone
+  (reasons in the Stage 7 section). Light shafts, fog, bloom and grading were already there.
+- **Blighthold people and bloody bodies:** left to the Blighthold chat (its Steps 29-46), so two chats do not fight.
+- **Stage 2:** the village is built from code and photo textures, not bought or downloaded 3D model kits
+  (kenney.nl refuses downloads from here).
