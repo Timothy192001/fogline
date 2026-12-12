@@ -22,7 +22,7 @@ export const NESTS = {
   /** The blast: everything inside `kill` m dies; out to `radius` m it's hurt; you and the men within `hurt` m too. */
   blast: { kill: 6, radius: 14, damage: 700, hurt: 12 },
   /** From this night a nest sends runners too (one in `runnerOneIn`). */
-  runnersFrom: 5, runnerOneIn: 3,
+  runnersFrom: 8, runnerOneIn: 3,
 }
 
 /** The nests growing on night n (those blown up are gone for good). */

@@ -4,9 +4,15 @@
 // Hotkeys (desktop; phones get small buttons in the panel):
 //   N next wave   K kill all   Y give all guns   M +5000 Pay (P is pause)   F fog on/off
 // Later steps add their own keys through `debugKey()` (J jump to dawn, spawn keys for specials...).
+// Step 98: a key the game also uses (M map, G grenade, X shoulder, I inventory, F use) needs Shift held for its
+// debug action, so playing a ?debug game doesn't wipe the campaign when you swap shoulder.
 import { DROP_KINDS } from './rules/drops.ts'
 import type { Game } from './game.ts'
 import { GUNS, type GunId } from './guns.ts'
+import { DEFAULT_KEYS, FIXED_KEYS } from '../engine/keymap.ts'
+
+/** Step 98: the game's own keys (defaults and fixed extras). */
+const GAME_CODES = new Set([...Object.values(DEFAULT_KEYS), ...Object.values(FIXED_KEYS).flat()])
 
 export const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')
 
@@ -58,9 +64,13 @@ export class DebugOverlay {
     ui.append(this.el)
     window.addEventListener('keydown', (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      const taken = GAME_CODES.has(e.code)
+      if (taken && !e.shiftKey) return // Step 98: the game's key; Shift for the debug one
       const k = KEYS[e.key.toLowerCase()]
-      if (k) k.fn(game)
-    })
+      if (!k) return
+      if (taken) e.stopImmediatePropagation() // (and the game doesn't also open its map, throw a grenade...)
+      k.fn(game)
+    }, true)
   }
 
   /** Call at the end of each frame with this frame's game time (ms). */

@@ -913,6 +913,18 @@ squad), red status pulse. Test: `?test`, Settings > Accessibility > Subtitles, `
 `fogline.combat.hud.callout('Pte Hardy','Here they come!')`, H / T keys, `fogline.boss.setGore('off')`. Step 94's new
 sounds have no captions yet (add rows to `CAPTIONS`).
 
+**Balance and bug bash (Step 98):** tools/sim.ts: `PLAYER_MODELS` gains `lapse`, `lapseSec`, `fixes`, `panic`,
+`pickups` and the `typical` / `typical+` models (a real phone player; reasons in reference/balance.md), `armourer` buy,
+held guns carry their stats; `playGame(model, nightOpts)` plays one Last Stand night (flow, nests, Big Push, finale
+Mudborn, away while searching / raiding, take-over); `NIGHT_SIM`; `diffs` prints idle, typical, typical+, steady, good.
+tools/stand-sim.ts (new): `playCampaign` from the rules files (night costs, upkeep, `rollLoot`, raids, HQ supplies,
+builds, healing, charges, new men, `won()`); `STAND_SIM`; `npm run sim -- stand 20 [model] [seed]`, `TRACE=1`. Tuned:
+`SUPPLIES.ammoPerMan` 12 -> 6, `ammoPerKill` 2 -> 1, `CAMPAIGN.toughness.perNight` 1.5 -> 1, `PEOPLE.newEvery` 4 -> 2,
+`NESTS.runnersFrom` 5 -> 8. debug.ts: a debug key the game also uses (M, G, X, I, F) now needs Shift. Known, left for
+Tim: a night's Big Push (and the finale's 60) is capped by the zombie pool (maxAlive + 10), so it is really 10-20; Last
+Stand nights landing on a big-push round (5 and 10) carry tanks and Brutes all night. Gentlest Hot Sector easing if it
+plays too hard: `ROUNDS.specials.brute.from` 10 -> 12.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -1009,6 +1021,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Simulated players and how the campaign sim plays: `PLAYER_MODELS` (`typical` is the phone player), `NIGHT_SIM` (tools/sim.ts), `STAND_SIM` (tools/stand-sim.ts).
 - Accessibility: text sizes `TEXT_SIZE`, reduced-flash strengths `FLASH`, marker / status colours and marks `MARK_COLOURS`, `STATUS_CUE` (src/engine/access.ts); subtitle lines, timing and wording `SUBS`, `CAPTIONS` (src/game/rules/subtitles.ts); what each Gore level does to Brute plates, the Mudborn and burning bodies `GORE_FX` (src/game/rules/gorefx.ts).
 - Fog wall, Last Stand fog, beams and dawn: `FOGLIGHT` (src/game/rules/foglight.ts); Last Stand dawn colours: `STAND_DAWN` (src/game/rules/night.ts).
 - Music: how loud each layer is per scene, what brings the drums in and out, fade speed, extra tension, tempo, stingers: `MUSIC` (src/game/rules/music.ts); layer loudness, chords and drum pattern: `MUSIC_MIX` (src/game/music.ts).

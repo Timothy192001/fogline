@@ -26,7 +26,7 @@ export const CAMPAIGN = {
   /** When the night is busiest (share of the night). */
   peakAt: 0.72,
   /** Night n is as tough as Hold the Line's wave `toughness.base + toughness.perNight * n` (health, makeup, specials). */
-  toughness: { base: 1, perNight: 1.5 },
+  toughness: { base: 1, perNight: 1 },
   /** No zombies for the first seconds of a night (time to get to the fire step). */
   calm: 20,
   /** Last part of the night: no new zombies, the light comes up (s). */

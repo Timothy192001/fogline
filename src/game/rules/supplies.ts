@@ -18,8 +18,8 @@ export const SUPPLIES = {
   foodPerMan: 1,
   fuelPerNight: 2,
   /** Ammunition: rounds per man per night, plus rounds per zombie the line put down. */
-  ammoPerMan: 12,
-  ammoPerKill: 2,
+  ammoPerMan: 6,
+  ammoPerKill: 1,
   /** Medicine: one for each man patched up at dawn (hurt, but alive). */
   medicinePerWounded: 1,
   /** Out of ammunition: the squad fires this much as often (they're counting rounds). Out of food: they start hurt. */

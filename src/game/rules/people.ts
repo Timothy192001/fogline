@@ -34,7 +34,7 @@ export const PEOPLE = {
   shaken: 40,
   shakenHit: 0.6,
   /** A new man comes up the line every this many nights, if anyone's been lost. */
-  newEvery: 4,
+  newEvery: 2,
   /** Pairs that can't go together. */
   clash: [['steady', 'jumpy']] as [TraitId, TraitId][],
   names: ['Hale', 'Mercer', 'Okafor', 'Byrne', 'Novak', 'Lin', 'Ashdown', 'Pryce', 'Doyle', 'Tanner', 'Weir', 'Clegg', 'Fenn', 'Marsh', 'Rudd', 'Kemp',
