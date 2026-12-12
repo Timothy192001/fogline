@@ -34,8 +34,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 29 | Skin texture density and the hero set | DONE | 0ac262e | 2048 skin + KTX2 High set for all 24; player Ultra hero set (face 51-55, hands 57-71 texels/cm); numbers in LOOK_BIBLE; size ok |
 | 30 | Skin shader | DONE | 5419ff0 | Ears, nostrils and finger edges glow red against a light behind; studio face reads as skin; Medium uses a cheap wrap-only version (NEEDS PHONE TEST) |
 | 31 | Pores and micro detail | DONE | 9be6e0a | Tiling procedural pore/line/crease map, triplanar bump on skin, gone by 1.2 m; Medium half strength, Low off (NEEDS PHONE TEST) |
-| 32 | Hands and fingernails, part 1: geometry and texture | DONE |  | Raised curved nail plates (60 tris each) on full models; per-role calluses, rope burns, nicks, hangnails, dirt, a blackened nail; also fixed uncompressed geometry in the 2k/4k sets. Models already carry Step 33's nail material; wet-hands code rides along |
-| 33 | Hands and fingernails, part 2: material | TODO |  |  |
+| 32 | Hands and fingernails, part 1: geometry and texture | DONE | 40b1395 | Raised curved nail plates (60 tris each) on full models; per-role calluses, rope burns, nicks, hangnails, dirt, a blackened nail; also fixed uncompressed geometry in the 2k/4k sets. Models already carry Step 33's nail material; wet-hands code rides along |
+| 33 | Hands and fingernails, part 2: material | DONE |  | Nail roughness map (soft shine, matte dirt), clear plate over the pink bed with an opaque free edge; dead nails longer, cracked, with blood and soil; hands and nails go shiny for 30 s after rain or blood. Memcheck fails on main too (Realism village, reported) |
 | 34 | First-person arms (the most-seen close-up) | TODO |  |  |
 | 35 | Hands that live | TODO |  |  |
 | 36 | Eyes | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 32/130
+Done: 33/130
