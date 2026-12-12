@@ -11,7 +11,11 @@ import { TownLights } from './lights.ts'
 import { PlanMode } from './planui.ts'
 import { Roster } from './roster.ts'
 import { ResearchScreen } from './researchui.ts'
-import { researchFx } from './research.ts'
+import { researchFx, LEADERS, LEADER_IDS, DEMOTE, type LeaderId } from './research.ts'
+import { BUILDINGS } from './buildings.ts'
+import { setLeader } from './campaign.ts'
+import { MARKET, trade, traderToday } from './market.ts'
+import type { Supply } from './colony.ts'
 import { Crew } from './crew.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
 import { newCampaign, type HoldfastSave } from './campaign.ts'
@@ -22,7 +26,7 @@ import { gainStanding, STANDING } from './people.ts'
 import { PLAYER_HP } from './deadsim.ts'
 import { OUTPOST } from './outposts.ts'
 import { buildingFacts, footprint } from './buildings.ts'
-import { lootGun, researchGuns, nextCraft, craft, CRAFT, type CraftId } from './kit.ts'
+import { lootGun, researchGuns, nextCraft, craft, giveGun, CRAFT, type CraftId } from './kit.ts'
 import { modernGun, MODERN_THROWN, modernMelee } from './arms.ts'
 import { DEAD_IDS, MODERN_DEAD } from './dead.ts'
 import { Scavenging } from './scavui.ts'
@@ -144,6 +148,18 @@ export class HoldfastWorld {
         return r.line
       },
       playAs: (name) => this.playAs(name),
+      leader: () => this.save.leader,
+      roles: LEADER_IDS.map((id) => ({ id, name: LEADERS[id].name, does: LEADERS[id].buildings.map((b) => BUILDINGS[b].name).join(' + ') })),
+      makeLeader: (name, role) => {
+        const old = this.save.leader?.name
+        if (!setLeader(this.save, name, role as LeaderId | null)) return 'Only a Pillar can lead.'
+        const r = this.save.leader ? LEADERS[this.save.leader.role] : null
+        const you = name === 'You', oldYou = old === 'You'
+        return r ? `${name} ${you ? 'lead' : 'leads'} as ${r.name}: ${BUILDINGS[r.buildings[0]].name} can be built now; ${BUILDINGS[r.buildings[1]].name} after the Leader Project.${old && old !== name ? ` ${old} ${oldYou ? 'take' : 'takes'} it badly (${DEMOTE.morale} morale for ${DEMOTE.days} days).` : ''}`
+          : `${old ?? 'The leader'} stepped down${old ? ` (${DEMOTE.morale} morale for ${DEMOTE.days} days)` : ''}.`
+      },
+      market: () => this.save.placed.some((p) => p.id === 'marketstall' && p.done) ? { give: traderToday(this.save.colony.day) ? MARKET.traderGive : MARKET.give, trader: traderToday(this.save.colony.day) } : null,
+      trade: (give, get) => trade(this.save.colony.stock, give as Supply, get as Supply, this.save.colony.day) ? `Traded for 1 ${get}.` : `Not enough ${give} (or the same thing).`,
       onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse() },
     }, t)
     this.research = new ResearchScreen({
@@ -179,6 +195,7 @@ export class HoldfastWorld {
     this.time += dt
     if (this.time > 12 && !this.hud.hidden) this.hud.hidden = true // the controls hint, then out of the way
     this.clock += dt
+    this.lights.power = this.save.colony.power && researchFx(this.save.research.done).streetlights // C15: Power research
     this.lights.update(this.clock, !!searchRoomAt(this.player.pos.x, this.player.pos.z))
     const input = this.app.input
     const c = input.read(dt)
@@ -194,7 +211,8 @@ export class HoldfastWorld {
     const near = live && !box ? this.plan.nearUnfinished(px, pz) : null
     const here = live ? this.fight.claimHere(px, pz) : null
     const bench = live && !box && !near ? this.workshopNear(px, pz) : false
-    if (bench && !this.craftPick) this.craftPick = nextCraft(this.save.kit, this.save.colony.stock)
+    const armoury = { armoury: this.save.placed.some((p) => p.id === 'armoury' && p.done) }
+    if (bench && !this.craftPick) this.craftPick = nextCraft(this.save.kit, this.save.colony.stock, null, armoury)
     const want = box ? 'SEARCH' : near ? 'BUILD' : here?.check.ok ? 'CLAIM' : bench && this.craftPick ? 'CRAFT' : ''
     if (want !== this.useFor) { this.useFor = want; input.showUse(!!want, want || 'USE') }
     if (near && c.useHeld) this.plan.hammer(near, dt)
@@ -202,11 +220,13 @@ export class HoldfastWorld {
     if (want === 'CLAIM' && c.use && here) this.fight.claim(here.block)
     if (want === 'CRAFT' && c.use && this.craftPick) {
       const id = this.craftPick
-      if (craft(this.save.kit, id, this.save.colony.stock)) this.toast(`Made ${craftName(id)} (${CRAFT[id].materials} materials${CRAFT[id].fuel ? `, ${CRAFT[id].fuel} fuel` : ''})`)
-      this.craftPick = nextCraft(this.save.kit, this.save.colony.stock, id)
+      if (craft(this.save.kit, id, this.save.colony.stock, armoury)) this.toast(`Made ${craftName(id)} (${CRAFT[id].materials} materials${CRAFT[id].fuel ? `, ${CRAFT[id].fuel} fuel` : ''})`)
+      this.craftPick = nextCraft(this.save.kit, this.save.colony.stock, id, armoury)
     }
     if (!bench) this.craftPick = null
     for (const g of researchGuns(this.save.kit, this.save.research.done)) this.toast(`Firearms research: the ${modernGun(g).name.toLowerCase()} is yours`)
+    // C16: the Foreman's Sniper Roost comes with its scoped rifle
+    if (this.save.placed.some((p) => p.id === 'sniperroost' && p.done) && giveGun(this.save.kit, 'hunting')) this.toast('The Sniper Roost is up: its hunting rifle is yours')
     const home = this.scav.dropOff(px, pz, this.fight.lockers())
     if (home) this.toast(home)
     this.player.slow = this.scav.slow
@@ -251,7 +271,7 @@ export class HoldfastWorld {
 
   /** A finished Workshop within reach (C14: crafting). */
   private workshopNear(x: number, z: number): boolean {
-    return this.save.placed.some((p) => p.done && (p.id === 'workshop' || p.id === 'workshop2') && (() => { const r = footprint(p); return x > r.x0 - 1.5 && x < r.x1 + 1.5 && z > r.z0 - 1.5 && z < r.z1 + 1.5 })())
+    return this.save.placed.some((p) => p.done && (p.id === 'workshop' || p.id === 'workshop2' || p.id === 'armoury') && (() => { const r = footprint(p); return x > r.x0 - 1.5 && x < r.x1 + 1.5 && z > r.z0 - 1.5 && z < r.z1 + 1.5 })())
   }
 
   /** Inside the yard's fence. */
@@ -295,5 +315,5 @@ function searchRoomAt(x: number, z: number): boolean {
 }
 
 function craftName(id: CraftId): string {
-  return id === 'nailgun' ? 'a nail gun' : id === 'nailbat' || id === 'machete' || id === 'axe' ? `a ${modernMelee(id).name.toLowerCase()}` : id === 'knife' ? 'a knife' : `a ${MODERN_THROWN[id].name.toLowerCase()}`
+  return id === 'ammo' ? 'a unit of ammo' : id === 'nailgun' ? 'a nail gun' : id === 'nailbat' || id === 'machete' || id === 'axe' ? `a ${modernMelee(id).name.toLowerCase()}` : id === 'knife' ? 'a knife' : `a ${MODERN_THROWN[id].name.toLowerCase()}`
 }

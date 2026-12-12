@@ -1853,3 +1853,5 @@ Things Tim can change easily (genre):
 - src/eras/modern/townfight.ts THROW_PICK_SEC: how long to hold the throw button to switch between pipe bomb, molotov and lure (a tap throws).
 - src/eras/modern/research.ts RESEARCH_FX: Gardening's extra food per farmer, how fresh a bite the Antiviral still cures (and its medicine), Fortification's gate multiplier. (RESEARCH / RESEARCH_COST there: the nodes and their costs.)
 - src/eras/modern/turrets.ts TURRET (auto-turret range, rate, damage, health, rounds per ammo) and townfight.ts TURRET_LOOK (gun height, how far its shots are heard); buildings.ts turret (its cost: 5 materials stands in for the plan's 3 materials + 2 parts).
+- src/eras/modern/market.ts MARKET: the Market Stall's rate (3 for 1), the visiting trader's rate (2 for 1) and how often the trader comes (every 3 days).
+- src/eras/modern/buildings.ts BUILDING_DAY.fieldClinicCureBelow: how old a bite (infection share, about 2 days) the Marshal's Field Clinic still cures. kit.ts CRAFT.ammo: what the Warden's Armoury charges for a unit of ammo. research.ts DEMOTE: the morale a demoted leader loses and for how many days.

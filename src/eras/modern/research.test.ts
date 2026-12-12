@@ -51,9 +51,9 @@ console.log('research ok')
 import { researchFx, nodeState, daysLeft, RESEARCH_FX } from './research.ts'
 {
   const fx0 = researchFx([])
-  assert.equal(fx0.generators, false); assert.equal(fx0.farmAdd, 0); assert.equal(fx0.gateMul, 1)
+  assert.equal(fx0.streetlights, false); assert.equal(fx0.farmAdd, 0); assert.equal(fx0.gateMul, 1)
   const fx = researchFx(['power', 'gardening', 'betterwalls', 'fortification', 'radionet', 'antiviral', 'turrets', 'vehicles'])
-  assert.ok(fx.generators && fx.barrier && fx.concrete && fx.radioMast && fx.antiviral && fx.turrets && fx.pickup)
+  assert.ok(fx.streetlights && fx.barrier && fx.concrete && fx.radioMast && fx.antiviral && fx.turrets && fx.pickup)
   assert.equal(fx.farmAdd, RESEARCH_FX.gardeningFood); assert.equal(fx.gateMul, RESEARCH_FX.gateMul)
   const s = newResearch()
   assert.equal(nodeState(s, 'power').state, 'open')

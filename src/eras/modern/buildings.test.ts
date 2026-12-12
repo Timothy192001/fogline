@@ -78,7 +78,14 @@ const ward = newColony([sick], { food: 9, medicine: 9 })
 const fc: Placed[] = [{ id: 'fieldclinic', x: 0, z: 0, rot: 0, bpDone: 80, done: true }, { id: 'infirmary', x: 9, z: 0, rot: 0, bpDone: 60, done: true }]
 dayTick(ward, () => 0.99, buildingDay(ward, fc).mods)
 assert.equal(sick.injured, 0, 'field clinic heals all')
-assert.ok(Math.abs(sick.infected - (0.1 + 0.34 * 0.5)) < 1e-6, 'infirmary halves infection')
+assert.equal(sick.infected, 0, 'field clinic cures a fresh bite (C16)')
+{
+  const s2 = rollSurvivor(seeded(6)); s2.infected = 0.1
+  const w2 = newColony([s2], { food: 9, medicine: 9 })
+  const inf: Placed[] = [{ id: 'infirmary', x: 9, z: 0, rot: 0, bpDone: 60, done: true }]
+  dayTick(w2, () => 0.99, buildingDay(w2, inf).mods)
+  assert.ok(Math.abs(s2.infected - (0.1 + 0.34 * 0.5)) < 1e-6, 'infirmary halves infection')
+}
 const full2 = newColony([rollSurvivor(seeded(7))], { food: 100 })
 const rep2 = dayTick(full2, () => 0.99, buildingDay(full2, []).mods)
 assert.equal(full2.stock.food, BUILD.baseCap); assert.ok(rep2.some((l) => /store is full/.test(l)))

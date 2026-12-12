@@ -76,6 +76,13 @@ const q = ld.colony.people[2]; q.standingXp = STANDING.pillar
 const before = p.morale
 setLeader(ld, q.name, 'warden')
 assert.equal(p.morale, before - 10)
+assert.deepEqual(ld.sulks, [{ name: p.name, daysLeft: 2 }])
+dawn(ld); assert.equal(ld.sulks.length, 1)
+const pm = ld.colony.people.find((x) => x.name === p.name)
+const m1 = pm ? pm.morale : 0
+dawn(ld)
+if (pm && ld.colony.people.includes(pm)) assert.ok(pm.morale >= m1 + 10 - 1e-9 || pm.morale === 100, 'the sulk ends after 2 days')
+assert.equal(ld.sulks.length, 0)
 // debug skip
 const sk = crew(7); skipDay(sk); assert.equal(sk.colony.day, 2)
 console.log('campaign ok')

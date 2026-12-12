@@ -33,6 +33,8 @@ export interface HoldfastSave {
   saved: string[]
   /** C14: the guns, melee weapon, thrown things and knives you carry. */
   kit: Kit
+  /** C16: demoted leaders sulking (their morale comes back when the days run out). */
+  sulks: { name: string; daysLeft: number }[]
 }
 
 /** A counting random, so the save can record how far along the seed it is. */
@@ -52,7 +54,7 @@ export function newCampaign(seed: number, difficulty: Difficulty = 'hard'): Hold
   const nests = placeNests(r.next)
   return {
     seed, difficulty, rolls: r.n, colony: newColony(people), placed: [], morale: [], research: newResearch(), outposts: [], nests, searched: [],
-    leader: null, swarmsHeld: 0, deskHp: HOLD.commandDeskHp, over: null, saved: [], kit: newKit(),
+    leader: null, swarmsHeld: 0, deskHp: HOLD.commandDeskHp, over: null, saved: [], kit: newKit(), sulks: [],
   }
 }
 
@@ -101,6 +103,9 @@ export function dawn(s: HoldfastSave): string[] {
     }
   }
   morale.dayPassed()
+  // C16: a demoted leader gets over it
+  for (const k of s.sulks) if (--k.daysLeft <= 0) { const p = c.people.find((x) => x.name === k.name); if (p) p.morale = Math.min(100, p.morale - DEMOTE.morale) }
+  s.sulks = s.sulks.filter((k) => k.daysLeft > 0)
   s.morale = morale.timed
   s.rolls = r.n
   if (!c.people.some((p) => p.name === 'You')) { s.over = 'lost'; report.push('You did not live to see the dawn') }
@@ -127,7 +132,10 @@ export function setLeader(s: HoldfastSave, name: string | null, role: LeaderId |
     const p = s.colony.people.find((x) => x.name === name)
     if (!p || p.standingXp < STANDING.pillar || !role) return false
   }
-  if (s.leader && s.leader.name !== name) { const old = s.colony.people.find((x) => x.name === s.leader!.name); if (old) old.morale = Math.max(-100, old.morale + DEMOTE.morale) }
+  if (s.leader && s.leader.name !== name) {
+    const old = s.colony.people.find((x) => x.name === s.leader!.name)
+    if (old) { old.morale = Math.max(-100, old.morale + DEMOTE.morale); s.sulks.push({ name: old.name, daysLeft: DEMOTE.days }) }
+  }
   s.leader = name && role ? { name, role } : null
   return true
 }
@@ -176,6 +184,7 @@ export function readSave(raw: unknown): HoldfastSave | null {
     leader, swarmsHeld: isNum(o.swarmsHeld) ? o.swarmsHeld : 0, deskHp: isNum(o.deskHp) ? o.deskHp : HOLD.commandDeskHp,
     over: o.over === 'won' || o.over === 'lost' ? o.over : null, saved: Array.isArray(o.saved) ? o.saved.filter((x): x is string => typeof x === 'string') : [],
     kit: loadKit(o.kit),
+    sulks: Array.isArray(o.sulks) ? o.sulks.filter((x) => x && typeof x.name === 'string' && isNum(x.daysLeft)).map((x) => ({ name: x.name, daysLeft: x.daysLeft })) : [],
   }
 }
 

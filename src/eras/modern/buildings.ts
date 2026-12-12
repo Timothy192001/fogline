@@ -22,7 +22,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   workshop: { name: 'Workshop', materials: 10, bp: 60, w: 6, d: 4, does: 'repairs, tier 2 crafting' },
   watchtower: { name: 'Watchtower', materials: 8, bp: 40, w: 2, d: 2, does: 'see swarms 40 m sooner, +5 morale' },
   storage: { name: 'Storage', materials: 6, bp: 30, w: 4, d: 4, does: '+50% stock caps' },
-  generator: { name: 'Generator', materials: 12, bp: 60, w: 2, d: 2, needsResearch: 'power', does: 'power 10; 2 fuel a day; noise heat 3 an hour' },
+  generator: { name: 'Generator', materials: 12, bp: 60, w: 2, d: 2, does: 'power 10; 2 fuel a day; noise heat 3 an hour' },
   radiomast: { name: 'Radio Mast', materials: 10, bp: 50, w: 2, d: 2, needsPower: true, needsResearch: 'radionet', does: 'recruit calls; swarm warnings 4 hours sooner' },
   bench: { name: 'Research Bench', materials: 12, bp: 60, w: 4, d: 2, needsPower: true, does: 'research' },
   // research buildings (Step C15): 3 materials + 2 parts in the plan; parts are not a supply here, so 5 materials
@@ -124,14 +124,19 @@ export function moraleFacts(c: Colony, placed: Placed[], o: { pillarLeader: bool
 }
 
 /** Tim: what the rest of the buildings do each day (the Infirmary's healing, the Workshop's repair points...). */
-export const BUILDING_DAY = { infirmaryHeal: 1.5, workshopRepair: 4, workshop2RepairMul: 1.5, fieldClinicHealAll: true }
+export const BUILDING_DAY = { infirmaryHeal: 1.5, workshopRepair: 4, workshop2RepairMul: 1.5, fieldClinicHealAll: true, fieldClinicCureBelow: 0.7 }
 
 /** One day's building effects: the tick's modifiers and a line in the daily report for each finished building. */
 export function buildingDay(c: Colony, placed: Placed[], o: { research?: readonly string[] } = {}): { mods: DayMods; report: string[]; repairPts: number; xpMul: number } {
   const f = buildingFacts(placed)
   const has = (id: BuildingId) => count(placed, id) > 0
   const fx = researchFx(o.research ?? [])
-  const mods: DayMods = { cap: f.storageCap, farmAdd: fx.farmAdd, antiviral: fx.antiviral ? { below: RESEARCH_FX.antiviralBelow, medicine: RESEARCH_FX.antiviralMedicine } : undefined }
+  const clinic = count(placed, 'fieldclinic') > 0
+  const mods: DayMods = {
+    cap: f.storageCap, farmAdd: fx.farmAdd,
+    // the Antiviral cures a bite a day old; the Marshal's Field Clinic one up to two days old
+    antiviral: clinic ? { below: BUILDING_DAY.fieldClinicCureBelow, medicine: RESEARCH_FX.antiviralMedicine } : fx.antiviral ? { below: RESEARCH_FX.antiviralBelow, medicine: RESEARCH_FX.antiviralMedicine } : undefined,
+  }
   const report: string[] = []
   let repairPts = 0, xpMul = 1
   const people = c.people.length
@@ -151,7 +156,7 @@ export function buildingDay(c: Colony, placed: Placed[], o: { research?: readonl
   if (f.greenhouses) { mods.foodAdd = f.greenhouses * BUILD.greenhouseFood; report.push(`Greenhouse: +${mods.foodAdd} food`) }
   if (f.barracks) report.push(`Barracks: ${f.barracks * 6} more beds, cramped (${MORALE.lasting.perBarracks} morale)`)
   if (has('trainingyard')) { xpMul = 1.25; report.push('Training Yard: +25% skill experience') }
-  if (has('fieldclinic')) { mods.healAll = BUILDING_DAY.fieldClinicHealAll; report.push('Field Clinic: every injury healed overnight') }
+  if (has('fieldclinic')) { mods.healAll = BUILDING_DAY.fieldClinicHealAll; report.push('Field Clinic: every injury healed overnight; bites up to 2 days old cured') }
   if (has('marketstall')) report.push('Market Stall: open for trade')
   if (has('armoury')) report.push('Armoury: any ammo can be made')
   if (has('sniperroost')) report.push('Sniper Roost: manned')

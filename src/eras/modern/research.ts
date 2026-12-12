@@ -8,7 +8,7 @@ export type ResearchId = 'power' | 'medicine1' | 'betterwalls' | 'gardening'
 
 /** Tim: research nodes. cost in research points; tier 2 needs 2 of tier 1, tier 3 needs 2 of tier 2. */
 export const RESEARCH: Record<ResearchId, { name: string; tier: 1 | 2 | 3; does: string }> = {
-  power: { name: 'Power', tier: 1, does: 'generators light the yard; streetlights work' },
+  power: { name: 'Power', tier: 1, does: 'the street lamps light at night (with a Generator running)' },
   medicine1: { name: 'Medicine I', tier: 1, does: 'the Infirmary heals x1.5' },
   betterwalls: { name: 'Better Walls', tier: 1, does: 'Barrier walls' },
   gardening: { name: 'Gardening', tier: 1, does: '+0.5 food a day per farmer' },
@@ -100,8 +100,9 @@ export function canLead(standing: string): boolean { return standing === 'pillar
 export const RESEARCH_FX = { gardeningFood: 0.5, antiviralBelow: 0.35, antiviralMedicine: 1, gateMul: 2 }
 
 export interface ResearchFx {
-  /** Generators can be built (Power). */
-  generators: boolean
+  /** The street lamps light at night when the colony has power (Power). Not the Generator itself: the Research
+   *  Bench needs power, so gating the Generator behind research would lock research for good. */
+  streetlights: boolean
   farmAdd: number
   barrier: boolean
   concrete: boolean
@@ -117,7 +118,7 @@ export interface ResearchFx {
 export function researchFx(done: readonly string[]): ResearchFx {
   const has = (id: ResearchId) => done.includes(id)
   return {
-    generators: has('power'), farmAdd: has('gardening') ? RESEARCH_FX.gardeningFood : 0,
+    streetlights: has('power'), farmAdd: has('gardening') ? RESEARCH_FX.gardeningFood : 0,
     barrier: has('betterwalls'), concrete: has('fortification'), gateMul: has('fortification') ? RESEARCH_FX.gateMul : 1,
     radioMast: has('radionet'), antiviral: has('antiviral'), turrets: has('turrets'), pickup: has('vehicles'),
   }

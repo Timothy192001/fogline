@@ -18,7 +18,7 @@ export interface Kit {
 /** Tim: crafting at a finished Workshop (materials and fuel from the colony's stock; a melee weapon replaces the one
  *  you carry), and what a scavenged
  *  weapon becomes. */
-export const CRAFT: Record<ModernThrownId | 'nailgun' | 'knife' | 'nailbat' | 'machete' | 'axe', { materials: number; fuel?: number; makes: number }> = {
+export const CRAFT: Record<ModernThrownId | 'nailgun' | 'knife' | 'nailbat' | 'machete' | 'axe' | 'ammo', { materials: number; fuel?: number; makes: number }> = {
   pipebomb: { materials: 3, fuel: 1, makes: 1 },
   molotov: { materials: 1, fuel: 1, makes: 2 },
   lure: { materials: 2, makes: 1 },
@@ -26,9 +26,11 @@ export const CRAFT: Record<ModernThrownId | 'nailgun' | 'knife' | 'nailbat' | 'm
   nailbat: { materials: 3, makes: 1 },
   machete: { materials: 4, makes: 1 },
   axe: { materials: 6, makes: 1 },
+  /** C16: only with the Warden's Armoury (one unit of the colony's ammo). */
+  ammo: { materials: 2, fuel: 0, makes: 1 },
   nailgun: { materials: 8, fuel: 1, makes: 1 },
 }
-export const CRAFT_ORDER = ['pipebomb', 'molotov', 'lure', 'knife', 'nailbat', 'machete', 'axe', 'nailgun'] as const
+export const CRAFT_ORDER = ['ammo', 'pipebomb', 'molotov', 'lure', 'knife', 'nailbat', 'machete', 'axe', 'nailgun'] as const
 export type CraftId = (typeof CRAFT_ORDER)[number]
 export const LOOT_GUNS: Record<'rifle' | 'shotgun', ModernGunId[]> = { rifle: ['lever', 'hunting'], shotgun: ['pump', 'revolver'] }
 export const MAX_THROWN = 4
@@ -74,20 +76,22 @@ export function fireWear(k: Kit, gun: ModernGunId, r: number): boolean {
 }
 
 /** What can be made now from `stock` (the craft order, skipping what you can't afford or carry no more of). */
-export function canCraft(k: Kit, id: CraftId, stock: { materials: number; fuel: number }): boolean {
+export function canCraft(k: Kit, id: CraftId, stock: { materials: number; fuel: number }, o: { armoury?: boolean } = {}): boolean {
   const c = CRAFT[id]
   if (stock.materials < c.materials || stock.fuel < (c.fuel ?? 0)) return false
+  if (id === 'ammo') return !!o.armoury
   if (id === 'nailgun') return !k.guns.includes('nailgun')
   if (id === 'nailbat' || id === 'machete' || id === 'axe') return k.melee !== id
   if (id === 'knife') return k.knives < 3
   return k.thrown[id] < MAX_THROWN
 }
 
-export function craft(k: Kit, id: CraftId, stock: { materials: number; fuel: number }): boolean {
-  if (!canCraft(k, id, stock)) return false
+export function craft(k: Kit, id: CraftId, stock: { materials: number; fuel: number; ammo?: number }, o: { armoury?: boolean } = {}): boolean {
+  if (!canCraft(k, id, stock, o)) return false
   const c = CRAFT[id]
   stock.materials -= c.materials; stock.fuel -= c.fuel ?? 0
-  if (id === 'nailgun') giveGun(k, 'nailgun')
+  if (id === 'ammo') stock.ammo = (stock.ammo ?? 0) + c.makes
+  else if (id === 'nailgun') giveGun(k, 'nailgun')
   else if (id === 'nailbat' || id === 'machete' || id === 'axe') k.melee = id
   else if (id === 'knife') k.knives++
   else k.thrown[id] = Math.min(MAX_THROWN, k.thrown[id] + c.makes)
@@ -95,9 +99,9 @@ export function craft(k: Kit, id: CraftId, stock: { materials: number; fuel: num
 }
 
 /** The first thing in the craft order you could make (for the Workshop's USE prompt). */
-export function nextCraft(k: Kit, stock: { materials: number; fuel: number }, after: CraftId | null = null): CraftId | null {
+export function nextCraft(k: Kit, stock: { materials: number; fuel: number }, after: CraftId | null = null, o: { armoury?: boolean } = {}): CraftId | null {
   const s = after ? CRAFT_ORDER.indexOf(after) + 1 : 0
-  for (let i = 0; i < CRAFT_ORDER.length; i++) { const id = CRAFT_ORDER[(s + i) % CRAFT_ORDER.length]; if (canCraft(k, id, stock)) return id }
+  for (let i = 0; i < CRAFT_ORDER.length; i++) { const id = CRAFT_ORDER[(s + i) % CRAFT_ORDER.length]; if (canCraft(k, id, stock, o)) return id }
   return null
 }
 

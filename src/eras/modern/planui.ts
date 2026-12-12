@@ -245,7 +245,7 @@ export class PlanMode {
     for (const p of this.h.save.placed) {
       const f = footprint(p), b = BUILDINGS[p.id]
       const prog = p.done ? 1 : Math.max(0.08, p.bpDone / b.bp)
-      const h = (p.id === 'watchtower' ? 7 : p.id === 'radiomast' ? 9 : 3) * prog
+      const h = (p.id === 'watchtower' || p.id === 'sniperroost' ? 7 : p.id === 'radiomast' ? 9 : 3) * prog
       const m = new THREE.Mesh(new THREE.BoxGeometry(f.x1 - f.x0, h, f.z1 - f.z0), new THREE.MeshStandardMaterial({ color: p.done ? 0x9a8a70 : 0xc0a050, roughness: 0.9, transparent: !p.done, opacity: p.done ? 1 : 0.7 }))
       m.position.set(p.x, h / 2, p.z)
       m.castShadow = p.done

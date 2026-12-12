@@ -45,6 +45,9 @@ assert.equal(blast(0), MODERN_THROWN.pipebomb.grenade.damage)
 assert.equal(blast(99), 0)
 assert.ok(craft(k, 'axe', { materials: 6, fuel: 0 }))
 assert.equal(k.melee, 'axe')
+const st2 = { materials: 4, fuel: 0, ammo: 1 }
+assert.equal(canCraft(k, 'ammo', st2), false, 'ammo needs the Armoury')
+assert.ok(craft(k, 'ammo', st2, { armoury: true })); assert.equal(st2.ammo, 2); assert.equal(st2.materials, 2)
 console.log('kit ok')
 import { loadKit } from './kit.ts'
 const back = loadKit(JSON.parse(JSON.stringify({ guns: ['pump', 'laser'], cond: { pump: 0.5 }, melee: 'axe', thrown: { molotov: 9 }, knives: 2 })))
