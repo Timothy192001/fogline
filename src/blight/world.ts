@@ -33,6 +33,7 @@ import { brightnessGain } from '../engine/settings.ts'
 import { DeadAI } from './ai.ts'
 import { FireFx } from './firefx.ts'
 import { slide, blocked } from '../engine/collide.ts'
+import { Watch, type WatchMember } from './watch.ts'
 
 export const SHELL = {
   /** How many dead walk at once, where they come from (z), their swing damage and reach. */
@@ -51,6 +52,8 @@ export class World {
   player: FpsPlayer
   hero: Hero
   dead: Dead[] = []
+  /** Realism stage 13 (Blighthold Step 116): the knight's company. */
+  watch!: Watch
   /** Realism Stage 6: how the dead find you (ai.ts, flow.ts). */
   ai!: DeadAI
   /** Realism Stage 7: embers and smoke. */
@@ -61,7 +64,9 @@ export class World {
   kills = 0
   private pause: PauseMenu
   private hud: HTMLElement
-  private pending: { at: number; d: Dead }[] = []
+  /** Set by dispose(): a load still running stops at its next await instead of adding to a freed world. */
+  private gone = false
+  private pending: { at: number; d: Dead; on?: WatchMember }[] = []
   ready = false
   /** ?spot=<id>: the camera stays at a fixed spot (screenshots). */
   spot: Spot | null = spotById(new URLSearchParams(location.search).get('spot'))
@@ -140,24 +145,37 @@ export class World {
     // shipped texture sets: the start set before the probe/reflection bakes, the tier's own set once playing
     const tq = new URLSearchParams(location.search).get('tex') // 0 = keep the painted stand-ins
     if (tq !== '0') await this.wearTextures(startTierFor(this.app.tierName))
+    if (this.gone) return
     const pq = new URLSearchParams(location.search).get('probes') // 0 = off, bake = bake now (tools/blight/bake-probes.cjs)
     if (pq !== '0') {
       const got = await obtainProbes(this.app.tierName, () => this.bake(), pq === 'bake')
+      if (this.gone) return
       this.probes = new ProbeGrid(got.data)
       this.probes.uniforms.uPrbGain.value *= 1 + (READABLE[this.app.tierName].fill - 1) * 0.5 // the bake holds fire bounce too: half the lift
       this.probeInfo = { from: got.from, ms: Math.round(got.ms) }
     }
     await this.placeBarrels()
+    if (this.gone) return
     this.village.fires.focus(new THREE.Vector3(0, 1.6, 0)) // real lights near the square while its reflection bakes
     this.reflections.bake(this.app.stage.renderer)
     this.village.fires.release()
     await this.hero.load()
+    if (this.gone) return
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
+    // Realism stage 13 (Step 116): the Watch turn out behind the knight, in their kit, sword in hand
+    this.watch = new Watch(this.tracker, this.root)
+    const castsW = this.shadows.mode === 'csm'
+    const patchW = (m: THREE.Object3D) => { this.probes?.apply(m); applyRim(m); this.shadows.setup(m); if (!castsW) m.traverse((o) => { o.castShadow = false }) }
+    await this.watch.load(this.player.pos, this.player.yaw, (c) => { patchW(c.root); this.shadows.blob(c.root) }, { fade: this.app.tier.lodFade, dist: this.app.tier.lod, onNew: patchW }, () => this.gone)
+    if (this.gone) return
+    for (const m of this.watch.members) if (m.lod) m.lod.casts = castsW
+    this.watchUi()
     for (let i = 0; i < SHELL.dead; i++) {
       const [id, kind] = KINDS[i % KINDS.length]
       const d = await Dead.load(id, kind)
+      if (this.gone) return
       this.tracker.add(this.root, d.c.root)
       this.probes?.apply(d.c.root)
       applyRim(d.c.root)
@@ -176,6 +194,7 @@ export class World {
     }
     const crowd = Number(new URLSearchParams(location.search).get('crowd') ?? 0)
     if (crowd > 0) await this.makeCrowd(crowd)
+    if (this.gone) return
     this.ready = true
     if (tq !== '0' && texTierFor(this.app.tierName) !== startTierFor(this.app.tierName)) void this.wearTextures(texTierFor(this.app.tierName))
     this.msg(this.app.input.touch ? 'Left thumb: move · drag right: look · FIRE: swing' : 'Click to play · WASD move · mouse look · left click: swing · Esc: pause')
@@ -268,6 +287,26 @@ export class World {
     this.ai.reset(d) // Realism Stage 6: a new body has not seen you yet
   }
 
+  /** Realism stage 13: the Watch's call-outs, and the Follow / Hold order button. */
+  private callout(text: string): void {
+    const el = this.hud.querySelector('.call') as HTMLElement | null
+    if (el && el.textContent !== text) el.textContent = text
+  }
+
+  private watchUi(): void {
+    const call = document.createElement('div')
+    call.className = 'call'
+    call.style.cssText = 'margin-top:4px;color:#f0dcb0;font-style:italic;min-height:1em'
+    this.hud.append(call)
+    const b = document.createElement('button')
+    b.textContent = 'Watch: Follow'
+    b.style.cssText = 'position:fixed;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));z-index:6;font:13px Georgia,serif;color:#e4d3b0;background:rgba(30,20,14,.7);border:1px solid #6e2a22;border-radius:6px;padding:6px 10px'
+    const flip = (e: Event) => { e.preventDefault(); e.stopPropagation(); const m = this.watch.mode === 'follow' ? 'hold' : 'follow'; this.watch.order(m); b.textContent = m === 'follow' ? 'Watch: Follow' : 'Watch: Hold' }
+    b.addEventListener('pointerdown', flip)
+    this.tracker.track(b)
+    this.app.ctx.ui.append(b)
+  }
+
   private msg(text: string): void { (this.hud.querySelector('.msg') as HTMLElement).textContent = text }
 
   /** Exposure follows how much light falls where the player stands (or where a fixed spot looks). */
@@ -331,13 +370,22 @@ export class World {
       }
       // Realism Stage 6: steering comes from ai.ts (drift, notice, chase along the flow field round the houses)
       const pos = d.pos
-      const dist = Math.hypot(p.x - pos.x, p.z - pos.z)
-      const close = dist < SHELL.reach && this.ai.stateOf(d) === 'chase'
-      if (close) { d.steerX = d.steerZ = 0; d.heading = Math.atan2(p.x - pos.x, p.z - pos.z) }
+      // Realism stage 13: the nearest of the knight and the Watch is the one it goes for (when it has noticed them)
+      let vx = p.x, vz = p.z, on: WatchMember | undefined
+      let dist = Math.hypot(p.x - pos.x, p.z - pos.z)
+      for (const m of this.watch?.members ?? []) {
+        if (!m?.up) continue
+        const md = Math.hypot(m.pos.x - pos.x, m.pos.z - pos.z)
+        if (md < dist && md < 3.5) { dist = md; vx = m.pos.x; vz = m.pos.z; on = m }
+      }
+      const chasing = this.ai.stateOf(d) === 'chase' || (on && this.ai.stateOf(d) !== undefined && dist < 3.5)
+      if (on && chasing && dist >= SHELL.reach) { const l = dist || 1; d.steerX = (vx - pos.x) / l; d.steerZ = (vz - pos.z) / l }
+      const close = dist < SHELL.reach && chasing
+      if (close) { d.steerX = d.steerZ = 0; d.heading = Math.atan2(vx - pos.x, vz - pos.z) }
       if (close && d.hitCooldown <= 0 && d.swing <= 0 && !this.over) {
         d.attack()
         d.hitCooldown = SHELL.attackEvery
-        this.pending.push({ at: this.time + SHELL.hitDelay, d })
+        this.pending.push({ at: this.time + SHELL.hitDelay, d, on })
       }
       // Realism Stage 6: the dead no longer walk through houses and walls: slide along them like the player
       const ox = pos.x, oz = pos.z
@@ -351,11 +399,31 @@ export class World {
     // swings that land
     this.pending = this.pending.filter((h) => {
       if (this.time < h.at) return true
-      if (h.d.alive && h.d.pos.distanceTo(this.player.pos) < SHELL.reach + 0.3) this.hurt(SHELL.hitDamage * (h.d.kind === 'tank' ? 2 : 1), h.d.pos)
+      const dmg = SHELL.hitDamage * (h.d.kind === 'tank' ? 2 : 1)
+      if (h.on) { if (h.d.alive && h.on.up && h.d.pos.distanceTo(h.on.pos) < SHELL.reach + 0.3) this.watch.hurt(h.on, dmg) }
+      else if (h.d.alive && h.d.pos.distanceTo(this.player.pos) < SHELL.reach + 0.3) this.hurt(dmg, h.d.pos)
       return false
     })
     // the sword
     if (this.hero.cutting) this.cut()
+    // Realism stage 13: the Watch fight beside the knight
+    if (this.watch) {
+      const walk = this.village.walk
+      this.watch.update(dt, cam, this.player.pos, this.player.yaw, this.dead, (d, part, amount, from) => {
+        const dir = new THREE.Vector3().subVectors(d.pos, from).setY(0).normalize()
+        const limb = part !== 'torso' && part !== 'pelvis' && part !== 'head'
+        const r = d.damage(part, part === 'head' ? 999 : amount * (limb ? HERO.limbFactor : 1), dir, false)
+        if (r.result !== 'hit') { this.kills++; return true }
+        return false
+      }, (m, dx, dz) => {
+        const x = m.pos.x, z = m.pos.z, y = walk.ground(x, z)
+        const [nx, nz] = blocked(walk, x, z, y, 0.3) ? [x + dx, z + dz] : slide(walk, x, z, dx, dz, y, 0.3)
+        m.pos.set(nx, this.village.ground(nx, nz), nz)
+      })
+      const sd = this.watch.said
+      if (sd && sd.t < 3.5) this.callout(sd.text)
+      else if (sd) { this.callout(''); this.watch.said = null }
+    }
   }
 
   private cut(): void {
@@ -404,6 +472,7 @@ export class World {
   setTier(_t: string): void { /* filled in as systems arrive */ }
 
   dispose(): void {
+    this.gone = true
     setMoonBoost(1)
     this.app.input.showTouch(false)
     this.app.input.releaseMouse()

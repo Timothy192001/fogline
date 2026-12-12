@@ -54,33 +54,7 @@ export class Hero {
   }
 
   /** Placeholder arming sword: blade, fuller line, guard, leather grip, pommel. */
-  private buildSword(): void {
-    const steel = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 1, roughness: 0.3 })
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.045, HERO.blade - 0.2, 0.007), steel)
-    blade.position.y = 0.2 + (HERO.blade - 0.2) / 2 + 0.02
-    const guard = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.022, 0.03), steel); guard.position.y = 0.2
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.12, 10), new THREE.MeshStandardMaterial({ color: 0x3a2516, roughness: 0.7 })); grip.position.y = 0.13
-    const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 10), steel); pommel.position.y = 0.06
-    this.sword.add(blade, guard, grip, pommel)
-    this.sword.traverse((o) => { o.castShadow = true })
-    // grip across the fist, blade out past the index knuckle (Character Forge's attachKatana): worked out
-    // from this body's own hand bones in the bind pose, so it fits any forge body
-    const root = this.c.root, hand = this.c.bones.get('hand_r')!
-    root.updateMatrixWorld(true)
-    const inv = new THREE.Matrix4().copy(hand.matrixWorld).invert()
-    const at = (n: string) => new THREE.Vector3().setFromMatrixPosition(this.c.bones.get(n)!.matrixWorld).applyMatrix4(inv)
-    const across = at('index_01_r').sub(at('pinky_01_r')).normalize()
-    const gripAt = at('index_01_r').add(at('pinky_01_r')).multiplyScalar(0.5).lerp(new THREE.Vector3(), 0.35)
-    const handScale = new THREE.Vector3().setFromMatrixScale(hand.matrixWorld).x || 1
-    const holder = new THREE.Group()
-    holder.add(this.sword)
-    this.sword.position.set(0, -0.13, 0) // the grip's middle sits in the fist
-    holder.position.copy(gripAt)
-    holder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), across)
-    holder.scale.setScalar(1 / handScale)
-    hand.add(holder)
-    this.t.track(holder)
-  }
+  private buildSword(): void { armWithSword(this.c, this.t, this.sword) }
 
   /** Start a swing if not already swinging. */
   swing(): boolean {
@@ -152,4 +126,36 @@ export class Hero {
     cam.rotation.set(pitch, yaw, 0)
     if (Math.abs(cam.fov - HERO.fov) > 0.01) { cam.fov = HERO.fov; cam.updateProjectionMatrix() }
   }
+}
+
+/**
+ * Put a placeholder arming sword (blade, guard, leather grip, pommel) in a forge body's right fist: the grip across
+ * the fist, blade out past the index knuckle (Character Forge's attachKatana), worked out from the body's own hand
+ * bones in the bind pose so it fits any forge body. Used by the hero and the Watch (watch.ts).
+ */
+export function armWithSword(c: Character, t: Tracker, sword = new THREE.Group()): THREE.Group {
+  const steel = new THREE.MeshStandardMaterial({ color: 0xc8ccd0, metalness: 1, roughness: 0.3 })
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.045, HERO.blade - 0.2, 0.007), steel)
+  blade.position.y = 0.2 + (HERO.blade - 0.2) / 2 + 0.02
+  const guard = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.022, 0.03), steel); guard.position.y = 0.2
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.017, 0.12, 10), new THREE.MeshStandardMaterial({ color: 0x3a2516, roughness: 0.7 })); grip.position.y = 0.13
+  const pommel = new THREE.Mesh(new THREE.SphereGeometry(0.026, 12, 10), steel); pommel.position.y = 0.06
+  sword.add(blade, guard, grip, pommel)
+  sword.traverse((o) => { o.castShadow = true })
+  const root = c.root, hand = c.bones.get('hand_r')!
+  root.updateMatrixWorld(true)
+  const inv = new THREE.Matrix4().copy(hand.matrixWorld).invert()
+  const at = (n: string) => new THREE.Vector3().setFromMatrixPosition(c.bones.get(n)!.matrixWorld).applyMatrix4(inv)
+  const across = at('index_01_r').sub(at('pinky_01_r')).normalize()
+  const gripAt = at('index_01_r').add(at('pinky_01_r')).multiplyScalar(0.5).lerp(new THREE.Vector3(), 0.35)
+  const handScale = new THREE.Vector3().setFromMatrixScale(hand.matrixWorld).x || 1
+  const holder = new THREE.Group()
+  holder.add(sword)
+  sword.position.set(0, -0.13, 0) // the grip's middle sits in the fist
+  holder.position.copy(gripAt)
+  holder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), across)
+  holder.scale.setScalar(1 / handScale)
+  hand.add(holder)
+  t.track(holder)
+  return sword
 }
