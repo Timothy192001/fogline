@@ -1830,3 +1830,4 @@ Things Tim can change easily (genre):
 - Ridgeway's plan and placeholder look: `TOWN`, `HOLDFAST` (yard, shop, forecourt, car wash, gate) and `BLOCKOUT` (colours, room size, door width) in `src/eras/modern/ridgeway.ts`; drawn in `reference/genre/RIDGEWAY_LAYOUT.md`. Day and night light: `TOWN_LIGHT` in `src/eras/modern/lights.ts`.
 - Holdfast survivors: `MODERN_TRAITS`, `MODERN_NUMBERS`, `STANDING` (xp per kill, rucksack, mission; Resident 100, Pillar 300), `PILLAR_PERKS`, `MODERN_NAMES` in `src/eras/modern/people.ts`.
 - Holdfast jobs and upkeep: `JOBS` and `UPKEEP` (food each, medicine per injured, fuel per generator, starving, untreated wounds, infection a day, scavenging risks) in `src/eras/modern/colony.ts`.
+- Holdfast morale: `MORALE` in `src/eras/modern/morale.ts` (lasting and timed modifiers, fight and leaving thresholds, good-times bonuses).

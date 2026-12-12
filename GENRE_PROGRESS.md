@@ -1,7 +1,7 @@
 # Genre progress
 Plan: GENRE_MASTER_PLAN.md
 Branch: claude/genre
-Next up: C5 Morale
+Next up: C6 Building: Plan camera and grid
 
 ## Baseline (Step 0.1, Dec 12 2026, main at aec73ac)
 - npm run check: exit 0. npm test: 87/87 test files passed. npm run build: exit 0 (entry chunk index 1,425.30 kB / 444.00 kB gzip; blight mode chunk 260.13 kB).
@@ -34,8 +34,8 @@ Next up: C5 Morale
 | C1 | Holdfast shell | DONE | 3c6ce11 | src/eras/modern/mode.ts + app.ts + world.ts + survivor.ts: ?mode=holdfast card (Enter Ridgeway / Back), a 160 m ground, the survivor in third person (soldier_2, Walk/Sprint/Idle), phone controls, pause, Back; one Stage and Input. genre:memcheck 5 enter/leave cycles: geometries 2, textures 2, UI nodes 7 every time (reference/genre/memory.json). genre:phone holdfast 30 s: 27k tris / 10 draws, no errors. Entry chunk unchanged (1,442.83 kB), Holdfast a lazy chunk |
 | C2 | Ridgeway blockout | DONE (PARTIAL) | bcabe51 | reference/genre/RIDGEWAY_LAYOUT.md + src/eras/modern/ridgeway.ts (+test: blocks 40x40 with 10 m roads, 40x30 yard inside the centre, 2 entries per side on roads, every search building's door walkable, roads clear). Code-made placeholder blockout: one merged mesh per block (blockout.ts), search buildings are open rooms with a door facing town, fenced yard with shop, forecourt, car wash; street lamps that glow only with Power, 4 real lights at the yard (none on Low); day/night from the shared clock (lights.ts, ?hour=22). genre:perf holdfast-yard 29k/17, street 29k/20, roof 29k/19, roof Low 29k/19, night 29k/17; memcheck still flat. PARTIAL: no Kenney or Quaternius art yet (the kenney.nl download is refused from here; Tim, see NEEDS below), no interior hiding (rooms are small and roofed), and the day sky is still the night sky (only light and fog change). Also committed ahead: outposts.ts (+test), the C11 rules ridgeway.ts reads block ids from. NEEDS TIM: open kenney.nl/assets/city-kit-commercial, kenney.nl/assets/city-kit-suburban and kenney.nl/assets/city-kit-roads, press Download on each (then 'Continue without donating'), and put the three zip files in tools/incoming/ |
 | C3 | Survivors as data | DONE | 66077f1 | src/eras/modern/people.ts (+test): Survivor = Fogline's Person (rules/people.ts, unchanged) + job, standing, standingXp, morale, injured, infected, home, modern traits, health. 8 modern traits (mechanic, nurse, farmer, lookout, sprinter, heavy sleeper, hothead, hoarder) with their numbers; standing +1 a kill, +10 a rucksack, +25 a mission, Resident at 100, Pillar at 300 with a perk from PILLAR_PERKS; tests for thresholds, trait effects, save/load and junk |
-| C4 | Jobs and the daily tick | DONE | this commit | src/eras/modern/colony.ts (+test): JOBS and UPKEEP as the plan gives them; dayTick pays upkeep, runs jobs, rolls scavenger risk (hurt 70 / bitten 20 / lost 10), heals, infection, shortages (no food: -10 morale and -10 health each; no medicine: the injured worsen; no fuel: power off); report lines with names. Test: 30 days x 200 seeds for 6 people and one farm: stock never negative, every death from a named roll. Changed from the plan: UPKEEP.fedHeal 5 (fed survivors heal a little), or a plan-number colony of 2 scavengers / 2 farmers starves by day 20 |
-| C5 | Morale | TODO |  |  |
+| C4 | Jobs and the daily tick | DONE | c645463 | src/eras/modern/colony.ts (+test): JOBS and UPKEEP as the plan gives them; dayTick pays upkeep, runs jobs, rolls scavenger risk (hurt 70 / bitten 20 / lost 10), heals, infection, shortages (no food: -10 morale and -10 health each; no medicine: the injured worsen; no fuel: power off); report lines with names. Test: 30 days x 200 seeds for 6 people and one farm: stock never negative, every death from a named roll. Changed from the plan: UPKEEP.fedHeal 5 (fed survivors heal a little), or a plan-number colony of 2 scavengers / 2 farmers starves by day 20 |
+| C5 | Morale | DONE | this commit | src/eras/modern/morale.ts (+test): lasting modifiers (watchtower +5 / none -7, beds +5 / -2 a missing bed, hot meals +5, power +4, Pillar leader +5, hothead -3), timed ones that count down and drop (death -15 3 days, fight -7 1, swarm held +10 2, rescue +6 1), clamp -100..100; below -25 15% a fight, below -50 10% someone leaves with 2 supplies, above 25 build x1.15 and upkeep x0.9, above 50 xp x1.1; panelRows for the Morale panel (shown on the day screen in C17) |
 | C6 | Building: Plan camera and grid | TODO |  |  |
 | C7 | Facilities (first set) | TODO |  |  |
 | C8 | Walls, gates and defences | TODO |  |  |
@@ -88,4 +88,4 @@ Next up: C5 Morale
 | G4 | Balance | TODO |  |  |
 | G5 | Docs | TODO |  |  |
 | G6 | Final gate | TODO |  |  |
-Done: 21/74
+Done: 22/74
