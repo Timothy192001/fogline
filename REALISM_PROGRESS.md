@@ -14,8 +14,8 @@ stays out of its way: new files where possible, small and marked changes in shar
 | 1 | Readable, moody light; Brightness slider | DONE, live | |
 | 2 | Real environment for Blighthold (the village) | DONE (first pass), live | Built from code + Poly Haven textures; no outside model kits yet |
 | 3 | Surface and material quality | DONE, live | Village surfaces; High back under budget; memory leak fixed |
-| 4 | Better people and zombies (look) | DONE | Fogline soldiers and zombies; Blighthold people left to the Blighthold chat (its Steps 29-46) |
-| 5 | Real movement and animation | TODO | |
+| 4 | Better people and zombies (look) | DONE, live | Fogline soldiers and zombies; Blighthold people left to the Blighthold chat (its Steps 29-46) |
+| 5 | Real movement and animation | DONE (part) | Limp-body deaths on High; new zombie clips wait on a download only Tim can do (UAL2) |
 | 6 | Zombie AI and hordes that move like a crowd | TODO | |
 | 7 | Atmosphere and post-processing | TODO | |
 | 8 | Gore, decals and damage | TODO | |
@@ -207,3 +207,41 @@ errors.
 
 Honest limits: faces are still lit quite pale by the player's light at point-blank range; the models' own textures
 are light. Proper new faces (pores, better heads) would need new character models, which is outside this stage.
+
+## Stage 5: real movement and animation
+
+**What was already there (kept as it is).** Fogline's dead already: bend away from each shot on a spring, get knocked
+back and stagger, buckle at the knee when shot in the leg, fall the way the bullet was going (backwards, or face down
+if shot from behind), plant their feet on the uneven mud, each walk at their own speed from a random point in the
+clip, and each has its own limp, dead arm, lurch and head turn toward you (reactions.ts, gait.ts, poses.ts).
+
+**New: limp-body deaths (High only).** `src/engine/ragdoll.ts`. The death clip still starts the fall (it sells the
+hit); about a third of a second later the body goes limp and real physics takes over: 18 joints joined by sticks the
+length of the bones, gravity, and the real, bumpy ground the game walks on. Elbows and knees fold but not through the
+limb; the head nods but does not sink into the chest. The killing shot's push carries into the fall. When the body
+is still (usually 1 to 2 seconds) it freezes and costs nothing. Shooting a limp body nudges it.
+- No physics library: written for this game, nothing to download. Cost measured: about 0.5 ms a frame with 6 bodies
+  falling at once (desktop CPU).
+- At most 6 at once, only within 32 m; any other death uses the clip and the old settle (as Low and Medium always do).
+- A reused zombie gets its bones back exactly as they were.
+
+Before/after: `reference/realism/05-movement/before-after-deaths.jpg`. Before, every body ends in the same stiff
+spread-eagle; after, each lands differently and lies limp.
+
+**Not done, and why.** The plan wanted new zombie walks, attacks, climbs, stagger, get-up and several death clips
+from Quaternius "Universal Animation Library 2" (free, CC0). This session cannot reach quaternius.com (the network
+blocks it), and the copy in Tim's character-forge repo has only the 45 clips already in the game (none of them zombie
+moves). Mixamo was not used (Tim's rule). See "What Tim must download" below; once the file is in, the clips go in
+with `tools/blight/anims.mjs` / `tools/forge/trim_anims.mjs` (add names to KEEP) and the shamble poses blend on top.
+
+Checks: types clean, 87/87 tests, size ok (no new files), perf passes (busiest view stand 426k / 237), phone controls
+ok, no errors in the death test.
+
+### What Tim must download (optional, for zombie clips later)
+1. Open https://quaternius.com/packs/universalanimationlibrary2.html in your browser.
+2. Click the download button (it is free; "name your own price" can be 0). You get a .zip file.
+3. Open the zip. Find the file that ends in `.glb` (for example `UAL2.glb` or `Universal Animation Library 2.glb`;
+   if there are several, take the "Standard" one).
+4. In GitHub, open https://github.com/Timothy192001/character-forge, go into the `assets` folder, click
+   "Add file" > "Upload files", drop the .glb in, and click "Commit changes".
+5. Tell me "UAL2 is uploaded". I will take only the clips the game plays from it (small download for players).

@@ -25,6 +25,7 @@ import { FpsPlayer, FPS } from '../engine/fps.ts'
 import { PerfGovernor } from '../engine/perf.ts'
 import { setCheapShadows } from '../engine/character.ts'
 import { setFleshTier } from './look-flesh.ts'
+import { RAGDOLL } from '../engine/ragdoll.ts'
 import { settings, onSettings, getStored, setStored, updateSettings, brightnessGain } from '../engine/settings.ts'
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { Audio } from '../engine/audio.ts'
@@ -428,8 +429,9 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
     this.input = new Input(canvas, ui)
-    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high'); setFleshTier(t) } })
+    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high'); setFleshTier(t); RAGDOLL.on = t === 'high' } })
     setFleshTier(this.perf.tier) // Realism Stage 4: skin light per tier
+    RAGDOLL.on = this.perf.tier === 'high' // Realism Stage 5: limp bodies on High only
     setCheapShadows(this.stage.renderer, this.perf.tier !== 'high') // Realism: near figures' shadows from their .lod meshes below High
     this.perf.setMode(settings.quality)
     this.post = new Post(this.stage.renderer, () => this.perf.tier)
