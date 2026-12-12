@@ -1,7 +1,7 @@
 # Genre progress
 Plan: GENRE_MASTER_PLAN.md
 Branch: claude/genre
-Next up: A6 Genre perf and phone checks
+Next up: B1 Intensity
 
 ## Baseline (Step 0.1, Dec 12 2026, main at aec73ac)
 - npm run check: exit 0. npm test: 87/87 test files passed. npm run build: exit 0 (entry chunk index 1,425.30 kB / 444.00 kB gzip; blight mode chunk 260.13 kB).
@@ -22,8 +22,8 @@ Next up: A6 Genre perf and phone checks
 | A2 | Shared save keys | DONE | a5393f9 | src/genre/save.ts (+test): GENRE_SAVE_KEYS, GenreSlot on SafeStore, migrate() never throws (junk, future versions, missing or throwing steps give null); tests: round trip, junk, v1->v2 step, blocked storage |
 | A3 | Era packs | DONE | 5fcbe15 | src/genre/eras.ts (+test): EraPack for medieval/ww1/ww2/modern; ww1 built from GUNS, RACKS, CRATE, TONICS, ARMOURER, ZOMBIES and tested number by number (reupgradeCost null: Fogline's bench is once per gun); ww2 uses the E5 numbers given, damage borrowed from a Fogline gun (`like`) and flagged todo E5/E6; modern flagged todo C14; medieval names only (Blighthold has no weapon tables yet), todo E9; the test fails if a todo outlives its step; ERA_PAY + repairCap/doorCost/downedLoss |
 | A4 | Shared world clock | DONE | b0bc474 | src/genre/clock.ts (+test): hourOf, clockText, isNight, dayOf (1-based, midnight roll), lightLevel (45 s ramps ending at 21:00 / starting at 06:00), skipToDawn, hoursUntil, timeAt; tests at 05:59, 06:00, 20:59, 21:00, roll-over, sleep |
-| A5 | Shared crowd renderer | DONE | this commit | src/genre/crowdrules.ts (+test: hysteresis, caps 24/14, ring wait, fade, phases, 5000 members O(n)); src/genre/crowd.ts bakes 8 body variants x 8 views x 4 walk phases into one 512x4096 atlas, far members one instanced draw with 0.9-1.1 scale and per-member phase, 0.25 s dither fade; src/genre/track.ts (dispose discipline); bench ?mode=holdfast&bench=crowd (150 walkers): Medium 25k tris / 29 draws, near cap full 156k / 97, Low 110k / 61 (genre:perf); near/far shots in reference/genre/A5/. VAT (three-vat) not added: impostors already cost one draw for the whole far crowd, so there is nothing cheaper to win on High |
-| A6 | Genre perf and phone checks | TODO |  |  |
+| A5 | Shared crowd renderer | DONE | a3f93ec | src/genre/crowdrules.ts (+test: hysteresis, caps 24/14, ring wait, fade, phases, 5000 members O(n)); src/genre/crowd.ts bakes 8 body variants x 8 views x 4 walk phases into one 512x4096 atlas, far members one instanced draw with 0.9-1.1 scale and per-member phase, 0.25 s dither fade; src/genre/track.ts (dispose discipline); bench ?mode=holdfast&bench=crowd (150 walkers): Medium 25k tris / 29 draws, near cap full 156k / 97, Low 110k / 61 (genre:perf); near/far shots in reference/genre/A5/. VAT (three-vat) not added: impostors already cost one draw for the whole far crowd, so there is nothing cheaper to win on High |
+| A6 | Genre perf and phone checks | DONE | this commit | tools/genre/perf.cjs (npm run genre:perf: views from reference/genre/perf-views.json vs reference/genre/perf-budget.json; crowd-bench 25k/29, crowd-close 156k/97, crowd-close-low 110k/61) and tools/genre/phone.cjs (npm run genre:phone: 390x844 touch, 90 s bot per route through window.fogline / window.genre, fails on console errors, unhandled rejections, over-budget frames after the simpler models stream in, stuck loading; hold 390k/206, stand 451k/263, crowd 124k/72, three placeholders ok; shots in reference/genre/phone/) |
 | A7 | Phase A gate | TODO |  |  |
 | B1 | Intensity | TODO |  |  |
 | B2 | Pacing states | TODO |  |  |
@@ -88,4 +88,4 @@ Next up: A6 Genre perf and phone checks
 | G4 | Balance | TODO |  |  |
 | G5 | Docs | TODO |  |  |
 | G6 | Final gate | TODO |  |  |
-Done: 9/74
+Done: 10/74

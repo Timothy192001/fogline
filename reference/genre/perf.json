@@ -1,0 +1,39 @@
+{
+  "when": "2026-12-12T13:28:28.186Z",
+  "viewport": "844x390",
+  "results": {
+    "crowd-bench": {
+      "label": "crowd bench: 150 walkers coming at the camera",
+      "tier": "medium",
+      "triangles": 25040,
+      "calls": 29,
+      "budget": {
+        "triangles": 350000,
+        "calls": 220
+      },
+      "ok": true
+    },
+    "crowd-close": {
+      "label": "crowd bench: 60 walkers pulled inside 25 m (near cap full), the rest far",
+      "tier": "medium",
+      "triangles": 155609,
+      "calls": 97,
+      "budget": {
+        "triangles": 350000,
+        "calls": 220
+      },
+      "ok": true
+    },
+    "crowd-close-low": {
+      "label": "crowd bench on Low: 60 walkers inside 18 m",
+      "tier": "low",
+      "triangles": 109572,
+      "calls": 61,
+      "budget": {
+        "triangles": 180000,
+        "calls": 140
+      },
+      "ok": true
+    }
+  }
+}

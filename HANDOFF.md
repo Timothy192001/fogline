@@ -1802,6 +1802,7 @@ Lane edits so far:
   optional `genreCards` and sends `mode-genre` taps to `onMode`; `src/game/game.ts` passes
   `visibleModes(genreFlags(location.search))` and skips `medalKeeper.newGame` for 'endure'; `package.json` test runs
   `tools/genre/no-static-import.mjs`.
+- A6: `package.json` scripts `genre:perf` and `genre:phone`.
 
 Things Tim can change easily (genre):
 - Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
@@ -1811,3 +1812,4 @@ Things Tim can change easily (genre):
   `src/genre/eras.ts`. The ww1 pack is read from Fogline's own tables: change those, not WW1. Pay for new eras: `ERA_PAY`.
 - World clock for Endure/Holdfast: `CLOCK` in `src/genre/clock.ts` (60 real s per game hour, day 06:00, night 21:00, 45 s dusk/dawn).
 - Crowd near/far: `CROWD` in `src/genre/crowdrules.ts` (near radius 25 m Medium / 18 m Low, 2 m band, 0.25 s fade, 24 / 14 full zombies); look and near-zombie detail distances: `CROWD_LOOK` in `src/genre/crowd.ts`; the bench: `CROWD_BENCH` and `CROWD_BODIES` in `src/genre/crowdbench.ts`.
+- Genre phone budgets: `reference/genre/perf-budget.json` (Medium 350k / 220, Low 180k / 140); the views `reference/genre/perf-views.json`; phone routes in `ROUTES` at the top of `tools/genre/phone.cjs`.

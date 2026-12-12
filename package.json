@@ -14,7 +14,9 @@
     "sim": "node --experimental-strip-types --no-warnings tools/sim.ts",
     "package": "vite build && cd dist && rm -f ../fogline-web.zip && zip -qr ../fogline-web.zip .",
     "size": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/blight/size-check.mjs",
-    "memcheck": "node tools/blight/memory-cycle.cjs"
+    "memcheck": "node tools/blight/memory-cycle.cjs",
+    "genre:perf": "node tools/genre/perf.cjs",
+    "genre:phone": "node tools/genre/phone.cjs"
   },
   "dependencies": {
     "three": "^0.170.0"
