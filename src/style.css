@@ -515,3 +515,62 @@ body.cb-shapes .status span.l2::after { content: var(--st-cue2, '!'); }
 body.cb-shapes .status span.l3::after { content: var(--st-cue3, '!!'); }
 /* reduce flashing: no pulsing status icon */
 body.reduce-flash .status span.l3 { animation: none; }
+
+/* ==================== Step 91: one look for every menu ====================
+   Title, mode screen and loadout, Records, Settings, pause, day screen, Kit / Make, field map, end card: dark
+   paper and ink, typewriter headings (system fonts only: no downloads), every control at least 44 px tall, a
+   visible focus ring for the keyboard and the controller, and Back kept in reach. */
+:root { --paper: #1a1915; --rule: rgba(214, 196, 150, 0.18); --pen: #e8dfc8; --type: 'American Typewriter', 'Courier New', Courier, 'Nimbus Mono PS', 'Liberation Mono', monospace; --serif: Georgia, 'Times New Roman', serif; }
+.overlay .panel { color: var(--pen); font-family: var(--serif); border-radius: 2px; border: 1px solid rgba(214, 196, 150, 0.24);
+  background-color: var(--paper);
+  background-image: radial-gradient(ellipse at 25% 0%, rgba(255, 238, 196, 0.06), transparent 55%), radial-gradient(ellipse at 100% 100%, rgba(0, 0, 0, 0.4), transparent 60%),
+    repeating-linear-gradient(0deg, transparent 0 29px, rgba(214, 196, 150, 0.035) 29px 30px);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 18px 50px rgba(0, 0, 0, 0.6), inset 0 0 40px rgba(0, 0, 0, 0.35); }
+.overlay .panel :is(h1, h2, h3), .overlay :is(.day-h, .set-head, .loadout h3) { font-family: var(--type); font-weight: 700; }
+.overlay .panel h2 { color: #dccb98; letter-spacing: 0.16em; text-transform: uppercase; font-size: 17px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
+.overlay .panel.menu h1 { font-family: var(--type); letter-spacing: 0.28em; color: #e2d6b4; }
+.overlay .panel.menu .sub, .overlay .panel .day-sub, .overlay .panel .epitaph { font-family: var(--serif); }
+.overlay .panel h3 { letter-spacing: 0.14em; }
+/* controls: typewritten labels on worn card, 44 px or more */
+.overlay .panel :is(button, .tog) { min-height: 44px; font-family: var(--type); letter-spacing: 0.03em; color: var(--pen);
+  background: rgba(233, 223, 196, 0.05); border: 1px solid rgba(214, 196, 150, 0.3); border-radius: 2px; }
+.overlay .panel button:hover:not(:disabled) { background: rgba(233, 223, 196, 0.11); }
+.overlay .panel button.big { background: rgba(185, 165, 106, 0.16); border-color: rgba(214, 196, 150, 0.55); letter-spacing: 0.1em; }
+.overlay .panel button.on { background: rgba(185, 165, 106, 0.3); border-color: var(--accent); color: #f5e9c4; }
+.overlay .panel button:disabled { opacity: 0.45; cursor: default; }
+.overlay .panel button :is(small, i, em) { font-family: var(--serif); }
+.overlay .panel :is(.seg button, .keycap, .key-reset, .inv-acts button, .craft-row button, .slot-opts button, .kit-row button, .day-tabs button, .inv-tabs button, .man .play-as) { min-height: 44px; }
+.overlay .panel .inv-x { min-width: 44px; }
+.overlay .panel input[type=range] { height: 44px; margin: 0; }
+.overlay .panel .seg button { min-width: 44px; }
+/* focus: keyboard Tab and the controller's D-pad (menunavui.ts marks it .pad-focus) */
+.overlay :is(button, input, [data-row]):focus { outline: none; }
+.overlay :is(button, input, [data-row]):focus-visible, .overlay .pad-focus { outline: 2px solid #e8c66a; outline-offset: 2px; }
+/* Back: the same place on every screen, and still there at the bottom of a long page */
+.overlay .panel > .back:not([hidden]) { position: sticky; bottom: 0; width: 100%; z-index: 1; background-color: #24221c; box-shadow: 0 -8px 14px rgba(0, 0, 0, 0.45); }
+.overlay .panel h2 + .main, .overlay .panel .page > h2 { margin-top: 0; }
+.panel.menu .page.mode h2 { text-align: center; }
+/* the day screen: title row with Back to the tab you came from */
+.day-top { display: flex; align-items: center; gap: 10px; }
+.day-top h2 { flex: 1; margin: 0; }
+.day-back { font-size: 13px; padding: 4px 12px; }
+@media (max-width: 560px) { .overlay .day-tabs button { flex: 1 1 30%; } } /* six tabs as two even rows of three */
+/* Hold the Line loadout on the mode screen */
+.loadout { display: grid; gap: 6px; text-align: left; padding: 8px 0 2px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.loadout h3 { margin: 0; font-size: 12px; text-transform: uppercase; color: var(--accent); }
+.ld-row { display: grid; grid-template-columns: 6.2em 1fr; align-items: center; gap: 6px; }
+.ld-row > span { font-size: 13px; color: var(--dim); }
+.ld-opts { display: flex; flex-wrap: wrap; gap: 4px; }
+.overlay .panel .ld-opts button { flex: 1 1 7.5em; padding: 4px 6px; font-size: 13px; line-height: 1.15; }
+.ld-opts button small { display: block; font-size: 10px; color: var(--dim); }
+.ld-note, .ld-locked { margin: 0; font-size: 12px; font-style: italic; color: var(--dim); }
+.ld-locked { text-align: center; }
+@media (max-height: 480px) and (orientation: landscape) { /* phones on their side: tighter so more fits */
+  .overlay .panel { padding: 10px 16px; }
+  .overlay .panel h2 { margin-bottom: 6px; padding-bottom: 4px; font-size: 15px; }
+  .panel.menu .page.mode:not([hidden]) { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .panel.menu .page.mode > :is(h2, .diff, .diff-line, .loadout, .ld-locked) { grid-column: 1 / -1; }
+  .panel.menu:has(.page:not([hidden])) > :is(h1, .sub) { display: none; } /* a page's own heading is enough: more room for it */
+  .overlay .panel.menu h1 { font-size: 34px; }
+}
+/* ==================== end Step 91 ==================== */

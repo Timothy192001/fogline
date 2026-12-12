@@ -925,6 +925,19 @@ Tim: a night's Big Push (and the finale's 60) is capped by the zombie pool (maxA
 Stand nights landing on a big-push round (5 and 10) carry tanks and Brutes all night. Gentlest Hot Sector easing if it
 plays too hard: `ROUNDS.specials.brute.from` 10 -> 12.
 
+**Menus (Step 91):** src/engine/menunav.ts (+test): `BACK` (edge swipe: 28 px edge, 70 px+ right, slope <= 0.6, within
+650 ms; pad B = 1, A = 0), `BACK_TARGETS` (`[data-back]`, `.back`, `[data-close]`, the end card's `button.again`),
+`isBackSwipe`, `topIndex`, `pickBack`, `padEdge`. engine/menunavui.ts `startMenuNav(ui)` (game.menuNav, polled in
+`frame()` after `input.read()`): the top `.overlay` is the current screen; Back clicks its back control; Esc only when
+there is somewhere to go back (not while Settings > Keys waits); one spare history entry so the phone's Back runs
+`back()`; the pad: B back, A presses the focused control (`.pad-focus`), D-pad / stick moves, left / right steps a
+slider. Mark a new screen's back button with `data-back`. rules/loadout.ts (+test) `LOADOUT`, `lockedWhy`,
+`cleanLoadout`, `startGuns`; game/loadoutview.ts `loadoutMenu()`, `chosenStartGuns(daily)` applied in `start()` via
+`vm.restoreKit`; save field `loadout`. dayscreen.ts: tab history with a "‹ previous tab" button. input.ts: crouch
+toggle only with input enabled and no overlay open. style.css: one block "Step 91: one look for every menu"
+(`--paper`, `--pen`, `--type`, `--serif`), scoped to `.overlay`. Test: `fogline.openPause()`, `openInv()`, `openMap()`,
+`fogline.menuNav.back()`; `?mode=stand` + `fogline.debugDawn()`; stub `navigator.getGamepads` in --init.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -1021,6 +1034,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Hold the Line start guns and their unlocks: `LOADOUT` (src/game/rules/loadout.ts); the back swipe and pad buttons: `BACK` (src/engine/menunav.ts); menu paper / ink colours and fonts: the `:root` variables in style.css's Step 91 block.
 - Simulated players and how the campaign sim plays: `PLAYER_MODELS` (`typical` is the phone player), `NIGHT_SIM` (tools/sim.ts), `STAND_SIM` (tools/stand-sim.ts).
 - Accessibility: text sizes `TEXT_SIZE`, reduced-flash strengths `FLASH`, marker / status colours and marks `MARK_COLOURS`, `STATUS_CUE` (src/engine/access.ts); subtitle lines, timing and wording `SUBS`, `CAPTIONS` (src/game/rules/subtitles.ts); what each Gore level does to Brute plates, the Mudborn and burning bodies `GORE_FX` (src/game/rules/gorefx.ts).
 - Fog wall, Last Stand fog, beams and dawn: `FOGLIGHT` (src/game/rules/foglight.ts); Last Stand dawn colours: `STAND_DAWN` (src/game/rules/night.ts).

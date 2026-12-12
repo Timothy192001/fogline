@@ -79,7 +79,7 @@ export class InvScreen {
       <section class="panel inv-panel">
         <div class="inv-head">${bodyHtml(v.wounds)}<h2>Kit</h2>
           <span class="inv-kg${over ? ' over' : ''}">${kg(v.kg)} / ${kg(v.limit)} kg${over ? ' · slowed' : ''}</span>
-          <button data-close class="inv-x" aria-label="Close">✕</button></div>
+          <button data-close data-back class="inv-x" aria-label="Close">✕</button></div>
         ${v.live ? '<p class="inv-live">The fight goes on while you look</p>' : ''}
         ${v.skills ? `<p class="inv-skills">${v.skills}</p>` : ''}
         ${v.nerve ? `<p class="inv-needs">Nerve: ${v.nerve}. Stay near lanterns and your men${v.live ? ', or take a tot of rum' : ''}</p>` : ''}

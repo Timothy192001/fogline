@@ -25,9 +25,11 @@ export interface SaveData {
   /** Step 89: the local top-ten Hold the Line runs (rules/runs.ts), and the best Daily Challenge run for each date. */
   runs: RunRecord[]
   daily: Record<string, RunRecord>
+  /** Step 91: the Hold the Line start guns chosen on the mode screen (slot -> gun id; rules/loadout.ts checks them). */
+  loadout: Record<string, string>
 }
 
-export const EMPTY: SaveData = { version: SAVE_VERSION, best: 0, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot', runs: [], daily: {} }
+export const EMPTY: SaveData = { version: SAVE_VERSION, best: 0, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot', runs: [], daily: {}, loadout: {} }
 
 /** The part of localStorage we use. */
 export interface KV { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
@@ -53,7 +55,7 @@ export class SafeStore implements KV {
 
 /** Bring any older or partial save up to the current shape. Never throws. */
 export function migrate(raw: unknown, store: KV): SaveData {
-  const d: SaveData = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot', runs: [], daily: {} }
+  const d: SaveData = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot', runs: [], daily: {}, loadout: {} }
   if (raw && typeof raw === 'object') {
     const r = raw as Partial<SaveData>
     if (typeof r.best === 'number' && isFinite(r.best)) d.best = Math.max(0, Math.floor(r.best))
@@ -63,6 +65,7 @@ export function migrate(raw: unknown, store: KV): SaveData {
     if (typeof r.difficulty === 'string') d.difficulty = r.difficulty
     if (r.kit && typeof r.kit === 'object') for (const [k, v] of Object.entries(r.kit)) if (typeof v === 'string') d.kit[k] = v
     d.runs = cleanRuns(r.runs); d.daily = cleanDaily(r.daily)
+    if (r.loadout && typeof r.loadout === 'object') for (const [k, v] of Object.entries(r.loadout)) if (typeof v === 'string') d.loadout[k] = v
   }
   // before the save file: the best score lived in its own key
   const oldBest = Number(store.getItem('fogline.best'))
@@ -91,7 +94,7 @@ export class SaveFile {
   wipe(): void {
     this.store.removeItem(SAVE_KEY)
     this.store.removeItem('fogline.best')
-    this.data = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot', runs: [], daily: {} }
+    this.data = { ...EMPTY, tipsDone: [], records: {}, medals: [], kit: {}, difficulty: 'hot', runs: [], daily: {}, loadout: {} }
   }
 }
 

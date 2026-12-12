@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { SaveFile, SafeStore, SAVE_KEY, SAVE_VERSION, type KV } from './save.ts'
+import { SaveFile, SafeStore, migrate, SAVE_KEY, SAVE_VERSION, type KV } from './save.ts'
 
 const mem = (): KV & { m: Map<string, string> } => {
   const m = new Map<string, string>()
@@ -48,5 +48,12 @@ const mem = (): KV & { m: Map<string, string> } => {
   const blocked: KV = { getItem() { throw new Error('denied') }, setItem() { throw new Error('denied') }, removeItem() { throw new Error('denied') } }
   const st = new SafeStore(blocked); const s = new SaveFile(st)
   s.update({ best: 5 }); assert.equal(new SaveFile(st).data.best, 5)
+}
+// Step 91: the loadout keeps string choices only, and an old save gets an empty one
+{
+  const m = new Map<string, string>()
+  const kv: KV = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v) }, removeItem: (k) => { m.delete(k) } }
+  assert.deepEqual(migrate({ best: 3 }, kv).loadout, {})
+  assert.deepEqual(migrate({ loadout: { long: 'shotgun', side: 4 } }, kv).loadout, { long: 'shotgun' })
 }
 console.log('save tests passed')

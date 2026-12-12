@@ -27,6 +27,8 @@ import { settings, onSettings, getStored, setStored, updateSettings } from '../e
 import { flashK } from '../engine/accessui.ts'
 import { FLASH } from '../engine/access.ts'
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
+import { startMenuNav, type MenuNav } from '../engine/menunavui.ts'
+import { loadoutMenu, chosenStartGuns } from './loadoutview.ts'
 import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
 import { buildMap, T, outsideHeight, groundAt, type MapBuild } from './map.ts'
@@ -363,6 +365,8 @@ export class Game {
   private nestT = new Map<string, number>()
   /** Step 82: the field map screen. */
   fieldMap!: FieldMapScreen
+  /** Step 91: Back (Esc, edge swipe, phone Back, controller B) and controller menu moves (engine/menunavui.ts). */
+  menuNav!: MenuNav
   private raidsTonight: RaidId[] = []
   private raidLooted = new Set<RaidId>()
   private raidHome = new Set<RaidId>()
@@ -468,6 +472,7 @@ export class Game {
     this.tutorial.enabled = !new URLSearchParams(location.search).has('test') // automated tests: no tips
     this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload(), () => this.openInv(), () => this.openMap())
     this.fieldMap = new FieldMapScreen(ui) // Step 82
+    this.menuNav = startMenuNav(ui) // Step 91
     this.fieldMap.onClose = () => this.closeMap()
     this.invScreen = new InvScreen(ui)
     this.invScreen.onClose = () => this.closeInv()
@@ -552,6 +557,7 @@ export class Game {
     this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
     if (mode === 'stand') this.beginCampaign(resume)
+    else { const g = chosenStartGuns(!!this.runs.daily); if (g) this.combat.vm.restoreKit(g.map((id) => ({ id, mods: [] }))) } // Step 91: the loadout
     this.medalKeeper.newGame(mode, mode === 'stand' && this.campaign ? this.campaign.night - 1 : 0, !resume, this.runs.from) // Step 86 (89: rounds count from where you started)
   }
 
@@ -1381,6 +1387,7 @@ export class Game {
         onMode: (id) => location.assign(`?mode=${id}`), // Blighthold: mode card
         difficulties: DIFFICULTY_IDS.map((id) => DIFFICULTY[id]), difficulty: difficulty().id, // Step 87
         onDifficulty: (id) => gameSave().update({ difficulty: setDifficulty(id) }),
+        loadout: loadoutMenu(), // Step 91: Hold the Line start guns
         extraModes: this.runs.modeCards(best), onExtra: (id) => { this.runs.choose(id); this.start('hold') }, // Step 89
         onRecords: (el) => this.medalKeeper.buildRecords(el, () => { if (!this.started) this.wearModel(this.medalKeeper.faceModel) }), // Step 86
       })
@@ -1487,6 +1494,7 @@ export class Game {
     const t0 = performance.now()
     this.stage.renderer.info.reset()
     const c = this.input.read(dt)
+    this.menuNav.poll(dt) // Step 91: controller B / D-pad / A in menus (after read, so B is never also a crouch)
     // the inventory (Step 58): I / Tab, or the pause menu; Esc closes it
     if (this.invScreen.isOpen) { if (c.inventory || c.pause) this.closeInv(); c.pause = false }
     else if (this.fieldMap.isOpen) { if (c.map || c.pause) this.closeMap(); c.pause = false }

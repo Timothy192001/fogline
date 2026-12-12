@@ -59,6 +59,8 @@ const TABS: [string, string][] = [
 export class DayScreen {
   private el: HTMLDivElement
   private tab = 'squad'
+  /** Step 91: the tabs you came through, so Back (Esc, swipe, controller B) goes back one at a time. */
+  private tabsBack: string[] = []
   private info: DayInfo | null = null
   onStandTo: (() => void) | null = null
   onQuit: (() => void) | null = null
@@ -99,13 +101,15 @@ export class DayScreen {
       else if (a.startsWith('def-')) this.onDefence?.(a.slice(4))
       else if (a.startsWith('play-')) this.onPlayAs?.(Number(a.slice(5)))
       else if (a.startsWith('build-')) { const [, i, id] = a.split('-'); this.onBuild?.(Number(i), (id || undefined) as FacilityId | undefined) }
-      else if (a.startsWith('tab-')) { this.tab = a.slice(4); this.draw() }
+      else if (a.startsWith('tab-')) { const t = a.slice(4); if (t !== this.tab) { this.tabsBack = [...this.tabsBack, this.tab].slice(-8); this.tab = t; this.draw() } }
+      else if (a === 'tabback' && this.tabsBack.length) { this.tab = this.tabsBack[this.tabsBack.length - 1]; this.tabsBack = this.tabsBack.slice(0, -1); this.draw() }
     })
   }
 
   get isOpen(): boolean { return !this.el.hidden }
 
   open(info: DayInfo): void {
+    if (this.el.hidden) this.tabsBack = [] // a new day: no tabs to go back through
     this.info = info
     this.el.hidden = false
     this.draw()
@@ -214,11 +218,11 @@ export class DayScreen {
     const d = this.info!
     this.el.innerHTML = `
       <section class="panel day-panel">
-        <h2>${d.night === 1 ? 'Last Stand' : `Day ${d.night - 1}`}</h2>
+        <div class="day-top"><h2>${d.night === 1 ? 'Last Stand' : `Day ${d.night - 1}`}</h2>${this.tabsBack.length ? `<button data-a="tabback" data-back class="day-back">‹ ${TABS.find(([id]) => id === this.tabsBack[this.tabsBack.length - 1])?.[1] ?? 'Back'}</button>` : ''}</div>
         <p class="day-sub">${d.night === 1 ? 'Dusk is coming. The first night in the line.' : `Night ${d.night - 1} held. ${d.kills.toLocaleString('en-GB')} of them put down so far.`}</p>
         <div class="sup-bar">${SUPPLY_IDS.map((k) => `<span class="${d.short.includes(k) || ['none left', 'under a night'].includes(this.left(k)) ? 'short' : ''}"><b>${SUPPLIES.names[k]}</b>${fmt(d.supplies[k])}<small>${this.left(k)}</small></span>`).join('')}</div>
         ${d.problems.map((p) => `<p class="day-problem">${p}</p>`).join('')}
-        <div class="day-tabs">${TABS.map(([id, t]) => `<button data-a="tab-${id}" class="${id === this.tab ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <div class="day-tabs" role="tablist">${TABS.map(([id, t]) => `<button data-a="tab-${id}" role="tab" aria-selected="${id === this.tab}" class="${id === this.tab ? 'on' : ''}">${t}</button>`).join('')}</div>
         <div class="day-body">${this.body()}</div>
         <button data-a="standto" class="big">Stand to · Night ${d.night} of ${d.nights}</button>
         <button data-a="quit" class="day-quit">Main menu (saved)</button>

@@ -167,14 +167,14 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
     <section class="panel">
       <h2>Paused</h2>
       <div class="main">
-        <button data-a="resume" class="big">Resume</button>
+        <button data-a="resume" class="big" data-back>Resume</button>
         ${onInventory ? '<button data-a="inventory">Inventory</button>' : ''}
         ${onMap ? '<button data-a="map">Field map</button>' : ''}
         <button data-a="settings">Settings</button>
         <button data-a="quit">Main menu</button>
       </div>
       <div class="settings" hidden></div>
-      <button data-a="back" class="back" hidden>Back</button>
+      <button data-a="back" class="back" data-back hidden>‹ Back</button>
     </section>`
   root.append(el)
   const main = el.querySelector<HTMLElement>('.main')!
@@ -199,9 +199,25 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
   return api
 }
 
+/** Step 91: the Hold the Line start guns on the mode screen (game/rules/loadout.ts decides what is open). */
+export interface Loadout {
+  /** Nothing but the standard kit open yet: this line says how to open more. */
+  locked?: string
+  slots: { id: string; label: string; options: { id: string; name: string; why: string }[] }[]
+  chosen: Record<string, string>
+  note: string
+  onChoose(slot: string, id: string): void
+}
+
+function loadoutHtml(l: Loadout): string {
+  if (l.locked) return `<p class="ld-locked">${l.locked}</p>`
+  return `<div class="loadout"><h3>Start with</h3>${l.slots.map((s) => `<div class="ld-row" role="radiogroup" aria-label="${s.label}"><span>${s.label}</span><div class="ld-opts">${s.options.map((c) =>
+    `<button data-ld="${s.id}:${c.id}" role="radio" aria-checked="${l.chosen[s.id] === c.id}" class="${l.chosen[s.id] === c.id ? 'on' : ''}"${c.why ? ' disabled' : ''}>${c.name}${c.why ? `<small>🔒 ${c.why}</small>` : ''}</button>`).join('')}</div></div>`).join('')}<p class="ld-note">${l.note}</p></div>`
+}
+
 /** The title screen: Play, How to play, Settings, Credits. */
 /** The title screen. Play stays greyed out with a progress readout until `ready()` is called. */
-export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void; onRecords?: (el: HTMLElement) => void; difficulties?: { id: string; name: string; line: string }[]; difficulty?: string; onDifficulty?: (id: string) => void; extraModes?: { id: string; title: string; line: string }[]; onExtra?: (id: string) => void }): { close(): void; progress(f: number): void; ready(): void } {
+export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void; onRecords?: (el: HTMLElement) => void; difficulties?: { id: string; name: string; line: string }[]; difficulty?: string; onDifficulty?: (id: string) => void; extraModes?: { id: string; title: string; line: string }[]; onExtra?: (id: string) => void; loadout?: Loadout }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
@@ -225,23 +241,25 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
         ${o.onMode ? `<button data-a="mode-blight" class="mode-card blight"><b>Blighthold</b><span>Hold Thornwick through the plague night</span></button>` : ''}
       </div>
       <div class="page mode" hidden>
+        <h2>Choose your night</h2>
         ${o.difficulties ? `<div class="diff" role="radiogroup" aria-label="Difficulty">${o.difficulties.map((d) => `<button data-diff="${d.id}" role="radio" class="diff-btn${d.id === o.difficulty ? ' on' : ''}" aria-checked="${d.id === o.difficulty}"><b>${d.name}</b></button>`).join('')}</div>
         <p class="diff-line">${o.difficulties.find((d) => d.id === o.difficulty)?.line ?? ''}</p>` : ''}
+        ${o.loadout ? loadoutHtml(o.loadout) : ''}
         <button data-a="mode-hold" class="big mode-btn">Hold the Line<small>Endless waves, one night. Hold as long as you can.</small></button>
         ${(o.extraModes ?? []).map((m) => `<button data-x="${m.id}" class="mode-btn">${m.title}<small>${m.line}</small></button>`).join('')}
         <button data-a="mode-stand" class="mode-btn">Last Stand<small>A campaign of 14 nights in the line, with a day between. Hold to the last night's Big Push, or blow every nest and hold one more night. ${o.onContinue ? 'Starts a new one: your saved campaign is lost.' : ''}</small></button>
       </div>
-      <div class="page how" hidden>${how}
+      <div class="page how" hidden><h2>How to play</h2>${how}
         <p>Stand on the fire step to see over the sandbags; crouch to duck. Ladders: walk into them.
         Head shots kill outright; shoot limbs off to slow them. Hold until the wave breaks.</p>
         <button data-a="tips-again">Show the tips again next game</button></div>
       <div class="page settings" hidden></div>
       <div class="page records" hidden></div>
-      <div class="page credits" hidden>
+      <div class="page credits" hidden><h2>Credits</h2>
         <p>Made for Tim. Code, guns, trench, weather and every sound made for Fogline.</p>
         <p>Bodies, faces and clothes: MakeHuman / MPFB (CC0). Animations: Quaternius Universal Animation Library (CC0).
         Some textures and rocks: Poly Haven (CC0). Full list in CREDITS.md.</p></div>
-      <button data-a="back" class="back" hidden>Back</button>
+      <button data-a="back" class="back" data-back hidden>‹ Back</button>
       ${o.best > 0 ? `<p class="best">Best: held ${o.best} wave${o.best === 1 ? '' : 's'}</p>` : ''}
     </section>`
   root.append(el)
@@ -252,7 +270,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
     main.hidden = !!name
     back.hidden = !name
     for (const p of pages) p.hidden = !p.classList.contains(name ?? '-')
-    if (name === 'settings') buildSettings(el.querySelector<HTMLElement>('.page.settings')!)
+    if (name === 'settings') { const st = el.querySelector<HTMLElement>('.page.settings')!; buildSettings(st); st.insertAdjacentHTML('afterbegin', '<h2>Settings</h2>') }
     if (name === 'records') o.onRecords?.(el.querySelector<HTMLElement>('.page.records')!)
   }
   el.addEventListener('click', (e) => {
@@ -261,6 +279,12 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
       o.onDifficulty?.(dd)
       for (const b of el.querySelectorAll<HTMLElement>('[data-diff]')) { b.classList.toggle('on', b.dataset.diff === dd); b.setAttribute('aria-checked', String(b.dataset.diff === dd)) }
       el.querySelector<HTMLElement>('.diff-line')!.textContent = o.difficulties.find((d) => d.id === dd)?.line ?? ''
+    }
+    const ld = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-ld]') // Step 91: Hold the Line start guns
+    if (ld && o.loadout && !ld.disabled) {
+      const [slot, id] = ld.dataset.ld!.split(':')
+      o.loadout.onChoose(slot, id)
+      for (const b of el.querySelectorAll<HTMLElement>(`[data-ld^="${slot}:"]`)) { b.classList.toggle('on', b === ld); b.setAttribute('aria-checked', String(b === ld)) }
     }
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
     if (a === 'play' && !play.disabled) show('mode')

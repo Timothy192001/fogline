@@ -228,7 +228,7 @@ export class Input {
       crouchEdge ||= pressed('crouch')
       this.padPrev = down
     }
-    if (crouchEdge) this.crouchOn = !this.crouchOn
+    if (crouchEdge && this.enabled && !this.ui.querySelector('.overlay:not([hidden])')) this.crouchOn = !this.crouchOn // Step 91: B in a menu is Back, not crouch
     if (sprint && my > 0.3) this.crouchOn = false
     this.lx = 0
     this.ly = 0

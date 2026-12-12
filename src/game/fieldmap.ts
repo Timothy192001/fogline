@@ -114,7 +114,7 @@ export class FieldMapScreen {
   get isOpen(): boolean { return !this.el.hidden }
 
   open(places: MapPlace[], me: { x: number; z: number; yaw: number }, note: string): void {
-    this.el.innerHTML = `<section class="panel map-panel"><h2>Field map</h2>${fieldMapSvg(places, me)}<p class="dim">${note}</p><button data-a="close" class="big">Back</button></section>`
+    this.el.innerHTML = `<section class="panel map-panel"><h2>Field map</h2>${fieldMapSvg(places, me)}<p class="dim">${note}</p><button data-a="close" class="big" data-back>‹ Back</button></section>`
     this.el.hidden = false
   }
 
