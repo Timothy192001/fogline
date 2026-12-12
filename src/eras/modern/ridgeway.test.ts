@@ -68,4 +68,8 @@ for (const b of BLOCKS.filter((b) => b.search)) {
   }
 }
 assert.equal(searchRoom(BLOCKS.find((b) => b.id === 'holdfast')!), null)
+// open spots (nests, flags) stand clear of every building; blockedAt finds walls
+import { openSpot, blockedAt } from './ridgeway.ts'
+for (const b of BLOCKS) { const o = openSpot(b); assert.ok(!blockedAt(o.x, o.z, 2), b.id); const r = blockRect(b); assert.ok(o.x > r.x0 && o.x < r.x1 && o.z > r.z0 && o.z < r.z1) }
+assert.ok(blockedAt(HOLDFAST.shop.x - HOLDFAST.shop.w / 2, HOLDFAST.shop.z), 'the shop wall')
 console.log('containers ok')

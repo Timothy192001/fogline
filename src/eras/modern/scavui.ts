@@ -102,9 +102,10 @@ export class Scavenging {
   }
 
   /** Inside the yard with something carried: it goes in the store. Returns the line, or null. */
-  dropOff(x: number, z: number): string | null {
-    const y = HOLDFAST.yard
-    if (x < y.x0 || x > y.x1 || z < y.z0 || z > y.z1) return null
+  /** At the yard (or an outpost's locker, `extra`), what you carry goes into the stock. */
+  dropOff(x: number, z: number, extra: readonly { x0: number; x1: number; z0: number; z1: number }[] = []): string | null {
+    const inside = (y: { x0: number; x1: number; z0: number; z1: number }) => x >= y.x0 && x <= y.x1 && z >= y.z0 && z <= y.z1
+    if (!inside(HOLDFAST.yard) && !extra.some(inside)) return null
     const got = Object.entries(this.carried).filter(([, v]) => (v ?? 0) > 0) as [Supply, number][]
     if (!got.length) return null
     const sack = this.rucksack
@@ -113,6 +114,13 @@ export class Scavenging {
     if (me && sack) gainStanding(me, STANDING.xp.rucksack)
     this.carried = {}; this.carriedItems = []
     return `Brought home ${got.map(([k, v]) => `${v} ${k}`).join(', ')}${sack ? ' (a rucksack: +10 standing)' : ''}`
+  }
+
+  /** You went down: everything you carried is lost. Returns true if there was anything. */
+  lose(): boolean {
+    const had = Object.values(this.carried).some((v) => (v ?? 0) > 0)
+    this.carried = {}; this.carriedItems = []
+    return had
   }
 
   /** Which block you are in (for the HUD). */

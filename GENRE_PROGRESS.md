@@ -1,7 +1,7 @@
 # Genre progress
 Plan: GENRE_MASTER_PLAN.md
 Branch: claude/genre
-Next up: C11 Territory, outposts and Blight Nests
+Next up: C12 Swarm schedule
 
 ## Baseline (Step 0.1, Dec 12 2026, main at aec73ac)
 - npm run check: exit 0. npm test: 87/87 test files passed. npm run build: exit 0 (entry chunk index 1,425.30 kB / 444.00 kB gzip; blight mode chunk 260.13 kB).
@@ -40,8 +40,8 @@ Next up: C11 Territory, outposts and Blight Nests
 | C7 | Facilities (first set) | DONE (PARTIAL) | bbc0ba7 | src/eras/modern/buildings.ts (+test): the plan's 11 buildings and costs (Infirmary 10M + 2 medicine; Radio Mast and Bench need Power) plus the 8 leader buildings; buildingDay() gives the tick its modifiers and a daily-report line per building (beds, garden worked or dry, rain tanks, kitchen -15% food, infirmary infection x0.5, workshop repair points, watchtower, storage caps, generator power and fuel, radio, bench, greenhouse +3 food, barracks beds and -3 morale, training yard +25% xp, field clinic heals all...). colony.ts dayTick takes those (DayMods). Test: every building built from 0 by its own build points shows its line; kitchen, greenhouse, field clinic, infirmary, storage cap, workshop, training yard and barracks change the numbers. Each building is one simple mesh for now (blocks in C6; the merged CC0 look waits for the kits, see C2) |
 | C8 | Walls, gates and defences | DONE | 4a850d5 | src/eras/modern/walls.ts (+test): wall tiers, gate (x2 with Fortification), spikes (15/s, slow 50%), wire (slow 70%, 20 durability), floodlight (needs Power); the dead pick the weakest segment within 20 m; walker 6 hp/s, runner 4, Brute 30, Bloater burst 300 within 4 m; repair cost and points; unlocks. Tests: hp, pick-weakest, repair, and a scripted 20 walkers breaking a fence line one weakest segment at a time. Walls go into Plan mode with the swarms (C12) |
 | C9 | Recruits and the roster | DONE | 2dafa6b | src/eras/modern/recruits.ts (+test: radio needs a mast, power and once a day, about 40%; hiding 25% on a first search; start with you + 1; names never repeat; the same name wears the same body). roster.ts: Roster button and screen (initials badge in place of a Character Forge face, Fogline and modern traits, standing, health, morale, home, a job picker, Play as, Call on the radio with the reason when it can't). crew.ts: up to 6 others standing at their job's spot in the yard (Idle, LODs). Phone context: changed Bram to scavenger, radio brought Ines in, played as Bram (body swapped to his), 2 crew shown, 84k tris / 26 draws, no errors; screenshots reference/genre/C9/. memcheck flat (body swaps now free their skeletons' bone textures). Radio recruits join at once (the plan's 'waits at a marked block' comes with the map in C17) |
-| C10 | Scavenging runs | DONE | this commit | Containers in grocer/pharmacy/etc. rooms; hold SEARCH (crouch = slow and quiet, standing = fast and loud -> heat); rucksack slows you, drop-off at the yard adds stock; first search can find a hider to recruit; third-person camera now stops short of walls and rooms get fill light. Phone flow: 5 containers, home with 4 food/1 ammo/1 materials, no errors; memcheck flat. |
-| C11 | Territory, outposts and Blight Nests | TODO |  |  |
+| C10 | Scavenging runs | DONE | 4cfa11a | Containers in grocer/pharmacy/etc. rooms; hold SEARCH (crouch = slow and quiet, standing = fast and loud -> heat); rucksack slows you, drop-off at the yard adds stock; first search can find a hider to recruit; third-person camera now stops short of walls and rooms get fill light. Phone flow: 5 containers, home with 4 food/1 ammo/1 materials, no errors; memcheck flat. |
+| C11 | Territory, outposts and Blight Nests | DONE | this commit | Ridgeway now has its dead: 6 per block (+4 round a nest), as data (deadsim.ts) drawn as pooled bodies near / crowd cards far (cap 24 Medium, 14 Low). You shoot (camera-centre ray, walls stop it, noise draws them and warms the heat map), swing a crowbar, reload from colony ammo, get hurt and go down (injury, lose what you carry). A cleared block (60 s, 4 materials) becomes an outpost: flag, locker drop-off, build area, no spawns within 20 m, daily yield in dawn(). 3 Blight Nests: unclaimable, 4 walkers each at nightfall, bursts at 66/33% (gas + 6 walkers), the rest grow 15% when one dies. Also commits the pure files built ahead for C12-C17 (swarms, night, arms, dead, research, campaign). Phone flow: kill, melee, reload, nest killed, block claimed, locker, going down; no errors; memcheck flat; genre:perf ok. |
 | C12 | Swarm schedule | TODO |  |  |
 | C13 | Night and Nightrunners | TODO |  |  |
 | C14 | Modern weapon pack and zombies | TODO |  |  |
@@ -88,4 +88,4 @@ Next up: C11 Territory, outposts and Blight Nests
 | G4 | Balance | TODO |  |  |
 | G5 | Docs | TODO |  |  |
 | G6 | Final gate | TODO |  |  |
-Done: 27/74
+Done: 28/74

@@ -33,6 +33,19 @@ export class Survivor {
   heading = 0
 
   model = ''
+  /** Face this way (aiming, shooting) instead of where you walk; null: face where you walk. */
+  face: number | null = null
+  /** Seconds a one-off clip (a swing) still owns the body. */
+  private busy = 0
+
+  /** Play a one-off clip (a melee swing) for `secs`. */
+  act(clip: string, secs: number, speed = 1): void { if (!this.body) return; this.body.playOnce(clip, 0.08, speed); this.busy = secs }
+
+  /** The right hand's place in the world (the muzzle flash starts here). */
+  hand(out: THREE.Vector3): THREE.Vector3 {
+    const b = this.c?.bones.get('hand_r')
+    return b ? b.getWorldPosition(out) : out.copy(this.c?.root.position ?? out).setY(1.3)
+  }
 
   async load(t: Tracker, scene: THREE.Object3D, model = SURVIVOR.model): Promise<void> {
     const c = await loadCharacter(`./models/${model}.json`, { lod: false })
@@ -49,13 +62,15 @@ export class Survivor {
     if (!this.c || !this.body) return
     this.c.root.position.copy(p.pos)
     const moving = p.speed > 0.3
-    const want = moving ? Math.atan2(p.move.vx, p.move.vz) : this.heading
+    const want = this.face ?? (moving ? Math.atan2(p.move.vx, p.move.vz) : this.heading)
     let d = want - this.heading
     d = Math.atan2(Math.sin(d), Math.cos(d))
-    this.heading += d * Math.min(1, dt * 9)
+    this.heading += d * Math.min(1, dt * (this.face !== null ? 16 : 9))
     this.c.root.rotation.y = this.heading
+    this.busy = Math.max(0, this.busy - dt)
     const s = strideFor(p.speed, p.sprinting)
-    if (s) playStride(this.body, s.clip, 0.2, s.ts)
+    if (this.busy > 0) { /* the swing plays out */ }
+    else if (s) playStride(this.body, s.clip, 0.2, s.ts)
     else this.body.play('Idle_Loop', 0.25)
     this.body.update(dt)
     breathe(this.body, dt)

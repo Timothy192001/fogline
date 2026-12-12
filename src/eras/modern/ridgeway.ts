@@ -172,3 +172,23 @@ export function containerSpots(b: Block, n: number): { x: number; z: number; yaw
   for (let i = 0; i < n && i * k < clear.length; i++) out.push(clear[Math.floor(i * k)])
   return out
 }
+
+const SOLID = (p: Part) => p.kind === 'solid' || p.kind === 'wall' || p.kind === 'fence'
+let solidCache: Part[] | null = null
+/** Inside (or within `pad` of) a building or wall. */
+export function blockedAt(x: number, z: number, pad = 0): boolean {
+  solidCache ??= townParts().filter(SOLID)
+  return solidCache.some((p) => x > p.x0 - pad && x < p.x1 + pad && z > p.z0 - pad && z < p.z1 + pad)
+}
+
+/** The open ground of a block furthest from its buildings (a nest grows here; an outpost's flag stands here). */
+export function openSpot(b: Block): { x: number; z: number } {
+  const r = blockRect(b), parts = blockParts(b).filter(SOLID)
+  let best = { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 }, bestD = -1
+  for (let x = r.x0 + 4; x <= r.x1 - 4; x += 2) for (let z = r.z0 + 4; z <= r.z1 - 4; z += 2) {
+    let d = 99
+    for (const p of parts) d = Math.min(d, Math.hypot(Math.max(p.x0 - x, 0, x - p.x1), Math.max(p.z0 - z, 0, z - p.z1)))
+    if (d > bestD + 1e-9) { bestD = d; best = { x, z } }
+  }
+  return best
+}

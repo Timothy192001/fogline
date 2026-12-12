@@ -1812,6 +1812,7 @@ Lane edits so far:
 - B4: `tools/sim.ts` `--director` flag and `director-report N seed cap model` command (the Director paces spawns; output without the flag unchanged).
 - B5: `src/game/game.ts` field `dirWatch`, a lazy `import('../director/debug.ts')` only with `?debug&director`, and one `dirWatch.update(dt)` line in `frame()` for Hold the Line (watch only: nothing in the game changes).
 - C1: `package.json` script `genre:memcheck`.
+- src/genre/track.ts (genre-owned): `Tracker.disposed`, so loads that finish after leaving stop.
 
 Things Tim can change easily (genre):
 - Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
@@ -1838,3 +1839,6 @@ Things Tim can change easily (genre):
 - Scavenging: `SCAVENGE` in `src/eras/modern/scavenge.ts` (containers per building, search seconds, quick-search noise, rucksack slow-down) and `MODERN_LOOT` (what each building kind holds).
 - Noise memory: `HEAT` in `src/genre/heat.ts` (how much each noise adds, how fast it cools per hour, how many extra dead hot cells draw).
 - Indoor light: `TOWN_LIGHT.indoorHemi` in `src/eras/modern/lights.ts` (fill light inside searchable rooms).
+- Ridgeway's dead: `TOWN_DEAD` in `src/eras/modern/deadsim.ts` (how many per block and round a nest, sight by day/night, how long they hunt, reach, damage and speed per kind, corpse time) and `PLAYER_HP` (your health, regeneration, the injury for going down).
+- Holdfast fighting: `FIGHT` in `src/eras/modern/fight.ts` (rounds per unit of ammo, range, starting gun and melee weapon); the guns and melee themselves are `MODERN_GUNS` / `MODERN_MELEE` in `src/eras/modern/arms.ts`.
+- Outposts and Blight Nests: `OUTPOST` and `NESTS` in `src/eras/modern/outposts.ts`; the flag, locker size and nest gas damage are `TERRITORY` in `src/eras/modern/townfight.ts`; how a nest looks is `NEST_LOOK` and which bodies the dead wear is `DEAD_LOOK` in `src/eras/modern/deadui.ts`.

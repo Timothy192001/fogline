@@ -8,17 +8,20 @@ import { Tracker } from '../../genre/track.ts'
 import { Survivor } from './survivor.ts'
 import { buildBlockout } from './blockout.ts'
 import { TownLights } from './lights.ts'
-import { PlanMode, type PlanSave } from './planui.ts'
-import { newColony } from './colony.ts'
+import { PlanMode } from './planui.ts'
 import { Roster } from './roster.ts'
 import { Crew } from './crew.ts'
-import { radioAnswer, recruit, startingPeople, modelFor } from './recruits.ts'
+import { radioAnswer, recruit, modelFor } from './recruits.ts'
+import { newCampaign, type HoldfastSave } from './campaign.ts'
+import { TownFight } from './townfight.ts'
+import { PLAYER_HP } from './deadsim.ts'
+import { OUTPOST } from './outposts.ts'
 import { buildingFacts } from './buildings.ts'
 import { Scavenging } from './scavui.ts'
 import { HeatMap } from '../../genre/heat.ts'
 import { HOLDFAST, BLOCKS, searchRoom } from './ridgeway.ts'
 import type { Box } from '../../engine/collide.ts'
-import { timeAt, dayOf, CLOCK } from '../../genre/clock.ts'
+import { timeAt, dayOf, isNight, CLOCK } from '../../genre/clock.ts'
 import type { HoldfastApp } from './app.ts'
 
 /** Tim: the size of the play area (m) and where you start. */
@@ -32,8 +35,9 @@ export class HoldfastWorld {
   readonly walk: Walkable
   readonly pause: PauseMenu
   readonly plan: PlanMode
-  /** The colony's save (Step C17 loads and saves the whole campaign; until then a fresh one each visit). */
-  save: PlanSave
+  /** The campaign (Step C17 loads and saves it; until then a fresh one each visit). */
+  save: HoldfastSave
+  readonly fight: TownFight
   private fixedBoxes: Box[]
   readonly roster: Roster
   readonly crew: Crew
@@ -45,8 +49,9 @@ export class HoldfastWorld {
   private status: HTMLElement
   private toastT = 0
   private heatHour = 0
+  private wasNight = false
   /** What the USE button does now. */
-  private useFor: '' | 'BUILD' | 'SEARCH' = ''
+  private useFor: '' | 'BUILD' | 'SEARCH' | 'CLAIM' = ''
   private hud: HTMLElement
   ready = false
   readonly lights: TownLights
@@ -85,10 +90,14 @@ export class HoldfastWorld {
     this.hud.textContent = app.input.touch ? 'Holdfast · left thumb: move · drag right: look' : 'Holdfast · click to play · WASD move · mouse look · Esc: pause'
     ui.append(this.hud)
     app.input.showTouch(true)
-    this.save = { colony: newColony(startingPeople(Math.random)), placed: [], research: { done: [] }, leader: null }
+    this.save = newCampaign(Math.floor(Math.random() * 1e9))
+    this.fight = new TownFight({
+      root: this.root, ui, renderer: app.stage.renderer, tier: app.tier, colony: this.save.colony, outposts: this.save.outposts, nests: this.save.nests,
+      heat: this.heat, rnd: Math.random, say: (l) => this.toast(l),
+    }, t)
     this.plan = new PlanMode({
       camera: app.stage.camera, canvas: app.host.canvas, ui, root: this.root, save: this.save, touch: app.input.touch,
-      areas: () => [HOLDFAST.yard], from: () => ({ x: this.player.pos.x, z: this.player.pos.z }),
+      areas: () => [HOLDFAST.yard, ...this.fight.outpostAreas()], from: () => ({ x: this.player.pos.x, z: this.player.pos.z }),
       onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse(); if (this.roster) this.roster.btn.hidden = open },
       onChange: () => { this.walk.boxes = [...this.fixedBoxes, ...this.plan.boxes()] },
     }, t)
@@ -126,7 +135,7 @@ export class HoldfastWorld {
     this.status.style.cssText = 'position:fixed;left:50%;bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));transform:translateX(-50%);max-width:70vw;text-align:center;color:#f0e8d4;font:13px system-ui,sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4;white-space:pre-line'
     ui.append(this.status)
     t.later(() => { app.input.showTouch(false); app.input.showUse(false); app.input.releaseMouse(); app.input.enabled = true })
-    void this.survivor.load(t, this.root, modelFor('You')).then(() => { this.ready = true })
+    void Promise.all([this.survivor.load(t, this.root, modelFor('You')), this.fight.load()]).then(() => { if (!t.disposed) this.ready = true })
   }
 
   update(dt: number): void {
@@ -139,33 +148,52 @@ export class HoldfastWorld {
     if (c.pause && !this.pause.isOpen) { this.pause.open(); input.enabled = false; input.releaseMouse() }
     this.crew.update(dt, this.app.stage.camera)
     if (this.roster.isOpen) return
-    if (this.plan.active) { this.plan.update(dt); this.survivor.update(dt * 0.5, this.player); return }
+    if (this.plan.active) { this.plan.update(dt); this.fightStep(dt, c, false); this.survivor.update(dt * 0.5, this.player); return }
     const live = this.ready && !this.pause.isOpen && input.locked
     if (live) this.player.update(dt, c)
     // USE: search a container (C10), or hammer an unfinished building (C6)
     const px = this.player.pos.x, pz = this.player.pos.z
     const box = live ? this.scav.near(px, pz) : null
     const near = live && !box ? this.plan.nearUnfinished(px, pz) : null
-    const want = box ? 'SEARCH' : near ? 'BUILD' : ''
+    const here = live ? this.fight.claimHere(px, pz) : null
+    const want = box ? 'SEARCH' : near ? 'BUILD' : here?.check.ok ? 'CLAIM' : ''
     if (want !== this.useFor) { this.useFor = want; input.showUse(!!want, want || 'USE') }
     if (near && c.useHeld) this.plan.hammer(near, dt)
     if (box) { const line = this.scav.search(box, c.useHeld, this.player.crouching, dt); if (line) this.toast(line) }
-    const home = this.scav.dropOff(px, pz)
+    if (want === 'CLAIM' && c.use && here) this.fight.claim(here.block)
+    const home = this.scav.dropOff(px, pz, this.fight.lockers())
     if (home) this.toast(home)
     this.player.slow = this.scav.slow
     // the heat map cools and may send a scout each game hour (the dead come in C12)
     const h = Math.floor(this.clock / CLOCK.realSecPerGameHour)
-    if (h !== this.heatHour) { this.heatHour = h; this.heat.hour(h, Math.random) }
+    if (h !== this.heatHour) { this.heatHour = h; const r = this.heat.hour(h, Math.random); if (r) this.fight.heatRoll(r) }
+    this.fightStep(dt, c, live)
+    const night = isNight(this.clock)
+    if (this.fight.view.ready) { if (night && !this.wasNight) this.fight.nightfall(HOLDFAST.gate); this.wasNight = night }
     this.toastT -= dt
     const carried = Object.entries(this.scav.carried).filter(([, v]) => (v ?? 0) > 0).map(([k, v]) => `${v} ${k}`).join(', ')
     const prog = box && this.scav.progress > 0 ? `Searching ${'▮'.repeat(Math.round(this.scav.progress * 10))}${'▯'.repeat(10 - Math.round(this.scav.progress * 10))}${this.player.crouching ? ' (careful)' : ' (quick, loud)'}` : ''
-    if (this.toastT <= 0) this.status.textContent = [prog, carried ? `Carrying ${carried}${this.scav.rucksack ? ' · heavy' : ''}` : ''].filter(Boolean).join('\n')
+    const block = here ? `${here.check.ok ? `${this.scav.where(px, pz)}: clear. CLAIM it as an outpost (${OUTPOST.cost} materials)` : here.left ? `${this.scav.where(px, pz)}: ${here.left} dead left` : `${this.scav.where(px, pz)}: ${here.check.why}`}` : ''
+    if (this.toastT <= 0) this.status.textContent = [prog, carried ? `Carrying ${carried}${this.scav.rucksack ? ' · heavy' : ''}` : '', !prog && !carried ? block : ''].filter(Boolean).join('\n')
 
     this.survivor.update(live ? dt : dt * 0.5, this.player)
     const cam = this.app.stage.camera
     if (this.view) { cam.position.set(this.view.x, this.view.y, this.view.z); cam.lookAt(this.view.lx, this.view.ly, this.view.lz) }
     else this.survivor.camera(cam, this.player, this.walk.boxes)
     this.app.stage.follow(this.player.pos)
+  }
+
+  /** The dead, your gun and your health; going down sends you back to the yard, hurt and empty-handed. */
+  private fightStep(dt: number, c: ReturnType<HoldfastApp['input']['read']>, live: boolean): void {
+    if (!this.fight.view.ready) return
+    const down = this.fight.update(dt, c, { live, player: this.player, cam: this.app.stage.camera, boxes: this.walk.boxes, night: isNight(this.clock), survivor: this.survivor })
+    if (!down) return
+    const me = this.save.colony.people.find((p) => p.name === this.playing)
+    if (me) me.injured = Math.min(100, me.injured + PLAYER_HP.downInjury)
+    const lost = this.scav.lose()
+    this.fight.reset()
+    this.player.spawn(RIDGEWAY.start.x, RIDGEWAY.start.z, RIDGEWAY.start.yaw)
+    this.toast(`You went down. Someone dragged you back to the yard${lost ? ', but what you carried is gone' : ''}.`)
   }
 
   /** A line at the bottom for a few seconds. */
