@@ -1775,7 +1775,6 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
 
-## Realism upgrade (claude/realism, Stages 1-4 merged)
 ## Skin shader (Step 30)
 - `src/blight/skin.ts` patches MakeHuman skin (`mh_skin*`) via `onBeforeCompile`: per-channel wrap diffuse and a soft red shadow edge, back-light translucency weighted by a baked per-vertex `skinData` attribute (thinness × not-lids/lips/face-front, smoothed over 6 mm; oil on T-zone, lips, knuckles), and an oily second specular lobe. Tuning table `SKIN` at the top.
 - Low/Medium use the simple version (`BF_SKIN_SIMPLE`: wrap only). The Dead get a dull grey-brown glow and less oil (`applySkin(root, tier, {dead:true})`).
@@ -1794,7 +1793,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - `nails.mjs` writes a metallic-roughness map with the nail texture: clear plate 0.28 (a soft keratin shine), free edge 0.5, cuticle line 0.62, dirt 0.9 (matte). The plate is clear (alpha) over the painted pink bed; the free edge is opaque. The dead: longer nails (`deadOverhang`, the beds shrink back), cracked and split, dried blood in the base fold and soil packed in, roughness 0.72.
 - Wet hands: `wet.ts WetHands` (30 s wet, 8 s drying; rain 0.7, water 1, blood 0.85). `world.ts` wets the hero's hands in rain and on every landed cut; `applyWetHands` sets `bfSkin.w` (skin shader lowers roughness where `skinData.z`, the hand weight, is high) and the nails' roughness. Bench `&wethands`.
 
-## Realism upgrade (claude/realism, Stages 1-3 merged)
+## Realism upgrade (claude/realism, Stages 1-6 merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1814,6 +1813,60 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - Stage 4: `src/game/look-flesh.ts` (new): per-figure skin tone / pallor / dirt / faded cloth / dried blood, wet or
   clouded eyes, subsurface on living skin (`FLESH`, `setFleshTier` from `game.ts` onTier). `applyFlesh(c, kind)` in
   `squad.ts` (re-applied when .lod/.far meshes arrive) and `zombie.ts` (constructor and spawn). Fogline only.
+- Stage 5: `src/engine/ragdoll.ts` (new): Verlet limp-body deaths for the MakeHuman rig (`Ragdoll`, `RAGDOLL`: on,
+  max 6, delay, range). `zombie.ts`: after `RAGDOLL.delay` s dead it goes limp (skips mixer/poses/react while limp;
+  `reset()` on spawn restores the bones). `game.ts` turns `RAGDOLL.on` on for the High tier only.
+- Stage 6 (Blighthold): `src/blight/flow.ts` (FlowField over `village.walk`, `FLOW`), `src/blight/ai.ts` (DeadAI: drift /
+  notice / chase, `AI` tuning). `world.ts` updateDead: `this.ai.update(...)` sets steering, `ai.reset(d)` in spawn,
+  and each dead's move is passed through `collide.ts slide()` (skipped if it starts inside a box).
+
+## Genre plan (claude/genre)
+
+Plan: `GENRE_MASTER_PLAN.md`. Progress and "Next up": `GENRE_PROGRESS.md`. A new chat continues with:
+"Read GENRE_MASTER_PLAN.md, HANDOFF.md and GENRE_PROGRESS.md and continue."
+
+Adds the Director (pacing + Omens), Holdfast (modern colony, `?mode=holdfast`), Endure (survival on the WW1 map,
+`?mode=endure`) and the Chronicle (time-travel campaign, `?mode=chronicle`) plus Era Rounds. Unfinished modes stay
+hidden behind `GENRE.showUnfinished = false` (src/genre/modes.ts); `?genre=all` shows them marked "early".
+
+File lanes (plan rule R4):
+- Genre chat owns (creates freely): `src/genre/` (shared rules and parts), `src/director/`, `src/survive/` (Endure),
+  `src/chronicle/`, `src/eras/ww2/`, `src/eras/modern/` (Holdfast), `public/eras/`, `tools/genre/`,
+  `reference/genre/`, `recipes/genre/`, `GENRE_*.md`.
+- Small flagged edits only (commit message says "lane:"; listed below as they happen): `src/main.ts` (routes),
+  `src/game/state.ts` (Mode type), the mode screen file, `src/game/waves.ts` and `src/game/game.ts` (Director hooks,
+  Endure switch), `src/game/rules/*.ts` (new optional parameters with defaults that keep today's behaviour),
+  `tools/sim.ts`, `tools/perf-check.cjs`, `package.json` (new scripts), this section of HANDOFF.md, and a
+  "Genre plan" section of CREDITS.md.
+- Never edited by the genre chat: `src/blight/`, `public/blight/`, `tools/blight/`, `BLIGHTHOLD_*.md` (except the one
+  Step E9 hook, once Blighthold Step 120 is done). Fogline plan Steps 82-100 files while that chat runs.
+- Start gates: Phases D, E and F change the Fogline game itself and wait until PROGRESS.md shows Fogline Steps 82-89
+  done (or Tim says the Fogline chat is stopped).
+
+Lane edits so far:
+- A1: `src/main.ts` route for `?mode=holdfast|chronicle|endure` (lazy imports, loading panel, Back);
+  `src/game/state.ts` Mode adds `'endure'` (modeFromQuery unchanged); `src/engine/menu.ts` (mode screen) takes
+  optional `genreCards` and sends `mode-genre` taps to `onMode`; `src/game/game.ts` passes
+  `visibleModes(genreFlags(location.search))` and skips `medalKeeper.newGame` for 'endure'; `package.json` test runs
+  `tools/genre/no-static-import.mjs`.
+- A6: `package.json` scripts `genre:perf` and `genre:phone`.
+- B4: `tools/sim.ts` `--director` flag and `director-report N seed cap model` command (the Director paces spawns; output without the flag unchanged).
+- B5: `src/game/game.ts` field `dirWatch`, a lazy `import('../director/debug.ts')` only with `?debug&director`, and one `dirWatch.update(dt)` line in `frame()` for Hold the Line (watch only: nothing in the game changes).
+
+Things Tim can change easily (genre):
+- Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
+- Genre save keys: `GENRE_SAVE_KEYS` in `src/genre/save.ts` (`fogline.holdfast.v1`, `fogline.endure.v1`,
+  `fogline.chronicle.v1`). Each mode saves `{ version, data }` through `GenreSlot`; raise `version` and add a `steps` entry to change a shape.
+- Era packs (weapons, wall buys, box odds, perks, upgrade, dead) for ww2/modern/medieval: `WW2`, `MODERN`, `MEDIEVAL` in
+  `src/genre/eras.ts`. The ww1 pack is read from Fogline's own tables: change those, not WW1. Pay for new eras: `ERA_PAY`.
+- World clock for Endure/Holdfast: `CLOCK` in `src/genre/clock.ts` (60 real s per game hour, day 06:00, night 21:00, 45 s dusk/dawn).
+- Crowd near/far: `CROWD` in `src/genre/crowdrules.ts` (near radius 25 m Medium / 18 m Low, 2 m band, 0.25 s fade, 24 / 14 full zombies); look and near-zombie detail distances: `CROWD_LOOK` in `src/genre/crowd.ts`; the bench: `CROWD_BENCH` and `CROWD_BODIES` in `src/genre/crowdbench.ts`.
+- Genre phone budgets: `reference/genre/perf-budget.json` (Medium 350k / 220, Low 180k / 140); the views `reference/genre/perf-views.json`; phone routes in `ROUTES` at the top of `tools/genre/phone.cjs`.
+- Director intensity: `INTENSITY` in `src/director/intensity.ts` (what raises it, decay 6/s after 3 s disengaged).
+- Director pacing: `DIRECTOR` in `src/director/director.ts` (peak 70, sustain 3-5 s, relax 30-45 s, mobs every 90-180 s of 10-18, specials timers, boss deck, spawnMul per state).
+- Omens: `OMEN_CARDS` and `OMENS` in `src/director/omens.ts` (16 cards: name, card line, weight, first night, effect).
+- Director debug overlay: `DIRECTOR_DEBUG` in `src/director/debug.ts` (seconds of history, state letters). Open it with `?mode=hold&debug&director`.
+
 
 
 ## Weapons, grips and first-person arms (Step 34)

@@ -25,6 +25,7 @@ import { FpsPlayer, FPS } from '../engine/fps.ts'
 import { PerfGovernor } from '../engine/perf.ts'
 import { setCheapShadows } from '../engine/character.ts'
 import { setFleshTier } from './look-flesh.ts'
+import { RAGDOLL } from '../engine/ragdoll.ts'
 import { settings, onSettings, getStored, setStored, updateSettings, brightnessGain } from '../engine/settings.ts'
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { Audio } from '../engine/audio.ts'
@@ -79,6 +80,7 @@ const SPOT_NAME = { crate: 'crate', shelf: 'shelf', pack: "dead man's pack", cup
 /** Lightning's pale blue-white on the fog (Step 57). */
 const LIGHTNING = new THREE.Color(0xc8d2e8)
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
+import { visibleModes, genreFlags } from '../genre/modes.ts' // genre plan A1 (lane)
 import { Haptics } from '../engine/haptics.ts'
 import { Tutorial, replayTips } from './tutorial.ts'
 import { Wallet, wirePay, PAY } from './economy.ts'
@@ -265,6 +267,8 @@ export class Game {
   readonly events = bus
   /** ?debug overlay (debug.ts), null without ?debug. */
   private debug: DebugOverlay | null = null
+  /** lane: Genre B5: ?debug&director, the Director watching Hold the Line (src/director/debug.ts, loaded lazily). */
+  private dirWatch: { update(dt: number): void } | null = null
   /** Map areas drawn only when they can be seen (areas.ts, plan Step 9). */
   readonly areas = new Areas()
   /** Sprinting, swings, vaults and climbing use it up (stamina.ts, Step 10). */
@@ -428,8 +432,9 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
     this.input = new Input(canvas, ui)
-    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high'); setFleshTier(t) } })
+    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high'); setFleshTier(t); RAGDOLL.on = t === 'high' } })
     setFleshTier(this.perf.tier) // Realism Stage 4: skin light per tier
+    RAGDOLL.on = this.perf.tier === 'high' // Realism Stage 5: limp bodies on High only
     setCheapShadows(this.stage.renderer, this.perf.tier !== 'high') // Realism: near figures' shadows from their .lod meshes below High
     this.perf.setMode(settings.quality)
     this.post = new Post(this.stage.renderer, () => this.perf.tier)
@@ -536,7 +541,7 @@ export class Game {
     this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
     if (mode === 'stand') this.beginCampaign(resume)
-    this.medalKeeper.newGame(mode, mode === 'stand' && this.campaign ? this.campaign.night - 1 : 0, !resume) // Step 86
+    if (mode !== 'endure') this.medalKeeper.newGame(mode, mode === 'stand' && this.campaign ? this.campaign.night - 1 : 0, !resume) // Step 86 (genre lane: Endure's medals come in Phase D)
   }
 
   /** Last Stand (Step 56): a new campaign starts at dusk on night 1; a saved one at its day screen. */
@@ -1366,6 +1371,7 @@ export class Game {
         onContinue: savedCampaign ? () => this.start('stand', true) : undefined,
         continueLabel: savedCampaign ? `Continue · Last Stand, night ${savedCampaign.night}` : undefined,
         onMode: (id) => location.assign(`?mode=${id}`), // Blighthold: mode card
+        genreCards: visibleModes(genreFlags(location.search)), // genre plan A1 (lane): ready genre modes
         onRecords: (el) => this.medalKeeper.buildRecords(el, () => { if (!this.started) this.wearModel(this.medalKeeper.faceModel) }), // Step 86
       })
       const lm = THREE.DefaultLoadingManager
@@ -1462,6 +1468,11 @@ export class Game {
     bus.on('playerDowned', () => this.haptics.buzz('down'))
     bus.on('zombieKilled', (e) => { if (e.by === 'player') this.haptics.buzz('kill') })
     if (DEBUG) { bus.onAny((name, e) => console.debug('[event]', name, e)); this.debug = new DebugOverlay(this, this.ui) } // ?debug: overlay, hotkeys, every event logged
+    if (DEBUG && new URLSearchParams(location.search).has('director')) { // lane: Genre B5 (watch only)
+      void import('../director/debug.ts').then((m) => {
+        this.dirWatch = new m.DirectorWatch({ on: bus.on.bind(bus) as never, player: () => this.player.pos, maxHp: () => this.maxHp, zombies: () => this.horde.all, maxAlive: () => this.horde.maxAlive }, this.ui)
+      })
+    }
     this.stage.renderer.setAnimationLoop(() => this.frame())
   }
 
@@ -1726,6 +1737,7 @@ export class Game {
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
     this.debug?.update(dt, this.frameMs)
+    if (this.dirWatch && this.state.mode === 'hold' && !this.over) this.dirWatch.update(dt) // lane: Genre B5
   }
 
   /** What the first-time tips look at (rules/tips.ts). */

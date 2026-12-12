@@ -14,9 +14,9 @@ stays out of its way: new files where possible, small and marked changes in shar
 | 1 | Readable, moody light; Brightness slider | DONE, live | |
 | 2 | Real environment for Blighthold (the village) | DONE (first pass), live | Built from code + Poly Haven textures; no outside model kits yet |
 | 3 | Surface and material quality | DONE, live | Village surfaces; High back under budget; memory leak fixed |
-| 4 | Better people and zombies (look) | DONE | Fogline soldiers and zombies; Blighthold people left to the Blighthold chat (its Steps 29-46) |
-| 5 | Real movement and animation | TODO | |
-| 6 | Zombie AI and hordes that move like a crowd | TODO | |
+| 4 | Better people and zombies (look) | DONE, live | Fogline soldiers and zombies; Blighthold people left to the Blighthold chat (its Steps 29-46) |
+| 5 | Real movement and animation | DONE (part), live | Limp-body deaths on High; new zombie clips wait on a download only Tim can do (UAL2) |
+| 6 | Zombie AI and hordes that move like a crowd | DONE | Blighthold: flow-field paths, no walking through walls, notice beat, rationed thinking |
 | 7 | Atmosphere and post-processing | TODO | |
 | 8 | Gore, decals and damage | TODO | |
 | 9 | Final polish, performance pass and credits | TODO | |
@@ -207,3 +207,72 @@ errors.
 
 Honest limits: faces are still lit quite pale by the player's light at point-blank range; the models' own textures
 are light. Proper new faces (pores, better heads) would need new character models, which is outside this stage.
+
+## Stage 5: real movement and animation
+
+**What was already there (kept as it is).** Fogline's dead already: bend away from each shot on a spring, get knocked
+back and stagger, buckle at the knee when shot in the leg, fall the way the bullet was going (backwards, or face down
+if shot from behind), plant their feet on the uneven mud, each walk at their own speed from a random point in the
+clip, and each has its own limp, dead arm, lurch and head turn toward you (reactions.ts, gait.ts, poses.ts).
+
+**New: limp-body deaths (High only).** `src/engine/ragdoll.ts`. The death clip still starts the fall (it sells the
+hit); about a third of a second later the body goes limp and real physics takes over: 18 joints joined by sticks the
+length of the bones, gravity, and the real, bumpy ground the game walks on. Elbows and knees fold but not through the
+limb; the head nods but does not sink into the chest. The killing shot's push carries into the fall. When the body
+is still (usually 1 to 2 seconds) it freezes and costs nothing. Shooting a limp body nudges it.
+- No physics library: written for this game, nothing to download. Cost measured: about 0.5 ms a frame with 6 bodies
+  falling at once (desktop CPU).
+- At most 6 at once, only within 32 m; any other death uses the clip and the old settle (as Low and Medium always do).
+- A reused zombie gets its bones back exactly as they were.
+
+Before/after: `reference/realism/05-movement/before-after-deaths.jpg`. Before, every body ends in the same stiff
+spread-eagle; after, each lands differently and lies limp.
+
+**Not done, and why.** The plan wanted new zombie walks, attacks, climbs, stagger, get-up and several death clips
+from Quaternius "Universal Animation Library 2" (free, CC0). This session cannot reach quaternius.com (the network
+blocks it), and the copy in Tim's character-forge repo has only the 45 clips already in the game (none of them zombie
+moves). Mixamo was not used (Tim's rule). See "What Tim must download" below; once the file is in, the clips go in
+with `tools/blight/anims.mjs` / `tools/forge/trim_anims.mjs` (add names to KEEP) and the shamble poses blend on top.
+
+Checks: types clean, 87/87 tests, size ok (no new files), perf passes (busiest view stand 426k / 237), phone controls
+ok, no errors in the death test.
+
+### What Tim must download (optional, for zombie clips later)
+1. Open https://quaternius.com/packs/universalanimationlibrary2.html in your browser.
+2. Click the download button (it is free; "name your own price" can be 0). You get a .zip file.
+3. Open the zip. Find the file that ends in `.glb` (for example `UAL2.glb` or `Universal Animation Library 2.glb`;
+   if there are several, take the "Standard" one).
+4. In GitHub, open https://github.com/Timothy192001/character-forge, go into the `assets` folder, click
+   "Add file" > "Upload files", drop the .glb in, and click "Commit changes".
+5. Tell me "UAL2 is uploaded". I will take only the clips the game plays from it (small download for players).
+
+## Stage 6: zombie AI and hordes that move like a crowd
+
+**Before:** Blighthold's dead walked in a straight line at you (heading for the gate first if outside the wall), and
+nothing stopped them walking through houses, gate towers or the stakes in front of the wall.
+
+**Now (Blighthold):**
+- `src/blight/flow.ts`: a "flow field". The ground for 36 m round you is cut into 1 m squares; one search from you
+  writes into each square how far it is from you on foot, going round anything solid and never down a bank too
+  steep to step. Each of the dead steps toward the next-closer square. One search serves every one of them, so a
+  big crowd costs no more than one. It reruns only when you move to another square (at most 2.5 times a second);
+  measured 1.4 ms a rebuild (desktop CPU); the first, slower build happens while the level loads.
+- The dead now slide along walls like the player does (the same collision rules), so they never walk through a
+  house or a wall.
+- `src/blight/ai.ts`, behaviour: before they notice you they drift toward the village, slowly and weaving, each its
+  own way. Within 22 m (or the moment you hurt one) they notice: they stop, turn to face you for about half a
+  second, then come. They keep apart from each other.
+- Thinking is rationed as the plan asked: the nearest 40 decide 10 times a second, the rest twice a second, spread
+  over different frames.
+- Already there and kept: stagger and knee buckle when shot in the leg (reactions.ts), different speeds per kind.
+
+Picture: `reference/realism/06-ai/paths-before-after.jpg` (top-down paths of the dead over about a minute).
+
+Tests: `src/blight/flow.test.ts` (round a wall through its gap, round a house, not down a 2 m bank, no rebuild
+while you stand still) and `src/blight/ai.test.ts` (drift, notice beat, chase from outside the wall through the gate
+to you without entering anything solid, thinking rationed). Bot playtest on a phone, Medium: the dead come in through
+the gate and fight (151 swings, the bot was overrun), peak 330k triangles / 155 draw calls, no errors.
+
+**Not done:** climbing low barricades (Thornwick has none yet to climb) and moaning while they wander (needs sounds;
+Blighthold's audio belongs to the Blighthold chat's plan). Fogline's trench zombies keep their own system
+(steer.ts, waves.ts, perception.ts): the trench has no houses to path round.

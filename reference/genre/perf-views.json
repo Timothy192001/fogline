@@ -1,0 +1,28 @@
+[
+  {
+    "id": "crowd-bench",
+    "q": "?mode=holdfast&bench=crowd",
+    "tier": "medium",
+    "label": "crowd bench: 150 walkers coming at the camera",
+    "js": "1",
+    "wait": 4000,
+    "shot": "reference/genre/A5/far.png"
+  },
+  {
+    "id": "crowd-close",
+    "q": "?mode=holdfast&bench=crowd",
+    "tier": "medium",
+    "label": "crowd bench: 60 walkers pulled inside 25 m (near cap full), the rest far",
+    "js": "genre.members.slice(0, 60).forEach((m, i) => { m.x = (i % 12 - 6) * 2.2; m.z = -(5 + Math.floor(i / 12) * 4) })",
+    "wait": 3000,
+    "shot": "reference/genre/A5/near.png"
+  },
+  {
+    "id": "crowd-close-low",
+    "q": "?mode=holdfast&bench=crowd&tier=low",
+    "tier": "low",
+    "label": "crowd bench on Low: 60 walkers inside 18 m",
+    "js": "genre.members.slice(0, 60).forEach((m, i) => { m.x = (i % 12 - 6) * 2; m.z = -(4 + Math.floor(i / 12) * 3) })",
+    "wait": 3000
+  }
+]

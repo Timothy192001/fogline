@@ -2,7 +2,7 @@
 // Plain code: no three, no page, so it can be tested.
 
 export type GameState = 'title' | 'modeSelect' | 'playing' | 'paused' | 'break' | 'gameOver' | 'campaignDay' | 'campaignNight'
-export type Mode = 'hold' | 'stand'
+export type Mode = 'hold' | 'stand' | 'endure' // 'endure': genre plan (lane), built in Phase D
 
 /** Which states can follow which. Anything not listed is refused (and reported in ?debug). */
 const NEXT: Record<GameState, GameState[]> = {
