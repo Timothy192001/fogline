@@ -20,6 +20,8 @@ export interface PlayOpts {
   loop?: boolean
   /** Distance where the sound starts to fall off (m). */
   ref?: number
+  /** Step 92: which subtitle this sound shows (game/rules/subtitles.ts), when its name alone could mean several things. */
+  cap?: string
 }
 
 /** Most sounds playing at once (phones crackle and stutter past a few dozen 3D voices). */
@@ -270,7 +272,11 @@ export class Audio {
   }
 
   /** Play a sound; returns a handle to stop it (for loops) or null if audio isn't running. */
+  /** Step 92: told of every sound asked for (even with the sound blocked or muted), for the subtitles. */
+  onPlay: ((name: string, o: PlayOpts) => void) | null = null
+
   play(name: string, o: PlayOpts = {}): { stop(): void; gain: GainNode } | null {
+    this.onPlay?.(name, o)
     const al = ALIAS[name]
     if (al) { name = al.of; o = { ...o, rate: (o.rate ?? 1) * al.rate, volume: (o.volume ?? 1) * (al.volume ?? 1) } }
     const ctx = this.ctx, mix = this.mixer

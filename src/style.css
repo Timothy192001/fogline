@@ -86,14 +86,14 @@ input[type=range] { width: 46%; accent-color: var(--accent); }
 
 /* ---------- Stage 4: hit marker + ammo */
 .hitmark { position: fixed; left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; pointer-events: none; opacity: 0; }
-.hitmark i { position: absolute; left: 50%; top: 50%; width: 9px; height: 2px; background: #fff; box-shadow: 0 0 2px #000; }
+.hitmark i { position: absolute; left: 50%; top: 50%; width: 9px; height: 2px; background: var(--mk-hit, #fff); box-shadow: 0 0 2px #000; }
 .hitmark i:nth-child(1) { transform: translate(-50%, -50%) rotate(45deg) translate(-9px); }
 .hitmark i:nth-child(2) { transform: translate(-50%, -50%) rotate(135deg) translate(-9px); }
 .hitmark i:nth-child(3) { transform: translate(-50%, -50%) rotate(225deg) translate(-9px); }
 .hitmark i:nth-child(4) { transform: translate(-50%, -50%) rotate(315deg) translate(-9px); }
 .hitmark.show { animation: hm 0.32s ease-out; }
-.hitmark.kill i { background: #d42a1c; }
-.hitmark.head i { background: #ff3020; width: 13px; height: 3px; }
+.hitmark.kill i { background: var(--mk-kill, #d42a1c); }
+.hitmark.head i { background: var(--mk-head, #ff3020); width: 13px; height: 3px; }
 .hitmark.head { animation: hmh 0.5s ease-out; }
 @keyframes hm { 0% { opacity: 1; transform: scale(1.25); } 60% { opacity: 1; transform: scale(1); } 100% { opacity: 0; } }
 @keyframes hmh { 0% { opacity: 1; transform: scale(1.7) rotate(8deg); } 50% { opacity: 1; transform: scale(1.1); } 100% { opacity: 0; } }
@@ -482,3 +482,36 @@ body.scoping .cross { display: none; }
 .page.mode .diff-btn { min-height: 44px; padding: 6px 4px; font-size: 13px; width: auto; }
 .page.mode .diff-btn.on { border-color: var(--accent); color: var(--accent); }
 .page.mode .diff-line { margin: 0 0 4px; font-size: 12px; font-style: italic; color: var(--dim); min-height: 2.6em; }
+
+/* Step 92: accessibility. Subtitles (rules/subtitles.ts): bottom centre, who is speaking in gold, sounds in [brackets] */
+.subs { position: fixed; left: 50%; bottom: max(118px, calc(env(safe-area-inset-bottom) + 100px)); transform: translateX(-50%); width: min(92vw, 620px); display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; z-index: 5; }
+.subs p { margin: 0; padding: 3px 10px 4px; max-width: 100%; box-sizing: border-box; background: rgba(8, 8, 7, 0.68); color: #f3eedc; font: 500 15px/1.3 system-ui, sans-serif; border-radius: 3px; text-align: center; }
+.subs p b { color: #e8c66a; font-weight: 700; margin-right: 5px; }
+.subs p.snd { color: #d6dde0; font-style: italic; }
+#ui.touch-on .subs { width: min(56vw, 460px); bottom: max(104px, calc(env(safe-area-inset-bottom) + 90px)); }
+@media (max-height: 450px) { #ui.touch-on .subs p:nth-last-child(n+3) { display: none; } } /* short landscape phones: the newest two, clear of the crosshair */
+#ui.touch-on .subs p { font-size: 13px; }
+@media (orientation: portrait) { #ui.touch-on .subs { width: 90vw; bottom: max(250px, calc(env(safe-area-inset-bottom) + 236px)); } }
+/* text size (Settings > Text size sets --text): the HUD's words and the settings rows */
+:is(.subs, .callout, .banner, .objective, .report, .prompt, .tip, .wave, .coach, .status-tip) { zoom: var(--text, 1); }
+.set-row > span, .set-row > .tog { font-size: calc(1em * var(--text, 1)); }
+.set-row .seg button { font-size: calc(13px * var(--text, 1)); }
+.set-head { font-size: calc(12px * var(--text, 1)); }
+.set-row .seg { flex-wrap: wrap; justify-content: flex-end; }
+/* colour-blind markers: a kill adds a ring, a head shot a diamond (shape, not just colour) */
+.hitmark::after { content: ''; position: absolute; display: none; pointer-events: none; box-shadow: 0 0 2px #000, inset 0 0 2px #000; }
+body.cb-shapes .hitmark.kill::after { display: block; inset: 3px; border: 2px solid var(--mk-kill, #d42a1c); border-radius: 50%; }
+body.cb-shapes .hitmark.head::after { display: block; inset: 4px; border: 3px solid var(--mk-head, #ff3020); transform: rotate(45deg); }
+/* status icons: a mark per level (· ! !!) and a frame (none, dashed, square) besides pale / amber / red */
+.status span { color: var(--mk-st1, #d8d2c0); }
+.status span.l2 { color: var(--mk-st2, #e0a640); }
+.status span.l3 { color: var(--mk-st3, #e0503a); }
+body.cb-shapes .status span { position: relative; }
+body.cb-shapes .status span.l2 { border: 1.5px dashed currentColor; }
+body.cb-shapes .status span.l3 { border: 2px solid currentColor; border-radius: 4px; }
+body.cb-shapes .status span::after { position: absolute; right: -5px; bottom: -5px; min-width: 11px; height: 11px; padding: 0 1px; border-radius: 6px; background: #111; border: 1px solid currentColor; font: 800 9px/11px system-ui, sans-serif; text-align: center; color: currentColor; }
+body.cb-shapes .status span.l1::after { content: var(--st-cue1, '·'); }
+body.cb-shapes .status span.l2::after { content: var(--st-cue2, '!'); }
+body.cb-shapes .status span.l3::after { content: var(--st-cue3, '!!'); }
+/* reduce flashing: no pulsing status icon */
+body.reduce-flash .status span.l3 { animation: none; }

@@ -2,6 +2,7 @@
 // front of them, aims (not perfectly), fires, works the bolt, reloads, shouts the odd call-out, and
 // can be pulled down and killed. Far from the camera they think less often to save the phone's CPU.
 import * as THREE from 'three'
+import { flashK } from '../engine/accessui.ts'
 import { bus, at } from './events.ts'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
@@ -384,7 +385,7 @@ export class Squad {
     this.audio.play(s.post?.order === 'gun' ? 'mg' : 'rifle', { at: m, volume: 0.75, ref: 6, reverb: 0.25 })
     const fwd = this.v2.set(0, 0, -1).applyQuaternion(s.rifle.quaternion)
     this.puffs.burst(m, fwd, { count: 3, speed: 1.8, spread: 0.35, size: [0.1, 0.8], life: 1.8, alpha: 0.18, color: 0x6a6964, drag: 2.5, grav: 0.25 })
-    if (s.camDist < 14) { this.light.position.copy(m); this.light.intensity = 30 }
+    if (s.camDist < 14) { this.light.position.copy(m); this.light.intensity = 30 * flashK('muzzle') }
     // did it hit? better close up, worse in fog, better if they've been aiming at this one a while
     const d = s.pos.distanceTo(z.pos)
     const p = squadHitChance(d, s.skill, z.crawling) * s.fx.hitMul * nerveHit(s.nerve) * (s.person ? boost('marks', levelOf(s.person.skills.marks)) : 1) // Step 74: a Sharpshooter hits more, a shaken man less; Step 75: Marksmanship

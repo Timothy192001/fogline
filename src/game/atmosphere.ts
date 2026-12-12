@@ -3,6 +3,7 @@
 // All particles are drawn with GPU instancing / shaders: a handful of draw calls, no per-frame
 // allocations. Counts follow the quality tier.
 import * as THREE from 'three'
+import { flashK } from '../engine/accessui.ts'
 import { bus, NOISE } from './events.ts'
 import type { ConcreteTier } from '../engine/perf.ts'
 import { T, outsideHeight } from './map.ts'
@@ -259,12 +260,13 @@ export class Atmosphere {
       if (f.vy > 0) { f.y += f.vy * dt; f.vy -= 14 * dt } else f.y -= 1.2 * dt
       f.x += 0.6 * dt
       const lit = THREE.MathUtils.smoothstep(f.t, 0.8, 1.6) * (1 - THREE.MathUtils.smoothstep(f.t, f.life - 1.5, f.life))
-      const flick = 0.85 + Math.sin(this.time * 31) * 0.08 + Math.sin(this.time * 17) * 0.07
+      const calm = flashK('flare') // Step 92: Reduce flashing: dimmer, no flicker
+      const flick = (calm < 1 ? 0.85 : 0.85 + Math.sin(this.time * 31) * 0.08 + Math.sin(this.time * 17) * 0.07) * calm
       this.flareLight.position.set(f.x, f.y, f.z)
       this.flareLight.intensity = lit * flick * FLARE_POWER
       const p = new THREE.Vector3(f.x, f.y, f.z)
       this.flareGlow.set(0, p, 3, 3, 0, 0, lit * flick)
-      this.flareGlow.set(1, p, 40, 40, 0, 0, lit * 0.35)
+      this.flareGlow.set(1, p, 40, 40, 0, 0, lit * 0.35 * calm)
       this.flareGlow.mat.uniforms.uOpacity.value = 1
       // Step 96: its light falling through the fog (follows the smooth rise and fade, not the flicker)
       const gy = outsideHeight(f.x, f.z), hgt = Math.max(1, f.y - gy), B = FOGLIGHT.beams

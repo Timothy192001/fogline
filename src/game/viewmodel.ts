@@ -4,6 +4,7 @@
 // Also owns the gun "state machine": ammo, firing rate, working the bolt, reloading, swapping, and
 // all the hand-made animations (no animation files: positions are eased along small timelines).
 import * as THREE from 'three'
+import { flashK } from '../engine/accessui.ts'
 import { swingCurve, BAYONET_GUNS, type MeleeId } from './rules/melee.ts'
 import { buildBayonet, buildClub, buildSpade } from './meleemodels.ts'
 import { buildModPart } from './mods.ts'
@@ -1061,10 +1062,11 @@ export class ViewModel {
     // flash fades in two frames
     this.flashT += dt
     this.flash.visible = this.flashT < 0.05
-    ;(this.flash.material as THREE.MeshBasicMaterial).opacity = 1 - this.flashT / 0.05
+    const mf = flashK('muzzle') // Step 92: Reduce flashing
+    ;(this.flash.material as THREE.MeshBasicMaterial).opacity = (1 - this.flashT / 0.05) * mf
     this.flame.visible = this.flashT < 0.04
-    ;(this.flame.material as THREE.MeshBasicMaterial).opacity = 1 - this.flashT / 0.04
-    this.flashLight.intensity = Math.max(0, 6 * (1 - this.flashT / 0.07))
+    ;(this.flame.material as THREE.MeshBasicMaterial).opacity = (1 - this.flashT / 0.04) * mf
+    this.flashLight.intensity = Math.max(0, 6 * (1 - this.flashT / 0.07)) * mf
     this.flash.lookAt(this.camera.position)
     // sleeves: from each wrist to a shoulder behind and below the camera
     this.scene.updateMatrixWorld()

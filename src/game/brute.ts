@@ -64,6 +64,8 @@ export function buildArmour(c: Character): Record<ArmourId, Piece> | null {
 export class ArmourFalls {
   private falling: { p: Piece; v: THREE.Vector3; spin: THREE.Vector3; t: number; landed: boolean }[] = []
   private m = new THREE.Matrix4()
+  /** Step 92: a piece came off at `at` (world), hit along `dir` (the game bleeds it, by the Gore setting). */
+  onOff: ((at: THREE.Vector3, dir: THREE.Vector3) => void) | null = null
   constructor(private scene: THREE.Scene, private groundAt: (x: number, z: number) => number, private clang: (at: THREE.Vector3) => void) {}
 
   /** A piece comes off, thrown along `dir`. */
@@ -77,6 +79,7 @@ export class ArmourFalls {
     const v = dir.clone().setY(0).normalize().multiplyScalar(1.2 + Math.random()).add(new THREE.Vector3((Math.random() - 0.5) * 1.5, 2 + Math.random() * 1.5, (Math.random() - 0.5) * 1.5))
     this.falling.push({ p, v, spin: new THREE.Vector3(Math.random() * 8 - 4, Math.random() * 6 - 3, Math.random() * 8 - 4), t: 0, landed: false })
     this.clang(mesh.position)
+    this.onOff?.(mesh.position, dir)
   }
 
   /** Put every piece back on its bone (the zombie is being reused). */

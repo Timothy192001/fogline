@@ -3,6 +3,7 @@
 // of the action, which spin, bounce on the duckboards and mud, and lie where they land for a while.
 // (Smoke and the flash's light are combat.ts's.) Characters chat file.
 import * as THREE from 'three'
+import { flashK } from './accessui.ts'
 import { caseGeometry, gunMats, shellGeometry, type GunId } from '../game/guns.ts'
 import { flameTexture, flashTexture, KICK, type CaseKind } from '../game/viewmodel.ts'
 
@@ -100,7 +101,7 @@ export class GunFx {
     const on = this.flashT < FX.flashTime
     this.star.visible = this.flame.visible = on
     if (on) {
-      const k = 1 - this.flashT / FX.flashTime
+      const k = (1 - this.flashT / FX.flashTime) * flashK('muzzle') // Step 92: Reduce flashing
       ;(this.star.material as THREE.MeshBasicMaterial).opacity = k
       ;(this.flame.material as THREE.MeshBasicMaterial).opacity = k
       this.star.quaternion.copy(cam.quaternion)

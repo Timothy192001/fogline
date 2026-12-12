@@ -3,6 +3,7 @@
 // points along them (the glow), flickering for a moment. The light is the flamethrower's one fire light, borrowed
 // and turned blue-white while the arcs show: no new light, so no shader changes and no extra cost per pixel.
 import * as THREE from 'three'
+import { flashK } from '../engine/accessui.ts'
 import { COIL, bolt } from './rules/coil.ts'
 
 const MAX_LINKS = 10
@@ -87,7 +88,8 @@ export class CoilScene {
     if (on) {
       // re-jag a few times while showing, and flicker
       if ((this.jitter -= dt) <= 0) { this.jitter = 0.04; this.build() }
-      const f = (1 - this.t / COIL.show) * (0.6 + Math.random() * 0.4)
+      const calm = flashK('coil') // Step 92: Reduce flashing: dimmer, no flicker
+      const f = (1 - this.t / COIL.show) * (calm < 1 ? 0.8 * calm : 0.6 + Math.random() * 0.4)
       ;(this.lines.material as THREE.LineBasicMaterial).opacity = f
       ;(this.glow.material as THREE.PointsMaterial).opacity = f
       const [a, b] = this.links[0]

@@ -10,6 +10,8 @@ import { MUDBORN, bossDamage, bombGap, bombAt } from './rules/mudborn.ts'
 import { T, groundAt } from './map.ts'
 import type { Puffs } from './effects.ts'
 import type { Audio } from '../engine/audio.ts'
+import { settings, onSettings } from '../engine/settings.ts'
+import { goreFx } from './rules/gorefx.ts'
 
 /** Past this far from the camera, the light parts. */
 const LOD_FAR = 32
@@ -30,6 +32,8 @@ function noise(x: number, y: number, z: number): number {
   return l(l(l(c(0, 0, 0), c(1, 0, 0), u), l(c(0, 1, 0), c(1, 1, 0), u), v), l(l(c(0, 0, 1), c(1, 0, 1), u), l(c(0, 1, 1), c(1, 1, 1), u), v), w)
 }
 
+/** How far toward flesh the flesh patches go at full gore (Gore Reduced / Off: rules/gorefx.ts mudFlesh). */
+const MUD_FLESH = 0.7
 const MUD_DARK = new THREE.Color(0x2a2118), MUD = new THREE.Color(0x4a3a28), CLAY = new THREE.Color(0x6d5a40), FLESH = new THREE.Color(0x5e3b32)
 
 /** Lumpy mud over a shape: push each vertex out along its normal by noise, and colour it wet, dry or flesh. */
@@ -37,7 +41,9 @@ function mudify(g: THREE.BufferGeometry, amp: number, seed: number): THREE.Buffe
   g.computeVertexNormals()
   const p = g.attributes.position as THREE.BufferAttribute, n = g.attributes.normal as THREE.BufferAttribute
   const col = new Float32Array(p.count * 3)
-  const c = new THREE.Color()
+  // Step 92: kept to recolour live by the Gore setting: the mud alone, and how far each vertex moves toward the flesh
+  const mud = new Float32Array(p.count * 3), dF = new Float32Array(p.count * 3)
+  const c = new THREE.Color(), m = new THREE.Color()
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
     const big = noise(x * 1.7 + seed, y * 1.7, z * 1.7) - 0.5
@@ -46,11 +52,18 @@ function mudify(g: THREE.BufferGeometry, amp: number, seed: number): THREE.Buffe
     p.setXYZ(i, x + n.getX(i) * d, y + n.getY(i) * d, z + n.getZ(i) * d)
     const wet = noise(x * 2.3, y * 2.3 + seed, z * 2.3)
     c.copy(MUD).lerp(wet > 0.55 ? MUD_DARK : CLAY, Math.abs(wet - 0.55) * 1.6)
-    if (noise(x * 3 + 9, y * 3, z * 3 + seed) > 0.78) c.lerp(FLESH, 0.7) // the dead it's made of, showing through
-    c.multiplyScalar(0.85 + small * 0.4)
+    const shade = 0.85 + small * 0.4
+    m.copy(c).multiplyScalar(shade)
+    if (noise(x * 3 + 9, y * 3, z * 3 + seed) > 0.78) { // the dead it's made of, showing through
+      dF[i * 3] = (FLESH.r * shade - m.r); dF[i * 3 + 1] = (FLESH.g * shade - m.g); dF[i * 3 + 2] = (FLESH.b * shade - m.b)
+      c.lerp(FLESH, MUD_FLESH)
+    }
+    c.multiplyScalar(shade)
     col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b
+    mud[i * 3] = m.r; mud[i * 3 + 1] = m.g; mud[i * 3 + 2] = m.b
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  g.userData.mud = mud; g.userData.dF = dF
   g.computeVertexNormals()
   return g
 }
@@ -67,6 +80,20 @@ function merge(gs: THREE.BufferGeometry[]): THREE.BufferGeometry {
     let o = 0
     for (const g of parts) { arr.set(g.attributes[name].array as Float32Array, o); o += g.attributes[name].count * size }
     out.setAttribute(name, new THREE.BufferAttribute(arr, size))
+  }
+  // Step 92: the mud / flesh arrays too (per vertex, so through the index like toNonIndexed does)
+  if (gs.every((g) => g.userData.mud)) for (const key of ['mud', 'dF']) {
+    const arrs = gs.map((g) => {
+      const a = g.userData[key] as Float32Array
+      if (!g.index) return a
+      const idx = g.index.array, o = new Float32Array(idx.length * 3)
+      for (let i = 0; i < idx.length; i++) o.set(a.subarray(idx[i] * 3, idx[i] * 3 + 3), i * 3)
+      return o
+    })
+    const o = new Float32Array(arrs.reduce((n, a) => n + a.length, 0))
+    let at = 0
+    for (const a of arrs) { o.set(a, at); at += a.length }
+    out.userData[key] = o
   }
   return out
 }
@@ -233,6 +260,24 @@ export class Mudborn {
     this.wireLine.visible = false
     scene.add(this.wireLine)
     this.bombGeo = lump(0.32, 0.3, 0.32, false, 40, 0.08)
+    this.setGore(settings.gore)
+    onSettings((st) => this.setGore(st.gore))
+  }
+
+  private goreNow = ''
+  /** Step 92: how much flesh shows through the mud (Settings > Gore; rules/gorefx.ts), recoloured live. */
+  setGore(level: string): void {
+    if (level === this.goreNow) return
+    this.goreNow = level
+    const a = goreFx(level).mudFlesh
+    for (const g of [...this.parts.flatMap((p) => [p.hi, p.lo]), this.bombGeo]) {
+      const mud = g.userData.mud as Float32Array | undefined, dF = g.userData.dF as Float32Array | undefined
+      const col = g.attributes.color as THREE.BufferAttribute | undefined
+      if (!mud || !dF || !col || col.array.length !== mud.length) continue
+      const c = col.array as Float32Array
+      for (let i = 0; i < c.length; i++) c[i] = mud[i] + dF[i] * a
+      col.needsUpdate = true
+    }
   }
 
   /** Triangles near and far (the perf budget: under 60k near). */
@@ -258,7 +303,7 @@ export class Mudborn {
     this.root.visible = true
     this.root.rotation.set(0, 0, 0)
     this.place()
-    this.audio.play('roar', { at: this.root.position.clone().setY(this.y + 3), volume: 1, ref: 30, rate: 0.55 })
+    this.audio.play('roar', { at: this.root.position.clone().setY(this.y + 3), volume: 1, ref: 30, rate: 0.55, cap: 'mudRise' })
   }
 
   private place(): void {
@@ -311,7 +356,7 @@ export class Mudborn {
     if (!this.alive) return false
     this.hp -= bossDamage(amount, weak)
     this.hurtFlash = weak ? 1 : 0.4
-    this.puffs.burst(at, dir.clone().negate(), { count: weak ? 6 : 3, speed: weak ? 3 : 2, spread: 0.6, size: [0.08, 0.5], life: 0.9, alpha: 0.6, color: weak ? 0x8a4a20 : 0x3d3022, drag: 3, grav: -4 })
+    this.puffs.burst(at, dir.clone().negate(), { count: weak ? 6 : 3, speed: weak ? 3 : 2, spread: 0.6, size: [0.08, 0.5], life: 0.9, alpha: 0.6, color: weak && goreFx(settings.gore).bossIchor ? 0x8a4a20 : 0x3d3022, drag: 3, grav: -4 })
     if (this.hp <= 0) { this.die(); return true }
     return false
   }
@@ -329,7 +374,7 @@ export class Mudborn {
     this.t = 0
     this.snared = 0
     this.wireLine.visible = false
-    this.audio.play('roar', { at: this.root.position.clone().setY(this.y + 3), volume: 1, ref: 30, rate: 0.4 })
+    this.audio.play('roar', { at: this.root.position.clone().setY(this.y + 3), volume: 1, ref: 30, rate: 0.4, cap: 'mudDie' })
     this.onDead?.(this.x, this.z)
   }
 
@@ -432,7 +477,7 @@ export class Mudborn {
         this.armL.rotation.x = this.armR.rotation.x = -2.2 + Math.sin(k * 2) * 0.15
         if (k >= 1 && k - dt < 1) {
           this.onCall?.(this.x, this.z, C.count)
-          this.audio.play('roar', { at: this.handPos(), volume: 0.9, ref: 30, rate: 0.7 })
+          this.audio.play('roar', { at: this.handPos(), volume: 0.9, ref: 30, rate: 0.7, cap: 'mudCall' })
           for (let i = 0; i < 6; i++) this.mudSpray(2.5 + Math.random() * 3, 0.3)
         }
         if (k > C.turn) { this.turn = 0; this.state = 'stand'; this.t = 0 }

@@ -5,6 +5,7 @@
 import * as THREE from 'three'
 import type { Mudborn } from './mudborn.ts'
 import type { Audio } from '../engine/audio.ts'
+import { FLASH } from '../engine/access.ts'
 import { settings } from '../engine/settings.ts'
 import type { FpsPlayer } from '../engine/fps.ts'
 import { ViewModel } from './viewmodel.ts'
@@ -50,7 +51,7 @@ export class Combat {
   onCoil: ((from: THREE.Vector3, dir: THREE.Vector3) => void) | null = null
   private ray = new THREE.Raycaster()
   private walls: THREE.Object3D[]
-  private snap: { yaw: number; pitch: number; t: number } | null = null
+  private snap: { yaw: number; pitch: number; t: number; k: number } | null = null
   private wasAiming = false
   readonly muzzleLight = new THREE.PointLight(0xffb060, 0, 14, 1.6)
   /** Third person: the muzzle of the gun in the soldier's hands (world), instead of the view model's. */
@@ -117,7 +118,7 @@ export class Combat {
     nz.radius *= def.noiseMul ?? 1 // the muzzle cap (Step 44): heard from less far
     bus.emit('noise', nz)
     this.muzzleLight.position.copy(muzzle)
-    this.muzzleLight.intensity = def.fx.flash
+    this.muzzleLight.intensity = def.fx.flash * (settings.reduceFlashing ? FLASH.muzzle : 1) // Step 92
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
     // gun smoke (Characters chat): a fast grey jet out of the muzzle, then a slow cloud that grows and
     // hangs in the air, drifting up; the machine gun's builds up a little each round
@@ -320,7 +321,8 @@ export class Combat {
    * Returns the multiplier for this frame's look movement.
    */
   assist(dt: number, usingPad: boolean): number {
-    const on = settings.aimAssist && (this.touch || usingPad)
+    const k = settings.aimAssistStrength // Step 92: 0 off .. 1 full
+    const on = k > 0 && (this.touch || usingPad)
     const aiming = this.player.aiming
     let mult = 1
     if (on) {
@@ -339,19 +341,19 @@ export class Combat {
         const ang = Math.acos(THREE.MathUtils.clamp(d.dot(fwd) / dist, -1, 1))
         if (ang < bestA) { bestA = ang; bestP = p.clone() }
       }
-      if (bestP && bestA < 3.5 * DEG) mult = 0.55
-      if (aiming && !this.wasAiming && bestP && bestA < 8 * DEG) {
+      if (bestP && bestA < 3.5 * DEG) mult = 1 - 0.45 * k
+      if (aiming && !this.wasAiming && bestP && bestA < 8 * DEG * Math.min(1, 0.4 + k)) {
         // turn toward the target's chest, most of the way, over a fraction of a second
         const d = bestP.sub(o).normalize()
         const yaw = Math.atan2(-d.x, -d.z)
         const pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1))
-        this.snap = { yaw, pitch, t: 0.16 }
+        this.snap = { yaw, pitch, t: 0.16, k }
       }
     }
     this.wasAiming = aiming
     if (this.snap) {
       const s = this.snap
-      const k = Math.min(1, dt / s.t) * 0.75
+      const k = Math.min(1, dt / s.t) * 0.75 * s.k
       let dy = s.yaw - this.player.yaw
       dy = Math.atan2(Math.sin(dy), Math.cos(dy))
       this.player.yaw += dy * k

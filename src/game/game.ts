@@ -24,6 +24,8 @@ import { Input, type Controls } from '../engine/input.ts'
 import { FpsPlayer, FPS } from '../engine/fps.ts'
 import { PerfGovernor } from '../engine/perf.ts'
 import { settings, onSettings, getStored, setStored, updateSettings } from '../engine/settings.ts'
+import { flashK } from '../engine/accessui.ts'
+import { FLASH } from '../engine/access.ts'
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
@@ -1215,6 +1217,7 @@ export class Game {
     const st = this.stage
     this.combat.vm.setEnv(st.scene.environment, st.sun.position.clone().normalize(), st.sun.color, st.sun.intensity, st.hemi.color, st.hemi.groundColor, st.hemi.intensity, st.scene.environmentIntensity) // Characters: + the world's env strength
     this.combat.hud.more(this.ui)
+    this.combat.hud.subs.listen(this.audio, this.stage.camera) // Step 92: subtitles for key sounds
     this.mgs = new Emplacements(st.scene)
     { const k = DEFENCES.sockets.find((q) => !q.field)! // Step 80: the third gun, shown when placed
       this.defGun = new MountedGun(st.scene, k.x); this.defGun.root.visible = false; this.mgs.guns.push(this.defGun) }
@@ -1268,6 +1271,7 @@ export class Game {
     // Step 54: the Brute's armour falls off with a clang
     this.armourFalls = new ArmourFalls(st.scene, groundAt, (at) => this.audio.play('ping', { at: at.clone(), volume: 1, ref: 5, rate: 0.55 + Math.random() * 0.15 }))
     Zombie.falls = this.armourFalls
+    this.armourFalls.onOff = (at, dir) => this.combat.gore.plate(at, dir) // Step 92: blood by the Gore setting
     this.boss = new Mudborn(st.scene, this.combat.puffs, this.audio)
     this.combat.boss = this.boss
     this.horde.bossUp = () => this.boss.up
@@ -1439,7 +1443,7 @@ export class Game {
     bus.on('noise', (n) => this.horde.hear(n)) // Step 47: zombies listen
     bus.on('gasBurst', (b) => this.gas.add(b.at.x, b.at.y, b.at.z)) // Step 51: a Gasbag burst
     wireCues(bus, (n, o) => this.audio.play(n, { ...o, at: o.at && new THREE.Vector3(o.at.x, o.at.y, o.at.z) }), { ordersToday: () => this.state.mode === 'stand' && !!this.campaign && loadOrders(this.campaign.orders).length > 0 }) // Step 94: sounds for buys, drops, bursts, charges, building, HQ's telephone
-    bus.on('roar', (r) => this.audio.play('roar', { at: new THREE.Vector3(r.at.x, r.at.y, r.at.z), ref: 10, volume: 1, group: 'voice', rate: 0.85 })) // Step 54
+    bus.on('roar', (r) => this.audio.play('roar', { at: new THREE.Vector3(r.at.x, r.at.y, r.at.z), ref: 10, volume: 1, group: 'voice', rate: 0.85, cap: 'bruteRoar' })) // Step 54
     bus.on('knocked', (k) => { // Step 54: a Brute's charge flattens the player
       if (this.downed) return
       this.knockT = Math.max(this.knockT, k.secs)
@@ -1616,7 +1620,7 @@ export class Game {
     if (live) this.updateBurning(dt)
     this.coilFx.update(dt)
     this.updateSight()
-    if (this.coilFlash > 0) { this.coilFlash = Math.max(0, this.coilFlash - dt * 4); coilGlowMat().opacity = 0.55 + this.coilFlash * 0.45; coilGlowMat().color.setRGB(0.5 + this.coilFlash * 0.5, 0.78 + this.coilFlash * 0.22, 1) }
+    if (this.coilFlash > 0) { this.coilFlash = Math.max(0, this.coilFlash - dt * 4); const cf = this.coilFlash * flashK('coil'); coilGlowMat().opacity = 0.55 + cf * 0.45; coilGlowMat().color.setRGB(0.5 + cf * 0.5, 0.78 + cf * 0.22, 1) } // Step 92: Reduce flashing
     cb.hud.setGrenades(this.grenadeBag.count, GRENADES.kinds[this.grenadeBag.kind].name)
     this.updateTraps(dt)
     this.updateDefences(dt)
@@ -2238,7 +2242,7 @@ export class Game {
     const r = chain(zs.map((z, i) => ({ x: chests[i].x, y: chests[i].y, z: chests[i].z, alive: z.alive && z.c.root.visible })), o.x, o.y, o.z, dir.x, dir.y, dir.z, st)
     this.coilFx.fire(from, r.order.map((i) => chests[i]))
     this.coilFlash = 1
-    this.audio.play('zap', { at: from, volume: 1, ref: 6, rate: 1.5 + Math.random() * 0.2 })
+    this.audio.play('zap', { at: from, volume: 1, ref: 6, rate: 1.5 + Math.random() * 0.2, cap: 'coil' })
     r.order.forEach((i, n) => {
       const z = zs[i], c = chests[i]
       const push = n === 0 ? dir : new THREE.Vector3().subVectors(c, chests[r.order[n - 1]]).normalize()
@@ -2246,7 +2250,7 @@ export class Game {
       z.flinch = 1
       const at = { x: c.x, y: c.y, z: c.z }
       bus.emit('zombieHit', { kind: z.kind, part: 'torso', weapon: 'coil', by: 'player', result: z.alive ? 'hit' : 'kill', at, target: z.uid })
-      if (n < 3) this.audio.play('zap', { at: c, volume: 0.7, ref: 5, rate: 1.8 + Math.random() * 0.4 })
+      if (n < 3) this.audio.play('zap', { at: c, volume: 0.7, ref: 5, rate: 1.8 + Math.random() * 0.4, cap: 'coil' })
       if (!z.alive) {
         // fried: a puff of ash, and it crumbles into the mud
         this.combat.puffs.burst(c, new THREE.Vector3(0, 1, 0), { count: 6, speed: 0.9, spread: 0.8, size: [0.3, 1.1], life: 1.6, alpha: 0.35, color: 0x3a3632, drag: 1.2, grav: 0.1 })
@@ -2676,7 +2680,7 @@ export class Game {
       const r = sg.state.deliver(this.horde.wave)
       if (r === 'short') return `The wireless needs four parts: you have ${sg.state.carried}`
       if (r !== 'calling') return ''
-      this.audio.play('ring', { at: sg.phone.position, volume: 0.8, ref: 4 })
+      this.audio.play('ring', { at: sg.phone.position, volume: 0.8, ref: 4, cap: 'phone' })
       this.combat.hud.callout('Operator', SIGNAL.lines.phone.replace('Operator: ', ''))
       setTimeout(() => { if (sg.state.phase === 'calling') this.combat.hud.callout('Operator', SIGNAL.lines.calling.replace('Operator: ', '')) }, 7000)
       return 'The operator has the wireless'
@@ -2752,14 +2756,15 @@ export class Game {
         this.boltT = w.lightning[0] + Math.random() * (w.lightning[1] - w.lightning[0])
         this.bolt = 1
         const far = 0.4 + Math.random() * 0.6
-        setTimeout(() => this.audio.play('boom', { volume: 0.5 * (1.2 - far), rate: 0.35 + Math.random() * 0.1, group: 'ambience' }), 400 + far * 2600)
+        setTimeout(() => this.audio.play('boom', { volume: 0.5 * (1.2 - far), rate: 0.35 + Math.random() * 0.1, group: 'ambience', cap: 'thunder' }), 400 + far * 2600)
       }
     }
     if (this.bolt > 0) {
-      const k = this.bolt * (0.6 + 0.4 * Math.abs(Math.sin(this.bolt * 23)))
+      const calm = flashK('lightning') // Step 92: Reduce flashing: a soft swell and fade, no double flash
+      const k = calm < 1 ? Math.sin(Math.PI * (1 - this.bolt)) * calm : this.bolt * (0.6 + 0.4 * Math.abs(Math.sin(this.bolt * 23)))
       st.hemi.intensity *= 1 + 5 * k; st.sun.intensity *= 1 + 3 * k
       fog.color.lerp(LIGHTNING, k * 0.6)
-      this.bolt = Math.max(0, this.bolt - dt * 3.5)
+      this.bolt = Math.max(0, this.bolt - dt * (calm < 1 ? FLASH.lightningFade : 3.5))
     }
     if (st.scene.background instanceof THREE.Color) st.scene.background.copy(fog.color)
   }

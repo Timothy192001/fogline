@@ -1,6 +1,7 @@
 // The first-person player: walking (Elemental Bastions' move.ts physics), crouch, ladders, and the
 // camera feel (head bob, landing dip, recoil, shake). The weapon code adds recoil and reads `aiming`.
 import * as THREE from 'three'
+import { settings } from './settings.ts'
 import { makeMoveState, stepMove, type MoveState } from './move.ts'
 import { floorAt, ladderAt, slide, type Walkable } from './collide.ts'
 import type { Controls } from './input.ts'
@@ -73,7 +74,7 @@ export class FpsPlayer {
   }
 
   shake(amount: number): void {
-    this.trauma = Math.min(1, this.trauma + amount)
+    this.trauma = Math.min(1, this.trauma + amount * settings.shake) // Step 92: Settings > Screen shake
   }
 
   /** Vaulting (Fogline Step 13): a scripted hop from where you were to `vTo`, over `vTop`. */

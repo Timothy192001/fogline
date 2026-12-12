@@ -14,6 +14,7 @@ import type { Puffs } from './effects.ts'
 import { groundAt } from './map.ts'
 import { capParts, type PartId, type Piece } from './limbs.ts'
 import { FEET } from './reactions.ts'
+import { goreFx } from './rules/gorefx.ts'
 
 /** Tuning. Colours are deliberately dark: fresh blood is near black-red except where light hits it. */
 export const GORE = {
@@ -427,6 +428,15 @@ export class Gore {
     w.userData.owner = c.root
     const list: THREE.Object3D[] = c.root.userData.wounds ?? (c.root.userData.wounds = [])
     list.push(w)
+  }
+
+  /** Step 92: a Brute's plate shot off: blood where it was riveted into it (how much: rules/gorefx.ts by Gore). */
+  plate(at: THREE.Vector3, dir: THREE.Vector3): void {
+    const b = goreFx(this.level).plateBlood
+    if (b <= 0) return
+    const k = tierK() * b
+    this.drops.emit(at, dir, Math.round(24 * k), [1, 3.5], 0.6, [0.003, 0.011], 0.7)
+    this.puffs.burst(at, dir, { count: b > 0.5 ? 3 : 1, speed: 1.4, spread: 0.6, size: [0.05, 0.35], life: 0.7, alpha: 0.45 * b, color: 0x3a0606, drag: 4, grav: -1.5 })
   }
 
   /** Blood pooling under a body (deaths). */

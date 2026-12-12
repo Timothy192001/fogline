@@ -119,7 +119,7 @@ export class BarricadeLine {
       this.falls.push({ slot, t: -b * 0.12, from, to, spin: new THREE.Euler((Math.random() - 0.5) * 0.4, Math.random() * Math.PI, (Math.random() - 0.5) * 0.4), i })
     }
     this.fitCount()
-    this.audio.play('drag', { at: this.at(i), volume: 0.8, ref: 6 })
+    this.audio.play('drag', { at: this.at(i), volume: 0.8, ref: 6, cap: 'barricade' })
     this.audio.play('rip', { at: this.at(i), volume: 0.7, ref: 5, rate: 0.9 + Math.random() * 0.2 }) // Step 94: the sacking tears
     return true
   }

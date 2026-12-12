@@ -898,6 +898,21 @@ shaft. rules/night.ts `STAND_DAWN`: low warm light. At most 3 extra draws, only 
 fog, so it shortens a little while a wall arrives. Test: `fogline.fogLight.wallT = 8`, `.state`, `.tune` (live table),
 `fogline.generator.power.start()`, `fogline.atmo.launchFlare()`, `fogline.dawnT = 5`, `?mode=stand` + `fogline.nightT = 696`.
 
+**Accessibility (Step 92):** src/engine/access.ts (+test): option types, `ACCESS_DEFAULTS`, choices and ranges,
+`migrateSettings(raw, defaults)` (old `aimAssist:false` -> `aimAssistStrength:0`, unknown keys kept), tables `TEXT_SIZE`,
+`FLASH`, `MARK_COLOURS` (normal and Okabe-Ito), `STATUS_CUE`; `Settings` extends `AccessSettings`. engine/accessui.ts
+`startAccessUi()` (main.ts): `--text`, `--mk-*`, `--st-cue*` variables, body classes `cb-shapes`, `cb-colours`,
+`reduce-flash`; `flashK(kind)`. rules/subtitles.ts (+test): `SUBS`, `CAPTIONS` (by sound name or a `cap` id), `sideOf`,
+`soundLine`, `SubQueue`. game/subtitles.ts `Subtitles` (`.subs`, hud.subs): hooks `Audio.onPlay` (every play request,
+muted too; `PlayOpts.cap`) and bus gasBurst; while on, `hud.callout` goes there. `cap` ids in game.ts, mudborn.ts,
+crate.ts, gates.ts, barricades.ts, soundscape.ts. rules/gorefx.ts (+test) `GORE_FX` (plateBlood, mudFlesh, bossIchor,
+burnTongues, burnSize) used by `gore.plate()` (brute.ts `ArmourFalls.onOff`), `Mudborn.setGore()`, FlameScene. Live
+hooks: fps.ts shake x `settings.shake`; post.ts `uGrain` 0 with grain off; combat.ts `assist()` x strength; reduce
+flashing in lightning (game.ts), flares (atmosphere.ts), coil, barrage `add`, muzzle flash (combat, viewmodel, gunfx,
+squad), red status pulse. Test: `?test`, Settings > Accessibility > Subtitles, `fogline.raiseBoss()`,
+`fogline.combat.hud.callout('Pte Hardy','Here they come!')`, H / T keys, `fogline.boss.setGore('off')`. Step 94's new
+sounds have no captions yet (add rows to `CAPTIONS`).
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -994,6 +1009,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Accessibility: text sizes `TEXT_SIZE`, reduced-flash strengths `FLASH`, marker / status colours and marks `MARK_COLOURS`, `STATUS_CUE` (src/engine/access.ts); subtitle lines, timing and wording `SUBS`, `CAPTIONS` (src/game/rules/subtitles.ts); what each Gore level does to Brute plates, the Mudborn and burning bodies `GORE_FX` (src/game/rules/gorefx.ts).
 - Fog wall, Last Stand fog, beams and dawn: `FOGLIGHT` (src/game/rules/foglight.ts); Last Stand dawn colours: `STAND_DAWN` (src/game/rules/night.ts).
 - Music: how loud each layer is per scene, what brings the drums in and out, fade speed, extra tension, tempo, stingers: `MUSIC` (src/game/rules/music.ts); layer loudness, chords and drum pattern: `MUSIC_MIX` (src/game/music.ts).
 - New cue sounds (which sound, volume, pitch, reach, least gap; the dawn phone's delay): `CUES` (src/game/cues.ts); Signal Quest radio static: `RADIO` (src/game/signal.ts).

@@ -127,13 +127,13 @@ export class QuartermasterCrate {
       if (e === 'lost') this.audio.play('drag', { at, volume: 0.5, rate: 0.8, ref: 5 })
       if (e === 'slam') {
         this.audio.play('thud_wood', { at, volume: 1, rate: 0.8, ref: 8 })
-        this.audio.play('whistle', { volume: 0.55 })
+        this.audio.play('whistle', { volume: 0.55, cap: 'crateMove' })
       }
       if (e === 'moved') { this.place(); this.onMoved?.(CRATE.spots[st.spot].id) }
-      if (e === 'up') this.audio.play('drag', { at, volume: 0.6, rate: 0.7, ref: 5 })
+      if (e === 'up') this.audio.play('drag', { at, volume: 0.6, rate: 0.7, ref: 5, cap: 'crateUp' })
     }
     if (st.phase === 'rolling' && st.showing !== before) this.audio.play('clip', { at: this.root.position, volume: 0.25, rate: 1.5 + Math.random() * 0.3, ref: 4 })
-    if (st.phase === 'sinking' && st.t > 0.5 && st.t - dt <= 0.5) this.audio.play('gurgle', { at: this.root.position, volume: 1, rate: 0.45, ref: 8 })
+    if (st.phase === 'sinking' && st.t > 0.5 && st.t - dt <= 0.5) this.audio.play('gurgle', { at: this.root.position, volume: 1, rate: 0.45, ref: 8, cap: 'crateSink' })
     // the lid: open while rolling or offering, slammed shut otherwise
     const lidOpen = st.phase === 'rolling' || st.phase === 'offer'
     const target = lidOpen ? 1.95 : 0

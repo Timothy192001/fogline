@@ -77,7 +77,7 @@ export class Gates {
     const i = this.map.walk.boxes.indexOf(b.box)
     if (i >= 0) this.map.walk.boxes.splice(i, 1)
     const at = b.root.position.clone().setY(T.duck + 1)
-    this.audio.play('drag', { at, volume: 0.9, ref: 6 })
+    this.audio.play('drag', { at, volume: 0.9, ref: 6, cap: 'gate' })
   }
 
   update(dt: number): void {

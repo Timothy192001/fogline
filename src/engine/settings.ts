@@ -1,11 +1,14 @@
 // Player settings, saved on the device (localStorage). New for Fogline; the shape follows
 // Elemental Bastions' settings (quality presets, volumes, look sensitivity) minus everything samurai.
 
+import { ACCESS_DEFAULTS, migrateSettings, type AccessSettings } from './access.ts'
+
 export type Quality = 'auto' | 'low' | 'medium' | 'high'
 export type Gore = 'full' | 'reduced' | 'off'
 export type View = 'shoulder' | 'first'
 
-export interface Settings {
+/** Step 92: the accessibility options (access.ts) are part of it. */
+export interface Settings extends AccessSettings {
   quality: Quality
   gore: Gore
   /** Over the shoulder or first person (?fp in the address still starts in first person). */
@@ -19,8 +22,6 @@ export interface Settings {
   padSensitivity: number
   /** Over-the-shoulder camera on the left shoulder (Step 14). */
   leftShoulder: boolean
-  /** Light pull toward zombies while aiming (phones / controllers). */
-  aimAssist: boolean
   invertY: boolean
   /** Desktop key changes (action → key code); missing actions use the defaults in keymap.ts (Step 17). */
   keys: Record<string, string>
@@ -52,7 +53,6 @@ export const DEFAULTS: Settings = {
   touchSensitivity: 1,
   padSensitivity: 1,
   leftShoulder: false,
-  aimAssist: true,
   invertY: false,
   keys: {},
   stickRight: false,
@@ -67,6 +67,7 @@ export const DEFAULTS: Settings = {
   voiceVolume: 1,
   musicVolume: 0.6,
   ambienceVolume: 0.8,
+  ...ACCESS_DEFAULTS,
 }
 
 const KEY = 'fogline.settings.v1'
@@ -76,7 +77,7 @@ const listeners: Listener[] = []
 function load(): Settings {
   try {
     const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(KEY) : null
-    if (raw) return { ...DEFAULTS, ...(JSON.parse(raw) as Partial<Settings>) }
+    if (raw) return migrateSettings(JSON.parse(raw), DEFAULTS) // Step 92: checks the new keys, old Aim assist on/off
   } catch {
     /* private mode or bad JSON: use defaults */
   }

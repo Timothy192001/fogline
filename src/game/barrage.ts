@@ -4,6 +4,8 @@
 // spells between. The sound comes after the flash, as it would (soundscape.ts delays it by distance / 343 m/s).
 // One instanced mesh of camera-facing glows (one draw call); a fixed pool, nothing made while playing.
 import * as THREE from 'three'
+import { flashK } from '../engine/accessui.ts'
+import { FLASH } from '../engine/access.ts'
 import { Puffs } from './effects.ts'
 
 /** Tuning. */
@@ -101,6 +103,8 @@ export class Barrage {
   }
 
   private add(x: number, y: number, z: number, w: number, h: number, rgb: [number, number, number], peak: number, rise: number, tau: number, life: number, flick = 0.25, delay = 0): void {
+    const calm = flashK('shell') // Step 92: Reduce flashing: dimmer, slower to light, no flicker
+    if (calm < 1) { peak *= calm; rise = Math.max(rise, FLASH.shellRise); flick = 0 }
     let gl = this.glows.find((q) => !q.on)
     if (!gl) gl = this.glows.reduce((a, b) => (a.t / a.life > b.t / b.life ? a : b)) // steal the most faded
     Object.assign(gl, { on: true, x, y, z, w, h, r: rgb[0], g: rgb[1], b: rgb[2], peak, t: -delay, rise, tau, life, flick })

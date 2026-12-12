@@ -1,7 +1,7 @@
 # Fogline progress
 Plan: FOGLINE_MASTER_PLAN.md
 Branch: claude/fogline-plan (cloud session; merge into main when Timothy is happy)
-Next up: Step 90: HUD pass (Steps 94 and up partly done in parallel: see rows)
+Next up: Step 90: HUD pass (Steps 92 and up partly done in parallel: see rows)
 
 | Step | Title | Status | Commit | Note |
 |---|---|---|---|---|
@@ -96,7 +96,7 @@ Next up: Step 90: HUD pass (Steps 94 and up partly done in parallel: see rows)
 | 89 | Hold the Line extras | DONE | see git log | rules/daily.ts (+test: mulberry32, seed from the date, separate streams for crate / drops / rounds and gas / fog; same date and inputs roll the same 20 crate guns, another date differs, frame rate can't change picks) and rules/runs.ts (+test: top ten, daily bests per date, Start at round 10 unlocked at round 20 reached, 4000 Pay); save gets `runs` and `daily`. Mode screen: Daily Challenge (always Hot Sector) and Start at round 10 cards; Records page: Top ten and daily bests; end card rows. Headless: ?daily=2026-12-11 twice rolled the same 8 crate guns, fog x1.03, gas on round 7; another date differed. Not seeded: where each zombie walks in (map has no randomness to seed) |
 | 90 | HUD pass | TODO | | |
 | 91 | Menus | TODO | | |
-| 92 | Accessibility | TODO | | |
+| 92 | Accessibility | NEEDS PHONE TEST | see git log | PHONE: turn Subtitles on, Text size Largest and Colour-blind Shapes + colours, play two waves sideways: subtitles shouldn't cover the crosshair or buttons, and the markers should be easy to tell apart. Settings > Accessibility: subtitles for call-outs and key sounds (speaker, and the side a sound came from), colour-blind hit markers (kill ring, head diamond) and status-icon marks, text size, aim assist strength (slider), screen shake, film grain, reduce flashing (flares, lightning, Storm Coil, shell bursts, muzzle flash); Gore now covers Brute plates, the Mudborn and burning bodies; old saved settings read in. Tests: access, subtitles, gorefx. Headless: settings page upright / sideways, save and reload, subtitles, markers, larger text, flare with reduce flashing off / on, Mudborn colours live. Not done: a burned body leaving no blood pool (the burn isn't known once it dies); Largest text can push the banner over the objective line (Step 90) |
 | 93 | Phone layout pass | TODO | | |
 | 94 | Sounds for the new systems | DONE | see git log | 11 code-made sounds in sfx.ts (chime, buzz, rip, grind, pickup, burst, gasbag, static, fuse, build, medal) + cues.ts (+test) playing bus-driven ones; not-enough-Pay buzzes everywhere (trap and mine buys were silent); audit of every listed action in HANDOFF (most already had sounds). Audio download unchanged: 1.98 MB (176 files), under 3 MB. Headless (Hold + ?mode=stand): every new sound decodes; chime, pickup, Gasbag burst, rip, static, grind, buzz, medal, fuse, dawn ring, build all played on their events; no console errors. Merged before Steps 90-93 (independent of them) |
 | 95 | Music that follows the fight | NEEDS PHONE TEST | see git log | PHONE: play a wave with Music at about 70%: drums should come in when many zombies are close, nothing should cut in or out suddenly, and the Music slider should change all of it. rules/music.ts (+test: smooth, no flicker, stingers, pause, game over) picks five layer levels (bed, calm, tense, fight, boss) with capped fade speeds and on/off hysteresis for the fight layer; music.ts plays code-made Web Audio layers + original round start / end stingers through the mixer's music bus; the recorded loop follows the bed level. Headless (Hold + Last Stand): largest layer change 0.033 per 0.25 s, stingers at wave start / end, fight in with the crowd, boss up and out, tense in the small hours; no console errors |
@@ -105,7 +105,7 @@ Next up: Step 90: HUD pass (Steps 94 and up partly done in parallel: see rows)
 | 98 | Balance and bug bash | TODO | | |
 | 99 | Tests and docs | TODO | | |
 | 100 | Release candidate (no deploy) | TODO | | |
-Done: 92/100
+Done: 93/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.

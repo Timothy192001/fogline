@@ -5,6 +5,7 @@
 // The world is drawn into the buffer exactly as it would be drawn to the screen (same ACES curve, same sRGB
 // colours, same blending of fire, smoke and rain), so with the effects at zero the picture is unchanged.
 import * as THREE from 'three'
+import { settings } from './settings.ts'
 
 export type PostTier = 'low' | 'medium' | 'high'
 
@@ -283,7 +284,7 @@ export class Post {
     u.tBloom.value = mips[0].texture
     u.uBloom.value = POST.bloom
     u.uVignette.value = POST.vignette
-    u.uGrain.value = POST.grain
+    u.uGrain.value = settings.filmGrain ? POST.grain : 0 // Step 92: Settings > Film grain
     u.uGrade.value = POST.grade
     u.uTime.value = this.time
     u.uAspect.value = target.width / target.height

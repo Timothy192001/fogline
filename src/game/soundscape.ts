@@ -165,7 +165,7 @@ export class Soundscape {
     this.barrage?.shell(at, near)
     if (this.barrage && d < BARRAGE.geyser) this.barrage.geyser(at, near)
     this.later.push({ t: this.barrage ? d / 343 : 0, go: () => {
-      this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5 })
+      this.audio.play('boom', { at, ref: 60 + near * 60, volume: 0.6 + near * 0.4, group: 'ambience', reverb: 0.5, cap: 'shellBurst' })
       bus.emit('noise', { at: { x: at.x, y: at.y, z: at.z }, radius: NOISE.shell[0], loudness: NOISE.shell[1], source: 'shell' })
       if (near > 0.7) onBoom?.((near - 0.7) * 0.4)
     } })
@@ -174,7 +174,7 @@ export class Soundscape {
   /** A grenade (Step 40): the flash and the bang at once (it's close), and a big noise for the zombies. */
   grenade(at: THREE.Vector3, d: number): void {
     this.barrage?.grenade(at)
-    this.audio.play('boom', { at, ref: 25, volume: 1, group: 'effects', reverb: 0.45, rate: 1.25 })
+    this.audio.play('boom', { at, ref: 25, volume: 1, group: 'effects', reverb: 0.45, rate: 1.25, cap: 'grenadeBlast' })
     bus.emit('noise', { at: { x: at.x, y: at.y, z: at.z }, radius: GRENADES.noise[0], loudness: GRENADES.noise[1], source: 'grenade' })
     void d
   }

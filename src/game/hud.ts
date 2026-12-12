@@ -3,6 +3,8 @@
 export type Mark = 'hit' | 'kill' | 'head'
 import { STATUS_TIP, type StatusIcon, type StatusId } from './rules/status.ts'
 import { stripMarks } from './rules/compass.ts'
+import { Subtitles } from './subtitles.ts'
+import { settings } from '../engine/settings.ts'
 
 /** Step 72: original simple pictograms (24x24, drawn in the HUD's thin line). */
 const ICON: Record<StatusId, string> = {
@@ -69,12 +71,17 @@ export class Hud {
     this.reportEl = document.createElement('div')
     this.reportEl.className = 'report'
     ui.append(this.hurtEl, this.waveEl, this.bannerEl, this.hpEl, this.reportEl)
+    this.subs = new Subtitles(ui)
   }
+
+  /** Step 92: the subtitle lines (call-outs go there while Settings > Subtitles is on). */
+  subs!: Subtitles
 
   private callEl: HTMLElement | null = null
   private callT = 0
   /** A soldier shouts something: shown bottom-left for a few seconds. */
   callout(who: string, text: string): void {
+    if (settings.subtitles && this.subs) { this.subs.say(who, text); return } // Step 92: one place for every line
     if (!this.callEl) {
       this.callEl = document.createElement('div')
       this.callEl.className = 'callout'
@@ -311,6 +318,7 @@ export class Hud {
       this.bannerT -= dt
       if (this.bannerT <= 0) this.bannerEl.classList.remove('on')
     }
+    this.subs?.tick(dt)
     if (this.callT > 0) {
       this.callT -= dt
       if (this.callT <= 0) this.callEl?.classList.remove('on')

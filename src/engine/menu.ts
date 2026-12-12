@@ -22,7 +22,7 @@ const ROWS: Row[] = [
   { kind: 'slider', key: 'touchSensitivity', label: 'Touch look speed', min: 0.3, max: 2.5, step: 0.05 },
   { kind: 'slider', key: 'padSensitivity', label: 'Controller look speed', min: 0.3, max: 2.5, step: 0.05 },
   { kind: 'toggle', key: 'leftShoulder', label: 'Camera on left shoulder' },
-  { kind: 'toggle', key: 'aimAssist', label: 'Aim assist' },
+  { kind: 'slider', key: 'aimAssistStrength', label: 'Aim assist strength', min: 0, max: 1, step: 0.05 },
   { kind: 'toggle', key: 'invertY', label: 'Invert look' },
   { kind: 'toggle', key: 'haptics', label: 'Vibration' },
   { kind: 'slider', key: 'masterVolume', label: 'Master volume', min: 0, max: 1, step: 0.05 },
@@ -31,6 +31,14 @@ const ROWS: Row[] = [
   { kind: 'slider', key: 'musicVolume', label: 'Music', min: 0, max: 1, step: 0.05 },
   { kind: 'slider', key: 'ambienceVolume', label: 'Ambience', min: 0, max: 1, step: 0.05 },
   { kind: 'toggle', key: 'showFps', label: 'Show FPS' },
+  // Step 92: accessibility (engine/access.ts; each applies at once)
+  { kind: 'head', label: 'Accessibility' },
+  { kind: 'toggle', key: 'subtitles', label: 'Subtitles (speech and key sounds)' },
+  { kind: 'choice', key: 'textSize', label: 'Text size', options: [['normal', 'Normal'], ['large', 'Large'], ['largest', 'Largest']] },
+  { kind: 'choice', key: 'colourBlind', label: 'Colour-blind markers', options: [['off', 'Off'], ['shapes', 'Shapes'], ['colours', 'Shapes + colours']] },
+  { kind: 'slider', key: 'shake', label: 'Screen shake', min: 0, max: 1, step: 0.05 },
+  { kind: 'toggle', key: 'filmGrain', label: 'Film grain' },
+  { kind: 'toggle', key: 'reduceFlashing', label: 'Reduce flashing lights' },
 ]
 
 /** Phone-only rows (Step 17). */

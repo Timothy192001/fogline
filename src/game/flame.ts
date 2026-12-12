@@ -3,6 +3,8 @@
 // you fire, and the biggest knot of burning zombies otherwise). Two instanced draws, one light; nothing made while playing.
 import * as THREE from 'three'
 import { Quads, flameTexture } from './fires.ts'
+import { goreFx } from './rules/gorefx.ts'
+import { settings } from '../engine/settings.ts'
 
 const STREAM = 90
 const BODY = 36
@@ -77,9 +79,10 @@ export class FlameScene {
     // burning bodies: three tongues each, nearest first
     let m = 0
     const near = burning.slice().sort((a, b) => a.distanceToSquared(cam) - b.distanceToSquared(cam)).slice(0, BODY / 3)
-    for (const p of near) for (let i = 0; i < 3; i++) {
+    const gx = goreFx(settings.gore) // Step 92: Gore Reduced / Off: fewer, smaller flames on a burning body
+    for (const p of near) for (let i = 0; i < gx.burnTongues; i++) {
       const t = (this.time * 1.6 + i / 3 + p.x * 0.37) % 1
-      const w = (0.55 - t * 0.3), h = 0.8 + t * 0.4
+      const w = (0.55 - t * 0.3) * gx.burnSize, h = (0.8 + t * 0.4) * gx.burnSize
       this.m4.compose(this.v.set(p.x + Math.sin(i * 2.1 + this.time * 3) * 0.15, p.y + 0.5 + t * 1.3, p.z + Math.cos(i * 2.1) * 0.15), this.q, this.s.set(w, h, 1))
       this.body.mesh.setMatrixAt(m, this.m4)
       this.body.col.setXYZW(m, 1, 0.62 - t * 0.4, 0.22 - t * 0.2, Math.sin(Math.PI * Math.min(1, t * 1.15)))
