@@ -1,7 +1,7 @@
 # Genre progress
 Plan: GENRE_MASTER_PLAN.md
 Branch: claude/genre
-Next up: 0.2 Save the plan
+Next up: 0.4 HANDOFF section
 
 ## Baseline (Step 0.1, Dec 12 2026, main at aec73ac)
 - npm run check: exit 0. npm test: 87/87 test files passed. npm run build: exit 0 (entry chunk index 1,425.30 kB / 444.00 kB gzip; blight mode chunk 260.13 kB).
@@ -10,3 +10,82 @@ Next up: 0.2 Save the plan
 - Fogline plan (PROGRESS.md): 86/100; Step 86 NEEDS PHONE TEST; Steps 87 (Difficulty), 88, 89 and on are TODO, so the R4 gate for Phases D, E and F is CLOSED.
 - Blighthold (BLIGHTHOLD_PROGRESS.md): 28/130; Step 120 TODO, so the E9 hook is CLOSED.
 - Realism chat (REALISM_PROGRESS.md, claude/realism): Stages 1-3 merged into main. Do not redo its stages.
+
+## Steps
+| Step | Title | Status | Commit | Note |
+|---|---|---|---|---|
+| 0.1 | Pull and baseline | DONE | 5f15179 |  |
+| 0.2 | Save the plan | DONE | 9d6eae9 |  |
+| 0.3 | Progress file | DONE | this commit | 74 rows |
+| 0.4 | HANDOFF section | TODO |  |  |
+| A1 | Mode registry and routes | TODO |  |  |
+| A2 | Shared save keys | TODO |  |  |
+| A3 | Era packs | TODO |  |  |
+| A4 | Shared world clock | TODO |  |  |
+| A5 | Shared crowd renderer | TODO |  |  |
+| A6 | Genre perf and phone checks | TODO |  |  |
+| A7 | Phase A gate | TODO |  |  |
+| B1 | Intensity | TODO |  |  |
+| B2 | Pacing states | TODO |  |  |
+| B3 | Omens | TODO |  |  |
+| B4 | Director in the simulator | TODO |  |  |
+| B5 | Director debug overlay | TODO |  |  |
+| B6 | Phase B gate | TODO |  |  |
+| C1 | Holdfast shell | TODO |  |  |
+| C2 | Ridgeway blockout | TODO |  |  |
+| C3 | Survivors as data | TODO |  |  |
+| C4 | Jobs and the daily tick | TODO |  |  |
+| C5 | Morale | TODO |  |  |
+| C6 | Building: Plan camera and grid | TODO |  |  |
+| C7 | Facilities (first set) | TODO |  |  |
+| C8 | Walls, gates and defences | TODO |  |  |
+| C9 | Recruits and the roster | TODO |  |  |
+| C10 | Scavenging runs | TODO |  |  |
+| C11 | Territory, outposts and Blight Nests | TODO |  |  |
+| C12 | Swarm schedule | TODO |  |  |
+| C13 | Night and Nightrunners | TODO |  |  |
+| C14 | Modern weapon pack and zombies | TODO |  |  |
+| C15 | Research | TODO |  |  |
+| C16 | Leaders | TODO |  |  |
+| C17 | Holdfast campaign loop, saves and screens | TODO |  |  |
+| C18 | Phase C gate | TODO |  |  |
+| D1 | Endure mode switch | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D2 | Needs with four levels | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D3 | Heat map | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D4 | Wounds by facing and infection | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D5 | Red Night | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D6 | World events | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D7 | Building and base | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D8 | Loot that runs out | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D9 | Stragglers | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D10 | Endure HUD and day screen | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D11 | End and score | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D12 | Endure in the simulator | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| D13 | Phase D gate | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E1 | Chronicle rules and save | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E2 | Chapter flow | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E3 | WW1 chapter from existing content | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E4 | WW2 map: Valmont Crossroads | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E5 | WW2 weapons | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E6 | WW2 dead | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E7 | WW2 chapter | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E8 | Modern chapter from Holdfast | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E9 | Medieval chapter (Blighthold) hook | TODO |  | also needs BLIGHTHOLD_PROGRESS.md Step 120 not TODO (TODO on Dec 12) |
+| E10 | Listener scenes | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E11 | Shards and unlocks | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E12 | Chronicle balance in the simulator | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E13 | Chronicle screens pass | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| E14 | Phase E gate | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| F1 | Era Rounds | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| F2 | Director in Hold the Line | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| F3 | Director in Last Stand nights | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| F4 | Director in Endure, Holdfast and Chronicle arrivals | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| F5 | Omens everywhere | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| F6 | Phase F gate | TODO |  | gate closed on Dec 12 (Fogline 87-89 TODO); Phase D/E/F waits |
+| G1 | Music and sound hooks | TODO |  |  |
+| G2 | Accessibility for new UI | TODO |  |  |
+| G3 | Performance pass | TODO |  |  |
+| G4 | Balance | TODO |  |  |
+| G5 | Docs | TODO |  |  |
+| G6 | Final gate | TODO |  |  |
+Done: 3/74
