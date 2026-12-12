@@ -62,3 +62,20 @@ assert.ok(Math.abs(fails / 4000 - JOBS.scavenger.riskPerDay!) < 0.015, `risk ${f
 assert.ok(Math.abs(inj / fails - UPKEEP.risk.injured) < 0.1 && Math.abs(lost / fails - UPKEEP.risk.lost) < 0.06)
 assert.equal(Math.round(daysLeft(newColony([a, b], { food: 6 })).food), 3)
 console.log('holdfast colony tests passed')
+// C15 research: Gardening feeds more; Antiviral cures a fresh bite for medicine
+{
+  const { newColony, dayTick } = await import('./colony.ts')
+  const { rollSurvivor } = await import('./people.ts')
+  const { seeded } = await import('../../director/director.ts')
+  const mk = () => { const a = rollSurvivor(seeded(7)); a.job = 'farmer'; a.traits = []; a.modern = []; const c = newColony([a], { food: 10, medicine: 2 }); c.farms = 1; return c }
+  const c0 = mk(), c1 = mk()
+  dayTick(c0, () => 0.99); dayTick(c1, () => 0.99, { farmAdd: 0.5 })
+  assert.equal(Math.round((c1.stock.food - c0.stock.food) * 100) / 100, 0.5)
+  const c2 = mk(); c2.people[0].infected = 0.2
+  const rep = dayTick(c2, () => 0.99, { antiviral: { below: 0.35, medicine: 1 } })
+  assert.equal(c2.people[0].infected, 0); assert.ok(rep.some((l) => /antiviral/.test(l)))
+  const c3 = mk(); c3.people[0].infected = 0.6
+  dayTick(c3, () => 0.99, { antiviral: { below: 0.35, medicine: 1 } })
+  assert.ok(c3.people[0].infected > 0.6, 'too late for the antiviral')
+  console.log('colony research ok')
+}

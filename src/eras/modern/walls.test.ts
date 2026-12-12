@@ -36,7 +36,7 @@ assert.equal(repairCost(r), 2)
 assert.equal(repair(r, 20), 20); assert.equal(r.hp, 420)
 assert.ok(Math.abs(repair(r, 500) - 30) < 1e-9); assert.equal(r.hp, 600); assert.equal(repairCost(r), 0)
 // unlocks and traps
-assert.equal(tierUnlocked('barrier', { buildings: [], research: [] }), false); assert.equal(tierUnlocked('barrier', { buildings: ['workshop'], research: [] }), true)
+assert.equal(tierUnlocked('barrier', { buildings: [], research: [] }), false); assert.equal(tierUnlocked('barrier', { buildings: ['workshop'], research: [] }), false); assert.equal(tierUnlocked('barrier', { buildings: ['workshop'], research: ['betterwalls'] }), true)
 assert.equal(tierUnlocked('concrete', { buildings: ['workshop'], research: [] }), false); assert.equal(tierUnlocked('concrete', { buildings: [], research: ['fortification'] }), true)
 assert.equal(trapSlow(true, false), 0.5); assert.ok(Math.abs(trapSlow(false, true) - 0.3) < 1e-9); assert.ok(Math.abs(trapSlow(true, true) - 0.15) < 1e-9)
 console.log('holdfast wall tests passed')

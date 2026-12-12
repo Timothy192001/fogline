@@ -1851,3 +1851,5 @@ Things Tim can change easily (genre):
 - src/eras/modern/deadui.ts DEAD_LOOK: which modern bodies each group of the dead wears (civ / riot / bloater / crawler) and how many of the near-body pool each special group keeps. recipes/genre/modern/*.json: the 15 modern people (their "modern" section: tint, top, legs, vest, shoes colours, grime); rebuild with tools/genre/forge_modern.py (FAR there = the far level's triangle share).
 - src/eras/modern/recruits.ts RECRUIT.models: which modern survivor bodies the colony wears.
 - src/eras/modern/townfight.ts THROW_PICK_SEC: how long to hold the throw button to switch between pipe bomb, molotov and lure (a tap throws).
+- src/eras/modern/research.ts RESEARCH_FX: Gardening's extra food per farmer, how fresh a bite the Antiviral still cures (and its medicine), Fortification's gate multiplier. (RESEARCH / RESEARCH_COST there: the nodes and their costs.)
+- src/eras/modern/turrets.ts TURRET (auto-turret range, rate, damage, health, rounds per ammo) and townfight.ts TURRET_LOOK (gun height, how far its shots are heard); buildings.ts turret (its cost: 5 materials stands in for the plan's 3 materials + 2 parts).

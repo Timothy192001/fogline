@@ -11,6 +11,7 @@ import { modernGun, modernMelee, MODERN_THROWN, lurePulls, molotovBurn, type Mod
 import { nextGun, pickThrown, fireWear, launch, fly, blast, type Kit, type Flying } from './kit.ts'
 import { KIND_MIX, SPECIAL, pickKind, screechStep, hitShare, grab } from './specials.ts'
 import { WORKSHOP } from '../../game/rules/workshop.ts'
+import { TURRET, newTurret, turretStep, type Turret } from './turrets.ts'
 import type { DeadId } from './dead.ts'
 import { FIGHT, newGunner, trigger, startReload, tickGunner, shotDamage, swing, blowLands, roundsLeft, newHealth, stepHealth, type Gunner, type Health } from './fight.ts'
 import { populate, stepDead, hear, rayDead, rayBoxes, meleeDead, hurtDead, stepClear, makeDead, goTo, alive, PLAYER_HP, type Dead, type Rect2 } from './deadsim.ts'
@@ -37,6 +38,9 @@ export interface FightHost {
   onKill?(d: Dead): void
   /** C14: what you carry (guns, melee, thrown things, knives). */
   kit: Kit
+  /** C15: the finished auto-turrets (centre of each) and whether the colony has power. */
+  turrets?(): { x: number; z: number }[]
+  powered?(): boolean
   /** C14: a Bloater burst at (x, z): the walls near it take damage (the swarm's walls). */
   blast?(x: number, z: number): number
 }
@@ -61,6 +65,7 @@ export class TownFight {
   private lures: { x: number; z: number; t: number; next: number; mesh: THREE.Mesh }[] = []
   private booms: { mesh: THREE.Mesh; t: number }[] = []
   private screamT = new Map<number, { t: number }>()
+  private guns = new Map<string, { t: Turret; g: THREE.Group; barrel: THREE.Object3D; flashT: number }>()
   private stunT = 0
   private throwHold = 0
   private picked = false
@@ -340,7 +345,39 @@ export class TownFight {
       if (b.t > 0.3) { b.mesh.removeFromParent(); this.booms.splice(i, 1) }
     }
     this.boomMat.opacity = this.booms.length ? Math.max(0, 0.8 - this.booms[0].t * 3) : 0.8
+    this.stepTurrets(dt)
     return dmg
+  }
+
+  /** C15: each finished, powered auto-turret shoots the nearest of the dead in range (ammo from the colony). */
+  private stepTurrets(dt: number): void {
+    const spots = this.h.turrets?.() ?? []
+    const keys = new Set(spots.map((s) => `${s.x},${s.z}`))
+    for (const [k, v] of this.guns) if (!keys.has(k)) { v.g.removeFromParent(); this.guns.delete(k) }
+    if (!spots.length) return
+    const powered = this.h.powered?.() ?? false
+    const targets = this.dead.filter(alive)
+    for (const s of spots) {
+      const k = `${s.x},${s.z}`
+      let v = this.guns.get(k)
+      if (!v) {
+        const g = new THREE.Group(), barrel = new THREE.Group()
+        const mat = this.throwMat.pipebomb
+        const head = new THREE.Mesh(this.throwGeo, mat); head.scale.setScalar(3)
+        const tube = new THREE.Mesh(this.throwGeo, mat); tube.scale.set(0.8, 0.8, 9); tube.position.z = 0.55
+        barrel.add(head, tube); barrel.position.y = TURRET_LOOK.y
+        g.add(barrel); g.position.set(s.x, 0, s.z)
+        this.h.root.add(g); this.t.later(() => g.removeFromParent())
+        v = { t: newTurret(s.x, s.z), g, barrel, flashT: 0 }
+        this.guns.set(k, v)
+      }
+      const uid = turretStep(v.t, dt, targets, this.h.colony.stock, powered)
+      v.barrel.rotation.y = v.t.yaw
+      if (uid === null) continue
+      const d = targets.find((q) => q.uid === uid)!
+      if (hurtDead(d, TURRET.damage)) this.killed(d); else this.view.flinch(d)
+      hear(this.dead, s.x, s.z, TURRET_LOOK.noiseM)
+    }
   }
 
   /** Debug (?debug, the number keys): one of each kind, 12 m in front of (x, z) facing `yaw` (camera yaw). */
@@ -463,6 +500,9 @@ export class TownFight {
 
   get living(): number { return this.dead.filter(alive).length }
 }
+
+/** Tim: the turret's gun height on its block (m) and how far its shots are heard. */
+export const TURRET_LOOK = { y: 3.25, noiseM: 30 }
 
 /** Tim: hold the throw button this long (s) to pick the next thing to throw instead of throwing. */
 export const THROW_PICK_SEC = 0.45

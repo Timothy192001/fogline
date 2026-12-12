@@ -81,6 +81,8 @@ export interface DayMods {
   healAll?: boolean
   /** Most of each supply the colony can store (storage). */
   cap?: number
+  /** C15 research: extra food per working farmer (Gardening); fresh bites cured for medicine (Antiviral). */
+  farmAdd?: number; antiviral?: { below: number; medicine: number }
 }
 
 export function dayTick(c: Colony, rnd: () => number, o: DayMods = {}): string[] {
@@ -106,8 +108,8 @@ export function dayTick(c: Colony, rnd: () => number, o: DayMods = {}): string[]
     report.push(`${s.name} brought back ${got.join(', ')}`)
   }
   const farmers = working('farmer').slice(0, c.farms * UPKEEP.farmersPerFarm)
-  for (const s of farmers) { const n = (JOBS.farmer.food ?? 0) + survivorEffects(s).farmAdd; c.stock.food = round2(c.stock.food + n) }
-  if (farmers.length) report.push(`The garden gave ${round2(farmers.reduce((t, s) => t + (JOBS.farmer.food ?? 0) + survivorEffects(s).farmAdd, 0))} food`)
+  for (const s of farmers) { const n = (JOBS.farmer.food ?? 0) + survivorEffects(s).farmAdd + (o.farmAdd ?? 0); c.stock.food = round2(c.stock.food + n) }
+  if (farmers.length) report.push(`The garden gave ${round2(farmers.reduce((t, s) => t + (JOBS.farmer.food ?? 0) + survivorEffects(s).farmAdd + (o.farmAdd ?? 0), 0))} food`)
   for (const s of working('builder')) c.buildPts += (JOBS.builder.buildPts ?? 0) * survivorEffects(s).buildMul
   c.researchPts += working('researcher').length * (JOBS.researcher.researchPts ?? 0)
   const mechanics = working('mechanic')
@@ -142,6 +144,9 @@ export function dayTick(c: Colony, rnd: () => number, o: DayMods = {}): string[]
   // 3. infection and wounds that kill (rolls you can name)
   const slow = medics.length ? (JOBS.medic.infectionSlow ?? 1) : 1
   for (const s of [...c.people]) {
+    if (s.infected > 0 && o.antiviral && s.infected <= o.antiviral.below && c.stock.medicine >= o.antiviral.medicine) {
+      c.stock.medicine = round2(c.stock.medicine - o.antiviral.medicine); s.infected = 0; report.push(`${s.name}'s bite was treated in time (antiviral)`)
+    }
     if (s.infected > 0) {
       s.infected = Math.min(1, s.infected + UPKEEP.infectionPerDay * slow * (o.infectionMul ?? 1))
       if (s.infected >= 1) { kill(c, s, 'turned'); report.push(`${s.name} turned`); continue }

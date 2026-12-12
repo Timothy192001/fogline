@@ -11,6 +11,7 @@ import { swarmWarning, prowlersTonight, HOLD, type Swarm } from './swarms.ts'
 import { newSiege, siegeStep, wallBoxes, openPiles, killedAt, upgradeWall, repairWall, nextTier, bunkStep, doorOf, sleepersPer, SIEGE, type Siege, type WallSeg, type Bunk } from './siege.ts'
 import { makeDead, goTo, alive, type Dead } from './deadsim.ts'
 import { swarmKind, bloaterWalls } from './specials.ts'
+import { researchFx } from './research.ts'
 import { WALLS, repairCost } from './walls.ts'
 import { HOLDFAST, entries, type Side } from './ridgeway.ts'
 import { calendarOf, swarmOver, type HoldfastSave } from './campaign.ts'
@@ -115,6 +116,9 @@ export class SwarmRun {
 
   update(dt: number, clock: number, o: { night: boolean; playing: string }): void {
     const h = this.hourOf(clock)
+    // C15 Fortification: the gate is twice as strong (its damage keeps its share)
+    const gm = researchFx(this.h.save.research.done).gateMul
+    for (const g of this.siege.segs) if (g.tier === 'gate' && g.max < WALLS.gate.hp * gm) { const k = g.hp / g.max; g.max = WALLS.gate.hp * gm; g.hp = g.max * k; this.drawWalls() }
     // the swarm due now walks in
     const due = this.cal.find((s) => !this.done.has(s.index) && h >= s.at)
     if (due && (!this.current || this.current.swarm !== due)) this.start(due)

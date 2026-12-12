@@ -93,3 +93,47 @@ export function buildingAllowed(id: BuildingId, o: { leader: LeaderId | null; re
 
 /** Make someone leader: only a Pillar. Returns false if not allowed. */
 export function canLead(standing: string): boolean { return standing === 'pillar' }
+
+// ---- What finished research does (C15) ----
+/** Tim: the research effects that are numbers. gardening: extra food a day per working farmer; antiviral: a bite
+ *  this fresh (infection share, about 1 game day) is cured, for 1 medicine; fortification: the gate's health x. */
+export const RESEARCH_FX = { gardeningFood: 0.5, antiviralBelow: 0.35, antiviralMedicine: 1, gateMul: 2 }
+
+export interface ResearchFx {
+  /** Generators can be built (Power). */
+  generators: boolean
+  farmAdd: number
+  barrier: boolean
+  concrete: boolean
+  gateMul: number
+  /** The Radio Mast can be built (Radio Network); its warnings come 4 h sooner. */
+  radioMast: boolean
+  antiviral: boolean
+  turrets: boolean
+  /** The pickup: rucksacks don't slow you on runs. */
+  pickup: boolean
+}
+
+export function researchFx(done: readonly string[]): ResearchFx {
+  const has = (id: ResearchId) => done.includes(id)
+  return {
+    generators: has('power'), farmAdd: has('gardening') ? RESEARCH_FX.gardeningFood : 0,
+    barrier: has('betterwalls'), concrete: has('fortification'), gateMul: has('fortification') ? RESEARCH_FX.gateMul : 1,
+    radioMast: has('radionet'), antiviral: has('antiviral'), turrets: has('turrets'), pickup: has('vehicles'),
+  }
+}
+
+/** The research screen's view of one node: done, being researched (points so far), open to start, or locked (why). */
+export function nodeState(s: ResearchState, id: ResearchId): { state: 'done' | 'current' | 'open' | 'locked'; why?: string; points?: number; cost: number } {
+  const cost = costOf(id)
+  if (s.done.includes(id)) return { state: 'done', cost }
+  if (s.current === id) return { state: 'current', points: s.points, cost }
+  const c = canResearch(s, id)
+  return c.ok ? { state: 'open', cost } : { state: 'locked', why: c.why, cost }
+}
+
+/** Days to finish the current node at `perDay` points (Infinity with none). */
+export function daysLeft(s: ResearchState, perDay: number): number {
+  if (!s.current) return 0
+  return perDay > 0 ? Math.ceil((costOf(s.current) - s.points) / perDay) : Infinity
+}

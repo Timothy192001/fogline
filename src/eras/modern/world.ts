@@ -10,6 +10,8 @@ import { buildBlockout } from './blockout.ts'
 import { TownLights } from './lights.ts'
 import { PlanMode } from './planui.ts'
 import { Roster } from './roster.ts'
+import { ResearchScreen } from './researchui.ts'
+import { researchFx } from './research.ts'
 import { Crew } from './crew.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
 import { newCampaign, type HoldfastSave } from './campaign.ts'
@@ -51,6 +53,7 @@ export class HoldfastWorld {
   deadBoxes: Box[] = []
   private fixedBoxes: Box[]
   readonly roster: Roster
+  readonly research: ResearchScreen
   readonly crew: Crew
   /** Who you play (Fogline's 'play as someone else'). */
   playing = 'You'
@@ -107,6 +110,7 @@ export class HoldfastWorld {
       root: this.root, ui, renderer: app.stage.renderer, tier: app.tier, colony: this.save.colony, outposts: this.save.outposts, nests: this.save.nests,
       heat: this.heat, rnd: Math.random, say: (l) => this.toast(l), onKill: (d) => this.onKill(d),
       kit: this.save.kit, blast: (x, z) => this.swarm.blast(x, z),
+      turrets: () => this.save.placed.filter((p) => p.id === 'turret' && p.done).map((p) => ({ x: p.x, z: p.z })), powered: () => this.save.colony.power,
     }, t)
     this.night = new NightWatch({
       root: this.root, save: this.save, dead: this.fight.dead, segs: () => this.swarm.siege.segs, rnd: Math.random, say: (l) => this.toast(l),
@@ -116,7 +120,7 @@ export class HoldfastWorld {
     this.plan = new PlanMode({
       camera: app.stage.camera, canvas: app.host.canvas, ui, root: this.root, save: this.save, touch: app.input.touch,
       areas: () => [HOLDFAST.yard, ...this.fight.outpostAreas()], from: () => ({ x: this.player.pos.x, z: this.player.pos.z }),
-      onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse(); if (this.roster) this.roster.btn.hidden = open },
+      onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse(); if (this.roster) this.roster.btn.hidden = open; if (this.research) this.research.btn.hidden = open },
       onChange: () => this.refreshBoxes(),
       walls: { tap: (x, z) => this.swarm.tapWall(x, z), act: (a) => this.swarm.wallAct(a) },
     }, t)
@@ -142,10 +146,16 @@ export class HoldfastWorld {
       playAs: (name) => this.playAs(name),
       onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse() },
     }, t)
+    this.research = new ResearchScreen({
+      ui, state: () => this.save.research,
+      sources: () => ({ researchers: this.save.colony.people.filter((p) => p.job === 'researcher' && p.injured < 60).length, schools: this.save.outposts.filter((o) => o === 'school').length, bench: this.save.placed.some((p) => p.id === 'bench' && p.done), power: this.save.colony.power }),
+      onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse() },
+    }, t)
     this.crew.sync(this.save.colony.people, this.playing)
     this.scav = new Scavenging({
       root: this.root, colony: this.save.colony, heat: this.heat, seed: Math.floor(Math.random() * 1e6),
       me: () => this.save.colony.people.find((p) => p.name === this.playing), say: (l) => this.toast(l),
+      pickup: () => researchFx(this.save.research.done).pickup,
       gotGun: (w) => { const id = lootGun(this.save.kit, w); return id ? `a ${modernGun(id).name.toLowerCase()}` : null },
     }, t)
     for (const sp of this.scav.spots) this.fixedBoxes.push({ minX: sp.x - 0.45, maxX: sp.x + 0.45, minZ: sp.z - 0.45, maxZ: sp.z + 0.45, top: 0.8 })
@@ -174,7 +184,7 @@ export class HoldfastWorld {
     const c = input.read(dt)
     if (c.pause && !this.pause.isOpen) { this.pause.open(); input.enabled = false; input.releaseMouse() }
     this.crew.update(dt, this.app.stage.camera)
-    if (this.roster.isOpen) return
+    if (this.roster.isOpen || this.research.isOpen) return
     if (this.plan.active) { this.plan.update(dt); this.fightStep(dt, c, false); this.survivor.update(dt * 0.5, this.player); return }
     const live = this.ready && !this.pause.isOpen && input.locked
     if (live) this.player.update(dt, c)

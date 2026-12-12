@@ -57,7 +57,7 @@ const words: Record<string, RegExp> = {
   bunkhouse: /^Beds: 4/, garden: /^Garden/, raintanks: /^Rain Tanks/, kitchen: /^Kitchen/, infirmary: /^Infirmary/, workshop: /^Workshop:/,
   watchtower: /^Watchtower/, storage: /^Storage: room for 60/, generator: /^Generator/, radiomast: /^Radio Mast/, bench: /^Research Bench/,
   workshop2: /^Workshop II/, sniperroost: /^Sniper Roost/, trainingyard: /^Training Yard/, fieldclinic: /^Field Clinic/, marketstall: /^Market Stall/,
-  greenhouse: /^Greenhouse: \+3 food/, armoury: /^Armoury/, barracks: /^Barracks: 6 more beds/,
+  greenhouse: /^Greenhouse: \+3 food/, turret: /^Auto-turret/, armoury: /^Armoury/, barracks: /^Barracks: 6 more beds/,
 }
 for (const id of BUILDING_IDS) {
   // build it from nothing with build points alone

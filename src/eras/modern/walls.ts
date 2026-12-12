@@ -10,7 +10,7 @@ export const WALLS = {
   tiers: {
     fence: { name: 'Fence', materials: 2, hp: 200 },
     sandbag: { name: 'Sandbags', materials: 4, hp: 600 },
-    barrier: { name: 'Barrier', materials: 6, hp: 1200, needsBuilding: 'workshop' },
+    barrier: { name: 'Barrier', materials: 6, hp: 1200, needsBuilding: 'workshop', needsResearch: 'betterwalls' },
     concrete: { name: 'Concrete', materials: 10, hp: 2500, needsResearch: 'fortification' },
   } as Record<WallTier, { name: string; materials: number; hp: number; needsBuilding?: string; needsResearch?: string }>,
   gate: { name: 'Gate', materials: 6, hp: 600, fortifiedMul: 2 },

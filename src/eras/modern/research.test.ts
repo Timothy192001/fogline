@@ -48,3 +48,20 @@ assert.equal(buildingAllowed('radiomast', { leader: null, research: [], power: f
 assert.ok(buildingAllowed('bunkhouse', { leader: null, research: [], power: false }))
 assert.ok(canLead('pillar')); assert.equal(canLead('resident'), false)
 console.log('research ok')
+import { researchFx, nodeState, daysLeft, RESEARCH_FX } from './research.ts'
+{
+  const fx0 = researchFx([])
+  assert.equal(fx0.generators, false); assert.equal(fx0.farmAdd, 0); assert.equal(fx0.gateMul, 1)
+  const fx = researchFx(['power', 'gardening', 'betterwalls', 'fortification', 'radionet', 'antiviral', 'turrets', 'vehicles'])
+  assert.ok(fx.generators && fx.barrier && fx.concrete && fx.radioMast && fx.antiviral && fx.turrets && fx.pickup)
+  assert.equal(fx.farmAdd, RESEARCH_FX.gardeningFood); assert.equal(fx.gateMul, RESEARCH_FX.gateMul)
+  const s = newResearch()
+  assert.equal(nodeState(s, 'power').state, 'open')
+  assert.equal(nodeState(s, 'firearms').state, 'locked')
+  startResearch(s, 'power'); addPoints(s, 15)
+  assert.deepEqual(nodeState(s, 'power'), { state: 'current', points: 15, cost: 40 })
+  assert.equal(daysLeft(s, 10), 3); assert.equal(daysLeft(s, 0), Infinity)
+  addPoints(s, 25)
+  assert.equal(nodeState(s, 'power').state, 'done')
+  console.log('research effects ok')
+}

@@ -27,7 +27,8 @@ assert.equal(nextTier(s0), 'sandbag')
 const stock = { materials: 5 }
 assert.ok(upgradeWall(s0, stock, { buildings: [], research: [] }).ok); assert.equal(stock.materials, 1); assert.equal(s0.max, 600)
 assert.equal(upgradeWall(s0, { materials: 99 }, { buildings: [], research: [] }).ok, false, 'barrier needs a workshop')
-assert.ok(upgradeWall(s0, { materials: 99 }, { buildings: ['workshop'], research: [] }).ok)
+assert.equal(upgradeWall(s0, { materials: 99 }, { buildings: ['workshop'], research: [] }).ok, false, 'barrier needs Better Walls research too')
+assert.ok(upgradeWall(s0, { materials: 99 }, { buildings: ['workshop'], research: ['betterwalls'] }).ok)
 s0.hp = s0.max / 2
 const r = repairWall(s0, { materials: 9 }); assert.ok(r.ok && r.cost === 3); assert.equal(s0.hp, s0.max)
 assert.equal(repairWall(s0, { materials: 9 }).ok, false)

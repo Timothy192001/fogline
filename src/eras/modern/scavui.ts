@@ -27,6 +27,8 @@ export interface ScavHost {
   searched?: readonly string[]
   /** C14: a rifle or shotgun brought home becomes a gun you own; returns its name (or null if nothing new). */
   gotGun?(what: 'rifle' | 'shotgun'): string | null
+  /** C15 Vehicles: the pickup carries the rucksacks (they no longer slow you). */
+  pickup?(): boolean
 }
 
 export class Scavenging {
@@ -80,7 +82,7 @@ export class Scavenging {
 
   get rucksack(): Supply | null { return rucksackOf(this.carried) }
   /** Movement share while carrying (a rucksack is heavy). */
-  get slow(): number { return this.rucksack ? 1 - SCAVENGE.rucksackSlow : 1 }
+  get slow(): number { return this.rucksack && !this.h.pickup?.() ? 1 - SCAVENGE.rucksackSlow : 1 }
 
   /** Hold USE (`held`) beside `s` for `dt`. Returns the line to show when a search finishes. */
   search(s: Spot, held: boolean, crouched: boolean, dt: number, lootMul = 1): string | null {

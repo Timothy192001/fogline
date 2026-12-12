@@ -1,10 +1,11 @@
 // Holdfast buildings (genre plan C7) and the placing rules (C6's grid): costs in materials (M), build points (BP),
 // upkeep, workers, footprint (m). Effects are read by the daily tick and morale. Plain code: no three, no page.
+import { researchFx, RESEARCH_FX } from './research.ts'
 import type { Colony, DayMods } from './colony.ts'
 import { MORALE, type ColonyFacts } from './morale.ts'
 
 export type BuildingId = 'bunkhouse' | 'garden' | 'raintanks' | 'kitchen' | 'infirmary' | 'workshop' | 'watchtower' | 'storage' | 'generator' | 'radiomast' | 'bench'
-  | 'workshop2' | 'sniperroost' | 'trainingyard' | 'fieldclinic' | 'marketstall' | 'greenhouse' | 'armoury' | 'barracks'
+  | 'turret' | 'workshop2' | 'sniperroost' | 'trainingyard' | 'fieldclinic' | 'marketstall' | 'greenhouse' | 'armoury' | 'barracks'
 
 export interface BuildingDef {
   name: string; materials: number; medicine?: number; bp: number; needsPower?: boolean; needsResearch?: string; needsLeader?: string
@@ -21,9 +22,11 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   workshop: { name: 'Workshop', materials: 10, bp: 60, w: 6, d: 4, does: 'repairs, tier 2 crafting' },
   watchtower: { name: 'Watchtower', materials: 8, bp: 40, w: 2, d: 2, does: 'see swarms 40 m sooner, +5 morale' },
   storage: { name: 'Storage', materials: 6, bp: 30, w: 4, d: 4, does: '+50% stock caps' },
-  generator: { name: 'Generator', materials: 12, bp: 60, w: 2, d: 2, does: 'power 10; 2 fuel a day; noise heat 3 an hour' },
-  radiomast: { name: 'Radio Mast', materials: 10, bp: 50, w: 2, d: 2, needsPower: true, does: 'recruit calls; swarm warnings 4 hours sooner' },
+  generator: { name: 'Generator', materials: 12, bp: 60, w: 2, d: 2, needsResearch: 'power', does: 'power 10; 2 fuel a day; noise heat 3 an hour' },
+  radiomast: { name: 'Radio Mast', materials: 10, bp: 50, w: 2, d: 2, needsPower: true, needsResearch: 'radionet', does: 'recruit calls; swarm warnings 4 hours sooner' },
   bench: { name: 'Research Bench', materials: 12, bp: 60, w: 4, d: 2, needsPower: true, does: 'research' },
+  // research buildings (Step C15): 3 materials + 2 parts in the plan; parts are not a supply here, so 5 materials
+  turret: { name: 'Auto-turret', materials: 5, bp: 40, w: 2, d: 2, needsPower: true, needsResearch: 'turrets', does: 'shoots the dead within 26 m; uses ammo' },
   // leader buildings (Step C16)
   workshop2: { name: 'Workshop II', materials: 12, bp: 60, w: 6, d: 4, needsLeader: 'foreman', does: 'repairs +50%' },
   sniperroost: { name: 'Sniper Roost', materials: 14, bp: 80, w: 2, d: 2, needsLeader: 'foreman', needsResearch: 'leader', does: 'a covered tower with a scoped rifle' },
@@ -127,7 +130,8 @@ export const BUILDING_DAY = { infirmaryHeal: 1.5, workshopRepair: 4, workshop2Re
 export function buildingDay(c: Colony, placed: Placed[], o: { research?: readonly string[] } = {}): { mods: DayMods; report: string[]; repairPts: number; xpMul: number } {
   const f = buildingFacts(placed)
   const has = (id: BuildingId) => count(placed, id) > 0
-  const mods: DayMods = { cap: f.storageCap }
+  const fx = researchFx(o.research ?? [])
+  const mods: DayMods = { cap: f.storageCap, farmAdd: fx.farmAdd, antiviral: fx.antiviral ? { below: RESEARCH_FX.antiviralBelow, medicine: RESEARCH_FX.antiviralMedicine } : undefined }
   const report: string[] = []
   let repairPts = 0, xpMul = 1
   const people = c.people.length
@@ -143,6 +147,7 @@ export function buildingDay(c: Colony, placed: Placed[], o: { research?: readonl
   if (f.generators) report.push(c.power ? `Generator: power on (${f.generators * BUILD.generator.fuelPerDay} fuel a day)` : 'Generator: no fuel, no power')
   if (f.radio) report.push(c.power ? 'Radio Mast: listening for survivors and swarms' : 'Radio Mast: silent without power')
   if (f.research) report.push(c.power ? 'Research Bench: working' : 'Research Bench: dark without power')
+  if (has('turret')) report.push(c.power ? `Auto-turret: ${count(placed, 'turret')} guarding the yard (they use ammo)` : 'Auto-turret: silent without power')
   if (f.greenhouses) { mods.foodAdd = f.greenhouses * BUILD.greenhouseFood; report.push(`Greenhouse: +${mods.foodAdd} food`) }
   if (f.barracks) report.push(`Barracks: ${f.barracks * 6} more beds, cramped (${MORALE.lasting.perBarracks} morale)`)
   if (has('trainingyard')) { xpMul = 1.25; report.push('Training Yard: +25% skill experience') }
