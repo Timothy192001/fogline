@@ -1,5 +1,5 @@
 {
- "date": "2026-12-12T16:27:36.136Z",
+ "date": "2026-12-12T16:34:33.547Z",
  "cycles": 5,
  "playMs": 8000,
  "before": {
@@ -11,7 +11,7 @@
   {
    "inside": {
     "geometries": 66,
-    "textures": 106,
+    "textures": 107,
     "nodes": 90
    },
    "after": {
@@ -23,7 +23,7 @@
   {
    "inside": {
     "geometries": 66,
-    "textures": 106,
+    "textures": 105,
     "nodes": 90
    },
    "after": {
@@ -58,7 +58,7 @@
   },
   {
    "inside": {
-    "geometries": 67,
+    "geometries": 66,
     "textures": 112,
     "nodes": 90
    },

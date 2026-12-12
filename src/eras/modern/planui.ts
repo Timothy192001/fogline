@@ -34,7 +34,7 @@ export interface PlanHost {
   /** Where Plan mode starts (the player). */
   from?: () => { x: number; z: number }
   /** The yard's wall pieces (C12): a tap near one picks it; Upgrade / Repair act on it. */
-  walls?: { tap(x: number, z: number): string | null; act(a: 'upgrade' | 'repair'): string }
+  walls?: { tap(x: number, z: number): string | null; act(a: 'upgrade' | 'repair' | 'light'): string }
 }
 
 export class PlanMode {
@@ -97,7 +97,7 @@ export class PlanMode {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-b],[data-a]')
       if (!el) return
       if (el.dataset.b) { this.setWallMode(false); this.pick(el.dataset.b as BuildingId) }
-      if (this.wallMode && this.h.walls && (el.dataset.a === 'rotate' || el.dataset.a === 'build')) { this.say(this.h.walls.act(el.dataset.a === 'rotate' ? 'upgrade' : 'repair')); return }
+      if (this.wallMode && this.h.walls && (el.dataset.a === 'rotate' || el.dataset.a === 'build' || el.dataset.a === 'cancel')) { this.say(this.h.walls.act(el.dataset.a === 'rotate' ? 'upgrade' : el.dataset.a === 'build' ? 'repair' : 'light')); return }
       if (el.dataset.a === 'rotate') { this.rot = this.rot ? 0 : 1; if (this.ghostAt) this.place(this.ghostAt.x, this.ghostAt.z) }
       if (el.dataset.a === 'build') this.confirm()
       if (el.dataset.a === 'cancel') this.cancel()
@@ -180,9 +180,11 @@ export class PlanMode {
 
   private setWallMode(on: boolean): void {
     this.wallMode = on
-    const r = this.panel.querySelector<HTMLElement>('[data-a=rotate]'), b = this.panel.querySelector<HTMLElement>('[data-a=build]')
+    const q = (a: string) => this.panel.querySelector<HTMLElement>(`[data-a=${a}]`)
+    const r = q('rotate'), b = q('build'), c = q('cancel')
     if (r) r.textContent = on ? 'Upgrade' : 'Turn'
     if (b) b.textContent = on ? 'Repair' : 'Build'
+    if (c) c.textContent = on ? 'Light' : 'Cancel'
   }
 
   /** A tap on the ground: a wall piece there is picked (C12); an unfinished building there becomes the target;

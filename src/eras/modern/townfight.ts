@@ -50,6 +50,8 @@ export class TownFight {
   readonly health: Health = newHealth()
   readonly clear: Partial<Record<BlockId, number>> = {}
   kills = 0
+  /** An extra HUD line (the night's Pursuit). */
+  note = ''
   /** Seconds since you last fired or swung (the body faces the camera while this is short). */
   sinceAct = 99
   private flash: THREE.Mesh
@@ -95,11 +97,11 @@ export class TownFight {
   get gunDef() { return modernGun(this.gun) }
 
   /** One frame. `live`: you are playing (not in a menu, Plan mode or the roster). Returns true when you went down. */
-  update(dt: number, c: Controls, o: { live: boolean; player: FpsPlayer; cam: THREE.Camera; boxes: readonly (Rect2 & { top: number })[]; night: boolean; survivor: Survivor }): boolean {
+  update(dt: number, c: Controls, o: { live: boolean; player: FpsPlayer; cam: THREE.Camera; boxes: readonly (Rect2 & { top: number })[]; night: boolean; survivor: Survivor; lit?: (x: number, z: number) => boolean }): boolean {
     const p = o.player, px = p.pos.x, pz = p.pos.z
     const def = this.gunDef
     // the dead move and swing
-    const hits = stepDead(this.dead, dt, { px, pz, visible: o.live, night: o.night, speedMul: walkerSpeedMul(o.night), boxes: o.boxes, rnd: this.h.rnd })
+    const hits = stepDead(this.dead, dt, { px, pz, visible: o.live, night: o.night, speedMul: walkerSpeedMul(o.night), boxes: o.boxes, rnd: this.h.rnd, lit: o.lit })
     let dmg = 0
     for (const x of hits) dmg += x.damage
     if (this.nests.update(dt, px, pz) && o.live) dmg += TERRITORY.gasDps * dt
@@ -127,7 +129,7 @@ export class TownFight {
     stepClear(this.clear, this.dead, dt, BLOCK_IDS, rectOf)
     this.view.update(dt, this.dead, px, pz, o.cam)
     const hp = Math.round(this.health.hp), bars = Math.round(hp / 10)
-    this.hud.textContent = `Health ${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}\n${def.name} ${this.gunner.reloadT > 0 ? 'reloading' : `${this.gunner.mag}/${def.mag}`} · ${roundsLeft(this.gunner, this.h.colony.stock.ammo)} spare`
+    this.hud.textContent = `Health ${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}\n${def.name} ${this.gunner.reloadT > 0 ? 'reloading' : `${this.gunner.mag}/${def.mag}`} · ${roundsLeft(this.gunner, this.h.colony.stock.ammo)} spare${this.note ? `\n${this.note}` : ''}`
     this.hud.style.whiteSpace = 'pre'
     this.dot.style.display = o.live ? '' : 'none'
     this.hud.style.display = o.live || !this.h.ui.querySelector('.genre-plan:not([hidden])') ? '' : 'none'

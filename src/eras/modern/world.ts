@@ -15,6 +15,8 @@ import { radioAnswer, recruit, modelFor } from './recruits.ts'
 import { newCampaign, type HoldfastSave } from './campaign.ts'
 import { TownFight } from './townfight.ts'
 import { SwarmRun } from './swarmui.ts'
+import { NightWatch } from './nightui.ts'
+import { gainStanding, STANDING } from './people.ts'
 import { PLAYER_HP } from './deadsim.ts'
 import { OUTPOST } from './outposts.ts'
 import { buildingFacts } from './buildings.ts'
@@ -40,6 +42,8 @@ export class HoldfastWorld {
   save: HoldfastSave
   readonly fight: TownFight
   readonly swarm: SwarmRun
+  readonly night: NightWatch
+  private readonly handV = new THREE.Vector3()
   /** Colliders the dead use (the gate is shut to them). */
   deadBoxes: Box[] = []
   private fixedBoxes: Box[]
@@ -97,7 +101,11 @@ export class HoldfastWorld {
     this.save = newCampaign(Math.floor(Math.random() * 1e9))
     this.fight = new TownFight({
       root: this.root, ui, renderer: app.stage.renderer, tier: app.tier, colony: this.save.colony, outposts: this.save.outposts, nests: this.save.nests,
-      heat: this.heat, rnd: Math.random, say: (l) => this.toast(l), onKill: (d) => this.swarm.killed(d),
+      heat: this.heat, rnd: Math.random, say: (l) => this.toast(l), onKill: (d) => this.onKill(d),
+    }, t)
+    this.night = new NightWatch({
+      root: this.root, save: this.save, dead: this.fight.dead, segs: () => this.swarm.siege.segs, rnd: Math.random, say: (l) => this.toast(l),
+      safe: (x, z) => this.fight.nearOutpost(x, z),
     }, t)
     this.swarm = new SwarmRun({ root: this.root, ui, save: this.save, dead: this.fight.dead, rnd: Math.random, say: (l) => this.toast(l), changed: () => this.refreshBoxes() }, t)
     this.plan = new PlanMode({
@@ -166,7 +174,7 @@ export class HoldfastWorld {
     const want = box ? 'SEARCH' : near ? 'BUILD' : here?.check.ok ? 'CLAIM' : ''
     if (want !== this.useFor) { this.useFor = want; input.showUse(!!want, want || 'USE') }
     if (near && c.useHeld) this.plan.hammer(near, dt)
-    if (box) { const line = this.scav.search(box, c.useHeld, this.player.crouching, dt); if (line) this.toast(line) }
+    if (box) { const line = this.scav.search(box, c.useHeld, this.player.crouching, dt, NightWatch.rewards(isNight(this.clock), this.inYard()).loot); if (line) this.toast(line) }
     if (want === 'CLAIM' && c.use && here) this.fight.claim(here.block)
     const home = this.scav.dropOff(px, pz, this.fight.lockers())
     if (home) this.toast(home)
@@ -195,7 +203,11 @@ export class HoldfastWorld {
     if (!this.fight.view.ready) return
     this.swarm.update(dt, this.clock, { night: isNight(this.clock), playing: this.playing })
     if (this.swarm.talking) this.hud.hidden = true
-    const down = this.fight.update(dt, c, { live, player: this.player, cam: this.app.stage.camera, boxes: this.deadBoxes, night: isNight(this.clock), survivor: this.survivor })
+    const night = isNight(this.clock)
+    const aim = { x: this.player.pos.x, z: this.player.pos.z, yaw: Math.atan2(-Math.sin(this.player.yaw), -Math.cos(this.player.yaw)) }
+    const lvl = this.night.update(dt, night, aim, this.survivor.hand(this.handV))
+    this.fight.note = lvl ? `Pursuit ${'▲'.repeat(lvl)}${'△'.repeat(4 - lvl)}` : night && this.night.torchOn ? 'UV torch on' : ''
+    const down = this.fight.update(dt, c, { live, player: this.player, cam: this.app.stage.camera, boxes: this.deadBoxes, night, survivor: this.survivor, lit: this.night.litFn(night, aim) })
     if (!down) return
     const me = this.save.colony.people.find((p) => p.name === this.playing)
     if (me) me.injured = Math.min(100, me.injured + PLAYER_HP.downInjury)
@@ -203,6 +215,16 @@ export class HoldfastWorld {
     this.fight.reset()
     this.player.spawn(RIDGEWAY.start.x, RIDGEWAY.start.z, RIDGEWAY.start.yaw)
     this.toast(`You went down. Someone dragged you back to the yard${lost ? ', but what you carried is gone' : ''}.`)
+  }
+
+  /** Inside the yard's fence. */
+  inYard(): boolean { const y = HOLDFAST.yard, p = this.player.pos; return p.x > y.x0 && p.x < y.x1 && p.z > y.z0 && p.z < y.z1 }
+
+  /** A kill: the swarm's piles give way; the body you play gains standing (double out at night). */
+  private onKill(d: Parameters<SwarmRun['killed']>[0]): void {
+    this.swarm.killed(d)
+    const me = this.save.colony.people.find((p) => p.name === this.playing)
+    if (me) gainStanding(me, STANDING.xp.kill * NightWatch.rewards(isNight(this.clock), this.inYard()).xp)
   }
 
   /** Colliders: yours (the gate opens for you) and the dead's. */

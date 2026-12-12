@@ -74,4 +74,18 @@ const box = [{ minX: -1, maxX: 1, minZ: 5, maxZ: 6, top: 3 }]
 assert.equal(rayBoxes({ x: 0, y: 1.5, z: 0 }, { x: 0, y: 0, z: 1 }, box, 50), 5)
 assert.equal(rayBoxes({ x: 0, y: 1.5, z: 0 }, { x: 0, y: 0, z: 1 }, [{ ...box[0], top: 0.8 }], 50), 50)
 assert.equal(rayBoxes({ x: 3, y: 1.5, z: 0 }, { x: 0, y: 0, z: 1 }, box, 50), 50)
+// Nightrunners: they see far in a cone (not behind), call the others within 30 m, keep out of light and flee it
+const nr = makeDead('nightrunner', 0, -40, rnd); nr.heading = 0 // facing +z, you at the origin: 40 m ahead
+const mate = makeDead('nightrunner', 20, -40, rnd), farMate = makeDead('nightrunner', 0, -90, rnd); mate.heading = Math.PI; farMate.heading = Math.PI
+stepDead([nr, mate, farMate], 0.01, ctx({ night: true }))
+assert.equal(nr.mind, 'hunt'); assert.equal(mate.mind, 'hunt'); assert.equal(farMate.mind, 'idle')
+const blind = makeDead('nightrunner', 0, -40, rnd); blind.heading = Math.PI // facing away
+stepDead([blind], 0.01, ctx({ night: true })); assert.equal(blind.mind, 'idle')
+const lightRun = makeDead('nightrunner', 0, -20, rnd); lightRun.heading = 0
+const litZone = (_x: number, z: number) => z > -10
+for (let i = 0; i < 100; i++) stepDead([lightRun], 0.05, ctx({ night: true, lit: litZone }))
+assert.ok(lightRun.z <= -10 + 1e-6, `it stopped at the light (${lightRun.z})`)
+const caught = makeDead('nightrunner', 0, -5, rnd); caught.mind = 'hunt'; caught.aware = 5
+stepDead([caught], 0.5, ctx({ night: true, lit: litZone }))
+assert.ok(caught.flee > 0 && caught.z < -5, 'caught in the light it runs')
 console.log('deadsim ok')

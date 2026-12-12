@@ -6,6 +6,7 @@
 import { makeMember, type Member } from '../../genre/crowdrules.ts'
 import { deadHp, MODERN_DEAD, type DeadId } from './dead.ts'
 import type { BlockId } from './outposts.ts'
+import { runnerSees, NIGHT } from './night.ts'
 
 /** Tim: Ridgeway's dead. perBlock = how many stand in each block at the start (a Blight Nest's block has nestExtra
  *  more); sightM by day/night; how long they keep hunting after losing you; reach, swing and damage per hit. */
@@ -92,6 +93,8 @@ export interface DeadCtx {
   speedMul: number
   boxes: readonly Rect2[]
   rnd: () => number
+  /** Lit ground (floodlights, your UV torch): Nightrunners will not step into it and flee if caught in it (C13). */
+  lit?: (x: number, z: number) => boolean
 }
 
 /** Push (x, z) out of every box, sliding along the face it is nearest. */
@@ -119,7 +122,13 @@ export function stepDead(list: Dead[], dt: number, c: DeadCtx): DeadHit[] {
     d.flee = Math.max(0, d.flee - dt)
     const pd = Math.hypot(c.px - d.x, c.pz - d.z)
     // the mind: see you (blind Listeners only hear: hear() below), forget you, or keep to the swarm
-    if (c.visible && d.kind !== 'listener' && pd < (d.siege ? TOWN_DEAD.reach * 2.5 : sight)) { d.aware = d.siege ? 2 : TOWN_DEAD.forgetSec; d.mind = 'hunt' }
+    // Nightrunners see in a long cone (C13) and call the others near them; the rest see a circle
+    const sees = d.kind === 'nightrunner' ? runnerSees({ x: d.x, z: d.z, yaw: d.heading }, { x: c.px, z: c.pz }) || pd < 4 : pd < (d.siege ? TOWN_DEAD.reach * 2.5 : sight)
+    if (c.visible && d.kind !== 'listener' && sees) {
+      if (d.kind === 'nightrunner' && d.mind !== 'hunt') for (const o of list) if (o !== d && o.kind === 'nightrunner' && alive(o) && Math.hypot(o.x - d.x, o.z - d.z) <= NIGHT.runner.callM) { o.mind = 'hunt'; o.aware = TOWN_DEAD.forgetSec }
+      d.aware = d.siege ? 2 : TOWN_DEAD.forgetSec; d.mind = 'hunt'
+    }
+    if (d.kind === 'nightrunner' && c.lit?.(d.x, d.z)) d.flee = NIGHT.runner.fleeSec
     if (d.mind === 'hunt') {
       d.aware -= dt
       if (d.aware > 0 && c.visible) { d.tx = c.px; d.tz = c.pz }
@@ -152,7 +161,9 @@ export function stepDead(list: Dead[], dt: number, c: DeadCtx): DeadHit[] {
     if (dist > stop) {
       const sp = d.speed * c.speedMul * (d.mind === 'idle' ? 0.6 : d.mind === 'hunt' ? TOWN_DEAD.huntMul : 1) * (d.swing > 0 ? 0.15 : 1)
       const s = Math.min(dist - stop, sp * dt)
-      d.x += (dx / dist) * s; d.z += (dz / dist) * s
+      const nx = d.x + (dx / dist) * s, nz = d.z + (dz / dist) * s
+      // a Nightrunner stops at the edge of the light rather than step in
+      if (!(d.kind === 'nightrunner' && d.flee <= 0 && c.lit?.(nx, nz))) { d.x = nx; d.z = nz }
       d.heading = Math.atan2(dx, dz)
     } else if (d.mind === 'hunt') d.heading = Math.atan2(c.px - d.x, c.pz - d.z)
     pushOut(d, TOWN_DEAD.radius, c.boxes)

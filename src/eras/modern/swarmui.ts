@@ -241,13 +241,20 @@ export class SwarmRun {
     const name = s.tier === 'gate' ? 'Gate' : WALLS.tiers[s.tier].name
     const up = nextTier(s)
     const state = s.hp <= 0 ? 'broken' : `${Math.round((s.hp / s.max) * 100)}%`
-    return `${name} (${state}). ${up ? `Upgrade to ${WALLS.tiers[up].name}: ${WALLS.tiers[up].materials} M. ` : ''}${s.hp < s.max ? `Repair: ${repairCost(s)} M.` : ''}`
+    return `${name} (${state})${s.light ? ', floodlit' : ''}. ${up ? `Upgrade to ${WALLS.tiers[up].name}: ${WALLS.tiers[up].materials} M. ` : ''}${s.hp < s.max ? `Repair: ${repairCost(s)} M. ` : ''}${s.light ? '' : `Light: ${WALLS.floodlight.materials} M.`}`
   }
 
-  /** Upgrade or repair the picked piece. */
-  wallAct(a: 'upgrade' | 'repair'): string {
+  /** Upgrade or repair the picked piece, or put a floodlight on it (C13). */
+  wallAct(a: 'upgrade' | 'repair' | 'light'): string {
     const s = this.picked
     if (!s) return 'Tap a wall piece first.'
+    if (a === 'light') {
+      if (s.light) return `It already has a floodlight. ${this.describe(s)}`
+      const m = WALLS.floodlight.materials, stock = this.h.save.colony.stock
+      if (stock.materials < m) return `Can't: a floodlight needs ${m} materials.`
+      stock.materials -= m; s.light = true; this.h.changed()
+      return `Floodlight up${this.h.save.colony.power ? '' : ' (dark until you have power: build a Generator)'}. ${this.describe(s)}`
+    }
     const stock = this.h.save.colony.stock
     const unlock = { buildings: this.h.save.placed.filter((p) => p.done).map((p) => p.id as string), research: this.h.save.research.done as string[] }
     const r = a === 'upgrade' ? upgradeWall(s, stock, unlock) : repairWall(s, stock)

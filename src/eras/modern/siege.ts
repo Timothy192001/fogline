@@ -21,6 +21,8 @@ export interface WallSeg extends Segment {
   x0: number; x1: number; z0: number; z1: number
   /** Outward normal (away from the yard). */
   nx: number; nz: number
+  /** A floodlight stands on it (C13). */
+  light?: boolean
 }
 
 type Rect = { x0: number; x1: number; z0: number; z1: number }
