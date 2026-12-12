@@ -183,18 +183,22 @@ export class World {
     // shipped texture sets: the start set before the probe/reflection bakes, the tier's own set once playing
     const tq = new URLSearchParams(location.search).get('tex') // 0 = keep the painted stand-ins
     if (tq !== '0') await this.wearTextures(startTierFor(this.app.tierName))
+    if (this.stop()) return
     const pq = new URLSearchParams(location.search).get('probes') // 0 = off, bake = bake now (tools/blight/bake-probes.cjs)
     if (pq !== '0') {
       const got = await obtainProbes(this.app.tierName, () => this.bake(), pq === 'bake')
+      if (this.stop()) return
       this.probes = new ProbeGrid(got.data)
       this.probes.uniforms.uPrbGain.value *= 1 + (READABLE[this.app.tierName].fill - 1) * 0.5 // the bake holds fire bounce too: half the lift
       this.probeInfo = { from: got.from, ms: Math.round(got.ms) }
     }
     await this.placeBarrels()
+    if (this.stop()) return
     this.village.fires.focus(new THREE.Vector3(0, 1.6, 0)) // real lights near the square while its reflection bakes
     this.reflections.bake(this.app.stage.renderer)
     this.village.fires.release()
     await this.hero.load()
+    if (this.stop()) return
     applySkin(this.hero.c.root, this.app.tierName, { grime: true }) // Step 30: skin shading (before the probe / shadow patches chain on)
     this.heroEyes = applyEyes(this.hero.c.root, this.app.tierName, this.tracker) // Step 36: layered eyes
     applyLashesBrows(this.hero.c.root) // Step 37
@@ -212,12 +216,13 @@ export class World {
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
     // Step 34: first person (`?fp`): the player's own arms hold the loadout in front of the eyes
-    if (new URLSearchParams(location.search).has('fp')) { await this.hero.loadFp(this.app.tierName); this.probes?.apply(this.hero.fp!.group); this.grimeShown = -1; this.handsShown = -1 }
+    if (new URLSearchParams(location.search).has('fp')) { await this.hero.loadFp(this.app.tierName); if (this.stop()) return; this.probes?.apply(this.hero.fp!.group); this.grimeShown = -1; this.handsShown = -1 }
     // Step 45: `&dead=N` asks for N dead; up to the tier's maxDead are full characters, the rest far impostors
     const ask = crowdSplit(Number(new URLSearchParams(location.search).get('dead') ?? SHELL.dead), this.app.tier.maxDead)
     for (let i = 0; i < ask.real; i++) {
       const [id, kind] = KINDS[i % KINDS.length]
       const d = await Dead.load(id, kind)
+      if (this.stop(d.c.root)) return
       this.tracker.add(this.root, d.c.root)
       applySkin(d.c.root, this.app.tierName, { dead: true })
       applyEyes(d.c.root, this.app.tierName, this.tracker, { dead: true })
@@ -243,6 +248,7 @@ export class World {
     }
     const crowd = Number(new URLSearchParams(location.search).get('crowd') ?? 0) + ask.far
     if (crowd > 0) await this.makeCrowd(crowd)
+    if (this.stop()) return
     this.ready = true
     if (tq !== '0' && texTierFor(this.app.tierName) !== startTierFor(this.app.tierName)) void this.wearTextures(texTierFor(this.app.tierName))
     this.msg(this.app.input.touch ? 'Left thumb: move · drag right: look · FIRE: swing' : 'Click to play · WASD move · mouse look · left click: swing · Esc: pause')
@@ -252,6 +258,7 @@ export class World {
   crowd: { mesh: ImpostorCrowd; walkers: { x: number; z: number; h: number; v: number }[] } | null = null
   private async makeCrowd(n: number): Promise<void> {
     const c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/stand_dead_thin.json`, { lod: false })
+    if (this.stop(c.root)) return
     // Step 45: copies share their geometry, and the dead's jaw rig (Step 38) re-weighted it to a jaw bone this
     // copy doesn't have yet: give it the same jaw (the weights are already there, so nothing is re-weighted)
     applyMouth(c.root, this.app.tierName, this.tracker, { dead: true, seed: 1 })
@@ -545,7 +552,17 @@ export class World {
   /** The app changed tier: systems that hold tier-sized things rebuild them here. */
   setTier(_t: string): void { /* filled in as systems arrive */ }
 
+  /** Step 45: the player left while loading: free whatever arrived since (and `late`, not tracked yet) and stop. */
+  private gone = false
+  private stop(late?: THREE.Object3D): boolean {
+    if (!this.gone) return false
+    if (late) this.tracker.track(late)
+    this.tracker.dispose()
+    return true
+  }
+
   dispose(): void {
+    this.gone = true
     setMoonBoost(1)
     this.app.input.showTouch(false)
     this.app.input.releaseMouse()
