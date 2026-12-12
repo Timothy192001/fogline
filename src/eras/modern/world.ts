@@ -10,10 +10,13 @@ import { buildBlockout } from './blockout.ts'
 import { TownLights } from './lights.ts'
 import { PlanMode, type PlanSave } from './planui.ts'
 import { newColony } from './colony.ts'
-import { rollSurvivor } from './people.ts'
+import { Roster } from './roster.ts'
+import { Crew } from './crew.ts'
+import { radioAnswer, recruit, startingPeople, modelFor } from './recruits.ts'
+import { buildingFacts } from './buildings.ts'
 import { HOLDFAST } from './ridgeway.ts'
 import type { Box } from '../../engine/collide.ts'
-import { timeAt } from '../../genre/clock.ts'
+import { timeAt, dayOf } from '../../genre/clock.ts'
 import type { HoldfastApp } from './app.ts'
 
 /** Tim: the size of the play area (m) and where you start. */
@@ -31,6 +34,11 @@ export class HoldfastWorld {
   save: PlanSave
   private fixedBoxes: Box[]
   private using = false
+  readonly roster: Roster
+  readonly crew: Crew
+  /** Who you play (Fogline's 'play as someone else'). */
+  playing = 'You'
+  private radioDay = 0
   private hud: HTMLElement
   ready = false
   readonly lights: TownLights
@@ -69,16 +77,38 @@ export class HoldfastWorld {
     this.hud.textContent = app.input.touch ? 'Holdfast · left thumb: move · drag right: look' : 'Holdfast · click to play · WASD move · mouse look · Esc: pause'
     ui.append(this.hud)
     app.input.showTouch(true)
-    const you = rollSurvivor(Math.random); you.name = 'You'
-    this.save = { colony: newColony([you]), placed: [], research: { done: [] }, leader: null }
+    this.save = { colony: newColony(startingPeople(Math.random)), placed: [], research: { done: [] }, leader: null }
     this.plan = new PlanMode({
       camera: app.stage.camera, canvas: app.host.canvas, ui, root: this.root, save: this.save, touch: app.input.touch,
       areas: () => [HOLDFAST.yard], from: () => ({ x: this.player.pos.x, z: this.player.pos.z }),
-      onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse() },
+      onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse(); if (this.roster) this.roster.btn.hidden = open },
       onChange: () => { this.walk.boxes = [...this.fixedBoxes, ...this.plan.boxes()] },
     }, t)
+    this.crew = new Crew(t, this.root)
+    this.roster = new Roster({
+      ui, people: () => this.save.colony.people, playing: () => this.playing,
+      radio: () => {
+        const f = buildingFacts(this.save.placed)
+        if (!f.radio) return { can: false, why: 'build a Radio Mast' }
+        if (!this.save.colony.power) return { can: false, why: 'no power' }
+        if (this.radioDay === dayOf(this.clock)) return { can: false, why: 'called today' }
+        return { can: true, why: '' }
+      },
+      callRadio: () => {
+        const c = this.save.colony
+        const yes = radioAnswer(Math.random, { mast: buildingFacts(this.save.placed).radio, power: c.power, calledToday: this.radioDay === dayOf(this.clock) })
+        this.radioDay = dayOf(this.clock)
+        if (!yes) return 'Only static tonight.'
+        const r = recruit(c.people, Math.random, 'radio')
+        this.crew.sync(c.people, this.playing)
+        return r.line
+      },
+      playAs: (name) => this.playAs(name),
+      onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse() },
+    }, t)
+    this.crew.sync(this.save.colony.people, this.playing)
     t.later(() => { app.input.showTouch(false); app.input.showUse(false); app.input.releaseMouse(); app.input.enabled = true })
-    void this.survivor.load(t, this.root).then(() => { this.ready = true })
+    void this.survivor.load(t, this.root, modelFor('You')).then(() => { this.ready = true })
   }
 
   update(dt: number): void {
@@ -89,6 +119,8 @@ export class HoldfastWorld {
     const input = this.app.input
     const c = input.read(dt)
     if (c.pause && !this.pause.isOpen) { this.pause.open(); input.enabled = false; input.releaseMouse() }
+    this.crew.update(dt, this.app.stage.camera)
+    if (this.roster.isOpen) return
     if (this.plan.active) { this.plan.update(dt); this.survivor.update(dt * 0.5, this.player); return }
     const live = this.ready && !this.pause.isOpen && input.locked
     if (live) this.player.update(dt, c)
@@ -102,6 +134,14 @@ export class HoldfastWorld {
     if (this.view) { cam.position.set(this.view.x, this.view.y, this.view.z); cam.lookAt(this.view.lx, this.view.ly, this.view.lz) }
     else this.survivor.camera(cam, this.player)
     this.app.stage.follow(this.player.pos)
+  }
+
+  /** Play as someone else at the Holdfast: their body, and they stand where you stood (you join the crew). */
+  playAs(name: string): void {
+    if (!this.save.colony.people.some((p) => p.name === name) || name === this.playing) return
+    this.playing = name
+    void this.survivor.load(this.tracker, this.root, modelFor(name))
+    this.crew.sync(this.save.colony.people, this.playing)
   }
 
   /** The camera to draw with (Plan mode may use an orthographic one). */

@@ -8,6 +8,20 @@ import { playStride, strideFor, breathe } from '../../engine/gait.ts'
 import type { FpsPlayer } from '../../engine/fps.ts'
 import type { Tracker } from '../../genre/track.ts'
 
+/** Free a body's geometries, materials and textures (the Tracker would do it on leaving; this is for a swap). */
+export function disposeTree(o: THREE.Object3D): void {
+  o.traverse((n) => {
+    const m = n as THREE.Mesh
+    m.geometry?.dispose()
+    const sk = n as THREE.SkinnedMesh
+    if (sk.isSkinnedMesh && sk.skeleton) sk.skeleton.dispose() // its bone texture lives on the GPU
+    for (const mat of ([] as THREE.Material[]).concat((m.material as THREE.Material | THREE.Material[] | undefined) ?? [])) {
+      for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose()
+      mat.dispose()
+    }
+  })
+}
+
 /** Tim: the over-the-shoulder camera (m), its field of view, and which body you wear. */
 export const SURVIVOR = { camBack: 2.8, camRight: 0.55, camUp: 1.62, fov: 62, model: 'soldier_2', portraitBack: 3.6, portraitRight: 0.18 }
 
@@ -16,10 +30,14 @@ export class Survivor {
   body: Body | null = null
   heading = 0
 
-  async load(t: Tracker, scene: THREE.Object3D): Promise<void> {
-    const c = await loadCharacter(`./models/${SURVIVOR.model}.json`, { lod: false })
+  model = ''
+
+  async load(t: Tracker, scene: THREE.Object3D, model = SURVIVOR.model): Promise<void> {
+    const c = await loadCharacter(`./models/${model}.json`, { lod: false })
     t.track(c.root)
+    if (this.c) { const old = this.c.root; old.removeFromParent(); disposeTree(old) } // play as someone else: the old body goes
     scene.add(c.root)
+    this.model = model
     this.c = c
     this.body = new Body(c)
     this.body.play('Idle_Loop', 0)
