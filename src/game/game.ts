@@ -267,6 +267,8 @@ export class Game {
   readonly events = bus
   /** ?debug overlay (debug.ts), null without ?debug. */
   private debug: DebugOverlay | null = null
+  /** lane: Genre B5: ?debug&director, the Director watching Hold the Line (src/director/debug.ts, loaded lazily). */
+  private dirWatch: { update(dt: number): void } | null = null
   /** Map areas drawn only when they can be seen (areas.ts, plan Step 9). */
   readonly areas = new Areas()
   /** Sprinting, swings, vaults and climbing use it up (stamina.ts, Step 10). */
@@ -1466,6 +1468,11 @@ export class Game {
     bus.on('playerDowned', () => this.haptics.buzz('down'))
     bus.on('zombieKilled', (e) => { if (e.by === 'player') this.haptics.buzz('kill') })
     if (DEBUG) { bus.onAny((name, e) => console.debug('[event]', name, e)); this.debug = new DebugOverlay(this, this.ui) } // ?debug: overlay, hotkeys, every event logged
+    if (DEBUG && new URLSearchParams(location.search).has('director')) { // lane: Genre B5 (watch only)
+      void import('../director/debug.ts').then((m) => {
+        this.dirWatch = new m.DirectorWatch({ on: bus.on.bind(bus) as never, player: () => this.player.pos, maxHp: () => this.maxHp, zombies: () => this.horde.all, maxAlive: () => this.horde.maxAlive }, this.ui)
+      })
+    }
     this.stage.renderer.setAnimationLoop(() => this.frame())
   }
 
@@ -1730,6 +1737,7 @@ export class Game {
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
     this.debug?.update(dt, this.frameMs)
+    if (this.dirWatch && this.state.mode === 'hold' && !this.over) this.dirWatch.update(dt) // lane: Genre B5
   }
 
   /** What the first-time tips look at (rules/tips.ts). */
