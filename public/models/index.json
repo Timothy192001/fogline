@@ -68,5 +68,15 @@
     "id": "zombie_thin",
     "name": "Thin dead",
     "kind": "zombie"
+  },
+  {
+    "id": "rb_soldier",
+    "name": "Private Ashby",
+    "kind": "soldier"
+  },
+  {
+    "id": "rb_zombie",
+    "name": "Labourer",
+    "kind": "zombie"
   }
 ]

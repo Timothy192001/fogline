@@ -1793,7 +1793,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - `nails.mjs` writes a metallic-roughness map with the nail texture: clear plate 0.28 (a soft keratin shine), free edge 0.5, cuticle line 0.62, dirt 0.9 (matte). The plate is clear (alpha) over the painted pink bed; the free edge is opaque. The dead: longer nails (`deadOverhang`, the beds shrink back), cracked and split, dried blood in the base fold and soil packed in, roughness 0.72.
 - Wet hands: `wet.ts WetHands` (30 s wet, 8 s drying; rain 0.7, water 1, blood 0.85). `world.ts` wets the hero's hands in rain and on every landed cut; `applyWetHands` sets `bfSkin.w` (skin shader lowers roughness where `skinData.z`, the hand weight, is high) and the nails' roughness. Bench `&wethands`.
 
-## Realism upgrade (claude/realism, Stages 0-11 done and merged)
+## Realism upgrade (claude/realism, Stages 0-12 done and merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1833,6 +1833,11 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - Stage 11 (Fogline people): `look-flesh.ts` paints short hair on the scalp where gear.ts hid the hair (`uHairOn`, from
   the Head bone), soft cloth folds (bump from the rest pose, `CLOTH`, `setFold`), dull dead skin. `?lineup` has
   `lineup.setHeight(cam, aim)` for close-ups.
+- Stage 12 (Rocketbox test): two Microsoft Rocketbox (MIT) people fitted to our UAL skeleton with
+  `tools/forge/rocketbox.sh` (FBX2glTF -> `rocketbox.py`: mh_body-style joint fit, weights summed onto our joints, face
+  bones -> Head; `ww1` re-dyes the uniform khaki and drops helmet/knife, `dead` greys the skin and dirties the clothes
+  -> pack.mjs LODs). `rb_soldier` is first in squad.ts MODELS, `rb_zombie` is a shambler (waves.ts). Licence:
+  `public/models/Rocketbox-License.txt`. More people = run the script on more avatars (README in its header).
 
 ## Genre plan (claude/genre)
 
