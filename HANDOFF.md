@@ -1772,3 +1772,31 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
   micro detail, rough-surface sheen); `textures.ts` `leafmud` set + TexSlot `second`; `lod.ts` respects shadow stand-ins
   (`isShadowProxy`); `world.ts` calls `setCheapShadows` below Ultra. thornwick.ts `Kit.lean` = materials that cast no
   shadow below Ultra. Barrel stand-ins share one tracked geometry (memcheck leak).
+
+## Genre plan (claude/genre)
+
+Plan: `GENRE_MASTER_PLAN.md`. Progress and "Next up": `GENRE_PROGRESS.md`. A new chat continues with:
+"Read GENRE_MASTER_PLAN.md, HANDOFF.md and GENRE_PROGRESS.md and continue."
+
+Adds the Director (pacing + Omens), Holdfast (modern colony, `?mode=holdfast`), Endure (survival on the WW1 map,
+`?mode=endure`) and the Chronicle (time-travel campaign, `?mode=chronicle`) plus Era Rounds. Unfinished modes stay
+hidden behind `GENRE.showUnfinished = false` (src/genre/modes.ts); `?genre=all` shows them marked "early".
+
+File lanes (plan rule R4):
+- Genre chat owns (creates freely): `src/genre/` (shared rules and parts), `src/director/`, `src/survive/` (Endure),
+  `src/chronicle/`, `src/eras/ww2/`, `src/eras/modern/` (Holdfast), `public/eras/`, `tools/genre/`,
+  `reference/genre/`, `recipes/genre/`, `GENRE_*.md`.
+- Small flagged edits only (commit message says "lane:"; listed below as they happen): `src/main.ts` (routes),
+  `src/game/state.ts` (Mode type), the mode screen file, `src/game/waves.ts` and `src/game/game.ts` (Director hooks,
+  Endure switch), `src/game/rules/*.ts` (new optional parameters with defaults that keep today's behaviour),
+  `tools/sim.ts`, `tools/perf-check.cjs`, `package.json` (new scripts), this section of HANDOFF.md, and a
+  "Genre plan" section of CREDITS.md.
+- Never edited by the genre chat: `src/blight/`, `public/blight/`, `tools/blight/`, `BLIGHTHOLD_*.md` (except the one
+  Step E9 hook, once Blighthold Step 120 is done). Fogline plan Steps 82-100 files while that chat runs.
+- Start gates: Phases D, E and F change the Fogline game itself and wait until PROGRESS.md shows Fogline Steps 82-89
+  done (or Tim says the Fogline chat is stopped).
+
+Lane edits so far: none.
+
+Things Tim can change easily (genre):
+- (filled in as each step adds an UPPERCASE table with a "Tim:" comment)

@@ -1,7 +1,7 @@
 # Genre progress
 Plan: GENRE_MASTER_PLAN.md
 Branch: claude/genre
-Next up: 0.4 HANDOFF section
+Next up: A1 Mode registry and routes
 
 ## Baseline (Step 0.1, Dec 12 2026, main at aec73ac)
 - npm run check: exit 0. npm test: 87/87 test files passed. npm run build: exit 0 (entry chunk index 1,425.30 kB / 444.00 kB gzip; blight mode chunk 260.13 kB).
@@ -16,8 +16,8 @@ Next up: 0.4 HANDOFF section
 |---|---|---|---|---|
 | 0.1 | Pull and baseline | DONE | 5f15179 |  |
 | 0.2 | Save the plan | DONE | 9d6eae9 |  |
-| 0.3 | Progress file | DONE | this commit | 74 rows |
-| 0.4 | HANDOFF section | TODO |  |  |
+| 0.3 | Progress file | DONE | df6ddaf | 74 rows |
+| 0.4 | HANDOFF section | DONE | this commit | Genre plan section at the end of HANDOFF.md |
 | A1 | Mode registry and routes | TODO |  |  |
 | A2 | Shared save keys | TODO |  |  |
 | A3 | Era packs | TODO |  |  |
@@ -88,4 +88,4 @@ Next up: 0.4 HANDOFF section
 | G4 | Balance | TODO |  |  |
 | G5 | Docs | TODO |  |  |
 | G6 | Final gate | TODO |  |  |
-Done: 3/74
+Done: 4/74
