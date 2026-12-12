@@ -1,19 +1,19 @@
 {
- "date": "2026-12-12T18:00:54.414Z",
+ "date": "2026-12-12T18:25:25.247Z",
  "cycles": [
   {
    "inside": {
     "geometries": 106,
     "textures": 70,
     "programs": 67,
-    "heapMB": 68.4,
+    "heapMB": 69.8,
     "estimateMB": 86.5
    },
    "after": {
     "geometries": 3,
     "textures": 9,
     "programs": 16,
-    "heapMB": 79.2,
+    "heapMB": 76.8,
     "estimateMB": null
    }
   },
@@ -22,62 +22,62 @@
     "geometries": 140,
     "textures": 129,
     "programs": 77,
-    "heapMB": 143.8,
+    "heapMB": 141.8,
     "estimateMB": 214.5
    },
    "after": {
     "geometries": 3,
     "textures": 9,
     "programs": 16,
-    "heapMB": 31.8,
+    "heapMB": 143.4,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 120,
-    "textures": 96,
-    "programs": 95,
-    "heapMB": 88.6,
+    "geometries": 121,
+    "textures": 103,
+    "programs": 70,
+    "heapMB": 89,
     "estimateMB": 261.5
    },
    "after": {
-    "geometries": 2,
-    "textures": 2,
-    "programs": 10,
-    "heapMB": 82.8,
+    "geometries": 3,
+    "textures": 9,
+    "programs": 16,
+    "heapMB": 83.5,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 116,
-    "textures": 97,
+    "geometries": 114,
+    "textures": 94,
+    "programs": 80,
+    "heapMB": 84.8,
+    "estimateMB": 259.6
+   },
+   "after": {
+    "geometries": 2,
+    "textures": 2,
+    "programs": 10,
+    "heapMB": 80.3,
+    "estimateMB": null
+   }
+  },
+  {
+   "inside": {
+    "geometries": 115,
+    "textures": 96,
     "programs": 59,
-    "heapMB": 51.5,
+    "heapMB": 51.6,
     "estimateMB": 226.8
    },
    "after": {
     "geometries": 2,
     "textures": 2,
     "programs": 10,
-    "heapMB": 47.4,
-    "estimateMB": null
-   }
-  },
-  {
-   "inside": {
-    "geometries": 112,
-    "textures": 90,
-    "programs": 59,
-    "heapMB": 51.5,
-    "estimateMB": 226.8
-   },
-   "after": {
-    "geometries": 2,
-    "textures": 2,
-    "programs": 10,
-    "heapMB": 47.4,
+    "heapMB": 47.5,
     "estimateMB": null
    }
   }

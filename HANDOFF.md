@@ -1940,3 +1940,13 @@ Things Tim can change easily (genre):
 - bench: `&blink=0..1`, `&expr=effort|pain|fear`, `&winded`, `&steam` on any living cast member.
 - Shared-array bug fixed in mouth.ts too (skeleton copies shared `boneInverses`).
 - Shared files touched: none outside src/blight.
+
+## Scars, wounds and bruises (Step 42)
+
+- `src/blight/marks.ts` (new): `MARKS` table at the top (scar places on the face, who has which scar — copied from
+  the recipes and checked by marks.test.ts — wound sizes, hit parts, kinds). `new Marks(root, seed)` patches the
+  figure's skin and outfit materials (`markMaterial`, chained onBeforeCompile, own varyings) and keeps up to 12
+  marks per material: `scars(names)`, `wound(part, kind, dirTowardAttacker)`, `bandage(wound)`, `update(dt)`.
+- world.ts: hero wounds in `hurt()`; bench: scars on every cast member, `&wound=part:kind,...`, `&woundage`,
+  `&bandage`, new view `arm` (left forearm).
+- Shared files touched: none outside src/blight.

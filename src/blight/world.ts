@@ -32,6 +32,7 @@ import { applyEyes, setPupil, Pupil } from './eyes.ts'
 import { applyLashesBrows, disposeFineHair } from './finehair.ts'
 import { applyMouth, seedOf } from './mouth.ts'
 import { applyFace, BreathSteam, FACE, type FaceRig } from './face.ts'
+import { Marks, MARKS, pickWound } from './marks.ts'
 import { applyHeadHair, disposeHeadHair, setHairWet, HEAD_HAIR } from './hair.ts'
 import { applyBeard } from './beard.ts'
 import { Wind } from './alive.ts'
@@ -110,6 +111,8 @@ export class World {
   /** Step 41: the hero's face (blinks, expressions, breath) and everyone's breath steam (High / Ultra). */
   private heroFace: FaceRig | null = null
   private steam: BreathSteam | null = null
+  /** Step 42: wounds on the hero where the dead strike (skin and clothes). */
+  private heroMarks: Marks | null = null
   private stamina = 1
   private steamLight = new THREE.Color()
   private pupil = new Pupil()
@@ -193,6 +196,7 @@ export class World {
     // Step 41: the face moves (lids, brows, breath); steam on every breath out where the tier has it
     if (FACE.steam.tiers.includes(this.app.tierName)) { this.steam = new BreathSteam(this.tracker); this.tracker.add(this.root, this.steam.points) }
     this.heroFace = applyFace(this.hero.c.root, this.app.tierName, { seed: seedOf('player'), mouth: heroMouth, steam: this.steam })
+    if (MARKS.tiers.includes(this.app.tierName)) this.heroMarks = new Marks(this.hero.c.root, seedOf('player'))
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
@@ -360,6 +364,7 @@ export class World {
         winded: 1 - this.stamina,
       }, true) // Blighthold is a winter night: always cold enough to see breath
     }
+    this.heroMarks?.update(dt)
     if (this.steam) {
       // the steam takes the moon and the sky (it is lit, not glowing)
       const st = app.stage
@@ -483,6 +488,12 @@ export class World {
     this.hp -= dmg
     this.lastHurt = this.time
     this.heroFace?.flinch()
+    if (this.heroMarks && this.hero.c) {
+      // the wound goes on the side facing the attacker (in the figure's own space)
+      const local = this.hero.c.root.worldToLocal(from.clone()).sub(new THREE.Vector3(0, 1.2, 0)).normalize()
+      const w = pickWound(Math.random(), Math.random(), local.x >= 0 ? 1 : -1)
+      this.heroMarks.wound(w.part, w.kind, local)
+    }
     this.player.hit(dmg, from)
     this.handGrime.add('blood', HAND_GRIME.bloodPerWound)
     this.player.shake(0.2 + dmg / 60)

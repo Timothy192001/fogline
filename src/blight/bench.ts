@@ -20,12 +20,13 @@ import { applyEyes, setPupil, pupilFor } from './eyes.ts'
 import { applyHeadHair, HEAD_HAIR, setHairWet, type HairStyle } from './hair.ts'
 import { applyBeard } from './beard.ts'
 import { applyFace, BreathSteam, type FaceState } from './face.ts'
+import { Marks, MARKS } from './marks.ts'
 import { applyLashesBrows, addArmHair } from './finehair.ts'
 import { applyMouth, seedOf, type MouthRig } from './mouth.ts'
 import type { TierName } from './tiers.ts'
 
-export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge' | 'head' | 'back'
-export const BENCH_VIEWS: BenchView[] = ['full', 'bust', 'hand', 'nails', 'eye', 'mouth', 'fabric', 'edge', 'head', 'back']
+export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge' | 'head' | 'back' | 'arm'
+export const BENCH_VIEWS: BenchView[] = ['full', 'bust', 'hand', 'nails', 'eye', 'mouth', 'fabric', 'edge', 'head', 'back', 'arm']
 export type BenchLight = 'studio' | 'moon' | 'torch' | 'backlit'
 
 /** A view: where the camera looks, from which direction, how far. */
@@ -77,6 +78,8 @@ function personViews(model: THREE.Object3D, bones: Map<string, THREE.Bone>): Par
     mouth: { target: mouth, dir: fwd.clone().addScaledVector(side, 0.2).normalize(), dist: 0.13 },
     hand: { target: hand.clone().lerp(tip, 0.45), dir: back.clone().addScaledVector(fwd, 0.4).normalize(), dist: 0.28 },
     nails: { target: nailAt, dir: back.clone().addScaledVector(along, 0.3).normalize(), dist: 0.08 },
+    // Step 42: the figure's left forearm from the front (wounds, tears, bandages)
+    arm: { target: p('lowerarm_l').lerp(p('hand_l'), 0.5), dir: fwd.clone().add(V(0, 0.25, 0)).normalize(), dist: 0.42 },
   }
 }
 
@@ -130,6 +133,20 @@ function castPerson(id: string, label: string): BenchItem {
       // Step 41: living faces blink, breathe and move (`&blink=0..1` holds the lids, `&expr=effort|pain|fear`,
       // `&winded`, `&steam` breathes steam)
       let tick: ((dt: number, cam: THREE.PerspectiveCamera, light: THREE.Color) => void) | undefined
+      // Step 42: scars from the recipe; `&wound=forearm_l:cut,chest:bruise` (facing the camera side), `&woundage=s`,
+      // `&bandage` wraps each wound
+      let marks: Marks | null = null
+      if (MARKS.tiers.includes(tier)) {
+        marks = new Marks(c.root, seedOf(id))
+        marks.scars(MARKS.cast[id] ?? [])
+        for (const w of (q.get('wound') ?? '').split(',').filter(Boolean)) {
+          const [part, kind] = w.split(':')
+          const side = /_l$/.test(part) ? 1 : /_r$/.test(part) ? -1 : 0
+          const m = marks.wound(part, (kind ?? 'cut') as 'cut' | 'scrape' | 'bruise', new THREE.Vector3(side * 0.3, 0, 1).normalize())
+          if (m && q.has('bandage')) marks.bandage(m)
+        }
+        marks.update(Number(q.get('woundage') ?? 0))
+      }
       if (!id.startsWith('dead_')) {
         const mouth = (c.root.userData.bfMouthRig as MouthRig | null | undefined) ?? null
         const steam = q.has('steam') ? new BreathSteam(t) : null
