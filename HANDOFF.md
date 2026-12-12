@@ -2000,3 +2000,12 @@ Things Tim can change easily (genre):
 - `src/blight/grime.ts`: per-vertex `bfLayers` (mud, blood, soot, dryness) on every hero mesh; `Grime.splash/region/kneel/weather/wash/update`. Tuning in `GRIME` at the top.
 - `world.ts`: hits splash blood at the wound mark; landed blows spatter the right arm and chest; crouching muds the knees; the torch soots the left hand and face; falling muds the back; rain wets.
 - Bench: `&grime=fight`, `&wet=1`, `&wash`. Tests: `grime.test.ts`. Pictures: `reference/blight/44/`.
+
+## The crowd and far people (Step 45)
+- `&dead=N`: up to `TIERS[t].maxDead` full characters, the rest far impostors (`crowdSplit` in impostor.ts).
+- `TIERS[t].fullDead` (2/4/10/20): only that many of the nearest dead may be at full detail (`fullSet` in lod.ts, `Dead.minLevel`).
+- `LOD_FADE.near = 8`: nobody within 8 m changes level.
+- The crowd copy gets the jaw rig before its impostor bake (shared geometry was re-weighted by Step 38).
+- `World.stop()`: leaving while loading frees late arrivals and stops.
+- Medium, 60 dead, after 20 s: wall 406,600 tris / 231 draws, square 268,597 / 265. `frame-profile.cjs` reads the first frames, before the dead settle their levels.
+- Tests: `crowd.test.ts`. Notes: `reference/blight/45/`.

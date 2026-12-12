@@ -25,3 +25,8 @@ same jaw first.
 
 Note: `frame-profile.cjs` measures the first frames after load, before the dead pick their levels; for crowd checks
 measure after a few seconds of play.
+
+**Leaving frees it:** with `&dead=60` on Medium, leaving mid-load used to keep 9 geometries, 26 textures and ~100 MB
+of JS heap (the far crowd baked its impostor after the world was gone). The world now stops loading and frees what
+arrived once it is left. Memory cycle with `&dead=60&tier=medium`: after leave 3 geometries / 9 textures both cycles
+(memcheck ok). Estimated GPU memory while inside peaked at 175 MB (budget 350).
