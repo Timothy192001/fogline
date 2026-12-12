@@ -11,6 +11,9 @@ from PIL import Image
 
 # ---- Tim: tune here ----
 SCANS = {'linen': 'linen', 'wool': 'wool', 'felt': 'felt', 'hessian': 'hessian'}  # fab name -> scan folder
+# Step 49: leather (Poly Haven brown_leather); its ORM blue channel (unused: leather has no metal) carries a crack
+# network the shader shows only where the leather bends (src/blight/leather.ts)
+CRACKS = {'cells': 90, 'width': 0.06, 'keep': 0.55, 'seed': 49}
 SIZE = 2048                    # working size (px) of one tile; the scans are ~27 cm across
 QUILT = {
   'cells': 4,                  # quilting cells across one tile (27 cm / 4 ~ 7 cm, typical padded jack spacing)
@@ -88,3 +91,26 @@ for kind in ('diamond', 'vertical'):
     diff = base_d * (0.9 + 0.1 * h)[..., None] * (1 - 0.25 * stitch)[..., None]
     arm = np.stack([ao, np.clip(base_a[..., 1] + 0.05 * line, 0, 1), np.zeros_like(ao)], axis=-1)
     write('gambeson_' + kind[0], diff, nor, arm)
+
+# ---- Step 49: leather, with a fine crack network in the ORM blue channel ----
+def cracks():
+    n, rng = CRACKS['cells'], np.random.default_rng(CRACKS['seed'])
+    pts = rng.random((n, n, 2)).astype(np.float32)
+    keep = rng.random((n, n)) < CRACKS['keep']
+    y, x = np.mgrid[0:SIZE, 0:SIZE].astype(np.float32) / SIZE * n
+    ix, iy = np.floor(x).astype(int), np.floor(y).astype(int)
+    f1 = np.full(x.shape, 9.0, np.float32); f2 = f1.copy(); k1 = np.zeros(x.shape, bool)
+    for oy in (-1, 0, 1):
+        for ox in (-1, 0, 1):
+            cx, cy = (ix + ox) % n, (iy + oy) % n
+            px = ix + ox + pts[cy, cx, 0]; py = iy + oy + pts[cy, cx, 1]
+            d = np.hypot(px - x, py - y)
+            closer = d < f1
+            f2 = np.where(closer, f1, np.minimum(f2, d)); k1 = np.where(closer, keep[cy, cx], k1); f1 = np.where(closer, d, f1)
+    edge = np.clip(1 - (f2 - f1) / CRACKS['width'], 0, 1) ** 2
+    return edge * k1  # only some cells' borders crack: a broken network, not a grid
+
+s = os.path.join(SRC, 'leather')
+if os.path.exists(os.path.join(s, 'diff.jpg')):
+    arm = load(os.path.join(s, 'arm.jpg')); arm[..., 2] = cracks()
+    write('leather', neutral(load(os.path.join(s, 'diff.jpg'))), load(os.path.join(s, 'nor_gl.jpg')) * 2 - 1, arm)

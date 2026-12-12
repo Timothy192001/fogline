@@ -55,5 +55,9 @@
  "hessian": {
   "id": "hessian_230",
   "author": "Rico Cilliers, colormass"
+ },
+ "leather": {
+  "id": "brown_leather",
+  "author": "Rob Tuytel"
  }
 }

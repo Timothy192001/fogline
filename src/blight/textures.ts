@@ -51,6 +51,7 @@ export const TEXTURE_SETS = {
   fab_hessian: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff },
   fab_gambeson_d: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff },
   fab_gambeson_v: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff },
+  fab_leather: { normalScale: 1.0, aoIntensity: 1.0, tint: 0xffffff }, // Step 49: ORM blue = crack network
 } as const
 export type SetName = keyof typeof TEXTURE_SETS
 export type TexTier = 'low' | 'medium' | 'high'

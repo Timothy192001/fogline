@@ -29,6 +29,7 @@ import { applyMouth, seedOf, type MouthRig } from './mouth.ts'
 import type { TierName } from './tiers.ts'
 import { FABRICS, FABRIC_NAMES, fabricMaterial, type FabricName } from './fabric.ts'
 import { TextureSets } from './textures.ts'
+import { LEATHERS, LEATHER_NAMES, leatherMaterial, leatherPiece, type LeatherName } from './leather.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge' | 'head' | 'back' | 'arm'
 export const BENCH_VIEWS: BenchView[] = ['full', 'bust', 'hand', 'nails', 'eye', 'mouth', 'fabric', 'edge', 'head', 'back', 'arm']
@@ -353,30 +354,53 @@ function fabrics(): BenchItem {
       const g = new THREE.Group()
       const sets = new TextureSets(t, renderer!)
       const S = 0.25, GAP = 0.04
-      const pick = (new URLSearchParams(location.search).get('fab') ?? FABRIC_NAMES[0]) as FabricName
-      const at = new Map<FabricName, THREE.Vector3>()
-      await Promise.all(FABRIC_NAMES.map(async (name, i) => {
+      // Step 49: the three leathers follow the cloth (`&fab=veg_tan` ...), each with stitched edges and a bend line
+      // 4 cm up from the bottom, plus a stitched veg-tan belt strap
+      const names: string[] = [...FABRIC_NAMES, ...LEATHER_NAMES]
+      const pick = new URLSearchParams(location.search).get('fab') ?? FABRIC_NAMES[0]
+      const at = new Map<string, THREE.Vector3>()
+      const BEND = 0.04
+      await Promise.all(names.map(async (name, i) => {
         const geo = new THREE.PlaneGeometry(S, S, 48, 48)
         const pos = geo.getAttribute('position')
         // a soft drape: two folds and a sag, so the light runs across the weave
         for (let k = 0; k < pos.count; k++) { const x = pos.getX(k), y = pos.getY(k); pos.setZ(k, Math.sin(x * 26 + i) * 0.008 + Math.cos(y * 14) * 0.004 - (x * x) * 0.3) }
         geo.computeVertexNormals()
         geo.setAttribute('uv1', geo.getAttribute('uv'))
-        const m = new THREE.Mesh(geo, await fabricMaterial(t, sets, name, tier, S))
+        const leather = name in LEATHERS
+        if (leather) leatherPiece(geo, S, S)
+        const mat = leather ? await leatherMaterial(t, sets, name as LeatherName, tier, S, S, BEND) : await fabricMaterial(t, sets, name as FabricName, tier, S)
+        const m = new THREE.Mesh(geo, mat)
         const col = i % 5, row = Math.floor(i / 5)
-        m.position.set((col - 2) * (S + GAP), 1.25 - row * (S + GAP), 0)
+        m.position.set((col - 2) * (S + GAP), 1.4 - row * (S + GAP), 0)
         m.name = name
         at.set(name, m.position.clone())
         g.add(m)
       }))
+      // a belt: 4 cm x 60 cm, stitched along both edges, buckle end bent
+      {
+        const W = 0.04, L = 0.6
+        const geo = leatherPiece(new THREE.PlaneGeometry(L, W, 96, 4), L, W)
+        const pos = geo.getAttribute('position')
+        for (let k = 0; k < pos.count; k++) pos.setZ(k, Math.sin(pos.getX(k) * 9) * 0.01)
+        geo.computeVertexNormals()
+        geo.setAttribute('uv1', geo.getAttribute('uv'))
+        const m = new THREE.Mesh(geo, await leatherMaterial(t, sets, 'veg_tan', tier, L, W, null))
+        m.position.set(0.45, 1.4 - 2 * (S + GAP), 0)
+        m.name = 'belt'
+        at.set('belt', m.position.clone())
+        g.add(m)
+      }
       const p = at.get(pick) ?? at.get(FABRIC_NAMES[0])!
+      const isLeather = pick in LEATHERS || pick === 'belt'
+      const close = pick === 'belt' ? p.clone().add(V(0.05, -0.012, 0.006)) : isLeather ? p.clone().add(V(0, -S / 2 + 0.03, 0.006)) : p.clone().add(V(0, 0, 0.006))
       return {
         object: g,
-        note: FABRICS[pick]?.label ?? '',
+        note: (FABRICS as Record<string, { label: string }>)[pick]?.label ?? (LEATHERS as Record<string, { label: string }>)[pick]?.label ?? (pick === 'belt' ? 'Stitched belt' : ''),
         views: {
-          full: { target: V(0, 1.11, 0), dir: V(0, 0, 1), dist: 2.7 },
-          fabric: { target: p.clone().add(V(0, 0, 0.006)), dir: V(0.25, 0.15, 1).normalize(), dist: 0.1 },
-          edge: { target: p.clone(), dir: V(0.15, 0.05, 1).normalize(), dist: 0.35 },
+          full: { target: V(0, 1.11, 0), dir: V(0, 0, 1), dist: 3.0 },
+          fabric: { target: close, dir: V(0.25, 0.15, 1).normalize(), dist: 0.1 },
+          edge: { target: isLeather ? close : p.clone(), dir: V(0.15, 0.05, 1).normalize(), dist: isLeather ? 0.2 : 0.35 },
         },
       }
     },

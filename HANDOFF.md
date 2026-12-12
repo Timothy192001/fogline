@@ -2043,3 +2043,8 @@ Things Tim can change easily (genre):
 ## Cloth shading (Step 48)
 - `src/blight/clothshade.ts`: `applyCloth(root, id, tier, weaves)` swaps `mh_outfit` for a sheen `MeshPhysicalMaterial` plus a fading triplanar weave bump. Call it right after `applySkin` (before grime / probes / shadows chain onto the material). `loadWeaves(sets, ids, tier)` loads the weave maps.
 - Wired in `world.ts` (hero, dead, late LOD meshes) and the bench (`&cloth=`, `&nocloth`, `&noweave`, `&dir=x,y,z`). Fabric swatches get sheen too.
+
+## Leather (Step 49)
+- `src/blight/leather.ts`: `leatherMaterial(t, sets, 'veg_tan'|'rawhide'|'black_worn', tier, w, h, bendV)` on a geometry given `leatherPiece(geo, w, h)` (piece coords in m): stitching, burnished edges, rubbed shine, cracks at the bend. Set `fab_leather` (ORM blue = cracks).
+- Boots on forge outfits get leather grain + polish, no sheen (`clothshade.ts`). Kit items (belts, scabbards, quivers...) adopt it in Step 52.
+- `tools/blight/serve.cjs` now starts vite in the repo folder and waits/retries (shot scripts were flaky).

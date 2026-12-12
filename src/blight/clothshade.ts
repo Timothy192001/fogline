@@ -3,7 +3,7 @@
 // and gets the fabric library's weave (Step 47) on top of the baked folds: a tiny bump from the weave, mapped three
 // ways (triplanar) on the bind pose so it is at real scale and moves with the cloth, faded out with distance.
 // Low keeps the forge's plain material. Each figure's outfit is one fabric for now (Step 52's layered kit gives each
-// garment its own); boots below BOOT_Y get neither sheen nor weave (leather comes in Step 49).
+// garment its own); boots (below CLOTH.bootY) get leather grain, polish and no sheen instead (Step 49).
 import * as THREE from 'three'
 import type { TierName } from './tiers.ts'
 import { FABRICS, type FabricName } from './fabric.ts'
@@ -23,6 +23,9 @@ export const CLOTH = {
   fadeFar: 3.0,         // none from here (no shimmer far away)
   bootY: 0.42,          // m above the feet (bind pose): below this the outfit is boots, no cloth shading
   bootSoft: 0.06,       // blend over this height
+  bootTile: 0.4,        // m per repeat of the leather grain on boots (Step 49)
+  bootGrainDepth: 0.0003, // m
+  bootPolish: 0.65,     // boots' roughness multiplier (worn shine)
 }
 /** Each figure's outfit fabric (by cast id prefix, first match wins). */
 export const CLOTH_OF: [RegExp, FabricName][] = [
@@ -55,6 +58,7 @@ varying vec3 vBfClothN;
 `
 const FRAG = /* glsl */ `
 uniform sampler2D bfWeave;
+uniform sampler2D bfBootTex; // Step 49: leather grain for the boots
 uniform vec3 bfWeaveK; // strength, 1/tile (per m), feet y
 varying vec3 vBfClothP;
 varying vec3 vBfClothN;
@@ -80,14 +84,27 @@ const APPLY = /* glsl */ `
     float h = fade * ( w - 0.5 ) * ${CLOTH.weaveDepth.toExponential(3)};
     normal = bfClothPerturb( - vViewPosition, normal, vec2( dFdx( h ), dFdy( h ) ), faceDirection );
   }
+  // Step 49: boots are leather: its grain instead of the weave
+  float fb = bfWeaveK.x * ( 1.0 - bfBoot() ) * ( 1.0 - smoothstep( ${CLOTH.fadeNear.toFixed(2)}, ${CLOTH.fadeFar.toFixed(2)}, length( vViewPosition ) ) );
+  if ( fb > 0.001 ) {
+    vec3 bw = pow( abs( normalize( vBfClothN ) ), vec3( 4.0 ) );
+    bw /= dot( bw, vec3( 1.0 ) );
+    vec3 p = vBfClothP * ${(1 / CLOTH.bootTile).toFixed(3)};
+    float g = texture2D( bfBootTex, p.zy ).g * bw.x + texture2D( bfBootTex, p.xy ).g * bw.z + texture2D( bfBootTex, p.xz ).g * bw.y;
+    float h = fb * ( g - 0.5 ) * ${CLOTH.bootGrainDepth.toExponential(3)};
+    normal = bfClothPerturb( - vViewPosition, normal, vec2( dFdx( h ), dFdy( h ) ), faceDirection );
+  }
 }
 `
+// Step 49: boots polished (lower roughness) and without the cloth's sheen
+const BOOT_ROUGH = `roughnessFactor *= mix( 1.0, ${CLOTH.bootPolish.toFixed(2)}, 1.0 - bfBoot() );`
+const BOOT_SHEEN = `#ifdef USE_SHEEN\nmaterial.sheenColor *= bfBoot();\n#endif`
 
 const made = new WeakMap<THREE.Material, Map<string, THREE.MeshPhysicalMaterial>>()
 
 /** The physical cloth version of a forge outfit material (shared by every figure that shares the source). */
-export function clothMaterial(src: THREE.MeshStandardMaterial, fabric: FabricName, tier: TierName, weave: THREE.Texture | null, feetY = 0, lod = false): THREE.MeshPhysicalMaterial {
-  const key = `${fabric}|${tier}|${lod ? 1 : 0}|${weave ? weave.uuid : ''}|${feetY.toFixed(3)}`
+export function clothMaterial(src: THREE.MeshStandardMaterial, fabric: FabricName, tier: TierName, weave: THREE.Texture | null, feetY = 0, lod = false, boot: THREE.Texture | null = null): THREE.MeshPhysicalMaterial {
+  const key = `${fabric}|${tier}|${lod ? 1 : 0}|${weave ? weave.uuid : ''}|${feetY.toFixed(3)}|${boot ? boot.uuid : ''}`
   let byKey = made.get(src)
   if (!byKey) made.set(src, (byKey = new Map()))
   const hit = byKey.get(key)
@@ -101,7 +118,7 @@ export function clothMaterial(src: THREE.MeshStandardMaterial, fabric: FabricNam
   m.sheenRoughness = s.rough
   const k = lod ? 0 : CLOTH.weave[tier]
   if (k > 0 && weave && !(typeof location !== 'undefined' && new URLSearchParams(location.search).has('noweave'))) {
-    const uni = { bfWeave: { value: weave }, bfWeaveK: { value: new THREE.Vector3(k, 1 / FABRICS[fabric].tile, feetY) } }
+    const uni = { bfWeave: { value: weave }, bfBootTex: { value: boot ?? weave }, bfWeaveK: { value: new THREE.Vector3(k, 1 / FABRICS[fabric].tile, feetY) } }
     m.userData.bfClothUniforms = uni
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uni)
@@ -111,8 +128,10 @@ export function clothMaterial(src: THREE.MeshStandardMaterial, fabric: FabricNam
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\n' + FRAG)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + APPLY)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + BOOT_ROUGH)
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + BOOT_SHEEN)
     }
-    m.customProgramCacheKey = () => '|bfcloth'
+    m.customProgramCacheKey = () => '|bfcloth2'
   }
   byKey.set(key, m)
   return m
@@ -132,7 +151,7 @@ export function applyCloth(root: THREE.Object3D, id: string, tier: TierName, wea
     const g = mesh.geometry
     if (!g.boundingBox) g.computeBoundingBox()
     const feetY = g.boundingBox!.min.y
-    mesh.material = clothMaterial(src, fabric, tier, weaves[FABRICS[fabric].set] ?? null, feetY, /_lod|_far/.test(mesh.name))
+    mesh.material = clothMaterial(src, fabric, tier, weaves[FABRICS[fabric].set] ?? null, feetY, /_lod|_far/.test(mesh.name), weaves.fab_leather ?? null)
     n++
   })
   return n
@@ -141,7 +160,7 @@ export function applyCloth(root: THREE.Object3D, id: string, tier: TierName, wea
 /** Load the weave colour maps these figures' fabrics need (once per TextureSets; cached there). */
 export async function loadWeaves(sets: TextureSets, ids: string[], tier: TierName, extra: FabricName[] = []): Promise<Partial<Record<SetName, THREE.Texture>>> {
   if (!clothTier(tier) || CLOTH.weave[tier] <= 0) return {}
-  const names = [...new Set([...weaveSets(ids), ...extra.map((f) => FABRICS[f].set)])]
+  const names = [...new Set([...weaveSets(ids), ...extra.map((f) => FABRICS[f].set), 'fab_leather' as SetName])]
   const out: Partial<Record<SetName, THREE.Texture>> = {}
   await Promise.all(names.map(async (n) => { out[n] = (await sets.load(n, texTierFor(tier))).col }))
   return out
