@@ -1806,6 +1806,7 @@ Lane edits so far:
   `visibleModes(genreFlags(location.search))` and skips `medalKeeper.newGame` for 'endure'; `package.json` test runs
   `tools/genre/no-static-import.mjs`.
 - A6: `package.json` scripts `genre:perf` and `genre:phone`.
+- B4: `tools/sim.ts` `--director` flag and `director-report N seed cap model` command (the Director paces spawns; output without the flag unchanged).
 
 Things Tim can change easily (genre):
 - Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
