@@ -4,7 +4,7 @@
 import { rollSurvivor, type Survivor } from './people.ts'
 
 /** Tim: recruiting chances, who you start with, and the bodies survivors wear. */
-export const RECRUIT = { radioChance: 0.4, hidingChance: 0.25, startWith: 1, models: ['eras/modern/models/mod_surv_man', 'eras/modern/models/mod_surv_woman', 'eras/modern/models/mod_surv_worker', 'eras/modern/models/mod_surv_young'] }
+export const RECRUIT = { radioChance: 0.4, hidingChance: 0.25, startWith: 1, models: ['eras/modern/models/mod_rb_surv_man', 'eras/modern/models/mod_rb_surv_woman', 'eras/modern/models/mod_rb_surv_worker', 'eras/modern/models/mod_rb_surv_young'] /* Realism stage 14: Rocketbox (MIT) people; the forge mod_surv_* stay for the lineup */ }
 /** Where a model's json is: a bare id is one of Fogline's (public/models/), a path is relative to the site. */
 export const modelUrl = (m: string): string => (m.includes('/') ? `./${m}.json` : `./models/${m}.json`)
 

@@ -1755,7 +1755,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
 
-## Realism upgrade (claude/realism, Stages 0-12 done and merged)
+## Realism upgrade (claude/realism, Stages 0-14 done and merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1800,6 +1800,14 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
   bones -> Head; `ww1` re-dyes the uniform khaki and drops helmet/knife, `dead` greys the skin and dirties the clothes
   -> pack.mjs LODs). `rb_soldier` is first in squad.ts MODELS, `rb_zombie` is a shambler (waves.ts). Licence:
   `public/models/Rocketbox-License.txt`. More people = run the script on more avatars (README in its header).
+- Stage 13 (Blighthold knights): the real cast in play; `src/blight/kit.ts` armour kit (layers from the body's own
+  clothes, shader patterns, steel pieces; loadouts knight / captain / spear / crossbow / archer); `src/blight/watch.ts`
+  the Watch (five of the knight's company: Follow / Hold button, fight, go down, get up, call out; the dead pick the
+  nearest of knight and Watch). World load stops if Thornwick is left mid-load.
+- Stage 14 (people and motion, all games): thirteen more Rocketbox people (WW1 squad x2, WW1 shamblers x2, modern dead
+  x5, modern survivors x4); `engine/body.ts` keeps the stride phase across walk/jog/sprint cross-fades and eases speed changes; squad men
+  turn smoothly; `engine/character.ts` `detailReach` keeps light bodies at full detail further out, 4x anisotropic
+  character textures. Details: REALISM_PROGRESS.md Stages 13-14.
 
 ## Genre plan (claude/genre)
 

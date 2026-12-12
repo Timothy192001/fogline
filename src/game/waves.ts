@@ -44,7 +44,8 @@ export interface Defender {
 }
 
 const MODELS: Record<ZombieKind, string[]> = {
-  shambler: ['zombie_thin', 'rb_zombie', 'zombie_helmet'], // Realism stage 12: rb_zombie = Microsoft Rocketbox (MIT)
+  // Realism stages 12 / 14: rb_zombie* = Microsoft Rocketbox (MIT) townsmen, the most of the shamblers
+  shambler: ['rb_zombie', 'zombie_thin', 'rb_zombie_2', 'zombie_helmet', 'rb_zombie_3'],
   runner: ['zombie_runner'],
   crawler: ['zombie_crawler'],
   tank: ['zombie_heavy'],

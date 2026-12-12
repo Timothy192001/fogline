@@ -1,0 +1,17 @@
+{
+  "name": "Drover",
+  "id": "rb_zombie_3",
+  "model": "rb_zombie_3.glb",
+  "lod": "rb_zombie_3.lod.glb",
+  "far": "rb_zombie_3.far.glb",
+  "animations": "animations.glb",
+  "height": 1.69,
+  "builtHeight": 1.795,
+  "rig": "makehuman",
+  "hipScale": 0.9657812884390445,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "source": "Microsoft Rocketbox (MIT), see CREDITS.md"
+}

@@ -7,6 +7,7 @@
 #   its skeleton (joint names, rest rotations, hierarchy) so the shared animations.glb clips play on it.
 # <style>: 'ww1' (soldier: uniform re-dyed to khaki wool, helmet and knife dropped, the game's helmet goes on)
 #          'dead' (civilian as a zombie: grey dead skin, dirt and dried blood on the clothes)
+#          'plain' (a living person as they come: survivors; Realism stage 14)
 # Writes <id>.pre.glb / <id>.lodtex.glb / <id>.fartex.glb (1024 / 256 / 128 px textures) into <out_dir>;
 # rocketbox.sh packs them (pack.mjs lod + compress) and writes the json.
 #

@@ -1,0 +1,17 @@
+{
+  "name": "Private Hale",
+  "id": "rb_soldier_3",
+  "model": "rb_soldier_3.glb",
+  "lod": "rb_soldier_3.lod.glb",
+  "far": "rb_soldier_3.far.glb",
+  "animations": "animations.glb",
+  "height": 1.71,
+  "builtHeight": 1.815,
+  "rig": "makehuman",
+  "hipScale": 0.9657812884390445,
+  "kind": "soldier",
+  "gear": {
+    "helmet": true
+  },
+  "source": "Microsoft Rocketbox (MIT), see CREDITS.md"
+}

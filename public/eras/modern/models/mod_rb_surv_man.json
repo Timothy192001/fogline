@@ -1,0 +1,16 @@
+{
+  "name": "Survivor",
+  "id": "mod_rb_surv_man",
+  "model": "mod_rb_surv_man.glb",
+  "lod": "mod_rb_surv_man.lod.glb",
+  "far": "mod_rb_surv_man.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.72,
+  "builtHeight": 1.814,
+  "rig": "makehuman",
+  "hipScale": 0.9657812884390445,
+  "kind": "soldier",
+  "gear": {},
+  "era": "modern",
+  "source": "Microsoft Rocketbox (MIT), see CREDITS.md"
+}

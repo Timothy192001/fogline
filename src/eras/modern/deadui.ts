@@ -19,7 +19,8 @@ import type { Nest } from './outposts.ts'
  *  many of the near-body pool each special group keeps, the far-card rows and the far-card budget. */
 export const DEAD_LOOK = {
   bodies: {
-    civ: ['mod_dead_jeans', 'mod_dead_hoodie', 'mod_dead_office', 'mod_dead_jogger', 'mod_dead_woman', 'mod_dead_shirt', 'mod_police'],
+    // Realism stage 14: mod_rb_dead_* = Microsoft Rocketbox (MIT) townsfolk, interleaved so they are half the dead
+    civ: ['mod_rb_dead_1', 'mod_dead_jeans', 'mod_rb_dead_2', 'mod_dead_hoodie', 'mod_rb_dead_3', 'mod_dead_office', 'mod_rb_dead_4', 'mod_dead_jogger', 'mod_rb_dead_5', 'mod_dead_woman', 'mod_dead_shirt', 'mod_police'],
     riot: ['mod_riot_1', 'mod_riot_2'],
     bloater: ['mod_dead_worker'],
     crawler: ['mod_dead_crawler'],

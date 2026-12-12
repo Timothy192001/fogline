@@ -30,7 +30,8 @@ export { SQUAD, REVIVE } from './rules/squad.ts'
 import type { Gore } from './gore.ts'
 
 // Realism stage 12: 'rb_soldier' is a Microsoft Rocketbox (MIT) person fitted to our skeleton (first in the line, so he stands nearest)
-const MODELS = ['rb_soldier', 'soldier_1', 'soldier_2', 'soldier_3', 'soldier_4', 'soldier_5', 'soldier_6']
+// Realism stage 14: three Rocketbox (MIT) men first, then the forge men, so most of the squad near you are the more real ones
+const MODELS = ['rb_soldier', 'rb_soldier_2', 'rb_soldier_3', 'soldier_1', 'soldier_2', 'soldier_3', 'soldier_4', 'soldier_5', 'soldier_6']
 /** Step 77: the soldier model of the man at place `i` in the line. */
 export const modelOf = (i: number): string => `models/${MODELS[i % MODELS.length]}.json`
 const NAMES = ['Hale', 'Mercer', 'Okafor', 'Byrne', 'Novak', 'Lin', 'Ashdown', 'Pryce', 'Doyle', 'Tanner', 'Weir', 'Clegg', 'Fenn', 'Marsh', 'Rudd', 'Kemp', 'Lowe', 'Vance', 'Gibbs', 'Holt', 'Sykes', 'Bell', 'Crane', 'Dunn']
@@ -153,11 +154,18 @@ class Soldier implements Defender {
     this.placeRifle()
   }
 
+  /** Realism stage 14: turn toward a heading at up to ~1.4 turns a second instead of snapping round. */
+  private turnTo(yaw: number, dt: number): void {
+    let d = yaw - this.c.root.rotation.y
+    d = Math.atan2(Math.sin(d), Math.cos(d))
+    this.c.root.rotation.y += THREE.MathUtils.clamp(d * Math.min(1, dt * 10), -9 * dt, 9 * dt)
+  }
+
   /** Step 76: walk (jog) toward `to`. */
   private walkTo(to: THREE.Vector3, dt: number, pace: number): void {
     const dx = to.x - this.pos.x, dz = to.z - this.pos.z, d = Math.hypot(dx, dz)
     const step = Math.min(d, REVIVE.speed * pace * dt)
-    if (d > 1e-4) { this.pos.x += (dx / d) * step; this.pos.z += (dz / d) * step; this.c.root.rotation.y = Math.atan2(dx, dz) }
+    if (d > 1e-4) { this.pos.x += (dx / d) * step; this.pos.z += (dz / d) * step; this.turnTo(Math.atan2(dx, dz), dt) }
     this.pos.y = groundAt(this.pos.x, this.pos.z)
     this.body.play('Jog_Fwd_Loop', 0.2)
     this.body.update(dt)
@@ -189,7 +197,7 @@ class Soldier implements Defender {
       this.pos.x += (dx / d) * step
       this.pos.z += (dz / d) * step
       this.pos.y = groundAt(this.pos.x, this.pos.z)
-      this.c.root.rotation.y = Math.atan2(dx, dz)
+      this.turnTo(Math.atan2(dx, dz), dt)
       this.body.play('Jog_Fwd_Loop', 0.2)
     } else if (e.phase === 'go') {
       e.phase = 'revive'; e.t = 0
