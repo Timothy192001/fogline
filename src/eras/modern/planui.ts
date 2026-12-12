@@ -4,7 +4,7 @@
 // USE next to it in third person (10 build points a second, and noise). Pure maths: plan.ts; rules: buildings.ts.
 import * as THREE from 'three'
 import { BUILDINGS, BUILDING_IDS, BUILD, canPlace, footprint, snap, type BuildingId, type Placed, type Area } from './buildings.ts'
-import { PLAN, camPose, clampCam, pan, pinch, groundHit, useOrtho, type PlanCam } from './plan.ts'
+import { PLAN, camPose, clampCam, pan, pinch, zoomStep, groundHit, useOrtho, type PlanCam } from './plan.ts'
 import { HOLDFAST } from './ridgeway.ts'
 import type { Colony } from './colony.ts'
 import type { Tracker } from '../../genre/track.ts'
@@ -92,7 +92,17 @@ export class PlanMode {
       b.style.cssText = `flex:1;min-height:46px;border-radius:9px;border:1px solid #8a7a5a;background:${a === 'build' ? '#4a6a3a' : '#2a2620'};color:#f4ecd8;font:600 15px system-ui,sans-serif`
       act.append(b)
     }
-    this.panel.append(this.info, row, act)
+    // G2: zoom with one thumb (pinch still works)
+    const zoom = document.createElement('div')
+    zoom.className = 'genre-plan-zoom'
+    zoom.style.cssText = 'position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px'
+    for (const [a, label, aria] of [['zoomin', '+', 'Zoom in'], ['zoomout', '−', 'Zoom out']]) {
+      const b = document.createElement('button')
+      b.dataset.a = a; b.textContent = label; b.setAttribute('aria-label', aria)
+      b.style.cssText = 'width:48px;height:48px;border-radius:10px;border:1px solid #8a7a5a;background:rgba(30,28,24,.85);color:#f4ecd8;font:600 24px system-ui,sans-serif'
+      zoom.append(b)
+    }
+    this.panel.append(this.info, row, act, zoom)
     this.panel.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-b],[data-a]')
       if (!el) return
@@ -102,10 +112,11 @@ export class PlanMode {
       if (el.dataset.a === 'build') this.confirm()
       if (el.dataset.a === 'cancel') this.cancel()
       if (el.dataset.a === 'back') this.close()
+      if (el.dataset.a === 'zoomin' || el.dataset.a === 'zoomout') this.cam = zoomStep(this.cam, el.dataset.a === 'zoomin' ? 1 : -1, this.h.areas())
     })
     h.ui.append(this.panel)
     this.okMat = t.track(new THREE.MeshBasicMaterial({ color: 0x40d060, transparent: true, opacity: 0.45, depthWrite: false }))
-    this.badMat = t.track(new THREE.MeshBasicMaterial({ color: 0xe04030, transparent: true, opacity: 0.45, depthWrite: false }))
+    this.badMat = t.track(new THREE.MeshBasicMaterial({ color: 0xe04030, transparent: true, opacity: 0.7, depthWrite: false, wireframe: true })) // G2: a can't-build ghost is a red wire cage (shape as well as colour)
     this.ghost = new THREE.Mesh(t.track(new THREE.BoxGeometry(1, 1, 1)), this.okMat)
     this.ghost.visible = false
     h.root.add(this.ghost, this.built)

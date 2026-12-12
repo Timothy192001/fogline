@@ -4,8 +4,8 @@
 import type { Area } from './buildings.ts'
 import type { Box } from '../../engine/collide.ts'
 
-/** Tim: the Plan camera. height (m), pitch (degrees down), zoom range, pan speed (m per screen height dragged). */
-export const PLAN = { height: 28, pitchDeg: 60, zoomMin: 0.6, zoomMax: 1.6, panPerScreen: 30, orthoPortraitHalfH: 18, tweenSec: 0.6 }
+/** Tim: the Plan camera. height (m), pitch (degrees down), zoom range, pan speed (m per screen height dragged), how much one tap of + / - zooms. */
+export const PLAN = { height: 28, pitchDeg: 60, zoomMin: 0.6, zoomMax: 1.6, panPerScreen: 30, orthoPortraitHalfH: 18, tweenSec: 0.6, zoomStep: 1.25 }
 
 export interface PlanCam { x: number; z: number; zoom: number }
 
@@ -31,6 +31,11 @@ export function pan(c: PlanCam, dx: number, dy: number, h: number, areas: readon
 export function pinch(c: PlanCam, d0: number, d1: number, areas: readonly Area[]): PlanCam {
   if (d0 <= 0) return c
   return clampCam({ ...c, zoom: c.zoom * (d1 / d0) }, areas)
+}
+
+/** G2: one tap of the + / - zoom buttons (one-handed: no pinch needed). */
+export function zoomStep(c: PlanCam, dir: 1 | -1, areas: readonly Area[]): PlanCam {
+  return clampCam({ ...c, zoom: c.zoom * (dir > 0 ? PLAN.zoomStep : 1 / PLAN.zoomStep) }, areas)
 }
 
 /** Where the camera sits and looks for this plan view (looking north, -z, down at the pitch). */

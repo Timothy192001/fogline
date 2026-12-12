@@ -142,7 +142,7 @@ export class HoldfastWorld {
     this.plan = new PlanMode({
       camera: app.stage.camera, canvas: app.host.canvas, ui, root: this.root, save: this.save, touch: app.input.touch,
       areas: () => [HOLDFAST.yard, ...this.fight.outpostAreas()], from: () => ({ x: this.player.pos.x, z: this.player.pos.z }),
-      onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse(); if (this.roster) this.roster.btn.hidden = open; if (this.research) this.research.btn.hidden = open },
+      onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) { app.input.releaseMouse(); this.hud.hidden = true } if (this.roster) this.roster.btn.hidden = open; if (this.research) this.research.btn.hidden = open },
       onChange: () => this.refreshBoxes(),
       walls: { tap: (x, z) => this.swarm.tapWall(x, z), act: (a) => this.swarm.wallAct(a) },
     }, t)

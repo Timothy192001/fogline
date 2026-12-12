@@ -1,5 +1,5 @@
 {
- "date": "2026-12-12T18:04:40.627Z",
+ "date": "2026-12-12T18:26:42.643Z",
  "cycles": 5,
  "playMs": 8000,
  "before": {
@@ -10,7 +10,7 @@
  "results": [
   {
    "inside": {
-    "geometries": 65,
+    "geometries": 64,
     "textures": 105,
     "nodes": 101
    },
@@ -34,8 +34,8 @@
   },
   {
    "inside": {
-    "geometries": 66,
-    "textures": 111,
+    "geometries": 64,
+    "textures": 103,
     "nodes": 101
    },
    "after": {
@@ -46,8 +46,8 @@
   },
   {
    "inside": {
-    "geometries": 65,
-    "textures": 104,
+    "geometries": 58,
+    "textures": 95,
     "nodes": 101
    },
    "after": {
@@ -58,8 +58,8 @@
   },
   {
    "inside": {
-    "geometries": 66,
-    "textures": 111,
+    "geometries": 59,
+    "textures": 101,
     "nodes": 101
    },
    "after": {

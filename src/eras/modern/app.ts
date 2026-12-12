@@ -78,7 +78,7 @@ export class HoldfastApp {
       <div style="display:flex;gap:6px" class="genre-diff">${diff}</div>
       <p class="sub" style="margin:2px 0">${this.pick === 'quiet' ? 'Smaller swarms, lighter upkeep.' : this.pick === 'hard' ? 'The town as it is.' : 'Bigger swarms, prowlers from day 5, no radio warnings.'}</p>
       <button ${live ? '' : 'class="big" '}data-a="new">${this.confirmNew ? 'Tap again: this ends the saved campaign' : `New campaign (${HOLDFAST_DIFFICULTY[this.pick].name})`}</button>
-      <button data-a="back">Back to Fogline</button></div></section>`
+      <button data-a="back" style="min-height:44px">Back to Fogline</button></div></section>`
   }
 
   private onResize = (): void => this.stage.resize()

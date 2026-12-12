@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { PLAN, clampCam, pan, pinch, camPose, groundHit, inAreas, useOrtho, bounds } from './plan.ts'
+import { PLAN, clampCam, pan, pinch, camPose, groundHit, inAreas, useOrtho, bounds, zoomStep } from './plan.ts'
 
 const yard = [{ x0: -20, x1: 20, z0: -15, z1: 15 }]
 assert.deepEqual(bounds([...yard, { x0: 40, x1: 80, z0: -20, z1: 20 }]), { x0: -20, x1: 80, z0: -20, z1: 20 })
@@ -31,4 +31,14 @@ const k = clearShare({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 1.6, z: 4 }, wall)
 assert.ok(Math.abs(k - ((2 - 0.25) / 4 - 0.02)) < 1e-9, String(k))
 assert.equal(clearShare({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 1.6, z: 4 }, [{ ...wall[0], top: 0.8 }]), 1 - 0.02, 'a low crate does not block')
 assert.equal(clearShare({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 1.6, z: 4 }, [{ minX: -1, maxX: 1, minZ: 0.3, maxZ: 0.4, top: 3 }]), 0.15, 'never closer than 15%')
+// G2: one-handed zoom buttons step inside the range
+{
+  const areas = [{ x0: -20, x1: 20, z0: -15, z1: 15 }]
+  let c = { x: 0, z: 0, zoom: 1 }
+  c = zoomStep(c, 1, areas); assert.equal(c.zoom, PLAN.zoomStep)
+  for (let i = 0; i < 9; i++) c = zoomStep(c, 1, areas)
+  assert.equal(c.zoom, PLAN.zoomMax)
+  for (let i = 0; i < 9; i++) c = zoomStep(c, -1, areas)
+  assert.equal(c.zoom, PLAN.zoomMin)
+}
 console.log('plan ok')
