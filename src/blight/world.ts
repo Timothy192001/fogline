@@ -38,6 +38,7 @@ import { applyMoon, applyTone, EyeAdapt, luxAt, READABLE, setMoonBoost, type See
 import { applyRim, setRim } from '../engine/rim.ts'
 import { brightnessGain } from '../engine/settings.ts'
 import { DeadAI } from './ai.ts'
+import { FireFx } from './firefx.ts'
 import { slide, blocked } from '../engine/collide.ts'
 
 export const SHELL = {
@@ -58,6 +59,8 @@ export class World {
   dead: Dead[] = []
   /** Realism Stage 6: how the dead find you (ai.ts, flow.ts). */
   ai!: DeadAI
+  /** Realism Stage 7: embers and smoke. */
+  fireFx!: FireFx
   hp = SHELL.playerHp
   private lastHurt = -99
   over = false
@@ -134,6 +137,9 @@ export class World {
     this.reflections = new ReflectionProbes(scene)
     { const q = new URLSearchParams(location.search); this.wet.rain = q.has('rain'); this.wet.value = Number(q.get('wet') ?? 0) || 0 }
     setDeadGround(this.village.ground)
+    // Realism Stage 7: embers and smoke from every fire (firefx.ts), counts by the tier
+    this.fireFx = new FireFx(this.tracker, this.village.torches.map((tc) => ({ pos: tc.pos, kind: tc.src.kind })), app.tier.particles)
+    this.root.add(this.fireFx.group)
     this.player = new FpsPlayer(this.village.walk)
     this.ai = new DeadAI(this.village.walk, this.village.gate) // Realism Stage 6
     this.ai.flow.update(this.village.start.x, this.village.start.z, 1) // the first (slowest) build happens while loading
@@ -320,6 +326,7 @@ export class World {
       if (c.firePressed) this.hero.swing()
     }
     this.village.update(dt, this.time, this.app.stage.camera.position)
+    this.fireFx.update(this.time)
     this.moveCrowd(dt)
     const fog = this.app.stage.scene.fog as THREE.FogExp2
     fog.density += (fogForWave(this.wave) - fog.density) * Math.min(1, dt * 0.1) // thickens slowly between waves
