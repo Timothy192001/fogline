@@ -316,6 +316,7 @@ export function applyMouth(root: THREE.Object3D, tier: TierName, t: Tracker, opt
   head.add(jaw)
   jaw.updateMatrixWorld(true)
   const jawI = skel.bones.length
+  skel.boneInverses = skel.boneInverses.slice(0, skel.bones.length) // its own array (copies share one: face.ts joinBone)
   skel.bones.push(jaw)
   skel.boneInverses.push(jawBindWorld.clone().invert())
   skel.boneMatrices = new Float32Array(skel.bones.length * 16)
@@ -333,6 +334,7 @@ export function applyMouth(root: THREE.Object3D, tier: TierName, t: Tracker, opt
         if (!m.bindMatrix.equals(fm.bindMatrix) || !sk.bones.some((b) => /^head$/i.test(b.name))) mJaw = -1
         else {
           mJaw = sk.bones.length
+          sk.boneInverses = sk.boneInverses.slice(0, sk.bones.length)
           sk.bones.push(jaw); sk.boneInverses.push(jawBindWorld.clone().invert())
           sk.boneMatrices = new Float32Array(sk.bones.length * 16)
           sk.boneTexture?.dispose(); sk.boneTexture = null

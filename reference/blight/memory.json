@@ -1,19 +1,19 @@
 {
- "date": "2026-12-12T17:18:36.675Z",
+ "date": "2026-12-12T18:00:54.414Z",
  "cycles": [
   {
    "inside": {
     "geometries": 106,
     "textures": 70,
     "programs": 67,
-    "heapMB": 68.2,
+    "heapMB": 68.4,
     "estimateMB": 86.5
    },
    "after": {
     "geometries": 3,
     "textures": 9,
     "programs": 16,
-    "heapMB": 74.9,
+    "heapMB": 79.2,
     "estimateMB": null
    }
   },
@@ -22,14 +22,14 @@
     "geometries": 140,
     "textures": 129,
     "programs": 77,
-    "heapMB": 139.6,
+    "heapMB": 143.8,
     "estimateMB": 214.5
    },
    "after": {
     "geometries": 3,
     "textures": 9,
     "programs": 16,
-    "heapMB": 139.8,
+    "heapMB": 31.8,
     "estimateMB": null
    }
   },
@@ -38,46 +38,46 @@
     "geometries": 120,
     "textures": 96,
     "programs": 95,
-    "heapMB": 88.9,
+    "heapMB": 88.6,
     "estimateMB": 261.5
    },
    "after": {
     "geometries": 2,
     "textures": 2,
     "programs": 10,
-    "heapMB": 82.7,
+    "heapMB": 82.8,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 114,
-    "textures": 95,
+    "geometries": 116,
+    "textures": 97,
     "programs": 59,
-    "heapMB": 51.7,
+    "heapMB": 51.5,
     "estimateMB": 226.8
    },
    "after": {
     "geometries": 2,
     "textures": 2,
     "programs": 10,
-    "heapMB": 47.2,
+    "heapMB": 47.4,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 111,
-    "textures": 89,
+    "geometries": 112,
+    "textures": 90,
     "programs": 59,
-    "heapMB": 51.9,
+    "heapMB": 51.5,
     "estimateMB": 226.8
    },
    "after": {
     "geometries": 2,
     "textures": 2,
     "programs": 10,
-    "heapMB": 47.3,
+    "heapMB": 47.4,
     "estimateMB": null
    }
   }
@@ -87,7 +87,7 @@
   "geometries": 3,
   "textures": 9,
   "programs": 9,
-  "heapMB": 7.6,
+  "heapMB": 7.7,
   "estimateMB": null
  },
  "ok": true,

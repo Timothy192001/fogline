@@ -1928,3 +1928,15 @@ Things Tim can change easily (genre):
   patches, matting and dirt, `looseBoost` for long locks, and `hairShadows()` (the alpha cut in the shadow
   shader; three overwrites alphaTest on custom depth materials). The scalp cap now encodes hairA 4..5 (was 2..3).
 - Shared files touched: none outside src/blight.
+
+## Faces that move (Step 41)
+
+- `src/blight/face.ts` (new): `FACE` table at the top. `applyFace(root, tier, {seed, mouth, steam})` (Medium and up,
+  living people only; call after applyEyes and applyMouth) adds `bf_lid_r/l` (at the fitted eyeball centres) and
+  `bf_brow_r/l` bones under the head, reweights upper-lid skin, upper lashes and brows onto them, and returns a
+  `FaceRig`: `update(dt, {effort, pain, fear, winded}, cold)`, `flinch()`, `hold(lids, state)`.
+  Breathing adds a small turn to `spine_03` on top of the animation. `BreathSteam`: one Points pool for all breath.
+- world.ts: hero face + steam (High/Ultra); fear from the nearest dead; flinch in `hurt()`.
+- bench: `&blink=0..1`, `&expr=effort|pain|fear`, `&winded`, `&steam` on any living cast member.
+- Shared-array bug fixed in mouth.ts too (skeleton copies shared `boneInverses`).
+- Shared files touched: none outside src/blight.

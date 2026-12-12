@@ -31,6 +31,7 @@ import { HandGrime, HAND_GRIME, applyHandGrime } from './handgrime.ts'
 import { applyEyes, setPupil, Pupil } from './eyes.ts'
 import { applyLashesBrows, disposeFineHair } from './finehair.ts'
 import { applyMouth, seedOf } from './mouth.ts'
+import { applyFace, BreathSteam, FACE, type FaceRig } from './face.ts'
 import { applyHeadHair, disposeHeadHair, setHairWet, HEAD_HAIR } from './hair.ts'
 import { applyBeard } from './beard.ts'
 import { Wind } from './alive.ts'
@@ -106,6 +107,11 @@ export class World {
   wind = new Wind()
   /** Step 36: the hero's eyeball materials and pupil (it follows the light on the face). */
   private heroEyes: THREE.MeshStandardMaterial[] = []
+  /** Step 41: the hero's face (blinks, expressions, breath) and everyone's breath steam (High / Ultra). */
+  private heroFace: FaceRig | null = null
+  private steam: BreathSteam | null = null
+  private stamina = 1
+  private steamLight = new THREE.Color()
   private pupil = new Pupil()
   private tmpHead = new THREE.Vector3()
   private handsShown = -1
@@ -180,10 +186,13 @@ export class World {
     applySkin(this.hero.c.root, this.app.tierName, { grime: true }) // Step 30: skin shading (before the probe / shadow patches chain on)
     this.heroEyes = applyEyes(this.hero.c.root, this.app.tierName, this.tracker) // Step 36: layered eyes
     applyLashesBrows(this.hero.c.root) // Step 37
-    applyMouth(this.hero.c.root, this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 38
+    const heroMouth = applyMouth(this.hero.c.root, this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 38
     const noHair = new URLSearchParams(location.search).has('forgehead') // Step 39: `&forgehead` keeps the forge's hair
     if (!noHair) applyHeadHair(this.hero.c.root, 'stand_villager', this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 39
     if (!noHair) applyBeard(this.hero.c.root, 'stand_villager', this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 40
+    // Step 41: the face moves (lids, brows, breath); steam on every breath out where the tier has it
+    if (FACE.steam.tiers.includes(this.app.tierName)) { this.steam = new BreathSteam(this.tracker); this.tracker.add(this.root, this.steam.points) }
+    this.heroFace = applyFace(this.hero.c.root, this.app.tierName, { seed: seedOf('player'), mouth: heroMouth, steam: this.steam })
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
@@ -339,6 +348,26 @@ export class World {
     setFogLights(this.village.fires.lights, this.moonDir, moonDim(this.sky.veil), this.app.tier.post.volumetric, fog.density)
     this.adaptEye(dt)
     this.hero.update(live ? dt : dt * 0.5, this.player)
+    if (this.heroFace) {
+      // effort while swinging, pain for a moment after a hit, fear with the dead close, winded from the stamina
+      let near = Infinity
+      for (const d of this.dead) if (d.alive) near = Math.min(near, d.pos.distanceTo(this.player.pos))
+      const since = this.time - this.lastHurt
+      this.heroFace.update(live ? dt : dt * 0.5, {
+        effort: this.hero.swingT >= 0 ? 1 : 0,
+        pain: since < 0.8 ? 1 - since / 0.8 : 0,
+        fear: Math.max(0, Math.min(1, (4 - near) / 3)),
+        winded: 1 - this.stamina,
+      }, true) // Blighthold is a winter night: always cold enough to see breath
+    }
+    if (this.steam) {
+      // the steam takes the moon and the sky (it is lit, not glowing)
+      const st = app.stage
+      this.steamLight.copy(st.sun.color).multiplyScalar(Math.min(1.5, st.sun.intensity) * 0.35).add(st.hemi.color.clone().multiplyScalar(st.hemi.intensity * 0.5))
+      this.steam.setLight(this.steamLight)
+      this.steam.setView(app.stage.camera, app.stage.renderer.domElement.height)
+      this.steam.update(dt)
+    }
     const cam = app.stage.camera
     if (this.spot) {
       cam.position.set(...this.spot.pos)
@@ -348,6 +377,7 @@ export class World {
     } else {
       this.hero.camera(cam, this.player)
       const stamina = this.wind.update(dt, this.player.sprinting, this.hero.swingT >= 0)
+      this.stamina = stamina
       this.hero.fpUpdate(live ? dt : dt * 0.5, cam, stamina, Math.max(0, this.hp) / SHELL.playerHp)
       app.stage.follow(this.player.pos)
     }
@@ -452,6 +482,7 @@ export class World {
     if (this.over) return
     this.hp -= dmg
     this.lastHurt = this.time
+    this.heroFace?.flinch()
     this.player.hit(dmg, from)
     this.handGrime.add('blood', HAND_GRIME.bloodPerWound)
     this.player.shake(0.2 + dmg / 60)

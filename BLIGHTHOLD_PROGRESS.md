@@ -42,8 +42,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 37 | Eyelashes, brows and fine hair | DONE | 2759e31 | Lashes finer and anti-aliased, brows soft, no card shadows; peach fuzz rim on faces; Ultra fine hair cards on forearms and backs of hands. Pan crawl 1.78 vs 1.89 before. |
 | 38 | Teeth, tongue and mouth | DONE | 8684b01 | Jaw bone + reweighted chin, one-draw mouth (teeth, gums, tongue, dark inside); slit found by a mesh slice on all 11 faces; Medium 246k/181, memcheck ok. NEEDS PHONE TEST at distance. |
 | 39 | Hair, part 1: head hair cards | DONE | 9bd81fc | 8 styles from cards (cap + 3 layers, tails, braids, coif, veil), Kajiya-Kay highlights, one draw; Medium 250k/171, cards <=2k/head on phones; memcheck ok. Ultra calls ~950 vs ~900 (907 before this step) -> Step 127. NEEDS PHONE TEST. |
-| 40 | Hair, part 2: beards and stubble | DONE |  | Beards (short/full/moustache) as skin root tint plus jaw-skinned cards, stubble bump, wet hair in rain, dead hair loss/matting; shadow cut in shader. Medium 250k/186, High 957k/499. |
-| 41 | Faces that move | TODO |  |  |
+| 40 | Hair, part 2: beards and stubble | DONE | b236a27 | Beards (short/full/moustache) as skin root tint plus jaw-skinned cards, stubble bump, wet hair in rain, dead hair loss/matting; shadow cut in shader. Medium 250k/186, High 957k/499. |
+| 41 | Faces that move | DONE |  | Lid and brow bones per living face (blink 2-6 s, flinch, squint/wide), effort/pain/fear expressions, breathing chest and winded mouth, breath steam on High/Ultra. Fixed shared boneInverses across skeleton copies. Medium 250k/186, High 957k/499. |
 | 42 | Scars, wounds and bruises (living) | TODO |  |  |
 | 43 | Skin tone, age and weather realism | TODO |  |  |
 | 44 | Dirt, blood, wet and soot layers (KCD II idea) | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 40/130
+Done: 41/130

@@ -19,8 +19,9 @@ import { applySkin } from './skin.ts'
 import { applyEyes, setPupil, pupilFor } from './eyes.ts'
 import { applyHeadHair, HEAD_HAIR, setHairWet, type HairStyle } from './hair.ts'
 import { applyBeard } from './beard.ts'
+import { applyFace, BreathSteam, type FaceState } from './face.ts'
 import { applyLashesBrows, addArmHair } from './finehair.ts'
-import { applyMouth, seedOf } from './mouth.ts'
+import { applyMouth, seedOf, type MouthRig } from './mouth.ts'
 import type { TierName } from './tiers.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge' | 'head' | 'back'
@@ -34,7 +35,7 @@ export interface BenchItem {
   id: string
   label: string
   /** Build the item; return its object (placed at the origin, standing on y = 0) and its views. */
-  make(t: Tracker, tier: TierName): Promise<{ object: THREE.Object3D; views: Partial<Record<BenchView, Framing>>; note?: string }>
+  make(t: Tracker, tier: TierName): Promise<{ object: THREE.Object3D; views: Partial<Record<BenchView, Framing>>; note?: string; tick?: (dt: number, cam: THREE.PerspectiveCamera, light: THREE.Color) => void }>
 }
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
@@ -90,6 +91,7 @@ function benchEyes(root: THREE.Object3D, tier: TierName, t: Tracker, dead: boole
   if (!q.has('nomouth')) {
     const rig = applyMouth(root, tier, t, { dead, seed: seedOf(root.name || 'bench') })
     if (rig && q.has('jaw')) rig.open(Number(q.get('jaw')))
+    root.userData.bfMouthRig = q.has('jaw') ? null : rig
   }
 }
 
@@ -125,7 +127,27 @@ function castPerson(id: string, label: string): BenchItem {
       if (!q.has('nobeard')) applyBeard(c.root, id, tier, t, { dead: id.startsWith('dead_'), seed: seedOf(id) })
       setHairWet(Number(q.get('hairwet') ?? 0) || 0)
       t.track(c.root)
-      return { object: c.root, views: personViews(c.root, c.bones), note: c.set }
+      // Step 41: living faces blink, breathe and move (`&blink=0..1` holds the lids, `&expr=effort|pain|fear`,
+      // `&winded`, `&steam` breathes steam)
+      let tick: ((dt: number, cam: THREE.PerspectiveCamera, light: THREE.Color) => void) | undefined
+      if (!id.startsWith('dead_')) {
+        const mouth = (c.root.userData.bfMouthRig as MouthRig | null | undefined) ?? null
+        const steam = q.has('steam') ? new BreathSteam(t) : null
+        if (steam) c.root.add(steam.points)
+        const rig = applyFace(c.root, tier, { seed: seedOf(id), mouth, steam })
+        if (rig) {
+          const e = q.get('expr') ?? ''
+          const st: FaceState = { effort: e === 'effort' ? 1 : 0, pain: e === 'pain' ? 1 : 0, fear: e === 'fear' ? 1 : 0, winded: q.has('winded') ? 1 : 0 }
+          if (q.has('blink')) rig.hold(Number(q.get('blink')) || 0)
+          c.root.userData.bfFaceInfo = rig.info
+          tick = (dt, cam, light) => {
+            rig.update(dt, st, !!steam)
+            if (steam) { steam.setView(cam, innerHeight * devicePixelRatio); steam.setLight(light); steam.update(dt) }
+          }
+          for (let i = 0; i < 40; i++) tick(1 / 30, new THREE.PerspectiveCamera(), new THREE.Color(0.4, 0.45, 0.55))
+        }
+      }
+      return { object: c.root, views: personViews(c.root, c.bones), note: c.set, tick }
     },
   }
 }
@@ -316,7 +338,7 @@ export class Bench {
   readonly scene = new THREE.Scene()
   readonly camera = new THREE.PerspectiveCamera(35, 1, 0.004, 60)
   private t = new Tracker()
-  private item: { t: Tracker; object: THREE.Object3D; views: Partial<Record<BenchView, Framing>> } | null = null
+  private item: { t: Tracker; object: THREE.Object3D; views: Partial<Record<BenchView, Framing>>; tick?: (dt: number, cam: THREE.PerspectiveCamera, light: THREE.Color) => void } | null = null
   private lights = new THREE.Group()
   private torch: THREE.PointLight | null = null
   private ui: HTMLElement
@@ -491,6 +513,12 @@ export class Bench {
   update(dt: number): void {
     this.time += dt
     const cam = this.camera
+    if (this.item?.tick) {
+      // the light on breath steam: the lights' colours by strength (a rough sum; the steam is faint anyway)
+      const l = new THREE.Color(0, 0, 0)
+      for (const c of this.lights.children) { const x = c as THREE.Light; if (x.isLight) l.add(x.color.clone().multiplyScalar(Math.min(1, x.intensity) * 0.5)) }
+      this.item.tick(dt, cam, l)
+    }
     const a = this.app.stage.camera.aspect
     if (cam.aspect !== a) { cam.aspect = a; cam.updateProjectionMatrix() }
     const d = this.baseDir.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw)
