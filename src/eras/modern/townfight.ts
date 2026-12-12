@@ -181,6 +181,7 @@ export class TownFight {
       if (c.melee && swing(this.gunner, modernMelee(this.h.kit.melee))) { o.survivor.act('Melee_Hook', 0.5, 1.3); this.sinceAct = 0; this.h.sound?.('swing') }
       if (blowLands(this.gunner, dt)) this.blow(px, pz, o.survivor.heading)
     }
+    o.survivor.gunId = this.gun // Realism stage 15 (A6): the gun in the survivor's hands
     o.survivor.face = o.live && (this.sinceAct < 0.9 || c.aim) ? Math.atan2(-Math.sin(p.yaw), -Math.cos(p.yaw)) : null
     // the flash and the hurt
     this.flashT -= dt

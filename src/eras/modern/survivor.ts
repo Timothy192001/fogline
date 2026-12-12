@@ -5,12 +5,16 @@ import * as THREE from 'three'
 import { modelUrl } from './recruits.ts'
 import { loadCharacter, type Character } from '../../engine/character.ts'
 import { Body } from '../../engine/body.ts'
-import { playStride, strideFor, breathe, footToGround } from '../../engine/gait.ts'
+import { playStride, strideFor, footToGround } from '../../engine/gait.ts'
+import { posture } from '../../engine/posture.ts'
 import { poseHands } from '../../engine/hands.ts'
 import type { FpsPlayer } from '../../engine/fps.ts'
 import type { Tracker } from '../../genre/track.ts'
 import type { Box } from '../../engine/collide.ts'
 import { clearShare } from './plan.ts'
+import { buildGun, type GunModel } from '../../game/guns.ts'
+import { rifleReady } from '../../game/poses.ts'
+import { MODERN_GUNS, type ModernGunId } from './arms.ts'
 
 /** Free a body's geometries, materials and textures (the Tracker would do it on leaving; this is for a swap). */
 export function disposeTree(o: THREE.Object3D): void {
@@ -31,6 +35,9 @@ export const SURVIVOR = { camBack: 2.8, camRight: 0.55, camUp: 1.62, fov: 62, mo
 
 /** Ridgeway's ground is flat (roads 1 cm up). */
 const FLAT = (): number => 0.012
+const _look = new THREE.Vector3()
+const _gf = new THREE.Vector3(), _gd = new THREE.Vector3(), _gu = new THREE.Vector3(), _ga = new THREE.Vector3(), _gr = new THREE.Vector3()
+const _g1 = new THREE.Vector3(), _g2 = new THREE.Vector3(), _g3 = new THREE.Vector3(), _gz = new THREE.Vector3(), _gq = new THREE.Quaternion()
 
 export class Survivor {
   c: Character | null = null
@@ -43,6 +50,12 @@ export class Survivor {
   /** Seconds a one-off clip (a swing) still owns the body. */
   private busy = 0
 
+  /** Realism stage 15 (A6): the gun in your hands (townfight.ts sets which), its model, and whether it is a long gun. */
+  gunId: ModernGunId | null = null
+  private gun: { id: ModernGunId; m: GunModel; long: boolean } | null = null
+  private aimK = 0
+  private t: Tracker | null = null
+
   /** Play a one-off clip (a melee swing) for `secs`. */
   act(clip: string, secs: number, speed = 1): void { if (!this.body) return; this.body.playOnce(clip, 0.08, speed); this.busy = secs }
 
@@ -53,6 +66,7 @@ export class Survivor {
   }
 
   async load(t: Tracker, scene: THREE.Object3D, model = SURVIVOR.model): Promise<void> {
+    this.t = t
     const c = await loadCharacter(modelUrl(model), { lod: false })
     t.track(c.root)
     if (this.c) { const old = this.c.root; old.removeFromParent(); disposeTree(old) } // play as someone else: the old body goes
@@ -78,13 +92,76 @@ export class Survivor {
     else if (s) playStride(this.body, s.clip, 0.2, s.ts)
     else this.body.play('Idle_Loop', 0.25)
     this.body.update(dt)
-    breathe(this.body, dt)
-    footToGround(this.body, FLAT) // Realism stage 15 (A2): toes roll instead of going through the floor
+    // Realism stage 15 (A3-A6): weight shift, lean and bank, breath that follows effort, the head looks where the
+    // camera looks, hanging arms rest in (posture.ts; it does the breathing)
+    const cp = THREE.MathUtils.clamp(p.pitch, -0.9, 0.7)
+    _look.set(-Math.sin(p.yaw) * Math.cos(cp), Math.sin(cp), -Math.cos(p.yaw) * Math.cos(cp))
+    posture(this.body, dt, { speed: p.speed, yaw: this.heading, look: _look, lookDir: true, armsFree: this.busy <= 0 && !this.gunId })
+    footToGround(this.body, FLAT)
+    this.holdGun(dt, _look) // Realism stage 15 (A2): toes roll instead of going through the floor
     // Realism stage 15 (A1 hands): fists in a swing, the right hand round a grip and the left ready when aiming,
     // half-closed running, a loose natural curl otherwise (the clips clench both hands all the time)
-    const right = this.busy > 0 ? 'fist' : this.face !== null ? 'trigger' : s && p.speed > 2.4 ? 'loose' : 'relaxed'
-    const left = this.busy > 0 ? 'fist' : this.face !== null ? 'loose' : s && p.speed > 2.4 ? 'loose' : 'relaxed'
+    const held = this.gun && this.busy <= 0
+    const right = this.busy > 0 ? 'fist' : held ? 'trigger' : s && p.speed > 2.4 ? 'loose' : 'relaxed'
+    const left = this.busy > 0 ? 'fist' : held ? (this.gun!.long ? 'grip' : this.aimK > 0.5 ? 'grip' : 'relaxed') : s && p.speed > 2.4 ? 'loose' : 'relaxed'
     poseHands(this.body, dt, 0, left, right)
+  }
+
+  /**
+   * Realism stage 15 (A6, arms): carry the gun. Aiming (or just fired): both hands bring it up along the aim, a long
+   * gun to the shoulder, a handgun out in front in two hands. Otherwise a long gun is carried low across the body in
+   * both hands, a handgun hangs in the right hand. The model is the Fogline gun the modern one is built on.
+   */
+  private holdGun(dt: number, look: THREE.Vector3): void {
+    const c = this.c, b = this.body
+    if (!c || !b) return
+    if (this.gun && this.gun.id !== this.gunId) { const g = this.gun.m.root; g.removeFromParent(); disposeTree(g); this.gun = null }
+    if (!this.gun && this.gunId && c.root.parent) {
+      const base = MODERN_GUNS[this.gunId].base
+      const m = buildGun(base)
+      m.root.traverse((o) => { o.castShadow = true; o.frustumCulled = false })
+      m.root.matrixAutoUpdate = false
+      c.root.parent.add(m.root)
+      this.t?.track(m.root)
+      this.gun = { id: this.gunId, m, long: base !== 'pistol' && base !== 'semi' }
+    }
+    const g = this.gun
+    if (!g) return
+    g.m.root.visible = this.busy <= 0
+    if (this.busy > 0) return
+    this.aimK += ((this.face !== null ? 1 : 0) - this.aimK) * Math.min(1, dt * 10)
+    const fwd = _gf.set(Math.sin(this.heading), 0, Math.cos(this.heading))
+    // where the muzzle points: the aim when up, low and ahead when carried
+    _gd.copy(fwd).multiplyScalar(0.75).add(_gu.set(0, -0.65, 0)).normalize().lerp(look, this.aimK).normalize()
+    const hr = c.bones.get('hand_r'), hl = c.bones.get('hand_l')
+    if (!hr || !hl) return
+    if (g.long) rifleReady(b, _gd, 0.25 + this.aimK * 0.75)
+    else if (this.aimK > 0.05) {
+      // two hands out along the aim, elbows a little bent and down
+      const k = this.aimK
+      _ga.copy(_gd).addScaledVector(_gu.set(0, -1, 0), 0.25).normalize()
+      b.aim('upperarm_r', 'lowerarm_r', _ga, k); b.aim('lowerarm_r', 'hand_r', _gd, k)
+      _gr.crossVectors(fwd, _gu.set(0, 1, 0)).normalize() // the body's right
+      _ga.copy(_gd).addScaledVector(_gr, 0.35).addScaledVector(_gu, -0.35).normalize()
+      b.aim('upperarm_l', 'lowerarm_l', _ga, k)
+      _ga.copy(_gd).addScaledVector(_gr, 0.55).normalize()
+      b.aim('lowerarm_l', 'hand_l', _ga, k)
+    }
+    c.model.updateMatrixWorld(true)
+    // the gun: grip in the right hand, pointing at the left hand (long) or along the aim / the forearm (handgun)
+    const a = hr.getWorldPosition(_g1)
+    const dir = _g2
+    if (g.long) { hl.getWorldPosition(dir).sub(a); if (dir.lengthSq() < 1e-4) dir.copy(_gd); dir.normalize() }
+    else if (this.aimK > 0.5) dir.copy(_gd)
+    else dir.copy(fwd).multiplyScalar(0.55).add(_gu.set(0, -0.83, 0)).normalize().lerp(_gd, this.aimK).normalize() // low ready: muzzle ahead and down
+    const root = g.m.root
+    _gq.setFromUnitVectors(_gz.set(0, 0, -1), dir)
+    // keep the gun upright (sights up) about its own axis
+    root.quaternion.copy(_gq)
+    root.position.copy(a).sub(_g3.copy(g.m.gripR).applyQuaternion(_gq))
+    root.updateMatrix()
+    root.matrixWorld.copy(root.matrix)
+    root.traverse((o) => { if (o !== root) o.updateMatrixWorld(true) })
   }
 
   /** Place the camera behind the shoulder; `blockers` (walls) pull it in so it never ends up inside one. */

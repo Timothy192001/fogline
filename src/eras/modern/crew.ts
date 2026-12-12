@@ -5,8 +5,8 @@ import * as THREE from 'three'
 import { modelUrl } from './recruits.ts'
 import { loadCharacter, updateDetail, type Character } from '../../engine/character.ts'
 import { Body } from '../../engine/body.ts'
-import { breathe } from '../../engine/gait.ts'
 import { poseHands } from '../../engine/hands.ts'
+import { posture } from '../../engine/posture.ts'
 import type { Tracker } from '../../genre/track.ts'
 import type { Survivor } from './people.ts'
 import type { JobId } from './people.ts'
@@ -67,5 +67,5 @@ export class Crew {
 
   /** Realism stage 15: the bodies standing in the yard (foot contact shadows). */
   *characters(): Generator<Character> { for (const m of this.members.values()) if (m.c) yield m.c }
-  update(dt: number, cam: THREE.Camera): void { for (const m of this.members.values()) if (m.body && m.c) { updateDetail(m.c, cam); m.body.update(dt); breathe(m.body, dt); poseHands(m.body, dt, m.c.root.position.distanceTo(cam.position), 'relaxed') /* Realism stage 15 (A1) */ } }
+  update(dt: number, cam: THREE.Camera): void { for (const m of this.members.values()) if (m.body && m.c) { updateDetail(m.c, cam); m.body.update(dt); const near = m.c.root.position.distanceTo(cam.position) < 7; posture(m.body, dt, { speed: 0, yaw: m.c.root.rotation.y, look: near ? cam.position : null }) /* Realism stage 15 (A3-A6): they glance at you */; poseHands(m.body, dt, m.c.root.position.distanceTo(cam.position), 'relaxed') /* Realism stage 15 (A1) */ } }
 }

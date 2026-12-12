@@ -87,9 +87,9 @@ Each step: build it, look at it close up on a phone-size screen (before / after 
 |---|---|---|
 | A1 Hands | done | Holdfast survivor / crew / dead have the hand rig (relaxed, loose running, fist swinging, trigger + loose aiming; dead: claw, grab, limp). Fingers drawn together per shape (`TOGETHER`): the Rocketbox hands are modelled spread, which read as claws. A1.4 skin creases skipped: the Rocketbox hand textures already have them, and a hand is ~20 px on a phone. |
 | A2 Feet and toes | done | `engine/contact.ts`: soft contact shadow under every foot (one instanced draw for everyone; fades and grows as a foot lifts). `gait.ts` `footToGround`: a planted foot tilts to the ground's slope, the toes bend at the ball instead of going through the floor (every game: called from `plantFeet`, and for Holdfast's survivor and near dead). Foot IK on uneven ground was already there (`plantFeet`). |
-| A3 Legs | todo | |
-| A4 Hips and body | todo | |
-| A5 Neck and head | todo | |
-| A6 Arms | todo | |
+| A3 Legs | done | `engine/posture.ts`: standing, the hips drop to one side and back every ~9 s with the feet kept planted (leg IK); knees follow the planted feet (A2). |
+| A4 Hips and body | done | Chest leans into speeding up / back when stopping, banks into turns; breath gets faster and deeper after a sprint and recovers slowly. |
+| A5 Neck and head | done | The survivor's head turns where the camera looks (neck 40%, head 60%, limits, eased); the crew glance at you within 7 m. Head steadying while running left out (the clips already keep the head fairly level). |
+| A6 Arms | done | Hanging arms rest in against the body. The survivor now carries the gun you hold (the Fogline gun model it is built on): long guns low across the body in both hands, a handgun at low ready; aiming brings a long gun to the shoulder and a handgun out in two hands along the aim. |
 | A7 Face, skin, hair, clothes | todo | |
 | B1-B7 Night light | todo | |
