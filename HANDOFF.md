@@ -1755,7 +1755,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
 
-## Realism upgrade (claude/realism, Stages 1-4 merged)
+## Realism upgrade (claude/realism, Stages 1-5 merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1775,6 +1775,9 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - Stage 4: `src/game/look-flesh.ts` (new): per-figure skin tone / pallor / dirt / faded cloth / dried blood, wet or
   clouded eyes, subsurface on living skin (`FLESH`, `setFleshTier` from `game.ts` onTier). `applyFlesh(c, kind)` in
   `squad.ts` (re-applied when .lod/.far meshes arrive) and `zombie.ts` (constructor and spawn). Fogline only.
+- Stage 5: `src/engine/ragdoll.ts` (new): Verlet limp-body deaths for the MakeHuman rig (`Ragdoll`, `RAGDOLL`: on,
+  max 6, delay, range). `zombie.ts`: after `RAGDOLL.delay` s dead it goes limp (skips mixer/poses/react while limp;
+  `reset()` on spawn restores the bones). `game.ts` turns `RAGDOLL.on` on for the High tier only.
 
 ## Genre plan (claude/genre)
 

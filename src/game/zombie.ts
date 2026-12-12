@@ -20,6 +20,7 @@ import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs
 import { settings } from '../engine/settings.ts'
 import { groundAt } from './map.ts'
 import { HitReact, FEET } from './reactions.ts'
+import { Ragdoll, RAGDOLL } from '../engine/ragdoll.ts'
 import { ZOMBIES, HOWLER, zombieSpeed } from './rules/zombies.ts'
 
 export interface Hit {
@@ -30,6 +31,7 @@ export interface Hit {
 }
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3()
+const _rag = new THREE.Vector3()
 
 /**
  * Ray vs capsule (segment a-b, radius r). Returns the distance along the (unit) ray to the surface,
@@ -128,6 +130,9 @@ export class Zombie {
   private flinchDir = new THREE.Vector3()
   /** Stagger, knock-back and directional death falls (reactions.ts, Sound chat). */
   readonly react = new HitReact()
+  /** Realism Stage 5: goes limp a moment after death (High tier, near, capped: engine/ragdoll.ts). */
+  private rag: Ragdoll | null = null
+  private ragPush = new THREE.Vector3()
 
   constructor(readonly c: Character, readonly kind: ZombieKind) {
     dress(c, c.meta.gear ?? {})
@@ -184,6 +189,7 @@ export class Zombie {
     this.setCrawl(this.kind === 'crawler')
     this.fallT = 1
     this.react.reset(this.c.model)
+    this.rag?.reset()
     this.body.mixer.stopAllAction() // a reused zombie's death clip must not stay mixed into its walk
     this.body.current = ''
     this.loco()
@@ -252,6 +258,13 @@ export class Zombie {
     if (this.camDist > 45 && this.frameNo % 3 !== 0) return
     dt = this.skipDt
     this.skipDt = 0
+    if (!this.alive && this.rag?.used) {
+      // Realism Stage 5: limp; the physics poses the bones (it freezes once the body is still)
+      this.rag.update(dt)
+      holdSevered(this.c, this.limbs)
+      poseHands(this.body, dt, this.camDist, 'limp')
+      return
+    }
     if (this.crawling) {
       // tip over onto the front over half a second
       this.fallT = Math.min(1, this.fallT + dt * 2.2)
@@ -292,6 +305,12 @@ export class Zombie {
     if (!this.crawling && this.camDist < FEET.range[FEET.tier()]) plantFeet(this.body, groundAt, this.pos.y, this.react.baseY, this.alive && !this.manual ? 1 : 0, dt)
     if (!this.alive && !this.crawling) settleCorpse(this.body, groundAt, dt) // Characters: dead over a drop tip down onto the ground
     poseHands(this.body, dt, this.camDist, !this.alive ? 'limp' : this.swing > 0 ? 'grab' : 'claw') // Characters: clawing hands
+    // Realism Stage 5: the clip starts the fall, a moment later the body goes limp (from this frame's pose)
+    if (!this.alive && !this.crawling && RAGDOLL.on && this.stun <= 0 && this.camDist < RAGDOLL.range && this.deadT < RAGDOLL.delay + 0.3) {
+      const r = (this.rag ??= new Ragdoll(this.c, groundAt))
+      if (this.deadT >= RAGDOLL.delay) r.start(this.ragPush)
+      else r.track(dt)
+    }
   }
 
   /** Bullet test against every body part. */
@@ -348,10 +367,12 @@ export class Zombie {
     if (!this.alive) {
       // shooting corpses can still take limbs off
       if (part !== 'head' && part !== 'torso' && part !== 'pelvis') this.hurtLimb(part, amount, severed)
+      this.rag?.nudge(this.chest(_rag), dir, amount)
       return { result: 'hit', severed }
     }
     this.flinch = 1
     this.flinchDir.set(dir.z, 0, -dir.x).normalize()
+    this.ragPush.set(dir.x, 0, dir.z).normalize().multiplyScalar(RAGDOLL.kick * Math.min(1.2, amount / 110)).setY(0.25)
     this.react.hit(dir, amount, part, this.kind === 'tank' ? 2.5 : this.kind === 'runner' ? 0.85 : 1)
     if (part === 'head') {
       // the Howler's thin skull always goes (Step 50)
@@ -415,7 +436,7 @@ export class Zombie {
   /** Corpses sink into the mud after a while (so the field doesn't fill up). Returns true when gone. */
   sink(dt: number): boolean {
     this.c.root.position.y -= dt * 0.12
-    if (this.c.root.position.y < groundAt(this.pos.x, this.pos.z) - 0.6) { this.c.root.visible = false; return true }
+    if (this.c.root.position.y < groundAt(this.pos.x, this.pos.z) - 0.6) { this.c.root.visible = false; this.rag?.stop(); return true }
     return false
   }
 }
