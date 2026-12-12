@@ -1829,3 +1829,4 @@ Things Tim can change easily (genre):
 - Holdfast camera: `SURVIVOR` in `src/eras/modern/survivor.ts` (over-the-shoulder distance and offset, the portrait-phone distance and offset, field of view, which body you wear).
 - Ridgeway's plan and placeholder look: `TOWN`, `HOLDFAST` (yard, shop, forecourt, car wash, gate) and `BLOCKOUT` (colours, room size, door width) in `src/eras/modern/ridgeway.ts`; drawn in `reference/genre/RIDGEWAY_LAYOUT.md`. Day and night light: `TOWN_LIGHT` in `src/eras/modern/lights.ts`.
 - Holdfast survivors: `MODERN_TRAITS`, `MODERN_NUMBERS`, `STANDING` (xp per kill, rucksack, mission; Resident 100, Pillar 300), `PILLAR_PERKS`, `MODERN_NAMES` in `src/eras/modern/people.ts`.
+- Holdfast jobs and upkeep: `JOBS` and `UPKEEP` (food each, medicine per injured, fuel per generator, starving, untreated wounds, infection a day, scavenging risks) in `src/eras/modern/colony.ts`.
