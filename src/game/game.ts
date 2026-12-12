@@ -78,6 +78,7 @@ const SPOT_NAME = { crate: 'crate', shelf: 'shelf', pack: "dead man's pack", cup
 /** Lightning's pale blue-white on the fog (Step 57). */
 const LIGHTNING = new THREE.Color(0xc8d2e8)
 import { StateMachine, modeFromQuery, type Mode } from './state.ts'
+import { visibleModes, genreFlags } from '../genre/modes.ts' // genre plan A1 (lane)
 import { Haptics } from '../engine/haptics.ts'
 import { Tutorial, replayTips } from './tutorial.ts'
 import { Wallet, wirePay, PAY } from './economy.ts'
@@ -534,7 +535,7 @@ export class Game {
     this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
     if (mode === 'stand') this.beginCampaign(resume)
-    this.medalKeeper.newGame(mode, mode === 'stand' && this.campaign ? this.campaign.night - 1 : 0, !resume) // Step 86
+    if (mode !== 'endure') this.medalKeeper.newGame(mode, mode === 'stand' && this.campaign ? this.campaign.night - 1 : 0, !resume) // Step 86 (genre lane: Endure's medals come in Phase D)
   }
 
   /** Last Stand (Step 56): a new campaign starts at dusk on night 1; a saved one at its day screen. */
@@ -1364,6 +1365,7 @@ export class Game {
         onContinue: savedCampaign ? () => this.start('stand', true) : undefined,
         continueLabel: savedCampaign ? `Continue · Last Stand, night ${savedCampaign.night}` : undefined,
         onMode: (id) => location.assign(`?mode=${id}`), // Blighthold: mode card
+        genreCards: visibleModes(genreFlags(location.search)), // genre plan A1 (lane): ready genre modes
         onRecords: (el) => this.medalKeeper.buildRecords(el, () => { if (!this.started) this.wearModel(this.medalKeeper.faceModel) }), // Step 86
       })
       const lm = THREE.DefaultLoadingManager

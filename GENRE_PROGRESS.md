@@ -1,7 +1,7 @@
 # Genre progress
 Plan: GENRE_MASTER_PLAN.md
 Branch: claude/genre
-Next up: A1 Mode registry and routes
+Next up: A2 Shared save keys
 
 ## Baseline (Step 0.1, Dec 12 2026, main at aec73ac)
 - npm run check: exit 0. npm test: 87/87 test files passed. npm run build: exit 0 (entry chunk index 1,425.30 kB / 444.00 kB gzip; blight mode chunk 260.13 kB).
@@ -18,7 +18,7 @@ Next up: A1 Mode registry and routes
 | 0.2 | Save the plan | DONE | 9d6eae9 |  |
 | 0.3 | Progress file | DONE | df6ddaf | 74 rows |
 | 0.4 | HANDOFF section | DONE | this commit | Genre plan section at the end of HANDOFF.md |
-| A1 | Mode registry and routes | TODO |  |  |
+| A1 | Mode registry and routes | DONE | this commit | src/genre/modes.ts (+test); ?mode=holdfast/chronicle/endure lazy routes show a coming-soon panel with Back (endure stays a placeholder until Phase D, its gate is closed, instead of entering Game); cards with ?genre=all marked early (reference/genre/A1/); entry chunk 1,425.30 -> 1,427.44 kB (+2.14); tools/genre/no-static-import.mjs in npm test |
 | A2 | Shared save keys | TODO |  |  |
 | A3 | Era packs | TODO |  |  |
 | A4 | Shared world clock | TODO |  |  |
@@ -88,4 +88,4 @@ Next up: A1 Mode registry and routes
 | G4 | Balance | TODO |  |  |
 | G5 | Docs | TODO |  |  |
 | G6 | Final gate | TODO |  |  |
-Done: 4/74
+Done: 5/74

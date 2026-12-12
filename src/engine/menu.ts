@@ -194,7 +194,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
 
 /** The title screen: Play, How to play, Settings, Credits. */
 /** The title screen. Play stays greyed out with a progress readout until `ready()` is called. */
-export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void; onRecords?: (el: HTMLElement) => void }): { close(): void; progress(f: number): void; ready(): void } {
+export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void; genreCards?: { id: string; title: string; blurb: string; early: boolean }[]; onRecords?: (el: HTMLElement) => void }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
@@ -216,6 +216,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
         <button data-a="settings">Settings</button>
         <button data-a="credits">Credits</button>
         ${o.onMode ? `<button data-a="mode-blight" class="mode-card blight"><b>Blighthold</b><span>Hold Thornwick through the plague night</span></button>` : ''}
+        ${o.onMode ? (o.genreCards ?? []).map((c) => `<button data-a="mode-genre" data-id="${c.id}" class="mode-card genre"><b>${c.title}</b><span>${c.blurb}${c.early ? ' (early)' : ''}</span></button>`).join('') : ''}
       </div>
       <div class="page mode" hidden>
         <button data-a="mode-hold" class="big mode-btn">Hold the Line<small>Endless waves, one night. Hold as long as you can.</small></button>
@@ -254,6 +255,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
     if (a === 'how' || a === 'settings' || a === 'credits' || a === 'records') show(a)
     if (a === 'back') show(null)
     if (a === 'mode-blight') o.onMode?.('blight') // Blighthold: other game modes (one line)
+    if (a === 'mode-genre') o.onMode?.((e.target as HTMLElement).closest<HTMLElement>('[data-id]')!.dataset.id!) // genre plan A1
     if (a === 'tips-again') { o.onTipsAgain?.(); const b = el.querySelector<HTMLButtonElement>('[data-a=tips-again]')!; b.textContent = 'Done: you will see them next game'; b.disabled = true }
   })
   const play = el.querySelector<HTMLButtonElement>('[data-a=play]')!

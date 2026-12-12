@@ -1796,7 +1796,12 @@ File lanes (plan rule R4):
 - Start gates: Phases D, E and F change the Fogline game itself and wait until PROGRESS.md shows Fogline Steps 82-89
   done (or Tim says the Fogline chat is stopped).
 
-Lane edits so far: none.
+Lane edits so far:
+- A1: `src/main.ts` route for `?mode=holdfast|chronicle|endure` (lazy imports, loading panel, Back);
+  `src/game/state.ts` Mode adds `'endure'` (modeFromQuery unchanged); `src/engine/menu.ts` (mode screen) takes
+  optional `genreCards` and sends `mode-genre` taps to `onMode`; `src/game/game.ts` passes
+  `visibleModes(genreFlags(location.search))` and skips `medalKeeper.newGame` for 'endure'; `package.json` test runs
+  `tools/genre/no-static-import.mjs`.
 
 Things Tim can change easily (genre):
-- (filled in as each step adds an UPPERCASE table with a "Tim:" comment)
+- Which genre modes show on the mode screen: `GENRE` in `src/genre/modes.ts` (`ready` per mode, `showUnfinished`). `?genre=all` shows every card.
