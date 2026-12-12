@@ -1,83 +1,83 @@
 {
- "date": "2026-12-12T03:04:19.320Z",
+ "date": "2026-12-12T03:13:25.365Z",
  "cycles": [
   {
    "inside": {
-    "geometries": 109,
-    "textures": 65,
-    "programs": 52,
-    "heapMB": 65.9,
-    "estimateMB": 81.7
+    "geometries": 100,
+    "textures": 67,
+    "programs": 59,
+    "heapMB": 64.7,
+    "estimateMB": 85.7
    },
    "after": {
-    "geometries": 11,
+    "geometries": 3,
     "textures": 9,
     "programs": 16,
-    "heapMB": 70.6,
+    "heapMB": 73.8,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 156,
-    "textures": 159,
-    "programs": 56,
-    "heapMB": 125.9,
-    "estimateMB": 245.6
-   },
-   "after": {
-    "geometries": 19,
-    "textures": 9,
-    "programs": 16,
-    "heapMB": 116.7,
-    "estimateMB": null
-   }
-  },
-  {
-   "inside": {
-    "geometries": 137,
-    "textures": 94,
+    "geometries": 139,
+    "textures": 161,
     "programs": 63,
-    "heapMB": 77.5,
-    "estimateMB": 254.6
+    "heapMB": 132.4,
+    "estimateMB": 248.5
    },
    "after": {
-    "geometries": 26,
-    "textures": 2,
-    "programs": 10,
-    "heapMB": 73.3,
+    "geometries": 3,
+    "textures": 9,
+    "programs": 16,
+    "heapMB": 123.3,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 138,
+    "geometries": 114,
+    "textures": 97,
+    "programs": 73,
+    "heapMB": 80,
+    "estimateMB": 257.4
+   },
+   "after": {
+    "geometries": 2,
+    "textures": 2,
+    "programs": 10,
+    "heapMB": 75.6,
+    "estimateMB": null
+   }
+  },
+  {
+   "inside": {
+    "geometries": 114,
     "textures": 95,
-    "programs": 52,
-    "heapMB": 48.6,
-    "estimateMB": 226
+    "programs": 53,
+    "heapMB": 49.6,
+    "estimateMB": 224.6
    },
    "after": {
-    "geometries": 26,
+    "geometries": 2,
     "textures": 2,
     "programs": 10,
-    "heapMB": 44.7,
+    "heapMB": 45.6,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 135,
-    "textures": 89,
-    "programs": 52,
-    "heapMB": 48.7,
-    "estimateMB": 226
+    "geometries": 110,
+    "textures": 88,
+    "programs": 53,
+    "heapMB": 49.7,
+    "estimateMB": 224.6
    },
    "after": {
-    "geometries": 26,
+    "geometries": 2,
     "textures": 2,
     "programs": 10,
-    "heapMB": 44.8,
+    "heapMB": 45.8,
     "estimateMB": null
    }
   }
@@ -87,11 +87,9 @@
   "geometries": 3,
   "textures": 9,
   "programs": 9,
-  "heapMB": 7.6,
+  "heapMB": 7.3,
   "estimateMB": null
  },
- "ok": false,
- "fail": [
-  "geometries grew 11 -> 26"
- ]
+ "ok": true,
+ "fail": []
 }

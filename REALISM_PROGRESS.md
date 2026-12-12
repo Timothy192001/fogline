@@ -13,7 +13,7 @@ stays out of its way: new files where possible, small and marked changes in shar
 | 0 | Audit and baseline (no look changes) | DONE | Numbers and weak spots below; shots in `reference/realism/00-baseline/` |
 | 1 | Readable, moody light; Brightness slider | DONE, live | |
 | 2 | Real environment for Blighthold (the village) | DONE (first pass), live | Built from code + Poly Haven textures; no outside model kits yet |
-| 3 | Surface and material quality | TODO | |
+| 3 | Surface and material quality | DONE | Village surfaces; High back under budget; memory leak fixed |
 | 4 | Better people and zombies (look) | TODO | |
 | 5 | Real movement and animation | TODO | |
 | 6 | Zombie AI and hordes that move like a crowd | TODO | |
@@ -133,3 +133,45 @@ Honest limits of this first pass:
   If Tim wants kit models, that is a download checklist for him.
 - Ground is still one mud texture with painted dirt and frost; it can look pale and flat under the moon (Stage 3).
 - The bot only proves the gate fight works; it does not walk the whole village. Collisions are boxes.
+
+## Stage 3: surfaces and materials (`src/blight/surface.ts`)
+
+One shader patch on Thornwick's textured materials (ground, cobbles, plaster, thatch, stone, slate, timber, wood, bark,
+snow). No extra geometry or draw calls. Per tier:
+
+| | Low | Medium | High / Ultra |
+|---|---|---|---|
+| Large soft colour patches (no two metres of mud alike) | yes | yes | yes |
+| Roughness patches (damp vs dry) | yes | yes | yes |
+| Rough-surface sheen fix (below) | yes | yes | yes |
+| Anti-tiling (photo sampled twice, turned, blended by noise) | | yes | yes |
+| Leaf-strewn mud blended into the fields (new CC0 Poly Haven set `leafmud`) | | yes | yes |
+| Close-up micro detail (normal map again at 5x, fades out by 16 m) | | | yes |
+
+**The pale fields.** Looking toward the moon, the fields looked like a white sheet. Tests: painting the ground black
+barely changed it; turning the moon off took it from 92 to 23 brightness. The cause was three's default shine at
+low angles (specular F90 = 1), which makes rough dry mud mirror the moon. Rough surfaces now keep that shine low
+(wet, smooth ground keeps it). Also: frost in specks rather than sheets, and warmer, darker brown soil in the fields
+(LOOK_BIBLE: #2b241d to #5a4a3a). Before/after: `reference/realism/03-surface/before-after.jpg`.
+
+**High was over budget after Stage 2** (found while checking this stage, not caused by it): the village took High from
+~0.5M to ~2.0-2.1M triangles and ~765 draw calls (budget 1.5M / 600), mostly shadows: every caster is drawn into three
+cascades. Fixes, all marked in the code:
+- Shadow casters below Ultra: no shadows from doorway insets, ironwork, snow, timber frame beams, small posts, ditch
+  stakes, grave crosses, barrel hoops; never from flat cobbles. Hedges cast only on Ultra (they were 252k triangles).
+- Trees at the far forest edge and all firs cast no shadow; trees near the village and fields still do.
+- Blighthold figures cast their shadow from their lighter model below Ultra (the same trick as Fogline phones).
+- The High soft-shading (AO) pass skips grass, reeds, hedges and far trees (cards drew as solid squares there).
+
+High desktop now: square 1.34M / 595, smithy 1.33M / 588, gate 1.27M / 573.
+
+Phone Medium (lighter than Stage 2 thanks to the shadow cuts): gate 309k / 206, square 244k / 181, smithy 277k / 176,
+marsh 118k / 39, churchyard 159k / 101, wall-walk 230k / 117, keep top 251k / 196. Playtest (150 s): peak 330k / 153,
+no errors, the dead reach the gate. Phone controls check passes. Fogline `npm run perf` passes.
+
+**Memory leak fixed** (found by the Blighthold chat): the 9 placeholder barrels were made after the village was
+registered for freeing, so their shapes stayed in memory each time you left Blighthold (11 -> 19 -> 26). Now one
+shared, registered shape. `npm run memcheck` passes (after leave: 3 -> 2 geometries).
+
+Download: the leaf mud set adds ~0.58 MB to Medium/High first play (Low does not load it). Blighthold first play is now
+Low 16.8 / Medium 24.0 MB; most of the growth since Stage 2 is the other chat's new character models, not this stage.

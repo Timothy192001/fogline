@@ -1793,7 +1793,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - `nails.mjs` writes a metallic-roughness map with the nail texture: clear plate 0.28 (a soft keratin shine), free edge 0.5, cuticle line 0.62, dirt 0.9 (matte). The plate is clear (alpha) over the painted pink bed; the free edge is opaque. The dead: longer nails (`deadOverhang`, the beds shrink back), cracked and split, dried blood in the base fold and soil packed in, roughness 0.72.
 - Wet hands: `wet.ts WetHands` (30 s wet, 8 s drying; rain 0.7, water 1, blood 0.85). `world.ts` wets the hero's hands in rain and on every landed cut; `applyWetHands` sets `bfSkin.w` (skin shader lowers roughness where `skinData.z`, the hand weight, is high) and the nails' roughness. Bench `&wethands`.
 
-## Realism upgrade (claude/realism, Stages 1-2 merged)
+## Realism upgrade (claude/realism, Stages 1-3 merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1806,6 +1806,10 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - Blighthold: `src/blight/thornwick.ts` (the village; `?village=shell` = old placeholder), `light.ts` `READABLE`,
   `village.ts` gate/start/deadSpawn, `lod.ts` `casts` (dead cast no moon shadow on Low/Medium), probes re-baked.
 - `tools/controls-check.cjs`: phone Title > Play, then touch move / look / FIRE; exits 1 if any fails.
+- Stage 3: `src/blight/surface.ts` (surface variation, anti-tiling, leaf-mud blend via the terrain's `surfB` attribute,
+  micro detail, rough-surface sheen); `textures.ts` `leafmud` set + TexSlot `second`; `lod.ts` respects shadow stand-ins
+  (`isShadowProxy`); `world.ts` calls `setCheapShadows` below Ultra. thornwick.ts `Kit.lean` = materials that cast no
+  shadow below Ultra. Barrel stand-ins share one tracked geometry (memcheck leak).
 
 
 ## Weapons, grips and first-person arms (Step 34)

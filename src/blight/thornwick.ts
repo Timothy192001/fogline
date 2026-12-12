@@ -12,6 +12,7 @@
 //   draw call per kind. Grass, reeds and trees sway in the wind in the vertex shader.
 // - Collision stays simple: one box per building / wall run (engine/collide.ts).
 import * as THREE from 'three'
+import { applySurface, SURFACE_TIERS, type SurfaceOpts } from './surface.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Walkable, Box } from '../engine/collide.ts'
 import type { Tracker } from './memory.ts'
@@ -151,6 +152,8 @@ class Kit {
     list.push(x)
     this.parts.set(mat, list)
   }
+  /** Materials that cast no shadow (Realism Stage 3, High: small details whose moon shadows barely show). */
+  static lean = new Set<string>()
   build(group: THREE.Group, name: string, shadows = true): void {
     for (const [mat, list] of this.parts) {
       const g = mergeGeometries(list, false)
@@ -159,7 +162,7 @@ class Kit {
       g.computeBoundingSphere()
       const mesh = new THREE.Mesh(g, mat)
       mesh.name = `${name}:${mat.name}`
-      mesh.castShadow = shadows && !mat.transparent
+      mesh.castShadow = shadows && !mat.transparent && !Kit.lean.has(mat.name)
       mesh.receiveShadow = true
       mesh.userData.dynamic = true // already merged here: merge.ts leaves it alone
       this.tris += g.getAttribute('position').count / 3
@@ -212,6 +215,18 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     dark: std('dark', { color: 0x0b0908, roughness: 1 }),
     post: std('post', { color: 0x2a1e14, roughness: 0.9 }),
   }
+  // Realism Stage 3: surface variation, anti-tiling, micro detail per material (surface.ts; tier-switched)
+  const surf: [THREE.MeshStandardMaterial[], SurfaceOpts][] = [
+    [[mats.ground], { macro: 0.32, rough: 0.3, anti: true, detail: 0.55, sheen: 0.2 }],
+    [[mats.cobble], { macro: 0.22, rough: 0.35, anti: true, detail: 0.45, sheen: 0.45 }],
+    [[mats.plaster], { macro: 0.28, rough: 0.2, anti: true, detail: 0.35, sheen: 0.3 }],
+    [[mats.thatch], { macro: 0.25, rough: 0.2, anti: true, detail: 0.4, sheen: 0.25 }],
+    [[mats.stone, mats.slate], { macro: 0.22, rough: 0.3, anti: true, detail: 0.45, sheen: 0.5 }],
+    [[mats.timber, mats.post, mats.wood], { macro: 0.18, rough: 0.25, detail: 0.35, sheen: 0.4 }],
+    [[mats.bark], { macro: 0.2, rough: 0.2, detail: 0.35, sheen: 0.35 }],
+    [[mats.snow], { macro: 0.12, rough: 0.25 }],
+  ]
+  for (const [ms, o] of surf) for (const m of ms) applySurface(m, tier, o)
   const boxes: Box[] = []
   const solid = (cx: number, cz: number, hw: number, hd: number, top: number) => boxes.push({ minX: cx - hw, maxX: cx + hw, minZ: cz - hd, maxZ: cz + hd, top })
 
@@ -226,11 +241,27 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     metreUV(tg, THORN.tile.mud)
     shade(tg, (x, y, z) => {
       const out = outside(x, z)
-      const frost = smooth(0.35, 0.8, fbm(x * 0.07 + 2, z * 0.07 + 9)) * smooth(-4, 10, out) * 0.22
+      // Realism Stage 3: frost in specks and small crusts (LOOK_BIBLE: frozen mud with frost specks), not sheets
+      const frost = smooth(0.6, 0.82, fbm(x * 0.33 + 2, z * 0.33 + 9)) * smooth(0.45, 0.75, fbm(x * 0.05 + 6, z * 0.05 + 3)) * smooth(-4, 10, out) * 0.3
       const damp = 1 - 0.35 * smooth(-0.15, -0.9, y) // low ground holds water: darker
-      const v = (0.8 + 0.3 * fbm(x * 0.21, z * 0.21)) * damp
-      return [v * (1 + frost * 0.9), v * (1 + frost), v * (1 + frost * 1.25)]
+      const v = (0.8 + 0.3 * fbm(x * 0.21, z * 0.21)) * damp * (1 - 0.28 * smooth(0, 12, out)) // the fields: darker, wetter earth
+      // warm brown earth (LOOK_BIBLE #2b241d-#5a4a3a); the moon's blue would otherwise turn beige mud lilac
+      return [v * (1 + frost * 0.9), v * 0.93 * (1 + frost * 1.05), v * 0.82 * (1 + frost * 1.45)]
     })
+  }
+  {
+    // Realism Stage 3: where the leaf-strewn mud lies (surface.ts blends it in with a noisy edge): the fields and
+    // hedgerows; the road out of the gate, the trodden ground inside the palisade and the marsh stay bare mud
+    const p = tg.getAttribute('position'), w = new Float32Array(p.count)
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), z = p.getZ(i), out = outside(x, z)
+      let k = smooth(3, 16, out) * (0.45 + 0.75 * fbm(x * 0.045 + 4, z * 0.045 + 1))
+      k += smooth(-26, -12, out) * (1 - smooth(-12, -2, out)) * 0.35 * fbm(x * 0.2, z * 0.2) // a few leaves blown in under the wall
+      if (z < 0) k *= smooth(2.5, 6, Math.abs(x)) // the road north from the gate
+      k *= smooth(16, 30, Math.hypot(x - 70, z + 115)) // the marsh
+      w[i] = Math.min(1, k)
+    }
+    tg.setAttribute('surfB', new THREE.BufferAttribute(w, 1))
   }
   const terrain = new THREE.Mesh(tg, mats.ground)
   terrain.name = 'terrain'
@@ -534,6 +565,9 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
   }
 
   // ---- instanced kinds: logs, stakes, graves, trees, firs, hedges, grass, reeds ----
+  // Realism Stage 3: alpha cards and far vegetation stay out of the High AO normal pass (cards would print as solid
+  // quads there, and they cost ~100k triangles)
+  const noAo = (m: THREE.Object3D | null) => { if (m) m.userData.noAo = true }
   const inst = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[], shadow = true) => {
     if (!list.length) return null
     const m = new THREE.InstancedMesh(geo, mat, list.length)
@@ -557,7 +591,7 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     shade(lg, (_x, y) => 0.55 + 0.4 * smooth(0.2, 1.6, y) - 0.15 * smooth(4.2, 4.9, y))
     logs.forEach((run, i) => inst(`palisade${i}`, i === 0 ? lg : lg.clone(), mats.bark, run))
     const sg = new THREE.CylinderGeometry(0.01, 0.09, 2.0, 5); sg.translate(0, 1.0, 0); metreUV(sg, THORN.tile.bark); shade(sg, (_x, y) => 0.5 + 0.35 * smooth(0, 1.4, y))
-    inst('stakes', sg, mats.bark, stakes)
+    inst('stakes', sg, mats.bark, stakes, tier === 'ultra')
     // grave markers (headstones and crosses) in the church yard
     const graves: THREE.Matrix4[] = [], crosses: THREE.Matrix4[] = []
     for (let gx = -44; gx < -26; gx += 2.1) for (let gz = 15.5; gz < 27; gz += 2.4) {
@@ -571,7 +605,7 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     inst('graves', hs, mats.stone, graves)
     const cr = mergeGeometries([new THREE.BoxGeometry(0.1, 1.1, 0.1).translate(0, 0.55, 0), new THREE.BoxGeometry(0.55, 0.1, 0.1).translate(0, 0.82, 0)], false)!
     metreUV(cr, 0.6); shade(cr, (_x, y) => 0.4 + 0.3 * smooth(0, 1, y))
-    inst('crosses', cr, mats.timber, crosses)
+    inst('crosses', cr, mats.timber, crosses, tier === 'ultra')
 
     // bare winter trees: three variants (one draw call each)
     const treeAt: THREE.Matrix4[][] = [[], [], []]
@@ -588,12 +622,19 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     }
     // far vegetation casts moon shadows only on High/Ultra (on phones that would draw every tree twice)
     const bigShadows = tier === 'high' || tier === 'ultra'
-    for (let v = 0; v < 3; v++) { const m = inst(`trees${v}`, bareTree(rnd(31 + v * 17), tier), mats.bark, treeAt[v], bigShadows); if (m) sway(m.material as THREE.Material, mats) }
+    // Realism Stage 3: only trees near the village and fields cast; the far forest edge (x < -100) casts none (it was
+    // half the trees, drawn into all three cascades for shadows nobody sees)
+    for (let v = 0; v < 3; v++) {
+      const geo = bareTree(rnd(31 + v * 17), tier), p = new THREE.Vector3()
+      const near = treeAt[v].filter((m) => p.setFromMatrixPosition(m).x > -100), far = treeAt[v].filter((m) => p.setFromMatrixPosition(m).x <= -100)
+      const a = inst(`trees${v}`, geo, mats.bark, near, bigShadows); if (a) sway(a.material as THREE.Material, mats)
+      const b = inst(`trees${v}far`, geo, mats.bark, far, false); if (b) { sway(b.material as THREE.Material, mats); b.userData.noAo = true }
+    }
     // firs at the forest edge
     const firAt: THREE.Matrix4[] = []
     for (let i = 0; i < Math.round(THORN.firs * dress); i++) { const x = -118 - r() * 40, z = -150 + r() * 250, s = 0.8 + r() * 0.7; firAt.push(at(x, groundAt(x, z) - 0.2, z, r() * 6, 0, 0, s, s * (0.9 + r() * 0.3), s)) }
     const firMat = std('fir', { color: 0x1d241b, roughness: 0.95 })
-    inst('firs', firTree(), firMat, firAt, bigShadows)
+    noAo(inst('firs', firTree(), firMat, firAt, false)) // all at the far forest edge (x < -118): no shadow anyone sees
     // hedgerows along the field edges
     const hedgeAt: THREE.Matrix4[] = []
     const hedge = (x0: number, z0: number, x1: number, z1: number) => {
@@ -603,7 +644,7 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     hedge(-105, -100, -12, -100); hedge(12, -100, 105, -100); hedge(-45, -70, -45, -150); hedge(45, -70, 45, -98); hedge(-105, -70, -20, -70); hedge(20, -70, 105, -70)
     hedge(-105, 66, 105, 66)
     const hedgeMat = std('hedge', { color: 0x2b2a1f, roughness: 1 })
-    inst('hedges', hedgeBlob(rnd(77), bigShadows ? 1 : 0), hedgeMat, hedgeAt, bigShadows)
+    noAo(inst('hedges', hedgeBlob(rnd(77), bigShadows ? 1 : 0), hedgeMat, hedgeAt, tier === 'ultra')) // hedge shadows: Ultra only (252k triangles across the High cascades, barely seen by moonlight)
     // stubble and winter grass in the fields, reeds round the marsh (alpha cards, swaying)
     const grassAt: THREE.Matrix4[] = [], reedAt: THREE.Matrix4[] = []
     for (let i = 0; i < Math.round(THORN.grass * dress); i++) {
@@ -628,21 +669,25 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     const grassMat = std('grass', { color: 0x8a8060, side: THREE.DoubleSide, roughness: 1, alphaMap: bladeTexture(t, r, 0.5), vertexColors: true })
     cutout(grassMat, aa, 0.45)
     sway(grassMat, mats)
-    inst('grass', cards(0.9, 0.55, (_x, y) => [0.45 + 0.45 * y, 0.42 + 0.4 * y, 0.32 + 0.28 * y]), grassMat, grassAt, false)
+    noAo(inst('grass', cards(0.9, 0.55, (_x, y) => [0.45 + 0.45 * y, 0.42 + 0.4 * y, 0.32 + 0.28 * y]), grassMat, grassAt, false))
     const reedMat = std('reeds', { color: 0x8a7c58, side: THREE.DoubleSide, roughness: 1, alphaMap: bladeTexture(t, r, 0.95), vertexColors: true })
     cutout(reedMat, aa, 0.45)
     sway(reedMat, mats)
-    inst('reeds', cards(0.8, 1.25, (_x, y) => [0.18 + 0.32 * y, 0.17 + 0.28 * y, 0.12 + 0.18 * y]), reedMat, reedAt, false)
+    noAo(inst('reeds', cards(0.8, 1.25, (_x, y) => [0.18 + 0.32 * y, 0.17 + 0.28 * y, 0.12 + 0.18 * y]), reedMat, reedAt, false))
   }
 
+  // High draws every caster into 3 cascades: details whose moon shadows hardly show cast none below Ultra
+  Kit.lean = tier === 'ultra' ? new Set(['cobble']) : new Set(['cobble', 'dark', 'iron', 'snow', 'timber', 'post']) // cobbles are flat paving: never a visible shadow
   village.build(group, 'village'); north.build(group, 'north'); keep.build(group, 'keep'); church.build(group, 'church'); south.build(group, 'south'); fields.build(group, 'fields')
   t.track(group)
 
   // a few barrels and a stack of firewood by the houses (the packed barrel model replaces the stand-ins)
   const barrelMat = mats.wood
   const standIns: THREE.Mesh[] = [], spots: { x: number; y: number; z: number; rot: number }[] = []
+  // one shared, tracked shape: the stand-ins are made after t.track(group), so untracked ones leaked on leave (memcheck)
+  const barrelGeo = t.track(new THREE.CylinderGeometry(0.32, 0.36, 0.9, 14))
   for (const [x, z] of [[-6.2, -46.5], [-6.0, -45.7], [13.4, -33.8], [6.6, -24], [-14.6, -6], [14.6, 9.2], [-12.4, 2.8], [21.5, -9.2], [21.8, -10]]) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.9, 14), barrelMat)
+    const b = new THREE.Mesh(barrelGeo, barrelMat)
     const y = groundAt(x, z)
     b.position.set(x, y + 0.45, z); b.castShadow = b.receiveShadow = true
     b.userData.dynamic = true
@@ -663,6 +708,7 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     wetMats: [mats.ground, mats.cobble, mats.plaster, mats.timber, mats.thatch, mats.stone, mats.slate, mats.wood, mats.bark, mats.post],
     texSlots: [
       { set: 'mud', mats: [mats.ground], repeat: rep(1) },
+      ...(SURFACE_TIERS[tier]?.blend ? [{ set: 'leafmud' as const, mats: [mats.ground], repeat: rep(0.8), second: true }] : []),
       { set: 'cobble', mats: [mats.cobble], repeat: rep(1) },
       { set: 'plaster', mats: [mats.plaster], repeat: rep(1) },
       { set: 'timber', mats: [mats.timber, mats.post], repeat: rep(1), turn: 1 },
