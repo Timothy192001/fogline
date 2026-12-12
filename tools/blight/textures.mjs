@@ -55,7 +55,7 @@ async function ormSource(dir) {
 }
 
 async function build(name, tier) {
-  const size = (name.startsWith('fab_') ? FABRIC_TIERS : TEX_TIERS)[tier]
+  const size = ((name.startsWith('fab_') || name === 'mail') ? FABRIC_TIERS : TEX_TIERS)[tier]
   const dir = path.join(SRC, name)
   const out = path.join(OUT, tier)
   fs.mkdirSync(out, { recursive: true })

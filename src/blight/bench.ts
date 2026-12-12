@@ -29,6 +29,7 @@ import { applyMouth, seedOf, type MouthRig } from './mouth.ts'
 import type { TierName } from './tiers.ts'
 import { FABRICS, FABRIC_NAMES, fabricMaterial, type FabricName } from './fabric.ts'
 import { TextureSets } from './textures.ts'
+import { mailMaterial } from './mail.ts'
 import { LEATHERS, LEATHER_NAMES, leatherMaterial, leatherPiece, type LeatherName } from './leather.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge' | 'head' | 'back' | 'arm'
@@ -386,17 +387,32 @@ function fabrics(): BenchItem {
         geo.computeVertexNormals()
         geo.setAttribute('uv1', geo.getAttribute('uv'))
         const m = new THREE.Mesh(geo, await leatherMaterial(t, sets, 'veg_tan', tier, L, W, null))
-        m.position.set(0.45, 1.4 - 2 * (S + GAP), 0)
+        m.position.set(0, 1.4 - 3 * (S + GAP) + 0.1, 0)
         m.name = 'belt'
         at.set('belt', m.position.clone())
         g.add(m)
+      }
+      // Step 50: mail over a gambeson swatch (the cloth shows through the rings), last row
+      {
+        const geo = leatherPiece(new THREE.PlaneGeometry(S, S, 48, 48), S, S)
+        const pos = geo.getAttribute('position')
+        for (let k = 0; k < pos.count; k++) { const x = pos.getX(k), y = pos.getY(k); pos.setZ(k, Math.sin(x * 26) * 0.008 + Math.cos(y * 14) * 0.004 - (x * x) * 0.3) }
+        geo.computeVertexNormals()
+        const mail = new THREE.Mesh(geo, await mailMaterial(t, sets, tier, 'piece'))
+        const under = new THREE.Mesh(geo, await fabricMaterial(t, sets, 'gambeson_diamond', tier, S))
+        under.position.z = -0.004
+        const gm = new THREE.Group(); gm.add(under, mail)
+        gm.position.set(S + GAP, 1.4 - 2 * (S + GAP), 0)
+        gm.name = 'mail'
+        at.set('mail', gm.position.clone())
+        g.add(gm)
       }
       const p = at.get(pick) ?? at.get(FABRIC_NAMES[0])!
       const isLeather = pick in LEATHERS || pick === 'belt'
       const close = pick === 'belt' ? p.clone().add(V(0.05, -0.012, 0.006)) : isLeather ? p.clone().add(V(0, -S / 2 + 0.03, 0.006)) : p.clone().add(V(0, 0, 0.006))
       return {
         object: g,
-        note: (FABRICS as Record<string, { label: string }>)[pick]?.label ?? (LEATHERS as Record<string, { label: string }>)[pick]?.label ?? (pick === 'belt' ? 'Stitched belt' : ''),
+        note: (FABRICS as Record<string, { label: string }>)[pick]?.label ?? (LEATHERS as Record<string, { label: string }>)[pick]?.label ?? (pick === 'belt' ? 'Stitched belt' : pick === 'mail' ? 'Riveted mail over gambeson' : ''),
         views: {
           full: { target: V(0, 1.11, 0), dir: V(0, 0, 1), dist: 3.0 },
           fabric: { target: close, dir: V(0.25, 0.15, 1).normalize(), dist: 0.1 },
@@ -560,6 +576,9 @@ export class Bench {
     // `&dir=x,y,z` looks from another side (Step 48: from the moon's side to see the cloth's sheen at the rim)
     const dq = new URLSearchParams(location.search).get('dir')?.split(',').map(Number)
     if (dq && dq.length === 3 && dq.every(Number.isFinite)) this.baseDir.set(dq[0], dq[1], dq[2]).normalize()
+    // `&dist=<m>` puts the camera that far from the view's target (Step 50: mail at 1 m and 10 m)
+    const dd = Number(new URLSearchParams(location.search).get('dist'))
+    if (dd > 0) this.dist = dd
     this.fitShadows()
     const l = this.ui.querySelector('.bench-label') as HTMLElement | null
     if (l) l.textContent = `${BENCH_ITEMS[this.index].label} · ${this.view} · ${this.light} · ${this.app.tierName}${this.note ? " · " + this.note : ""}`

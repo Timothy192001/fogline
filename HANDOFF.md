@@ -2048,3 +2048,7 @@ Things Tim can change easily (genre):
 - `src/blight/leather.ts`: `leatherMaterial(t, sets, 'veg_tan'|'rawhide'|'black_worn', tier, w, h, bendV)` on a geometry given `leatherPiece(geo, w, h)` (piece coords in m): stitching, burnished edges, rubbed shine, cracks at the bend. Set `fab_leather` (ORM blue = cracks).
 - Boots on forge outfits get leather grain + polish, no sheen (`clothshade.ts`). Kit items (belts, scabbards, quivers...) adopt it in Step 52.
 - `tools/blight/serve.cjs` now starts vite in the repo folder and waits/retries (shot scripts were flaky).
+
+## Mail (Step 50)
+- `src/blight/mail.ts` `mailMaterial(t, sets, tier, mode)`: textured riveted mail (set `mail` from `tools/blight/mail.py`, ORM blue = ring coverage). 'piece' mode needs a `bfPiece` attribute (`leatherPiece`), 'bind' mode is for skinned kit (Step 52). Fades to solid per tier (`MAIL.fade`).
+- Bench `&dist=<m>` sets the camera distance for any view.
