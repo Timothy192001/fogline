@@ -876,6 +876,16 @@ generator cough + engine loop, tonic cork/gulp/breath, traps, gas siren + gong, 
 Mudborn roars. The Howler's everyday voice stays the groan (its scream has its own sound). No CC0 files added. Test with
 ?debug: M then buy (chime); `fogline.wallet.pay = 0` + Crate (buzz); B Gasbag; O drop; I radio parts; `fogline.audio.bank.get('chime')`.
 
+**Music that follows the fight (Step 95):** rules/music.ts (+test): `MUSIC` (per-scene targets for layers bed / calm /
+tense / fight / boss in title, day, break, paused, round, over; extra tension at round start, thick fog, small hours;
+`near` = 14 m from you or 12 m from the front wall, tanks / Brutes count 2.5; fight on at 5 close, full at 12, off after 5 s
+under 2.5; fade rates up 0.22/s, down 0.12/s, boss 0.3/s; stingers and tempo), `nearCount()`, `MusicMind.update(dt,
+inputs)` -> 'start' | 'end' stinger cues. game/music.ts `Music`: Web Audio layers into `mixer.input('music')` (Master,
+Music slider, mute, ducking and tab-hidden suspend all apply), `MUSIC_MIX` (layer loudness, pad chords, drum pattern, boss
+drum), notes scheduled 0.25 s ahead; the recorded music_1 loop follows the bed level via `music.onBed` ->
+`Soundscape.musicBed`. game.ts: `music` field and one block after `sound.update`. Debug: `fogline.music.gains()`,
+`fogline.music.mind.levels`, `.fightOn`, `.lastSting`; N, Z, J keys. Mix levels set by measurement, not by ear.
+
 **perf spikes (seen Steps 82-83):** the other session traced them: squad soldiers are drawn at full detail until their
 _lod/_far models stream in (engine/character.ts `setDetail` falls back to the full mesh), so a cold full run can
 sample too early (one full run put support at 759k / 321 and front at 721k / 296; reruns gave 299k / 195 and 387k /
@@ -972,6 +982,7 @@ growing (3 s the same, 40 s at most) before it measures.
   { lite: true })`, 248 triangles instead of ~1,850): 423–455k triangles, 230–259 draw calls.
 
 ### Things Tim can change easily
+- Music: how loud each layer is per scene, what brings the drums in and out, fade speed, extra tension, tempo, stingers: `MUSIC` (src/game/rules/music.ts); layer loudness, chords and drum pattern: `MUSIC_MIX` (src/game/music.ts).
 - New cue sounds (which sound, volume, pitch, reach, least gap; the dawn phone's delay): `CUES` (src/game/cues.ts); Signal Quest radio static: `RADIO` (src/game/signal.ts).
 - Daily Challenge difficulty, fog range and the reshuffle word: `DAILY` (src/game/rules/daily.ts); top ten size, days of daily bests, Start at round 10 (round, unlock, Pay): `RUNS`, `START_AT` (src/game/rules/runs.ts).
 - End cards: epitaph lines, names listed before "and N more", short-stand nights, share file name: `ENDCARD` (src/game/rules/endcard.ts); the shared picture's size, colours and fonts: `SHARE_LOOK` (src/game/endshare.ts).

@@ -35,6 +35,8 @@ import { Combat } from './combat.ts'
 import { Horde, type Defender } from './waves.ts'
 import { Squad, modelOf } from './squad.ts'
 import { Soundscape } from './soundscape.ts'
+import { Music } from './music.ts' // Step 95
+import { nearCount, type MusicScene } from './rules/music.ts'
 import { fitFov } from '../engine/orient.ts'
 import { Emplacements, HMG, MG_TUNE, MountedGun } from './emplacement.ts'
 import { DefenceScene } from './defences.ts'
@@ -175,6 +177,8 @@ export class Game {
   horde!: Horde
   squad!: Squad
   sound!: Soundscape
+  /** Step 95: music that follows the fight (music.ts, rules/music.ts). */
+  music!: Music
   /** The player as the zombies see them. */
   me!: Defender
   /** Mounted machine guns on the parapet (checklist 4.2.3). */
@@ -1330,6 +1334,7 @@ export class Game {
     }
     loads.push(this.horde.preload())
     this.sound = new Soundscape(this.audio, this.stage.scene) // Sound chat: the scene, for the shell flashes
+    this.music = new Music(this.audio); this.music.onBed = (k) => { this.sound.musicBed = k } // Step 95
     this.squad = new Squad(st.scene, this.audio, this.combat.puffs, this.combat.gore)
     this.squad.onCallout = (c) => { this.combat.hud.callout(c.who, c.text); this.sound.shout(c.who) }
     this.sound.men = this.squad.men
@@ -1694,6 +1699,12 @@ export class Game {
       zombies: this.horde.all, stride: this.player.stride, speed: this.player.speed, grounded: this.player.move.grounded, climbing: this.player.climbing, hp: this.downed ? 6 : this.hp, winded: this.stamina.winded,
       inWave: !this.horde.inBreak, cam: this.stage.camera, onBoom: (k) => { this.player.shake(k); this.squad.blast(k) },
     })
+    { // Step 95: the music follows the fight
+      const s = this.state.state
+      const scene: MusicScene = s === 'title' || s === 'modeSelect' ? 'title' : s === 'gameOver' ? 'over' : s === 'paused' ? 'paused' : s === 'campaignDay' ? 'day'
+        : s === 'campaignNight' ? (this.phase === 'dawn' ? 'break' : 'round') : this.horde.inBreak ? 'break' : 'round'
+      this.music.update(dt, { scene, near: nearCount(this.horde.all, T.front), fog: this.fogOff ? 0 : (this.stage.scene.fog as THREE.FogExp2).density, smallHours: s === 'campaignNight' && this.phase === 'smallHours', boss: this.boss.alive })
+    }
     cb.update(dt)
     vm.update(dt, live ? c.lookYaw : 0, live ? c.lookPitch : 0, this.stage.camera)
     // gas (Steps 51-52): breathe it and it hurts, a little at a time; coughing, a sickly tint, the aim sways

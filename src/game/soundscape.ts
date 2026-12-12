@@ -42,6 +42,8 @@ export class Soundscape {
   private wasWave: boolean | null = null
   private whistles: { t: number; name: string; at: THREE.Vector3 | null; volume: number; rate: number }[] = []
   private musicLevel = 0
+  /** Step 95: the music's `bed` layer (music.ts) sets the recorded loop's level; null = the old wave / break levels. */
+  musicBed: number | null = null
   /** The code-made drone fading out while the recorded music fades in (0..1 progress). */
   private musicOld: Loop = null
   private musicX = 1
@@ -313,7 +315,7 @@ export class Soundscape {
     }
     if (!wet && this.rain) { this.rain.stop(); this.rain = null; this.recBed.delete('rain') }
     // music: up in a wave, down in the breaks
-    this.musicLevel += ((o.inWave ? 0.55 : 0.18) - this.musicLevel) * Math.min(1, dt * 0.3)
+    this.musicLevel += ((this.musicBed ?? (o.inWave ? 0.55 : 0.18)) - this.musicLevel) * Math.min(1, dt * (this.musicBed === null ? 0.3 : 2))
     this.musicX = Math.min(1, this.musicX + dt / 3)
     if (this.music) this.music.gain.gain.value = this.musicLevel * this.musicX
     if (this.musicOld) {
