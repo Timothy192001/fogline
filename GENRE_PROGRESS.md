@@ -1,7 +1,7 @@
 # Genre progress
 Plan: GENRE_MASTER_PLAN.md
 Branch: claude/genre
-Next up: C8 Walls, gates and defences
+Next up: C9 Recruits and the roster
 
 ## Baseline (Step 0.1, Dec 12 2026, main at aec73ac)
 - npm run check: exit 0. npm test: 87/87 test files passed. npm run build: exit 0 (entry chunk index 1,425.30 kB / 444.00 kB gzip; blight mode chunk 260.13 kB).
@@ -37,8 +37,8 @@ Next up: C8 Walls, gates and defences
 | C4 | Jobs and the daily tick | DONE | c645463 | src/eras/modern/colony.ts (+test): JOBS and UPKEEP as the plan gives them; dayTick pays upkeep, runs jobs, rolls scavenger risk (hurt 70 / bitten 20 / lost 10), heals, infection, shortages (no food: -10 morale and -10 health each; no medicine: the injured worsen; no fuel: power off); report lines with names. Test: 30 days x 200 seeds for 6 people and one farm: stock never negative, every death from a named roll. Changed from the plan: UPKEEP.fedHeal 5 (fed survivors heal a little), or a plan-number colony of 2 scavengers / 2 farmers starves by day 20 |
 | C5 | Morale | DONE | aef9de9 | src/eras/modern/morale.ts (+test): lasting modifiers (watchtower +5 / none -7, beds +5 / -2 a missing bed, hot meals +5, power +4, Pillar leader +5, hothead -3), timed ones that count down and drop (death -15 3 days, fight -7 1, swarm held +10 2, rescue +6 1), clamp -100..100; below -25 15% a fight, below -50 10% someone leaves with 2 supplies, above 25 build x1.15 and upkeep x0.9, above 50 xp x1.1; panelRows for the Morale panel (shown on the day screen in C17) |
 | C6 | Building: Plan camera and grid | DONE | 858843d | src/eras/modern/plan.ts (+test: pan clamp, pinch 0.6-1.6, 60-degree pose, ground ray, portrait ortho) and planui.ts: a Plan button lifts the camera (orthographic on portrait phones), one finger pans inside the yard, two pinch; a row of buildings with costs, tap the ground for a green or red ghost with the reason, Turn, Build (pays), tap an unfinished one and Cancel (full refund), Back. Builders finish it over days (C7), or hold USE (shows BUILD) beside it: 10 BP a second. buildings.ts (+test) holds the footprints, 2 m snap and canPlace. Phone context (390x844, touch): placed a Bunkhouse (20 -> 14 materials), cancelled (back to 20), placed again, red ghost on the shop, Back, held the BUILD button 4 s: finished; no errors. Screenshots reference/genre/C6/. Not yet: the hammer's 25 m noise (heat comes in C10) |
-| C7 | Facilities (first set) | DONE | this commit | src/eras/modern/buildings.ts (+test): the plan's 11 buildings and costs (Infirmary 10M + 2 medicine; Radio Mast and Bench need Power) plus the 8 leader buildings; buildingDay() gives the tick its modifiers and a daily-report line per building (beds, garden worked or dry, rain tanks, kitchen -15% food, infirmary infection x0.5, workshop repair points, watchtower, storage caps, generator power and fuel, radio, bench, greenhouse +3 food, barracks beds and -3 morale, training yard +25% xp, field clinic heals all...). colony.ts dayTick takes those (DayMods). Test: every building built from 0 by its own build points shows its line; kitchen, greenhouse, field clinic, infirmary, storage cap, workshop, training yard and barracks change the numbers. Each building is one simple mesh for now (blocks in C6; the merged CC0 look waits for the kits, see C2) |
-| C8 | Walls, gates and defences | TODO |  |  |
+| C7 | Facilities (first set) | DONE (PARTIAL) | bbc0ba7 | src/eras/modern/buildings.ts (+test): the plan's 11 buildings and costs (Infirmary 10M + 2 medicine; Radio Mast and Bench need Power) plus the 8 leader buildings; buildingDay() gives the tick its modifiers and a daily-report line per building (beds, garden worked or dry, rain tanks, kitchen -15% food, infirmary infection x0.5, workshop repair points, watchtower, storage caps, generator power and fuel, radio, bench, greenhouse +3 food, barracks beds and -3 morale, training yard +25% xp, field clinic heals all...). colony.ts dayTick takes those (DayMods). Test: every building built from 0 by its own build points shows its line; kitchen, greenhouse, field clinic, infirmary, storage cap, workshop, training yard and barracks change the numbers. Each building is one simple mesh for now (blocks in C6; the merged CC0 look waits for the kits, see C2) |
+| C8 | Walls, gates and defences | DONE | this commit | src/eras/modern/walls.ts (+test): wall tiers, gate (x2 with Fortification), spikes (15/s, slow 50%), wire (slow 70%, 20 durability), floodlight (needs Power); the dead pick the weakest segment within 20 m; walker 6 hp/s, runner 4, Brute 30, Bloater burst 300 within 4 m; repair cost and points; unlocks. Tests: hp, pick-weakest, repair, and a scripted 20 walkers breaking a fence line one weakest segment at a time. Walls go into Plan mode with the swarms (C12) |
 | C9 | Recruits and the roster | TODO |  |  |
 | C10 | Scavenging runs | TODO |  |  |
 | C11 | Territory, outposts and Blight Nests | TODO |  |  |
@@ -88,4 +88,4 @@ Next up: C8 Walls, gates and defences
 | G4 | Balance | TODO |  |  |
 | G5 | Docs | TODO |  |  |
 | G6 | Final gate | TODO |  |  |
-Done: 24/74
+Done: 25/74

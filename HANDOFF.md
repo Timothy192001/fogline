@@ -1833,3 +1833,4 @@ Things Tim can change easily (genre):
 - Holdfast morale: `MORALE` in `src/eras/modern/morale.ts` (lasting and timed modifiers, fight and leaving thresholds, good-times bonuses).
 - Holdfast Plan mode: `PLAN` in `src/eras/modern/plan.ts` (camera height 28 m, 60 degrees, zoom 0.6-1.6, pan speed, portrait ortho size). Buildings and the grid: `BUILDINGS` and `BUILD` in `src/eras/modern/buildings.ts` (costs, build points, footprints, 2 m grid, 24 at most, hammering 10 BP a second).
 - What buildings do each day: `BUILDING_DAY` in `src/eras/modern/buildings.ts` (Infirmary healing with Medicine I, Workshop repair points, Workshop II, Field Clinic).
+- Holdfast walls and traps: `WALLS` (Fence 2M 200 hp, Sandbags 4M 600, Barrier 6M + Workshop 1200, Concrete 10M + Fortification 2500, Gate, Spikes, Wire, Floodlight) and `WALL_DAMAGE` (walker 6/s, runner 4, Brute 30, Bloater burst 300 in 4 m, pick radius 20 m) in `src/eras/modern/walls.ts`.
