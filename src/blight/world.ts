@@ -28,6 +28,7 @@ import { Shadows } from './shadows.ts'
 import { ReflectionProbes } from './reflect.ts'
 import { Wetness, applyWet, WetHands, applyWetHands } from './wet.ts'
 import { HandGrime, HAND_GRIME, applyHandGrime } from './handgrime.ts'
+import { applyEyes, setPupil, Pupil } from './eyes.ts'
 import { Wind } from './alive.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, READABLE, setMoonBoost, type SeenLight } from './light.ts'
@@ -90,6 +91,10 @@ export class World {
   })()
   private grimeShown = -1
   wind = new Wind()
+  /** Step 36: the hero's eyeball materials and pupil (it follows the light on the face). */
+  private heroEyes: THREE.MeshStandardMaterial[] = []
+  private pupil = new Pupil()
+  private tmpHead = new THREE.Vector3()
   private handsShown = -1
   private textures: TextureSets
   /** Which texture folder the village wears, how long it took, ktx2 or webp (tools and notes read this). */
@@ -155,6 +160,7 @@ export class World {
     this.village.fires.release()
     await this.hero.load()
     applySkin(this.hero.c.root, this.app.tierName, { grime: true }) // Step 30: skin shading (before the probe / shadow patches chain on)
+    this.heroEyes = applyEyes(this.hero.c.root, this.app.tierName, this.tracker) // Step 36: layered eyes
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
@@ -165,6 +171,7 @@ export class World {
       const d = await Dead.load(id, kind)
       this.tracker.add(this.root, d.c.root)
       applySkin(d.c.root, this.app.tierName, { dead: true })
+      applyEyes(d.c.root, this.app.tierName, this.tracker, { dead: true })
       this.probes?.apply(d.c.root)
       applyRim(d.c.root)
       this.shadows.setup(d.c.root)
@@ -323,6 +330,10 @@ export class World {
     if (this.wet.rain) this.wetHands.wet('rain')
     const hw = this.wetHands.update(dt)
     if (Math.abs(hw - this.handsShown) > 0.01 || (hw === 0 && this.handsShown !== 0)) { if (this.hero.c) { applyWetHands(this.hero.c.root, hw); if (this.hero.fp) applyWetHands(this.hero.fp.group, hw); this.handsShown = hw } }
+    if (this.heroEyes.length && this.hero.c) {
+      const head = this.hero.c.bones.get('head')
+      if (head) setPupil(this.heroEyes, this.pupil.update(dt, luxAt(head.getWorldPosition(this.tmpHead), this.village.fires.seen())))
+    }
     this.handGrime.update(dt, { crouchMoving: this.player.crouching && this.player.speed > 0.3, groundWet: w, torch: this.hero.loadout.left === 'torch' })
     const gk = this.handGrime.key()
     if (gk !== this.grimeShown && this.hero.c) {

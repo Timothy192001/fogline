@@ -16,6 +16,7 @@ import type { BlightApp } from './app.ts'
 import { CAST } from './cast.ts'
 import { loadCast } from './castload.ts'
 import { applySkin } from './skin.ts'
+import { applyEyes, setPupil, pupilFor } from './eyes.ts'
 import type { TierName } from './tiers.ts'
 
 export type BenchView = 'full' | 'bust' | 'hand' | 'nails' | 'eye' | 'mouth' | 'fabric' | 'edge'
@@ -71,12 +72,21 @@ function personViews(model: THREE.Object3D, bones: Map<string, THREE.Bone>): Par
   }
 }
 
+/** Step 36: layered eyes; `&lux=` sets the light the pupils answer to (default 20 lux, a lit room); `&forgeeyes` keeps the old ones. */
+function benchEyes(root: THREE.Object3D, tier: TierName, t: Tracker, dead: boolean): void {
+  const q = new URLSearchParams(location.search)
+  if (q.has('forgeeyes')) return
+  const mats = applyEyes(root, tier, t, { dead })
+  if (!dead) setPupil(mats, pupilFor(Number(q.get('lux') ?? 20)))
+}
+
 function forgePerson(id: string, label: string, url: string): BenchItem {
   return {
     id, label,
     async make(t, tier) {
       const c = await loadCharacter(url, { lod: false })
       applySkin(c.root, tier, { dead: /zombie|dead/.test(url) })
+      benchEyes(c.root, tier, t, /zombie|dead/.test(url))
       t.track(c.root)
       return { object: c.root, views: personViews(c.root, c.bones) }
     },
@@ -90,6 +100,7 @@ function castPerson(id: string, label: string): BenchItem {
     async make(t, tier) {
       const c = await loadCast(id, tier, { lod: false })
       applySkin(c.root, tier, { dead: id.startsWith('dead_') })
+      benchEyes(c.root, tier, t, id.startsWith('dead_'))
       t.track(c.root)
       return { object: c.root, views: personViews(c.root, c.bones), note: c.set }
     },

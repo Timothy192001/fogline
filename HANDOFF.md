@@ -1823,3 +1823,8 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - `src/blight/alive.ts` (`ALIVE` at the top): `HandLife` gives breath / tremble offsets for the FP hold and per-finger extra curl; `Wind` is the stand-in stamina until Phase F. FpArms applies it (`HandRig.nudge` bends a finger after the grip closes).
 - `src/blight/handgrime.ts` (`HAND_GRIME`): blood (hits landed / wounds), mud (crouch-moving on wet ground), soot (holding a torch). `applyHandGrime` sets the skin uniform `bfGrime` (define `BF_SKIN_GRIME`, only on the hero and FP arms: `applySkin(..., { grime: true })`) and tints `mh_nails`. `&grime=b,m,s[,dry]` starts with grimy hands.
 - skin.ts: new attribute `skinGrime` (knuckle seams widened + distal finger segments) and `SKIN.grime` colours. Step 44 should fold the hand layer into its whole-body masks.
+
+## Layered eyes (Step 36)
+- `src/blight/eyes.ts` (`EYE` at the top): `applyEyes(root, tier, tracker, {dead})` replaces each `fire_eyes` mesh (full models only, Medium and up) with a ring-mesh eyeball skinned like the forge eye (nearest vertex), plus two child layers bound to the same skeleton: an additive cornea dome (highlight only) and the tear line. The iris colour comes from the forge texture through a per-eye affine uv fit; our own pupil, limbal ring and fibres are drawn over it. Lids are found from the lash roots (`lidLines`).
+- The hero's pupil follows the light at the head (`Pupil`, `world.ts`); the dead have fixed pupils (`BF_EYE_DEAD`). Bench `&lux=` and `&forgeeyes`.
+- Generated geometries are cached per forge geometry and tier and tracked (freed on leave). Material names contain `eyes` so the LOD shadow rule skips them.
