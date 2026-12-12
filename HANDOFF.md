@@ -1810,3 +1810,4 @@ Things Tim can change easily (genre):
 - Era packs (weapons, wall buys, box odds, perks, upgrade, dead) for ww2/modern/medieval: `WW2`, `MODERN`, `MEDIEVAL` in
   `src/genre/eras.ts`. The ww1 pack is read from Fogline's own tables: change those, not WW1. Pay for new eras: `ERA_PAY`.
 - World clock for Endure/Holdfast: `CLOCK` in `src/genre/clock.ts` (60 real s per game hour, day 06:00, night 21:00, 45 s dusk/dawn).
+- Crowd near/far: `CROWD` in `src/genre/crowdrules.ts` (near radius 25 m Medium / 18 m Low, 2 m band, 0.25 s fade, 24 / 14 full zombies); look and near-zombie detail distances: `CROWD_LOOK` in `src/genre/crowd.ts`; the bench: `CROWD_BENCH` and `CROWD_BODIES` in `src/genre/crowdbench.ts`.

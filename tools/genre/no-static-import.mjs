@@ -3,7 +3,7 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { dirname, join, normalize, relative } from 'node:path'
 
-const HEAVY = [/^src\/eras\//, /^src\/chronicle\//, /^src\/survive\//, /^src\/genre\/placeholder\.ts$/]
+const HEAVY = [/^src\/genre\/crowd(bench)?\.ts$/, /^src\/genre\/track\.ts$/, /^src\/eras\//, /^src\/chronicle\//, /^src\/survive\//, /^src\/genre\/placeholder\.ts$/]
 const STATIC = /^\s*(?:import|export)\b(?:[^'"()]*?\bfrom\s*)?\s*['"]([^'"]+)['"]/gm
 
 const seen = new Map() // file -> who imported it
