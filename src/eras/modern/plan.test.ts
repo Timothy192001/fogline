@@ -23,4 +23,12 @@ assert.ok(Math.abs(hit.x - 5) < 1e-9 && Math.abs(hit.z - 3) < 1e-9)
 assert.equal(groundHit({ x: 0, y: 5, z: 0 }, { x: 0, y: 1, z: 0 }), null)
 assert.ok(inAreas({ x: 0, z: 0 }, yard)); assert.equal(inAreas({ x: 30, z: 0 }, yard), false)
 assert.ok(useOrtho(390, 844, true)); assert.equal(useOrtho(844, 390, true), false); assert.equal(useOrtho(390, 844, false), false)
+// the third-person camera stops short of a wall
+import { clearShare } from './plan.ts'
+const wall = [{ minX: -5, maxX: 5, minZ: 2, maxZ: 2.3, top: 3 }]
+assert.equal(clearShare({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 1.6, z: -3 }, wall), 1 - 0.02)
+const k = clearShare({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 1.6, z: 4 }, wall)
+assert.ok(Math.abs(k - ((2 - 0.25) / 4 - 0.02)) < 1e-9, String(k))
+assert.equal(clearShare({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 1.6, z: 4 }, [{ ...wall[0], top: 0.8 }]), 1 - 0.02, 'a low crate does not block')
+assert.equal(clearShare({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 1.6, z: 4 }, [{ minX: -1, maxX: 1, minZ: 0.3, maxZ: 0.4, top: 3 }]), 0.15, 'never closer than 15%')
 console.log('plan ok')

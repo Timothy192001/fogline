@@ -14,9 +14,11 @@ import { Roster } from './roster.ts'
 import { Crew } from './crew.ts'
 import { radioAnswer, recruit, startingPeople, modelFor } from './recruits.ts'
 import { buildingFacts } from './buildings.ts'
-import { HOLDFAST } from './ridgeway.ts'
+import { Scavenging } from './scavui.ts'
+import { HeatMap } from '../../genre/heat.ts'
+import { HOLDFAST, BLOCKS, searchRoom } from './ridgeway.ts'
 import type { Box } from '../../engine/collide.ts'
-import { timeAt, dayOf } from '../../genre/clock.ts'
+import { timeAt, dayOf, CLOCK } from '../../genre/clock.ts'
 import type { HoldfastApp } from './app.ts'
 
 /** Tim: the size of the play area (m) and where you start. */
@@ -33,12 +35,18 @@ export class HoldfastWorld {
   /** The colony's save (Step C17 loads and saves the whole campaign; until then a fresh one each visit). */
   save: PlanSave
   private fixedBoxes: Box[]
-  private using = false
   readonly roster: Roster
   readonly crew: Crew
   /** Who you play (Fogline's 'play as someone else'). */
   playing = 'You'
   private radioDay = 0
+  readonly heat = new HeatMap()
+  readonly scav: Scavenging
+  private status: HTMLElement
+  private toastT = 0
+  private heatHour = 0
+  /** What the USE button does now. */
+  private useFor: '' | 'BUILD' | 'SEARCH' = ''
   private hud: HTMLElement
   ready = false
   readonly lights: TownLights
@@ -107,6 +115,16 @@ export class HoldfastWorld {
       onToggle: (open) => { app.input.enabled = !open; app.input.showTouch(!open); if (open) app.input.releaseMouse() },
     }, t)
     this.crew.sync(this.save.colony.people, this.playing)
+    this.scav = new Scavenging({
+      root: this.root, colony: this.save.colony, heat: this.heat, seed: Math.floor(Math.random() * 1e6),
+      me: () => this.save.colony.people.find((p) => p.name === this.playing), say: (l) => this.toast(l),
+    }, t)
+    for (const sp of this.scav.spots) this.fixedBoxes.push({ minX: sp.x - 0.45, maxX: sp.x + 0.45, minZ: sp.z - 0.45, maxZ: sp.z + 0.45, top: 0.8 })
+    this.walk.boxes = [...this.fixedBoxes, ...this.plan.boxes()]
+    this.status = t.track(document.createElement('div'))
+    this.status.className = 'genre-status'
+    this.status.style.cssText = 'position:fixed;left:50%;bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));transform:translateX(-50%);max-width:70vw;text-align:center;color:#f0e8d4;font:13px system-ui,sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4;white-space:pre-line'
+    ui.append(this.status)
     t.later(() => { app.input.showTouch(false); app.input.showUse(false); app.input.releaseMouse(); app.input.enabled = true })
     void this.survivor.load(t, this.root, modelFor('You')).then(() => { this.ready = true })
   }
@@ -115,7 +133,7 @@ export class HoldfastWorld {
     this.time += dt
     if (this.time > 12 && !this.hud.hidden) this.hud.hidden = true // the controls hint, then out of the way
     this.clock += dt
-    this.lights.update(this.clock)
+    this.lights.update(this.clock, !!searchRoomAt(this.player.pos.x, this.player.pos.z))
     const input = this.app.input
     const c = input.read(dt)
     if (c.pause && !this.pause.isOpen) { this.pause.open(); input.enabled = false; input.releaseMouse() }
@@ -124,17 +142,34 @@ export class HoldfastWorld {
     if (this.plan.active) { this.plan.update(dt); this.survivor.update(dt * 0.5, this.player); return }
     const live = this.ready && !this.pause.isOpen && input.locked
     if (live) this.player.update(dt, c)
-    // hammer an unfinished building yourself (hold USE beside it)
-    const near = live ? this.plan.nearUnfinished(this.player.pos.x, this.player.pos.z) : null
-    if (!!near !== this.using) { this.using = !!near; input.showUse(this.using, 'BUILD') }
+    // USE: search a container (C10), or hammer an unfinished building (C6)
+    const px = this.player.pos.x, pz = this.player.pos.z
+    const box = live ? this.scav.near(px, pz) : null
+    const near = live && !box ? this.plan.nearUnfinished(px, pz) : null
+    const want = box ? 'SEARCH' : near ? 'BUILD' : ''
+    if (want !== this.useFor) { this.useFor = want; input.showUse(!!want, want || 'USE') }
     if (near && c.useHeld) this.plan.hammer(near, dt)
+    if (box) { const line = this.scav.search(box, c.useHeld, this.player.crouching, dt); if (line) this.toast(line) }
+    const home = this.scav.dropOff(px, pz)
+    if (home) this.toast(home)
+    this.player.slow = this.scav.slow
+    // the heat map cools and may send a scout each game hour (the dead come in C12)
+    const h = Math.floor(this.clock / CLOCK.realSecPerGameHour)
+    if (h !== this.heatHour) { this.heatHour = h; this.heat.hour(h, Math.random) }
+    this.toastT -= dt
+    const carried = Object.entries(this.scav.carried).filter(([, v]) => (v ?? 0) > 0).map(([k, v]) => `${v} ${k}`).join(', ')
+    const prog = box && this.scav.progress > 0 ? `Searching ${'▮'.repeat(Math.round(this.scav.progress * 10))}${'▯'.repeat(10 - Math.round(this.scav.progress * 10))}${this.player.crouching ? ' (careful)' : ' (quick, loud)'}` : ''
+    if (this.toastT <= 0) this.status.textContent = [prog, carried ? `Carrying ${carried}${this.scav.rucksack ? ' · heavy' : ''}` : ''].filter(Boolean).join('\n')
 
     this.survivor.update(live ? dt : dt * 0.5, this.player)
     const cam = this.app.stage.camera
     if (this.view) { cam.position.set(this.view.x, this.view.y, this.view.z); cam.lookAt(this.view.lx, this.view.ly, this.view.lz) }
-    else this.survivor.camera(cam, this.player)
+    else this.survivor.camera(cam, this.player, this.walk.boxes)
     this.app.stage.follow(this.player.pos)
   }
+
+  /** A line at the bottom for a few seconds. */
+  toast(line: string): void { this.status.textContent = line; this.toastT = 3.5 }
 
   /** Play as someone else at the Holdfast: their body, and they stand where you stood (you join the crew). */
   playAs(name: string): void {
@@ -148,4 +183,10 @@ export class HoldfastWorld {
   get renderCamera(): THREE.Camera { return this.plan.active ? this.plan.camera : this.app.stage.camera }
 
   dispose(): void { this.tracker.dispose() }
+}
+
+/** The search room you are standing in, if any. */
+function searchRoomAt(x: number, z: number): boolean {
+  for (const b of BLOCKS) { const r = searchRoom(b); if (r && x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return true }
+  return false
 }

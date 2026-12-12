@@ -141,3 +141,34 @@ export function blockParts(b: Block): Part[] {
 
 /** The whole town. */
 export function townParts(): Part[] { return BLOCKS.flatMap(blockParts) }
+
+/** The search room of a block (the inside of its walls), or null for the Holdfast and open lots. */
+export function searchRoom(b: Block): Rect | null {
+  if (!b.search) return null
+  const roof = blockParts(b).find((p) => p.kind === 'roof')
+  if (!roof) return null
+  const t = BLOCKOUT.wall
+  return { x0: roof.x0 + t, x1: roof.x1 - t, z0: roof.z0 + t, z1: roof.z1 - t }
+}
+
+/** Where `n` containers stand in a block's search room: along the walls, 0.7 m in, never in front of the door. */
+export function containerSpots(b: Block, n: number): { x: number; z: number; yaw: number }[] {
+  const r = searchRoom(b)
+  if (!r || n <= 0) return []
+  const door = towardCentre(b), inset = 0.7
+  // walk the walls clockwise, skipping the door wall's middle 4 m
+  const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2
+  const cand: { x: number; z: number; yaw: number }[] = []
+  const step = 2.2
+  for (let x = r.x0 + 1.2; x <= r.x1 - 1.2; x += step) { cand.push({ x, z: r.z0 + inset, yaw: 0 }); cand.push({ x, z: r.z1 - inset, yaw: Math.PI }) }
+  for (let z = r.z0 + 2.7; z <= r.z1 - 2.7; z += step) { cand.push({ x: r.x0 + inset, z, yaw: Math.PI / 2 }); cand.push({ x: r.x1 - inset, z, yaw: -Math.PI / 2 }) }
+  const clear = cand.filter((p) => {
+    const nearDoor = door === 'N' ? p.z < cz && Math.abs(p.x - cx) < 2.5 : door === 'S' ? p.z > cz && Math.abs(p.x - cx) < 2.5 : door === 'W' ? p.x < cx && Math.abs(p.z - cz) < 2.5 : p.x > cx && Math.abs(p.z - cz) < 2.5
+    return !nearDoor
+  })
+  // spread them out: take every k-th
+  const out: { x: number; z: number; yaw: number }[] = []
+  const k = clear.length / n
+  for (let i = 0; i < n && i * k < clear.length; i++) out.push(clear[Math.floor(i * k)])
+  return out
+}

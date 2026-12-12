@@ -7,6 +7,8 @@ import { Body } from '../../engine/body.ts'
 import { playStride, strideFor, breathe } from '../../engine/gait.ts'
 import type { FpsPlayer } from '../../engine/fps.ts'
 import type { Tracker } from '../../genre/track.ts'
+import type { Box } from '../../engine/collide.ts'
+import { clearShare } from './plan.ts'
 
 /** Free a body's geometries, materials and textures (the Tracker would do it on leaving; this is for a swap). */
 export function disposeTree(o: THREE.Object3D): void {
@@ -59,16 +61,20 @@ export class Survivor {
     breathe(this.body, dt)
   }
 
-  camera(cam: THREE.PerspectiveCamera, p: FpsPlayer): void {
+  /** Place the camera behind the shoulder; `blockers` (walls) pull it in so it never ends up inside one. */
+  camera(cam: THREE.PerspectiveCamera, p: FpsPlayer, blockers: readonly Box[] = []): void {
     const yaw = p.yaw, pitch = THREE.MathUtils.clamp(p.pitch, -0.9, 0.7)
     const back = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw))
     const pivot = new THREE.Vector3(p.pos.x, p.pos.y + (p.crouching ? SURVIVOR.camUp - 0.45 : SURVIVOR.camUp), p.pos.z)
     const portrait = cam.aspect < 1 // a phone held upright sees little to the sides: pull back, nearer the middle
-    cam.position.copy(pivot).addScaledVector(back, portrait ? SURVIVOR.portraitBack : SURVIVOR.camBack).addScaledVector(right, portrait ? SURVIVOR.portraitRight : SURVIVOR.camRight)
+    const want = new THREE.Vector3().copy(pivot).addScaledVector(back, portrait ? SURVIVOR.portraitBack : SURVIVOR.camBack).addScaledVector(right, portrait ? SURVIVOR.portraitRight : SURVIVOR.camRight)
+    const k = clearShare(pivot, want, blockers)
+    cam.position.copy(pivot).lerp(want, k)
     if (cam.position.y < 0.3) cam.position.y = 0.3
     cam.rotation.order = 'YXZ'
     cam.rotation.set(pitch, yaw, 0)
     if (Math.abs(cam.fov - SURVIVOR.fov) > 0.01) { cam.fov = SURVIVOR.fov; cam.updateProjectionMatrix() }
   }
 }
+

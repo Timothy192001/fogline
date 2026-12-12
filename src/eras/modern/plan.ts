@@ -2,6 +2,7 @@
 // inside the claimed area, pinch zooms 0.6x-1.6x; a tap is turned into a ground point and snapped to the 2 m grid.
 // Building is allowed only inside the Holdfast and claimed outposts (buildings.ts canPlace checks the footprint).
 import type { Area } from './buildings.ts'
+import type { Box } from '../../engine/collide.ts'
 
 /** Tim: the Plan camera. height (m), pitch (degrees down), zoom range, pan speed (m per screen height dragged). */
 export const PLAN = { height: 28, pitchDeg: 60, zoomMin: 0.6, zoomMax: 1.6, panPerScreen: 30, orthoPortraitHalfH: 18, tweenSec: 0.6 }
@@ -53,3 +54,23 @@ export function inAreas(p: { x: number; z: number }, areas: readonly Area[]): bo
 
 /** Portrait phones use an orthographic camera: true when taller than wide. */
 export function useOrtho(w: number, h: number, touch: boolean): boolean { return touch && h > w }
+
+/** How far (0..1) along pivot -> want the camera can go before it meets a wall taller than the line (2-D slab test). */
+/** The third-person camera's wall check (survivor.ts). */
+export function clearShare(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, boxes: readonly Box[], pad = 0.25): number {
+  let t = 1
+  const dx = b.x - a.x, dz = b.z - a.z
+  for (const q of boxes) {
+    if (q.top < Math.min(a.y, b.y) - 0.1) continue
+    let t0 = 0, t1 = 1
+    for (const [o, d, lo, hi] of [[a.x, dx, q.minX - pad, q.maxX + pad], [a.z, dz, q.minZ - pad, q.maxZ + pad]] as const) {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { t0 = 2; break } continue }
+      let u0 = (lo - o) / d, u1 = (hi - o) / d
+      if (u0 > u1) [u0, u1] = [u1, u0]
+      t0 = Math.max(t0, u0); t1 = Math.min(t1, u1)
+      if (t0 > t1) break
+    }
+    if (t0 <= t1 && t0 < t && t0 > 0) t = t0
+  }
+  return Math.max(0.15, t - 0.02)
+}

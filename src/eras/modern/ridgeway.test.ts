@@ -55,3 +55,17 @@ for (const e of entries()) for (let t = 0; t <= 1; t += 0.02) {
   for (const s of solids) assert.ok(!(x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1), `road at ${x},${z} blocked`)
 }
 console.log('blockout ok')
+
+// containers stand inside each search room, apart, and clear of the door
+import { containerSpots, searchRoom } from './ridgeway.ts'
+for (const b of BLOCKS.filter((b) => b.search)) {
+  const r = searchRoom(b)!
+  for (const n of [6, 10]) {
+    const s = containerSpots(b, n)
+    assert.equal(s.length, n, `${b.id} ${n}`)
+    for (const p of s) assert.ok(p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1)
+    for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) assert.ok(Math.hypot(s[i].x - s[j].x, s[i].z - s[j].z) > 1.8, `${b.id}: two containers on top of each other`)
+  }
+}
+assert.equal(searchRoom(BLOCKS.find((b) => b.id === 'holdfast')!), null)
+console.log('containers ok')

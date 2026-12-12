@@ -1835,3 +1835,6 @@ Things Tim can change easily (genre):
 - What buildings do each day: `BUILDING_DAY` in `src/eras/modern/buildings.ts` (Infirmary healing with Medicine I, Workshop repair points, Workshop II, Field Clinic).
 - Holdfast walls and traps: `WALLS` (Fence 2M 200 hp, Sandbags 4M 600, Barrier 6M + Workshop 1200, Concrete 10M + Fortification 2500, Gate, Spikes, Wire, Floodlight) and `WALL_DAMAGE` (walker 6/s, runner 4, Brute 30, Bloater burst 300 in 4 m, pick radius 20 m) in `src/eras/modern/walls.ts`.
 - Holdfast recruits and crew: `RECRUIT` in `src/eras/modern/recruits.ts` (radio 40%, hiding 25%, start with 1, the bodies survivors wear) and `CREW` in `src/eras/modern/crew.ts` (6 shown at most, where each job stands).
+- Scavenging: `SCAVENGE` in `src/eras/modern/scavenge.ts` (containers per building, search seconds, quick-search noise, rucksack slow-down) and `MODERN_LOOT` (what each building kind holds).
+- Noise memory: `HEAT` in `src/genre/heat.ts` (how much each noise adds, how fast it cools per hour, how many extra dead hot cells draw).
+- Indoor light: `TOWN_LIGHT.indoorHemi` in `src/eras/modern/lights.ts` (fill light inside searchable rooms).

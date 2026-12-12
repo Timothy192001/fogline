@@ -8,7 +8,7 @@ import type { Tracker } from '../../genre/track.ts'
 import { lightLevel } from '../../genre/clock.ts'
 
 /** Tim: daylight. sun/hemi = intensity at full day (night keeps the stage's own); fog = day fog colour; lamp spacing (m). */
-export const TOWN_LIGHT = { daySun: 2.4, dayHemi: 1.1, daySunColor: 0xfff2dc, dayFog: 0x9aa0a6, lampEvery: 20, lampH: 6, realLights: 4, realRange: 18 }
+export const TOWN_LIGHT = { indoorHemi: 0.9, daySun: 2.4, dayHemi: 1.1, daySunColor: 0xfff2dc, dayFog: 0x9aa0a6, lampEvery: 20, lampH: 6, realLights: 4, realRange: 18 }
 
 export class TownLights {
   private readonly stage: Stage
@@ -17,6 +17,7 @@ export class TownLights {
   private readonly real: THREE.PointLight[] = []
   power = false
   level = -1
+  private indoor = false
 
   constructor(stage: Stage, t: Tracker, root: THREE.Object3D, tier: 'low' | 'medium' | 'high') {
     this.stage = stage
@@ -49,7 +50,7 @@ export class TownLights {
   apply(k: number): void {
     const s = this.stage
     s.sun.intensity = THREE.MathUtils.lerp(this.night.sun, TOWN_LIGHT.daySun, k)
-    s.hemi.intensity = THREE.MathUtils.lerp(this.night.hemi, TOWN_LIGHT.dayHemi, k)
+    s.hemi.intensity = THREE.MathUtils.lerp(this.night.hemi, TOWN_LIGHT.dayHemi, k) + (this.indoor ? TOWN_LIGHT.indoorHemi : 0) // a room's fill: readable on a phone
     s.sun.color.copy(this.night.sunColor).lerp(new THREE.Color(TOWN_LIGHT.daySunColor), k)
     const fog = s.scene.fog as THREE.Fog | THREE.FogExp2 | null
     if (fog && this.night.fog) fog.color.copy(this.night.fog).lerp(new THREE.Color(TOWN_LIGHT.dayFog), k)
@@ -59,10 +60,11 @@ export class TownLights {
   }
 
   /** Each frame: `t` = clock seconds (src/genre/clock.ts). */
-  update(t: number): void {
+  update(t: number, indoor = false): void {
     const k = lightLevel(t)
-    if (Math.abs(k - this.level) < 0.004) return
+    if (Math.abs(k - this.level) < 0.004 && indoor === this.indoor) return
     this.level = k
+    this.indoor = indoor
     this.apply(k)
   }
 }
