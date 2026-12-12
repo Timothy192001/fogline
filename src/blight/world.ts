@@ -15,6 +15,7 @@ import { buildVillage, type Village } from './village.ts'
 import { buildThornwick } from './thornwick.ts'
 import { Hero, HERO } from './hero.ts'
 import { Dead, setDeadGround, type DeadKind } from './dead.ts'
+import { setCheapShadows } from '../engine/character.ts'
 import { segSegDist } from './geom.ts'
 import type { BlightApp } from './app.ts'
 import type { Controls } from '../engine/input.ts'
@@ -92,6 +93,7 @@ export class World {
     applyMoon(app.stage.sun, app.stage.hemi, read.fill)
     this.baseExposure = applyTone(app.stage.renderer) * read.exposure
     setRim(read.rim)
+    setCheapShadows(app.stage.renderer, app.tierName !== 'ultra') // Realism Stage 3: near figures' shadows from their .lod meshes below Ultra
     this.eye = new EyeAdapt(app.tier.post.eyeAdapt)
     this.sky = new NightSky(app.stage.sky, app.stage.sun)
     // Realism Stage 2: the real village; ?village=shell keeps the Step 10 placeholder square for comparisons
@@ -205,6 +207,8 @@ export class World {
       })
       for (const s of b.standIns) s.removeFromParent()
       for (const l of lods) { v.group.add(l.object); this.probes?.apply(l.object); this.shadows.setup(l.object) }
+      // Realism Stage 3: the iron hoops sit inside the barrel's own shadow; below Ultra they cast none (30 draws on High)
+      if (this.app.tierName !== 'ultra') for (const l of lods) l.object.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && /iron/.test(m.name)) o.castShadow = false })
       v.props.push(...lods)
       this.wetShown = -1
     } catch (e) {

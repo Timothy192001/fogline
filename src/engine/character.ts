@@ -116,6 +116,8 @@ const _q = new THREE.Vector3()
  * picks what the camera sees before it draws the shadows). Off on High.
  */
 const cheap = { on: false, proxies: new Set<THREE.SkinnedMesh>(), hooked: new WeakSet<THREE.WebGLRenderer>() }
+/** Is this mesh standing in for a full-detail model's shadow right now? */
+export function isShadowProxy(m: THREE.Object3D): boolean { return cheap.proxies.has(m as THREE.SkinnedMesh) }
 export function setCheapShadows(renderer: THREE.WebGLRenderer, on: boolean): void {
   cheap.on = on
   if (!on) { for (const m of cheap.proxies) m.castShadow = false; cheap.proxies.clear() }
