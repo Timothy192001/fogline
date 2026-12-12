@@ -1,0 +1,121 @@
+// Holdfast buildings (genre plan C7) and the placing rules (C6's grid): costs in materials (M), build points (BP),
+// upkeep, workers, footprint (m). Effects are read by the daily tick and morale. Plain code: no three, no page.
+import type { Colony } from './colony.ts'
+import type { ColonyFacts } from './morale.ts'
+
+export type BuildingId = 'bunkhouse' | 'garden' | 'raintanks' | 'kitchen' | 'infirmary' | 'workshop' | 'watchtower' | 'storage' | 'generator' | 'radiomast' | 'bench'
+  | 'workshop2' | 'sniperroost' | 'trainingyard' | 'fieldclinic' | 'marketstall' | 'greenhouse' | 'armoury' | 'barracks'
+
+export interface BuildingDef {
+  name: string; materials: number; medicine?: number; bp: number; needsPower?: boolean; needsResearch?: string; needsLeader?: string
+  w: number; d: number; beds?: number; workers?: number; does: string
+}
+
+/** Tim: every building. w x d: footprint in metres (multiples of the 2 m grid). */
+export const BUILDINGS: Record<BuildingId, BuildingDef> = {
+  bunkhouse: { name: 'Bunkhouse', materials: 6, bp: 40, w: 6, d: 4, beds: 4, does: '4 beds' },
+  garden: { name: 'Garden', materials: 5, bp: 30, w: 6, d: 6, workers: 2, does: '+1.5 food a day per farmer' },
+  raintanks: { name: 'Rain Tanks', materials: 4, bp: 20, w: 2, d: 2, does: 'water; the garden needs it after day 10' },
+  kitchen: { name: 'Kitchen', materials: 8, bp: 50, w: 4, d: 4, does: 'hot meals: +5 morale, 15% less food eaten' },
+  infirmary: { name: 'Infirmary', materials: 10, medicine: 2, bp: 60, w: 6, d: 4, does: 'heals; infection x0.5' },
+  workshop: { name: 'Workshop', materials: 10, bp: 60, w: 6, d: 4, does: 'repairs, tier 2 crafting' },
+  watchtower: { name: 'Watchtower', materials: 8, bp: 40, w: 2, d: 2, does: 'see swarms 40 m sooner, +5 morale' },
+  storage: { name: 'Storage', materials: 6, bp: 30, w: 4, d: 4, does: '+50% stock caps' },
+  generator: { name: 'Generator', materials: 12, bp: 60, w: 2, d: 2, does: 'power 10; 2 fuel a day; noise heat 3 an hour' },
+  radiomast: { name: 'Radio Mast', materials: 10, bp: 50, w: 2, d: 2, needsPower: true, does: 'recruit calls; swarm warnings 4 hours sooner' },
+  bench: { name: 'Research Bench', materials: 12, bp: 60, w: 4, d: 2, needsPower: true, does: 'research' },
+  // leader buildings (Step C16)
+  workshop2: { name: 'Workshop II', materials: 12, bp: 60, w: 6, d: 4, needsLeader: 'foreman', does: 'repairs +50%' },
+  sniperroost: { name: 'Sniper Roost', materials: 14, bp: 80, w: 2, d: 2, needsLeader: 'foreman', needsResearch: 'leader', does: 'a covered tower with a scoped rifle' },
+  trainingyard: { name: 'Training Yard', materials: 10, bp: 60, w: 6, d: 6, needsLeader: 'marshal', does: '+25% skill experience' },
+  fieldclinic: { name: 'Field Clinic', materials: 12, medicine: 3, bp: 80, w: 6, d: 4, needsLeader: 'marshal', needsResearch: 'leader', does: 'heals all injuries overnight; cures infection within 2 days' },
+  marketstall: { name: 'Market Stall', materials: 8, bp: 40, w: 4, d: 2, needsLeader: 'broker', does: 'trade 3 of one supply for 1 of another; a trader every 3 days' },
+  greenhouse: { name: 'Greenhouse', materials: 14, bp: 80, w: 6, d: 6, needsLeader: 'broker', needsResearch: 'leader', does: '+3 food a day' },
+  armoury: { name: 'Armoury', materials: 12, bp: 60, w: 4, d: 4, needsLeader: 'warden', does: 'craft any ammo' },
+  barracks: { name: 'Barracks', materials: 12, bp: 60, w: 8, d: 4, beds: 6, needsLeader: 'warden', needsResearch: 'leader', does: '6 beds, -3 morale' },
+}
+export const BUILDING_IDS = Object.keys(BUILDINGS) as BuildingId[]
+
+/** Tim: building numbers the colony reads, and the limits. */
+export const BUILD = {
+  grid: 2, maxBuildings: 24,
+  /** Doing it yourself: build points a second while you hold interact, and the noise radius (m). */
+  handBpPerSec: 10, handNoiseM: 25,
+  gardenWaterAfterDay: 10,
+  kitchen: { morale: 5, foodMul: 0.85 },
+  infirmary: { infectionMul: 0.5 },
+  storageCapMul: 1.5, baseCap: 40,
+  generator: { power: 10, fuelPerDay: 2, heatPerHour: 3 },
+  greenhouseFood: 3, barracksMorale: -3,
+}
+
+export interface Placed { id: BuildingId; x: number; z: number; rot: 0 | 1; bpDone: number; done: boolean }
+
+/** The ground rect a building takes (a quarter turn swaps width and depth). */
+export function footprint(p: { id: BuildingId; x: number; z: number; rot: 0 | 1 }): { x0: number; x1: number; z0: number; z1: number } {
+  const b = BUILDINGS[p.id], w = p.rot ? b.d : b.w, d = p.rot ? b.w : b.d
+  return { x0: p.x - w / 2, x1: p.x + w / 2, z0: p.z - d / 2, z1: p.z + d / 2 }
+}
+
+/** Snap a point to where a building of this size sits on the 2 m grid (its edges on grid lines). */
+export function snap(id: BuildingId, x: number, z: number, rot: 0 | 1 = 0): { x: number; z: number } {
+  const b = BUILDINGS[id], w = rot ? b.d : b.w, d = rot ? b.w : b.d, g = BUILD.grid
+  const sx = (v: number, size: number) => Math.round((v - size / 2) / g) * g + size / 2
+  return { x: sx(x, w), z: sx(z, d) }
+}
+
+export type Area = { x0: number; x1: number; z0: number; z1: number }
+export type PlaceCheck = { ok: true } | { ok: false; why: string }
+
+/** Can it go here? Inside an area you own, not on another building, within the limit, paid for, unlocked. */
+export function canPlace(p: { id: BuildingId; x: number; z: number; rot: 0 | 1 }, placed: Placed[], areas: Area[], o: { materials: number; medicine: number; power: boolean; research: string[]; leader: string | null }): PlaceCheck {
+  const b = BUILDINGS[p.id], f = footprint(p)
+  if (placed.length >= BUILD.maxBuildings) return { ok: false, why: `at most ${BUILD.maxBuildings} buildings` }
+  if (b.needsLeader && b.needsLeader !== o.leader) return { ok: false, why: `needs a ${b.needsLeader} leader` }
+  if (b.needsResearch && !o.research.includes(b.needsResearch)) return { ok: false, why: 'needs research' }
+  if (b.needsPower && !o.power) return { ok: false, why: 'needs power' }
+  if (!areas.some((a) => f.x0 >= a.x0 - 1e-9 && f.x1 <= a.x1 + 1e-9 && f.z0 >= a.z0 - 1e-9 && f.z1 <= a.z1 + 1e-9)) return { ok: false, why: 'outside the Holdfast and your outposts' }
+  for (const q of placed) { const g = footprint(q); if (f.x0 < g.x1 - 1e-9 && f.x1 > g.x0 + 1e-9 && f.z0 < g.z1 - 1e-9 && f.z1 > g.z0 + 1e-9) return { ok: false, why: `on top of the ${BUILDINGS[q.id].name}` } }
+  if (o.materials < b.materials) return { ok: false, why: `needs ${b.materials} materials` }
+  if ((b.medicine ?? 0) > o.medicine) return { ok: false, why: `needs ${b.medicine} medicine` }
+  return { ok: true }
+}
+
+/** Put build points into the first unfinished buildings in order; returns the names finished. */
+export function spendBuildPoints(placed: Placed[], pts: number): { left: number; finished: string[] } {
+  const finished: string[] = []
+  for (const p of placed) {
+    if (p.done || pts <= 0) continue
+    const need = BUILDINGS[p.id].bp - p.bpDone, n = Math.min(need, pts)
+    p.bpDone += n; pts -= n
+    if (p.bpDone >= BUILDINGS[p.id].bp - 1e-9) { p.done = true; finished.push(BUILDINGS[p.id].name) }
+  }
+  return { left: pts, finished }
+}
+
+const count = (placed: Placed[], id: BuildingId) => placed.filter((p) => p.done && p.id === id).length
+
+/** What the finished buildings give: beds, farms, generators, kitchen, watchtower... */
+export function buildingFacts(placed: Placed[]): { beds: number; farms: number; generators: number; kitchen: boolean; watchtower: boolean; infirmary: boolean; storageCap: number; rainTanks: boolean; radio: boolean; research: boolean; greenhouses: number; barracks: number } {
+  const beds = placed.filter((p) => p.done).reduce((n, p) => n + (BUILDINGS[p.id].beds ?? 0), 0)
+  return {
+    beds, farms: count(placed, 'garden'), generators: count(placed, 'generator'), kitchen: count(placed, 'kitchen') > 0,
+    watchtower: count(placed, 'watchtower') > 0, infirmary: count(placed, 'infirmary') > 0,
+    storageCap: BUILD.baseCap * Math.pow(BUILD.storageCapMul, count(placed, 'storage')), rainTanks: count(placed, 'raintanks') > 0,
+    radio: count(placed, 'radiomast') > 0, research: count(placed, 'bench') > 0, greenhouses: count(placed, 'greenhouse'), barracks: count(placed, 'barracks'),
+  }
+}
+
+/** Copy the buildings' effects into the colony before its daily tick (farms need water after day 10). */
+export function applyBuildings(c: Colony, placed: Placed[]): void {
+  const f = buildingFacts(placed)
+  c.farms = c.day > BUILD.gardenWaterAfterDay && !f.rainTanks ? 0 : f.farms
+  c.generators = f.generators
+  if (!f.generators) c.power = false
+}
+
+/** The morale facts the buildings decide. */
+export function moraleFacts(c: Colony, placed: Placed[], o: { pillarLeader: boolean; hotheads: number }): ColonyFacts {
+  const f = buildingFacts(placed)
+  return { watchtower: f.watchtower, beds: f.beds, people: c.people.length, hotMeals: f.kitchen, power: c.power, pillarLeader: o.pillarLeader, hotheads: o.hotheads }
+}
