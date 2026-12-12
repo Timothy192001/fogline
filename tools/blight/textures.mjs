@@ -19,6 +19,9 @@ export const TEX_TIERS = { low: 512, medium: 1024, high: 2048 } // longest side 
 const ETC1S_QUALITY = { low: 96, medium: 128, high: 160 } // 1..255, higher = better and bigger
 const WEBP_QUALITY = { col: 82, nrm: 90, orm: 80 }
 const UASTC_NORMALS = { low: false, medium: true, high: true }
+// Realism Stage 2: ETC1S_NORMALS=1 encodes normals as ETC1S on every tier (rough surfaces: thatch, plaster, bark, snow,
+// cobbles, timber), about 4x smaller than UASTC, so the village's new sets stay under 2 MB a file and light on phones
+const ETC1S_NORMALS = process.env.ETC1S_NORMALS === '1'
 const RDO_UASTC = 2 // UASTC RDO lambda: higher = smaller, blurrier normals (0.25..10)
 // ----------------
 
@@ -64,7 +67,7 @@ async function build(name, tier) {
     const png = await img.clone().resize(size, size, { fit: 'fill', kernel: 'lanczos3' }).png().toBuffer()
     const base = path.join(out, `${name}_${kind}`)
     await sharp(png).webp({ quality: WEBP_QUALITY[kind], effort: 6 }).toFile(base + '.webp')
-    const uastc = kind === 'nrm' && UASTC_NORMALS[tier]
+    const uastc = kind === 'nrm' && UASTC_NORMALS[tier] && !ETC1S_NORMALS
     const ktx = await encodeToKTX2(new Uint8Array(png), {
       imageDecoder: decode,
       isUASTC: uastc,

@@ -110,6 +110,40 @@ function scarfMesh(colour: string): THREE.Mesh {
   return m
 }
 
+// ------------------------------------------------------------------ Step 86: helmet covers (medal unlocks)
+/** Tim: each cover's look: base colour, then fine weave / net / crust drawn over it. */
+export const HELMET_COVERS: Record<string, { base: string; weave?: string; net?: string; crust?: string; roughness: number }> = {
+  helm_sacking: { base: '#7d6c4c', weave: 'rgba(40,32,20,0.35)', roughness: 0.95 },
+  helm_scrim: { base: '#5d5a44', net: 'rgba(28,26,18,0.75)', weave: 'rgba(120,104,76,0.25)', roughness: 0.92 },
+  helm_mud: { base: '#4b3d2b', crust: 'rgba(122,104,78,0.55)', roughness: 0.98 },
+}
+const coverMats = new Map<string, THREE.MeshStandardMaterial>()
+function coverMaterial(id: string): THREE.MeshStandardMaterial {
+  const def = HELMET_COVERS[id]
+  if (!def) return helmetMaterial()
+  let m = coverMats.get(id)
+  if (m) return m
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const x = c.getContext('2d')!
+  x.fillStyle = def.base; x.fillRect(0, 0, 128, 128)
+  for (let i = 0; i < 2500; i++) { x.fillStyle = Math.random() < 0.5 ? 'rgba(0,0,0,0.12)' : 'rgba(255,240,210,0.06)'; x.fillRect(Math.random() * 128, Math.random() * 128, 1, 1) }
+  if (def.weave) { x.fillStyle = def.weave; for (let i = 0; i < 128; i += 3) { x.fillRect(i, 0, 1, 128); x.fillRect(0, i + 1, 128, 1) } }
+  if (def.net) { x.strokeStyle = def.net; x.lineWidth = 1.4; for (let i = -128; i < 256; i += 14) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 128, 128); x.moveTo(i + 128, 0); x.lineTo(i, 128); x.stroke() } }
+  if (def.crust) for (let i = 0; i < 60; i++) { x.fillStyle = def.crust; x.beginPath(); x.ellipse(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 9, 1 + Math.random() * 5, Math.random() * 3, 0, 7); x.fill() }
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+  m = new THREE.MeshStandardMaterial({ map: tex, roughness: def.roughness, metalness: 0, side: THREE.DoubleSide })
+  coverMats.set(id, m)
+  return m
+}
+
+/** Put a helmet cover on the helmet under `root` (the player's own body only: squad men keep the plain paint). */
+export function coverHelmet(root: THREE.Object3D, cover: string): void {
+  root.traverse((o) => { if (o.userData.helmet && o instanceof THREE.Mesh) o.material = coverMaterial(cover) })
+}
+
 /** Thin leather chin strap hanging from the helmet's sides, under the chin (helmet-local metres). */
 function chinStrap(): THREE.Mesh {
   const g = new THREE.TorusGeometry(0.088, 0.0035, 4, 18, Math.PI)
@@ -141,6 +175,7 @@ export function dress(c: Character, gear: Gear): THREE.Object3D[] {
     for (const m of all) if ((m.material as THREE.Material).name.includes('hair')) { m.visible = false; m.userData.hidden = true }
     const hp = head.getWorldPosition(new THREE.Vector3())
     const thing = gear.helmet ? new THREE.Mesh(helmetGeometry(), helmetMaterial()) : capMesh()
+    if (gear.helmet) thing.userData.helmet = true // Step 86: coverHelmet() finds it
     if (gear.helmet) thing.add(chinStrap())
     thing.traverse((o) => { o.castShadow = true; o.userData.gear = true })
     // crown just above the top of the skull, centred over the head, a touch forward

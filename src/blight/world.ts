@@ -12,7 +12,8 @@ import { loadPropLevels, placeProps } from './props.ts'
 import { bakeImpostor, ImpostorCrowd } from './impostor.ts'
 import { loadCharacter } from '../engine/character.ts'
 import { startTierFor, texTierFor, TextureSets, type TexTier } from './textures.ts'
-import { buildVillage, SQUARE, type Village } from './village.ts'
+import { buildVillage, type Village } from './village.ts'
+import { buildThornwick } from './thornwick.ts'
 import { Hero, HERO } from './hero.ts'
 import { Dead, setDeadGround, type DeadKind } from './dead.ts'
 import { segSegDist } from './geom.ts'
@@ -26,7 +27,9 @@ import { Shadows } from './shadows.ts'
 import { ReflectionProbes } from './reflect.ts'
 import { Wetness, applyWet, WetHands, applyWetHands } from './wet.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
-import { applyMoon, applyTone, EyeAdapt, luxAt, type SeenLight } from './light.ts'
+import { applyMoon, applyTone, EyeAdapt, luxAt, READABLE, setMoonBoost, type SeenLight } from './light.ts'
+import { applyRim, setRim } from '../engine/rim.ts'
+import { brightnessGain } from '../engine/settings.ts'
 
 export const SHELL = {
   /** How many dead walk at once, where they come from (z), their swing damage and reach. */
@@ -88,11 +91,17 @@ export class World {
     this.tracker.add(app.stage.scene, this.root)
     const scene = app.stage.scene
     ;(scene.fog as THREE.FogExp2).density = fogForWave(this.wave)
-    applyMoon(app.stage.sun, app.stage.hemi)
-    this.baseExposure = applyTone(app.stage.renderer)
+    const read = READABLE[app.tierName] // Realism Stage 1: readable night per tier
+    setMoonBoost(read.moon)
+    applyMoon(app.stage.sun, app.stage.hemi, read.fill)
+    this.baseExposure = applyTone(app.stage.renderer) * read.exposure
+    setRim(read.rim)
     this.eye = new EyeAdapt(app.tier.post.eyeAdapt)
     this.sky = new NightSky(app.stage.sky, app.stage.sun)
-    this.village = buildVillage(this.tracker, app.tier.fireLights, app.tier.fireShadows, !app.tier.post.volumetric)
+    // Realism Stage 2: the real village; ?village=shell keeps the Step 10 placeholder square for comparisons
+    this.village = new URLSearchParams(location.search).get('village') === 'shell'
+      ? buildVillage(this.tracker, app.tier.fireLights, app.tier.fireShadows, !app.tier.post.volumetric)
+      : buildThornwick(this.tracker, app.tierName, app.tier.fireLights, app.tier.fireShadows, !app.tier.post.volumetric, app.tier.post.aa)
     this.root.add(this.village.group)
     this.textures = new TextureSets(this.tracker, app.stage.renderer)
     this.shadows = new Shadows(this.tracker, app.stage, app.tier, app.tierName)
@@ -101,7 +110,7 @@ export class World {
     { const q = new URLSearchParams(location.search); this.wet.rain = q.has('rain'); this.wet.value = Number(q.get('wet') ?? 0) || 0 }
     setDeadGround(this.village.ground)
     this.player = new FpsPlayer(this.village.walk)
-    this.player.spawn(0, -2, 0) // inside the gate, looking out at the fields (-z)
+    this.player.spawn(this.village.start.x, this.village.start.z, this.village.start.yaw) // inside the gate, looking out at the fields (-z)
     this.hero = new Hero(this.tracker, this.root)
     this.hud = document.createElement('div')
     this.hud.className = 'blight-hud'
@@ -124,6 +133,7 @@ export class World {
     if (pq !== '0') {
       const got = await obtainProbes(this.app.tierName, () => this.bake(), pq === 'bake')
       this.probes = new ProbeGrid(got.data)
+      this.probes.uniforms.uPrbGain.value *= 1 + (READABLE[this.app.tierName].fill - 1) * 0.5 // the bake holds fire bounce too: half the lift
       this.probeInfo = { from: got.from, ms: Math.round(got.ms) }
     }
     await this.placeBarrels()
@@ -141,10 +151,16 @@ export class World {
       this.tracker.add(this.root, d.c.root)
       applySkin(d.c.root, this.app.tierName, { dead: true })
       this.probes?.apply(d.c.root)
+      applyRim(d.c.root)
       this.shadows.setup(d.c.root)
       this.shadows.blob(d.c.root)
       // tier LOD distances; late .lod/.far meshes get the probe and shadow patches as they arrive
-      d.lod = new CharacterLod(d.c, this.app.tier.lodFade, (m) => { applySkin(m, this.app.tierName, { dead: true }); this.probes?.apply(m); this.shadows.setup(m) })
+      // Realism Stage 2: on Medium (one shadow map) the dead cast no moon shadow, only the contact blob under
+      // their feet: four of them at the gate doubled their triangles in the shadow pass and broke the 480k budget
+      const casts = this.shadows.mode === 'csm'
+      if (!casts) d.c.root.traverse((o) => { o.castShadow = false })
+      d.lod = new CharacterLod(d.c, this.app.tier.lodFade, (m) => { applySkin(m, this.app.tierName, { dead: true }); this.probes?.apply(m); applyRim(m); this.shadows.setup(m); if (!casts) m.castShadow = false })
+      d.lod.casts = casts
       d.lodDist = this.app.tier.lod
       this.spawn(d, i)
       this.dead.push(d)
@@ -233,8 +249,9 @@ export class World {
   }
 
   private spawn(d: Dead, i = Math.random() * 10): void {
-    const x = (Math.random() * 2 - 1) * SHELL.spawnX
-    const z = SHELL.spawnZ[0] + (SHELL.spawnZ[1] - SHELL.spawnZ[0]) * Math.random()
+    const sp = this.village.deadSpawn
+    const x = sp.x[0] + (sp.x[1] - sp.x[0]) * Math.random()
+    const z = sp.z[0] + (sp.z[1] - sp.z[0]) * Math.random()
     d.place(x, z, 0)
     d.speed *= 0.9 + (i % 3) * 0.1
   }
@@ -248,7 +265,7 @@ export class World {
     const lux = luxAt(at, fires)
     const m = this.eyeSnapped ? this.eye.update(lux, dt) : this.eye.snap(lux)
     this.eyeSnapped = true
-    this.app.stage.renderer.toneMappingExposure = this.baseExposure * m
+    this.app.stage.renderer.toneMappingExposure = this.baseExposure * m * brightnessGain()
   }
 
   update(dt: number): void {
@@ -286,7 +303,7 @@ export class World {
     if (Math.abs(w - this.wetShown) > 0.003) { applyWet(this.village.wetMats, w); this.wetShown = w }
     if (this.wet.rain) this.wetHands.wet('rain')
     const hw = this.wetHands.update(dt)
-    if (Math.abs(hw - this.handsShown) > 0.01 || (hw === 0 && this.handsShown !== 0)) { applyWetHands(this.hero.c.root, hw); this.handsShown = hw }
+    if (Math.abs(hw - this.handsShown) > 0.01 || (hw === 0 && this.handsShown !== 0)) { if (this.hero.c) { applyWetHands(this.hero.c.root, hw); this.handsShown = hw } }
     if (this.ready && !this.pause.isOpen) this.updateDead(dt)
     // health comes back slowly when out of reach
     if (!this.over && this.time - this.lastHurt > SHELL.regenAfter) this.hp = Math.min(SHELL.playerHp, this.hp + dt * SHELL.regen)
@@ -304,7 +321,8 @@ export class World {
       // outside the wall and not at the gate: head for the gate first
       const pos = d.pos
       let tx = p.x, tz = p.z
-      if (pos.z < SQUARE.wallZ - 0.4 && Math.abs(pos.x) > SQUARE.gateHalf - 0.7) { tx = 0; tz = SQUARE.wallZ + 1 }
+      const gate = this.village.gate
+      if (pos.z < gate.z - 0.4 && Math.abs(pos.x - gate.x) > gate.half - 0.7) { tx = gate.x; tz = gate.z + 1 }
       let sx = tx - pos.x, sz = tz - pos.z
       const dist = Math.hypot(p.x - pos.x, p.z - pos.z)
       const m = Math.hypot(sx, sz) || 1
@@ -383,6 +401,7 @@ export class World {
   setTier(_t: string): void { /* filled in as systems arrive */ }
 
   dispose(): void {
+    setMoonBoost(1)
     this.app.input.showTouch(false)
     this.app.input.releaseMouse()
     clearFogLights()

@@ -26,6 +26,12 @@ export const POST = {
   sharpen: 0.35,
   /** Graphics pass: gentle filmic S-curve (deeper blacks, brighter fire) 0..1. */
   contrast: 0.22,
+  /** Graphics pass 2: ambient occlusion (contact shadow in creases, under sandbags, round boots and walls). 0 = off. */
+  ao: 0.55,
+  /** AO reach in metres. */
+  aoRadius: 0.3,
+  /** AO on the medium tier (phones) too, with fewer samples. */
+  aoMedium: true,
 }
 
 const VERT = /* glsl */ `
@@ -109,6 +115,72 @@ const FINAL = /* glsl */ `
     gl_FragColor = vec4(c, 1.0);
   }`
 
+// ---- ambient occlusion (graphics pass 2) ----
+// Scalable Ambient Obscurance (McGuire et al. 2012), from the depth buffer alone, at half size.
+const AO = /* glsl */ `
+  uniform sampler2D tDepth; uniform vec2 uTan; uniform float uNear, uFar, uRadius, uInt; uniform vec2 uRes;
+  varying vec2 vUv;
+  float lin(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
+  vec3 pos(vec2 uv) { float z = lin(texture2D(tDepth, uv).x); return vec3((uv * 2.0 - 1.0) * uTan * z, -z); }
+  void main() {
+    float d0 = texture2D(tDepth, vUv).x;
+    if (d0 >= 0.99999) { gl_FragColor = vec4(1.0); return; }
+    vec3 p = pos(vUv);
+    // normal from the neighbours whose depth is closest (keeps silhouettes clean)
+    vec2 px = 1.0 / uRes;
+    vec3 l = pos(vUv - vec2(px.x, 0.0)), r = pos(vUv + vec2(px.x, 0.0));
+    vec3 b = pos(vUv - vec2(0.0, px.y)), t = pos(vUv + vec2(0.0, px.y));
+    vec3 dx = abs(l.z - p.z) < abs(r.z - p.z) ? p - l : r - p;
+    vec3 dy = abs(b.z - p.z) < abs(t.z - p.z) ? p - b : t - p;
+    vec3 n = normalize(cross(dx, dy));
+    float z = -p.z;
+    // screen radius of uRadius metres at this depth
+    float rs = uRadius / (z * uTan.y * 2.0);
+    if (rs * uRes.y < 1.5) { gl_FragColor = vec4(1.0); return; }
+    rs = min(rs, 0.12);
+    float ang = 6.2831 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float r2 = uRadius * uRadius, sum = 0.0;
+    for (int i = 0; i < SAMPLES; i++) {
+      float a = (float(i) + 0.5) / float(SAMPLES);
+      float th = ang + float(i) * 2.399963; // golden-angle spiral, rotated per pixel
+      vec2 o = vec2(cos(th), sin(th)) * a * rs;
+      vec2 uv = vUv + o * vec2(uTan.y / uTan.x, 1.0);
+      vec3 v = pos(uv) - p;
+      float vv = dot(v, v), vn = dot(v, n);
+      float f = max(r2 - vv, 0.0);
+      sum += f * f * f * max((vn - 0.01 * z) / (vv + 0.01), 0.0);
+    }
+    float ao = max(0.0, 1.0 - sum * uInt * 5.0 / (r2 * r2 * r2 * float(SAMPLES)));
+    ao = mix(ao, 1.0, smoothstep(22.0, 55.0, z)); // far away the fog would hide it anyway
+    gl_FragColor = vec4(vec3(ao), 1.0);
+  }`
+
+// 4x4 depth-aware blur of the noisy AO; skips bright (fire / lamp / flash) pixels so glow is never dimmed
+const AO_BLUR = /* glsl */ `
+  uniform sampler2D tSrc, tDepth, tScene; uniform vec2 uTexel; uniform float uNear, uFar;
+  varying vec2 vUv;
+  float lin(float d) { return uNear * uFar / (uFar - d * (uFar - uNear)); }
+  void main() {
+    float z0 = lin(texture2D(tDepth, vUv).x);
+    float s = 0.0, w = 0.0;
+    for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) {
+      vec2 uv = vUv + (vec2(float(x), float(y)) + 0.5) * uTexel;
+      float z = lin(texture2D(tDepth, uv).x);
+      float k = 1.0 / (1.0 + abs(z - z0) * 8.0 / max(z0, 0.5));
+      s += texture2D(tSrc, uv).r * k; w += k;
+    }
+    float ao = s / max(w, 1e-4);
+    vec3 c = texture2D(tScene, vUv).rgb;
+    float l = max(c.r, max(c.g, c.b));
+    ao = mix(ao, 1.0, smoothstep(0.35, 0.85, l));
+    gl_FragColor = vec4(vec3(ao), 1.0);
+  }`
+
+// multiplies the AO into the frame (blending does the multiply)
+const AO_APPLY = /* glsl */ `
+  uniform sampler2D tSrc; varying vec2 vUv;
+  void main() { gl_FragColor = vec4(texture2D(tSrc, vUv).rgb, 1.0); }`
+
 export class Post {
   private scene?: THREE.WebGLRenderTarget
   private mips: THREE.WebGLRenderTarget[] = []
@@ -126,6 +198,13 @@ export class Post {
   readonly tune = POST
   /** Set false to draw the plain frame (for comparisons). */
   enabled = true
+  /** The world camera, needed for ambient occlusion (no camera = no AO). */
+  camera?: THREE.PerspectiveCamera
+  private aoRT?: THREE.WebGLRenderTarget
+  private aoBlurRT?: THREE.WebGLRenderTarget
+  private aoMat: { high: THREE.ShaderMaterial; medium: THREE.ShaderMaterial }
+  private aoBlur: THREE.ShaderMaterial
+  private aoApply: THREE.ShaderMaterial
 
   constructor(private renderer: THREE.WebGLRenderer, private tier: () => PostTier) {
     const ext = renderer.extensions
@@ -141,6 +220,19 @@ export class Post {
       uGrain: { value: 0 }, uGrade: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 },
       uSharp: { value: 0 }, uContrast: { value: 0 }, uPx: { value: new THREE.Vector2() },
     })
+    const aoUni = () => ({
+      tDepth: { value: null }, uTan: { value: new THREE.Vector2() }, uNear: { value: 0.1 }, uFar: { value: 100 },
+      uRadius: { value: 0.7 }, uInt: { value: 1 }, uRes: { value: new THREE.Vector2() },
+    })
+    const aoMat = (n: number) => { const m = mat(AO, aoUni()); m.defines = { SAMPLES: n }; return m }
+    this.aoMat = { high: aoMat(12), medium: aoMat(6) }
+    this.aoBlur = mat(AO_BLUR, { tSrc: { value: null }, tDepth: { value: null }, tScene: { value: null }, uTexel: { value: new THREE.Vector2() }, uNear: { value: 0.1 }, uFar: { value: 100 } })
+    this.aoApply = mat(AO_APPLY, { tSrc: { value: null } })
+    this.aoApply.blending = THREE.CustomBlending
+    this.aoApply.blendSrc = THREE.ZeroFactor
+    this.aoApply.blendDst = THREE.SrcColorFactor
+    this.aoApply.blendSrcAlpha = THREE.ZeroFactor
+    this.aoApply.blendDstAlpha = THREE.OneFactor
     // one triangle that covers the screen
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
@@ -153,10 +245,17 @@ export class Post {
     return this.enabled && this.tier() !== 'low'
   }
 
-  /** Draw one frame. `draw` renders the world (and the gun) as usual; this wraps it with the effects. */
-  render(draw: () => void, dt = 1 / 60): void {
+  /** Is ambient occlusion on for this frame? */
+  get aoOn(): boolean {
+    const t = this.tier()
+    return !!this.camera && POST.ao > 0 && this.renderer.capabilities.isWebGL2 && (t === 'high' || (t === 'medium' && POST.aoMedium))
+  }
+
+  /** Draw one frame. `draw` renders the world as usual; `overlay` (the gun, drawn over a cleared depth buffer)
+   *  comes after the ambient occlusion so the gun is not darkened by the trench behind it. */
+  render(draw: () => void, dt = 1 / 60, overlay?: () => void): void {
     const r = this.renderer
-    if (!this.active) { draw(); return }
+    if (!this.active) { draw(); overlay?.(); return }
     this.time += dt
     this.fit()
     const target = this.scene!
@@ -164,7 +263,11 @@ export class Post {
     r.clear()
     draw()
     // the game's per-frame counts (renderer.info) should show the world only, not these screen passes
-    const info = r.info.render, calls = info.calls, tris = info.triangles
+    const info = r.info.render
+    this.aoCalls = this.aoTris = 0
+    if (this.aoOn && this.aoRT && target.depthTexture) this.occlude(target)
+    if (overlay) { r.setRenderTarget(target); overlay() }
+    const calls2 = info.calls, tris2 = info.triangles
     // glow
     const mips = this.mips
     this.prefilter.uniforms.uThreshold.value = POST.threshold
@@ -190,8 +293,41 @@ export class Post {
     this.quad.material = this.final
     r.setRenderTarget(null)
     r.render(this.quad, this.cam)
-    info.calls = calls
-    info.triangles = tris
+    // world + gun, without the AO screen passes
+    info.calls = calls2 - this.aoCalls
+    info.triangles = tris2 - this.aoTris
+  }
+
+  private aoCalls = 0
+  private aoTris = 0
+
+  /** Ambient occlusion: work it out from the depth buffer at half size, smooth it, multiply it into the frame. */
+  private occlude(target: THREE.WebGLRenderTarget): void {
+    const r = this.renderer, cam = this.camera!, info = r.info.render
+    const c0 = info.calls, t0 = info.triangles
+    const m = this.tier() === 'high' ? this.aoMat.high : this.aoMat.medium
+    const u = m.uniforms
+    const ty = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) / cam.zoom
+    u.tDepth.value = target.depthTexture
+    u.uTan.value.set(ty * cam.aspect, ty)
+    u.uNear.value = cam.near; u.uFar.value = cam.far
+    u.uRadius.value = POST.aoRadius; u.uInt.value = POST.ao
+    u.uRes.value.set(this.aoRT!.width, this.aoRT!.height)
+    this.quad.material = m
+    r.setRenderTarget(this.aoRT!); r.render(this.quad, this.cam)
+    const b = this.aoBlur.uniforms
+    b.tSrc.value = this.aoRT!.texture; b.tDepth.value = target.depthTexture; b.tScene.value = target.texture
+    b.uTexel.value.set(1 / this.aoRT!.width, 1 / this.aoRT!.height)
+    b.uNear.value = cam.near; b.uFar.value = cam.far
+    this.quad.material = this.aoBlur
+    r.setRenderTarget(this.aoBlurRT!); r.render(this.quad, this.cam)
+    this.aoApply.uniforms.tSrc.value = this.aoBlurRT!.texture
+    this.quad.material = this.aoApply
+    r.setRenderTarget(target)
+    const ac = r.autoClear; r.autoClear = false
+    r.render(this.quad, this.cam)
+    r.autoClear = ac
+    this.aoCalls = info.calls - c0; this.aoTris = info.triangles - t0
   }
 
   private pass(m: THREE.ShaderMaterial, src: THREE.Texture, dst: THREE.WebGLRenderTarget, tx: number, ty: number, clear = true): void {
@@ -214,6 +350,7 @@ export class Post {
     this.builtFor = key
     this.scene?.dispose()
     for (const m of this.mips) m.dispose()
+    this.aoRT?.dispose(); this.aoBlurRT?.dispose()
     const desktop = !matchMedia('(pointer: coarse)').matches
     this.scene = new THREE.WebGLRenderTarget(w, h, {
       type: THREE.UnsignedByteType, depthBuffer: true, samples: desktop && tier === 'high' && r.capabilities.isWebGL2 ? 4 : 0,
@@ -222,6 +359,14 @@ export class Post {
     ;(this.scene as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true
     this.scene.texture.colorSpace = THREE.SRGBColorSpace
     this.scene.texture.internalFormat = 'RGBA8' // same plain format for the smoothed (MSAA) copy and the texture
+    if (r.capabilities.isWebGL2 && tier !== 'low') {
+      // depth as a texture, for ambient occlusion; AO itself is worked out at half size
+      this.scene.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType)
+      const hw = Math.max(1, Math.round(w / 2)), hh = Math.max(1, Math.round(h / 2))
+      const o = { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, type: THREE.UnsignedByteType }
+      this.aoRT = new THREE.WebGLRenderTarget(hw, hh, o)
+      this.aoBlurRT = new THREE.WebGLRenderTarget(hw, hh, o)
+    }
     // glow buffers: high starts at half size, medium at a quarter; 4 levels = a tight halo, not a haze
     const start = tier === 'high' ? 2 : 4
     const levels = tier === 'high' ? 4 : 3
@@ -235,6 +380,7 @@ export class Post {
   }
 
   dispose(): void {
+    this.aoRT?.dispose(); this.aoBlurRT?.dispose()
     this.scene?.dispose()
     for (const m of this.mips) m.dispose()
   }

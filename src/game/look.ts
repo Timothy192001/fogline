@@ -10,6 +10,8 @@
 import * as THREE from 'three'
 import type { Stage } from '../engine/stage.ts'
 import { outsideHeight, type MapBuild } from './map.ts'
+import { stylePeople, type peopleUniforms } from './look-people.ts'
+import { Glows } from './look-glow.ts'
 
 export const LOOK = {
   /** How wet everything is in the rain (0..1): darker and glossier. */
@@ -217,8 +219,19 @@ export class Look {
 
   private readonly uTime = { value: 0 }
   private readonly uFlash = { value: 0 }
+  /** Character look (graphics pass 2, look-people.ts): tune live with fogline.look.people.uRim.value etc. */
+  people?: typeof peopleUniforms
+  /** Haze around fires and lanterns (graphics pass 2, look-glow.ts). */
+  glows?: Glows
+
+  /** Light in the wet air around the fires and lanterns (call once the fires exist). */
+  glow(scene: THREE.Scene, fires: ConstructorParameters<typeof Glows>[1], lamps: readonly THREE.Vector3[]): void {
+    this.glows = new Glows(scene, fires, lamps)
+  }
 
   constructor(stage: Stage, map: MapBuild, tier: Tier) {
+    // soldiers and zombies: wool weave, mud, colder skin, moonlit edge (set before any character loads)
+    if (tier !== 'low') this.people = stylePeople()
     // ground mist (2 draw calls; coarser grid on phones)
     const seg: [number, number] = tier === 'high' ? [96, 64] : [48, 32]
     LOOK.mist.layers.forEach(([h, o], i) => stage.scene.add(mistSheet(h, o, i * 13.7, this.uTime, this.uFlash, seg[0], seg[1])))
@@ -253,6 +266,7 @@ export class Look {
 
   update(dt: number): void {
     this.t += dt
+    this.glows?.update(dt)
     this.uWet.value += (this.wetTarget - this.uWet.value) * Math.min(1, dt * 0.05)
     const u = this.sky.uniforms
     u.uTime.value = this.t

@@ -1,0 +1,36 @@
+// Realism: phone controls check (npm run build first). node tools/controls-check.cjs [shot.jpg]
+// Phone controls: Title > Play > Hold the Line, then real touch: stick (move), drag right side (look), FIRE.
+const { chromium } = require('playwright'); const { spawn } = require('child_process')
+;(async () => {
+  const srv = spawn('npx', ['vite', 'preview', '--port', '47352', '--strictPort'], { cwd: require('path').join(__dirname, '..'), stdio: 'ignore' })
+  await new Promise((r) => setTimeout(r, 2500))
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  const ctx = await b.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 })
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)))
+  const cdp = await ctx.newCDPSession(p)
+  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts })
+  const drag = async (x0, y0, x1, y1, ms, id = 1) => { await touch('touchStart', [{ x: x0, y: y0, id }]); const n = 10; for (let i = 1; i <= n; i++) { await touch('touchMove', [{ x: x0 + (x1 - x0) * i / n, y: y0 + (y1 - y0) * i / n, id }]); await p.waitForTimeout(ms / n) } return () => touch('touchEnd', []) }
+  await p.goto('http://localhost:47352/')
+  await p.waitForSelector('[data-a=play]:not([disabled])', { timeout: 300000 })
+  await p.tap('[data-a=play]')
+  await p.waitForTimeout(500)
+  if (await p.$('[data-a=mode-hold]')) await p.tap('[data-a=mode-hold]')
+  await p.waitForFunction(() => window.fogline?.player && window.fogline.horde, null, { timeout: 300000 })
+  await p.waitForTimeout(8000)
+  // dismiss any tip / overlay by tapping the middle once
+  await touch('touchStart', [{ x: 600, y: 120, id: 9 }]); await touch('touchEnd', [])
+  await p.waitForTimeout(1000)
+  const st = () => p.evaluate(() => { const g = window.fogline, vm = g.combat.vm, [a] = vm.ammoOf(vm.gun.id); return { x: +g.player.pos.x.toFixed(2), z: +g.player.pos.z.toFixed(2), yaw: +g.player.yaw.toFixed(3), ammo: a } })
+  const s0 = await st()
+  const up = await drag(130, 300, 130, 350, 300); await p.waitForTimeout(2000); await up()
+  const s1 = await st()
+  const up2 = await drag(560, 200, 680, 200, 500, 2); await up2()
+  const s2 = await st()
+  const fb = await p.$('[data-btn=fire]'); const r = await fb.boundingBox()
+  for (let i = 0; i < 3; i++) { await touch('touchStart', [{ x: r.x + r.width / 2, y: r.y + r.height / 2, id: 3 }]); await p.waitForTimeout(250); await touch('touchEnd', []); await p.waitForTimeout(400) }
+  const s3 = await st()
+  await p.screenshot({ path: process.argv[2] || 'reference/realism/controls-phone.jpg', type: 'jpeg', quality: 80 })
+  const res = { s0, s1, s2, s3, moved: Math.hypot(s1.x - s0.x, s1.z - s0.z) > 0.3, looked: Math.abs(s2.yaw - s1.yaw) > 0.05, fired: s3.ammo < s2.ammo, errs }; console.log(JSON.stringify(res))
+  await b.close(); srv.kill()
+  process.exit(res.moved && res.looked && res.fired && !errs.length ? 0 : 1)
+})()

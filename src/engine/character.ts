@@ -69,8 +69,10 @@ export type Detail = 'high' | 'low' | 'far'
 export function setDetail(c: Character, level: Detail): void {
   if (level === 'far' && !c.detail.far.length) level = 'low'
   if (level === 'low' && !c.detail.low.length) level = 'high'
-  if (c.detail.level === level) return
+  const proxy = cheap.on && level === 'high' && c.detail.low.length > 0
+  if (c.detail.level === level && (c.detail as { proxy?: boolean }).proxy === proxy) return
   c.detail.level = level
+  ;(c.detail as { proxy?: boolean }).proxy = proxy
   // small parts (eyes, brows, lashes; hair when far) are skipped when the character is small on screen:
   // each is a separate draw call. Only the nearest level casts shadows.
   const minor = (m: THREE.SkinnedMesh) => {
@@ -86,6 +88,12 @@ export function setDetail(c: Character, level: Detail): void {
   for (const m of c.detail.high) show(m, level === 'high')
   for (const m of c.detail.low) show(m, level === 'low')
   for (const m of c.detail.far) show(m, level === 'far')
+  // cheap shadows (Medium): a near figure's shadow is drawn from its .lod meshes, shown for the shadow pass only
+  for (const m of c.detail.high) if (proxy) m.castShadow = false
+  for (const m of c.detail.low) {
+    const use = proxy && !m.userData.hidden && !minor(m)
+    if (use) { m.castShadow = true; cheap.proxies.add(m) } else cheap.proxies.delete(m)
+  }
   // helmets, caps and scarves (gear.ts) cast a shadow only when the body does: no floating helmet shadows,
   // and far soldiers' gear stops costing a shadow draw each (plan Step 9)
   c.root.traverse((o) => { if (o.userData.gear && (o as THREE.Mesh).isMesh) o.castShadow = level === 'high' })
@@ -100,6 +108,33 @@ export function updateDetail(c: Character, camera: THREE.Camera, near = 14, far 
 }
 const _p = new THREE.Vector3()
 const _q = new THREE.Vector3()
+
+/**
+ * Realism stage 2 (perf): cheap character shadows. With them on, a figure at full detail casts its shadow from
+ * its simplified (.lod) meshes, about a quarter of the triangles; on a 1024 shadow map the shape is the same.
+ * The .lod meshes stay hidden for the camera: they are shown only while the shadow map is drawn (the renderer
+ * picks what the camera sees before it draws the shadows). Off on High.
+ */
+const cheap = { on: false, proxies: new Set<THREE.SkinnedMesh>(), hooked: new WeakSet<THREE.WebGLRenderer>() }
+export function setCheapShadows(renderer: THREE.WebGLRenderer, on: boolean): void {
+  cheap.on = on
+  if (!on) { for (const m of cheap.proxies) m.castShadow = false; cheap.proxies.clear() }
+  if (cheap.hooked.has(renderer)) return
+  cheap.hooked.add(renderer)
+  const sm = renderer.shadowMap as THREE.WebGLShadowMap & { render: (...a: unknown[]) => void }
+  const draw = sm.render.bind(sm)
+  sm.render = (...a: unknown[]) => {
+    if (!cheap.proxies.size) return draw(...a)
+    const shown: THREE.SkinnedMesh[] = []
+    for (const m of cheap.proxies) {
+      if (!m.parent) { cheap.proxies.delete(m); continue }
+      let o: THREE.Object3D | null = m.parent, seen = true
+      while (o) { if (!o.visible) { seen = false; break } o = o.parent }
+      if (seen && !m.visible) { m.visible = true; shown.push(m) }
+    }
+    try { draw(...a) } finally { for (const m of shown) m.visible = false }
+  }
+}
 
 /**
  * Clothes are drawn on both sides; their inside faces (seen through a collar, a sleeve opening or a
@@ -118,6 +153,11 @@ const clothInside = (sh: { fragmentShader: string }) => {
   )
 }
 const clothKey = () => 'fogline-cloth-inside'
+
+/** Optional extra styling for every character material (Fogline's graphics pass sets it in game/look-people.ts;
+ *  nothing else does, so other modes draw characters exactly as before). */
+let styleHook: ((m: THREE.Material) => void) | null = null
+export function setCharacterStyle(f: ((m: THREE.Material) => void) | null): void { styleHook = f }
 
 const loader = new GLTFLoader()
 loader.setMeshoptDecoder(MeshoptDecoder) // Forge models and animations are meshopt-compressed
@@ -200,6 +240,7 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
     // Own material per copy, so a hit flash only touches this one.
     const own = ((Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial).clone()
     shadeClothInside(own)
+    styleHook?.(own)
     m.material = own
     const verts = m.geometry.getAttribute('position').count
     if (verts > biggest && !own.name.includes('hair')) {
@@ -222,6 +263,7 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
       if (!s.isSkinnedMesh) return
       const mat = (s.material as THREE.Material).clone()
       shadeClothInside(mat)
+      styleHook?.(mat)
       const m = new THREE.SkinnedMesh(s.geometry, mat)
       m.name = s.name + tag
       m.castShadow = tag === '_lod'

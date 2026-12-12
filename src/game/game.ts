@@ -23,7 +23,8 @@ import { createStage, type Stage } from '../engine/stage.ts'
 import { Input, type Controls } from '../engine/input.ts'
 import { FpsPlayer, FPS } from '../engine/fps.ts'
 import { PerfGovernor } from '../engine/perf.ts'
-import { settings, onSettings, getStored, setStored, updateSettings } from '../engine/settings.ts'
+import { setCheapShadows } from '../engine/character.ts'
+import { settings, onSettings, getStored, setStored, updateSettings, brightnessGain } from '../engine/settings.ts'
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
@@ -56,6 +57,7 @@ import { FEET } from './reactions.ts'
 import { WireSnag } from './wire.ts'
 import { waveSize, isBig, healthMul } from './rules/waves.ts'
 import { gameSave } from './save.ts'
+import { MedalKeeper } from './medals.ts'
 import { bus } from './events.ts'
 import { Areas } from './areas.ts'
 import { Stamina } from './stamina.ts'
@@ -308,6 +310,8 @@ export class Game {
   private hissT = 0
   /** Rifle-butt strikes (melee.ts, Step 11); the bayonet, club and entrenching tool (Step 42). */
   readonly melee = new Melee(this)
+  /** Step 86: medals, records and the looks they unlock. */
+  readonly medalKeeper = new MedalKeeper()
   /** Footsteps, landings, ladders make noise (footnoise.ts, Step 12). */
   feet!: FootNoise
   /** ?debug F: fog off. */
@@ -423,9 +427,11 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
     this.input = new Input(canvas, ui)
-    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t) } })
+    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high') } })
+    setCheapShadows(this.stage.renderer, this.perf.tier !== 'high') // Realism: near figures' shadows from their .lod meshes below High
     this.perf.setMode(settings.quality)
     this.post = new Post(this.stage.renderer, () => this.perf.tier)
+    this.post.camera = this.stage.camera // graphics pass 2: ambient occlusion needs the world camera
     FEET.tier = () => this.perf.tier // zombie foot planting range follows quality (reactions.ts)
     onSettings((s) => {
       this.perf.setMode(s.quality)
@@ -507,7 +513,7 @@ export class Game {
     this.nerve = NERVE.start; this.deadSeen.clear()
     this.lightCtl = false; this.lightUsed = false; this.searchlight?.reset()
     this.skills = newSkills(); this.study = null; this.studyNights = 0
-    this.you = { name: 'You', traits: [], nerve: NERVE.start, skills: this.skills }; this.wearModel('models/soldier_1.json')
+    this.you = { name: 'You', traits: [], nerve: NERVE.start, skills: this.skills }; this.wearModel(this.medalKeeper.faceModel) // Step 86: the face you chose
     this.squad.setPeople(null) // Step 74: Hold the Line's plain riflemen (Last Stand gives them their people below)
     this.combat.vm.jams.clear(); this.combat.vm.clearTime = WORKSHOP.clearSec
     this.search.group.visible = mode === 'stand'; this.search.reset()
@@ -528,6 +534,7 @@ export class Game {
     this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
     if (mode === 'stand') this.beginCampaign(resume)
+    this.medalKeeper.newGame(mode, mode === 'stand' && this.campaign ? this.campaign.night - 1 : 0, !resume) // Step 86
   }
 
   /** Last Stand (Step 56): a new campaign starts at dusk on night 1; a saved one at its day screen. */
@@ -555,7 +562,7 @@ export class Game {
       this.you = me.person ? loadPeople([me.person])[0]! : { ...rollPerson(Math.random, people.map((p) => p.name)), skills: loadSkills(me.skills) }
       this.skills = this.you.skills; if (me.person) this.nerve = this.you.nerve
       this.study = SKILL_IDS.includes(me.study as SkillId) ? me.study as SkillId : null; this.studyNights = typeof me.nights === 'number' ? me.nights : 0
-      this.wearModel(typeof me.model === 'string' && /^models\/soldier_\d\.json$/.test(me.model) ? me.model : 'models/soldier_1.json')
+      this.wearModel(typeof me.model === 'string' && /^models\/soldier_\d\.json$/.test(me.model) ? me.model : this.medalKeeper.faceModel)
       this.campaign.me = this.meJSON() }
     this.campaign.health.forEach((h, i) => { const m = this.squad.men[i]; if (m?.alive) m.hp = Math.max(1, Math.round(h * SQUAD.hp)) })
     this.defences = this.campaign.defences = loadDefences(this.campaign.defences) // Step 80
@@ -1189,6 +1196,7 @@ export class Game {
     this.applyRain()
     this.fires = new Fires(this.stage.scene, this.map.lanterns)
     this.fires.setTier(this.perf.tier)
+    this.look.glow(this.stage.scene, this.fires.spots, this.map.lanterns) // graphics pass 2: haze around fires and lanterns
     this.player = new FpsPlayer(this.world)
     // on the fire step in the middle of the line, looking out over no-man's-land
     // on the fire step, just clear of the front wall (the 0.3 m body must not touch it or it can't slide)
@@ -1243,6 +1251,8 @@ export class Game {
     if (!new URLSearchParams(location.search).has('fp')) this.third.setOn(settings.view === 'shoulder') // Settings > View
     const loads: Promise<unknown>[] = []
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
+    this.third.onDressed = (ch) => this.medalKeeper.dressed(ch); this.medalKeeper.body = () => this.third.c; this.medalKeeper.apply() // Step 86
+    this.medalKeeper.onMedal = (m, u) => { this.combat.hud.callout('Medal', `${m.name}. Unlocked: ${u} (Records on the title screen)`); this.audio.play('paper', { volume: 0.8, group: 'effects' }) }
     loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
     this.horde = new Horde(st.scene, this.combat.gore)
     this.horde.defences = (x, z) => (this.defences.length ? defSteer(this.defences, x, z) : [0, 1]) // Step 80
@@ -1354,6 +1364,7 @@ export class Game {
         onContinue: savedCampaign ? () => this.start('stand', true) : undefined,
         continueLabel: savedCampaign ? `Continue · Last Stand, night ${savedCampaign.night}` : undefined,
         onMode: (id) => location.assign(`?mode=${id}`), // Blighthold: mode card
+        onRecords: (el) => this.medalKeeper.buildRecords(el, () => { if (!this.started) this.wearModel(this.medalKeeper.faceModel) }), // Step 86
       })
       const lm = THREE.DefaultLoadingManager
       // Progress by megabytes downloaded (models are a few big files), measured against what a full load
@@ -1496,9 +1507,11 @@ export class Game {
     }
     const live = this.state.inGame && this.input.locked
     if (!this.started) {
-      // title screen: look slowly along the line and out into the fog
-      this.player.yaw = 0.6 * Math.sin(this.time * 0.06) + 0.25
-      this.player.pitch = -0.02
+      // title screen: look slowly along the line and out into the fog (Step 86: or the scene a medal unlocked)
+      const scene = this.medalKeeper.kit.title
+      this.player.yaw = scene === 'title_along' ? Math.PI / 2 + 0.3 * Math.sin(this.time * 0.05) : 0.6 * Math.sin(this.time * 0.06) + 0.25
+      this.player.pitch = scene === 'title_flares' ? 0.04 : -0.02
+      if (scene === 'title_flares' && Math.floor(this.time / 7) !== Math.floor((this.time - dt) / 7)) this.atmo.launchFlare(this.player.pos.x + (Math.random() - 0.5) * 40)
       this.squad.update(dt, this.stage.camera, [])
     }
     const cb = this.combat
@@ -1706,7 +1719,8 @@ export class Game {
     const blur = Math.round(Math.min(1, this.howlStun / 0.8) * 6 * 2) / 2
     if (blur !== this.blurPx) { this.blurPx = blur; this.stage.renderer.domElement.style.filter = blur > 0 ? `blur(${blur}px)` : '' }
     this.audio.setListener(this.stage.camera)
-    this.post.render(() => { this.stage.renderer.render(this.stage.scene, this.stage.camera); if (this.started && !this.third.on && !this.mgs.manned) vm.render(this.stage.renderer, this.stage.camera.aspect) }, dt)
+    // graphics pass 2: the gun is drawn as an overlay, after the ambient occlusion
+    this.post.render(() => this.stage.renderer.render(this.stage.scene, this.stage.camera), dt, () => { if (this.started && !this.third.on && !this.mgs.manned) vm.render(this.stage.renderer, this.stage.camera.aspect) })
     this.perf.frame(dt)
     this.frameMs = performance.now() - t0
     this.debug?.update(dt, this.frameMs)
@@ -2701,7 +2715,7 @@ export class Game {
     st.sun.intensity *= L.sunIntensity / base.sunIntensity
     st.scene.environmentIntensity *= L.envIntensity / base.envIntensity
     st.sun.color.setHex(L.sunColor); st.hemi.color.setHex(L.hemiSky); st.hemi.groundColor.setHex(L.hemiGround)
-    st.renderer.toneMappingExposure = L.exposure
+    st.renderer.toneMappingExposure = L.exposure * brightnessGain() // Realism Stage 1: Settings > Brightness
     const u = (st.sky.material as THREE.ShaderMaterial).uniforms
     u.uHorizon.value.setRGB(...L.horizon, THREE.SRGBColorSpace); u.uMid.value.setRGB(...L.mid, THREE.SRGBColorSpace); u.uZenith.value.setRGB(...L.zenith, THREE.SRGBColorSpace)
     u.uGlow.value.setRGB(...L.glow, THREE.SRGBColorSpace); u.uCloudLit.value.setRGB(...L.cloudLit, THREE.SRGBColorSpace); u.uCloudShade.value.setRGB(...L.cloudShade, THREE.SRGBColorSpace)
@@ -3150,6 +3164,8 @@ export class Game {
     this.input.enabled = false
     this.input.releaseMouse()
     const s = this.combat.stats
+    this.medalKeeper.flush() // Step 86
+    const medalRow: [string, string][] = this.medalKeeper.earned.length ? [['<span class="medal"></span>Medals earned', this.medalKeeper.earned.map((m) => m.name).join(', ')]] : []
     if (this.state.mode === 'stand' && this.campaign) { // Last Stand (Step 56): the campaign is lost only when the last man falls (Step 77)
       const c = this.campaign
       this.campaignStore.wipe()
@@ -3161,6 +3177,7 @@ export class Game {
         ['Your kills', String(s.kills)],
         ['Whole line\'s kills', String(c.kills + this.horde.killed - this.nightKills0)],
         ['Times downed', String(this.timesDowned)],
+        ...medalRow,
       ], () => location.reload(), this.turned ? 'The Trench Rot took you. The campaign is over' : 'The campaign is over', this.turned ? 'Turned' : 'Overrun')
       return
     }
@@ -3182,6 +3199,7 @@ export class Game {
       ['Pay earned', this.wallet.earned.toLocaleString('en-GB')],
       ['Accuracy', `${acc}%`],
       ...(this.signalSent ? [['<span class="medal"></span>Signal sent', 'Mentioned in despatches'] as [string, string]] : []),
+      ...medalRow,
     ], () => location.reload(), this.turned ? `The Trench Rot took you.${note ? ' ' + note : ''}` : note, this.turned ? 'Turned' : 'Overrun')
   }
 }

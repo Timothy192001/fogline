@@ -45,6 +45,10 @@ export interface Village {
   wetMats: THREE.MeshStandardMaterial[]
   ground(x: number, z: number): number
   update(dt: number, t: number, camera: THREE.Vector3): void
+  /** Realism Stage 2: where the gate is (the dead outside head for it), where the player starts, where the dead come from. */
+  gate: { x: number; z: number; half: number }
+  start: { x: number; z: number; yaw: number }
+  deadSpawn: { x: [number, number]; z: [number, number] }
 }
 
 /** A canvas texture made from a painter; tracked so leaving frees it. */
@@ -216,6 +220,9 @@ export function buildVillage(t: Tracker, fireLights: number, fireShadows = 0, ha
   const walk: Walkable = { ground: () => 0, boxes, ladders: [], minX: -110, maxX: 110, minZ: -110, maxZ: 110 }
   return {
     group, walk, torches, ground: () => 0,
+    gate: { x: 0, z: SQUARE.wallZ, half: SQUARE.gateHalf },
+    start: { x: 0, z: -2, yaw: 0 },
+    deadSpawn: { x: [-26, 26], z: [-24, -38] },
     wetMats: [ground.material as THREE.MeshStandardMaterial, wallMat, leafMat, barrelMat, postMat, shedMat],
     texSlots: [
       { set: 'mud', mats: [ground.material as THREE.MeshStandardMaterial], repeat: [TEX_REPEAT.mud, TEX_REPEAT.mud] },

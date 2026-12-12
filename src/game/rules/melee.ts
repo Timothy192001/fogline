@@ -37,6 +37,10 @@ export interface MeleeDef {
 export type MeleeId = 'butt' | 'bayonet' | 'club' | 'spade'
 
 /** Tuning (Tim: change these). The bayonet, club and entrenching tool (Step 42) add rows here. */
+/** Step 86: blows on the Mudborn (aim at it, close enough). Its glowing spots take them like bullets do (rules/mudborn.ts).
+ *  Tim: `reachPlus` is extra reach for its bulk (m), `damageMul` scales a torso blow. */
+export const MELEE_ON_BOSS = { reachPlus: 0.8, damageMul: 1 }
+
 export const MELEE: Record<MeleeId, MeleeDef> = {
   butt: {
     id: 'butt', name: 'Rifle butt', reach: 1.9, cone: 42, windup: 0.14, recover: 0.42,
