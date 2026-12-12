@@ -1755,7 +1755,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
 
-## Realism upgrade (claude/realism, Stages 1-2 merged)
+## Realism upgrade (claude/realism, Stages 1-3 merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1768,4 +1768,7 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
 - Blighthold: `src/blight/thornwick.ts` (the village; `?village=shell` = old placeholder), `light.ts` `READABLE`,
   `village.ts` gate/start/deadSpawn, `lod.ts` `casts` (dead cast no moon shadow on Low/Medium), probes re-baked.
 - `tools/controls-check.cjs`: phone Title > Play, then touch move / look / FIRE; exits 1 if any fails.
-
+- Stage 3: `src/blight/surface.ts` (surface variation, anti-tiling, leaf-mud blend via the terrain's `surfB` attribute,
+  micro detail, rough-surface sheen); `textures.ts` `leafmud` set + TexSlot `second`; `lod.ts` respects shadow stand-ins
+  (`isShadowProxy`); `world.ts` calls `setCheapShadows` below Ultra. thornwick.ts `Kit.lean` = materials that cast no
+  shadow below Ultra. Barrel stand-ins share one tracked geometry (memcheck leak).

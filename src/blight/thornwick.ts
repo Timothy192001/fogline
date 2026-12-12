@@ -684,8 +684,10 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
   // a few barrels and a stack of firewood by the houses (the packed barrel model replaces the stand-ins)
   const barrelMat = mats.wood
   const standIns: THREE.Mesh[] = [], spots: { x: number; y: number; z: number; rot: number }[] = []
+  // one shared, tracked shape: the stand-ins are made after t.track(group), so untracked ones leaked on leave (memcheck)
+  const barrelGeo = t.track(new THREE.CylinderGeometry(0.32, 0.36, 0.9, 14))
   for (const [x, z] of [[-6.2, -46.5], [-6.0, -45.7], [13.4, -33.8], [6.6, -24], [-14.6, -6], [14.6, 9.2], [-12.4, 2.8], [21.5, -9.2], [21.8, -10]]) {
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.9, 14), barrelMat)
+    const b = new THREE.Mesh(barrelGeo, barrelMat)
     const y = groundAt(x, z)
     b.position.set(x, y + 0.45, z); b.castShadow = b.receiveShadow = true
     b.userData.dynamic = true
