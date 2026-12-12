@@ -1793,7 +1793,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - `nails.mjs` writes a metallic-roughness map with the nail texture: clear plate 0.28 (a soft keratin shine), free edge 0.5, cuticle line 0.62, dirt 0.9 (matte). The plate is clear (alpha) over the painted pink bed; the free edge is opaque. The dead: longer nails (`deadOverhang`, the beds shrink back), cracked and split, dried blood in the base fold and soil packed in, roughness 0.72.
 - Wet hands: `wet.ts WetHands` (30 s wet, 8 s drying; rain 0.7, water 1, blood 0.85). `world.ts` wets the hero's hands in rain and on every landed cut; `applyWetHands` sets `bfSkin.w` (skin shader lowers roughness where `skinData.z`, the hand weight, is high) and the nails' roughness. Bench `&wethands`.
 
-## Realism upgrade (claude/realism, Stages 1-7 merged)
+## Realism upgrade (claude/realism, Stages 0-9 done and merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1821,6 +1821,11 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
   and each dead's move is passed through `collide.ts slide()` (skipped if it starts inside a box).
 - Stage 7 (Blighthold): `src/blight/firefx.ts` (FireFx: embers as Points, smoke as an InstancedMesh, animated in the
   shader from `uFxTime`; tuning in `FIREFX`). `world.ts` builds it from `village.torches` and calls `fireFx.update(time)`.
+- Stage 8 (Fogline): `src/game/bloodmarks.ts` (BloodMarks, `BLOODMARKS`): `combat.ts` traces 2.2 m on behind a body hit
+  for a wall spray, queues a pool on a kill, and calls `blood.update(dt)`. Gore: Full only.
+- Stage 9: final checks and contact sheet (`reference/realism/final/contact.jpg`). Open items (UAL2 zombie clips,
+  barricade climbing, moans) are listed at the end of `REALISM_PROGRESS.md`. A new chat continues with:
+  "Read REALISM_PROGRESS.md and the HANDOFF Realism upgrade section and continue."
 
 ## Genre plan (claude/genre)
 
