@@ -9,7 +9,7 @@
 //   - micro detail (Step 31): pores, fine skin lines and creases from one tiling height map, sampled three ways
 //     (triplanar) on the bind pose so the scale is real-world, bumped onto the normal, faded out with distance
 // Phones (Low / Medium) use the simple version: wrap diffuse and one lobe; Medium gets weaker micro detail, Low none.
-// Per-vertex data (attribute skinData = thinness, oiliness) is worked out once per geometry from the bind pose.
+// Per-vertex data (attribute skinData = thinness, oiliness, hands) is worked out once per geometry from the bind pose.
 import * as THREE from 'three'
 import type { TierName } from './tiers.ts'
 
@@ -29,7 +29,8 @@ export const SKIN = {
   smoothRadius: 0.006,        // thinness is averaged over this radius (m): no blocky patches on sparse finger meshes
   oil: 0.35,                  // strength of the tight oily lobe
   oilRoughness: 0.42,         // its roughness, as a share of the skin's own
-  oilRoughnessDrop: 0.25,     // how much lower the base roughness gets where oily
+  oilRoughnessDrop: 0.25,
+  wetRoughness: 0.22,         // hands' roughness when fully wet (rain, water, blood: wet.ts)     // how much lower the base roughness gets where oily
   detail: {
     tile: 40,                 // height-map tiles per metre (one tile ~2.5 cm of skin)
     poreDepth: 0.00013,       // m
@@ -187,9 +188,6 @@ export function skinData(mesh: THREE.SkinnedMesh, eye: [number, number, number] 
     return Math.min(1, (4 * w01 * hand) ** 3 + 0.6 * (4 * w01 * w02) ** 3)
   }
   const oil = oiliness(P, eye, knuckle)
-  const data = new Float32Array(n * 2)
-  for (let i = 0; i < n; i++) { data[i * 2] = thin[i]; data[i * 2 + 1] = oil[i] }
-  g.setAttribute('skinData', new THREE.BufferAttribute(data, 2))
   // micro detail: pore scale, hand lines, knuckle creases
   const hand = (i: number) => {
     if (!si || !sw) return 0
@@ -198,11 +196,14 @@ export function skinData(mesh: THREE.SkinnedMesh, eye: [number, number, number] 
     return Math.min(1, h)
   }
   g.setAttribute('skinDetail', new THREE.BufferAttribute(skinDetailData(P, eye, hand, knuckle), 3))
+  const data = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) { data[i * 3] = thin[i]; data[i * 3 + 1] = oil[i]; data[i * 3 + 2] = hand(i) }
+  g.setAttribute('skinData', new THREE.BufferAttribute(data, 3))
 }
 
 const SHADER_HEAD = /* glsl */ `
-varying vec2 vBfSkin;
-uniform vec4 bfSkin;       // x wrap scale, y translucency, z oil lobe, w unused
+varying vec3 vBfSkin;
+uniform vec4 bfSkin;       // x wrap scale, y translucency, z oil lobe, w hand wetness (wet.ts)
 uniform vec3 bfTransColor;
 vec3 bfUnshadowed = vec3( -1.0 );
 vec3 bfSkinShadow( float s ) {
@@ -288,7 +289,7 @@ const SHADOW_LINE = /directLight\.color \*= (\( directLight\.visible && receiveS
 /** The fragment / vertex edits (exported for the test). */
 export function patchSkinShader(s: { vertexShader: string; fragmentShader: string }, lightsChunk: string): number {
   s.vertexShader = s.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute vec2 skinData;\nvarying vec2 vBfSkin;')
+    .replace('#include <common>', '#include <common>\nattribute vec3 skinData;\nvarying vec3 vBfSkin;')
     .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBfSkin = skinData;\n#ifdef BF_SKIN_DETAIL\nvBfObj = position;\nvBfObjN = normal;\nvBfDetail = skinDetail;\n#endif')
     .replace('#include <common>', '#include <common>\n#ifdef BF_SKIN_DETAIL\nattribute vec3 skinDetail;\nvarying vec3 vBfObj;\nvarying vec3 vBfObjN;\nvarying vec3 vBfDetail;\n#endif')
   let shadows = 0
@@ -297,7 +298,7 @@ export function patchSkinShader(s: { vertexShader: string; fragmentShader: strin
     .replace('#include <common>', '#include <common>\n' + SHADER_HEAD + SHADER_DETAIL)
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + DETAIL_APPLY)
     .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>\n' + SHADER_RE)
-    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.roughness = max( 0.0525, material.roughness * ( 1.0 - ${SKIN.oilRoughnessDrop.toFixed(3)} * vBfSkin.y ) );`)
+    .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\nmaterial.roughness = max( 0.0525, material.roughness * ( 1.0 - ${SKIN.oilRoughnessDrop.toFixed(3)} * vBfSkin.y ) );\nmaterial.roughness = mix( material.roughness, ${SKIN.wetRoughness.toFixed(3)}, bfSkin.w * vBfSkin.z );`)
     .replace('#include <lights_fragment_begin>', lights)
     .replace('#include <dithering_fragment>', '#include <dithering_fragment>\n#ifdef BF_SKIN_DEBUG\ngl_FragColor = vec4( vBfSkin.x, vBfSkin.y, 0.0, 1.0 );\n#endif')
   return shadows

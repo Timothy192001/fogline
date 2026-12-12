@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { Wetness, applyWet, WET } from './wet.ts'
+import { WetHands, Wetness, applyWet, WET } from './wet.ts'
 import { probeFor } from './reflect.ts'
 const w = new Wetness()
 w.rain = true
@@ -22,4 +22,14 @@ const ps = [{ at: new THREE.Vector3(0, 0, 0), radius: 20 }, { at: new THREE.Vect
 assert.equal(probeFor(ps, new THREE.Vector3(13, 0, 1)), ps[1])
 assert.equal(probeFor(ps, new THREE.Vector3(-5, 0, 0)), ps[0])
 assert.equal(probeFor(ps, new THREE.Vector3(0, 0, 40)), null)
+// wet hands: held for handSeconds, dry over handDry; a new wetting restarts the hold; blood beats rain
+const h = new WetHands()
+assert.equal(h.update(1), 0)
+h.wet('rain')
+assert.equal(h.update(WET.handSeconds - 1), WET.handSources.rain)
+const mid = h.update(1 + WET.handDry / 2)
+assert.ok(Math.abs(mid - WET.handSources.rain / 2) < 1e-6, `drying ${mid}`)
+assert.equal(h.update(WET.handDry), 0)
+h.wet('blood'); h.update(1); h.wet('rain')
+assert.equal(h.update(0.1), WET.handSources.blood, 'rain does not dry off blood-wet hands')
 console.log('wet tests passed')

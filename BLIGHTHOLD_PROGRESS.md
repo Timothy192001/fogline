@@ -33,8 +33,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 28 | The cast list (recipes) | DONE | 692d41d | 24 recipes (2 player looks, 8 Watch, 6 survivors, 8 dead) with scars and teeth; budgets fitted at build time; lineup in reference/blight/28 |
 | 29 | Skin texture density and the hero set | DONE | 0ac262e | 2048 skin + KTX2 High set for all 24; player Ultra hero set (face 51-55, hands 57-71 texels/cm); numbers in LOOK_BIBLE; size ok |
 | 30 | Skin shader | DONE | 5419ff0 | Ears, nostrils and finger edges glow red against a light behind; studio face reads as skin; Medium uses a cheap wrap-only version (NEEDS PHONE TEST) |
-| 31 | Pores and micro detail | DONE |  | Tiling procedural pore/line/crease map, triplanar bump on skin, gone by 1.2 m; Medium half strength, Low off (NEEDS PHONE TEST) |
-| 32 | Hands and fingernails, part 1: geometry and texture | TODO |  |  |
+| 31 | Pores and micro detail | DONE | 9be6e0a | Tiling procedural pore/line/crease map, triplanar bump on skin, gone by 1.2 m; Medium half strength, Low off (NEEDS PHONE TEST) |
+| 32 | Hands and fingernails, part 1: geometry and texture | DONE |  | Raised curved nail plates (60 tris each) on full models; per-role calluses, rope burns, nicks, hangnails, dirt, a blackened nail; also fixed uncompressed geometry in the 2k/4k sets. Models already carry Step 33's nail material; wet-hands code rides along |
 | 33 | Hands and fingernails, part 2: material | TODO |  |  |
 | 34 | First-person arms (the most-seen close-up) | TODO |  |  |
 | 35 | Hands that live | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 31/130
+Done: 32/130

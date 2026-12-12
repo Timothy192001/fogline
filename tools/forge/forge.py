@@ -83,6 +83,9 @@ def blight_fit(inp, out, cap, level):
     blight_tool('fit-budget.mjs', inp, out, str(int(cap)), level)
 
 
+NAIL_TRIS = 600   # tools/blight/nails.mjs: 10 plates x 60 triangles
+
+
 def build_blight(recipe_path, R):
     """Blighthold recipe ("style": "blight"): medieval painters (blight.py), output in public/blight/models/:
     <id>.glb (1k textures, Low/Medium), <id>_2k.glb (2k textures, High/Ultra; only if the recipe lists "2k" in
@@ -100,17 +103,26 @@ def build_blight(recipe_path, R):
         run('paint.py', p('1.glb'), p('pre.glb'), env=env)
         cap = blight_budget(cid)  # every level is fitted under its budget (full, .lod 27.5%, .far 8.8%)
         run('optimize.py', p('pre.glb'), p('final.glb'), env=dict(env, FORGE_TEXLIMIT='1024'))
-        blight_fit(p('final.glb'), p('finalfit.glb'), cap, 'full')
-        node('compress', p('finalfit.glb'), out(cid + '.glb'))
+        # Step 32: raised nail plates (mh_nails, NAIL_TRIS) go on the full models after the fit, so the budget keeps room
+        # for them and the simplifier never touches them; .lod / .far have none
+        # files written by gltf-transform (nails, KTX2, hero skin) share one buffer view for all attributes, which the
+        # compressor skips: split them into one view per accessor first (tools/blight/split-views.mjs)
+        def packed(a, b):
+            blight_tool('split-views.mjs', a, a + '.split.glb'); node('compress', a + '.split.glb', b)
+        nails = lambda a, b: blight_tool('nails.mjs', a, b, os.path.abspath(recipe_path))
+        blight_fit(p('final.glb'), p('finalfit0.glb'), cap - NAIL_TRIS, 'full')
+        nails(p('finalfit0.glb'), p('finalfit.glb'))
+        packed(p('finalfit.glb'), out(cid + '.glb'))
         if '2k' in tiers:
             run('optimize.py', p('pre.glb'), p('final2k.glb'), env=dict(env, FORGE_TEXLIMIT='2048'))
-            blight_fit(p('final2k.glb'), p('final2kfit.glb'), cap, 'full')
+            blight_fit(p('final2k.glb'), p('final2kfit0.glb'), cap - NAIL_TRIS, 'full')
+            nails(p('final2kfit0.glb'), p('final2kfit.glb'))
             blight_tool('glb-ktx2.mjs', p('final2kfit.glb'), p('final2kktx.glb'), *(['--uastc-normals'] if cid.startswith('player') else []))  # High / Ultra: KTX2
-            node('compress', p('final2kktx.glb'), out(cid + '_2k.glb'))
+            packed(p('final2kktx.glb'), out(cid + '_2k.glb'))
             if cid.startswith('player'):   # the player's Ultra hero set: 4096 face and hands (tools/blight/hero-skin.mjs)
                 blight_tool('hero-skin.mjs', p('final2kfit.glb'), p('final4k.glb'))
                 blight_tool('glb-ktx2.mjs', p('final4k.glb'), p('final4kktx.glb'), '--uastc-normals', '--uastc-min=4096')
-                node('compress', p('final4kktx.glb'), out(cid + '_4k.glb'))
+                packed(p('final4kktx.glb'), out(cid + '_4k.glb'))
             if open(out(cid + '_2k.glb'), 'rb').read() == open(out(cid + '.glb'), 'rb').read():
                 # nothing was painted above 1024 px yet (the 2k painters come with Step 29): no duplicate file
                 os.remove(out(cid + '_2k.glb')); tiers = [t for t in tiers if t != '2k']

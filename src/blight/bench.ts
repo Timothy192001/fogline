@@ -4,6 +4,7 @@
 // full, bust, hand, nails, eye, mouth, fabric, edge. Later steps add items to BENCH_ITEMS.
 // Address: &bench=<item>&view=<view>&light=studio|moon|torch (tools/blight/bench-shot.cjs uses these).
 import * as THREE from 'three'
+import { applyWetHands } from './wet.ts'
 import { Tracker } from './memory.ts'
 import { loadCharacter } from '../engine/character.ts'
 import { Hero } from './hero.ts'
@@ -331,6 +332,8 @@ export class Bench {
     t.add(this.scene, made.object)
     made.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
     this.item = { t, ...made }
+    // &wethands: hands and nails as just after rain or blood (Step 33)
+    if (new URLSearchParams(location.search).has('wethands')) applyWetHands(made.object, 1)
     if (!made.views[this.view]) this.view = 'full'
     this.frame(this.view)
     this.note = made.note ?? ''

@@ -10,6 +10,7 @@ import fs from 'node:fs'
 import { NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import sharp from 'sharp'
+import { prune } from '@gltf-transform/functions'
 
 // ---- tuning ----
 export const HERO = {
@@ -187,6 +188,8 @@ const handMat = heroMaterial('mh_skin_hands', handMaps)
 prim.setIndices(doc.createAccessor().setType('SCALAR').setArray(prim.getIndices().getArray().constructor.from(groups.body)).setBuffer(prim.getIndices().getBuffer()))
 mesh.addPrimitive(splitPrim(faceSlots, faceMat))
 mesh.addPrimitive(splitPrim(handSlots, handMat))
+// drop what the split left unused (the old skin index list: ~90 KB of dead download)
+await doc.transform(prune())
 fs.writeFileSync(out, await io.writeBinary(doc))
 const tex = (s, m) => s.map((x) => `${x.rect.width}x${x.rect.height}`).join('+') + ` px of ${SW} -> ${m.size.join('x')}`
 const tri = (sl) => sl.reduce((a, x) => a + x.list.length / 3, 0)

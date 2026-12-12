@@ -141,7 +141,99 @@ def skin(im, p, R, H, eye_centres):
             # scar tissue: lighter and pinker than the skin around it, by about the same step on any skin tone
             pale = np.minimum(rgb * np.array([1.4, 1.3, 1.3]) + 15, rgb * 0.4 + np.array([232, 196, 186]) * 0.62)
             rgb = mix(rgb, pale, np.clip(line * 1.4, 0, 0.95))
+    if p.get('W') is not None:
+        rgb, relief = hands_extra(rgb, relief, p, R, H, eye_centres)
     res = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
     res.info.update(out.info)
     if relief is not None: res.info['anat_relief'] = relief
     return res
+
+
+# ---------- hands (Step 32): Blighthold work marks on top of anatomy.py's hands ----------
+# Per role: where tools and weapons rub (calluses), rope burns, small healed nicks on the back of the hand, hangnails,
+# heavier dirt under the nails for the trades, and one blackened nail (a hammer blow) where the recipe asks for it
+# ("nails": {"black": ["index_l"]} in the blight block).
+HAND_WORK = {
+    # role/id prefix: (dirt under nails 0..1, sword/tool grip calluses, bowstring pads on the draw hand, rope burns, hangnails)
+    'watch_archer': (0.5, 0.6, 1.0, 0.0, 0.7), 'watch_crossbow': (0.5, 0.7, 0.4, 0.3, 0.7),
+    'watch_spear': (0.5, 0.8, 0.0, 0.6, 0.7), 'watch_captain': (0.4, 1.0, 0.0, 0.0, 0.4),
+    'survivor_smith': (1.0, 1.0, 0.0, 0.0, 0.3), 'survivor_farmer': (0.9, 0.8, 0.0, 0.7, 0.3),
+    'survivor_carpenter': (0.8, 0.9, 0.0, 0.6, 0.3), 'survivor_tanner': (1.0, 0.6, 0.0, 0.3, 0.3),
+    'survivor_healer': (0.3, 0.2, 0.0, 0.0, 0.0), 'survivor_elder': (0.5, 0.4, 0.0, 0.2, 0.2),
+    'player': (0.5, 0.8, 0.0, 0.2, 0.3), 'dead': (0.0, 0.3, 0.0, 0.0, 0.0),
+}
+HAND_DEFAULT = (0.5, 0.5, 0.0, 0.0, 0.2)
+FINGER_IDS = ('thumb', 'index', 'middle', 'ring', 'pinky')
+
+
+def hand_work(cid):
+    for k, v in HAND_WORK.items():
+        if cid.startswith(k): return v
+    return HAND_DEFAULT
+
+
+def hands_extra(rgb, relief, p, R, H, eye_centres):
+    import anatomy
+    from anatomy import _step, _band, _blur
+    size = rgb.shape[0]
+    b = settings_blight(R)
+    seed = int(b.get('seed', 1)) + 3200
+    dirt, grip, pads, rope, hang = hand_work(R.get('id', ''))
+    c = anatomy.Ctx(p, anatomy.joint_names(), H, eye_centres, size, seed)
+    hand = np.clip(c['hand'] + c['fing'], 0, 1)
+    dors, s, distal = c['dors'], c['dist_s'], np.clip(c['distal'], 0, 1)
+    palm = _step(-dors, 0.2, 0.6) * hand
+    back = _step(dors, 0.2, 0.6) * hand
+    a, bb = c['ha'], c['hb']
+    fid = np.rint(c['fid']).astype(int)
+    right = c['px'] < 0           # the figure's right hand (MakeHuman: +x is the figure's left)
+    n = fbm((size, size), 9, seed + 1)
+    hgt = np.zeros((size, size), np.float32)
+    dead = b['kind'] == 'dead'
+    # grip calluses: the web of the thumb and the pads at the base of the fingers, yellowed and raised
+    web = palm * _band(bb, 0.95, 0.12) * _band(a, 0.55, 0.25)
+    base = palm * _band(a, 0.93, 0.07) * _step(n, 0.35, 0.55)
+    cal = np.clip((web + base) * grip, 0, 1)
+    # bowstring: the pads of the index, middle and ring fingers of the draw hand (the right)
+    pad = palm * _step(s, 0.55, 0.8) * (distal > 0.35) * np.isin(fid, (1, 2, 3)) * right * pads
+    cal = np.clip(cal + pad * 0.9, 0, 1)
+    rgb = mix(rgb, rgb * np.array([1.06, 1.02, 0.84]) + np.array([6, 4, 0]), cal * 0.5)
+    hgt += cal * 0.25
+    # rope burns: rough reddened streaks across the palm
+    if rope > 0:
+        streak = palm * _band(np.sin((a * 7 + bb * 2.2 + n * 0.8) * np.pi), 1.0, 0.35) * _step(a, 0.2, 0.4) * (1 - _step(a, 0.85, 0.95))
+        burn = np.clip(streak * _step(fbm((size, size), 14, seed + 3), 0.45, 0.6) * rope, 0, 1)
+        rgb = mix(rgb, rgb * np.array([1.0, 0.72, 0.68]) + np.array([16, 0, 0]), burn * 0.55)
+        hgt -= burn * 0.15
+    # small healed nicks on the back of the hand: short pale lines
+    r = np.random.default_rng(seed + 5)
+    if not dead:
+        nick = np.zeros_like(n)
+        for _ in range(4):
+            ca, cb, ang = r.uniform(0.25, 0.85), r.uniform(0.1, 0.9), r.uniform(0, np.pi)
+            u = (a - ca) * np.cos(ang) + (bb - cb) * np.sin(ang)
+            v = -(a - ca) * np.sin(ang) + (bb - cb) * np.cos(ang)
+            nick = np.maximum(nick, _band(v, 0, 0.012) * (1 - _step(np.abs(u), 0.03, 0.06)))
+        nick *= back
+        pale = np.minimum(rgb * np.array([1.3, 1.22, 1.22]) + 12, rgb * 0.4 + np.array([232, 196, 186]) * 0.62)
+        rgb = mix(rgb, pale, np.clip(nick, 0, 1) * 0.6)
+        hgt -= nick * 0.1
+    # hangnails: torn, reddened skin at the side folds of a few nails
+    if hang > 0:
+        pick = r.random(16) < hang * 0.5
+        key = np.clip(fid * 2 + right, 0, 15)
+        fold = _band(np.abs(dors), 0.45, 0.06) * _band(s, 0.48, 0.06) * (distal > 0.35) * pick[key]
+        rgb = mix(rgb, np.array([150, 58, 50.0]), np.clip(fold * 1.5, 0, 1) * 0.6)
+    # dirt packed under the nails and into the folds: heavier for the trades
+    under = _band(s, 0.98, 0.07) * _step(dors, 0.05, 0.4) * (distal > 0.35)
+    fold = _band(s, 0.42, 0.04) * _step(dors, 0.45, 0.6) * (distal > 0.35)
+    rgb = mix(rgb, np.array([24, 18, 12.0]), np.clip((under + fold * 0.5) * dirt, 0, 0.9))
+    # a blackened nail (blood under it): the bed shows dark through the plate
+    for name in (b.get('nails') or {}).get('black', []):
+        f, side = name.split('_')
+        m = (fid == FINGER_IDS.index(f)) & (right == (side == 'r'))
+        bed = _step(s, 0.45, 0.52) * _step(dors, 0.45, 0.6) * (distal > 0.35) * m * (1 - _step(s, 0.88, 0.95))
+        rgb = mix(rgb, np.array([40, 16, 26.0]) * (0.8 + 0.4 * n)[..., None], np.clip(bed, 0, 1) * 0.85)
+    hgt = _blur(hgt * c.cover, 0.6)
+    if relief is not None and relief.shape == hgt.shape: relief = relief + hgt
+    return rgb, relief

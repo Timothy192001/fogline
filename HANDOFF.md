@@ -1767,3 +1767,12 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 
 ## Skin micro detail (Step 31)
 - One tiling height map `public/blight/textures/medium/skin_detail_h.png`, rebuilt by `python3 tools/blight/micro.py` (procedural, ~20 s). Sampled triplanar on the bind pose in `skin.ts` (`SKIN.detail` tuning), faded out by 1.2 m. Medium half strength, Low off. `disposeSkinDetail()` in `world.dispose`. Bench `&nodetail` to compare.
+
+## Nails and hand marks (Step 32)
+- `tools/blight/nails.mjs` adds a raised, curved nail plate per finger (material `mh_nails`, 60 triangles each, own 256 px texture with ridges, half-moon, chipped free edge; alpha = clear keratin over the painted nail bed) to the full models after the budget fit (`NAIL_TRIS` = 600 kept free in `forge.py`). `.lod` / `.far` have none. The dead lose ~40% of their nails (the painted raw bed shows) and the rest are dull and split. A blackened nail: `"nails": {"black": ["index_l"]}` in the recipe's blight block (smith, watch_crossbow_2).
+- `blight.py hands_extra`: per role grip calluses, bowstring pads (archers' right hand), rope burns, healed nicks, hangnails (Watch), heavier dirt under the nails (trades). Table `HAND_WORK`.
+- Found and fixed: files written by gltf-transform (KTX2, hero skin, nails) kept all attributes in one buffer view, which `pack.mjs compress` skips, so the Step 29 2k / 4k sets shipped raw geometry. `tools/blight/split-views.mjs` now runs before every compress of those (`packed()` in `forge.py`); `src/blight/nails.test.ts` checks every full model is fully compressed.
+
+## Nail material and wet hands (Step 33)
+- `nails.mjs` writes a metallic-roughness map with the nail texture: clear plate 0.28 (a soft keratin shine), free edge 0.5, cuticle line 0.62, dirt 0.9 (matte). The plate is clear (alpha) over the painted pink bed; the free edge is opaque. The dead: longer nails (`deadOverhang`, the beds shrink back), cracked and split, dried blood in the base fold and soil packed in, roughness 0.72.
+- Wet hands: `wet.ts WetHands` (30 s wet, 8 s drying; rain 0.7, water 1, blood 0.85). `world.ts` wets the hero's hands in rain and on every landed cut; `applyWetHands` sets `bfSkin.w` (skin shader lowers roughness where `skinData.z`, the hand weight, is high) and the nails' roughness. Bench `&wethands`.

@@ -49,6 +49,11 @@
     "lower_right_3"
    ]
   },
-  "seed": 300
+  "seed": 300,
+  "nails": {
+   "black": [
+    "index_l"
+   ]
+  }
  }
 }

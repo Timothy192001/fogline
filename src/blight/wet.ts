@@ -11,6 +11,12 @@ export const WET = {
   smooth: 0.4,
   /** Puddles: colour, roughness and soft edge. */
   puddle: { color: 0x15120f, roughness: 0.05, opacity: 0.92 },
+  /** Wet hands (Step 33): rain, water or blood on the hands make skin and nails shiny for `handSeconds`, then they
+   *  dry over `handDry`. Level per source (0..1); nails' roughness when fully wet. */
+  handSeconds: 30,
+  handDry: 8,
+  handSources: { rain: 0.7, water: 1, blood: 0.85 } as Record<'rain' | 'water' | 'blood', number>,
+  nailWetRoughness: 0.1,
 }
 
 /** How wet the ground is (0..1), rising in rain and drying slowly after. */
@@ -31,4 +37,40 @@ export function applyWet(mats: THREE.MeshStandardMaterial[], w: number): void {
     m.color.copy(d.color).multiplyScalar(1 - WET.darken * w)
     m.roughness = d.roughness * (1 - (1 - WET.smooth) * w)
   }
+}
+
+
+/** How wet the hands are (0..1): set by a source, held for WET.handSeconds, then drying over WET.handDry. */
+export class WetHands {
+  value = 0
+  private peak = 0
+  private age = 1e9
+  wet(source: keyof typeof WET.handSources): void {
+    const v = WET.handSources[source]
+    this.peak = Math.max(v, this.age < WET.handSeconds + WET.handDry ? this.value : 0)
+    this.age = 0
+  }
+  update(dt: number): number {
+    this.age += dt
+    const t = this.age - WET.handSeconds
+    this.value = t <= 0 ? this.peak : Math.max(0, this.peak * (1 - t / WET.handDry))
+    return this.value
+  }
+}
+
+/** Put a hand wetness on a character: skin shaders (bfSkin.w, read on the hands) and the nail material's roughness. */
+export function applyWetHands(root: THREE.Object3D, w: number): void {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh) return
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      const u = m.userData.bfSkinUniforms as { bfSkin: { value: THREE.Vector4 } } | undefined
+      if (u) u.bfSkin.value.w = w
+      if (m.name === 'mh_nails') {
+        const sm = m as THREE.MeshStandardMaterial
+        const dry = (sm.userData.dryRoughness ??= sm.roughness) as number
+        sm.roughness = dry + (WET.nailWetRoughness - dry) * w
+      }
+    }
+  })
 }

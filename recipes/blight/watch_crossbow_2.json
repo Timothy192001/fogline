@@ -49,6 +49,11 @@
     "lower_left_4"
    ]
   },
-  "seed": 203
+  "seed": 203,
+  "nails": {
+   "black": [
+    "thumb_r"
+   ]
+  }
  }
 }

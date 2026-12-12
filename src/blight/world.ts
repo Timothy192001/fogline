@@ -24,7 +24,7 @@ import { fogForWave, setFogLights, clearFogLights } from './fog.ts'
 import { sunDirection, SKIES } from '../engine/sky.ts'
 import { Shadows } from './shadows.ts'
 import { ReflectionProbes } from './reflect.ts'
-import { Wetness, applyWet } from './wet.ts'
+import { Wetness, applyWet, WetHands, applyWetHands } from './wet.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, type SeenLight } from './light.ts'
 
@@ -73,6 +73,9 @@ export class World {
   reflections: ReflectionProbes
   wet = new Wetness()
   private wetShown = -1
+  /** Step 33: rain, water or blood make the hero's hands and nails shiny for a while. */
+  wetHands = new WetHands()
+  private handsShown = -1
   private textures: TextureSets
   /** Which texture folder the village wears, how long it took, ktx2 or webp (tools and notes read this). */
   texInfo: { tier: TexTier; ms: number; formats: string } | null = null
@@ -281,6 +284,9 @@ export class World {
     this.reflections.update(this.spot ? cam.position : this.player.pos)
     const w = this.wet.update(dt)
     if (Math.abs(w - this.wetShown) > 0.003) { applyWet(this.village.wetMats, w); this.wetShown = w }
+    if (this.wet.rain) this.wetHands.wet('rain')
+    const hw = this.wetHands.update(dt)
+    if (Math.abs(hw - this.handsShown) > 0.01 || (hw === 0 && this.handsShown !== 0)) { applyWetHands(this.hero.c.root, hw); this.handsShown = hw }
     if (this.ready && !this.pause.isOpen) this.updateDead(dt)
     // health comes back slowly when out of reach
     if (!this.over && this.time - this.lastHurt > SHELL.regenAfter) this.hp = Math.min(SHELL.playerHp, this.hp + dt * SHELL.regen)
@@ -355,6 +361,7 @@ export class World {
       const limb = best.part !== 'torso' && best.part !== 'pelvis' && best.part !== 'head'
       const r = d.damage(best.part, best.part === 'head' ? 999 : HERO.damage * (limb ? HERO.limbFactor : 1), dir, false)
       if (r.result !== 'hit') this.kills++
+      this.wetHands.wet('blood')
       this.player.shake(0.08)
     }
   }
