@@ -16,7 +16,8 @@
     "size": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/blight/size-check.mjs",
     "memcheck": "node tools/blight/memory-cycle.cjs",
     "genre:perf": "node tools/genre/perf.cjs",
-    "genre:phone": "node tools/genre/phone.cjs"
+    "genre:phone": "node tools/genre/phone.cjs",
+    "genre:memcheck": "node tools/genre/memcheck.cjs"
   },
   "dependencies": {
     "three": "^0.170.0"

@@ -1,0 +1,56 @@
+// Holdfast: the survivor you play, in third person (genre plan C1). Same controls as Fogline: FpsPlayer moves,
+// this body follows it and the camera sits over the shoulder. Placeholder body: a Fogline recipe until the modern
+// Forge recipes arrive (Step C14).
+import * as THREE from 'three'
+import { loadCharacter, type Character } from '../../engine/character.ts'
+import { Body } from '../../engine/body.ts'
+import { playStride, strideFor, breathe } from '../../engine/gait.ts'
+import type { FpsPlayer } from '../../engine/fps.ts'
+import type { Tracker } from '../../genre/track.ts'
+
+/** Tim: the over-the-shoulder camera (m), its field of view, and which body you wear. */
+export const SURVIVOR = { camBack: 2.8, camRight: 0.55, camUp: 1.62, fov: 62, model: 'soldier_2', portraitBack: 3.6, portraitRight: 0.18 }
+
+export class Survivor {
+  c: Character | null = null
+  body: Body | null = null
+  heading = 0
+
+  async load(t: Tracker, scene: THREE.Object3D): Promise<void> {
+    const c = await loadCharacter(`./models/${SURVIVOR.model}.json`, { lod: false })
+    t.track(c.root)
+    scene.add(c.root)
+    this.c = c
+    this.body = new Body(c)
+    this.body.play('Idle_Loop', 0)
+  }
+
+  update(dt: number, p: FpsPlayer): void {
+    if (!this.c || !this.body) return
+    this.c.root.position.copy(p.pos)
+    const moving = p.speed > 0.3
+    const want = moving ? Math.atan2(p.move.vx, p.move.vz) : this.heading
+    let d = want - this.heading
+    d = Math.atan2(Math.sin(d), Math.cos(d))
+    this.heading += d * Math.min(1, dt * 9)
+    this.c.root.rotation.y = this.heading
+    const s = strideFor(p.speed, p.sprinting)
+    if (s) playStride(this.body, s.clip, 0.2, s.ts)
+    else this.body.play('Idle_Loop', 0.25)
+    this.body.update(dt)
+    breathe(this.body, dt)
+  }
+
+  camera(cam: THREE.PerspectiveCamera, p: FpsPlayer): void {
+    const yaw = p.yaw, pitch = THREE.MathUtils.clamp(p.pitch, -0.9, 0.7)
+    const back = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw))
+    const pivot = new THREE.Vector3(p.pos.x, p.pos.y + (p.crouching ? SURVIVOR.camUp - 0.45 : SURVIVOR.camUp), p.pos.z)
+    const portrait = cam.aspect < 1 // a phone held upright sees little to the sides: pull back, nearer the middle
+    cam.position.copy(pivot).addScaledVector(back, portrait ? SURVIVOR.portraitBack : SURVIVOR.camBack).addScaledVector(right, portrait ? SURVIVOR.portraitRight : SURVIVOR.camRight)
+    if (cam.position.y < 0.3) cam.position.y = 0.3
+    cam.rotation.order = 'YXZ'
+    cam.rotation.set(pitch, yaw, 0)
+    if (Math.abs(cam.fov - SURVIVOR.fov) > 0.01) { cam.fov = SURVIVOR.fov; cam.updateProjectionMatrix() }
+  }
+}
