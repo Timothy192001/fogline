@@ -1807,3 +1807,10 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
   `village.ts` gate/start/deadSpawn, `lod.ts` `casts` (dead cast no moon shadow on Low/Medium), probes re-baked.
 - `tools/controls-check.cjs`: phone Title > Play, then touch move / look / FIRE; exits 1 if any fails.
 
+
+## Weapons, grips and first-person arms (Step 34)
+- `src/blight/weapons.ts`: placeholder weapons (sword, axe, spear, bow, crossbow, shield, torch), each with grip frames (`at`, `axis`, `palm`, radius, style) and `LOADOUTS` (`?weapon=` picks one). Real weapon models come later; keep the grip frames when they're swapped.
+- `src/blight/grip.ts`: `HandRig` puts a hand on a grip (reach + exact wrist turn) and closes each finger until it touches (bisection). The palm direction is measured live, so left and right work the same.
+- `src/blight/hold.ts`: `Holding` = weapon + hands. Third person rides the clip's hand; two-handed weapons use `HOLD.third` poses. `gaps()` reports finger gaps and reach misses (mm in the bench note).
+- `src/blight/fparms.ts`: `FpArms` (`?fp`) cuts `player_man` to its arms, places the shoulders every frame (`FP.shoulders`, pulled toward far grips by `FP.reach`) and drives holds/swing from `FP` (top of file).
+- The hero's old box sword is gone; `hero.holding` carries the weapon. Bench items `grip_<loadout>`.

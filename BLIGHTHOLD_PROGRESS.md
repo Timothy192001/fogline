@@ -35,8 +35,8 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 30 | Skin shader | DONE | 5419ff0 | Ears, nostrils and finger edges glow red against a light behind; studio face reads as skin; Medium uses a cheap wrap-only version (NEEDS PHONE TEST) |
 | 31 | Pores and micro detail | DONE | 9be6e0a | Tiling procedural pore/line/crease map, triplanar bump on skin, gone by 1.2 m; Medium half strength, Low off (NEEDS PHONE TEST) |
 | 32 | Hands and fingernails, part 1: geometry and texture | DONE | 40b1395 | Raised curved nail plates (60 tris each) on full models; per-role calluses, rope burns, nicks, hangnails, dirt, a blackened nail; also fixed uncompressed geometry in the 2k/4k sets. Models already carry Step 33's nail material; wet-hands code rides along |
-| 33 | Hands and fingernails, part 2: material | DONE |  | Nail roughness map (soft shine, matte dirt), clear plate over the pink bed with an opaque free edge; dead nails longer, cracked, with blood and soil; hands and nails go shiny for 30 s after rain or blood. Memcheck fails on main too (Realism village, reported) |
-| 34 | First-person arms (the most-seen close-up) | TODO |  |  |
+| 33 | Hands and fingernails, part 2: material | DONE | 0ea751e | Nail roughness map (soft shine, matte dirt), clear plate over the pink bed with an opaque free edge; dead nails longer, cracked, with blood and soil; hands and nails go shiny for 30 s after rain or blood. Memcheck fails on main too (Realism village, reported) |
+| 34 | First-person arms (the most-seen close-up) | DONE |  | Knight's arms in first person (?fp) hold every loadout: placeholder weapons with grip frames, fingers closed to contact, shoulders follow far grips; reach miss 0 on all seven. Memcheck still fails only from the village barrels (other session). Sleeves Phase D, forearm hair Step 38. |
 | 35 | Hands that live | TODO |  |  |
 | 36 | Eyes | TODO |  |  |
 | 37 | Eyelashes, brows and fine hair | TODO |  |  |
@@ -134,4 +134,4 @@ Plan: BLIGHTHOLD_MASTER_PLAN.md
 | 129 | Tests and docs | TODO |  |  |
 | 130 | Release candidate (no deploy) | TODO |  |  |
 
-Done: 33/130
+Done: 34/130

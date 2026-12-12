@@ -5,6 +5,9 @@
 // Address: &bench=<item>&view=<view>&light=studio|moon|torch (tools/blight/bench-shot.cjs uses these).
 import * as THREE from 'three'
 import { applyWetHands } from './wet.ts'
+import { Holding } from './hold.ts'
+import { LOADOUTS, loadoutById } from './weapons.ts'
+import { Body } from '../engine/body.ts'
 import { Tracker } from './memory.ts'
 import { loadCharacter } from '../engine/character.ts'
 import { Hero } from './hero.ts'
@@ -110,6 +113,38 @@ function heroWithSword(): BenchItem {
       const idx = h.c.bones.get('index_01_r')!.getWorldPosition(new THREE.Vector3())
       views.hand = { target: hand.clone().lerp(idx, 0.6), dir: views.hand!.dir, dist: 0.3 }
       return { object: g, views }
+    },
+  }
+}
+
+/** Step 34: the player holding a loadout in the sword idle, fingers closed onto each grip. View `hand`: the anchor
+ *  hand on its grip; `hand2`... the note lists each fingertip's gap to the grip (mm; negative = sunk in). */
+function gripItem(loadout: string): BenchItem {
+  return {
+    id: 'grip_' + loadout, label: 'Grip: ' + loadout.replace('_', ' + '),
+    async make(t, tier) {
+      const c = await loadCast('player_man', tier, { lod: false })
+      applySkin(c.root, tier)
+      t.track(c.root)
+      const b = new Body(c)
+      b.play('Sword_Idle', 0)
+      for (let i = 0; i < 10; i++) b.update(1 / 30)
+      const h = new Holding(b, loadoutById(loadout))
+      h.attach()
+      for (const w of [h.main, h.left]) if (w) t.track(w.object)
+      h.update()
+      c.root.updateMatrixWorld(true)
+      const views = personViews(c.root, c.bones)
+      const gripView = (s: 'l' | 'r') => {
+        const hand = c.bones.get(`hand_${s}`)!.getWorldPosition(new THREE.Vector3()), k = c.bones.get(`middle_01_${s}`)!.getWorldPosition(new THREE.Vector3())
+        const ctr = hand.clone().lerp(k, 0.8)
+        const out = ctr.clone().sub(c.bones.get('pelvis')!.getWorldPosition(new THREE.Vector3())).setY(0).normalize()
+        return { target: ctr, dir: out.add(new THREE.Vector3(0, 0.35, 0)).add(views.full!.dir.clone().multiplyScalar(0.8)).normalize(), dist: 0.32 }
+      }
+      views.hand = gripView(h.anchor)
+      views.nails = gripView(h.anchor === 'r' ? 'l' : 'r')
+      const gaps = Object.entries(h.gaps()).map(([k, v]) => `${k} ${(v * 1000).toFixed(0)}`).join(' ')
+      return { object: c.root, views, note: `${c.set} | gaps mm: ${gaps}` }
     },
   }
 }
@@ -238,6 +273,7 @@ export const BENCH_ITEMS: BenchItem[] = [
   placeholderShield(),
   placeholderCloth(),
   ...CAST.map((c) => castPerson(c.id, c.label)),
+  ...LOADOUTS.map((l) => gripItem(l.id)),
 ]
 
 export class Bench {

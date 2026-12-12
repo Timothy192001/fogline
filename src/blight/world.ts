@@ -145,6 +145,8 @@ export class World {
     this.probes?.apply(this.hero.c.root)
     this.shadows.setup(this.hero.c.root)
     this.shadows.blob(this.hero.c.root)
+    // Step 34: first person (`?fp`): the player's own arms hold the loadout in front of the eyes
+    if (new URLSearchParams(location.search).has('fp')) { await this.hero.loadFp(this.app.tierName); this.probes?.apply(this.hero.fp!.group) }
     for (let i = 0; i < SHELL.dead; i++) {
       const [id, kind] = KINDS[i % KINDS.length]
       const d = await Dead.load(id, kind)
@@ -294,6 +296,7 @@ export class World {
       app.stage.follow(cam.position)
     } else {
       this.hero.camera(cam, this.player)
+      this.hero.fpUpdate(live ? dt : dt * 0.5, cam)
       app.stage.follow(this.player.pos)
     }
     cam.updateMatrixWorld()
