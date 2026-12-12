@@ -380,9 +380,10 @@ How:
 
 Pictures (`reference/realism/10-zombie-clips/`): `walk-before-after.jpg`, `getup-and-scratch.jpg`.
 
-Checks: types clean, 99/99 tests, size ok (downloads smaller), perf passes (phone Medium, all 14 views; "ruin" is
-at exactly 480k this run: animation does not change triangles, it is where the zombies stood), memcheck ok,
-phone controls ok, Blighthold playtest no errors.
+Checks: types clean, 99/99 tests, size ok (downloads smaller), perf passes (phone Medium, all 14 views; "ruin" was
+at exactly 480k on one run: animation does not change triangles, it is where the zombies stood), memcheck ok,
+phone controls ok, Blighthold playtest no errors. After merging main (Genre phase C): types clean, 123/123 tests,
+size ok, perf passes (busiest: stand 456k / 251, along-right 433k / 246; ruin 343k / 202).
 
 Found on the way, not caused by this stage: the Blighthold bot playtest (`tools/blight/playtest.cjs`) now makes no
 swings and no kills in 120 s, on untouched main too (the dead stay 1-15 m outside the gate). It still loads and
