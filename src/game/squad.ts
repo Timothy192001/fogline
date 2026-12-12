@@ -4,6 +4,7 @@
 import * as THREE from 'three'
 import { bus, at } from './events.ts'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
+import { applyFlesh } from './look-flesh.ts'
 import { Body } from '../engine/body.ts'
 import { dress } from './gear.ts'
 import { rifleReady } from './poses.ts'
@@ -85,6 +86,7 @@ class Soldier implements Defender {
   post: { at: THREE.Vector3; order: OrderId; pace: number } | null = null
   /** On his post (not walking to it). */
   get posted(): boolean { return !!this.post && Math.hypot(this.post.at.x - this.pos.x, this.post.at.z - this.pos.z) < 0.7 }
+  private fleshN = -1
   constructor(readonly c: Character, public name: string, readonly home: THREE.Vector3) {
     dress(c, c.meta.gear ?? {})
     this.body = new Body(c)
@@ -114,6 +116,9 @@ class Soldier implements Defender {
   update(dt: number, cam: THREE.Camera): void {
     this.camDist = this.pos.distanceTo(cam.position)
     updateDetail(this.c, cam, 3.5, 14)
+    // Realism Stage 4: own skin and wear; the .lod/.far meshes arrive later and are patched as they come
+    const nMeshes = this.c.detail.low.length + this.c.detail.far.length
+    if (nMeshes !== this.fleshN) { this.fleshN = nMeshes; applyFlesh(this.c, 'living') }
     if (!this.alive) {
       this.deadT += dt
       this.body.update(dt)
