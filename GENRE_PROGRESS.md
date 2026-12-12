@@ -1,7 +1,7 @@
 # Genre progress
 Plan: GENRE_MASTER_PLAN.md
 Branch: claude/genre
-Next up: G6 waits: Phases D, E, F are BLOCKED (gate) until Fogline Steps 87-89 are done
+Next up: (Holdfast parts of G1-G5 merged into main early, Tim's OK, Dec 12) G6 waits: Phases D, E, F are BLOCKED (gate) until Fogline Steps 87-89 are done
 
 ## Baseline (Step 0.1, Dec 12 2026, main at aec73ac)
 - npm run check: exit 0. npm test: 87/87 test files passed. npm run build: exit 0 (entry chunk index 1,425.30 kB / 444.00 kB gzip; blight mode chunk 260.13 kB).
