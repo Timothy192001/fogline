@@ -24,5 +24,49 @@
     "label": "crowd bench on Low: 60 walkers inside 18 m",
     "js": "genre.members.slice(0, 60).forEach((m, i) => { m.x = (i % 12 - 6) * 2; m.z = -(4 + Math.floor(i / 12) * 3) })",
     "wait": 3000
+  },
+  {
+    "id": "holdfast-yard",
+    "q": "?mode=holdfast&play",
+    "tier": "medium",
+    "label": "Holdfast: inside the yard, looking at the shop and forecourt",
+    "js": "genre.view(4, 1.7, 12, -6, 1.5, -12)",
+    "wait": 2500,
+    "shot": "reference/genre/C2/yard.png"
+  },
+  {
+    "id": "holdfast-street",
+    "q": "?mode=holdfast&play",
+    "tier": "medium",
+    "label": "Holdfast: down the east street from the south edge",
+    "js": "genre.view(25, 1.7, 72, 25, 1.5, -60)",
+    "wait": 2500,
+    "shot": "reference/genre/C2/street.png"
+  },
+  {
+    "id": "holdfast-roof",
+    "q": "?mode=holdfast&play",
+    "tier": "medium",
+    "label": "Holdfast: from the shop roof over the whole town",
+    "js": "genre.view(-8, 14, 26, 0, 0, -40)",
+    "wait": 2500,
+    "shot": "reference/genre/C2/roof.png"
+  },
+  {
+    "id": "holdfast-roof-low",
+    "q": "?mode=holdfast&play&tier=low",
+    "tier": "low",
+    "label": "Holdfast on Low: the roof view",
+    "js": "genre.view(-8, 14, 26, 0, 0, -40)",
+    "wait": 2500
+  },
+  {
+    "id": "holdfast-night",
+    "q": "?mode=holdfast&play&hour=22",
+    "tier": "medium",
+    "label": "Holdfast at 22:00 with Power on (street lamps and the yard's lights)",
+    "js": "genre.app.world.lights.power = true; genre.app.world.lights.level = -1; genre.view(4, 1.7, 14, -6, 1.5, -12)",
+    "wait": 2500,
+    "shot": "reference/genre/C2/night.png"
   }
 ]

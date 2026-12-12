@@ -1827,3 +1827,4 @@ Things Tim can change easily (genre):
 - Omens: `OMEN_CARDS` and `OMENS` in `src/director/omens.ts` (16 cards: name, card line, weight, first night, effect).
 - Director debug overlay: `DIRECTOR_DEBUG` in `src/director/debug.ts` (seconds of history, state letters). Open it with `?mode=hold&debug&director`.
 - Holdfast camera: `SURVIVOR` in `src/eras/modern/survivor.ts` (over-the-shoulder distance and offset, the portrait-phone distance and offset, field of view, which body you wear).
+- Ridgeway's plan and placeholder look: `TOWN`, `HOLDFAST` (yard, shop, forecourt, car wash, gate) and `BLOCKOUT` (colours, room size, door width) in `src/eras/modern/ridgeway.ts`; drawn in `reference/genre/RIDGEWAY_LAYOUT.md`. Day and night light: `TOWN_LIGHT` in `src/eras/modern/lights.ts`.

@@ -1,7 +1,7 @@
 # Genre progress
 Plan: GENRE_MASTER_PLAN.md
 Branch: claude/genre
-Next up: C2 Ridgeway blockout
+Next up: C3 Survivors and Standing
 
 ## Baseline (Step 0.1, Dec 12 2026, main at aec73ac)
 - npm run check: exit 0. npm test: 87/87 test files passed. npm run build: exit 0 (entry chunk index 1,425.30 kB / 444.00 kB gzip; blight mode chunk 260.13 kB).
@@ -31,8 +31,8 @@ Next up: C2 Ridgeway blockout
 | B4 | Director in the simulator | DONE (PARTIAL) | 6d9f71a | tools/sim.ts --director and director-report; reference/genre/director-sim.md with 100 runs x 3 seeds: median round 46 vs 44/46/45 (within +-1 on 2 of 3 seeds), but 0.1 peaks per 10 min and 0% relax, against targets of 3-6 and 20-35%. Reason: the sim's Hold the Line is ranged and 1-D (player kills at a median 43 m, squad of 24 around them), so the plan's close-fighting intensity sources almost never fire; widening them was tried and put back because intensity would stop meaning danger. Judge in play: F2 must not default the Director on without a phone test |
 | B5 | Director debug overlay | DONE | 94705fb | ?debug&director in Hold the Line: state, intensity, spawn x, music, 60 s strip, what it would send; lazy chunk; reference/genre/B5/director-overlay.png |
 | B6 | Phase B gate | DONE | 99c44f3 | R8 on 94705fb: check 0, 96/96 tests, build, perf 14/14 (worst stand 428k/241), genre:perf 3/3, touch-layout clear, genre:phone 90 s each (hold 399k/206, stand 461k/269, crowd 147k/72). Merged to main |
-| C1 | Holdfast shell | DONE | this commit | src/eras/modern/mode.ts + app.ts + world.ts + survivor.ts: ?mode=holdfast card (Enter Ridgeway / Back), a 160 m ground, the survivor in third person (soldier_2, Walk/Sprint/Idle), phone controls, pause, Back; one Stage and Input. genre:memcheck 5 enter/leave cycles: geometries 2, textures 2, UI nodes 7 every time (reference/genre/memory.json). genre:phone holdfast 30 s: 27k tris / 10 draws, no errors. Entry chunk unchanged (1,442.83 kB), Holdfast a lazy chunk |
-| C2 | Ridgeway blockout | TODO |  |  |
+| C1 | Holdfast shell | DONE | 3c6ce11 | src/eras/modern/mode.ts + app.ts + world.ts + survivor.ts: ?mode=holdfast card (Enter Ridgeway / Back), a 160 m ground, the survivor in third person (soldier_2, Walk/Sprint/Idle), phone controls, pause, Back; one Stage and Input. genre:memcheck 5 enter/leave cycles: geometries 2, textures 2, UI nodes 7 every time (reference/genre/memory.json). genre:phone holdfast 30 s: 27k tris / 10 draws, no errors. Entry chunk unchanged (1,442.83 kB), Holdfast a lazy chunk |
+| C2 | Ridgeway blockout | DONE (PARTIAL) | this commit | reference/genre/RIDGEWAY_LAYOUT.md + src/eras/modern/ridgeway.ts (+test: blocks 40x40 with 10 m roads, 40x30 yard inside the centre, 2 entries per side on roads, every search building's door walkable, roads clear). Code-made placeholder blockout: one merged mesh per block (blockout.ts), search buildings are open rooms with a door facing town, fenced yard with shop, forecourt, car wash; street lamps that glow only with Power, 4 real lights at the yard (none on Low); day/night from the shared clock (lights.ts, ?hour=22). genre:perf holdfast-yard 29k/17, street 29k/20, roof 29k/19, roof Low 29k/19, night 29k/17; memcheck still flat. PARTIAL: no Kenney or Quaternius art yet (the kenney.nl download is refused from here; Tim, see NEEDS below), no interior hiding (rooms are small and roofed), and the day sky is still the night sky (only light and fog change). Also committed ahead: outposts.ts (+test), the C11 rules ridgeway.ts reads block ids from. NEEDS TIM: open kenney.nl/assets/city-kit-commercial, kenney.nl/assets/city-kit-suburban and kenney.nl/assets/city-kit-roads, press Download on each (then 'Continue without donating'), and put the three zip files in tools/incoming/ |
 | C3 | Survivors as data | TODO |  |  |
 | C4 | Jobs and the daily tick | TODO |  |  |
 | C5 | Morale | TODO |  |  |
@@ -88,4 +88,4 @@ Next up: C2 Ridgeway blockout
 | G4 | Balance | TODO |  |  |
 | G5 | Docs | TODO |  |  |
 | G6 | Final gate | TODO |  |  |
-Done: 18/74
+Done: 19/74

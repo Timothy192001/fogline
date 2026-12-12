@@ -1,4 +1,4 @@
-// Holdfast's world (genre plan C1): the ground, the player, the pause menu. Everything made here goes through one
+// Holdfast's world (genre plan C1, C2): the ground, Ridgeway's blockout, the player, the pause menu. Everything made here goes through one
 // Tracker, so leaving frees it all (tools/genre/memcheck.cjs enters and leaves 5 times).
 import * as THREE from 'three'
 import { FpsPlayer } from '../../engine/fps.ts'
@@ -6,6 +6,9 @@ import { makePauseMenu, type PauseMenu } from '../../engine/menu.ts'
 import type { Walkable } from '../../engine/collide.ts'
 import { Tracker } from '../../genre/track.ts'
 import { Survivor } from './survivor.ts'
+import { buildBlockout } from './blockout.ts'
+import { TownLights } from './lights.ts'
+import { timeAt } from '../../genre/clock.ts'
 import type { HoldfastApp } from './app.ts'
 
 /** Tim: the size of the play area (m) and where you start. */
@@ -20,6 +23,9 @@ export class HoldfastWorld {
   readonly pause: PauseMenu
   private hud: HTMLElement
   ready = false
+  readonly lights: TownLights
+  /** Clock seconds (src/genre/clock.ts). Day 1 starts at 09:00; ?hour=22 starts at that hour (screenshots). */
+  clock: number
   /** Perf views (tools/genre/perf.cjs): a fixed camera instead of the third-person one. */
   view: { x: number; y: number; z: number; lx: number; ly: number; lz: number } | null = null
   time = 0
@@ -35,11 +41,12 @@ export class HoldfastWorld {
     ground.rotation.x = -Math.PI / 2
     ground.receiveShadow = true
     this.root.add(ground)
-    // the yard's outline (the fenced lot, 40 x 30 m) until the blockout (Step C2)
-    const yard = t.track(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(40, 0.02, 30)), new THREE.LineBasicMaterial({ color: 0xc8b070 })))
-    yard.position.y = 0.02
-    this.root.add(yard)
-    this.walk = { ground: () => 0, boxes: [], ladders: [], minX: -half + 1, maxX: half - 1, minZ: -half + 1, maxZ: half - 1 }
+    // Ridgeway's placeholder blockout (Step C2): blocks, the fenced yard, roads (ridgeway.ts, blockout.ts)
+    const boxes = buildBlockout(t, this.root)
+    this.lights = new TownLights(app.stage, t, this.root, app.tier)
+    const hour = Number(new URLSearchParams(location.search).get('hour'))
+    this.clock = timeAt(1, hour >= 0 && hour < 24 && new URLSearchParams(location.search).has('hour') ? hour : 9)
+    this.walk = { ground: () => 0, boxes, ladders: [], minX: -half + 1, maxX: half - 1, minZ: -half + 1, maxZ: half - 1 }
     this.player = new FpsPlayer(this.walk)
     this.player.spawn(RIDGEWAY.start.x, RIDGEWAY.start.z, RIDGEWAY.start.yaw)
     const ui = app.host.ui
@@ -58,6 +65,8 @@ export class HoldfastWorld {
 
   update(dt: number): void {
     this.time += dt
+    this.clock += dt
+    this.lights.update(this.clock)
     const input = this.app.input
     const c = input.read(dt)
     if (c.pause && !this.pause.isOpen) { this.pause.open(); input.enabled = false; input.releaseMouse() }
