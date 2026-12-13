@@ -1,10 +1,12 @@
 import './style.css'
 import { Game } from './game/game.ts'
 import { settings } from './engine/settings.ts'
+import { startPadNav } from './engine/padnav.ts'
 
 const canvas = document.querySelector<HTMLCanvasElement>('#view')!
 const ui = document.querySelector<HTMLElement>('#ui')!
 const boot = document.querySelector<HTMLElement>('#boot')!
+startPadNav(ui) // controller menus in every mode
 
 const mode = new URLSearchParams(location.search).get('mode')
 if (mode === 'blight') {

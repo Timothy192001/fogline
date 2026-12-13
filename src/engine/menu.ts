@@ -194,7 +194,10 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
 
 /** The title screen: Play, How to play, Settings, Credits. */
 /** The title screen. Play stays greyed out with a progress readout until `ready()` is called. */
-export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand') => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void; genreCards?: { id: string; title: string; blurb: string; early: boolean }[]; onRecords?: (el: HTMLElement) => void }): { close(): void; progress(f: number): void; ready(): void } {
+/** Tim: Hold the Line's "Start at wave" picker: the highest wave, and the big steps of « ». */
+export const START_WAVE = { max: 40, bigStep: 5 }
+
+export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand', opts?: { startWave: number }) => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void; genreCards?: { id: string; title: string; blurb: string; early: boolean }[]; onRecords?: (el: HTMLElement) => void }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
@@ -219,7 +222,14 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
         ${o.onMode ? (o.genreCards ?? []).map((c) => `<button data-a="mode-genre" data-id="${c.id}" class="mode-card genre"><b>${c.title}</b><span>${c.blurb}${c.early ? ' (early)' : ''}</span></button>`).join('') : ''}
       </div>
       <div class="page mode" hidden>
-        <button data-a="mode-hold" class="big mode-btn">Hold the Line<small>Endless waves, one night. Hold as long as you can.</small></button>
+        <button data-a="mode-hold" class="big mode-btn">Hold the Line<small class="wave-note">Endless waves, one night. Hold as long as you can.</small></button>
+        <div class="start-wave" style="display:flex;gap:6px;align-items:center">
+          <button data-a="wave" data-n="-${START_WAVE.bigStep}" aria-label="${START_WAVE.bigStep} waves earlier" style="min-width:44px">«</button>
+          <button data-a="wave" data-n="-1" aria-label="A wave earlier" style="min-width:44px">‹</button>
+          <span class="wave-label" style="flex:1;text-align:center;font-weight:600">Start at wave 1</span>
+          <button data-a="wave" data-n="1" aria-label="A wave later" style="min-width:44px">›</button>
+          <button data-a="wave" data-n="${START_WAVE.bigStep}" aria-label="${START_WAVE.bigStep} waves later" style="min-width:44px">»</button>
+        </div>
         <button data-a="mode-stand" class="mode-btn">Last Stand<small>A campaign of 14 nights in the line, with a day between. Hold to the last night's Big Push, or blow every nest and hold one more night. ${o.onContinue ? 'Starts a new one: your saved campaign is lost.' : ''}</small></button>
       </div>
       <div class="page how" hidden>${how}
@@ -249,7 +259,13 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
   el.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-a]')?.dataset.a
     if (a === 'play' && !play.disabled) show('mode')
-    if (a === 'mode-hold') { el.remove(); o.onPlay('hold') }
+    if (a === 'mode-hold') { el.remove(); o.onPlay('hold', { startWave }) }
+    if (a === 'wave') {
+      startWave = Math.max(1, Math.min(START_WAVE.max, startWave + Number((e.target as HTMLElement).closest<HTMLElement>('[data-n]')?.dataset.n ?? 0)))
+      el.querySelector('.wave-label')!.textContent = `Start at wave ${startWave}`
+      el.querySelector('.wave-note')!.textContent = startWave === 1 ? 'Endless waves, one night. Hold as long as you can.'
+        : `Straight into wave ${startWave}, with the guns and Pay to match. Doesn't count for your best.`
+    }
     if (a === 'mode-stand') { el.remove(); o.onPlay('stand') }
     if (a === 'continue' && !play.disabled) { el.remove(); o.onContinue?.() }
     if (a === 'how' || a === 'settings' || a === 'credits' || a === 'records') show(a)
@@ -260,6 +276,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
   })
   const play = el.querySelector<HTMLButtonElement>('[data-a=play]')!
   let shown = 0
+  let startWave = 1
   return {
     close: () => el.remove(),
     progress: (f) => {

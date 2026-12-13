@@ -5,7 +5,7 @@ import { GUNS, type GunDef, type GunId } from '../../game/rules/guns.ts'
 import { MELEE, type MeleeDef, type MeleeId } from '../../game/rules/melee.ts'
 import { GRENADES, type GrenadeDef } from '../../game/rules/grenades.ts'
 
-export type ModernGunId = 'pistol' | 'revolver' | 'pump' | 'lever' | 'hunting' | 'carbine' | 'smg' | 'nailgun'
+export type ModernGunId = 'pistol' | 'revolver' | 'pump' | 'lever' | 'hunting' | 'carbine' | 'smg' | 'nailgun' | 'battle' | 'lmg' | 'flamer'
 export type ModernMeleeId = 'crowbar' | 'machete' | 'axe' | 'nailbat'
 export type ModernThrownId = 'pipebomb' | 'molotov' | 'lure'
 
@@ -19,6 +19,11 @@ export const MODERN_GUNS: Record<ModernGunId, { base: GunId; over: Partial<GunDe
   carbine: { base: 'mg', over: { name: 'Semi-auto carbine', mag: 30, spare: 120, interval: 0.14, auto: false, reload: 2.4, feed: 'box', ammo: 'rifle', mobility: 1, damage: { head: 999, torso: 65, limb: 42 }, noise: [120, 0.85] } },
   smg: { base: 'smg', over: { name: 'Compact SMG', mag: 25, spare: 125, interval: 0.07 } },
   nailgun: { base: 'semi', over: { name: 'Nail gun', mag: 20, spare: 60, interval: 0.3, range: 25, damage: { head: 160, torso: 40, limb: 30 }, noise: [12, 0.15], falloff: { start: 8, end: 25, min: 0.4 }, fx: { volume: 0.25, shake: 0.02, flash: 0, smoke: 0, goreRange: 0 } } },
+  // The heavy guns (start-on-a-later-day and the military drops, ARMS_BY_DAY in campaign.ts). pen: how many bodies a
+  // round goes through (high calibre); the flamethrower burns everything in its cone (game/rules/flame.ts).
+  battle: { base: 'rifle', over: { name: 'Battle rifle', mag: 20, spare: 120, interval: 0.1, auto: true, reload: 2.4, feed: 'box', hipSpread: 2.4, adsSpread: 0.5, kick: 0.03, damage: { head: 999, torso: 150, limb: 95 }, pen: 3, noise: [150, 1] } },
+  lmg: { base: 'mg', over: { name: 'Belt-fed MG', mag: 150, spare: 450, interval: 0.07, reload: 4.2, feed: 'box', ammo: 'rifle', damage: { head: 999, torso: 120, limb: 80 }, pen: 2, mobility: 0.85, noise: [160, 1] } },
+  flamer: { base: 'flamer', over: { name: 'Flamethrower', mag: 150, spare: 300 } },
 }
 
 /** Tim: modern melee, on Fogline's swings. nailbat = a combo weapon (bat + nails at a bench). */

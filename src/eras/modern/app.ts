@@ -11,7 +11,9 @@ import { HoldfastWorld } from './world.ts'
 import { HoldfastSound } from './soundui.ts'
 import { GenreSlot } from '../../genre/save.ts'
 import { HOLDFAST_SLOT, type HoldfastSave } from './campaign.ts'
-import { HOLDFAST_DIFFICULTY, type Difficulty } from './swarms.ts'
+import { HOLDFAST_DIFFICULTY, ONSLAUGHT, SWARMS, onslaughtSize, type Difficulty } from './swarms.ts'
+import { ARMS_BY_DAY } from './campaign.ts'
+import { modernGun } from './arms.ts'
 
 /** Tim: the Holdfast card's How to play lines (short). */
 export const HOW_TO_PLAY = [
@@ -20,10 +22,12 @@ export const HOW_TO_PLAY = [
   '<b>Plan</b> (top left) places buildings and upgrades walls; tap a building, tap the ground, Build, then hold USE beside it (or give someone the Builder job).',
   '<b>Roster</b> gives everyone a job, picks a leader and trades. <b>Research</b> unlocks better walls, power, turrets and guns.',
   '<b>At night</b> the dead are faster and Nightrunners hunt in the open: keep to the light. Each dawn the day is saved.',
+  '<b>Start on day</b> drops you into a later day with a seasoned colony and the guns to match, and a swarm every night that grows into the hundreds. The battle rifle, belt-fed MG and flamethrower arrive on days 10, 12 and 14.',
+  '<b>Controller:</b> left stick moves, right stick aims, RT fires, LT aims, X reloads, Y swaps gun, LB uses, RB throws, R3 melee. D-pad and A work the menus, B goes back, View reaches the Plan, Roster and Research buttons.',
 ]
 
 /** Tim: the difficulty a new campaign starts on (the card remembers the last pick while the page is open). */
-export const HOLDFAST_START = { difficulty: 'quiet' as Difficulty }
+export const HOLDFAST_START = { difficulty: 'quiet' as Difficulty, startDay: 1, /** the big steps of the day picker's « » */ bigStep: 5 }
 
 /** Tim: Holdfast's night look (Realism stage 15, B1); anything left out is the WW1 game's (engine/post.ts POST). */
 export const HOLDFAST_POST: Partial<typeof POST> = {
@@ -54,6 +58,8 @@ export class HoldfastApp {
   /** C17: the campaign save (fogline.holdfast.v1). */
   readonly slot: GenreSlot<HoldfastSave>
   private pick: Difficulty = HOLDFAST_START.difficulty
+  /** The day a new campaign starts on (1 = from the beginning). */
+  private startDay = HOLDFAST_START.startDay
   private confirmNew = false
   private how = false
 
@@ -79,11 +85,12 @@ export class HoldfastApp {
       const a = el?.dataset.a
       if (a === 'continue') { const s = this.slot.load(); if (s && !s.over) this.enter({ save: s }) }
       if (a === 'diff' && el?.dataset.d) { this.pick = el.dataset.d as Difficulty; this.confirmNew = false; this.drawCard() }
+      if (a === 'day' && el?.dataset.n) { this.startDay = Math.max(1, Math.min(ONSLAUGHT.maxStartDay, this.startDay + Number(el.dataset.n))); this.confirmNew = false; this.drawCard() }
       if (a === 'new') {
         const s = this.slot.load()
         if (s && !s.over && !this.confirmNew) { this.confirmNew = true; this.drawCard(); return }
         this.slot.wipe(); this.confirmNew = false
-        this.enter({ difficulty: this.pick })
+        this.enter({ difficulty: this.pick, startDay: this.startDay })
       }
       if (a === 'how') { this.how = !this.how; this.drawCard() }
       if (a === 'back') host.quit()
@@ -97,6 +104,9 @@ export class HoldfastApp {
 
   /** The title card: Continue (a saved campaign), or a new one on Quiet, Hard or Dire. */
   private drawCard(): void {
+    // keep the controller's highlight on the button that was pressed (the card is redrawn)
+    const was = document.activeElement as HTMLElement | null
+    const held = was && this.card.contains(was) ? `[data-a="${was.dataset.a ?? ''}"]${was.dataset.d ? `[data-d="${was.dataset.d}"]` : ''}${was.dataset.n ? `[data-n="${was.dataset.n}"]` : ''}` : null
     const s = this.slot.load()
     const live = s && !s.over ? s : null
     const diff = (Object.keys(HOLDFAST_DIFFICULTY) as Difficulty[]).map((d) => `<button data-a="diff" data-d="${d}" aria-pressed="${d === this.pick}" style="flex:1;min-height:44px${d === this.pick ? ';outline:2px solid #e8d8a8' : ''}">${HOLDFAST_DIFFICULTY[d].name}</button>`).join('')
@@ -104,19 +114,37 @@ export class HoldfastApp {
       <div class="main">${live ? `<button class="big" data-a="continue">Continue: day ${live.colony.day}, ${HOLDFAST_DIFFICULTY[live.difficulty].name}</button>` : ''}
       <div style="display:flex;gap:6px" class="genre-diff">${diff}</div>
       <p class="sub" style="margin:2px 0">${this.pick === 'quiet' ? 'Smaller swarms, lighter upkeep.' : this.pick === 'hard' ? 'The town as it is.' : 'Bigger swarms, prowlers from day 5, no radio warnings.'}</p>
-      <button ${live ? '' : 'class="big" '}data-a="new">${this.confirmNew ? 'Tap again: this ends the saved campaign' : `New campaign (${HOLDFAST_DIFFICULTY[this.pick].name})`}</button>
+      <div class="genre-startday" style="display:flex;gap:6px;align-items:center">
+        <button data-a="day" data-n="-${HOLDFAST_START.bigStep}" aria-label="${HOLDFAST_START.bigStep} days earlier" style="min-height:44px;min-width:44px">«</button>
+        <button data-a="day" data-n="-1" aria-label="A day earlier" style="min-height:44px;min-width:44px">‹</button>
+        <span style="flex:1;text-align:center;font-weight:600">Start on day ${this.startDay}</span>
+        <button data-a="day" data-n="1" aria-label="A day later" style="min-height:44px;min-width:44px">›</button>
+        <button data-a="day" data-n="${HOLDFAST_START.bigStep}" aria-label="${HOLDFAST_START.bigStep} days later" style="min-height:44px;min-width:44px">»</button>
+      </div>
+      <p class="sub" style="margin:2px 0">${this.startDay === 1 ? 'From the beginning: one survivor, a pistol, a fence.' : this.dayBlurb()}</p>
+      <button ${live ? '' : 'class="big" '}data-a="new">${this.confirmNew ? 'Tap again: this ends the saved campaign' : `New campaign (${HOLDFAST_DIFFICULTY[this.pick].name}${this.startDay > 1 ? `, day ${this.startDay}` : ''})`}</button>
       <button data-a="how" style="min-height:44px">How to play</button>
       <button data-a="back" style="min-height:44px">Back to Fogline</button></div></section>`
     // How to play takes the card's place while it is open (a sideways phone has no room for both)
     if (this.how) this.card.innerHTML = `<section class="panel menu genre-how" style="max-height:92vh;overflow-y:auto"><h1>Holdfast</h1>
       <div style="text-align:left;font-size:14px;line-height:1.45">${HOW_TO_PLAY.map((l) => `<p style="margin:6px 0">${l}</p>`).join('')}</div>
       <div class="main"><button data-a="how" class="big" style="min-height:44px">Back</button></div></section>`
+    if (held) this.card.querySelector<HTMLElement>(held)?.focus()
+  }
+
+  /** What starting on the picked day means: tonight's swarm, a swarm every night, and the guns you carry. */
+  private dayBlurb(): string {
+    const d = this.startDay
+    const size = Math.round(onslaughtSize(d) * HOLDFAST_DIFFICULTY[this.pick].swarmMul)
+    const heavy = ARMS_BY_DAY.filter((a) => d >= a.day).map((a) => modernGun(a.gun).name.replace(/^./, (c) => c.toLowerCase()))
+    const last = Math.round(onslaughtSize(SWARMS.finalDay) * SWARMS.finalMul * HOLDFAST_DIFFICULTY[this.pick].swarmMul)
+    return `A seasoned colony. A swarm of about ${size} tonight and every night after, growing to ${last} on day 30.${heavy.length ? ` You carry the ${heavy.join(', the ')}.` : ' Heavier guns arrive from day 10.'}`
   }
 
   private onResize = (): void => this.stage.resize()
 
   /** Into Ridgeway: a saved campaign, or a new one (default Hard: the perf and memory checks call enter()). */
-  enter(start: { save?: HoldfastSave; difficulty?: Difficulty } = {}): void {
+  enter(start: { save?: HoldfastSave; difficulty?: Difficulty; startDay?: number } = {}): void {
     if (this.world) return
     this.card.hidden = true
     this.world = new HoldfastWorld(this, start)

@@ -27,6 +27,24 @@ export const HOLDFAST_DIFFICULTY = {
 }
 export type Difficulty = keyof typeof HOLDFAST_DIFFICULTY
 
+/** Tim: starting a campaign on a later day (the Holdfast card's "Start on day"). From the start day on, a swarm comes
+ *  EVERY night, sized size.base + size.perDaySq x day² (Hard; x the difficulty's swarmMul): about 225 on day 14,
+ *  450 on day 20, and the last on day 30 x SWARMS.finalMul. They step out faster (releasePerSize) and more walk at once
+ *  on a computer (maxAliveDesktop; phones keep SWARM_RUN.maxAlive). startHour: the game hour you arrive on the start
+ *  day (night falls at 21:00), arriveHour: when that night's swarm hits. */
+export const ONSLAUGHT = {
+  maxStartDay: 29,
+  size: { base: 12, perDaySq: 1.1 },
+  startHour: 18,
+  arriveHour: 22.5,
+  jitterGameHours: 1.5,
+  releasePerSize: 1 / 80,
+  maxAliveDesktop: 200,
+}
+
+/** A late-start night's swarm size (before the difficulty and nests). */
+export const onslaughtSize = (day: number): number => Math.round(ONSLAUGHT.size.base + ONSLAUGHT.size.perDaySq * day * day)
+
 export type Side = 'N' | 'E' | 'S' | 'W'
 export const SIDES: Side[] = ['N', 'E', 'S', 'W']
 
@@ -43,10 +61,23 @@ export interface Swarm {
 }
 
 /** The whole calendar for one campaign (seeded: the same seed gives the same swarms). `hoursEarlier`: Radio Mast warns sooner. */
-export function swarmCalendar(rnd: () => number, o: { difficulty?: Difficulty; hoursEarlier?: number; nestsDestroyed?: number } = {}): Swarm[] {
+export function swarmCalendar(rnd: () => number, o: { difficulty?: Difficulty; hoursEarlier?: number; nestsDestroyed?: number; startDay?: number } = {}): Swarm[] {
   const d = HOLDFAST_DIFFICULTY[o.difficulty ?? 'hard']
   const nestMul = Math.pow(0.9, o.nestsDestroyed ?? 0)
   const out: Swarm[] = []
+  const start = Math.floor(o.startDay ?? 1)
+  if (start > 1) {
+    // a late start: a swarm every night from the start day to the last
+    for (let day = start, i = 0; day <= SWARMS.finalDay; day++, i++) {
+      const final = day === SWARMS.finalDay
+      const jitter = i === 0 || final ? 0 : (rnd() * 2 - 1) * ONSLAUGHT.jitterGameHours
+      const at = (day - 1) * 24 + ONSLAUGHT.arriveHour + jitter
+      const warn = (final ? SWARMS.finalWarnGameHours : SWARMS.warnGameHours) + (o.hoursEarlier ?? 0)
+      const side = SIDES[Math.floor(rnd() * 4) % 4]
+      out.push({ index: i, day, at, warnAt: at - warn, sides: final ? [...SIDES] : [side], size: Math.round(onslaughtSize(day) * (final ? SWARMS.finalMul : 1) * d.swarmMul * nestMul), final })
+    }
+    return out
+  }
   const days = [...SWARMS.schedule, SWARMS.finalDay]
   days.forEach((day, i) => {
     const final = day === SWARMS.finalDay

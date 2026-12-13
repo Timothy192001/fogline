@@ -10,9 +10,12 @@ import { Morale, moraleEffects, MORALE, type Timed } from './morale.ts'
 import { applyBuildings, moraleFacts, spendBuildPoints, buildingFacts, buildingDay, BUILDING_IDS, type Placed } from './buildings.ts'
 import { newResearch, loadResearch, addPoints, pointsPerDay, type ResearchState, type LeaderId, LEADER_IDS, DEMOTE } from './research.ts'
 import { placeNests, outpostYield, nestsLeft, BLOCK_IDS, type Nest, type BlockId } from './outposts.ts'
-import { swarmCalendar, HOLDFAST_DIFFICULTY, HOLD, holdfastFallen, type Difficulty, type Swarm } from './swarms.ts'
+import { swarmCalendar, HOLDFAST_DIFFICULTY, HOLD, holdfastFallen, ONSLAUGHT, SWARMS, type Difficulty, type Swarm } from './swarms.ts'
 import { RECRUIT } from './recruits.ts'
-import { newKit, loadKit, type Kit } from './kit.ts'
+import { newKit, loadKit, giveGun, MAX_THROWN, type Kit } from './kit.ts'
+import { modernGun, type ModernGunId } from './arms.ts'
+import { RESEARCH, RESEARCH_IDS } from './research.ts'
+import type { WallTier } from './walls.ts'
 
 export interface HoldfastSave {
   seed: number
@@ -40,6 +43,9 @@ export interface HoldfastSave {
   walls: SavedWall[]
   /** C17: tonight's omens (ids), dealt at dawn. */
   omens: string[]
+  /** The day the campaign was started on (the card's "Start on day"; 1 or missing = from the beginning). Later
+   *  starts bring a swarm every night (swarms.ts ONSLAUGHT). */
+  startDay?: number
 }
 
 export interface SavedWall { id: number; tier: string; hp: number; max: number; light: boolean }
@@ -64,21 +70,85 @@ export class Rolls {
   next = (): number => { this.n++; return this.r() }
 }
 
-export function newCampaign(seed: number, difficulty: Difficulty = 'hard'): HoldfastSave {
+/** Tim: the heavy guns. Each arrives at dawn on its day (a military supply drop), in any campaign; a late start
+ *  carries every one whose day has come. */
+export const ARMS_BY_DAY: { day: number; gun: ModernGunId }[] = [
+  { day: 10, gun: 'battle' },
+  { day: 12, gun: 'lmg' },
+  { day: 14, gun: 'flamer' },
+]
+
+/** Tim: what a campaign started on a later day already has (as if you had held out to that day). Stock: base + per
+ *  day. guns: on hand from that day. research: every project of a tier done from that day. walls: the yard's walls
+ *  are this tier from that day (floodlights too from lightsFrom). */
+export const LATE_START = {
+  peoplePerDay: 0.5, maxPeople: 14,
+  /** Standing xp each survivor has per day survived (Resident at 100, Pillar at 300). */
+  xpPerDay: 22,
+  stock: { food: [12, 3], medicine: [4, 1], ammo: [60, 20], materials: [20, 4], fuel: [6, 1.5] } as Record<Supply, [number, number]>,
+  guns: [{ day: 2, guns: ['revolver', 'pump'] }, { day: 4, guns: ['lever', 'hunting'] }, { day: 6, guns: ['carbine', 'smg'] }] as { day: number; guns: ModernGunId[] }[],
+  melee: [{ day: 4, melee: 'machete' }, { day: 8, melee: 'axe' }] as { day: number; melee: Kit['melee'] }[],
+  research: { 1: 4, 2: 9, 3: 15 } as Record<1 | 2 | 3, number>,
+  walls: [{ day: 6, tier: 'sandbag' }, { day: 12, tier: 'barrier' }, { day: 20, tier: 'concrete' }] as { day: number; tier: WallTier }[],
+  lightsFrom: 10,
+}
+
+/** The wall tier the yard starts with on a late start (null = the starting fence). */
+export function lateWallTier(day: number): WallTier | null {
+  let t: WallTier | null = null
+  for (const w of LATE_START.walls) if (day >= w.day) t = w.tier
+  return t
+}
+
+export function newCampaign(seed: number, difficulty: Difficulty = 'hard', startDay = 1): HoldfastSave {
   const r = new Rolls(seed)
   const you = rollSurvivor(r.next)
   you.name = 'You'
   const people = [you]
-  for (let i = 0; i < RECRUIT.startWith; i++) people.push(rollSurvivor(r.next, people.map((p) => p.name)))
+  const day = Math.max(1, Math.min(ONSLAUGHT.maxStartDay, Math.floor(startDay)))
+  const extra = day > 1 ? Math.min(LATE_START.maxPeople - 1 - RECRUIT.startWith, Math.round(day * LATE_START.peoplePerDay)) : 0
+  for (let i = 0; i < RECRUIT.startWith + extra; i++) people.push(rollSurvivor(r.next, people.map((p) => p.name)))
   const nests = placeNests(r.next)
-  return {
+  const s: HoldfastSave = {
     seed, difficulty, rolls: r.n, colony: newColony(people), placed: [], morale: [], research: newResearch(), outposts: [], nests, searched: [],
     leader: null, swarmsHeld: 0, deskHp: HOLD.commandDeskHp, over: null, saved: [], kit: newKit(), sulks: [], walls: [], omens: dealOmens(seed, 1),
   }
+  if (day > 1) startLate(s, day, r)
+  s.rolls = r.n
+  return s
+}
+
+/** Set a new campaign up as if it had held out to `day`: people with standing, full stores, research, guns. */
+function startLate(s: HoldfastSave, day: number, r: Rolls): void {
+  const c = s.colony
+  s.startDay = day
+  c.day = day
+  for (const p of c.people) gainStanding(p, Math.round(LATE_START.xpPerDay * day * (0.6 + 0.8 * r.next())), r.next)
+  for (const k of SUPPLIES) { const [a, b] = LATE_START.stock[k]; c.stock[k] = Math.round(a + b * day) }
+  s.research.done = RESEARCH_IDS.filter((id) => day >= LATE_START.research[RESEARCH[id].tier])
+  const k = s.kit
+  for (const g of LATE_START.guns) if (day >= g.day) for (const id of g.guns) giveGun(k, id)
+  for (const a of ARMS_BY_DAY) if (day >= a.day) giveGun(k, a.gun)
+  for (const m of LATE_START.melee) if (day >= m.day) k.melee = m.melee
+  k.thrown = { pipebomb: Math.min(MAX_THROWN, Math.floor(day / 3)), molotov: Math.min(MAX_THROWN, Math.floor(day / 3)), lure: 2 }
+  k.knives = 3
+  // the heaviest gun to hand first; the swap button goes down the list
+  const order: ModernGunId[] = ['lmg', 'battle', 'flamer', 'carbine', 'smg', 'pump', 'hunting', 'lever', 'revolver', 'pistol', 'nailgun']
+  k.guns = order.filter((g) => k.guns.includes(g))
+  // the swarms you would have held by now (normal calendar), for the end screen
+  s.swarmsHeld = SWARMS.schedule.filter((d) => d < day).length
+  s.omens = dealOmens(s.seed, day)
+}
+
+/** The heavy guns that arrive on `day` (ARMS_BY_DAY), given to the kit; returns the report lines. */
+export function armsDrop(s: HoldfastSave, day: number): string[] {
+  const out: string[] = []
+  for (const a of ARMS_BY_DAY) if (a.day === day && giveGun(s.kit, a.gun)) out.push(`A military supply drop came down by the gate: a ${modernGun(a.gun).name.replace(/^./, (c) => c.toLowerCase())} is yours`)
+  return out
 }
 
 export function calendarOf(s: HoldfastSave): Swarm[] {
-  return swarmCalendar(seeded(s.seed * 7919 + 1), { difficulty: s.difficulty, hoursEarlier: buildingFacts(s.placed).radio ? 4 : 0, nestsDestroyed: s.nests.filter((n) => n.dead).length })
+  return swarmCalendar(seeded(s.seed * 7919 + 1), { difficulty: s.difficulty, hoursEarlier: buildingFacts(s.placed).radio ? 4 : 0, nestsDestroyed: s.nests.filter((n) => n.dead).length, startDay: s.startDay })
 }
 
 /** Dawn: a day passes. Returns the report lines. */
@@ -104,7 +174,7 @@ export function dawn(s: HoldfastSave): string[] {
   // G4: the Command Desk is patched up (a little each dawn, more with the Workshop's and mechanics' repair points)
   s.deskHp = Math.min(HOLD.commandDeskHp, s.deskHp + HOLD.deskMendPerDay + c.repairPts * HOLD.deskPerRepairPt)
   c.repairPts = 0
-  report.push(...report0, ...bd.report)
+  report.push(...report0, ...bd.report, ...armsDrop(s, c.day))
   for (const line of report0) if (/did not come back|turned|starved|died/.test(line)) morale.add('death', line)
   // builders and research
   const built = spendBuildPoints(s.placed, c.buildPts * fx.buildMul)
@@ -209,6 +279,7 @@ export function readSave(raw: unknown): HoldfastSave | null {
     kit: loadKit(o.kit),
     walls: Array.isArray(o.walls) ? o.walls.filter((w) => w && isNum(w.id) && typeof w.tier === 'string' && isNum(w.hp) && isNum(w.max)).map((w) => ({ id: w.id, tier: w.tier, hp: Math.max(0, Math.min(w.hp, w.max)), max: w.max, light: !!w.light })) : [],
     omens: Array.isArray(o.omens) ? o.omens.filter((x): x is string => typeof x === 'string') : [],
+    ...(isNum(o.startDay) && o.startDay > 1 ? { startDay: Math.min(ONSLAUGHT.maxStartDay, Math.floor(o.startDay)) } : {}),
     sulks: Array.isArray(o.sulks) ? o.sulks.filter((x) => x && typeof x.name === 'string' && isNum(x.daysLeft)).map((x) => ({ name: x.name, daysLeft: x.daysLeft })) : [],
   }
 }

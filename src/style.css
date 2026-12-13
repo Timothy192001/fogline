@@ -455,3 +455,7 @@ body.scoping .cross { display: none; }
 .page.records .kit-row button { min-height: 40px; padding: 6px 10px; font-size: 13px; width: auto; }
 .page.records .kit-row button.on { border-color: var(--accent); color: var(--accent); }
 .page.records .kit-row button:disabled { opacity: 0.4; }
+
+/* Controller menus (engine/padnav.ts): the highlighted button, and no mouse pointer over the game while a pad plays */
+.pad-focus { outline: 3px solid #ffd27a !important; outline-offset: 2px; box-shadow: 0 0 0 5px rgba(255, 210, 122, 0.25) !important; }
+body.pad-live #view { cursor: none; }

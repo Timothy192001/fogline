@@ -8,6 +8,8 @@ import { PLAN, camPose, clampCam, pan, pinch, zoomStep, groundHit, useOrtho, typ
 import { HOLDFAST } from './ridgeway.ts'
 import type { Colony } from './colony.ts'
 import type { Tracker } from '../../genre/track.ts'
+import { padFrame } from '../../engine/padnav.ts'
+import { BUTTON } from '../../engine/gamepad.ts'
 
 /** The fixed buildings in the yard that new ones may not overlap (shop, forecourt, car wash). */
 export function fixedRects(): Area[] {
@@ -37,6 +39,9 @@ export interface PlanHost {
   walls?: { tap(x: number, z: number): string | null; act(a: 'upgrade' | 'repair' | 'light'): string }
 }
 
+/** Tim: Plan mode on a controller: how fast a full stick pans (screen px a second) and the triggers zoom. */
+export const PLAN_PAD = { panPx: 700, zoomPerSec: 1.2 }
+
 export class PlanMode {
   active = false
   cam: PlanCam = { x: 0, z: 0, zoom: 1 }
@@ -59,6 +64,8 @@ export class PlanMode {
   private pinchD = 0
   /** A wall piece is picked: the Turn / Build buttons read Upgrade / Repair. */
   wallMode = false
+  /** Controller: the ring in the middle of the screen where X places. */
+  private aim: HTMLElement
 
   constructor(h: PlanHost, t: Tracker) {
     this.h = h
@@ -72,6 +79,11 @@ export class PlanMode {
     this.panel.className = 'genre-plan'
     this.panel.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:6;padding:8px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));background:linear-gradient(transparent,rgba(16,14,12,.92) 30%);color:#efe6d2;font:13px system-ui,sans-serif'
     this.panel.hidden = true
+    this.panel.dataset.padzone = '' // controller: the D-pad and A work these buttons (engine/padnav.ts)
+    this.aim = t.track(document.createElement('div'))
+    this.aim.style.cssText = 'position:fixed;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid #ffd27a;border-radius:50%;box-shadow:0 0 3px #000;pointer-events:none;z-index:5'
+    this.aim.hidden = true
+    h.ui.append(this.aim)
     this.info = document.createElement('div')
     this.info.style.cssText = 'min-height:18px;margin:0 2px 6px;text-shadow:0 1px 2px #000'
     const row = document.createElement('div')
@@ -140,13 +152,14 @@ export class PlanMode {
     this.panel.hidden = false
     this.btn.textContent = 'Back'
     this.h.onToggle(true)
-    this.say('Pick a building, then tap the ground.')
+    this.say(padFrame() ? 'Pick a building (D-pad, A), aim with the left stick, X to place, Build. LT / RT zoom, Y turns, B back.' : 'Pick a building, then tap the ground.')
   }
 
   close(): void {
     if (!this.active) return
     this.active = false
     this.panel.hidden = true
+    this.aim.hidden = true
     this.ghost.visible = false
     this.btn.textContent = 'Plan'
     this.pointers.clear()
@@ -161,7 +174,7 @@ export class PlanMode {
     for (const b of this.panel.querySelectorAll<HTMLElement>('[data-b]')) b.style.borderColor = b.dataset.b === id ? '#e0c070' : '#6a5e48'
     const b = BUILDINGS[id]
     const lock = b.needsLeader && b.needsLeader !== this.h.save.leader?.role ? `needs a ${b.needsLeader} leader` : b.needsResearch && !this.h.save.research.done.includes(b.needsResearch) ? 'needs research' : b.needsPower && !this.h.save.colony.power ? 'needs power' : ''
-    this.say(`${b.name}: ${b.does}.${lock ? ` Not yet: ${lock}.` : ' Tap the ground.'}`)
+    this.say(`${b.name}: ${b.does}.${lock ? ` Not yet: ${lock}.` : padFrame() ? ' Move the ring, press X.' : ' Tap the ground.'}`)
     if (this.ghostAt) this.place(this.ghostAt.x, this.ghostAt.z)
   }
 
@@ -233,7 +246,7 @@ export class PlanMode {
   }
 
   confirm(): boolean {
-    if (!this.selected || !this.ghostAt) { this.say('Pick a building and tap the ground first.'); return false }
+    if (!this.selected || !this.ghostAt) { this.say(padFrame() ? 'Pick a building and place it with X first.' : 'Pick a building and tap the ground first.'); return false }
     const why = this.check(this.selected, this.ghostAt.x, this.ghostAt.z, this.rot)
     if (why) { this.say(`Can't build here: ${why}`); return false }
     const b = BUILDINGS[this.selected], c = this.h.save.colony
@@ -292,6 +305,7 @@ export class PlanMode {
 
   update(dt: number): void {
     if (!this.active) return
+    this.padStep(dt)
     this.tween = Math.min(1, this.tween + dt / PLAN.tweenSec)
     const pose = camPose(this.cam), cam = this.h.camera
     const k = this.tween < 1 ? 1 - Math.pow(1 - this.tween, 3) : 1
@@ -300,6 +314,22 @@ export class PlanMode {
     const o = this.ortho, half = PLAN.orthoPortraitHalfH / this.cam.zoom, asp = innerWidth / Math.max(1, innerHeight)
     o.left = -half * asp; o.right = half * asp; o.top = half; o.bottom = -half
     o.position.copy(cam.position); o.quaternion.copy(cam.quaternion); o.updateProjectionMatrix()
+  }
+
+  /** Controller in Plan mode: the left stick moves the map, the triggers zoom, X places at the ring, Y turns. */
+  private padStep(dt: number): void {
+    const p = padFrame()
+    this.aim.hidden = !p
+    if (!p) return
+    if (p.lx || p.ly) this.cam = pan(this.cam, -p.lx * PLAN_PAD.panPx * dt, -p.ly * PLAN_PAD.panPx * dt, innerHeight, this.h.areas())
+    const z = p.rt - p.lt
+    if (Math.abs(z) > 0.1) this.cam = pinch(this.cam, 100, 100 * (1 + z * PLAN_PAD.zoomPerSec * dt), this.h.areas())
+    if (p.pressed(BUTTON.x)) {
+      const r = this.h.canvas.getBoundingClientRect()
+      const g = this.ray(r.left + r.width / 2, r.top + r.height / 2)
+      if (g) this.tap(g.x, g.z)
+    }
+    if (p.pressed(BUTTON.y)) this.panel.querySelector<HTMLElement>('[data-a="rotate"]')?.click()
   }
 
   private ray(px: number, py: number): { x: number; z: number } | null {
