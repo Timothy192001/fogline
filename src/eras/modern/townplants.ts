@@ -74,7 +74,7 @@ function broadleaf(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(0.2, 0.36, 9, 7).translate(0, 4.5, 0)]
   for (const a of [0.4, 2.5, 4.4]) parts.push(new THREE.CylinderGeometry(0.07, 0.13, 3.2, 5).translate(0, 1.6, 0).rotateZ(0.5).rotateY(a).translate(0, 8.2, 0))
   for (let i = 0; i < 6; i++) {
-    const g = new THREE.IcosahedronGeometry(1.5 + r() * 0.8, 1)
+    const g = new THREE.IcosahedronGeometry(1.5 + r() * 0.8, 0) // 20 triangles a lump: a night silhouette, not a close-up
     const p = g.attributes.position
     for (let k = 0; k < p.count; k++) { const f = 0.85 + r() * 0.3; p.setXYZ(k, p.getX(k) * f, p.getY(k) * f * 0.8, p.getZ(k) * f) }
     const a = r() * 6.28, d = i === 0 ? 0 : 1.4 + r() * 0.8

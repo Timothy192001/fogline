@@ -1755,7 +1755,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
   once, `moonGain` brightens the moon. `EYE` in the same file sets the tone mapper, the exposure for each tone mapper,
   and how strongly and how fast the eye adapts.
 
-## Realism upgrade (claude/realism, Stages 0-14 done and merged)
+## Realism upgrade (claude/realism, Stages 0-15 done and merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1804,6 +1804,9 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
   clothes, shader patterns, steel pieces; loadouts knight / captain / spear / crossbow / archer); `src/blight/watch.ts`
   the Watch (five of the knight's company: Follow / Hold button, fight, go down, get up, call out; the dead pick the
   nearest of knight and Watch). World load stops if Thornwick is left mid-load.
+- Stage 15 (body by body and the night light, mostly Holdfast; plan in BODY_LIGHT_PLAN.md): hands, feet and toes with
+  contact shadows, posture (weight, lean, breath, head look, arms), gun carry, flesh and hair on Holdfast's people,
+  a backpack; post effects, fires, moon and haze, rim light, a wood with grass round Ridgeway, closer camera.
 - Stage 14 (people and motion, all games): thirteen more Rocketbox people (WW1 squad x2, WW1 shamblers x2, modern dead
   x5, modern survivors x4); `engine/body.ts` keeps the stride phase across walk/jog/sprint cross-fades and eases speed changes; squad men
   turn smoothly; `engine/character.ts` `detailReach` keeps light bodies at full detail further out, 4x anisotropic
