@@ -588,3 +588,15 @@ Holdfast memcheck ok.
 Honest limits: a browser game on phones can't match an Unreal Engine 5 trailer: the fire is flame cards, not a
 simulated volume; the trees and grass are cards; there is no real-time global illumination or soft shadows from the
 fire. Skin, hair and clothes are unchanged (Tim: not outfits).
+
+### Stage 17b: from bright day to dark night (Dec 13)
+
+Tim: "have it shifted from bright day to dark night". Before, Holdfast's sky was the night sky all day (only the
+ground light changed, over 45 s at 21:00). Now `eras/modern/daysky.ts` (tested) keys the whole look by game hour:
+night until 04:48, dawn (pink, low sun in the east) at 05:54, full blue day 07:36-17:24, golden hour at 19:24, red
+sunset at 20:36, the night look from 21:36. The sun crosses the sky from east to west (peak 48 degrees at midday)
+and the shadows follow it; the moon takes over below the horizon. lights.ts drives the sky dome, sun, fill, fog
+and lamps from it. Gameplay night (zombies, Nightrunners, sleep) still starts at 21:00 by the clock as before.
+Pictures: `reference/realism/17-video/day-to-night-*.jpg` (06, 09, 13, 18, 19:24, 20:24, 21:12, 23).
+
+Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest breach 285k / 116), memcheck ok.

@@ -334,6 +334,7 @@ export class HoldfastWorld {
     else this.survivor.camera(cam, this.player, this.walk.boxes)
     this.nearLight.update(cam, this.player.pos, Math.max(0, 1 - Math.max(0, this.lights.level)), !!searchRoomAt(this.player.pos.x, this.player.pos.z))
     this.app.stage.follow(this.player.pos)
+    this.lights.placeSun() // the sun (or moon) where the clock puts it
     this.contacts.update(cam, this.walk.ground, this.people())
   }
 
