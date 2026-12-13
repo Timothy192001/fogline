@@ -1,93 +1,93 @@
 {
- "date": "2026-12-12T23:28:58.409Z",
+ "date": "2026-12-13T01:08:53.451Z",
  "cycles": [
   {
    "inside": {
-    "geometries": 161,
-    "textures": 125,
-    "programs": 85,
-    "heapMB": 92.2,
-    "estimateMB": 310.1
+    "geometries": 109,
+    "textures": 71,
+    "programs": 75,
+    "heapMB": 73,
+    "estimateMB": 91.9
    },
    "after": {
     "geometries": 3,
     "textures": 9,
-    "programs": 16,
-    "heapMB": 91.4,
+    "programs": 17,
+    "heapMB": 90.6,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 174,
-    "textures": 152,
-    "programs": 126,
-    "heapMB": 102.5,
-    "estimateMB": 396.9
+    "geometries": 141,
+    "textures": 126,
+    "programs": 92,
+    "heapMB": 92.7,
+    "estimateMB": 161.1
    },
    "after": {
-    "geometries": 2,
-    "textures": 2,
-    "programs": 10,
-    "heapMB": 98.9,
+    "geometries": 3,
+    "textures": 9,
+    "programs": 17,
+    "heapMB": 94.1,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 209,
-    "textures": 226,
-    "programs": 79,
-    "heapMB": 73,
-    "estimateMB": 452.1
+    "geometries": 143,
+    "textures": 136,
+    "programs": 109,
+    "heapMB": 92,
+    "estimateMB": 175.9
    },
    "after": {
     "geometries": 2,
     "textures": 2,
-    "programs": 10,
-    "heapMB": 67.1,
+    "programs": 11,
+    "heapMB": 39.7,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 170,
-    "textures": 145,
-    "programs": 79,
-    "heapMB": 77.8,
-    "estimateMB": 457.2
+    "geometries": 150,
+    "textures": 153,
+    "programs": 87,
+    "heapMB": 72.7,
+    "estimateMB": 162.1
    },
    "after": {
     "geometries": 2,
     "textures": 2,
-    "programs": 10,
-    "heapMB": 71.8,
+    "programs": 11,
+    "heapMB": 43.8,
     "estimateMB": null
    }
   },
   {
    "inside": {
-    "geometries": 170,
-    "textures": 145,
-    "programs": 79,
-    "heapMB": 82.9,
-    "estimateMB": 457.2
+    "geometries": 158,
+    "textures": 173,
+    "programs": 87,
+    "heapMB": 76.8,
+    "estimateMB": 181.1
    },
    "after": {
     "geometries": 2,
     "textures": 2,
-    "programs": 10,
-    "heapMB": 76.7,
+    "programs": 11,
+    "heapMB": 47.9,
     "estimateMB": null
    }
   }
  ],
- "playMs": 45000,
+ "playMs": 20000,
  "before": {
   "geometries": 3,
   "textures": 9,
   "programs": 9,
-  "heapMB": 7.5,
+  "heapMB": 7.9,
   "estimateMB": null
  },
  "ok": true,

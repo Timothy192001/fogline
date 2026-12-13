@@ -37,6 +37,7 @@ import { applyWinter, sweatStep, type WinterUniforms } from './winter.ts'
 import { Grime, GRIME } from './grime.ts'
 import { applyCloth, loadWeaves } from './clothshade.ts'
 import { LOADOUTS } from './kit.ts'
+import { shrinkTextures } from './castload.ts'
 import { ClothSet, clothTier, hangCloth, KNIGHT_CLOTH, measureFit, skirtSpan, windAt } from './cloth.ts'
 import { applyHeadHair, disposeHeadHair, setHairWet, HEAD_HAIR } from './hair.ts'
 import { applyBeard } from './beard.ts'
@@ -49,6 +50,10 @@ import { DeadAI } from './ai.ts'
 import { FireFx } from './firefx.ts'
 import { slide, blocked } from '../engine/collide.ts'
 import { Watch, type WatchMember } from './watch.ts'
+
+/** Step 53: the largest plain texture of the Watch and the dead per tier (0 = as loaded): a phone shows a whole body
+ *  in fewer pixels than that, and the base set's 1k plain maps took phone Medium past 350 MB once the Watch came */
+const PEOPLE_TEX: Record<string, number> = { low: 512, medium: 512, high: 0, ultra: 0 }
 
 export const SHELL = {
   /** How many dead walk at once, where they come from (z), their swing damage and reach. */
@@ -252,7 +257,8 @@ export class World {
     this.watch = new Watch(this.tracker, this.root)
     const castsW = this.shadows.mode === 'csm'
     const patchW = (m: THREE.Object3D) => { this.probes?.apply(m); applyRim(m); this.shadows.setup(m); if (!castsW) m.traverse((o) => { o.castShadow = false }) }
-    await this.watch.load(this.player.pos, this.player.yaw, (c) => { patchW(c.root); this.shadows.blob(c.root) }, { fade: this.app.tier.lodFade, dist: this.app.tier.lod, onNew: patchW }, () => this.gone, Number(new URLSearchParams(location.search).get('watch') ?? 5)) // `&watch=N`: only the first N turn out
+    const shrinkW = PEOPLE_TEX[this.app.tierName] // Step 53: the Watch's plain textures halved on phone tiers (memory)
+    await this.watch.load(this.player.pos, this.player.yaw, (c) => { if (shrinkW) shrinkTextures(c.root, shrinkW); patchW(c.root); this.shadows.blob(c.root) }, { fade: this.app.tier.lodFade, dist: this.app.tier.lod, onNew: patchW }, () => this.gone, Number(new URLSearchParams(location.search).get('watch') ?? 5)) // `&watch=N`: only the first N turn out
     if (this.stop()) return
     for (const m of this.watch.members) if (m.lod) m.lod.casts = castsW
     this.watchUi()
@@ -263,6 +269,7 @@ export class World {
       const d = await Dead.load(id, kind)
       if (this.stop(d.c.root)) return
       this.tracker.add(this.root, d.c.root)
+      if (PEOPLE_TEX[this.app.tierName]) shrinkTextures(d.c.root, PEOPLE_TEX[this.app.tierName]) // Step 53: phone memory
       applySkin(d.c.root, this.app.tierName, { dead: true })
       applyCloth(d.c.root, id, this.app.tierName, weaves)
       applyEyes(d.c.root, this.app.tierName, this.tracker, { dead: true })

@@ -38,7 +38,11 @@ NEEDS PHONE TEST: Medium's 0.2 ms on a real phone CPU.
   split skirt on cloth tiers, plus the free madder skirt and the dark cloak.
 - The Watch put phone Medium at the square over budget (299 draws). Fixed: each figure's rigid steel (helmet,
   pauldrons, couters, poleyns) is one skinned mesh (`mergeRigidSteel` in kit.ts), the Watch's placeholder sword one
-  mesh. Medium now 266k tris / 270 calls at the square (`&watch=0`: 201). Tight: Step 127 should take more.
+  mesh, every stand-in weapon one mesh per material. Medium now 266k tris / 268 calls at the square (`&watch=0`: 201).
+  Tight: Step 127 should take more.
 - High at the square: 1.17M tris / ~900 calls (`&watch=0`: 553; before the merge 558). The Watch draw into the AO
   normal pass and the shadow cascades. Over the plan's ~600 desktop target: left to Step 127 (performance pass)
   with Ultra (already over before this step).
+- Memory: phone Medium's estimate inside Thornwick was 479 MB with the Watch (the base set's 1k plain maps, 5.6 MB
+  each). The Watch's and the dead's big plain textures are halved to 512 at load on Low / Medium (`shrinkTextures`,
+  castload.ts): 236 MB. `&watch=0`: 292 MB before the halving.

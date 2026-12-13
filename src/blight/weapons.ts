@@ -8,6 +8,7 @@
 //          stock), cradle (under a fore-end, not closed over the top), fist (through straps)
 // Loadouts pair a right-hand weapon with what the left hand holds (a shield, a torch, the same spear...).
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 export type GripStyle = 'wrap' | 'hook' | 'trigger' | 'cradle' | 'fist'
 export interface Grip { at: THREE.Vector3; axis: THREE.Vector3; palm: THREE.Vector3; r: number; len: number; style: GripStyle }
@@ -42,6 +43,19 @@ function mats() {
 const cyl = (r: number, l: number, m: THREE.Material, seg = 10) => new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, seg), m)
 const box = (x: number, y: number, z: number, m: THREE.Material) => new THREE.Mesh(new THREE.BoxGeometry(x, y, z), m)
 const put = (g: THREE.Group, o: THREE.Object3D, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o }
+
+/** Step 53: one mesh per material (a sword's blade, guard and pommel are one draw, not three). */
+function mergeByMaterial(g: THREE.Group): void {
+  const by = new Map<THREE.Material, THREE.Mesh[]>()
+  for (const o of g.children) { const m = o as THREE.Mesh; if (m.isMesh && !Array.isArray(m.material)) by.set(m.material, [...(by.get(m.material) ?? []), m]) }
+  for (const [mat, list] of by) {
+    if (list.length < 2) continue
+    const geos = list.map((m) => { m.updateMatrix(); const q = (m.geometry.index ? m.geometry : m.geometry.toNonIndexed()).clone().applyMatrix4(m.matrix); m.geometry.dispose(); m.removeFromParent(); return q })
+    const merged = mergeGeometries(geos.every((q) => q.index) ? geos : geos.map((q) => q.index ? q.toNonIndexed() : q))
+    for (const q of geos) q.dispose()
+    if (merged) g.add(new THREE.Mesh(merged, mat))
+  }
+}
 
 /** Build a stand-in weapon. Every weapon stands along +y, the hand's grip at its origin side. */
 export function buildWeapon(id: WeaponId): Weapon {
@@ -125,6 +139,7 @@ export function buildWeapon(id: WeaponId): Weapon {
       break
     }
   }
+  mergeByMaterial(g)
   g.traverse((o) => { o.castShadow = true })
   return { id, object: g, grips, edge }
 }
