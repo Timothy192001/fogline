@@ -10,14 +10,16 @@ import type { Tracker } from '../../genre/track.ts'
 export const TOWN_FIRES = {
   spots: [
     [-5.2, 17.6, 0.42, true], [5.2, 17.6, 0.42, true], // the gate
-    [-44, -41, 1.25, false], // the car park
-    [43, 44, 1.45, false], // the playing field
+    [-44, -41, 1.7, false], // a burning car in the car park (C4: a big blaze)
+    [43, 44, 2.2, false], // a burning car on the playing field
     [-28.4, 7, 0.42, true], [28.4, -12, 0.42, true], // barrels on the cross roads
   ] as [number, number, number, boolean][],
   flames: 12, smoke: 6, embers: 10,
   /** Light: intensity per size², range per size (m), how many real lights. */
   light: 70, range: 16, lights: 2,
   barrel: { r: 0.29, h: 0.86 },
+  /** C4: a big fire gets more flames, smoke and sparks (per size above 1). */
+  bigMore: 1.6,
   /** B3: the glow in the air round each fire (size m per fire size, strength at night). */
   haze: { size: 5.5, glow: 0.3 },
 }
@@ -52,29 +54,31 @@ export class TownFires {
   constructor(t: Tracker, root: THREE.Object3D, tier: 'low' | 'medium' | 'high') {
     const T = TOWN_FIRES
     const steel = t.track(new THREE.MeshStandardMaterial({ color: 0x5a3a26, roughness: 0.82, metalness: 0.3 }))
-    const charred = t.track(new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.9, emissive: 0x5a1a06, emissiveIntensity: 0.8 }))
+    const charred = t.track(new THREE.MeshStandardMaterial({ color: 0x141210, roughness: 0.75, metalness: 0.4, emissive: 0x5a1a06, emissiveIntensity: 0.12 })) // burnt steel, the faintest glow
     const barrelGeo = t.track(new THREE.CylinderGeometry(T.barrel.r, T.barrel.r * 0.96, T.barrel.h, 14, 1, true))
     barrelGeo.translate(0, T.barrel.h / 2, 0)
     const rimGeo = t.track(new THREE.TorusGeometry(T.barrel.r, 0.018, 4, 16)); rimGeo.rotateX(Math.PI / 2)
-    const logGeo = t.track(new THREE.CylinderGeometry(0.08, 0.11, 1.5, 6))
-    T.spots.forEach(([x, z, size, barrel], i) => {
-      const top = barrel ? T.barrel.h - 0.12 : 0.15
+        T.spots.forEach(([x, z, size, barrel], i) => {
+      const top = barrel ? T.barrel.h - 0.12 : 0.85
       this.fires.push({ p: new THREE.Vector3(x, 0, z), size, top, phase: i * 1.7 })
       if (barrel) {
         const b = new THREE.Mesh(barrelGeo, steel); b.position.set(x, 0, z); b.castShadow = true; b.name = 'fire-barrel'
         for (const y of [0.2, 0.62]) { const r = new THREE.Mesh(rimGeo, steel); r.position.y = y; b.add(r) }
         root.add(b)
-      } else for (let k = 0; k < 5; k++) {
-        const l = new THREE.Mesh(logGeo, charred)
-        l.position.set(x, 0.2, z); l.rotation.set(0, k * 1.26 + i, Math.PI / 2 - 0.5); l.scale.setScalar(size)
-        l.name = 'fire-logs'
-        root.add(l)
+      } else { // C4: a burnt-out car, the fire inside it (shell, cabin, rims), charred and glowing at the seams
+        const car = new THREE.Group(); car.position.set(x, 0, z); car.rotation.y = i * 1.9; car.name = 'fire-car'
+        const part = (w: number, h: number, d: number, px: number, py: number, pz: number): void => { const m = new THREE.Mesh(t.track(new THREE.BoxGeometry(w, h, d)), charred); m.position.set(px, py, pz); m.castShadow = true; car.add(m) }
+        part(4.2, 0.7, 1.8, 0, 0.55, 0); part(2.2, 0.55, 1.6, -0.2, 1.17, 0)
+        for (const [wx, wz] of [[-1.35, 0.9], [1.35, 0.9], [-1.35, -0.9], [1.35, -0.9]]) { const w = new THREE.Mesh(t.track(new THREE.CylinderGeometry(0.33, 0.33, 0.18, 10)), steel); w.rotation.x = Math.PI / 2; w.position.set(wx, 0.33, wz); car.add(w) }
+        root.add(car)
       }
     })
     const n = this.fires.length
-    this.flames = new Quads(n * T.flames, t.track(flameTexture()), true)
-    this.sparks = new Quads(n * T.embers, t.track(flameTexture()), true)
-    this.smoke = new Quads(n * T.smoke, t.track(smokeTexture()), false)
+    const more = (f: Fire): number => f.size > 1 ? Math.round(f.size * T.bigMore) : 1
+    const sum = (k: number): number => this.fires.reduce((a, f) => a + k * more(f), 0)
+    this.flames = new Quads(sum(T.flames), t.track(flameTexture()), true)
+    this.sparks = new Quads(sum(T.embers), t.track(flameTexture()), true)
+    this.smoke = new Quads(sum(T.smoke), t.track(smokeTexture()), false)
     this.haze = new Quads(n, t.track(glowTexture()), false)
     this.haze.mat.blending = THREE.AdditiveBlending
     this.haze.mesh.renderOrder = 1
@@ -83,9 +87,10 @@ export class TownFires {
     const r = (): number => { s = (s * 16807) % 2147483647; return s / 2147483647 }
     this.fires.forEach((f, fi) => {
       const w = f.top > 0.5 ? 0.45 : 1.8 // a barrel's mouth is narrow
-      for (let k = 0; k < T.flames; k++) this.puffs.push({ fire: fi, t: r(), life: 0.6 + r() * 0.5, x: (r() - 0.5) * w * f.size, z: (r() - 0.5) * w * f.size, spin: (r() - 0.5) * 0.5, kind: 0 })
-      for (let k = 0; k < T.smoke; k++) this.puffs.push({ fire: fi, t: r(), life: 5 + r() * 3, x: (r() - 0.5) * f.size, z: (r() - 0.5) * f.size, spin: r() * 6, kind: 1 })
-      for (let k = 0; k < T.embers; k++) this.puffs.push({ fire: fi, t: r(), life: 1.4 + r() * 1.4, x: (r() - 0.5) * w * f.size, z: (r() - 0.5) * w * f.size, spin: r() * 6.28, kind: 2 })
+      const mm = more(f)
+      for (let k = 0; k < T.flames * mm; k++) this.puffs.push({ fire: fi, t: r(), life: 0.6 + r() * 0.5, x: (r() - 0.5) * w * f.size, z: (r() - 0.5) * w * f.size, spin: (r() - 0.5) * 0.5, kind: 0 })
+      for (let k = 0; k < T.smoke * mm; k++) this.puffs.push({ fire: fi, t: r(), life: 5 + r() * 3, x: (r() - 0.5) * f.size, z: (r() - 0.5) * f.size, spin: r() * 6, kind: 1 })
+      for (let k = 0; k < T.embers * mm; k++) this.puffs.push({ fire: fi, t: r(), life: 1.4 + r() * 1.4, x: (r() - 0.5) * w * f.size, z: (r() - 0.5) * w * f.size, spin: r() * 6.28, kind: 2 })
     })
     if (tier !== 'low') for (let i = 0; i < T.lights; i++) {
       const l = new THREE.PointLight(0xff8a3a, 0, T.range, 2)
@@ -113,7 +118,7 @@ export class TownFires {
         this.v.set(f.p.x + p.x * (1 - t * 0.6) + Math.sin(this.time * 3 + p.spin * 9) * 0.08 * t, base + 0.3 * f.size + t * 2.4 * f.size, f.p.z + p.z * (1 - t * 0.6))
         this.m4.compose(this.v, this.q, this.s.set(w, h, 1))
         this.flames.mesh.setMatrixAt(fi, this.m4)
-        this.flames.col.setXYZW(fi, 0.92, 0.5 - t * 0.32, 0.14 - t * 0.12, 0.9 * Math.sin(Math.PI * Math.min(1, t * 1.15))) // deep orange: bloom makes the core white
+        this.flames.col.setXYZW(fi, 0.92, 0.5 - t * 0.32, 0.14 - t * 0.12, (f.size > 1 ? 0.55 : 0.9) * Math.sin(Math.PI * Math.min(1, t * 1.15))) // deep orange; a big fire's tongues thinner so they read apart: bloom makes the core white
         this.flames.spin.setX(fi, p.spin * t)
         fi++
       } else if (p.kind === 1) { // smoke: rises and spreads, leaning downwind, lit from below near the flames
