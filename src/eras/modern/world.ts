@@ -19,7 +19,7 @@ import type { Supply } from './colony.ts'
 import { Crew } from './crew.ts'
 import { applyFlesh, setFleshTier } from '../../game/look-flesh.ts'
 import { applyRim, setRim, RIM } from '../../engine/rim.ts'
-import { TownPlants } from './townplants.ts'
+import { TownPlants, groundMaps } from './townplants.ts'
 import { TownFires } from './townfires.ts'
 import { FootContacts } from '../../engine/contact.ts'
 import type { Character } from '../../engine/character.ts'
@@ -110,7 +110,7 @@ export class HoldfastWorld {
     const t = this.tracker, half = RIDGEWAY.size / 2
     app.stage.scene.add(this.root)
     t.later(() => this.root.removeFromParent())
-    const ground = t.track(new THREE.Mesh(new THREE.PlaneGeometry(RIDGEWAY.size, RIDGEWAY.size), new THREE.MeshStandardMaterial({ color: 0x3a3a34, roughness: 1 }) /* Realism stage 15 (B3): darker paving at night */))
+    const ground = t.track(new THREE.Mesh(new THREE.PlaneGeometry(RIDGEWAY.size, RIDGEWAY.size), new THREE.MeshStandardMaterial({ color: 0x77766e, roughness: 1, ...groundMaps(t, 'ph_asphalt', RIDGEWAY.size, 5) }) /* Realism stage 16 (C1): worn asphalt (Poly Haven, CC0), dark at night */))
     ground.rotation.x = -Math.PI / 2
     ground.receiveShadow = true
     this.root.add(ground)

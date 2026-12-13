@@ -15,8 +15,20 @@ export const TOWN_PLANTS = {
   trees: { wood: 420, field: 12 },
   /** The wood: from the town edge (m from the middle) out to here. */
   woodFrom: 83, woodTo: 150,
-  floor: 0x232a1c,
+  floor: 0x6a7058, // tints the leaf-litter texture (C1)
   wind: 0.12,
+}
+
+/** Realism stage 16 (C1): a tiling Poly Haven (CC0) ground texture pair, `tile` metres a repeat over a plane `size` m wide. */
+export function groundMaps(t: Tracker, name: string, size: number, tile: number): { map: THREE.Texture; normalMap: THREE.Texture } {
+  const L = new THREE.TextureLoader()
+  const one = (file: string, srgb: boolean): THREE.Texture => {
+    const x = t.track(L.load(`./textures/${file}`))
+    x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(size / tile, size / tile); x.anisotropy = 4
+    if (srgb) x.colorSpace = THREE.SRGBColorSpace
+    return x
+  }
+  return { map: one(`${name}_col.jpg`, true), normalMap: one(`${name}_nor.jpg`, false) }
 }
 
 const WIND = { uPlantT: { value: 0 }, uPlantAmp: { value: TOWN_PLANTS.wind } }
@@ -56,40 +68,121 @@ function cards(w: number, h: number): THREE.BufferGeometry {
   return g
 }
 
-/** A tall pine: a long bare trunk and dark tiers high up. */
-function pine(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(0.16, 0.3, 15, 7).translate(0, 7.5, 0)]
-  for (let i = 0; i < 4; i++) parts.push(new THREE.ConeGeometry(2.1 - i * 0.42, 3 - i * 0.35, 8, 1, true).translate(0, 9 + i * 1.55, 0))
-  const g = mergeGeometries(parts.map((p) => p.toNonIndexed()), false)!
+// ---- Realism stage 16 (C2): trees with bark and leaves. A trunk mesh (bark texture) and a foliage mesh (cards
+// painted with leaves or needles, shaded as one rounded crown) per kind: four draw calls for the whole wood. ----
+
+const rnd = (seed: number): (() => number) => { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647 } }
+
+/** Leaves on a card: many small leaves in clusters, several greens. The colour runs under the gaps too (only the
+ *  alpha has the holes), so shrunk copies of it (mipmaps) do not darken the leaves with black from the gaps. */
+function leafTexture(needles: boolean): THREE.Texture {
+  const N = 256
+  const draw = (g: CanvasRenderingContext2D, mask: boolean): void => {
+    const r = rnd(needles ? 5 : 3)
+    const green = (): string => { const k = 0.6 + r() * 0.5; return mask ? '#fff' : `rgb(${Math.round((needles ? 46 : 62) * k)},${Math.round((needles ? 70 : 92) * k)},${Math.round((needles ? 38 : 40) * k)})` }
+    if (needles) { // drooping twigs, each a spine with needles both sides
+      for (let i = 0; i < 44; i++) {
+        const x = 14 + r() * 228, y = 10 + r() * 120, len = 70 + r() * 110, a = Math.PI / 2 + (r() - 0.5) * 0.9
+        g.strokeStyle = green(); g.lineWidth = 1.4
+        for (let k = 0; k < len; k += 3) {
+          const px = x + Math.cos(a) * k, py = y + Math.sin(a) * k, w = 14 * (1 - k / len) + 4
+          g.beginPath(); g.moveTo(px, py); g.lineTo(px - w, py + w * 0.6); g.moveTo(px, py); g.lineTo(px + w, py + w * 0.6); g.stroke()
+        }
+      }
+    } else {
+      for (let cl = 0; cl < 70; cl++) {
+        const cx = 18 + r() * 220, cy = 18 + r() * 220
+        for (let i = 0; i < 18; i++) {
+          const x = cx + (r() - 0.5) * 50, y = cy + (r() - 0.5) * 50, rot = r() * Math.PI
+          g.fillStyle = green(); g.beginPath(); g.ellipse(x, y, 7 + r() * 5, 3 + r() * 2.5, rot, 0, Math.PI * 2); g.fill()
+        }
+      }
+    }
+  }
+  const mk = (): CanvasRenderingContext2D => { const c = document.createElement('canvas'); c.width = c.height = N; return c.getContext('2d', { willReadFrequently: true })! }
+  const col = mk(), msk = mk()
+  col.fillStyle = needles ? 'rgb(36,54,30)' : 'rgb(48,70,32)'; col.fillRect(0, 0, N, N); draw(col, false)
+  msk.fillStyle = '#000'; msk.fillRect(0, 0, N, N); draw(msk, true)
+  const c = col.getImageData(0, 0, N, N).data, m = msk.getImageData(0, 0, N, N).data
+  const out = new Uint8Array(N * N * 4)
+  // stored already linear in a plain RGBA texture: shrinking an sRGB-format data texture (mipmaps) fails on some GPUs
+  const lin = new Uint8Array(256); for (let v = 0; v < 256; v++) lin[v] = Math.round(Math.pow(v / 255, 2.2) * 255)
+  for (let i = 0; i < N * N; i++) { out[i * 4] = lin[c[i * 4]]; out[i * 4 + 1] = lin[c[i * 4 + 1]]; out[i * 4 + 2] = lin[c[i * 4 + 2]]; out[i * 4 + 3] = m[i * 4] }
+  // the smaller copies are made here (the GPU's own can fail on these): colour averaged, and the alpha lifted a
+  // little per level so a far crown keeps its fullness instead of thinning to nothing under the cut-out
+  const mips: { data: Uint8Array; width: number; height: number }[] = [{ data: out, width: N, height: N }]
+  for (let w = N / 2, lv = 1; w >= 1; w /= 2, lv++) {
+    const src = mips[mips.length - 1], sw = src.width, d = new Uint8Array(w * w * 4)
+    for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) for (let ch = 0; ch < 4; ch++) {
+      const at = (xx: number, yy: number): number => src.data[((yy * sw) + xx) * 4 + ch]
+      let v = (at(x * 2, y * 2) + at(x * 2 + 1, y * 2) + at(x * 2, y * 2 + 1) + at(x * 2 + 1, y * 2 + 1)) / 4
+      if (ch === 3) v = Math.min(255, v * (1 + 0.12 * lv))
+      d[(y * w + x) * 4 + ch] = Math.round(v)
+    }
+    mips.push({ data: d, width: w, height: w })
+  }
+  const t = new THREE.DataTexture(out, N, N, THREE.RGBAFormat)
+  t.mipmaps = mips as unknown as THREE.DataTexture['mipmaps']
+  t.anisotropy = 4; t.generateMipmaps = false
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.flipY = false
+  t.needsUpdate = true
+  return t
+}
+
+/** Cards spread through a crown; normals point out from the crown's middle so the mass shades as one round shape. */
+function foliage(r: () => number, blobs: { x: number; y: number; z: number; rad: number }[], cardsPer: number, size: number, droop: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  const mid = new THREE.Vector3(), v = new THREE.Vector3(), n = new THREE.Vector3()
+  for (const b of blobs) mid.add(v.set(b.x, b.y, b.z)).multiplyScalar(1)
+  mid.divideScalar(blobs.length)
+  for (const b of blobs) for (let i = 0; i < cardsPer; i++) {
+    const g = new THREE.PlaneGeometry(size * (0.8 + r() * 0.5), size * (0.8 + r() * 0.5))
+    g.rotateX(-Math.PI / 2 + (r() - 0.5) * 1.6 + droop); g.rotateY(r() * Math.PI * 2)
+    const u = r() * Math.PI * 2, w = Math.acos(2 * r() - 1), d = b.rad * Math.cbrt(r())
+    g.translate(b.x + Math.sin(w) * Math.cos(u) * d, b.y + Math.cos(w) * d * 0.7, b.z + Math.sin(w) * Math.sin(u) * d)
+    parts.push(g)
+  }
+  const g = mergeGeometries(parts, false)!
   for (const p of parts) p.dispose()
-  g.computeVertexNormals()
-  shade(g, (x, y) => Math.hypot(x, 0) < 0.35 && y < 8.6 ? [0.32 + 0.04 * y / 8, 0.27, 0.22] : [0.11 + 0.05 * (y - 8) / 6, 0.17 + 0.07 * (y - 8) / 6, 0.1])
+  const P = g.attributes.position, N = g.attributes.normal
+  let lo = Infinity, hi = -Infinity
+  for (let i = 0; i < P.count; i++) { lo = Math.min(lo, P.getY(i)); hi = Math.max(hi, P.getY(i)) }
+  shade(g, (_x, y) => { const k = (y - lo) / Math.max(0.1, hi - lo); const e = 0.55 + 0.45 * k; return [e, e, e] }) // inner and lower leaves darker
+  for (let i = 0; i < P.count; i++) {
+    n.set(P.getX(i) - mid.x, 0, P.getZ(i) - mid.z).normalize().multiplyScalar(0.8); n.y = 0.9 + (P.getY(i) - mid.y) * 0.15; n.normalize() // mostly up: the shaded side is dim, not black
+    N.setXYZ(i, n.x, n.y, n.z)
+  }
   return g
 }
 
-/** A broadleaf: a straight trunk, a fork and a lumpy crown. */
-function broadleaf(): THREE.BufferGeometry {
-  let s = 41
-  const r = (): number => { s = (s * 16807) % 2147483647; return s / 2147483647 }
-  const parts: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(0.2, 0.36, 9, 7).translate(0, 4.5, 0)]
-  for (const a of [0.4, 2.5, 4.4]) parts.push(new THREE.CylinderGeometry(0.07, 0.13, 3.2, 5).translate(0, 1.6, 0).rotateZ(0.5).rotateY(a).translate(0, 8.2, 0))
-  for (let i = 0; i < 6; i++) {
-    const g = new THREE.IcosahedronGeometry(1.5 + r() * 0.8, 0) // 20 triangles a lump: a night silhouette, not a close-up
-    const p = g.attributes.position
-    for (let k = 0; k < p.count; k++) { const f = 0.85 + r() * 0.3; p.setXYZ(k, p.getX(k) * f, p.getY(k) * f * 0.8, p.getZ(k) * f) }
-    const a = r() * 6.28, d = i === 0 ? 0 : 1.4 + r() * 0.8
-    g.translate(Math.cos(a) * d, 10 + r() * 2.2 + (i === 0 ? 1 : 0), Math.sin(a) * d)
-    parts.push(g)
+function trunk(h: number, r0: number, r1: number, forks: number, r: () => number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(r1, r0, h, 8, 4).translate(0, h / 2, 0)]
+  for (let i = 0; i < forks; i++) {
+    const a = (i / forks) * Math.PI * 2 + r()
+    parts.push(new THREE.CylinderGeometry(r1 * 0.35, r1 * 0.75, 3, 5).translate(0, 1.5, 0).rotateZ(0.55 + r() * 0.3).rotateY(a).translate(0, h * (0.82 + r() * 0.1), 0))
   }
-  const g = mergeGeometries(parts.map((p) => p.index ? p.toNonIndexed() : p), false)!
+  const g = mergeGeometries(parts.map((p) => p.toNonIndexed()), false)!
   for (const p of parts) p.dispose()
-  g.computeVertexNormals()
-  shade(g, (x, y, ) => y < 8.4 && Math.hypot(x, 0) < 0.4 ? [0.34, 0.29, 0.23] : [0.12 + 0.04 * (y - 8) / 5, 0.19 + 0.06 * (y - 8) / 5, 0.09])
+  shade(g, (_x, y) => { const e = 0.55 + 0.45 * Math.min(1, y / 2); return [e, e, e] }) // darker at the foot
   return g
+}
+
+/** A tall pine: a long bare trunk; drooping needle branches in tiers high up. */
+function pineParts(): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
+  const r = rnd(61), blobs: { x: number; y: number; z: number; rad: number }[] = []
+  for (let i = 0; i < 6; i++) blobs.push({ x: 0, y: 8.6 + i * 1.25, z: 0, rad: 2.0 - i * 0.3 })
+  return { wood: trunk(15, 0.3, 0.12, 0, r), leaves: foliage(r, blobs, 12, 2.6, 0.35) }
+}
+
+/** A broadleaf: a straight trunk, a fork and a broad, loose crown of leaf clusters. */
+function broadParts(): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
+  const r = rnd(41), blobs: { x: number; y: number; z: number; rad: number }[] = [{ x: 0, y: 11.2, z: 0, rad: 1.8 }]
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + r() * 0.5, d = 1.6 + r() * 0.8; blobs.push({ x: Math.cos(a) * d, y: 9.8 + r() * 2, z: Math.sin(a) * d, rad: 1.3 + r() * 0.5 }) }
+  return { wood: trunk(10, 0.36, 0.2, 3, r), leaves: foliage(r, blobs, 11, 2.5, 0) }
 }
 
 /** Sway the tops in the wind (instanced; the higher, the more). */
-function sway(m: THREE.Material, stiff: number, flatLit = false): void {
+function sway(m: THREE.Material, stiff: number, flatLit = false, crown = false): void {
   const prev = m.onBeforeCompile
   m.onBeforeCompile = (sh, rr) => {
     prev.call(m, sh, rr)
@@ -104,9 +197,11 @@ function sway(m: THREE.Material, stiff: number, flatLit = false): void {
           transformed.x += w * k; transformed.z += cos(ph * 0.8) * k * 0.5;
         }`)
     // grass: both faces lit as the ground is (a back face would otherwise flip the normal down and go black)
+    // a crown: the card's back face keeps the crown's outward normal (no flip), so leaves light as one mass
+    if (crown) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n  normal = normalize(vNormal);')
     if (flatLit) sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);')
   }
-  m.customProgramCacheKey = () => `town-plant-${stiff}-${flatLit}`
+  m.customProgramCacheKey = () => `town-plant-${stiff}-${flatLit}-${crown}`
 }
 
 export class TownPlants {
@@ -123,7 +218,7 @@ export class TownPlants {
     }
     const half = TOWN.size / 2
     // the forest floor past the town's paving, out to where the fog closes in (no sky showing under its edge)
-    const floor = new THREE.Mesh(t.track(new THREE.PlaneGeometry(1100, 1100)), t.track(new THREE.MeshStandardMaterial({ color: P.floor, roughness: 1 })))
+    const floor = new THREE.Mesh(t.track(new THREE.PlaneGeometry(1100, 1100)), t.track(new THREE.MeshStandardMaterial({ color: P.floor, roughness: 1, ...groundMaps(t, 'ph_leaves', 1100, 3.5) })))
     floor.rotation.x = -Math.PI / 2; floor.position.y = -0.03; floor.receiveShadow = true; floor.name = 'forest-floor'
     root.add(floor)
     // the far treeline: a ring inside the camera's reach with a ragged top, lost in the fog (fog colour by night or day)
@@ -155,17 +250,26 @@ export class TownPlants {
       const x = side ? field.x1 - 2 - r() * 2 : field.x0 + f * (field.x1 - field.x0), z = side ? field.z0 + f * (field.z1 - field.z0) : field.z1 - 2 - r() * 2
       broad.push(at(x, z, r() * 6.28, 0.9, 0.9 + r() * 0.2))
     }
-    const bark = (): THREE.MeshStandardMaterial => t.track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }))
     const inst = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[], cast: boolean): void => {
       if (!list.length) return
       const m = new THREE.InstancedMesh(t.track(geo), mat, list.length)
       list.forEach((x, i) => m.setMatrixAt(i, x))
-      m.computeBoundingSphere(); m.castShadow = cast; m.receiveShadow = true; m.name = name
+      m.computeBoundingSphere(); m.castShadow = cast; m.receiveShadow = !name.endsWith('leaves') && !name.endsWith('needles'); m.name = name
       root.add(m)
     }
-    const pm = bark(), bm = bark(); sway(pm, 0.0012); sway(bm, 0.0016)
-    inst('pines', pine(), pm, pines, tier === 'high')
-    inst('broadleaves', broadleaf(), bm, broad, tier === 'high')
+    const barkMaps = groundMaps(t, 'ph_bark', 1, 1)
+    barkMaps.map.repeat.set(2, 6); barkMaps.normalMap.repeat.set(2, 6)
+    const wood = (stiff: number): THREE.MeshStandardMaterial => { const m = t.track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, color: 0x8a8278, ...barkMaps })); sway(m, stiff); return m }
+    const leafMat = (needles: boolean, stiff: number): THREE.MeshLambertMaterial => { // matte: no moonlit sheen on leaves seen against the sky
+      const m = t.track(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, map: t.track(leafTexture(needles)), alphaTest: 0.5 }))
+      sway(m, stiff, false, true); return m
+    }
+    const cast = tier === 'high'
+    const pp = pineParts(), bp = broadParts()
+    inst('pine-trunks', pp.wood, wood(0.0012), pines, cast)
+    inst('pine-needles', pp.leaves, leafMat(true, 0.0012), pines, cast)
+    inst('broad-trunks', bp.wood, wood(0.0016), broad, cast)
+    inst('broad-leaves', bp.leaves, leafMat(false, 0.0016), broad, cast)
     // grass: the playing field, the verges round each block, and long grass in the wood
     const grass: THREE.Matrix4[] = []
     const tuft = (x: number, z: number, big: number): void => { const k = (0.6 + r() * 0.6) * big; grass.push(at(x, z, r() * 6.28, k, k * (0.7 + r() * 0.7))) }

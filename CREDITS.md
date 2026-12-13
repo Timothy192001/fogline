@@ -26,6 +26,8 @@ Still made by code: the hit-marker ticks (the code-made music drone is now only 
 | `public/textures/ph_mud_*` | https://polyhaven.com/a/brown_mud_02 | Poly Haven | CC0 |
 | `public/textures/ph_planks_*` | https://polyhaven.com/a/weathered_planks | Poly Haven | CC0 |
 | `public/textures/ph_bark_*` | https://polyhaven.com/a/bark_brown_02 | Poly Haven | CC0 |
+| `public/textures/ph_leaves_*` (Holdfast forest floor) | https://polyhaven.com/a/forest_leaves_02 | Poly Haven (Rob Tuytel) | CC0 |
+| `public/textures/ph_asphalt_*` (Holdfast paving) | https://polyhaven.com/a/asphalt_02 | Poly Haven | CC0 |
 | `public/textures/hd_rev_*` (graphics pass) | https://polyhaven.com/a/dark_wooden_planks | Poly Haven | CC0 |
 | `public/textures/hd_sack_*` (graphics pass) | https://polyhaven.com/a/hessian_230 | Poly Haven | CC0 |
 | `public/textures/hd_fmud_*` (graphics pass) | https://polyhaven.com/a/brown_mud_03 | Poly Haven | CC0 |
