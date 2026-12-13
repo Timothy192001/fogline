@@ -160,3 +160,32 @@ export function navPick(from: NavRect, items: readonly NavRect[], dir: NavDir): 
   }
   return best
 }
+
+/** What the controller code shares (input.ts and padnav.ts): the pad in use (its index), and whether the menu
+ *  highlight has the controller right now (the game then ignores the pad's buttons and sticks). */
+export const PAD_SHARE = { last: -1, menu: false }
+
+export interface PadLike {
+  index: number
+  connected: boolean
+  mapping: string
+  timestamp: number
+  buttons: readonly { pressed: boolean; value: number }[]
+}
+
+/**
+ * Which pad to read. A computer can list devices that are not controllers (some headsets, wheels and drivers show up
+ * as a gamepad in the first slot and never press anything), so: a standard pad with a button down right now wins;
+ * else the pad used last (`last`, an index); else the standard pad that reported most recently; else any pad.
+ */
+export function pickPad<T extends PadLike>(pads: readonly (T | null | undefined)[], last: number): T | null {
+  const on = pads.filter((p): p is T => !!p && p.connected)
+  const std = on.filter((p) => p.mapping === 'standard')
+  const pressing = (std.length ? std : on).find((p) => p.buttons.some((b) => b.pressed))
+  if (pressing) return pressing
+  const cur = on.find((p) => p.index === last)
+  if (cur) return cur
+  let best: T | null = null
+  for (const p of std) if (!best || p.timestamp > best.timestamp) best = p
+  return best ?? on[0] ?? null
+}

@@ -157,6 +157,12 @@ const LOAD_ITEMS = 420
 /** ...and how many bytes of models, textures and sound recordings (about 19 + 2.1 MB). */
 const LOAD_BYTES = 21.1e6
 
+/** Tim: Hold the Line started at a later wave: the guns you carry from each wave, and Pay a wave held. */
+export const HOLD_START = {
+  guns: [{ wave: 3, guns: ['semi', 'shotgun'] }, { wave: 6, guns: ['smg', 'mg'] }, { wave: 10, guns: ['scoped', 'flamer'] }, { wave: 15, guns: ['coil'] }] as { wave: number; guns: GunId[] }[],
+  payPerWave: 700,
+}
+
 export class Game {
   readonly stage: Stage
   readonly input: Input
@@ -484,9 +490,24 @@ export class Game {
     })
   }
 
+  /** Hold the Line started at a later wave (the mode screen's picker). */
+  private startWave = 1
+
+  /** Straight into wave `n`: the waves before it count as come and gone, and you have the guns and Pay of a man who
+   *  held them (HOLD_START). */
+  private lateWave(n: number): void {
+    this.horde.wave = n - 1
+    for (const g of HOLD_START.guns) if (n >= g.wave) for (const id of g.guns) this.combat.vm.unlock(id)
+    this.combat.vm.resupply()
+    this.wallet.earn(HOLD_START.payPerWave * (n - 1), 'start')
+    this.combat.hud.setPay(this.wallet.pay)
+    this.combat.hud.banner(`Wave ${n}`, 'Starting late: every gun you would have bought is in the racks', 4)
+  }
+
   /** Leave the title screen and start the fight. */
-  private start(mode: Mode = 'hold', resume = false): void {
+  private start(mode: Mode = 'hold', resume = false, startWave = 1): void {
     this.state.mode = mode
+    this.startWave = mode === 'hold' ? Math.max(1, Math.floor(startWave)) : 1
     if (mode === 'hold') this.state.go(this.horde.inBreak ? 'break' : 'playing')
     this.time = 0
     this.lastHurt = -99
@@ -541,6 +562,7 @@ export class Game {
     this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
     if (mode === 'stand') this.beginCampaign(resume)
+    if (this.startWave > 1) this.lateWave(this.startWave)
     if (mode !== 'endure') this.medalKeeper.newGame(mode, mode === 'stand' && this.campaign ? this.campaign.night - 1 : 0, !resume) // Step 86 (genre lane: Endure's medals come in Phase D)
   }
 
@@ -1362,12 +1384,12 @@ export class Game {
     const qMode = modeFromQuery(location.search)
     const savedCampaign = this.campaignStore.load()
     if (qMode === 'stand') void Promise.allSettled(loads).then(() => this.start('stand', true)) // ?mode=stand: the saved campaign, or a new one (once the squad is in)
-    else if (new URLSearchParams(location.search).has('test') || qMode) this.start('hold')
+    else if (new URLSearchParams(location.search).has('test') || qMode) this.start('hold', false, Number(new URLSearchParams(location.search).get('wave')) || 1) // &wave=14: a late start
     else {
       // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
       // difference between starting a game and standing alone in an empty trench
       const menu = makeMainMenu(this.ui, {
-        onPlay: (m) => this.start(m), best, touch: this.input.touch, onTipsAgain: replayTips,
+        onPlay: (m, opts) => this.start(m, false, opts?.startWave ?? 1), best, touch: this.input.touch, onTipsAgain: replayTips,
         onContinue: savedCampaign ? () => this.start('stand', true) : undefined,
         continueLabel: savedCampaign ? `Continue · Last Stand, night ${savedCampaign.night}` : undefined,
         onMode: (id) => location.assign(`?mode=${id}`), // Blighthold: mode card
@@ -3197,8 +3219,9 @@ export class Game {
     }
     const held = Math.max(0, this.horde.wave - 1)
     const best = gameSave().data.best
-    if (held > best) gameSave().update({ best: held })
-    const note = held > best && best > 0 ? `New best: ${held} waves held (was ${best})` : held > best ? '' : `Your best: ${best} wave${best === 1 ? '' : 's'} held`
+    const late = this.startWave > 1 // a game started at a later wave doesn't count for the best
+    if (held > best && !late) gameSave().update({ best: held })
+    const note = late ? `Started at wave ${this.startWave}` : held > best && best > 0 ? `New best: ${held} waves held (was ${best})` : held > best ? '' : `Your best: ${best} wave${best === 1 ? '' : 's'} held`
     const mins = Math.floor(this.time / 60), secs = Math.floor(this.time % 60)
     const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0
     this.combat.hud.gameOver([

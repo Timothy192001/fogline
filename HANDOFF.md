@@ -1902,3 +1902,28 @@ Things Tim can change easily (genre):
 - src/eras/modern/plan.ts PLAN.zoomStep: how much one tap of Plan mode's + / - buttons zooms.
 - src/eras/modern/balance.ts STEADY: how the balance sim's steady player plays (kill rates, skill spread, what they bring home, recruits, build order, research); npm run genre:sim prints the win rates, reference/genre/balance.md has the results. swarms.ts GUARDS: guards' kills a second and rounds a kill during a swarm; HOLD.deskMendPerDay / deskPerRepairPt: how much of the Command Desk is patched each dawn; SWARMS.size / finalMul (tuned in G4); SWARM_RUN moved here from swarmui.ts. fight.ts FIGHT.roundsPerAmmo: rounds in a unit of ammo (15). siege.ts SIEGE.deskMul: the desk's share of wall damage (0.3).
 - src/eras/modern/app.ts HOW_TO_PLAY: the lines on the Holdfast card's How to play page.
+
+## Controller on PC, start on a later day, heavy guns (Dec 13)
+- **Controller on a computer:** `Input.locked` is now true while a pad is what you play with (`padOn`), so the game is live
+  without capturing the mouse (no "click to play"); the pointer hides over the game (`body.pad-live`). The pad read is
+  `pickPad()` (gamepad.ts, tested): a standard pad pressing a button wins, then the one used last, so a phantom device in
+  slot 0 (some headsets, wheels, drivers) no longer hides the real controller.
+- **Controller menus:** `src/engine/padnav.ts`, started once in main.ts for every mode. The top visible `.overlay` with
+  buttons gets a highlight (`.pad-focus`): D-pad / left stick move it (`navPick`), A presses, B presses the menu's
+  Back / Close / Resume, Menu closes a menu, right stick scrolls, left / right change a slider. The first press on a menu
+  only shows the highlight. In play, View (Share) puts the highlight on the HUD's buttons (Holdfast's Plan, Roster,
+  Research); B or View hands the pad back. A screen with its own pad controls marks its panel `data-padzone` (Holdfast's
+  Plan panel) and reads `padFrame()`; while the highlight is on a zone or the HUD, `PAD_SHARE.menu` makes Input ignore the
+  pad. Plan mode on a pad (`PLAN_PAD` in planui.ts): left stick pans, LT / RT zoom, X places at the ring, Y turns.
+- **Holdfast "Start on day" (1-29):** the card's « ‹ day › » row; `newCampaign(seed, difficulty, startDay)`. A late start
+  (`LATE_START` in campaign.ts) has more people with standing, full stores, research by tier, the guns of its day, walls of
+  its day (`lateWallTier`, applied by `SwarmRun.lateWalls`), and you arrive at `ONSLAUGHT.startHour`. Its calendar
+  (`ONSLAUGHT` in swarms.ts) has a swarm EVERY night to day 30: `12 + 1.1 x day²` on Hard (about 225 on day 14, x1.6 on the
+  last). Big swarms release faster (`releasePerSize`) and up to `maxAliveDesktop` walk at once on a computer (phones keep
+  `SWARM_RUN.maxAlive`). `startDay` is saved. Test: `?mode=holdfast&play&day=14` (Hard).
+- **Heavy guns** (arms.ts): battle rifle (auto, `pen` 3: rounds go through bodies), belt-fed MG (150-round belt, `pen` 2),
+  flamethrower (Fogline's `flamer`: the cone and burning from game/rules/flame.ts, the fire from game/flame.ts). They come by
+  `ARMS_BY_DAY` (campaign.ts: days 10, 12, 14) as a supply drop at dawn in any campaign, or at once on a late start.
+- **Hold the Line "Start at wave" (1-40):** the mode screen's row under Hold the Line (`START_WAVE` in menu.ts). `lateWave()`
+  in game.ts: the horde starts at that wave, guns by `HOLD_START` (game.ts), Pay per wave held; it doesn't count for your
+  best. Test: `?mode=hold&wave=14`.

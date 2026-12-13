@@ -6,7 +6,7 @@ import type { ModernGunId } from './arms.ts'
 
 /** Tim: the sound each gun fires with (any name from src/engine/sfx.ts SFX), and the event sounds. */
 export const HOLDFAST_SOUND = {
-  guns: { pistol: 'semi', revolver: 'pistol', pump: 'shotgun', lever: 'rifle', hunting: 'rifle', carbine: 'rifle', smg: 'smg', nailgun: 'ping' } as Record<ModernGunId, string>,
+  guns: { pistol: 'semi', revolver: 'pistol', pump: 'shotgun', lever: 'rifle', hunting: 'rifle', carbine: 'rifle', smg: 'smg', nailgun: 'ping', battle: 'rifle', lmg: 'mg', flamer: 'whoosh' } as Record<ModernGunId, string>,
   reload: 'mag_out', jam: 'dry', swing: 'swing', meleeHit: 'chop', hit: 'flesh', die: 'zdie', bite: 'zattack',
   screech: 'screech', burst: 'boom', boom: 'boom', fire: 'blaze', throw: 'whoosh', lure: 'ping', turret: 'smg',
   /** A swarm arrives (and the last swarm). Nightrunners shriek when one spots you. */

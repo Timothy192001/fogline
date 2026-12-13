@@ -21,7 +21,7 @@ export async function enterHoldfast(o: ModeHost): Promise<void> {
   o.progress(1)
   const app = new HoldfastApp(o)
   ;(window as unknown as { holdfast: unknown; holdfastReady: boolean }).holdfast = app
-  if (q.has('play')) app.enter()
+  if (q.has('play')) app.enter(q.has('day') ? { difficulty: 'hard', startDay: Number(q.get('day')) || 1 } : {}) // &day=14: a late start
   ;(window as unknown as { holdfastReady: boolean }).holdfastReady = true
   // tools/genre/perf.cjs reads window.genre: ready, stats() and a fixed view
   ;(window as unknown as { genre: unknown }).genre = {

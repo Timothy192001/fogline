@@ -24,11 +24,11 @@ import { TownFires } from './townfires.ts'
 import { FootContacts } from '../../engine/contact.ts'
 import type { Character } from '../../engine/character.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
-import { newCampaign, dawn, omenEffect, type HoldfastSave } from './campaign.ts'
+import { newCampaign, dawn, omenEffect, lateWallTier, LATE_START, type HoldfastSave } from './campaign.ts'
 import { DayScreen } from './dayui.ts'
 import { HOLDFAST_SOUND, type SoundEvent } from './sounds.ts'
 import { alive, type Dead as TownDead } from './deadsim.ts'
-import { HOLDFAST_DIFFICULTY, type Difficulty } from './swarms.ts'
+import { HOLDFAST_DIFFICULTY, ONSLAUGHT, SWARM_RUN, type Difficulty } from './swarms.ts'
 import { nestsLeft } from './outposts.ts'
 import { TownFight } from './townfight.ts'
 import { SwarmRun } from './swarmui.ts'
@@ -105,7 +105,7 @@ export class HoldfastWorld {
 
   readonly app: HoldfastApp
 
-  constructor(app: HoldfastApp, start: { save?: HoldfastSave; difficulty?: Difficulty } = {}) {
+  constructor(app: HoldfastApp, start: { save?: HoldfastSave; difficulty?: Difficulty; startDay?: number } = {}) {
     this.app = app
     const t = this.tracker, half = RIDGEWAY.size / 2
     app.stage.scene.add(this.root)
@@ -123,8 +123,12 @@ export class HoldfastWorld {
     t.later(() => setRim(RIM.strength)) // leave the shared rim as the other games expect it
     const hour = Number(new URLSearchParams(location.search).get('hour'))
     // C17: a loaded campaign starts at its dawn (the day was run and saved then); a new one at 09:00 on day 1
-    this.save = start.save ?? newCampaign(Math.floor(Math.random() * 1e9), start.difficulty ?? 'hard')
-    this.clock = start.save ? timeAt(this.save.colony.day, CLOCK.dayStart) + 1 : timeAt(1, hour >= 0 && hour < 24 && new URLSearchParams(location.search).has('hour') ? hour : 9)
+    this.save = start.save ?? newCampaign(Math.floor(Math.random() * 1e9), start.difficulty ?? 'hard', start.startDay ?? 1)
+    // a late start (the card's "Start on day") arrives in the evening, a few hours before that night's swarm
+    const late = !start.save && (this.save.startDay ?? 1) > 1
+    this.clock = start.save ? timeAt(this.save.colony.day, CLOCK.dayStart) + 1
+      : late ? timeAt(this.save.colony.day, ONSLAUGHT.startHour)
+      : timeAt(1, hour >= 0 && hour < 24 && new URLSearchParams(location.search).has('hour') ? hour : 9)
     this.walk = { ground: () => 0, boxes: [...this.fixedBoxes], ladders: [], minX: -half + 1, maxX: half - 1, minZ: -half + 1, maxZ: half - 1 }
     this.player = new FpsPlayer(this.walk)
     this.player.spawn(RIDGEWAY.start.x, RIDGEWAY.start.z, RIDGEWAY.start.yaw)
@@ -135,7 +139,7 @@ export class HoldfastWorld {
     this.hud = t.track(document.createElement('div'))
     this.hud.className = 'genre-hud'
     this.hud.style.cssText = 'position:fixed;left:50%;top:max(64px,calc(env(safe-area-inset-top) + 54px));transform:translateX(-50%);max-width:80vw;text-align:center;color:#e8e0cc;font:13px system-ui,sans-serif;text-shadow:0 1px 2px #000;pointer-events:none;z-index:4'
-    this.hud.textContent = app.input.touch ? 'Holdfast · left thumb: move · drag right: look' : 'Holdfast · click to play · WASD move · mouse look · Esc: pause'
+    this.hud.textContent = app.input.touch ? 'Holdfast · left thumb: move · drag right: look' : 'Holdfast · click to play (or press A on a controller) · WASD move · mouse look · Esc: pause'
     ui.append(this.hud)
     app.input.showTouch(true)
     this.fight = new TownFight({
@@ -150,8 +154,9 @@ export class HoldfastWorld {
       root: this.root, save: this.save, dead: this.fight.dead, segs: () => this.swarm.siege.segs, rnd: Math.random, say: (l) => this.toast(l),
       safe: (x, z) => this.fight.nearOutpost(x, z),
     }, t)
-    this.swarm = new SwarmRun({ root: this.root, ui, save: this.save, dead: this.fight.dead, rnd: Math.random, say: (l) => this.toast(l), changed: () => this.refreshBoxes() }, t)
+    this.swarm = new SwarmRun({ root: this.root, ui, save: this.save, dead: this.fight.dead, rnd: Math.random, say: (l) => this.toast(l), changed: () => this.refreshBoxes(), maxAlive: app.input.touch ? SWARM_RUN.maxAlive : ONSLAUGHT.maxAliveDesktop }, t)
     this.swarm.loadWalls(this.save.walls)
+    if (late) { const tier = lateWallTier(this.save.colony.day); if (tier) this.swarm.lateWalls(tier, this.save.colony.day >= LATE_START.lightsFrom) }
     this.swarm.skipBefore(this.clock)
     this.plan = new PlanMode({
       camera: app.stage.camera, canvas: app.host.canvas, ui, root: this.root, save: this.save, touch: app.input.touch,
@@ -234,7 +239,11 @@ export class HoldfastWorld {
       quit: () => app.leave(),
     }, t)
     if (this.save.over) this.ended = true
-    void Promise.all([this.survivor.load(t, this.root, modelFor('You')), this.fight.load()]).then(() => { if (!t.disposed) this.ready = true })
+    void Promise.all([this.survivor.load(t, this.root, modelFor('You')), this.fight.load()]).then(() => {
+      if (t.disposed) return
+      this.ready = true
+      if (late) { const sw = this.swarm.next(this.clock); this.toast(`Day ${this.save.colony.day}. ${this.save.colony.people.length} of you, armed to the teeth.${sw ? ` A swarm of about ${sw.size} comes tonight, and every night after.` : ''}`) }
+    })
   }
 
   update(dt: number): void {

@@ -7,7 +7,7 @@
 //          V / middle mouse melee.
 // Phone:   left side = movement stick (push to the edge to sprint), drag the right side to look,
 //          buttons: FIRE (hold), AIM (toggle), RELOAD, JUMP, CROUCH, SWAP.
-import { PAD, PAD_NAMES, actionDown, deadzone, isDown, lookCurve, type PadAction } from './gamepad.ts'
+import { PAD, PAD_NAMES, PAD_SHARE, actionDown, deadzone, isDown, lookCurve, pickPad, type PadAction } from './gamepad.ts'
 import { settings, onSettings } from './settings.ts'
 import { codeTable, keyName, resolveKeys, type KeyAction } from './keymap.ts'
 
@@ -82,6 +82,8 @@ export class Input {
   swapDrag: [number, number] = [0, 0]
   private touchGrenade = false
   private padPrev: boolean[] = []
+  /** A controller is what you play with now (on a computer the game is live without capturing the mouse). */
+  private padOn = false
   private stickEl: HTMLElement | null = null
   private knobEl: HTMLElement | null = null
   readonly touch: boolean
@@ -158,9 +160,9 @@ export class Input {
     return false
   }
 
-  /** Is the mouse captured (desktop)? Phones are always "captured". */
+  /** Is the mouse captured (desktop)? Phones are always "captured", and so is a computer played with a controller. */
   get locked(): boolean {
-    return this.touch || this.forceLive || document.pointerLockElement === this.el
+    return this.touch || this.forceLive || document.pointerLockElement === this.el || this.padOn
   }
 
   releaseMouse(): void {
@@ -204,30 +206,35 @@ export class Input {
       down[7] = (pad.buttons[7]?.value ?? 0) > PAD.trigger
       const pressed = (a: PadAction) => actionDown(down, a) && !actionDown(this.padPrev, a)
       if (down.some((d, i) => d && !this.padPrev[i]) || Math.hypot(pad.axes[0] ?? 0, pad.axes[1] ?? 0, pad.axes[2] ?? 0, pad.axes[3] ?? 0) > 0.5) this.device = 'pad'
-      const [px, py] = deadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0)
-      if (Math.hypot(px, py) > 0) { mx = px; my = -py }
-      if (Math.hypot(px, py) > PAD.sprintAt || actionDown(down, 'sprint')) sprint = true
-      const [rx, ry] = deadzone(pad.axes[2] ?? 0, pad.axes[3] ?? 0)
-      const step = Math.min(dt, PAD.maxDt)
-      lookYaw += Math.sign(rx) * lookCurve(Math.abs(rx)) * PAD.lookYaw * step * MOUSE_RAD * settings.padSensitivity
-      lookPitch += Math.sign(ry) * lookCurve(Math.abs(ry)) * PAD.lookPitch * step * MOUSE_RAD * settings.padSensitivity
-      fire ||= actionDown(down, 'fire')
-      aim ||= actionDown(down, 'aim')
-      firePressed ||= pressed('fire')
-      reload ||= pressed('reload')
-      jump ||= pressed('jump')
-      swap ||= pressed('swap')
-      use ||= pressed('use')
-      useHeld ||= actionDown(down, 'use')
-      melee ||= pressed('melee')
-      shoulder ||= pressed('shoulder')
-      grenade ||= pressed('grenade')
-      grenadeHeld ||= actionDown(down, 'grenade')
-      swapHeld ||= actionDown(down, 'swap')
-      pause ||= pressed('pause')
-      crouchEdge ||= pressed('crouch')
-      this.padPrev = down
+      // the menu highlight has the controller (padnav.ts): the game sees nothing from it this frame
+      if (PAD_SHARE.menu) { this.padPrev = down } else {
+        const [px, py] = deadzone(pad.axes[0] ?? 0, pad.axes[1] ?? 0)
+        if (Math.hypot(px, py) > 0) { mx = px; my = -py }
+        if (Math.hypot(px, py) > PAD.sprintAt || actionDown(down, 'sprint')) sprint = true
+        const [rx, ry] = deadzone(pad.axes[2] ?? 0, pad.axes[3] ?? 0)
+        const step = Math.min(dt, PAD.maxDt)
+        lookYaw += Math.sign(rx) * lookCurve(Math.abs(rx)) * PAD.lookYaw * step * MOUSE_RAD * settings.padSensitivity
+        lookPitch += Math.sign(ry) * lookCurve(Math.abs(ry)) * PAD.lookPitch * step * MOUSE_RAD * settings.padSensitivity
+        fire ||= actionDown(down, 'fire')
+        aim ||= actionDown(down, 'aim')
+        firePressed ||= pressed('fire')
+        reload ||= pressed('reload')
+        jump ||= pressed('jump')
+        swap ||= pressed('swap')
+        use ||= pressed('use')
+        useHeld ||= actionDown(down, 'use')
+        melee ||= pressed('melee')
+        shoulder ||= pressed('shoulder')
+        grenade ||= pressed('grenade')
+        grenadeHeld ||= actionDown(down, 'grenade')
+        swapHeld ||= actionDown(down, 'swap')
+        pause ||= pressed('pause')
+        crouchEdge ||= pressed('crouch')
+        this.padPrev = down
+      }
     }
+    const padOn = !!pad && this.device === 'pad' && !this.touch
+    if (padOn !== this.padOn) { this.padOn = padOn; document.body.classList.toggle('pad-live', padOn) }
     if (crouchEdge) this.crouchOn = !this.crouchOn
     if (sprint && my > 0.3) this.crouchOn = false
     this.lx = 0
@@ -279,9 +286,9 @@ export class Input {
   }
 
   private readPad(): Gamepad | null {
-    const pads = navigator.getGamepads?.() ?? []
-    for (const p of pads) if (p && p.connected) return p
-    return null
+    const p = pickPad(navigator.getGamepads?.() ?? [], PAD_SHARE.last)
+    if (p) PAD_SHARE.last = p.index
+    return p
   }
 
   private onTouch(e: TouchEvent, kind: 'start' | 'move' | 'end'): void {

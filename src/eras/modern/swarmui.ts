@@ -7,7 +7,7 @@
 import * as THREE from 'three'
 import type { Tracker } from '../../genre/track.ts'
 import { CLOCK } from '../../genre/clock.ts'
-import { swarmWarning, prowlersTonight, HOLD, HOLDFAST_DIFFICULTY, SWARM_RUN, GUARDS, guardKills, type Swarm } from './swarms.ts'
+import { swarmWarning, prowlersTonight, HOLD, HOLDFAST_DIFFICULTY, SWARM_RUN, GUARDS, ONSLAUGHT, guardKills, type Swarm } from './swarms.ts'
 import { FIGHT } from './fight.ts'
 export { SWARM_RUN }
 import { newSiege, siegeStep, wallBoxes, openPiles, killedAt, upgradeWall, repairWall, nextTier, bunkStep, doorOf, sleepersPer, SIEGE, type Siege, type WallSeg, type Bunk } from './siege.ts'
@@ -35,6 +35,8 @@ export interface SwarmHost {
   say(line: string): void
   /** The walls changed (a piece broke, was rebuilt or upgraded): refresh the colliders. */
   changed(): void
+  /** How many of a swarm walk at once (default SWARM_RUN.maxAlive; more on a computer). */
+  maxAlive?: number
 }
 
 export class SwarmRun {
@@ -168,10 +170,11 @@ export class SwarmRun {
 
   private release(dt: number): void {
     const c = this.current!
-    const walking = [...c.members].filter(alive).length
-    c.carry += SWARM_RUN.releasePerSec * dt
-    while (c.carry >= 1 && c.queue > 0 && walking + 1 <= SWARM_RUN.maxAlive) {
-      c.carry -= 1; c.queue--
+    let walking = [...c.members].filter(alive).length
+    // big swarms (a late start's) step out of the dark faster
+    c.carry += Math.max(SWARM_RUN.releasePerSec, c.swarm.size * ONSLAUGHT.releasePerSize) * dt
+    while (c.carry >= 1 && c.queue > 0 && walking + 1 <= (this.h.maxAlive ?? SWARM_RUN.maxAlive)) {
+      c.carry -= 1; c.queue--; walking++
       const side = c.swarm.sides[Math.floor(this.h.rnd() * c.swarm.sides.length)]
       const d = this.spawnOne(side, swarmKind(this.h.save.colony.day, this.h.rnd()))
       c.members.add(d)
@@ -235,6 +238,15 @@ export class SwarmRun {
   }
 
   /** C17: the walls as saved (tier, hp, floodlight). */
+  /** A late start: every wall of the yard (not the gate) is `tier` at full strength, floodlights on them if `lights`. */
+  lateWalls(tier: WallSeg['tier'], lights: boolean): void {
+    for (const g of this.siege.segs) {
+      if (g.tier === 'gate') continue
+      g.tier = tier; g.max = WALLS.tiers[tier as keyof typeof WALLS.tiers].hp; g.hp = g.max; g.light = lights
+    }
+    this.drawWalls() // (the world refreshes its colliders once it is built)
+  }
+
   wallsForSave(): SavedWall[] { return this.siege.segs.map((g) => ({ id: g.id, tier: g.tier, hp: g.hp, max: g.max, light: !!g.light })) }
   loadWalls(ws: readonly SavedWall[]): void {
     for (const w of ws) {

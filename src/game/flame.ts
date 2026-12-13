@@ -25,7 +25,7 @@ export class FlameScene {
   /** How brightly burning things light the fog (0..1), for the game to tint it. */
   glow = 0
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Object3D) {
     const tex = flameTexture()
     this.stream = new Quads(STREAM, tex, true)
     this.body = new Quads(BODY, tex, true)
@@ -98,4 +98,16 @@ export class FlameScene {
   }
 
   clear(): void { for (const b of this.bits) b.on = false; this.stream.mesh.count = this.body.mesh.count = 0; this.light.intensity = 0; this.glow = 0 }
+
+  /** Take it out of the scene and free its GPU parts (Holdfast makes one per visit). */
+  dispose(): void {
+    for (const q of [this.stream, this.body]) {
+      q.mesh.removeFromParent()
+      q.mesh.geometry.dispose()
+      for (const u of Object.values(q.mat.uniforms)) if (u.value instanceof THREE.Texture) u.value.dispose()
+      q.mat.dispose()
+    }
+    this.light.removeFromParent()
+    this.light.dispose()
+  }
 }

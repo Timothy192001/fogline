@@ -7,7 +7,9 @@ import type { FpsPlayer } from '../../engine/fps.ts'
 import type { Tracker } from '../../genre/track.ts'
 import type { HeatMap, HeatRoll } from '../../genre/heat.ts'
 import type { CrowdTier } from '../../genre/crowdrules.ts'
-import { modernGun, modernMelee, MODERN_THROWN, lurePulls, molotovBurn, type ModernGunId, type ModernThrownId } from './arms.ts'
+import { modernGun, modernMelee, MODERN_THROWN, MODERN_GUNS, lurePulls, molotovBurn, type ModernGunId, type ModernThrownId } from './arms.ts'
+import { FlameScene } from '../../game/flame.ts'
+import { FLAME, inCone, Burns } from '../../game/rules/flame.ts'
 import { nextGun, pickThrown, fireWear, launch, fly, blast, type Kit, type Flying } from './kit.ts'
 import type { SoundEvent } from './sounds.ts'
 import { KIND_MIX, SPECIAL, pickKind, screechStep, hitShare, grab } from './specials.ts'
@@ -96,6 +98,11 @@ export class TownFight {
   private hitT = 0
   private readonly v = new THREE.Vector3()
   private readonly o = new THREE.Vector3()
+  /** The flamethrower: its fire in the world, who is burning, and when its hiss last sounded. */
+  private flameFx: FlameScene
+  private burns = new Burns<Dead>()
+  private hissT = 0
+  private readonly from = new THREE.Vector3()
 
   private readonly h: FightHost
   private readonly t: Tracker
@@ -122,6 +129,8 @@ export class TownFight {
     this.flash = new THREE.Mesh(t.track(new THREE.SphereGeometry(0.09, 8, 6)), t.track(new THREE.MeshBasicMaterial({ color: 0xffd890 })))
     this.flash.visible = false
     h.root.add(this.flash)
+    this.flameFx = new FlameScene(h.root)
+    t.track({ dispose: () => this.flameFx.dispose() })
     for (const b of h.outposts) this.plantFlag(b)
     // the readout (health, gun), the hurt flash and the aim dot
     this.hud = t.track(document.createElement('div'))
@@ -158,6 +167,15 @@ export class TownFight {
     }
     if (this.nests.update(dt, px, pz) && o.live) dmg += TERRITORY.gasDps * dt
     dmg += this.specials(dt, px, pz, o.live)
+    // the flamethrower's fire: burning dead burn down (and light those they touch)
+    this.hissT -= dt
+    if (this.burns.left.size) {
+      for (const [d, b] of this.burns.update(dt, (q) => (alive(q) ? q : null), this.dead)) if (alive(d) && hurtDead(d, b)) this.killed(d)
+    }
+    const lit: THREE.Vector3[] = []
+    for (const d of this.burns.left.keys()) if (alive(d)) lit.push(new THREE.Vector3(d.x, 0.3 * d.scale, d.z))
+    o.cam.getWorldPosition(this.o)
+    this.flameFx.update(dt, lit, this.o)
     // your gun and fists
     this.sinceAct += dt
     const loaded = tickGunner(this.gunner, def, dt, this.h.colony.stock)
@@ -208,6 +226,7 @@ export class TownFight {
     this.sinceAct = 0
     cam.getWorldPosition(this.o)
     cam.getWorldDirection(this.v)
+    if (def.feed === 'fuel') { this.flame(sv, boxes, px, pz); return }
     sv.hand(this.flash.position).addScaledVector(this.v, 0.35)
     this.flashT = 0.05
     this.h.sound?.('gun')
@@ -215,22 +234,59 @@ export class TownFight {
     const wall = rayBoxes(this.o, this.v, boxes, range)
     const pellets = def.pellets ?? 1
     const spread = (def.hipSpread * Math.PI) / 180
+    // the heavy guns' rounds go through: up to `pen` bodies in a line (only guns that say so in MODERN_GUNS)
+    const pen = Math.max(1, MODERN_GUNS[this.gun].over.pen ?? 1)
     for (let i = 0; i < pellets; i++) {
       const v = this.v.clone()
       if (pellets > 1 || spread > 0) { v.x += (this.h.rnd() - 0.5) * spread; v.y += (this.h.rnd() - 0.5) * spread; v.z += (this.h.rnd() - 0.5) * spread; v.normalize() }
-      const hit = rayDead(this.dead, this.o, v, wall)
-      const nest = this.nests.hit(this.o, v, wall)
-      if (nest && (!hit || nest.t < hit.t)) { this.hurtNest(nest.m.nest, shotDamage(def, 'body', nest.t), nest.m.x, nest.m.z); continue }
-      if (!hit) continue
-      const share = hitShare(hit.d.kind, hit.d.heading, this.o.x, this.o.z, hit.d.x, hit.d.z, hit.part)
-      if (i === 0) this.h.sound?.('hit', hit.d.x, hit.d.z)
-      if (hurtDead(hit.d, shotDamage(def, hit.part, hit.t) * share)) this.killed(hit.d)
-      else this.view.flinch(hit.d)
+      const at = this.o.clone()
+      let left = wall, gone = 0
+      for (let k = 0; k < pen && left > 0; k++) {
+        const hit = rayDead(this.dead, at, v, left)
+        if (k === 0) {
+          const nest = this.nests.hit(this.o, v, wall)
+          if (nest && (!hit || nest.t < hit.t)) { this.hurtNest(nest.m.nest, shotDamage(def, 'body', nest.t), nest.m.x, nest.m.z); break }
+        }
+        if (!hit) break
+        const share = hitShare(hit.d.kind, hit.d.heading, at.x, at.z, hit.d.x, hit.d.z, hit.part)
+        if (i === 0 && k === 0) this.h.sound?.('hit', hit.d.x, hit.d.z)
+        if (hurtDead(hit.d, shotDamage(def, hit.part, gone + hit.t) * share)) this.killed(hit.d)
+        else this.view.flinch(hit.d)
+        const step = hit.t + 0.9 // past this body
+        at.addScaledVector(v, step); left -= step; gone += step
+      }
     }
     // the noise: the dead within earshot come; the heat map warms
     const [radius, loud] = def.noise ?? [60, 0.5]
     hear(this.dead, px, pz, radius * loud)
     this.h.heat.event(def.ammo === 'shell' ? 'shotgun' : def.ammo === 'pistol' ? 'pistol' : 'rifle', px, pz)
+  }
+
+  /** One puff of the flamethrower: fire from your hands along the aim; everything in the cone burns. */
+  private flame(sv: Survivor, boxes: readonly (Rect2 & { top: number })[], px: number, pz: number): void {
+    const def = this.gunDef
+    const dir = this.v
+    sv.hand(this.from).addScaledVector(dir, 0.5)
+    this.flameFx.emit(this.from, dir)
+    const reach = FLAME.range + 2 // a modern tank throws a little further
+    const wall = rayBoxes(this.from, dir, boxes, reach)
+    const p = { x: 0, y: 0, z: 0 }
+    for (const d of this.dead) {
+      if (!alive(d)) continue
+      p.x = d.x; p.y = 1.1 * d.scale; p.z = d.z
+      const t = inCone(this.from, dir, p, Math.min(reach, wall + 0.5), FLAME.cone + 4)
+      if (t < 0) continue
+      this.burns.ignite(d)
+      if (hurtDead(d, FLAME.dps * 1.6 * def.interval)) this.killed(d)
+    }
+    for (const nm of this.nests.list) if (!nm.nest.dead && inCone(this.from, dir, { x: nm.x, y: 1, z: nm.z }, reach + 1.5, FLAME.cone + 8) >= 0) this.hurtNest(nm.nest, FLAME.dps * 2 * def.interval, nm.x, nm.z)
+    if (this.hissT <= 0) {
+      this.hissT = 0.3
+      this.h.sound?.('gun')
+      const [radius, loud] = def.noise ?? [60, 0.6]
+      hear(this.dead, px, pz, radius * loud)
+      this.h.heat.event('rifle', px, pz)
+    }
   }
 
   private blow(px: number, pz: number, heading: number): void {
