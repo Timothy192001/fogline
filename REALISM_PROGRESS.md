@@ -548,3 +548,15 @@ Checks: types clean, 126/126 tests, size ok, WW1 perf all 14 views pass, Holdfas
 207k / 114 on phone Medium; crowd-close flaky the same way on main: a bench timing race), Blighthold memcheck ok
 (`PLAY_MS=45000`, 91 -> 77 MB), Holdfast memcheck ok (no growth over 5 visits), phone controls ok, Blighthold
 playtest no errors (378k / 251, 7.3 ms median).
+
+## Stage 16: a wood at night (Dec 13)
+
+Tim: "a lot closer and better, but get it closer". Part C of `BODY_LIGHT_PLAN.md`, all in Holdfast:
+textured ground (Poly Haven CC0 leaf litter and asphalt), leafy trees with bark (`townplants.ts`: leaf-cluster and
+needle cards, matte, own mipmaps), thick varied grass and ferns, big blazes in burnt-out cars (`townfires.ts`).
+
+Pictures: `reference/realism/16-wood/`.
+
+Checks: types clean, 126/126 tests, size ok, Holdfast perf all 12 views pass (busiest breach 261k / 116 on phone
+Medium), Holdfast memcheck ok, Blighthold memcheck ok, phone controls ok, Blighthold playtest no errors
+(382k / 250, 6.8 ms median), WW1 perf: see below.

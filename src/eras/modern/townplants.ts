@@ -77,7 +77,7 @@ function frondTexture(): THREE.Texture {
 function fernGeo(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
   for (let i = 0; i < 7; i++) {
-    const g = new THREE.PlaneGeometry(0.3, 0.8, 1, 3)
+    const g = new THREE.PlaneGeometry(0.3, 0.8, 1, 2)
     const p = g.attributes.position
     for (let k = 0; k < p.count; k++) { const y = p.getY(k) + 0.4; p.setXYZ(k, p.getX(k), y * 0.95 - y * y * 0.3, -y * 0.3 - y * y * 0.25) } // rising, then arching out
     g.rotateY((i / 7) * Math.PI * 2 + i * 0.4)
@@ -93,7 +93,7 @@ function fernGeo(): THREE.BufferGeometry {
 /** Three crossed cards. */
 function cards(w: number, h: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = []
-  for (let i = 0; i < 3; i++) { const g = new THREE.PlaneGeometry(w, h, 1, 2); g.translate(0, h / 2, 0); g.rotateY(i * Math.PI / 3); parts.push(g) }
+  for (let i = 0; i < 3; i++) { const g = new THREE.PlaneGeometry(w, h, 1, 1); g.translate(0, h / 2, 0); g.rotateY(i * Math.PI / 3); parts.push(g) }
   const g = mergeGeometries(parts, false)!
   for (const p of parts) p.dispose()
   // normals straight up: a tuft is lit like the ground it grows from, not as black cut-outs against it

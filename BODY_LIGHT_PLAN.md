@@ -99,3 +99,12 @@ Each step: build it, look at it close up on a phone-size screen (before / after 
 | B5 Grass and trees | done | townplants.ts: a dark forest floor, ~420 pines and broadleaves round the town (Medium), long swaying grass on the field, verges and in the wood (lit like the ground, so no black cut-outs), and a ragged far treeline inside the camera's reach. One draw call per kind. |
 | B6 Camera | done | Closer and lower over the shoulder (2.4 m; upright phone 2.7 m, was 3.6), the survivor off to the left. |
 | B7 Check | done | Pictures in reference/realism/15-night/. Holdfast perf on phone Medium: busiest view 207k triangles / 114 draws (budget 350k / 220). The crowd bench (crowd-close) sometimes reads all 60 bodies at full detail: a timing race in the bench, the same on main before this stage. |
+
+## Part C: closer still (Stage 16, after Tim: "a lot closer and better, but get it closer")
+
+| Step | State | Notes |
+|---|---|---|
+| C1 Ground | done | Poly Haven (CC0) textures: leaf litter on the forest floor (forest_leaves_02), worn asphalt on the town paving (asphalt_02). |
+| C2 Trees | done | Bark-textured trunks; broadleaf crowns of leaf-cluster cards and pines of drooping needle cards, shaded as one rounded crown; matte (a shiny model put a white moon sheen on leaves seen against the sky). The leaf textures build their own smaller copies: the GPU's mipmaps of an sRGB data texture failed on software GL. |
+| C3 Grass | done | Twice the blades per tuft, ~7,300 tufts on Medium (field, verges, wood), each slightly different in colour; fern clumps in the wood and round the field. Single-row cards to keep the triangle count down. |
+| C4 Big fire | done | The car park and playing-field fires are now big blazes in burnt-out cars: more flames, smoke and sparks for a big fire, thinner tongues so they read apart. |
