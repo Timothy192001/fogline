@@ -11,7 +11,9 @@ import { BLOCKS, blockRect, TOWN } from './ridgeway.ts'
 /** Tim: how much green, per quality tier (multiplier), and where. */
 export const TOWN_PLANTS = {
   tier: { low: 0.35, medium: 1, high: 1.5 } as Record<string, number>,
-  grass: { field: 1700, verge: 900, wood: 2600 },
+  grass: { field: 2800, verge: 1300, wood: 3200 },
+  /** C3: fern clumps in the wood and round the field's edge. */
+  ferns: { wood: 650, field: 160 },
   trees: { wood: 420, field: 12 },
   /** The wood: from the town edge (m from the middle) out to here. */
   woodFrom: 83, woodTo: 150,
@@ -47,13 +49,45 @@ function bladeTexture(): THREE.Texture {
   let s = 9
   const r = (): number => { s = (s * 16807) % 2147483647; return s / 2147483647 }
   g.fillStyle = '#fff'
-  for (let i = 0; i < 46; i++) {
-    const x = 6 + r() * 116, h = 50 + r() * 76, lean = (r() - 0.5) * 34, w = 1.6 + r() * 2.4
+  for (let i = 0; i < 95; i++) { // Realism stage 16 (C3): twice the blades, a fuller tuft
+    const x = 4 + r() * 120, h = 34 + r() * 92, lean = (r() - 0.5) * 34, w = 1.6 + r() * 2.4
     g.beginPath(); g.moveTo(x - w, 128); g.quadraticCurveTo(x + lean * 0.3, 128 - h * 0.5, x + lean, 128 - h); g.quadraticCurveTo(x + lean * 0.3 + w * 0.4, 128 - h * 0.5, x + w, 128); g.fill()
   }
   const t = new THREE.CanvasTexture(c)
   t.anisotropy = 4
   return t
+}
+
+/** Realism stage 16 (C3): a fern frond on a card (alpha): a stem with leaflets that shrink to the tip. */
+function frondTexture(): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 256
+  const g = c.getContext('2d')!
+  g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineWidth = 2
+  g.beginPath(); g.moveTo(32, 256); g.quadraticCurveTo(30, 120, 34, 4); g.stroke()
+  for (let y = 250; y > 10; y -= 7) {
+    const k = Math.sin(((256 - y) / 256) * Math.PI) * 0.85 + 0.15, w = 28 * k
+    for (const sd of [-1, 1]) { g.beginPath(); g.ellipse(32 + sd * w * 0.5, y - 3, w * 0.5, 3.2, sd * -0.35, 0, Math.PI * 2); g.fill() }
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.anisotropy = 4
+  return t
+}
+
+/** A fern clump: fronds arching out from the middle. */
+function fernGeo(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 7; i++) {
+    const g = new THREE.PlaneGeometry(0.3, 0.8, 1, 3)
+    const p = g.attributes.position
+    for (let k = 0; k < p.count; k++) { const y = p.getY(k) + 0.4; p.setXYZ(k, p.getX(k), y * 0.95 - y * y * 0.3, -y * 0.3 - y * y * 0.25) } // rising, then arching out
+    g.rotateY((i / 7) * Math.PI * 2 + i * 0.4)
+    parts.push(g)
+  }
+  const g = mergeGeometries(parts, false)!
+  for (const q of parts) q.dispose()
+  const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0)
+  shade(g, (_x, y) => { const k = Math.min(1, y / 0.5); return [0.07 + 0.12 * k, 0.1 + 0.18 * k, 0.05 + 0.06 * k] }) // darker than grass: ferns grow in shade
+  return g
 }
 
 /** Three crossed cards. */
@@ -250,10 +284,11 @@ export class TownPlants {
       const x = side ? field.x1 - 2 - r() * 2 : field.x0 + f * (field.x1 - field.x0), z = side ? field.z0 + f * (field.z1 - field.z0) : field.z1 - 2 - r() * 2
       broad.push(at(x, z, r() * 6.28, 0.9, 0.9 + r() * 0.2))
     }
-    const inst = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[], cast: boolean): void => {
+    const inst = (name: string, geo: THREE.BufferGeometry, mat: THREE.Material, list: THREE.Matrix4[], cast: boolean, tint = 0): void => {
       if (!list.length) return
       const m = new THREE.InstancedMesh(t.track(geo), mat, list.length)
       list.forEach((x, i) => m.setMatrixAt(i, x))
+      if (tint) { const c = new THREE.Color(); list.forEach((_x, i) => m.setColorAt(i, c.setRGB(1 - tint * r(), 1 - tint * 0.6 * r(), 1 - tint * r() * 1.2))) } // C3: no two tufts quite alike
       m.computeBoundingSphere(); m.castShadow = cast; m.receiveShadow = !name.endsWith('leaves') && !name.endsWith('needles'); m.name = name
       root.add(m)
     }
@@ -288,7 +323,18 @@ export class TownPlants {
     }
     const gm = t.track(new THREE.MeshStandardMaterial({ vertexColors: true, color: 0x8a9a6a, roughness: 1, side: THREE.DoubleSide, alphaMap: t.track(bladeTexture()), alphaTest: 0.45, alphaToCoverage: true }))
     sway(gm, 0.35, true)
-    inst('grass', cards(1.0, 0.7), gm, grass, false)
+    inst('grass', cards(1.0, 0.85), gm, grass, false, 0.45)
+    // ferns in the wood and along the field's edges
+    const ferns: THREE.Matrix4[] = []
+    for (let i = 0; i < Math.round(P.ferns.wood * mul); i++) { const [x, z] = inWood(); const k = 0.8 + r() * 0.7; ferns.push(at(x, z, r() * 6.28, k, k)) }
+    for (let i = 0; i < Math.round(P.ferns.field * mul); i++) {
+      const sd = r() < 0.5, f = r(), d = 0.6 + r() * 2.5
+      const x = sd ? (r() < 0.5 ? field.x0 + d : field.x1 - d) : field.x0 + f * (field.x1 - field.x0), z = sd ? field.z0 + f * (field.z1 - field.z0) : (r() < 0.5 ? field.z0 + d : field.z1 - d)
+      const k = 0.8 + r() * 0.6; ferns.push(at(x, z, r() * 6.28, k, k))
+    }
+    const fm = t.track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide, alphaMap: t.track(frondTexture()), alphaTest: 0.45 }))
+    sway(fm, 0.5, true)
+    inst('ferns', fernGeo(), fm, ferns, false, 0.35)
   }
 
   update(dt: number): void { this.time += dt; WIND.uPlantT.value = this.time }
