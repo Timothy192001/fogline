@@ -1,0 +1,40 @@
+{
+  "source": "Poly Haven (CC0), polyhaven.com",
+  "assets": {
+    "fern_02": {
+      "before": 6232,
+      "after": 1599,
+      "kb": 182
+    },
+    "rock_moss_set_01": {
+      "before": 63127,
+      "after": 2589,
+      "kb": 312
+    },
+    "rock_moss_set_02": {
+      "before": 57647,
+      "after": 2593,
+      "kb": 367
+    },
+    "tree_stump_01": {
+      "before": 41046,
+      "after": 1600,
+      "kb": 496
+    },
+    "dead_tree_trunk": {
+      "before": 101802,
+      "after": 2200,
+      "kb": 369
+    },
+    "dry_branches_medium_01": {
+      "before": 16803,
+      "after": 4321,
+      "kb": 547
+    },
+    "shrub_04": {
+      "before": 27327,
+      "after": 2146,
+      "kb": 272
+    }
+  }
+}

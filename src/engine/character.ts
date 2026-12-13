@@ -60,7 +60,7 @@ export interface Character {
   /** Bones by name (pelvis, spine_01..03, neck_01, Head, upperarm_l, lowerarm_l, hand_l, thigh_l, calf_l, foot_l, ... _r). */
   bones: Map<string, THREE.Bone>
   /** Full, simplified and very simple meshes (the last two only if loaded with { lod: true }). */
-  detail: { high: THREE.SkinnedMesh[]; low: THREE.SkinnedMesh[]; far: THREE.SkinnedMesh[]; level: Detail }
+  detail: { high: THREE.SkinnedMesh[]; low: THREE.SkinnedMesh[]; far: THREE.SkinnedMesh[]; level: Detail; /** settles once the simpler levels have loaded (or failed) */ loaded?: Promise<void> }
 }
 
 export type Detail = 'high' | 'low' | 'far'
@@ -299,8 +299,7 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
     })
   }
   const low: THREE.SkinnedMesh[] = [], far: THREE.SkinnedMesh[] = []
-  void extra(meta.lod, '_lod', low)
-  void extra(meta.far, '_far', far)
+  const loaded = Promise.all([extra(meta.lod, '_lod', low), extra(meta.far, '_far', far)]).then(() => {}, () => {})
   const root = new THREE.Group()
   root.name = meta.id
   root.add(inner)
@@ -308,5 +307,5 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
   const clips = new Map(list.map((c) => [c.name, c] as const))
   const bones = new Map<string, THREE.Bone>()
   inner.traverse((o) => { if ((o as THREE.Bone).isBone) bones.set(o.name, o as THREE.Bone) })
-  return { root, model: inner, clips, meta, material, bones, detail: { high, low, far, level: 'high' } }
+  return { root, model: inner, clips, meta, material, bones, detail: { high, low, far, level: 'high', loaded } }
 }

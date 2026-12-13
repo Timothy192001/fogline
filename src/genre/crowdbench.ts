@@ -128,6 +128,7 @@ export async function runCrowdBench(host: { canvas: HTMLCanvasElement; ui: HTMLE
     stage.follow(stage.camera.position)
     stage.renderer.render(stage.scene, stage.camera)
   }
+  await Promise.all(pool.map((p) => p.c.detail.loaded)) // the simpler bodies too, or a near crowd draws them all at full detail
   for (const p of pool) setDetail(p.c, 'high')
   const onResize = () => stage.resize()
   t.on(window, 'resize', onResize)

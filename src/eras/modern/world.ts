@@ -23,6 +23,7 @@ import { TownPlants, groundMaps } from './townplants.ts'
 import { TownFires } from './townfires.ts'
 import { NearLight } from './nearlight.ts'
 import { GrassCarpet } from './grasscarpet.ts'
+import { TownScans } from './townscans.ts'
 import { FootContacts } from '../../engine/contact.ts'
 import type { Character } from '../../engine/character.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
@@ -77,6 +78,7 @@ export class HoldfastWorld {
   readonly fires: TownFires
   private readonly nearLight: NearLight
   private readonly carpet: GrassCarpet
+  readonly scans: TownScans
   readonly plants: TownPlants
   /** Who you play (Fogline's 'play as someone else'). */
   playing = 'You'
@@ -126,6 +128,7 @@ export class HoldfastWorld {
     this.nearLight = new NearLight(t, this.root, app.tier) // night look: the lit foreground
     this.plants = new TownPlants(t, this.root, app.tier) // Realism stage 15 (B5)
     this.carpet = new GrassCarpet(t, this.root, app.tier, TOWN.size / 2, blockRect(BLOCKS.find((b) => b.id === 'lot-se')!)) // night look: long grass round you
+    this.scans = new TownScans(t, this.root, app.tier) // look-like-the-video step 1: scanned rocks, ferns, logs
     t.later(() => setRim(RIM.strength)) // leave the shared rim as the other games expect it
     const hour = Number(new URLSearchParams(location.search).get('hour'))
     // C17: a loaded campaign starts at its dawn (the day was run and saved then); a new one at 09:00 on day 1
@@ -335,6 +338,7 @@ export class HoldfastWorld {
     this.nearLight.update(cam, this.player.pos, Math.max(0, 1 - Math.max(0, this.lights.level)), !!searchRoomAt(this.player.pos.x, this.player.pos.z))
     this.app.stage.follow(this.player.pos)
     this.lights.placeSun() // the sun (or moon) where the clock puts it
+    this.scans.update(this.renderCamera)
     this.contacts.update(cam, this.walk.ground, this.people())
   }
 

@@ -30,6 +30,8 @@ export const DEAD_LOOK = {
   keep: { riot: 2, bloater: 2, crawler: 2 },
   cards: ['mod_dead_jeans', 'mod_dead_hoodie', 'mod_dead_jogger', 'mod_riot_1'],
   maxCards: 220,
+  /** at most this many of the near dead at full detail (the nearest); the rest use their simpler bodies */
+  maxHigh: { low: 6, medium: 10, high: 24 } as Record<string, number>,
   url: (id: string) => `./eras/modern/models/${id}.json`,
 }
 export type BodyGroup = 'civ' | 'riot' | 'bloater' | 'crawler'
@@ -62,6 +64,8 @@ export class DeadView {
     for (let i = 0; plan.length < cap; i++) plan.push(['civ', DEAD_LOOK.bodies.civ[i % DEAD_LOOK.bodies.civ.length]])
     const spare = new Map(bake.map((c, i) => [DEAD_LOOK.cards[i], c]))
     const made = await Promise.all(plan.map(([, id]) => { const c = spare.get(id); if (c) { spare.delete(id); return Promise.resolve(c) } return load(id) }))
+    // the simpler bodies too, before the fight starts: a crowd that arrives before them draws every body at full detail
+    await Promise.all(made.map((c) => c.detail.loaded))
     if (this.t.disposed) return
     for (const c of spare.values()) c.root.removeFromParent()
     made.forEach((c, i) => {
@@ -103,6 +107,13 @@ export class DeadView {
       s.body.mixer.stopAllAction(); s.body.current = ''
       if (!alive(d)) { s.body.playOnce('Death01', 0, 1); s.died = true }
     }
+    // at most DEAD_LOOK.maxHigh[tier] bodies at full detail, the nearest: a crowd pressed round you (a breach) would
+    // otherwise draw forty full bodies at once, past the phone budget
+    const near: { s: Slot; d: number }[] = []
+    for (const s of this.slots) if (s.d) near.push({ s, d: (s.d.x - cam.position.x) ** 2 + (s.d.z - cam.position.z) ** 2 })
+    near.sort((a, b) => a.d - b.d)
+    const capHigh = DEAD_LOOK.maxHigh[this.tier] ?? 12
+    const rank = new Map(near.map((x, i) => [x.s, i] as const))
     for (const s of this.slots) {
       const d = s.d
       if (!d) continue
@@ -132,6 +143,7 @@ export class DeadView {
       if (alive(d) && (this.screams.get(d.uid) ?? 0) > 0) howlPose(s.body, this.time, Math.min(1, this.screams.get(d.uid)! / 0.3))
       const [n, f] = CROWD_LOOK.detail[this.tier]
       updateDetail(s.c, cam, n, f)
+      if (s.c.detail.level === 'high' && (rank.get(s) ?? 0) >= capHigh) setDetail(s.c, 'low')
       // Realism stage 15 (A1 hands): grasping claws as they come, hooked open in a swing, slack once dead
       const shape = !alive(d) ? 'limp' : d.swing > 0 || d.kind === 'crawler' ? 'grab' : 'claw'
       poseHands(s.body, dt, Math.hypot(d.x - cam.position.x, d.z - cam.position.z), shape)

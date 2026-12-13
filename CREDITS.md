@@ -27,6 +27,13 @@ Still made by code: the hit-marker ticks (the code-made music drone is now only 
 | `public/textures/ph_planks_*` | https://polyhaven.com/a/weathered_planks | Poly Haven | CC0 |
 | `public/textures/ph_bark_*` | https://polyhaven.com/a/bark_brown_02 | Poly Haven | CC0 |
 | `public/textures/ph_leaves_*` (Holdfast forest floor) | https://polyhaven.com/a/forest_leaves_02 | Poly Haven (Rob Tuytel) | CC0 |
+| `public/eras/modern/scans/fern_02.glb` (Holdfast wood, slimmed) | https://polyhaven.com/a/fern_02 | Poly Haven | CC0 |
+| `public/eras/modern/scans/rock_moss_set_01.glb` (Holdfast wood, slimmed) | https://polyhaven.com/a/rock_moss_set_01 | Poly Haven | CC0 |
+| `public/eras/modern/scans/rock_moss_set_02.glb` (Holdfast wood, slimmed) | https://polyhaven.com/a/rock_moss_set_02 | Poly Haven | CC0 |
+| `public/eras/modern/scans/tree_stump_01.glb` (Holdfast wood, slimmed) | https://polyhaven.com/a/tree_stump_01 | Poly Haven | CC0 |
+| `public/eras/modern/scans/dead_tree_trunk.glb` (Holdfast wood, slimmed) | https://polyhaven.com/a/dead_tree_trunk | Poly Haven | CC0 |
+| `public/eras/modern/scans/dry_branches_medium_01.glb` (Holdfast wood, slimmed) | https://polyhaven.com/a/dry_branches_medium_01 | Poly Haven | CC0 |
+| `public/eras/modern/scans/shrub_04.glb` (Holdfast wood, slimmed) | https://polyhaven.com/a/shrub_04 | Poly Haven | CC0 |
 | `public/textures/ph_asphalt_*` (Holdfast paving) | https://polyhaven.com/a/asphalt_02 | Poly Haven | CC0 |
 | `public/textures/hd_rev_*` (graphics pass) | https://polyhaven.com/a/dark_wooden_planks | Poly Haven | CC0 |
 | `public/textures/hd_sack_*` (graphics pass) | https://polyhaven.com/a/hessian_230 | Poly Haven | CC0 |

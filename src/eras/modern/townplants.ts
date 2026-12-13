@@ -11,9 +11,9 @@ import { BLOCKS, blockRect, TOWN } from './ridgeway.ts'
 /** Tim: how much green, per quality tier (multiplier), and where. */
 export const TOWN_PLANTS = {
   tier: { low: 0.35, medium: 1, high: 1.5 } as Record<string, number>,
-  grass: { field: 2800, verge: 1300, wood: 3200 },
+  grass: { field: 2800, verge: 1300, wood: 1600 } /* step 1: fewer card tufts in the wood; scanned ferns and rocks there now */,
   /** C3: fern clumps in the wood and round the field's edge. */
-  ferns: { wood: 420, field: 120 },
+  ferns: { wood: 140, field: 120 },
   trees: { wood: 420, field: 12 },
   /** The wood: from the town edge (m from the middle) out to here. */
   woodFrom: 83, woodTo: 150,
@@ -226,7 +226,7 @@ function broadParts(): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometr
 }
 
 /** Sway the tops in the wind (instanced; the higher, the more). */
-function sway(m: THREE.Material, stiff: number, flatLit = false, crown = false): void {
+export function sway(m: THREE.Material, stiff: number, flatLit = false, crown = false): void {
   const prev = m.onBeforeCompile
   m.onBeforeCompile = (sh, rr) => {
     prev.call(m, sh, rr)

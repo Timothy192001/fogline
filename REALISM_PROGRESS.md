@@ -600,3 +600,11 @@ and lamps from it. Gameplay night (zombies, Nightrunners, sleep) still starts at
 Pictures: `reference/realism/17-video/day-to-night-*.jpg` (06, 09, 13, 18, 19:24, 20:24, 21:12, 23).
 
 Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest breach 285k / 116), memcheck ok.
+
+## Stage 18: real scanned forest floor (Dec 13) — step 1 of 6 toward the video
+
+- **Scans:** 7 Poly Haven (CC0) photo scans in the wood: ferns, two sets of mossy rocks, a stump, a fallen dead trunk, dry branches, a shrub. `tools/forge/scans/scans.mjs` downloads the 1k glTFs and simplifies them to 1.6–4.3k triangles each (from up to 100k). It also shrinks the textures (colour 1024, others 512). Output: `public/eras/modern/scans/`, 2.6 MB in all.
+- **Placing (`townscans.ts`):** a fixed scatter of spots per piece through the wood. Only the nearest ones in front of the camera are drawn, re-picked as you move or turn, one instanced mesh per piece (13 draw calls). There are none in town, and none on Low. Medium draws 70% of the reach and count. Ferns and shrubs sway in the wind. Settings are in `TOWN_SCANS`; the pure helpers are in `scanspots.ts` (tested).
+- **Ground:** the long grass round you now grows in patches inside the wood (glades), with bare leaf litter, ferns and rocks between. There is still a full verge 4 m deep at the wood's edge (`GRASS_CARPET.patch/verge`). There are fewer card tufts and card ferns in the wood (the scans replace them close up).
+- **Perf fix found on the way:** when a swarm arrived before the zombies' simpler models had loaded, every body was drawn at full detail. This took holdfast-breach to about 480k triangles, and current main has it too. Now the dead pool and the crowd bench wait for the simpler bodies before play starts (`detail.loaded`). At most `DEAD_LOOK.maxHigh` of the near dead (Medium: 10) are drawn at full detail. Busiest view is now about 270k / 350k.
+- **Pictures:** reference/realism/18-scans/.

@@ -15,6 +15,10 @@ export const GRASS_CARPET = {
   full: 0.55,
   tuft: { w: 0.62, h: 0.75 },
   wind: 0.16,
+  /** Step 1: in the wood, grass only in patches: noise above patch[0]..patch[1] (0–1), noise cells 1/patchScale m. */
+  patch: [0.4, 0.75], patchScale: 0.08,
+  /** ...past a full verge this many m deep at the wood's edge. */
+  verge: 4,
 }
 
 /** Long thin blades on a card (alpha). */
@@ -61,7 +65,12 @@ export class GrassCarpet {
       Object.assign(sh.uniforms, this.u)
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
         uniform vec2 uCenter; uniform float uT;
-        vec2 carpetShift;`)
+        vec2 carpetShift;
+        float carpetHash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+        float carpetNoise(vec2 q) {
+          vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(carpetHash(i), carpetHash(i + vec2(1.0, 0.0)), f.x), mix(carpetHash(i + vec2(0.0, 1.0)), carpetHash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           vec2 ip = instanceMatrix[3].xz;
@@ -69,7 +78,11 @@ export class GrassCarpet {
           vec2 p = uCenter + mod(ip - uCenter + ${R}, 2.0 * ${R}) - ${R};
           carpetShift = p - ip;
           vec2 a = abs(p);
-          float grows = step(${(town + 0.5).toFixed(2)}, max(a.x, a.y))
+          // step 1: in the wood the grass grows in patches (glades), with bare leaf litter, ferns and rocks between;
+          // a full verge along the wood's edge. A tuft is either there or not (no shrunken stubs at a patch's edge)
+          float m = max(a.x, a.y);
+          float patchy = smoothstep(${G.patch[0].toFixed(2)}, ${G.patch[1].toFixed(2)}, carpetNoise(p * ${G.patchScale.toFixed(3)}));
+          float grows = step(${(town + 0.5).toFixed(2)}, m) * step(carpetHash(ip * 1.7), mix(1.0, patchy, smoothstep(${(town + G.verge).toFixed(2)}, ${(town + G.verge + 8).toFixed(2)}, m)))
             + step(${field.x0.toFixed(2)}, p.x) * step(p.x, ${field.x1.toFixed(2)}) * step(${field.z0.toFixed(2)}, p.y) * step(p.y, ${field.z1.toFixed(2)});
           float edge = 1.0 - smoothstep(${F}, ${R}, length(p - uCenter));
           transformed *= min(1.0, grows) * edge;
