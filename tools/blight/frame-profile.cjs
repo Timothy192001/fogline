@@ -22,7 +22,7 @@ async function main(tier = 'high', spot = 'square', extra = '') {
     requestAnimationFrame(() => { on = true; requestAnimationFrame(() => { on = false; r.render = orig; done(rows) }) })
   }))
   const sum = rows.reduce((s, x) => ({ tris: s.tris + x.tris, calls: s.calls + x.calls }), { tris: 0, calls: 0 })
-  console.log(JSON.stringify({ tier, spot, extra, sum, rows: rows.filter((x) => x.tris > 2000) }, null, 1))
+  console.log(JSON.stringify({ tier, spot, extra, sum, rows: process.env.ALLROWS ? rows : rows.filter((x) => x.tris > 2000) }, null, 1))
   await b.close(); srv.stop()
 }
 main(...process.argv.slice(2))

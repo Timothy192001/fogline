@@ -2061,3 +2061,9 @@ Things Tim can change easily (genre):
 - Pieces are cut from the figure's own skinned mesh and offset along its normals, so they deform with any clip. Skirts (`hideMin`) do not hide below the hip.
 - Wired: bench `castPerson` (`&kit=auto|<loadout>|a,b,`, `&anim=&at=`) and the play hero (`world.ts` `heroKit`, `&kit=none` turns it off).
 - Pictures and numbers: `reference/blight/52/NOTES.md`.
+
+## Cloth motion (Step 53)
+- `src/blight/cloth.ts`: `ClothSim` (Verlet, tethers, drag, capsules; no three.js), `ClothRig` (a sheet pinned to a bone, world-space mesh), `hangCloth(root, kit, kinds, tier, t, sets)` (cloak and the free skirt), `ClothSet` (nearest 3 move; `.ms` cost), `windAt(t)` (the weather's breeze), `CLOTH_WEAR` (who wears a cloak).
+- `applyKit(..., { clothSkirt })` stops a surcoat / tabard at the hip on cloth tiers and returns `skirt` and `fit` (body measure).
+- Play: the hero's cloak and skirt move (`&nocloth` off). Bench: `&sim=<s>&run=<m/s>&wind=<m/s>`, `&cloak` for anyone.
+- Kit meshes are now frustum-culled (big shadow-pass saving on High). `hideHeadHair` / `coversHead` exported.

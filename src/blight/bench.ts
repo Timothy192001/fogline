@@ -31,6 +31,7 @@ import { FABRICS, FABRIC_NAMES, fabricMaterial, type FabricName } from './fabric
 import { TextureSets } from './textures.ts'
 import { mailMaterial } from './mail.ts'
 import { applyKit, kitClearance, loadoutFor, type KitResult } from './kit.ts'
+import { CLOTH_SIM, CLOTH_WEAR, clothTier, hangCloth, windAt, type ClothRig } from './cloth.ts'
 import { steelMaterial, breastplateGeometry, rivetGeometry } from './plate.ts'
 import { LEATHERS, LEATHER_NAMES, leatherMaterial, leatherPiece, type LeatherName } from './leather.ts'
 
@@ -146,10 +147,16 @@ function castPerson(id: string, label: string): BenchItem {
       setHairWet(Number(q.get('hairwet') ?? 0) || 0)
       // Step 52: the layered kit (`&kit=auto` = the cast member's loadout, or a loadout name, or `&kit=a,b,c` pieces)
       let kit: KitResult | null = null
+      let rigs: ClothRig[] = []
       const kq = q.get('kit')
       if (kq && renderer) {
         const lo = kq === 'auto' ? loadoutFor(id) : kq
-        if (lo) kit = await applyKit(c.root, lo.includes(',') ? lo.split(',') : lo, tier, t, new TextureSets(t, renderer))
+        if (lo) kit = await applyKit(c.root, lo.includes(',') ? lo.split(',') : lo, tier, t, new TextureSets(t, renderer), { clothSkirt: !q.has('nocloth') && clothTier(tier) !== 'none' })
+        // Step 53: hanging cloth (the loadout's cloak, `&cloak` for anyone; the free skirt); `&nocloth` keeps the kit's own skirt
+        if (kit && !q.has('nocloth')) {
+          const kinds = [...(typeof lo === 'string' ? CLOTH_WEAR[lo] ?? [] : []), ...(q.has('cloak') ? ['cloak' as const] : [])]
+          rigs = await hangCloth(c.root, kit, kinds, tier, t, new TextureSets(t, renderer))
+        }
       }
       t.track(c.root)
       // Step 41: living faces blink, breathe and move (`&blink=0..1` holds the lids, `&expr=effort|pain|fear`,
@@ -212,18 +219,42 @@ function castPerson(id: string, label: string): BenchItem {
       // Step 52: `&anim=<clip>&at=<s>` holds a pose (walk, run, swing ...); the kit's clearance is in the note
       let note = c.set
       const an = q.get('anim')
-      if (an) {
+      const simFor = Number(q.get('sim') ?? 0)
+      if (an && !simFor) {
         const b = new Body(c)
         b.play(an, 0)
         const at = Number(q.get('at') ?? 0.3)
         for (let k = 0; k < Math.round(at * 30); k++) b.update(1 / 30)
         c.root.updateMatrixWorld(true)
       }
+      // Step 53: `&sim=<s>` plays the clip (or stands) for that long with the cloth moving; `&run=<m/s>` is the air of
+      // running forward, `&wind=<m/s>` the weather's breeze (default the weather's own); the note has the cloth's cost
+      if (rigs.length) {
+        const b = an ? new Body(c) : null
+        b?.play(an!, 0)
+        const run = Number(q.get('run') ?? 0), wq2 = q.get('wind')
+        const dir = new THREE.Vector3(0, 0, 1).applyQuaternion(c.root.getWorldQuaternion(new THREE.Quaternion()))
+        const floor = c.root.getWorldPosition(new THREE.Vector3()).y
+        let ms = 0, frames = 0
+        for (let k = 0; k < Math.round(simFor * 60); k++) {
+          b?.update(1 / 60)
+          c.root.updateMatrixWorld(true)
+          const w = windAt(k / 60)
+          if (wq2 !== null) { const sc = Number(wq2) / Math.max(1e-6, Math.hypot(w[0], w[2])); w[0] *= sc; w[2] *= sc }
+          w[0] -= dir.x * run; w[2] -= dir.z * run
+          const t0 = performance.now()
+          for (const r of rigs) r.update(1 / 60, w, floor, CLOTH_SIM.iterations[clothTier(tier) as 'fine'])
+          ms += performance.now() - t0; frames++
+        }
+        if (!simFor) for (const r of rigs) r.update(1 / 60, [0, 0, 0], floor, 1)
+        c.root.userData.bfCloth = { pieces: rigs.map((r) => r.kind), ms: frames ? ms / frames : 0 }
+      }
       if (kit) {
         const cl = kitClearance(kit)
         note += ` | kit ${kit.loadout.length} pieces +${kit.added} tris -${kit.hidden} hidden | clearance worst ${cl.worst.toFixed(2)} under ${cl.under}/${cl.total} ${kit.debug ?? ''}`
         c.root.userData.bfKit = { added: kit.added, hidden: kit.hidden, ...cl }
       }
+      if (rigs.length) note += ` | cloth ${rigs.map((r) => r.kind).join('+')} ${clothTier(tier)} ${(c.root.userData.bfCloth.ms as number).toFixed(3)} ms/frame ${rigs.map((r) => { const p = r.sim.p; let y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i < p.length; i += 3) { y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); z0 = Math.min(z0, p[i + 2]); z1 = Math.max(z1, p[i + 2]) } return `${r.kind} y ${y0.toFixed(2)}..${y1.toFixed(2)} z ${z0.toFixed(2)}..${z1.toFixed(2)}` }).join(' ')}`
       return { object: c.root, views: personViews(c.root, c.bones), note, tick }
     },
   }

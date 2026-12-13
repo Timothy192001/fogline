@@ -41,6 +41,10 @@ export interface Piece {
 }
 /** hip line (share of H) below which skirt pieces hide nothing */
 export const HIDE_SKIRT = 0.52
+/** on cloth tiers the body of a surcoat runs this far (share of H) past the top of its free skirt, over the seam */
+export const SKIRT_OVERLAP = 0.025
+/** a kit mesh's culling sphere: its posed bounds × this, plus this (m), for the limbs' reach in any clip */
+export const KIT_BOUNDS = [1.3, 0.25] as const
 /** The Thornwick livery: per pale, woad blue (wearer's right) and bleached linen (left). */
 export const LIVERY = { right: 0x2b4260, left: 0xddd6c6 }
 const TORSO = /^(pelvis|spine_0[123]|clavicle_[lr])$/
@@ -193,7 +197,18 @@ function trisIn(index: ArrayLike<number>, mask: Uint8Array): number[] {
 }
 
 export interface KitPart { id: string; mesh: THREE.Object3D; base?: THREE.SkinnedMesh; src?: Uint32Array; offset: number }
-export interface KitResult { loadout: string[]; parts: KitPart[]; hidden: number; added: number; unit?: number; debug?: string; drawn: THREE.Object3D[] }
+/** The body's measure for things hung on it later (Step 53 cloth): floor and height in bind space, the skeleton, and the
+ *  bind-space box of the body's vertices in a height band (shares of H), only on bones matching `bones`. */
+export interface KitFit {
+  lo: number; H: number; skeleton: THREE.Skeleton
+  band(h0: number, h1: number, bones: RegExp): { x0: number; x1: number; z0: number; z1: number; n: number }
+}
+export interface KitResult {
+  loadout: string[]; parts: KitPart[]; hidden: number; added: number; unit?: number; debug?: string; drawn: THREE.Object3D[]
+  fit?: KitFit
+  /** with `clothSkirt`: the surcoat / tabard stops at the hip and its skirt (top and bottom, shares of H) is left to the cloth */
+  skirt?: { id: string; top: number; bottom: number }
+}
 
 /** Shared look materials per figure call. */
 async function lookMaterial(t: Tracker, sets: TextureSets, tier: TierName, look: Look, cache: Map<string, THREE.Material>): Promise<THREE.Material> {
@@ -241,8 +256,18 @@ export async function projectedMaterial(t: Tracker, sets: TextureSets, tier: Tie
   return mat
 }
 
+/** Hide the head hair (cards and the forge's hair) under a head piece; call again if hair is added after the kit. */
+export function hideHeadHair(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (m.isMesh && !Array.isArray(m.material) && /^(bf_headhair|bf_headcloth|fire_hair)$/.test((m.material as THREE.Material).name)) m.visible = false
+  })
+}
+/** True when a loadout covers the head. */
+export function coversHead(ids: string[]): boolean { return ids.some((i) => PIECES[i]?.slot === 'head') }
+
 /** Dress a figure (its forge outfit and skin meshes, high detail). Returns the parts (for checks). */
-export async function applyKit(root: THREE.Object3D, loadoutName: string | string[], tier: TierName, t: Tracker, sets: TextureSets): Promise<KitResult> {
+export async function applyKit(root: THREE.Object3D, loadoutName: string | string[], tier: TierName, t: Tracker, sets: TextureSets, opts: { clothSkirt?: boolean } = {}): Promise<KitResult> {
   const ids = (typeof loadoutName === 'string' ? LOADOUTS[loadoutName] ?? [] : loadoutName).filter((i) => PIECES[i])
   const result: KitResult = { loadout: ids, parts: [], hidden: 0, added: 0, drawn: [] }
   if (!ids.length) return result
@@ -275,12 +300,29 @@ export async function applyKit(root: THREE.Object3D, loadoutName: string | strin
   const hx = ok ? (x0 + x1) / 2 : 0, hz = ok ? (z0 + z1) / 2 : 0, hr = ok ? Math.max(x1 - x0, z1 - z0) / 2 : 0
   const skull = { rx: ok ? (x1 - x0) / 2 : 0, rz: ok ? (z1 - z0) / 2 : 0 }
   const frame: Frame = { lo, H: height, hx, hz, hr: hr || 0.09 }
+  if (sk0) result.fit = {
+    lo, H: height, skeleton: sk0,
+    band(h0, h1, bones) {
+      const o = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, n: 0 }
+      for (const b of [...bases.outfit, ...bases.skin]) for (let i = 0; i < b.h.length; i++) {
+        if (b.h[i] < h0 || b.h[i] > h1 || !bones.test(b.bone[i])) continue
+        const x = b.bindP[i * 3], z = b.bindP[i * 3 + 2]
+        o.x0 = Math.min(o.x0, x); o.x1 = Math.max(o.x1, x); o.z0 = Math.min(o.z0, z); o.z1 = Math.max(o.z1, z); o.n++
+      }
+      return o
+    },
+  }
   const cache = new Map<string, THREE.Material>()
   // masks per piece per base
   type Job = { id: string; p: Piece; b: BaseInfo; mask: Uint8Array; hide: Uint8Array; margin: Float32Array; bone: Uint8Array }
   const jobs: Job[] = []
   for (const id of ids) {
-    const p = PIECES[id]
+    let p = PIECES[id]
+    // Step 53: on cloth tiers the skirt of a surcoat / tabard hangs free: the piece stops at the hip
+    if (opts.clothSkirt && p.hideMin !== undefined && (p.region.hMin ?? 0) < p.hideMin) {
+      result.skirt = { id, top: p.hideMin, bottom: p.region.hMin ?? 0 }
+      p = { ...p, region: { ...p.region, hMin: p.hideMin - SKIRT_OVERLAP } }
+    }
     const list = p.base === 'helmet' ? [] : p.base === 'body' ? [...bases.outfit, ...bases.skin] : bases[p.base]
     for (const b of list) {
       const n = b.h.length, mask = new Uint8Array(n), margin = new Float32Array(n), bone = new Uint8Array(n)
@@ -367,7 +409,6 @@ export async function applyKit(root: THREE.Object3D, loadoutName: string | strin
     const mesh = new THREE.SkinnedMesh(g, mat)
     mesh.name = 'kit_' + j.id
     mesh.castShadow = j.b.mesh.castShadow; mesh.receiveShadow = true
-    mesh.frustumCulled = false
     mesh.bind(j.b.mesh.skeleton, j.b.mesh.bindMatrix)
     result.parts.push({ id: j.id, mesh, base: j.b.mesh, src: Uint32Array.from(src), offset: off })
     result.added += idx.length / 3
@@ -386,9 +427,12 @@ export async function applyKit(root: THREE.Object3D, loadoutName: string | strin
     if (!geo) continue
     const mesh = parts.length > 1 ? new THREE.SkinnedMesh(geo, first.material) : first
     mesh.name = 'kit_' + parts.map((q) => q.id).join('+')
-    mesh.castShadow = first.castShadow; mesh.receiveShadow = true; mesh.frustumCulled = false
+    mesh.castShadow = first.castShadow; mesh.receiveShadow = true
     parts[0].base!.parent!.add(mesh)
     mesh.bind(first.skeleton, first.bindMatrix)
+    // culled like the body (not drawn into every shadow view): the posed bounds, padded for the limbs' reach
+    mesh.computeBoundingSphere()
+    mesh.boundingSphere!.radius = mesh.boundingSphere!.radius * KIT_BOUNDS[0] + KIT_BOUNDS[1] / unit
     t.track(geo)
     result.drawn.push(mesh)
   }
@@ -411,10 +455,7 @@ export async function applyKit(root: THREE.Object3D, loadoutName: string | strin
     t.track(g)
   }
   // head pieces hide the head hair (cards and forge hair) under them
-  if (ids.some((i) => PIECES[i].slot === 'head')) root.traverse((o) => {
-    const m = o as THREE.Mesh
-    if (m.isMesh && !Array.isArray(m.material) && /^(bf_headhair|bf_headcloth|fire_hair)$/.test((m.material as THREE.Material).name)) m.visible = false
-  })
+  if (ids.some((i) => PIECES[i].slot === 'head')) hideHeadHair(root)
   // helmets: rigid shells on the head bone, fitted to the skull (an ellipsoid through the skin above the ears)
   const head = bases.skin.length ? bases.skin[0].mesh.skeleton.bones.find((x) => x.name === 'Head') : undefined
   for (const id of ids) {

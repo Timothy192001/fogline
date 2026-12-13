@@ -36,7 +36,8 @@ import { Marks, MARKS, pickWound } from './marks.ts'
 import { applyWinter, sweatStep, type WinterUniforms } from './winter.ts'
 import { Grime, GRIME } from './grime.ts'
 import { applyCloth, loadWeaves } from './clothshade.ts'
-import { applyKit } from './kit.ts'
+import { applyKit, coversHead, hideHeadHair } from './kit.ts'
+import { CLOTH_WEAR, ClothSet, clothTier, hangCloth, windAt } from './cloth.ts'
 import { applyHeadHair, disposeHeadHair, setHairWet, HEAD_HAIR } from './hair.ts'
 import { applyBeard } from './beard.ts'
 import { Wind } from './alive.ts'
@@ -132,6 +133,8 @@ export class World {
   private textures: TextureSets
   /** Step 52: what the player wears (Phase F reads the loadout's protection, noise and stamina). */
   heroKit: { loadout: string[]; added: number; hidden: number } | null = null
+  /** Step 53: hanging cloth (cloaks, skirts); `cloth.ms` is its cost a frame */
+  readonly cloth: ClothSet
   /** Which texture folder the village wears, how long it took, ktx2 or webp (tools and notes read this). */
   texInfo: { tier: TexTier; ms: number; formats: string } | null = null
   probeInfo = { from: 'none', ms: 0 }
@@ -140,6 +143,7 @@ export class World {
 
   constructor(readonly app: BlightApp) {
     this.root.name = 'thornwick'
+    this.cloth = new ClothSet(app.tierName)
     this.tracker.add(app.stage.scene, this.root)
     const scene = app.stage.scene
     ;(scene.fog as THREE.FogExp2).density = fogForWave(this.wave)
@@ -211,9 +215,13 @@ export class World {
     // Step 52: the player is a knight (`&kit=none` for the forge clothes, `&kit=<loadout>` for another)
     const kitName = new URLSearchParams(location.search).get('kit') ?? 'knight'
     if (kitName !== 'none') {
-      const kit = await applyKit(this.hero.c.root, kitName, this.app.tierName, this.tracker, this.textures)
+      const noCloth = new URLSearchParams(location.search).has('nocloth') // `&nocloth`: no hanging cloth
+      const kit = await applyKit(this.hero.c.root, kitName, this.app.tierName, this.tracker, this.textures, { clothSkirt: !noCloth && clothTier(this.app.tierName) !== 'none' })
       if (this.stop()) return
       this.heroKit = { loadout: kit.loadout, added: kit.added, hidden: kit.hidden }
+      // Step 53: the cloak and the surcoat's skirt hang free and move (High / Ultra cloth, Medium a coarse sheet)
+      if (!noCloth) this.cloth.add(await hangCloth(this.hero.c.root, kit, CLOTH_WEAR[kitName] ?? [], this.app.tierName, this.tracker, this.textures))
+      if (this.stop()) return
     }
     this.heroEyes = applyEyes(this.hero.c.root, this.app.tierName, this.tracker) // Step 36: layered eyes
     applyLashesBrows(this.hero.c.root) // Step 37
@@ -221,6 +229,7 @@ export class World {
     const noHair = new URLSearchParams(location.search).has('forgehead') // Step 39: `&forgehead` keeps the forge's hair
     if (!noHair) applyHeadHair(this.hero.c.root, 'stand_villager', this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 39
     if (!noHair) applyBeard(this.hero.c.root, 'stand_villager', this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 40
+    if (this.heroKit && coversHead(this.heroKit.loadout)) hideHeadHair(this.hero.c.root) // Step 52: hair stays under the helmet
     // Step 41: the face moves (lids, brows, breath); steam on every breath out where the tier has it
     if (FACE.steam.tiers.includes(this.app.tierName)) { this.steam = new BreathSteam(this.tracker); this.tracker.add(this.root, this.steam.points) }
     this.heroFace = applyFace(this.hero.c.root, this.app.tierName, { seed: seedOf('player'), mouth: heroMouth, steam: this.steam })
@@ -392,6 +401,10 @@ export class World {
     setFogLights(this.village.fires.lights, this.moonDir, moonDim(this.sky.veil), this.app.tier.post.volumetric, fog.density)
     this.adaptEye(dt)
     this.hero.update(live ? dt : dt * 0.5, this.player)
+    if (this.cloth.rigs.length) {
+      this.hero.c.root.updateMatrixWorld(true)
+      this.cloth.update(live ? dt : dt * 0.5, this.app.stage.camera.position, windAt(this.time), this.player.pos.y)
+    }
     if (this.heroFace) {
       // effort while swinging, pain for a moment after a hit, fear with the dead close, winded from the stamina
       let near = Infinity
