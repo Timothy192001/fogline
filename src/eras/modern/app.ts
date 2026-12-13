@@ -39,7 +39,12 @@ export const HOLDFAST_POST: Partial<typeof POST> = {
   grade: 0.18, // night look: shadows nearly neutral (the reference's darks are grey-green, not blue-green); warm light kept
   contrast: 0.2, // night look: dark, not crushed: the wood keeps some shape in the shadows
   sharpen: 0.3,
+  ao: 0.75, // step 4: wider, deeper contact shade: trunk feet, rocks, wall bases, under cars
+  aoRadius: 0.75,
 }
+
+/** Step 4: softer shadow edges (PCF blurred over this many texels; three's PCFSoft ignores the radius). */
+export const HOLDFAST_SHADOW = { radius: 3.5 }
 
 export class HoldfastApp {
   readonly stage: Stage
@@ -74,6 +79,7 @@ export class HoldfastApp {
     this.stage.renderer.shadowMap.enabled = this.tier !== 'low'
     this.stage.sun.castShadow = this.tier !== 'low'
     setCheapShadows(this.stage.renderer, this.tier !== 'high')
+    if (this.tier !== 'low') { this.stage.renderer.shadowMap.type = THREE.PCFShadowMap; this.stage.sun.shadow.radius = HOLDFAST_SHADOW.radius }
     this.post = new Post(this.stage.renderer, () => this.tier)
     this.post.tune = { ...POST, ...HOLDFAST_POST }
     this.card = document.createElement('div')

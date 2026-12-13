@@ -622,3 +622,10 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **Light shafts:** a few long, faint planes in the wood run down from the moon (or the sun, never flatter than 35°). Each turns round its length to face you and fades when seen edge-on or close up.
 - **Cost:** two draw calls, a few hundred triangles. Medium has 36 mist cards and 5 shafts; High has 64 and 9; Low has none. Settings are in `MIST`.
 - **Pictures:** reference/realism/20-mist/.
+
+## Stage 21: soft shadows, contact shade, damp ground (Dec 13) — step 4 of 6 toward the video
+
+- **Softer shadows:** on Medium and High, Holdfast uses PCF shadows blurred over 3.5 texels (`HOLDFAST_SHADOW`). three.js's PCFSoft ignores the blur radius, so this gives a wider soft edge for the same cost.
+- **Contact shade:** the ambient occlusion reaches 0.75 m (was 0.3) at strength 0.75 (`HOLDFAST_POST.ao/aoRadius`). Trunk feet, rocks, wall bases, cars and the grass among itself now sit darker where they meet.
+- **Damp ground (`wet.ts`):** the asphalt, the roads and the forest floor have patches of wet: darker and smoother, set by world-space noise so they lie still. Fires, lamps and the lit foreground leave long glints in them. No reflection passes are drawn; it is only the light's own highlight. Settings are in `WET`.
+- **Pictures:** reference/realism/21-wet/.

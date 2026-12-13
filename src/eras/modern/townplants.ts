@@ -7,6 +7,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tracker } from '../../genre/track.ts'
 import { BLOCKS, blockRect, TOWN } from './ridgeway.ts'
+import { makeWet } from './wet.ts'
 
 /** Tim: how much green, per quality tier (multiplier), and where. */
 export const TOWN_PLANTS = {
@@ -264,6 +265,7 @@ export class TownPlants {
     // the forest floor past the town's paving, out to where the fog closes in (no sky showing under its edge)
     const floor = new THREE.Mesh(t.track(new THREE.PlaneGeometry(1100, 1100)), t.track(new THREE.MeshStandardMaterial({ color: P.floor, roughness: 1, ...groundMaps(t, 'ph_leaves', 1100, 3.5) })))
     floor.rotation.x = -Math.PI / 2; floor.position.y = -0.03; floor.receiveShadow = true; floor.name = 'forest-floor'
+    makeWet(floor.material as THREE.MeshStandardMaterial, 'wood') // step 4: damp leaves
     root.add(floor)
     // the far treeline: a ring inside the camera's reach with a ragged top, lost in the fog (fog colour by night or day)
     const ring = new THREE.CylinderGeometry(330, 330, 1, 720, 1, true)

@@ -2,6 +2,7 @@
 // plus their shadows), and collision boxes for walls, fences and closed buildings. Replaced block by block when
 // the CC0 city kits are packed (tools/incoming/, rule R10). Data: ridgeway.ts.
 import * as THREE from 'three'
+import { makeWet } from './wet.ts'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Box } from '../../engine/collide.ts'
 import type { Tracker } from '../../genre/track.ts'
@@ -43,6 +44,7 @@ export function buildBlockout(t: Tracker, root: THREE.Object3D, skip?: (p: Part)
   }
   // roads: one dark strip mesh under everything (the ground plane is the pavement colour)
   const road = t.track(new THREE.MeshStandardMaterial({ color: 0x2c2c2e, roughness: 1 }))
+  makeWet(road, 'town') // step 4: damp patches
   const strips: THREE.BufferGeometry[] = []
   for (const at of [-25, 25]) {
     const a = new THREE.PlaneGeometry(10, 160); a.rotateX(-Math.PI / 2); a.translate(at, 0.01, 0); strips.push(a)

@@ -25,6 +25,7 @@ import { NearLight } from './nearlight.ts'
 import { GrassCarpet } from './grasscarpet.ts'
 import { TownScans } from './townscans.ts'
 import { Mist } from './mist.ts'
+import { makeWet } from './wet.ts'
 import { FootContacts } from '../../engine/contact.ts'
 import type { Character } from '../../engine/character.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
@@ -121,6 +122,7 @@ export class HoldfastWorld {
     const ground = t.track(new THREE.Mesh(new THREE.PlaneGeometry(RIDGEWAY.size, RIDGEWAY.size), new THREE.MeshStandardMaterial({ color: 0x77766e, roughness: 1, ...groundMaps(t, 'ph_asphalt', RIDGEWAY.size, 5) }) /* Realism stage 16 (C1): worn asphalt (Poly Haven, CC0), dark at night */))
     ground.rotation.x = -Math.PI / 2
     ground.receiveShadow = true
+    makeWet(ground.material as THREE.MeshStandardMaterial, 'town') // step 4: damp patches that catch the light
     this.root.add(ground)
     // Ridgeway's placeholder blockout (Step C2): blocks, the fenced yard, roads (ridgeway.ts, blockout.ts)
     this.fixedBoxes = buildBlockout(t, this.root, (p) => p.kind === 'fence')
