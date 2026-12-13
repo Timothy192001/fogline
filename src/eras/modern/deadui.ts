@@ -32,12 +32,14 @@ export const DEAD_LOOK = {
   maxCards: 220,
   /** at most this many of the near dead at full detail (the nearest); the rest use their simpler bodies */
   maxHigh: { low: 6, medium: 10, high: 24 } as Record<string, number>,
+  /** step 5: how fast a body turns to its heading (1/s): walkers, runners */
+  turn: [5, 9] as [number, number],
   url: (id: string) => `./eras/modern/models/${id}.json`,
 }
 export type BodyGroup = 'civ' | 'riot' | 'bloater' | 'crawler'
 export const kindGroup = (k: DeadId): BodyGroup => k === 'crawler' ? 'crawler' : k === 'bloater' ? 'bloater' : k === 'armoured' || k === 'bulwark' ? 'riot' : 'civ'
 
-interface Slot { c: Character; body: Body; d: Dead | null; seed: number; swung: boolean; hitT: number; died: boolean; group: BodyGroup; tip: number }
+interface Slot { c: Character; body: Body; d: Dead | null; seed: number; swung: boolean; hitT: number; died: boolean; group: BodyGroup; tip: number; /** the body's drawn facing, easing toward the sim's heading */ yaw: number }
 
 export class DeadView {
   private slots: Slot[] = []
@@ -74,7 +76,7 @@ export class DeadView {
       const body = new Body(c)
       body.play('Walk_Loop', 0, 0.7)
       setDetail(c, 'low')
-      this.slots.push({ c, body, d: null, seed: (i * 0.37) % 1, swung: false, hitT: 0, died: false, group: plan[i][0], tip: 0 })
+      this.slots.push({ c, body, d: null, seed: (i * 0.37) % 1, swung: false, hitT: 0, died: false, group: plan[i][0], tip: 0, yaw: 0 })
     })
     this.ready = true
   }
@@ -102,7 +104,7 @@ export class DeadView {
       const g = kindGroup(d.kind)
       const s = this.slots.find((x) => !x.d && x.group === g) ?? this.slots.find((x) => !x.d)
       if (!s) break
-      s.d = d; s.swung = false; s.hitT = 0; s.died = false; s.c.root.visible = true; s.tip = 0
+      s.d = d; s.swung = false; s.hitT = 0; s.died = false; s.c.root.visible = true; s.tip = 0; s.yaw = d.heading
       s.c.model.rotation.x = 0; s.c.model.position.set(0, 0, 0)
       s.body.mixer.stopAllAction(); s.body.current = ''
       if (!alive(d)) { s.body.playOnce('Death01', 0, 1); s.died = true }
@@ -119,7 +121,9 @@ export class DeadView {
       if (!d) continue
       const r = s.c.root
       r.position.set(d.x, 0, d.z)
-      r.rotation.y = d.heading
+      // step 5: turn, not snap: ease toward the heading (runners quicker); the dead stay as they fell
+      if (alive(d)) { const k = d.kind === 'runner' || d.kind === 'nightrunner' ? DEAD_LOOK.turn[1] : DEAD_LOOK.turn[0]; s.yaw += Math.atan2(Math.sin(d.heading - s.yaw), Math.cos(d.heading - s.yaw)) * Math.min(1, dt * k) }
+      r.rotation.y = s.yaw
       r.scale.setScalar(d.scale)
       if (!alive(d)) {
         if (!s.died) { s.body.playOnce('Death01', 0.1, 0.9 + s.seed * 0.4); s.died = true }

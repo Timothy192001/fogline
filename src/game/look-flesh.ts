@@ -19,7 +19,12 @@ export const FLESH = {
   sssColor: [1.0, 0.32, 0.22] as [number, number, number],
 }
 
-const shared = { uSss: { value: FLESH.sss.medium }, uFold: { value: 1 } }
+/** The dead's skin, game-wide (uniforms: no recompile). `lift` brightens their tone; `tint` is the colour their
+ *  pallor goes to (times the skin's grey). Fogline's own: dull grey-yellow-green; Holdfast sets a paler, cooler one. */
+export const DEAD_SKIN = { lift: 1, tint: [0.92, 1.0, 0.9] as [number, number, number] }
+const shared = { uSss: { value: FLESH.sss.medium }, uFold: { value: 1 }, uDeadLift: { value: DEAD_SKIN.lift }, uDeadTint: { value: new THREE.Vector3(...DEAD_SKIN.tint) } }
+/** Set the dead's skin (`setDeadSkin()` with nothing puts Fogline's own back). */
+export function setDeadSkin(k: { lift: number; tint: [number, number, number] } = DEAD_SKIN): void { shared.uDeadLift.value = k.lift; shared.uDeadTint.value.set(...k.tint) }
 /** Follow the quality tier (no recompile: a uniform). */
 export function setFleshTier(tier: string): void { shared.uSss.value = FLESH.sss[tier] ?? FLESH.sss.medium }
 /** Realism Stage 11: fold depth 0..1 (0 = flat cloth, as before; for comparison pictures and tuning). */
@@ -93,7 +98,7 @@ function figureOf(c: Character, kind: FleshKind): Figure {
 }
 
 const NOISE = /* glsl */ `
-  uniform float uSss, uPallor, uDirt, uFade, uBlood, uSeed; uniform vec3 uTone;
+  uniform float uSss, uPallor, uDirt, uFade, uBlood, uSeed, uDeadLift; uniform vec3 uTone, uDeadTint;
   uniform vec3 uHead, uHairCol; uniform float uHeadH, uHairOn, uFold; uniform vec3 uJoints[${8}];
   float lf_h(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float lf_n(vec3 x) {
@@ -173,10 +178,10 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
       ? `float lfHairK = 0.0;
         {
           float lfN = lf_n(vLfBind * 11.0 + uSeed) * 0.6 + lf_n(vLfBind * 33.0 + uSeed) * 0.4;
-          diffuseColor.rgb *= uTone;
+          diffuseColor.rgb *= uTone${kind === 'dead' ? ' * uDeadLift' : ''};
           float lfG = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
           // pallor: toward a grey-green (dead) or simply paler (cold, living)
-          vec3 lfPale = ${kind === 'dead' ? 'vec3(lfG * 0.92, lfG * 1.0, lfG * 0.9)' : 'vec3(lfG * 1.04, lfG, lfG * 0.98)'};
+          vec3 lfPale = ${kind === 'dead' ? 'lfG * uDeadTint' : 'vec3(lfG * 1.04, lfG, lfG * 0.98)'};
           diffuseColor.rgb = mix(diffuseColor.rgb, lfPale, uPallor);
           ${kind === 'dead' ? 'diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.55, 0.85, lfN); // mottling, livid blotches' : ''}
           diffuseColor.rgb *= 1.0 - 0.3 * uDirt * smoothstep(0.5, 0.8, lf_n(vLfBind * 7.0 + uSeed + 4.0)); // grime

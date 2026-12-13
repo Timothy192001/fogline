@@ -12,6 +12,8 @@ fs.mkdirSync(out, { recursive: true })
 const SHOTS = [
   // the wood: you at the town edge looking out, one of the dead 13 m off among the trunks
   { id: 'wood', js: `const w = genre.app.world; w.player.spawn(6, -86, 0.15); w.player.pitch = -0.04; const d = w.fight.dead.find((q) => q.hp > 0); d.x = 9.5; d.z = -97; d.homeX = d.x; d.homeZ = d.z; d.near = true` },
+  // one of the dead close, in the light round you
+  { id: 'dead', js: `const w = genre.app.world; w.player.spawn(6, -86, 0.15); w.player.pitch = 0.02; const d = w.fight.dead.find((q) => q.hp > 0); d.x = 6.2; d.z = -90.2; d.homeX = d.x; d.homeZ = d.z; d.near = true` },
   // a big blaze in the car park with the dead in front of it
   { id: 'fire', js: `const w = genre.app.world; w.player.spawn(-42, -33.5, 0.2); w.player.pitch = 0.1; w.fight.dead.filter((q) => q.hp > 0).slice(0, 4).forEach((d, i) => { d.x = -48 + i * 2.2; d.z = -39 + (i % 2) * 0.8; d.homeX = d.x; d.homeZ = d.z; d.near = true })` },
   // deep in the wood among the scanned rocks, logs and ferns

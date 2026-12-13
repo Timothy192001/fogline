@@ -629,3 +629,9 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **Contact shade:** the ambient occlusion reaches 0.75 m (was 0.3) at strength 0.75 (`HOLDFAST_POST.ao/aoRadius`). Trunk feet, rocks, wall bases, cars and the grass among itself now sit darker where they meet.
 - **Damp ground (`wet.ts`):** the asphalt, the roads and the forest floor have patches of wet: darker and smoother, set by world-space noise so they lie still. Fires, lamps and the lit foreground leave long glints in them. No reflection passes are drawn; it is only the light's own highlight. Settings are in `WET`.
 - **Pictures:** reference/realism/21-wet/.
+
+## Stage 22: pale dead, smooth turning (Dec 13) — step 5 of 6 toward the video
+
+- **Pale dead:** `look-flesh.ts` now has a game-wide dead-skin setting held in uniforms (`setDeadSkin`, no recompile). Holdfast sets `HOLDFAST_DEAD_SKIN` (tone ×1.5, pallor toward a slightly cold grey-white), as the video's dead look, and puts Fogline's own sallow grey-green back on leaving.
+- **Turning:** each near body's facing now eases toward where it is heading (`DEAD_LOOK.turn`: walkers 5/s, runners 9/s) instead of snapping. The survivor already eased.
+- **Pictures:** reference/realism/22-dead/ (before and after; a different body is picked each run).

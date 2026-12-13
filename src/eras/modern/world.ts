@@ -17,7 +17,10 @@ import { setLeader } from './campaign.ts'
 import { MARKET, trade, traderToday } from './market.ts'
 import type { Supply } from './colony.ts'
 import { Crew } from './crew.ts'
-import { applyFlesh, setFleshTier } from '../../game/look-flesh.ts'
+import { applyFlesh, setFleshTier, setDeadSkin } from '../../game/look-flesh.ts'
+
+/** Step 5: Holdfast's dead are pale (grey-white, a little cold), as in the video; Fogline's stay sallow. */
+export const HOLDFAST_DEAD_SKIN = { lift: 1.5, tint: [0.97, 1.0, 1.03] as [number, number, number] }
 import { applyRim, setRim, RIM } from '../../engine/rim.ts'
 import { TownPlants, groundMaps } from './townplants.ts'
 import { TownFires } from './townfires.ts'
@@ -128,6 +131,7 @@ export class HoldfastWorld {
     this.fixedBoxes = buildBlockout(t, this.root, (p) => p.kind === 'fence')
     this.lights = new TownLights(app.stage, t, this.root, app.tier)
     setFleshTier(app.tier) // Realism stage 15 (A7): skin light per tier
+    setDeadSkin(HOLDFAST_DEAD_SKIN); t.later(() => setDeadSkin()) // step 5: pale dead
     this.fires = new TownFires(t, this.root, app.tier) // Realism stage 15 (B2)
     this.nearLight = new NearLight(t, this.root, app.tier) // night look: the lit foreground
     this.plants = new TownPlants(t, this.root, app.tier) // Realism stage 15 (B5)
