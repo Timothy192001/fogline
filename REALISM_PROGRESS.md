@@ -644,3 +644,12 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **Defaults:** the WW1 game's are unchanged (`msaaMedium: false`, `fxaa: 0`).
 - **Known:** with MSAA, hairline joints between the siege wall's panels show as thin dark lines, like panel joints.
 - **Pictures:** reference/realism/23-sharp/.
+
+## Stage 24: real cars, textured buildings, ragged dead (Dec 13)
+
+- **Burnt-out cars (`carwreck.ts`):** a saloon's side outline (bonnet, windscreen, roof, rear window, boot) extruded with rounded edges and the cabin narrowing at the top. Inside: the glass gone, dark window bands, a dark cabin glowing low down where it still burns, and bare steel rims with the tyres burnt off. The paint is scorched rust (Poly Haven rusty_metal_02, projected from each face's side, so no UVs are needed) and blacker low down. About 600 triangles; they replace the box cars.
+- **Props:** the gate's fire barrels are a scanned oil drum (Poly Haven Barrel_01), scorched, and scanned old tyres (old_tyre) lie by the wrecks. Both go through `tools/forge/scans/scans.mjs`.
+- **Buildings (`blockout.ts` FACADE):** weathered plaster on house walls and concrete on fences, roofs and pads (Poly Haven, CC0; `tools/forge/scans/textures.mjs`), shaded through each block's own colour. House fronts have a grid of windows (a bay every 2.8 m, a floor every 3 m) with lighter frames: dark glass that catches the firelight, and about 30% boarded up with planks. It's all in the shader, with no new geometry.
+- **Dead clothes:** in Holdfast (`HOLDFAST_DEAD_SKIN.rags`) the dead's clothes are filthier, with small ragged holes torn through them. Fogline is unchanged.
+- **Not done:** the video's dead is gaunt and nearly bare. The bodies we have are clothed people, and that would need new models.
+- **Pictures:** reference/realism/24-town/.

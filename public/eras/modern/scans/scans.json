@@ -35,6 +35,16 @@
       "before": 27327,
       "after": 2146,
       "kb": 272
+    },
+    "Barrel_01": {
+      "before": 2682,
+      "after": 1399,
+      "kb": 326
+    },
+    "old_tyre": {
+      "before": 2880,
+      "after": 900,
+      "kb": 303
     }
   }
 }

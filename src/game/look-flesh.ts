@@ -21,10 +21,10 @@ export const FLESH = {
 
 /** The dead's skin, game-wide (uniforms: no recompile). `lift` brightens their tone; `tint` is the colour their
  *  pallor goes to (times the skin's grey). Fogline's own: dull grey-yellow-green; Holdfast sets a paler, cooler one. */
-export const DEAD_SKIN = { lift: 1, tint: [0.92, 1.0, 0.9] as [number, number, number] }
-const shared = { uSss: { value: FLESH.sss.medium }, uFold: { value: 1 }, uDeadLift: { value: DEAD_SKIN.lift }, uDeadTint: { value: new THREE.Vector3(...DEAD_SKIN.tint) } }
+export const DEAD_SKIN = { lift: 1, tint: [0.92, 1.0, 0.9] as [number, number, number], /** 0..1: clothes filthier and torn through in small holes */ rags: 0 }
+const shared = { uSss: { value: FLESH.sss.medium }, uFold: { value: 1 }, uDeadLift: { value: DEAD_SKIN.lift }, uDeadTint: { value: new THREE.Vector3(...DEAD_SKIN.tint) }, uDeadRags: { value: DEAD_SKIN.rags } }
 /** Set the dead's skin (`setDeadSkin()` with nothing puts Fogline's own back). */
-export function setDeadSkin(k: { lift: number; tint: [number, number, number] } = DEAD_SKIN): void { shared.uDeadLift.value = k.lift; shared.uDeadTint.value.set(...k.tint) }
+export function setDeadSkin(k: { lift: number; tint: [number, number, number]; rags?: number } = DEAD_SKIN): void { shared.uDeadLift.value = k.lift; shared.uDeadTint.value.set(...k.tint); shared.uDeadRags.value = k.rags ?? 0 }
 /** Follow the quality tier (no recompile: a uniform). */
 export function setFleshTier(tier: string): void { shared.uSss.value = FLESH.sss[tier] ?? FLESH.sss.medium }
 /** Realism Stage 11: fold depth 0..1 (0 = flat cloth, as before; for comparison pictures and tuning). */
@@ -98,7 +98,7 @@ function figureOf(c: Character, kind: FleshKind): Figure {
 }
 
 const NOISE = /* glsl */ `
-  uniform float uSss, uPallor, uDirt, uFade, uBlood, uSeed, uDeadLift; uniform vec3 uTone, uDeadTint;
+  uniform float uSss, uPallor, uDirt, uFade, uBlood, uSeed, uDeadLift, uDeadRags; uniform vec3 uTone, uDeadTint;
   uniform vec3 uHead, uHairCol; uniform float uHeadH, uHairOn, uFold; uniform vec3 uJoints[${8}];
   float lf_h(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float lf_n(vec3 x) {
@@ -206,6 +206,9 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
           // faded cloth: less colour, a touch lighter, in patches
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lfG) * 1.12, uFade * (0.55 + 0.45 * lfN));
           diffuseColor.rgb *= 1.0 - 0.25 * uDirt * smoothstep(0.45, 0.8, lf_n(vLfBind * 5.0 + uSeed + 9.0));
+          ${kind === 'dead' ? `// rags (Holdfast): filthier, and torn through in small ragged holes (the garment's dark inside shows)
+          diffuseColor.rgb *= 1.0 - 0.35 * uDeadRags * smoothstep(0.3, 0.75, lf_n(vLfBind * 3.0 + uSeed + 13.0));
+          if (uDeadRags > 0.5 && lf_n(vLfBind * 19.0 + uSeed + 21.0) * 0.7 + lf_n(vLfBind * 57.0 + uSeed) * 0.3 > 0.76) discard;` : ''}
           // old blood soaked in from the collar down the chest, plus a few splashes anywhere (uBlood is 0 on the living)
           // (the collar band only near the middle of the body: arms held out stay mostly clean)
           float lfTop = smoothstep(1.3, 1.42, vLfBind.y) * (1.0 - smoothstep(1.5, 1.58, vLfBind.y)) * (1.0 - smoothstep(0.12, 0.22, abs(vLfBind.x)));

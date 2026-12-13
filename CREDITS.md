@@ -34,6 +34,11 @@ Still made by code: the hit-marker ticks (the code-made music drone is now only 
 | `public/eras/modern/scans/dead_tree_trunk.glb` (Holdfast wood, slimmed) | https://polyhaven.com/a/dead_tree_trunk | Poly Haven | CC0 |
 | `public/eras/modern/scans/dry_branches_medium_01.glb` (Holdfast wood, slimmed) | https://polyhaven.com/a/dry_branches_medium_01 | Poly Haven | CC0 |
 | `public/eras/modern/scans/shrub_04.glb` (Holdfast wood, slimmed) | https://polyhaven.com/a/shrub_04 | Poly Haven | CC0 |
+| `public/eras/modern/scans/Barrel_01.glb` (Holdfast fire barrels) | https://polyhaven.com/a/Barrel_01 | Poly Haven | CC0 |
+| `public/eras/modern/scans/old_tyre.glb` (by the burnt-out cars) | https://polyhaven.com/a/old_tyre | Poly Haven | CC0 |
+| `public/textures/ph_rust_col.jpg` (burnt-out cars) | https://polyhaven.com/a/rusty_metal_02 | Poly Haven | CC0 |
+| `public/textures/ph_conc_col.jpg` (town walls) | https://polyhaven.com/a/concrete_wall_008 | Poly Haven | CC0 |
+| `public/textures/ph_plaster_col.jpg` (house fronts) | https://polyhaven.com/a/worn_plaster_wall | Poly Haven | CC0 |
 | `public/textures/ph_asphalt_*` (Holdfast paving) | https://polyhaven.com/a/asphalt_02 | Poly Haven | CC0 |
 | `public/textures/hd_rev_*` (graphics pass) | https://polyhaven.com/a/dark_wooden_planks | Poly Haven | CC0 |
 | `public/textures/hd_sack_*` (graphics pass) | https://polyhaven.com/a/hessian_230 | Poly Haven | CC0 |

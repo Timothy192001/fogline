@@ -20,7 +20,7 @@ import { Crew } from './crew.ts'
 import { applyFlesh, setFleshTier, setDeadSkin } from '../../game/look-flesh.ts'
 
 /** Step 5: Holdfast's dead are pale (grey-white, a little cold), as in the video; Fogline's stay sallow. */
-export const HOLDFAST_DEAD_SKIN = { lift: 1.5, tint: [0.97, 1.0, 1.03] as [number, number, number] }
+export const HOLDFAST_DEAD_SKIN = { lift: 1.5, tint: [0.97, 1.0, 1.03] as [number, number, number], rags: 1 }
 import { applyRim, setRim, RIM } from '../../engine/rim.ts'
 import { TownPlants, groundMaps } from './townplants.ts'
 import { TownFires } from './townfires.ts'

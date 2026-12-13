@@ -12,6 +12,8 @@ function flameBook(): THREE.Texture {
   return t
 }
 import type { Tracker } from '../../genre/track.ts'
+import { carGeometry, carMaterials } from './carwreck.ts'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 /** Tim: where the fires are (x, z, size, barrel?) and how they look. */
 export const TOWN_FIRES = {
@@ -65,29 +67,35 @@ export class TownFires {
   private v = new THREE.Vector3()
   private s = new THREE.Vector3()
   private q = new THREE.Quaternion()
+  /** where old tyres lie by the wrecks (x, z, seed) */
+  private readonly tyreSpots: [number, number, number][] = []
 
   constructor(t: Tracker, root: THREE.Object3D, tier: 'low' | 'medium' | 'high') {
     const T = TOWN_FIRES
     const steel = t.track(new THREE.MeshStandardMaterial({ color: 0x5a3a26, roughness: 0.82, metalness: 0.3 }))
-    const charred = t.track(new THREE.MeshStandardMaterial({ color: 0x141210, roughness: 0.75, metalness: 0.4, emissive: 0x5a1a06, emissiveIntensity: 0.12 })) // burnt steel, the faintest glow
     const barrelGeo = t.track(new THREE.CylinderGeometry(T.barrel.r, T.barrel.r * 0.96, T.barrel.h, 14, 1, true))
     barrelGeo.translate(0, T.barrel.h / 2, 0)
     const rimGeo = t.track(new THREE.TorusGeometry(T.barrel.r, 0.018, 4, 16)); rimGeo.rotateX(Math.PI / 2)
+    const carGeo = carGeometry(); t.track(carGeo.shell); t.track(carGeo.rims)
+    const carMat = carMaterials(t)
+    const barrels: THREE.Mesh[] = []
     T.spots.forEach(([x, z, size, barrel, len = 0, yaw = 0], i) => {
       const top = barrel ? T.barrel.h - 0.12 : 0.85
       this.fires.push({ p: new THREE.Vector3(x, 0, z), size, top: len ? 0.1 : top, phase: i * 1.7, len, dir: new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)) })
       if (barrel) {
         const b = new THREE.Mesh(barrelGeo, steel); b.position.set(x, 0, z); b.castShadow = true; b.name = 'fire-barrel'
         for (const y of [0.2, 0.62]) { const r = new THREE.Mesh(rimGeo, steel); r.position.y = y; b.add(r) }
-        root.add(b)
-      } else { // C4: a burnt-out car, the fire inside it (shell, cabin, rims), charred and glowing at the seams
+        root.add(b); barrels.push(b)
+      } else { // a burnt-out car (carwreck.ts), the fire inside it and spilt fuel burning round it; old tyres by it
         const car = new THREE.Group(); car.position.set(x, 0, z); car.rotation.y = i * 1.9; car.name = 'fire-car'
-        const part = (w: number, h: number, d: number, px: number, py: number, pz: number): void => { const m = new THREE.Mesh(t.track(new THREE.BoxGeometry(w, h, d)), charred); m.position.set(px, py, pz); m.castShadow = true; car.add(m) }
-        part(4.2, 0.7, 1.8, 0, 0.55, 0); part(2.2, 0.55, 1.6, -0.2, 1.17, 0)
-        for (const [wx, wz] of [[-1.35, 0.9], [1.35, 0.9], [-1.35, -0.9], [1.35, -0.9]]) { const w = new THREE.Mesh(t.track(new THREE.CylinderGeometry(0.33, 0.33, 0.18, 10)), steel); w.rotation.x = Math.PI / 2; w.position.set(wx, 0.33, wz); car.add(w) }
+        const shell = new THREE.Mesh(carGeo.shell, carMat.shell), rims = new THREE.Mesh(carGeo.rims, carMat.rims)
+        shell.castShadow = rims.castShadow = true; shell.receiveShadow = true
+        car.add(shell, rims)
         root.add(car)
+        this.tyreSpots.push([x + Math.cos(i * 1.9 + 0.8) * 3.2, z - Math.sin(i * 1.9 + 0.8) * 3.2, i], [x + Math.cos(i * 1.9 + 2.9) * 3.6, z - Math.sin(i * 1.9 + 2.9) * 3.6, i + 1])
       }
     })
+    this.loadProps(t, root, barrels)
     const n = this.fires.length
     const more = (f: Fire): number => f.size > 1 ? Math.round(f.size * T.bigMore) : 1
     const sum = (k: number): number => this.fires.reduce((a, f) => a + k * more(f), 0)
@@ -122,6 +130,43 @@ export class TownFires {
       root.add(l)
       this.lights.push(l)
     }
+  }
+
+  /** The scanned oil drum (Poly Haven Barrel_01, CC0) in place of the plain cylinder once it has loaded, scorched;
+   *  old tyres (old_tyre) lying by the wrecks. */
+  private loadProps(t: Tracker, root: THREE.Object3D, barrels: THREE.Mesh[]): void {
+    const L = new GLTFLoader(), T = TOWN_FIRES
+    const piece = (id: string, then: (geo: THREE.BufferGeometry, mat: THREE.MeshStandardMaterial) => void): void => {
+      L.loadAsync(`./eras/modern/scans/${id}.glb`).then((g) => {
+        let mesh: THREE.Mesh | null = null
+        g.scene.updateMatrixWorld(true)
+        g.scene.traverse((o) => { if (!mesh && (o as THREE.Mesh).isMesh) mesh = o as THREE.Mesh })
+        const m = mesh as THREE.Mesh | null
+        if (!m || t.disposed) { g.scene.traverse((o) => { const q = o as THREE.Mesh; if (q.isMesh) { q.geometry.dispose(); (q.material as THREE.Material).dispose() } }); return }
+        const geo = t.track(m.geometry.clone().applyMatrix4(m.matrixWorld)); geo.computeBoundingBox()
+        const bb = geo.boundingBox!, c = bb.getCenter(new THREE.Vector3()); geo.translate(-c.x, -bb.min.y, -c.z)
+        const mat = t.track((m.material as THREE.MeshStandardMaterial).clone())
+        g.scene.traverse((o) => { const q = o as THREE.Mesh; if (q.isMesh) { q.geometry.dispose(); (q.material as THREE.Material).dispose() } })
+        then(geo, mat)
+      }).catch((e) => console.warn('fire prop', id, e))
+    }
+    piece('Barrel_01', (geo, mat) => {
+      const h = geo.boundingBox!.max.y - geo.boundingBox!.min.y, k = T.barrel.h / h
+      mat.color.multiplyScalar(0.55) // scorched
+      for (const b of barrels) {
+        const m = new THREE.Mesh(geo, mat); m.scale.setScalar(k); m.position.copy(b.position); m.rotation.y = b.position.x * 3.1
+        m.castShadow = true; m.name = 'fire-barrel'
+        root.add(m); b.visible = false
+      }
+    })
+    piece('old_tyre', (geo, mat) => {
+      mat.color.multiplyScalar(0.7)
+      for (const [x, z, sd] of this.tyreSpots) {
+        const m = new THREE.Mesh(geo, mat); m.position.set(x, 0, z); m.rotation.set(0, sd * 2.3, sd % 2 ? 0 : 0.12)
+        m.castShadow = m.receiveShadow = true; m.name = 'fire-tyre'
+        root.add(m)
+      }
+    })
   }
 
   update(dt: number, cam: THREE.Camera, fog: THREE.FogExp2 | null): void {

@@ -22,13 +22,65 @@ function partGeometry(p: Part): THREE.BufferGeometry {
     cols[i * 3] = c.r * k; cols[i * 3 + 1] = c.g * k; cols[i * 3 + 2] = c.b * k
   }
   g.setAttribute('color', new THREE.BufferAttribute(cols, 3))
+  // look-like-the-video: which surface (0 plaster, 1 concrete), whether it has windows, and its height (windows stop under the top)
+  const win = (p.kind === 'solid' && p.h >= 5) || (p.kind === 'wall' && p.h >= 3) ? 1 : 0
+  const surf = p.kind === 'wall' || p.kind === 'solid' ? 0 : 1
+  g.setAttribute('aFacade', new THREE.BufferAttribute(new Float32Array(n * 3).map((_v, i) => [surf, win, p.h][i % 3]), 3))
   return g
+}
+
+/** Tim: the town's walls. Texture scale (repeats per metre), how strongly the photo shows through the block's colour,
+ *  window grid (bay width, floor height, the window's share of each), how many windows are boarded up. */
+export const FACADE = { scale: 0.22, detail: 0.42, bay: 2.8, floor: 3.0, winW: [0.24, 0.76] as [number, number], winH: [0.34, 0.8] as [number, number], boarded: 0.3 }
+
+/** Plaster and concrete (Poly Haven, CC0) projected from the side the face looks to (boxes: no UVs needed), a grid
+ *  of windows on the house fronts: dark glass that catches the light, some boarded up. */
+function facade(t: Tracker, m: THREE.MeshStandardMaterial): void {
+  const L = new THREE.TextureLoader()
+  const tex = (f: string): THREE.Texture => { const x = t.track(L.load(`./textures/${f}`)); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.colorSpace = THREE.SRGBColorSpace; x.anisotropy = 4; return x }
+  const plaster = tex('ph_plaster_col.jpg'), conc = tex('ph_conc_col.jpg'), planks = tex('ph_planks_col.jpg')
+  const F = FACADE
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { tPlaster: { value: plaster }, tConc: { value: conc }, tPlanks: { value: planks } })
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aFacade;\nvarying vec3 vFacade, vFP, vFN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = aFacade; vFP = transformed; vFN = normal;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform sampler2D tPlaster, tConc, tPlanks;
+      varying vec3 vFacade, vFP, vFN;
+      float fcH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+      float fcWin = 0.0;`)
+      .replace('#include <map_fragment>', `
+        vec3 an = abs(vFN);
+        vec2 fuv = an.y > 0.5 ? vFP.xz : an.x > an.z ? vFP.zy : vFP.xy;
+        vec3 photo = mix(texture2D(tPlaster, fuv * ${F.scale.toFixed(3)}).rgb, texture2D(tConc, fuv * ${(F.scale * 0.8).toFixed(3)}).rgb, vFacade.x);
+        float pl = dot(photo, vec3(0.333));
+        diffuseColor.rgb *= mix(vec3(1.0), photo / max(0.25, pl) * (0.55 + pl), ${F.detail.toFixed(2)});
+        // windows: on the upright faces of a house, a bay every ${F.bay} m, a floor every ${F.floor} m
+        if (vFacade.y > 0.5 && an.y < 0.5) {
+          float along = an.x > an.z ? vFP.z : vFP.x;
+          vec2 cell = vec2(along / ${F.bay.toFixed(2)}, (vFP.y - 0.4) / ${F.floor.toFixed(2)});
+          vec2 f = fract(cell);
+          float inW = step(${F.winW[0].toFixed(2)}, f.x) * step(f.x, ${F.winW[1].toFixed(2)}) * step(${F.winH[0].toFixed(2)}, f.y) * step(f.y, ${F.winH[1].toFixed(2)});
+          inW *= step(1.0, vFP.y) * step(vFP.y, vFacade.z - 0.5);
+          // a frame round each window: a little lighter
+          float frame = inW * (1.0 - step(${(F.winW[0] + 0.03).toFixed(2)}, f.x) * step(f.x, ${(F.winW[1] - 0.03).toFixed(2)}) * step(${(F.winH[0] + 0.04).toFixed(2)}, f.y) * step(f.y, ${(F.winH[1] - 0.04).toFixed(2)}));
+          float boarded = step(fcH(floor(cell) + floor(vFP.xz * 0.02)), ${F.boarded.toFixed(2)});
+          vec3 glass = vec3(0.055, 0.065, 0.075);
+          vec3 boards = texture2D(tPlanks, vec2(f.x * 2.0, f.y * 1.2 + floor(cell.x) * 0.37)).rgb * 0.55;
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(glass, boards, boarded), inW);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + 0.03, frame);
+          fcWin = inW * (1.0 - frame) * (1.0 - boarded);
+        }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, fcWin); // glass: lights glint in it')
+  }
+  m.customProgramCacheKey = () => 'holdfast-facade'
 }
 
 /** Build the blockout under `root`; returns the collision boxes for the Walkable. */
 /** `skip`: parts drawn elsewhere (the yard fence is the wall pieces of siege.ts, drawn by swarmui.ts). */
 export function buildBlockout(t: Tracker, root: THREE.Object3D, skip?: (p: Part) => boolean): Box[] {
   const mat = t.track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }))
+  facade(t, mat)
   const boxes: Box[] = []
   for (const b of BLOCKS) {
     const parts = blockParts(b).filter((p) => !skip?.(p))

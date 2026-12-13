@@ -21,6 +21,8 @@ export const SCANS = {
   dead_tree_trunk: 2200,
   dry_branches_medium_01: 1600,
   shrub_04: 2200,
+  Barrel_01: 1400, // the gate's fire barrels
+  old_tyre: 900, // by the burnt-out cars
 }
 const cache = path.resolve('tools/forge/scans/.cache')
 const out = path.resolve('public/eras/modern/scans')
