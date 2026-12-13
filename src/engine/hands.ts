@@ -37,10 +37,13 @@ export const SHAPES: Record<HandShape, HandCurls> = {
   limp: h([0.12, 0.22, 0.12], [0.18, 0.28, 0.15], [0.25, 0.34, 0.2], [0.32, 0.4, 0.24], [0.05, 0.15, 0.1]),
 }
 
-interface Joint { bone: THREE.Bone; rest: THREE.Quaternion; axis: THREE.Vector3 }
-interface Side { fingers: Record<Finger, Joint[]>; thumb: Joint[]; cur: HandCurls; want: HandShape }
+interface Joint { bone: THREE.Bone; rest: THREE.Quaternion; axis: THREE.Vector3; side?: THREE.Vector3; splay?: number }
+/** Realism stage 15 (A1): how far each shape draws the fingers together, as a share of the model's own spread at
+ *  bind pose (Rocketbox hands are modelled spread wide: a resting hand keeps them close). Negative spreads them. */
+export const TOGETHER: Record<HandShape, number> = { relaxed: 0.65, loose: 0.7, grip: 0.85, cradle: 0.55, trigger: 0.75, fist: 0.9, claw: 0.15, grab: -0.25, limp: 0.35 }
+interface Side { fingers: Record<Finger, Joint[]>; thumb: Joint[]; cur: HandCurls; want: HandShape; together: number }
 
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion()
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion()
 
 function copy(c: HandCurls): HandCurls {
   return { fingers: { index: [...c.fingers.index], middle: [...c.fingers.middle], ring: [...c.fingers.ring], pinky: [...c.fingers.pinky] }, thumb: [...c.thumb] }
@@ -88,7 +91,24 @@ export class Hands {
       const chain = (f: string, axis: THREE.Vector3) => [1, 2, 3].map((j) => joint(`${f}_0${j}_${s}`, axis)).filter((j): j is Joint => !!j)
       const fingers = {} as Record<Finger, Joint[]>
       for (const f of FINGERS) fingers[f] = chain(f, across)
-      this.sides[s] = { fingers, thumb: chain('thumb', tAxis), cur: copy(SHAPES.relaxed), want: 'relaxed' }
+      // Realism stage 15 (A1): each finger's sideways angle from the middle finger at bind pose, about the palm's
+      // normal, so a shape can draw them together (the middle finger is the reference and does not turn)
+      const m2 = pos(`middle_02_${s}`)
+      if (m2) {
+        const mid = m2.clone().sub(m1).normalize()
+        const normal = new THREE.Vector3().crossVectors(across, mid).normalize()
+        for (const f of FINGERS) {
+          const a = pos(`${f}_01_${s}`), b2 = pos(`${f}_02_${s}`), j0 = fingers[f][0]
+          if (!a || !b2 || !j0 || f === 'middle') continue
+          const dir = b2.clone().sub(a).addScaledVector(normal, -b2.clone().sub(a).dot(normal)).normalize()
+          const ang = Math.atan2(new THREE.Vector3().crossVectors(mid, dir).dot(normal), mid.dot(dir))
+          const wq = worldQ(j0.bone)
+          if (!wq || Math.abs(ang) > 0.6) continue
+          j0.side = normal.clone().applyQuaternion(wq.clone().invert()).normalize()
+          j0.splay = ang
+        }
+      }
+      this.sides[s] = { fingers, thumb: chain('thumb', tAxis), cur: copy(SHAPES.relaxed), want: 'relaxed', together: TOGETHER.relaxed }
     }
   }
 
@@ -115,19 +135,22 @@ export class Hands {
       if (!side) continue
       const to = SHAPES[side.want]
       const q0 = s === 'l' ? 0 : 15
-      FINGERS.forEach((f, i) => this.write(side.fingers[f], side.cur.fingers[f], to.fingers[f], k, q0 + i * 3))
+      side.together += (TOGETHER[side.want] - side.together) * k
+      FINGERS.forEach((f, i) => this.write(side.fingers[f], side.cur.fingers[f], to.fingers[f], k, q0 + i * 3, side.together))
       this.write(side.thumb, side.cur.thumb, to.thumb, k, q0 + 12)
     }
   }
 
-  private write(joints: Joint[], cur: Curl, to: Curl, k: number, q: number): void {
+  private write(joints: Joint[], cur: Curl, to: Curl, k: number, q: number, together = 0): void {
     for (let j = 0; j < joints.length; j++) {
       // restless: each finger curls and lets go on its own slow rhythm, with the odd sharp twitch
       const ph = this.quirk[q] * 40 + q
       const fidget = this.restless ? this.restless * (Math.sin(this.t * (1.3 + this.quirk[q + 1] * 6) + ph) + Math.max(0, Math.sin(this.t * 0.7 + ph * 2)) ** 12 * 2.5) * (j === 0 ? 0.5 : 1) : 0
       cur[j] += (to[j] + this.quirk[q + j] + fidget - cur[j]) * k
       const J = joints[j]
-      J.bone.quaternion.copy(_q.copy(J.rest).multiply(_q2.setFromAxisAngle(J.axis, cur[j])))
+      _q.copy(J.rest)
+      if (J.side && J.splay) _q.multiply(_q3.setFromAxisAngle(J.side, -J.splay * together))
+      J.bone.quaternion.copy(_q.multiply(_q2.setFromAxisAngle(J.axis, cur[j])))
     }
   }
 }

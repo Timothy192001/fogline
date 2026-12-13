@@ -17,6 +17,12 @@ import { setLeader } from './campaign.ts'
 import { MARKET, trade, traderToday } from './market.ts'
 import type { Supply } from './colony.ts'
 import { Crew } from './crew.ts'
+import { applyFlesh, setFleshTier } from '../../game/look-flesh.ts'
+import { applyRim, setRim, RIM } from '../../engine/rim.ts'
+import { TownPlants } from './townplants.ts'
+import { TownFires } from './townfires.ts'
+import { FootContacts } from '../../engine/contact.ts'
+import type { Character } from '../../engine/character.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
 import { newCampaign, dawn, omenEffect, type HoldfastSave } from './campaign.ts'
 import { DayScreen } from './dayui.ts'
@@ -64,6 +70,10 @@ export class HoldfastWorld {
   readonly roster: Roster
   readonly research: ResearchScreen
   readonly crew: Crew
+  /** Realism stage 15 (A2): soft contact shadows under everyone's feet. */
+  readonly contacts = new FootContacts()
+  readonly fires: TownFires
+  readonly plants: TownPlants
   /** Who you play (Fogline's 'play as someone else'). */
   playing = 'You'
   private radioDay = 0
@@ -100,13 +110,17 @@ export class HoldfastWorld {
     const t = this.tracker, half = RIDGEWAY.size / 2
     app.stage.scene.add(this.root)
     t.later(() => this.root.removeFromParent())
-    const ground = t.track(new THREE.Mesh(new THREE.PlaneGeometry(RIDGEWAY.size, RIDGEWAY.size), new THREE.MeshStandardMaterial({ color: 0x4a4a42, roughness: 1 })))
+    const ground = t.track(new THREE.Mesh(new THREE.PlaneGeometry(RIDGEWAY.size, RIDGEWAY.size), new THREE.MeshStandardMaterial({ color: 0x3a3a34, roughness: 1 }) /* Realism stage 15 (B3): darker paving at night */))
     ground.rotation.x = -Math.PI / 2
     ground.receiveShadow = true
     this.root.add(ground)
     // Ridgeway's placeholder blockout (Step C2): blocks, the fenced yard, roads (ridgeway.ts, blockout.ts)
     this.fixedBoxes = buildBlockout(t, this.root, (p) => p.kind === 'fence')
     this.lights = new TownLights(app.stage, t, this.root, app.tier)
+    setFleshTier(app.tier) // Realism stage 15 (A7): skin light per tier
+    this.fires = new TownFires(t, this.root, app.tier) // Realism stage 15 (B2)
+    this.plants = new TownPlants(t, this.root, app.tier) // Realism stage 15 (B5)
+    t.later(() => setRim(RIM.strength)) // leave the shared rim as the other games expect it
     const hour = Number(new URLSearchParams(location.search).get('hour'))
     // C17: a loaded campaign starts at its dawn (the day was run and saved then); a new one at 09:00 on day 1
     this.save = start.save ?? newCampaign(Math.floor(Math.random() * 1e9), start.difficulty ?? 'hard')
@@ -147,6 +161,8 @@ export class HoldfastWorld {
       walls: { tap: (x, z) => this.swarm.tapWall(x, z), act: (a) => this.swarm.wallAct(a) },
     }, t)
     this.crew = new Crew(t, this.root)
+    this.root.add(this.contacts.mesh)
+    t.later(() => this.contacts.dispose())
     this.roster = new Roster({
       ui, people: () => this.save.colony.people, playing: () => this.playing,
       radio: () => {
@@ -222,6 +238,12 @@ export class HoldfastWorld {
   }
 
   update(dt: number): void {
+    if ((this.fleshT -= dt) <= 0) { this.fleshT = 0.5; this.flesh() } // Realism stage 15 (A7)
+    // Realism stage 15 (B3-B4): the rim and the fire haze follow the dark
+    const dark = Math.max(0, 1 - Math.max(0, this.lights.level))
+    setRim(RIM.strength * 1.3 * dark); this.fires.dayK = 1 - dark
+    this.plants.update(dt)
+    this.fires.update(dt, this.renderCamera, this.app.stage.scene.fog as THREE.FogExp2 | null) // Realism stage 15 (B2)
     this.time += dt
     if (this.time > 12 && !this.hud.hidden) this.hud.hidden = true // the controls hint, then out of the way
     this.clock += dt
@@ -295,6 +317,33 @@ export class HoldfastWorld {
     if (this.view) { cam.position.set(this.view.x, this.view.y, this.view.z); cam.lookAt(this.view.lx, this.view.ly, this.view.lz) }
     else this.survivor.camera(cam, this.player, this.walk.boxes)
     this.app.stage.follow(this.player.pos)
+    this.contacts.update(cam, this.walk.ground, this.people())
+  }
+
+  /** Realism stage 15 (A7): living skin on you and the crew, dead skin on the dead; again when a body's detail meshes arrive. */
+  private fleshT = 0
+  private readonly fleshN = new WeakMap<Character, number>()
+  private flesh(): void {
+    const put = (c: Character | null, kind: 'living' | 'dead'): void => {
+      if (!c) return
+      let n = 0; c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ })
+      if (this.fleshN.get(c) === n) return
+      this.fleshN.set(c, n); applyFlesh(c, kind); applyRim(c.root) // B4: a cool moonlit edge at night
+      c.root.traverse((o) => { // hair and lashes: soft blended strand edges (phones have no anti-aliasing to soften a cut-out)
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined
+        if (m && !Array.isArray(m) && m.name === 'rb_lashes' && !m.transparent) { m.transparent = true; m.alphaTest = 0.12; m.depthWrite = false; m.needsUpdate = true }
+      })
+    }
+    put(this.survivor.c, 'living')
+    for (const c of this.crew.characters()) put(c, 'living')
+    if (this.fight.view.ready) for (const c of this.fight.view.pool()) put(c, 'dead')
+  }
+
+  /** Everyone on their feet near you: you, the crew, the near dead. */
+  private *people(): Generator<Character | null> {
+    yield this.survivor.c
+    yield* this.crew.characters()
+    if (this.fight.view.ready) yield* this.fight.view.characters()
   }
 
   /** The dead, your gun and your health; going down sends you back to the yard, hurt and empty-handed. */
@@ -397,7 +446,9 @@ export class HoldfastWorld {
   }
 
   /** The camera to draw with (Plan mode may use an orthographic one). */
-  get renderCamera(): THREE.Camera { return this.plan.active ? this.plan.camera : this.app.stage.camera }
+  /** Test hook (close-up pictures): draw through this camera instead. */
+  shotCamera: THREE.Camera | null = null
+  get renderCamera(): THREE.Camera { return this.shotCamera ?? (this.plan.active ? this.plan.camera : this.app.stage.camera) }
 
   dispose(): void { this.tracker.dispose() }
 }

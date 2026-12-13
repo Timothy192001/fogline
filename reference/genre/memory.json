@@ -1,70 +1,70 @@
 {
- "date": "2026-12-12T19:08:52.072Z",
+ "date": "2026-12-13T00:44:15.035Z",
  "cycles": 5,
  "playMs": 8000,
  "before": {
-  "geometries": 2,
-  "textures": 2,
+  "geometries": 3,
+  "textures": 9,
   "nodes": 13
  },
  "results": [
   {
    "inside": {
-    "geometries": 65,
-    "textures": 104,
+    "geometries": 87,
+    "textures": 106,
     "nodes": 105
    },
    "after": {
-    "geometries": 2,
-    "textures": 2,
+    "geometries": 3,
+    "textures": 9,
     "nodes": 13
    }
   },
   {
    "inside": {
-    "geometries": 65,
-    "textures": 104,
+    "geometries": 85,
+    "textures": 103,
     "nodes": 105
    },
    "after": {
-    "geometries": 2,
-    "textures": 2,
+    "geometries": 3,
+    "textures": 9,
     "nodes": 13
    }
   },
   {
    "inside": {
-    "geometries": 66,
-    "textures": 111,
+    "geometries": 82,
+    "textures": 98,
     "nodes": 105
    },
    "after": {
-    "geometries": 2,
-    "textures": 2,
+    "geometries": 3,
+    "textures": 9,
     "nodes": 13
    }
   },
   {
    "inside": {
-    "geometries": 66,
-    "textures": 109,
+    "geometries": 87,
+    "textures": 106,
     "nodes": 105
    },
    "after": {
-    "geometries": 2,
-    "textures": 2,
+    "geometries": 3,
+    "textures": 9,
     "nodes": 13
    }
   },
   {
    "inside": {
-    "geometries": 65,
-    "textures": 104,
+    "geometries": 85,
+    "textures": 103,
     "nodes": 105
    },
    "after": {
-    "geometries": 2,
-    "textures": 2,
+    "geometries": 3,
+    "textures": 9,
     "nodes": 13
    }
   }

@@ -520,3 +520,31 @@ Pictures: `reference/realism/14-people/ww1-squad.jpg`, `modern-dead.jpg` (the fi
 
 Checks (Stage 14, with 13): types clean, 126/126 tests, size ok, perf all 14 views pass (stand 407k / 225),
 memcheck ok, phone controls ok, Blighthold playtest no errors (378k / 250 on phone Medium), Holdfast play no errors.
+
+## Stage 15: body by body, and the night light (Dec 13)
+
+Plan and per-step notes: `BODY_LIGHT_PLAN.md` (Tim's request: hands, feet and toes, legs, hips and body, neck and
+head, arms, then face/skin/clothes, then a night look like a modern survival game at night: a dark wood, big fires,
+long wet grass, over-the-shoulder on a phone). The look was matched, nothing was copied: no other game's art,
+characters or frames are in the repo.
+
+- **A1 hands** (`engine/hands.ts`): fingers lie together (each finger's bind-pose spread is measured and closed per
+  hand shape), shapes for trigger, grip, fist, relaxed, loose, claw, grab and limp, used by the survivor, crew and dead.
+- **A2 feet and toes** (`engine/gait.ts` footToGround, `engine/contact.ts`): planted feet follow the ground, toes bend
+  instead of going through it, and soft contact shadows under every foot near the camera (one draw call).
+- **A3-A6 legs, hips, body, neck, head, arms** (`engine/posture.ts`): weight shift standing, lean into speed and
+  turns, breathing that follows effort, the head looks where you look (the crew glance at you), arms rest in; the
+  survivor carries the gun you hold (long guns across the body, handguns low; aiming brings either up properly).
+- **A7 skin, hair, clothes**: the flesh pass on Holdfast's people (living skin with light through it, dead skin
+  dull with clouded eyes, wool-dull cloth), soft blended hair edges (phones have no anti-aliasing), and a canvas
+  backpack with a bedroll for the survivor (`engine/pack.ts`).
+- **B1-B6 the night**: post effects with Holdfast's own tuning, fires with light, embers, smoke and haze
+  (`eras/modern/townfires.ts`), a dimmer cooler moon, rim light at night, a wood with long grass round the town
+  (`eras/modern/townplants.ts`), a closer, lower shoulder camera.
+
+Pictures: `reference/realism/15-night/` (phone-night.jpg is the upright-phone view).
+
+Checks: types clean, 126/126 tests, size ok, WW1 perf all 14 views pass, Holdfast perf all town views pass (busiest
+207k / 114 on phone Medium; crowd-close flaky the same way on main: a bench timing race), Blighthold memcheck ok
+(`PLAY_MS=45000`, 91 -> 77 MB), Holdfast memcheck ok (no growth over 5 visits), phone controls ok, Blighthold
+playtest no errors (378k / 251, 7.3 ms median).
