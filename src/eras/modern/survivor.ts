@@ -32,7 +32,7 @@ export function disposeTree(o: THREE.Object3D): void {
 }
 
 /** Tim: the over-the-shoulder camera (m), its field of view, and which body you wear. */
-export const SURVIVOR = { camBack: 2.8, camRight: 0.55, camUp: 1.62, fov: 62, model: 'eras/modern/models/mod_rb_surv_man' /* Realism stage 14: Rocketbox (MIT) */, portraitBack: 3.6, portraitRight: 0.18 }
+export const SURVIVOR = { camBack: 2.4, camRight: 0.62, camUp: 1.58, fov: 62, model: 'eras/modern/models/mod_rb_surv_man' /* Realism stage 14: Rocketbox (MIT) */, portraitBack: 2.7, portraitRight: 0.4 /* Realism stage 15 (B6): closer, lower, the survivor to one side */ }
 
 /** Ridgeway's ground is flat (roads 1 cm up). */
 const FLAT = (): number => 0.012

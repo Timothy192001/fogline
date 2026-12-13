@@ -18,6 +18,16 @@ export const TOWN_FIRES = {
   /** Light: intensity per size², range per size (m), how many real lights. */
   light: 70, range: 16, lights: 2,
   barrel: { r: 0.29, h: 0.86 },
+  /** B3: the glow in the air round each fire (size m per fire size, strength at night). */
+  haze: { size: 5.5, glow: 0.3 },
+}
+
+function glowTexture(): THREE.Texture {
+  const c = document.createElement('canvas'); c.width = c.height = 64
+  const g = c.getContext('2d')!, gr = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.45)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.1)'); gr.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64)
+  return new THREE.CanvasTexture(c)
 }
 
 interface Fire { p: THREE.Vector3; size: number; top: number; phase: number }
@@ -29,8 +39,11 @@ export class TownFires {
   private flames: Quads
   private smoke: Quads
   private sparks: Quads
+  private haze: Quads // B3: the air round a fire glows
   private lights: THREE.PointLight[] = []
   private time = 0
+  /** Daylight share (0 night .. 1 day): the haze glow only shows in the dark. */
+  dayK = 0
   private m4 = new THREE.Matrix4()
   private v = new THREE.Vector3()
   private s = new THREE.Vector3()
@@ -62,7 +75,10 @@ export class TownFires {
     this.flames = new Quads(n * T.flames, t.track(flameTexture()), true)
     this.sparks = new Quads(n * T.embers, t.track(flameTexture()), true)
     this.smoke = new Quads(n * T.smoke, t.track(smokeTexture()), false)
-    for (const q of [this.flames, this.sparks, this.smoke]) { t.track(q.mesh.geometry); t.track(q.mat); q.mesh.name = 'town-fire'; root.add(q.mesh) }
+    this.haze = new Quads(n, t.track(glowTexture()), false)
+    this.haze.mat.blending = THREE.AdditiveBlending
+    this.haze.mesh.renderOrder = 1
+    for (const q of [this.flames, this.sparks, this.smoke, this.haze]) { t.track(q.mesh.geometry); t.track(q.mat); q.mesh.name = 'town-fire'; root.add(q.mesh) }
     let s = 23
     const r = (): number => { s = (s * 16807) % 2147483647; return s / 2147483647 }
     this.fires.forEach((f, fi) => {
@@ -82,7 +98,7 @@ export class TownFires {
     const T = TOWN_FIRES
     this.time += dt
     FIRE_TIME.value = this.time
-    for (const q of [this.flames, this.sparks, this.smoke]) {
+    for (const q of [this.flames, this.sparks, this.smoke, this.haze]) {
       if (fog) q.mat.uniforms.fogColor.value.copy(fog.color)
       q.mat.uniforms.fogDensity.value = fog ? fog.density * 0.7 : 0
     }
@@ -119,7 +135,16 @@ export class TownFires {
         ei++
       }
     }
-    for (const q of [this.flames, this.sparks, this.smoke]) { q.mesh.instanceMatrix.needsUpdate = true; q.col.needsUpdate = true; q.spin.needsUpdate = true }
+    this.fires.forEach((f, i) => {
+      const tt = this.time + f.phase, fl = 0.85 + Math.sin(tt * 9.1) * 0.08 + Math.sin(tt * 2.3) * 0.07
+      const r = TOWN_FIRES.haze.size * Math.max(0.6, f.size)
+      this.v.set(f.p.x, f.p.y + f.top + 0.7 * f.size, f.p.z)
+      this.m4.compose(this.v, this.q, this.s.set(r, r, 1))
+      this.haze.mesh.setMatrixAt(i, this.m4)
+      this.haze.col.setXYZW(i, 1.0, 0.42, 0.14, TOWN_FIRES.haze.glow * fl * (1 - this.dayK))
+      this.haze.spin.setX(i, 0)
+    })
+    for (const q of [this.flames, this.sparks, this.smoke, this.haze]) { q.mesh.instanceMatrix.needsUpdate = true; q.col.needsUpdate = true; q.spin.needsUpdate = true }
     // the real lights go to the fires nearest the camera, fading with distance so a hand-over does not pop
     if (!this.lights.length) return
     const cp = cam.position

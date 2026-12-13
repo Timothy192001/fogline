@@ -18,6 +18,8 @@ import { MARKET, trade, traderToday } from './market.ts'
 import type { Supply } from './colony.ts'
 import { Crew } from './crew.ts'
 import { applyFlesh, setFleshTier } from '../../game/look-flesh.ts'
+import { applyRim, setRim, RIM } from '../../engine/rim.ts'
+import { TownPlants } from './townplants.ts'
 import { TownFires } from './townfires.ts'
 import { FootContacts } from '../../engine/contact.ts'
 import type { Character } from '../../engine/character.ts'
@@ -71,6 +73,7 @@ export class HoldfastWorld {
   /** Realism stage 15 (A2): soft contact shadows under everyone's feet. */
   readonly contacts = new FootContacts()
   readonly fires: TownFires
+  readonly plants: TownPlants
   /** Who you play (Fogline's 'play as someone else'). */
   playing = 'You'
   private radioDay = 0
@@ -107,7 +110,7 @@ export class HoldfastWorld {
     const t = this.tracker, half = RIDGEWAY.size / 2
     app.stage.scene.add(this.root)
     t.later(() => this.root.removeFromParent())
-    const ground = t.track(new THREE.Mesh(new THREE.PlaneGeometry(RIDGEWAY.size, RIDGEWAY.size), new THREE.MeshStandardMaterial({ color: 0x4a4a42, roughness: 1 })))
+    const ground = t.track(new THREE.Mesh(new THREE.PlaneGeometry(RIDGEWAY.size, RIDGEWAY.size), new THREE.MeshStandardMaterial({ color: 0x3a3a34, roughness: 1 }) /* Realism stage 15 (B3): darker paving at night */))
     ground.rotation.x = -Math.PI / 2
     ground.receiveShadow = true
     this.root.add(ground)
@@ -116,6 +119,8 @@ export class HoldfastWorld {
     this.lights = new TownLights(app.stage, t, this.root, app.tier)
     setFleshTier(app.tier) // Realism stage 15 (A7): skin light per tier
     this.fires = new TownFires(t, this.root, app.tier) // Realism stage 15 (B2)
+    this.plants = new TownPlants(t, this.root, app.tier) // Realism stage 15 (B5)
+    t.later(() => setRim(RIM.strength)) // leave the shared rim as the other games expect it
     const hour = Number(new URLSearchParams(location.search).get('hour'))
     // C17: a loaded campaign starts at its dawn (the day was run and saved then); a new one at 09:00 on day 1
     this.save = start.save ?? newCampaign(Math.floor(Math.random() * 1e9), start.difficulty ?? 'hard')
@@ -234,6 +239,10 @@ export class HoldfastWorld {
 
   update(dt: number): void {
     if ((this.fleshT -= dt) <= 0) { this.fleshT = 0.5; this.flesh() } // Realism stage 15 (A7)
+    // Realism stage 15 (B3-B4): the rim and the fire haze follow the dark
+    const dark = Math.max(0, 1 - Math.max(0, this.lights.level))
+    setRim(RIM.strength * 1.3 * dark); this.fires.dayK = 1 - dark
+    this.plants.update(dt)
     this.fires.update(dt, this.renderCamera, this.app.stage.scene.fog as THREE.FogExp2 | null) // Realism stage 15 (B2)
     this.time += dt
     if (this.time > 12 && !this.hud.hidden) this.hud.hidden = true // the controls hint, then out of the way
@@ -319,10 +328,10 @@ export class HoldfastWorld {
       if (!c) return
       let n = 0; c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ })
       if (this.fleshN.get(c) === n) return
-      this.fleshN.set(c, n); applyFlesh(c, kind)
-      c.root.traverse((o) => { // hair and lashes: soft strand edges where the screen is anti-aliased
+      this.fleshN.set(c, n); applyFlesh(c, kind); applyRim(c.root) // B4: a cool moonlit edge at night
+      c.root.traverse((o) => { // hair and lashes: soft blended strand edges (phones have no anti-aliasing to soften a cut-out)
         const m = (o as THREE.Mesh).material as THREE.Material | undefined
-        if (m && !Array.isArray(m) && m.name === 'rb_lashes' && !m.alphaToCoverage) { m.alphaToCoverage = true; m.needsUpdate = true }
+        if (m && !Array.isArray(m) && m.name === 'rb_lashes' && !m.transparent) { m.transparent = true; m.alphaTest = 0.12; m.depthWrite = false; m.needsUpdate = true }
       })
     }
     put(this.survivor.c, 'living')
