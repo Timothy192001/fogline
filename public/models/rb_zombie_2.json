@@ -1,0 +1,17 @@
+{
+  "name": "Clerk",
+  "id": "rb_zombie_2",
+  "model": "rb_zombie_2.glb",
+  "lod": "rb_zombie_2.lod.glb",
+  "far": "rb_zombie_2.far.glb",
+  "animations": "animations.glb",
+  "height": 1.75,
+  "builtHeight": 1.81,
+  "rig": "makehuman",
+  "hipScale": 0.9657812884390445,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "source": "Microsoft Rocketbox (MIT), see CREDITS.md"
+}

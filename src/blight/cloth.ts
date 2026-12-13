@@ -10,7 +10,6 @@ import type { Tracker } from './memory.ts'
 import type { TierName } from './tiers.ts'
 import { TextureSets, texTierFor } from './textures.ts'
 import { FABRICS } from './fabric.ts'
-import { LIVERY, type KitResult } from './kit.ts'
 
 export type ClothKind = 'cloak' | 'skirt'
 export type ClothTier = 'none' | 'coarse' | 'fine' | 'ultra'
@@ -374,13 +373,69 @@ export async function hangingMaterial(t: Tracker, sets: TextureSets, tier: TierN
   }))
 }
 
-/** Which hanging pieces a loadout wears: the knight and the captain a cloak; anyone in a surcoat / tabard its skirt. */
+/** Who wears a cloak (bench loadout names of kitfit.ts; in play the knight). */
 export const CLOTH_WEAR: Record<string, ClothKind[]> = { knight: ['cloak'], watch_captain: ['cloak'] }
+/** The knight's surcoat madder (kit.ts's livery) for his free skirt; his cloak is dark wool (`CLOTH_SIM.cloak.tint`). */
+export const KNIGHT_CLOTH = 0x7a2a20
 
-/** Hang a figure's cloth: a cloak (if asked) and the free skirt `applyKit` left (with `clothSkirt`). */
-export async function hangCloth(root: THREE.Object3D, kit: KitResult, kinds: ClothKind[], tier: TierName, t: Tracker, sets: TextureSets): Promise<ClothRig[]> {
-  const ct = clothTier(tier), fit = kit.fit
-  if (ct === 'none' || !fit) return []
+/** A figure's measure for hanging cloth: floor and height in bind space, its skeleton, and the bind-space box of its
+ *  body vertices in a height band (shares of H) on bones matching `bones`. kitfit.ts's `KitFit` is one too. */
+export interface ClothFit {
+  lo: number; H: number; skeleton: THREE.Skeleton
+  band(h0: number, h1: number, bones: RegExp): { x0: number; x1: number; z0: number; z1: number; n: number }
+}
+
+/** Measure a dressed or bare figure from its skinned body meshes (skin, outfit and any skinned kit layers on them). */
+export function measureFit(root: THREE.Object3D): ClothFit | null {
+  root.updateMatrixWorld(true)
+  const pts: { x: number; y: number; z: number; bone: string }[] = []
+  let sk: THREE.Skeleton | null = null
+  const v = new THREE.Vector3()
+  root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh
+    if (!m.isSkinnedMesh || !m.visible || /^(bf_cloth|kit_)/.test(m.name)) return // the body, not hung or rigid pieces
+    const g = m.geometry, P = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight')
+    if (!P || !si || !sw || P.count < 500) return // the body, not eyes or teeth
+    sk ??= m.skeleton
+    if (m.skeleton.bones[0] !== sk.bones[0]) return // each mesh has its own Skeleton object over the same bones
+    for (let i = 0; i < P.count; i += 2) {
+      v.fromBufferAttribute(P, i).applyMatrix4(m.bindMatrix)
+      let bk = 0, bw = -1
+      for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > bw) { bw = sw.getComponent(i, k); bk = si.getComponent(i, k) }
+      pts.push({ x: v.x, y: v.y, z: v.z, bone: m.skeleton.bones[bk]?.name ?? '' })
+    }
+  })
+  if (!sk || !pts.length) return null
+  let lo = Infinity, hi = -Infinity
+  for (const p of pts) { lo = Math.min(lo, p.y); hi = Math.max(hi, p.y) }
+  const H = hi - lo
+  return {
+    lo, H, skeleton: sk,
+    band(h0, h1, bones) {
+      const o = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, n: 0 }
+      for (const p of pts) {
+        const h = (p.y - lo) / H
+        if (h < h0 || h > h1 || !bones.test(p.bone)) continue
+        o.x0 = Math.min(o.x0, p.x); o.x1 = Math.max(o.x1, p.x); o.z0 = Math.min(o.z0, p.z); o.z1 = Math.max(o.z1, p.z); o.n++
+      }
+      return o
+    },
+  }
+}
+
+/** A surcoat skirt from just below the pelvis bone to just above the knees (shares of H), like kit.ts's split skirt. */
+export function skirtSpan(fit: ClothFit): { top: number; bottom: number } {
+  const y = (n: string) => bindPos(fit.skeleton, n)?.y
+  const pel = y('pelvis'), kl = y('calf_l'), kr = y('calf_r')
+  if (pel === undefined || kl === undefined || kr === undefined) return { top: 0.52, bottom: 0.3 }
+  return { top: (pel + 0.01 - fit.lo) / fit.H, bottom: ((kl + kr) / 2 + 0.06 - fit.lo) / fit.H }
+}
+
+/** Hang a figure's cloth: a cloak, and a free skirt from `skirt.top` to `skirt.bottom` (shares of H) in one colour
+ *  (`tint`) or two pales (`pale` = [wearer's right, left]). */
+export async function hangCloth(root: THREE.Object3D, fit: ClothFit, o: { cloak: boolean; skirt?: { top: number; bottom: number } | null; tint?: number; pale?: [number, number] }, tier: TierName, t: Tracker, sets: TextureSets): Promise<ClothRig[]> {
+  const ct = clothTier(tier)
+  if (ct === 'none') return []
   const rigs: ClothRig[] = []
   const sk = fit.skeleton, H = fit.H, lo = fit.lo, s = H / 1.786
   const coarse = ct === 'coarse'
@@ -401,22 +456,23 @@ export async function hangCloth(root: THREE.Object3D, kit: KitResult, kinds: Clo
   if (chest.n) pair(chest, ['spine_01', 0.6], ['spine_03', 0.78], CLOTH_SIM.torsoPad * s)
   // the cloak drapes over the hips and the skirt (cloth does not collide with cloth: the skirt's flare is in the pad)
   const skirtOut = (CLOTH_SIM.skirt.out + 0.03) * s
-  if (hips.n) pair(hips, ['pelvis', kit.skirt ? kit.skirt.bottom + 0.06 : 0.42], ['spine_01', 0.6], kit.skirt ? skirtOut + 0.25 * (CLOTH_SIM.skirt.flare - 1) * (hips.z1 - hips.z0) : CLOTH_SIM.torsoPad * s)
+  if (hips.n) pair(hips, ['pelvis', o.skirt ? o.skirt.bottom + 0.06 : 0.42], ['spine_01', 0.6], o.skirt ? skirtOut + 0.25 * (CLOTH_SIM.skirt.flare - 1) * (hips.z1 - hips.z0) : CLOTH_SIM.torsoPad * s)
   // the skirt: a tube from the hip ring down to the old hem, flaring
-  if (kit.skirt && hips.n) {
+  if (o.skirt && hips.n) {
     const [cols, rows] = CLOTH_SIM.grid.skirt[ct]
     const draw: [number, number] = coarse ? CLOTH_SIM.grid.skirt.fine : [cols, rows]
     const cx = (hips.x0 + hips.x1) / 2, cz = (hips.z0 + hips.z1) / 2
     const rx = (hips.x1 - hips.x0) / 2 + CLOTH_SIM.skirt.out * s, rz = (hips.z1 - hips.z0) / 2 + CLOTH_SIM.skirt.out * s
-    const y0 = lo + kit.skirt.top * H, y1 = lo + kit.skirt.bottom * H
+    const y0 = lo + o.skirt.top * H, y1 = lo + o.skirt.bottom * H
     const bind = new Float32Array(cols * rows * 3)
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const f = r / (rows - 1), a = (c / cols) * Math.PI * 2, fl = 1 + (CLOTH_SIM.skirt.flare - 1) * f
       bind.set([cx + Math.sin(a) * rx * fl, y0 + (y1 - y0) * f, cz + Math.cos(a) * rz * fl], (r * cols + c) * 3)
     }
-    // the two pales: wearer's right (x < centre) woad, left bleached (×2 like the kit's)
+    // one colour, or the two pales: wearer's right (x < centre) and left (×2 like the kit's)
+    const pale = o.pale ?? [o.tint ?? 0xb9ad94, o.tint ?? 0xb9ad94]
     const colors = new Float32Array(draw[0] * draw[1] * 3)
-    const R = new THREE.Color(LIVERY.right).multiplyScalar(2), L = new THREE.Color(LIVERY.left).multiplyScalar(2)
+    const R = new THREE.Color(pale[0]).multiplyScalar(2), L = new THREE.Color(pale[1]).multiplyScalar(2)
     for (let r = 0; r < draw[1]; r++) for (let c = 0; c < draw[0]; c++) colors.set((Math.sin((c / draw[0]) * Math.PI * 2) < 0 ? R : L).toArray(), (r * draw[0] + c) * 3)
     const mat = await hangingMaterial(t, sets, tier, null)
     rigs.push(new ClothRig({
@@ -425,7 +481,7 @@ export async function hangCloth(root: THREE.Object3D, kit: KitResult, kinds: Clo
     }))
   }
   // the cloak: across the back of the shoulders, wrapping a little forward, down to the calves, wider at the hem
-  if (kinds.includes('cloak')) {
+  if (o.cloak) {
     const C = CLOTH_SIM.cloak
     const sh = fit.band(C.top - 0.03, C.top + 0.01, /^(spine_03|clavicle_[lr]|neck_01)$/)
     if (sh.n) {

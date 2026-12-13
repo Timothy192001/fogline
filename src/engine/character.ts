@@ -101,6 +101,10 @@ export function setDetail(c: Character, level: Detail): void {
 
 /** Pick the detail level from the distance to the camera (with a little slack so it doesn't flicker). */
 export function updateDetail(c: Character, camera: THREE.Camera, near = 14, far = 40): void {
+  // Realism stage 14: the distances were set for the forge bodies (~28k triangles at full detail). A lighter body
+  // (Rocketbox, 7-12k) keeps full detail further out for the same triangles: near grows with sqrt(28k / its own)
+  const k = detailReach(c)
+  near *= k; far *= Math.min(k, 1.5)
   const d = c.root.getWorldPosition(_p).distanceTo(camera.getWorldPosition(_q))
   const cur = c.detail.level
   const want: Detail = d > far * (cur === 'far' ? 0.92 : 1.08) ? 'far' : d > near * (cur === 'high' ? 1.08 : 0.92) ? 'low' : 'high'
@@ -108,6 +112,16 @@ export function updateDetail(c: Character, camera: THREE.Camera, near = 14, far 
 }
 const _p = new THREE.Vector3()
 const _q = new THREE.Vector3()
+
+/** How much further than the default distances this body can stay at full detail (1 for the heavy forge bodies, at most 2.5). */
+export function detailReach(c: Character): number {
+  const u = c.root.userData as { detailReach?: number }
+  if (u.detailReach !== undefined) return u.detailReach
+  let tris = 0
+  for (const m of c.detail.high) { const g = (m as THREE.Mesh).geometry; if (g) tris += (g.index ? g.index.count : g.attributes.position.count) / 3 }
+  u.detailReach = tris > 0 ? Math.min(2.5, Math.max(1, Math.sqrt(28000 / tris))) : 1
+  return u.detailReach
+}
 
 /**
  * Realism stage 2 (perf): cheap character shadows. With them on, a figure at full detail casts its shadow from
@@ -160,6 +174,14 @@ const clothKey = () => 'fogline-cloth-inside'
  *  nothing else does, so other modes draw characters exactly as before). */
 let styleHook: ((m: THREE.Material) => void) | null = null
 export function setCharacterStyle(f: ((m: THREE.Material) => void) | null): void { styleHook = f }
+
+/** Realism stage 14: clothes and faces seen at a slant (a man along the trench, the dead coming up the road) stay
+ *  sharp: 4x anisotropic filtering on character textures (a fixed cost per texture fetch, no memory). */
+function sharpen(m: THREE.Material): void {
+  for (const v of Object.values(m)) {
+    if (v instanceof THREE.Texture && v.anisotropy < 4) { v.anisotropy = 4; if (v.version > 0) v.needsUpdate = true }
+  }
+}
 
 const loader = new GLTFLoader()
 loader.setMeshoptDecoder(MeshoptDecoder) // Forge models and animations are meshopt-compressed
@@ -243,6 +265,7 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
     const own = ((Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial).clone()
     shadeClothInside(own)
     styleHook?.(own)
+    sharpen(own)
     m.material = own
     const verts = m.geometry.getAttribute('position').count
     if (verts > biggest && !own.name.includes('hair')) {

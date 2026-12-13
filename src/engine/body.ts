@@ -4,6 +4,9 @@
 import * as THREE from 'three'
 import type { Character } from './character.ts'
 
+/** Locomotion loops whose stride phase carries across a cross-fade (Realism stage 14). */
+const GAIT = /(Walk|Jog|Sprint|Run|Crawl)[A-Za-z_]*Loop/
+
 export class Body {
   readonly mixer: THREE.AnimationMixer
   private actions = new Map<string, THREE.AnimationAction>()
@@ -33,14 +36,23 @@ export class Body {
   play(name: string, fade = 0.25, speed = 1): void {
     const a = this.action(name)
     if (!a) return
-    a.timeScale = speed
+    // Realism stage 14: a new speed eases in over ~0.2 s (update()) instead of snapping the stride rate
+    this.speedWant.set(a, speed)
     if (this.current === name) return
     const prev = this.current ? this.actions.get(this.current) : null
     a.reset().setEffectiveWeight(1).play()
-    a.time = Math.random() * a.getClip().duration // de-sync crowds
+    a.timeScale = speed
+    // Realism stage 14: walk / jog / sprint loops keep the stride phase across the cross-fade, so the feet don't
+    // swap mid-step (the old random start made a foot jump on every gait change); anything else starts de-synced
+    if (prev && prev.loop === THREE.LoopRepeat && GAIT.test(name) && GAIT.test(this.current)) {
+      const pd = prev.getClip().duration
+      a.time = ((prev.time % pd) / pd) * a.getClip().duration
+    } else a.time = Math.random() * a.getClip().duration // de-sync crowds
     if (prev) a.crossFadeFrom(prev, fade, false)
     this.current = name
   }
+
+  private speedWant = new Map<THREE.AnimationAction, number>()
 
   /** Play a clip once and hold its last frame (deaths). */
   playOnce(name: string, fade = 0.15, speed = 1): void {
@@ -50,6 +62,7 @@ export class Body {
     a.reset().setLoop(THREE.LoopOnce, 1)
     a.clampWhenFinished = true
     a.timeScale = speed
+    this.speedWant.delete(a)
     a.play()
     if (prev) a.crossFadeFrom(prev, fade, false)
     this.current = name
@@ -60,6 +73,11 @@ export class Body {
     // bone the clips hold still (spine_01) or any bone on a dt = 0 frame would otherwise keep adding them up
     for (const b of this.bent) b.quaternion.copy(this.unbent.get(b)!)
     this.bent.length = 0
+    if (dt > 0) for (const [a, want] of this.speedWant) {
+      const k = Math.min(1, dt * 10)
+      a.timeScale += (want - a.timeScale) * k
+      if (Math.abs(want - a.timeScale) < 1e-3) { a.timeScale = want; this.speedWant.delete(a) }
+    }
     this.mixer.update(dt)
     this.c.model.updateMatrixWorld(true)
   }

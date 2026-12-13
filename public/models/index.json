@@ -78,5 +78,25 @@
     "id": "rb_zombie",
     "name": "Labourer",
     "kind": "zombie"
+  },
+  {
+    "id": "rb_soldier_2",
+    "name": "Private Okafor",
+    "kind": "soldier"
+  },
+  {
+    "id": "rb_soldier_3",
+    "name": "Private Hale",
+    "kind": "soldier"
+  },
+  {
+    "id": "rb_zombie_2",
+    "name": "Clerk",
+    "kind": "zombie"
+  },
+  {
+    "id": "rb_zombie_3",
+    "name": "Drover",
+    "kind": "zombie"
   }
 ]

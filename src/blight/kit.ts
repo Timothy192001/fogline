@@ -1,569 +1,632 @@
-// Step 52: the Layered Kit. Clothing and armour in slots and layers, worn over the forge body:
-//   under (the forge's own linen shirt and braies) -> body (gambeson) -> armour (mail, then plates) -> over
-//   (surcoat / tabard in the Thornwick livery); head (coif or hood, then a helmet), hands, legs, feet.
-// Each piece is its own skinned mesh made from the figure's own outfit or skin: the triangles of a body region
-// (by each vertex's main bone and its height on the body), pushed out along the smoothed normal by the piece's
-// layer offset, keeping the same bone weights. So every layer follows the body exactly in every animation, a
-// higher layer always sits outside a lower one, and the triangles a solid piece covers (outfit or lower layers)
-// are dropped instead of drawn. Hats' brims and a raised visor are small rigid parts on the head bone.
-// Each piece has protection per damage type (cut, blunt, pierce), noise and stamina cost (Phase F reads them).
+// Blighthold Step 52 (the Layered Kit) and 52.5 (Knight and Watch loadouts), Realism stage 13.
+//
+// How the armour is made: every garment layer is the body's own clothing (or skin) surface, pushed out along its
+// normal by the layer's thickness and drawn with that layer's material. Only the OUTERMOST layer of each body region
+// is drawn (the inner ones would be hidden anyway), so a knight costs about the same triangles as the bare body.
+// Because each layer is the body's own triangles with the body's own skin weights, it bends exactly with the body
+// in every animation and cannot poke through. Where two layers meet, the shared vertices take the thicker one,
+// which makes a little sloped hem instead of a crack.
+// On top of the layers: separate rigid pieces on the bones (bascinet with mail aventail, kettle hat, pauldrons,
+// couters, poleyns, belt) and a skinned surcoat skirt split front and back so each half follows its own leg.
+// Patterns (mail rings, plate lames and rivets, gambeson quilting, the Thornwick livery and badge) are drawn in the
+// shader from the rest-pose position, sized in metres, and fade out when they get smaller than a pixel (no shimmer).
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import type { Tracker } from './memory.ts'
-import type { TierName } from './tiers.ts'
-import { TextureSets, texTierFor, type SetName } from './textures.ts'
-import { FABRICS } from './fabric.ts'
-import { mailMaterial } from './mail.ts'
-import { steelMaterial } from './plate.ts'
+import type { Character } from '../engine/character.ts'
 
-// ---- Tim: tune here ----
-export type Slot = 'under' | 'body' | 'armour' | 'over' | 'head' | 'hands' | 'legs' | 'feet'
-export type Area = 'torso' | 'arms' | 'legs' | 'head' | 'neck' | 'hands' | 'feet'
-export type Dmg = 'cut' | 'blunt' | 'pierce'
-type Look = { kind: 'cloth'; set: SetName; tint: number } | { kind: 'livery' } | { kind: 'mail' } | { kind: 'steel'; rust: string } | { kind: 'leather'; tint: number }
-/** A body region: vertices whose main bone matches and whose height (share of the figure's height) is in range. */
-/** A body region: main bone, height range (share of the figure's height), |x| from the middle at most wMax (share
- *  of height: straight armholes), and noFace = leave the face oval open. Edges are cut straight along these limits. */
-interface Region { bones: RegExp; hMin?: number; hMax?: number; wMax?: number; noFace?: boolean }
-export interface Piece {
-  slot: Slot; layer: number; label: string
-  /** outfit = the forge clothes; skin; body = both (bare skin where the clothes stop, pushed out by SKIN_UNDER more);
-   *  helmet = a rigid shell fitted to the skull (no ears or hair copied into the steel). */
-  base: 'outfit' | 'skin' | 'body' | 'helmet'; region: Region; offset: number // m out from the base surface
-  look: Look; opaque: boolean
-  /** skirts: only hide what is under them above this height (share of H), so a gap between the legs shows the layer
-   *  beneath, not the void (cloth motion, Step 53, keeps the skirt whole) */
-  hideMin?: number
-  covers: Area[]
-  protect: Record<Dmg, number> // share of a hit's damage stopped (0..1)
-  noise: number; stamina: number
-  helmet?: 'bascinet' | 'kettle'
-}
-/** hip line (share of H) below which skirt pieces hide nothing */
-export const HIDE_SKIRT = 0.52
-/** on cloth tiers the body of a surcoat runs this far (share of H) past the top of its free skirt, over the seam */
-export const SKIRT_OVERLAP = 0.025
-/** a kit mesh's culling sphere: its posed bounds × this, plus this (m), for the limbs' reach in any clip */
-export const KIT_BOUNDS = [1.3, 0.25] as const
-/** The Thornwick livery: per pale, woad blue (wearer's right) and bleached linen (left). */
-export const LIVERY = { right: 0x2b4260, left: 0xddd6c6 }
-const TORSO = /^(pelvis|spine_0[123]|clavicle_[lr])$/
-const ARMS_UP = /^upperarm_[lr]$/, ARMS_LOW = /^lowerarm_[lr]$/
-const HANDS = /^(hand_[lr]|(index|middle|ring|pinky|thumb)_0\d(_leaf)?_[lr])$/
-const THIGH = /^thigh_[lr]$/, CALF = /^calf_[lr]$/, FOOT = /^(foot|ball|ball_leaf)_[lr]$/
-const HEAD = /^(Head|neck_01)$/
-const or = (...r: RegExp[]) => new RegExp(r.map((x) => x.source).join('|'))
-export const PIECES: Record<string, Piece> = {
-  gambeson: { slot: 'body', layer: 0, label: 'Gambeson', base: 'body', region: { bones: or(TORSO, ARMS_UP, ARMS_LOW, THIGH), hMin: 0.4, hMax: 0.845 }, offset: 0.008, look: { kind: 'cloth', set: 'fab_gambeson_d', tint: 0xc1b394 }, opaque: true, covers: ['torso', 'arms'], protect: { cut: 0.25, blunt: 0.3, pierce: 0.2 }, noise: 0.01, stamina: 0.05 },
-  mail_shirt: { slot: 'armour', layer: 0, label: 'Mail shirt', base: 'body', region: { bones: or(TORSO, ARMS_UP, THIGH), hMin: 0.42, hMax: 0.835 }, offset: 0.014, look: { kind: 'mail' }, opaque: false, covers: ['torso', 'arms'], protect: { cut: 0.55, blunt: 0.15, pierce: 0.35 }, noise: 0.25, stamina: 0.12 },
-  breastplate: { slot: 'armour', layer: 1, label: 'Breastplate and backplate', base: 'body', region: { bones: or(TORSO, ARMS_UP), hMin: 0.56, hMax: 0.81, wMax: 0.1 }, offset: 0.022, look: { kind: 'steel', rust: 'watch' }, opaque: true, covers: ['torso'], protect: { cut: 0.7, blunt: 0.4, pierce: 0.6 }, noise: 0.2, stamina: 0.1 },
-  coat_of_plates: { slot: 'armour', layer: 1, label: 'Coat of plates', base: 'body', region: { bones: or(TORSO, ARMS_UP), hMin: 0.52, hMax: 0.815, wMax: 0.105 }, offset: 0.021, look: { kind: 'leather', tint: 0x2a211b }, opaque: true, covers: ['torso'], protect: { cut: 0.55, blunt: 0.35, pierce: 0.45 }, noise: 0.12, stamina: 0.08 },
-  surcoat: { slot: 'over', layer: 0, hideMin: HIDE_SKIRT, label: 'Surcoat (livery)', base: 'body', region: { bones: or(TORSO, ARMS_UP, THIGH), hMin: 0.3, hMax: 0.82, wMax: 0.11 }, offset: 0.03, look: { kind: 'livery' }, opaque: true, covers: ['torso'], protect: { cut: 0.03, blunt: 0.02, pierce: 0.02 }, noise: 0.01, stamina: 0.01 },
-  tabard: { slot: 'over', layer: 0, hideMin: HIDE_SKIRT, label: 'Tabard (livery)', base: 'body', region: { bones: or(TORSO, ARMS_UP, THIGH), hMin: 0.42, hMax: 0.82, wMax: 0.11 }, offset: 0.03, look: { kind: 'livery' }, opaque: true, covers: ['torso'], protect: { cut: 0.03, blunt: 0.02, pierce: 0.02 }, noise: 0.01, stamina: 0.01 },
-  coif: { slot: 'head', layer: 0, label: 'Mail coif', base: 'skin', region: { bones: HEAD, hMin: 0.8, noFace: true }, offset: 0.007, look: { kind: 'mail' }, opaque: false, covers: ['head', 'neck'], protect: { cut: 0.4, blunt: 0.1, pierce: 0.3 }, noise: 0.05, stamina: 0.02 },
-  hood: { slot: 'head', layer: 0, label: 'Wool hood', base: 'skin', region: { bones: HEAD, hMin: 0.8, noFace: true }, offset: 0.01, look: { kind: 'cloth', set: 'fab_wool', tint: 0x52402f }, opaque: true, covers: ['head', 'neck'], protect: { cut: 0.05, blunt: 0.05, pierce: 0.03 }, noise: 0, stamina: 0.01 },
-  bascinet: { slot: 'head', layer: 1, label: 'Bascinet (visor up)', base: 'helmet', region: { bones: /^Head$/, hMin: 0.895, noFace: true }, offset: 0.022, look: { kind: 'steel', rust: 'watch' }, opaque: true, covers: ['head'], protect: { cut: 0.7, blunt: 0.45, pierce: 0.6 }, noise: 0.05, stamina: 0.05 , helmet: 'bascinet' },
-  kettle_hat: { slot: 'head', layer: 1, label: 'Kettle hat', base: 'helmet', region: { bones: /^Head$/, hMin: 0.925 }, offset: 0.02, look: { kind: 'steel', rust: 'watch' }, opaque: true, covers: ['head'], protect: { cut: 0.6, blunt: 0.4, pierce: 0.5 }, noise: 0.03, stamina: 0.03 , helmet: 'kettle' },
-  gloves: { slot: 'hands', layer: 0, label: 'Leather gloves', base: 'skin', region: { bones: HANDS }, offset: 0.0025, look: { kind: 'leather', tint: 0x6b4426 }, opaque: true, covers: ['hands'], protect: { cut: 0.1, blunt: 0.05, pierce: 0.05 }, noise: 0, stamina: 0 },
-  gauntlets: { slot: 'hands', layer: 0, label: 'Gauntlets', base: 'skin', region: { bones: HANDS }, offset: 0.005, look: { kind: 'steel', rust: 'watch' }, opaque: true, covers: ['hands'], protect: { cut: 0.6, blunt: 0.35, pierce: 0.5 }, noise: 0.08, stamina: 0.03 },
-  chausses: { slot: 'legs', layer: 0, label: 'Mail chausses', base: 'body', region: { bones: or(THIGH, CALF, FOOT), hMax: 0.47 }, offset: 0.012, look: { kind: 'mail' }, opaque: false, covers: ['legs', 'feet'], protect: { cut: 0.45, blunt: 0.1, pierce: 0.3 }, noise: 0.12, stamina: 0.06 },
-  sabatons: { slot: 'feet', layer: 0, label: 'Sabatons', base: 'outfit', region: { bones: FOOT, hMax: 0.09 }, offset: 0.02, look: { kind: 'steel', rust: 'watch' }, opaque: true, covers: ['feet'], protect: { cut: 0.5, blunt: 0.3, pierce: 0.4 }, noise: 0.15, stamina: 0.04 },
-}
-export type PieceId = keyof typeof PIECES
-/** Loadouts. The forge outfit is the linen under-layer in all of them. Everyone wears the livery. */
-export const LOADOUTS: Record<string, PieceId[]> = {
-  knight: ['gambeson', 'mail_shirt', 'breastplate', 'surcoat', 'coif', 'bascinet', 'gauntlets', 'chausses', 'sabatons'],
-  watch_captain: ['gambeson', 'mail_shirt', 'coat_of_plates', 'surcoat', 'coif', 'bascinet', 'gloves', 'chausses'],
-  watch_spear_bascinet: ['gambeson', 'mail_shirt', 'coat_of_plates', 'tabard', 'coif', 'bascinet', 'gloves'],
-  watch_spear: ['gambeson', 'mail_shirt', 'coat_of_plates', 'tabard', 'kettle_hat', 'gloves'],
-  watch_crossbow: ['gambeson', 'mail_shirt', 'tabard', 'kettle_hat', 'gloves'],
-  watch_archer: ['gambeson', 'tabard', 'kettle_hat'],
-}
-/** Bare skin under a 'body' piece sits this much further in than the clothes (their thickness). */
-export const SKIN_UNDER = 0.004
-/** Helmets: how far below the crown the shell reaches (share of the skull height), a bascinet's point. */
-export const HELMET = { brow: 0.945, bascinetAt: 0.915, kettleAt: 0.945, bascinetDown: 0.7, kettleDown: 0.5, point: 0.18, brim: 0.06, brimDrop: 0.025, visorLift: -1.15 }
-/** The face hole of coifs, hoods and helmets: an oval on the front of the head; mid height and half height as shares
- *  of the figure's height, half width and how far forward it starts as shares of the head's radius. */
-export const FACE = { mid: 0.9, halfH: 0.048, halfW: 0.68, front: 0.2 }
-// -------------------------
+/** What a body region can be covered with (its outermost layer). */
+export type LayerId = 'gambeson' | 'mail' | 'plate' | 'gauntlet' | 'sabaton' | 'leather' | 'livery' | 'tabard'
+export type Region = 'chest' | 'belly' | 'hips' | 'upperarm' | 'forearm' | 'hand' | 'thighHi' | 'thighLo' | 'calf' | 'foot'
+export type Piece = 'bascinet' | 'kettle' | 'pauldrons' | 'couters' | 'poleyns' | 'skirt' | 'belt'
 
-/** The loadout a cast member wears (players: the Knight). */
-export function loadoutFor(id: string): string | null {
-  if (/^player_|stand_villager/.test(id)) return 'knight'
-  if (id === 'watch_captain') return 'watch_captain'
-  if (/^watch_spear_1/.test(id)) return 'watch_spear_bascinet'
-  if (/^watch_spear/.test(id)) return 'watch_spear'
-  if (/^watch_crossbow/.test(id)) return 'watch_crossbow'
-  if (/^watch_archer/.test(id)) return 'watch_archer'
+export interface LayerDef {
+  /** How far out from the body surface (m). */
+  t: number
+  /** Protection 0..1 against cuts, blows and thrusts (Phase F reads these), and the noise / stamina it costs. */
+  cut: number; blunt: number; pierce: number; noise: number; weight: number
+}
+export const LAYERS: Record<LayerId, LayerDef> = {
+  gambeson: { t: 0.011, cut: 0.35, blunt: 0.3, pierce: 0.25, noise: 0.05, weight: 0.10 },
+  mail: { t: 0.014, cut: 0.8, blunt: 0.25, pierce: 0.45, noise: 0.35, weight: 0.30 },
+  plate: { t: 0.02, cut: 0.95, blunt: 0.55, pierce: 0.8, noise: 0.3, weight: 0.30 },
+  gauntlet: { t: 0.006, cut: 0.9, blunt: 0.5, pierce: 0.7, noise: 0.1, weight: 0.05 },
+  sabaton: { t: 0.012, cut: 0.9, blunt: 0.5, pierce: 0.7, noise: 0.15, weight: 0.08 },
+  leather: { t: 0.004, cut: 0.2, blunt: 0.1, pierce: 0.1, noise: 0.02, weight: 0.02 },
+  // the surcoat / tabard is worn over mail or plates: it counts as what is under it (the loadout says so)
+  livery: { t: 0.024, cut: 0.85, blunt: 0.45, pierce: 0.65, noise: 0.3, weight: 0.35 },
+  tabard: { t: 0.02, cut: 0.4, blunt: 0.3, pierce: 0.3, noise: 0.05, weight: 0.12 },
+}
+
+export interface Loadout {
+  name: string
+  layers: Partial<Record<Region, LayerId>>
+  pieces: Piece[]
+  /** The livery cloth: 'knight' (madder red surcoat with the thorn badge) or 'watch' (linen with red sides). */
+  livery: 'knight' | 'watch'
+}
+
+/** Step 52.5: the knight (player) and the Watch, all in one livery so the company reads as one group. */
+export const LOADOUTS: Record<string, Loadout> = {
+  knight: {
+    name: 'Knight', livery: 'knight',
+    layers: { chest: 'livery', belly: 'livery', hips: 'livery', upperarm: 'mail', forearm: 'plate', hand: 'gauntlet', thighHi: 'mail', thighLo: 'mail', calf: 'plate', foot: 'sabaton' },
+    pieces: ['bascinet', 'pauldrons', 'couters', 'poleyns', 'skirt', 'belt'],
+  },
+  captain: {
+    name: 'Watch captain', livery: 'watch',
+    layers: { chest: 'tabard', belly: 'tabard', hips: 'mail', upperarm: 'mail', forearm: 'mail', hand: 'gauntlet', thighHi: 'mail', thighLo: 'mail', calf: 'plate', foot: 'leather' },
+    pieces: ['bascinet', 'pauldrons', 'couters', 'skirt', 'belt'],
+  },
+  spear: {
+    name: 'Watch spearman', livery: 'watch',
+    layers: { chest: 'tabard', belly: 'tabard', hips: 'mail', upperarm: 'mail', forearm: 'gambeson', hand: 'leather', thighHi: 'mail' },
+    pieces: ['kettle', 'couters', 'belt'],
+  },
+  crossbow: {
+    name: 'Watch crossbowman', livery: 'watch',
+    layers: { chest: 'tabard', belly: 'tabard', hips: 'mail', upperarm: 'gambeson', forearm: 'gambeson', hand: 'leather', thighHi: 'mail' },
+    pieces: ['kettle', 'belt'],
+  },
+  archer: {
+    name: 'Watch archer', livery: 'watch',
+    layers: { chest: 'tabard', belly: 'tabard', hips: 'gambeson', upperarm: 'gambeson', forearm: 'leather', hand: 'leather' },
+    pieces: ['kettle', 'belt'],
+  },
+}
+
+/** The loadout for a cast member, by id (Step 28 ids): player = knight, watch_<role>_N = that role. */
+export function loadoutFor(id: string): Loadout | null {
+  if (id.startsWith('player')) return LOADOUTS.knight
+  const m = /^watch_(captain|spear|crossbow|archer)/.exec(id)
+  return m ? LOADOUTS[m[1]] : null
+}
+
+/** Protection of a loadout, averaged over the body (regions weighted by how much of the body they are). */
+const SHARE: Record<Region, number> = { chest: 0.16, belly: 0.1, hips: 0.1, upperarm: 0.1, forearm: 0.08, hand: 0.04, thighHi: 0.12, thighLo: 0.08, calf: 0.14, foot: 0.08 }
+export function protection(l: Loadout): { cut: number; blunt: number; pierce: number; noise: number; weight: number } {
+  const out = { cut: 0, blunt: 0, pierce: 0, noise: 0, weight: 0 }
+  for (const r of Object.keys(SHARE) as Region[]) {
+    const id = l.layers[r]
+    if (!id) continue
+    const d = LAYERS[id]
+    out.cut += d.cut * SHARE[r]; out.blunt += d.blunt * SHARE[r]; out.pierce += d.pierce * SHARE[r]
+    out.noise += d.noise * SHARE[r]; out.weight += d.weight * SHARE[r]
+  }
+  const helm = l.pieces.includes('bascinet') ? 0.08 : l.pieces.includes('kettle') ? 0.05 : 0
+  out.weight += helm; out.noise += l.pieces.includes('pauldrons') ? 0.03 : 0
+  return out
+}
+
+/** Which region a bone belongs to (thigh is split at mid-thigh by height: see regionOf). */
+export function boneRegion(name: string): Region | null {
+  if (/^spine_0[23]$|^clavicle/.test(name)) return 'chest'
+  if (name === 'spine_01') return 'belly'
+  if (name === 'pelvis') return 'hips'
+  if (/^upperarm/.test(name)) return 'upperarm'
+  if (/^lowerarm/.test(name)) return 'forearm'
+  if (/^(hand|thumb|index|middle|ring|pinky)/.test(name)) return 'hand'
+  if (/^thigh/.test(name)) return 'thighHi'
+  if (/^calf/.test(name)) return 'calf'
+  if (/^(foot|ball)/.test(name)) return 'foot'
   return null
 }
 
-/** Slot rules: one piece per slot and layer; layers in a slot stack outward (bigger offset); a solid piece never sits
- *  inside a lower slot's piece on the same base. Returns the problems found (empty = fine). */
-export function checkLoadout(ids: string[]): string[] {
-  const out: string[] = []
-  const seen = new Map<string, string>()
-  for (const id of ids) {
-    const p = PIECES[id]
-    if (!p) { out.push(`unknown piece ${id}`); continue }
-    const k = `${p.slot}/${p.layer}`
-    if (seen.has(k)) out.push(`${id} and ${seen.get(k)} both take ${k}`)
-    seen.set(k, id)
-  }
-  const order: Slot[] = ['under', 'body', 'armour', 'over']
-  const torso = ids.map((i) => PIECES[i]).filter((p) => p && order.includes(p.slot))
-  for (const a of torso) for (const b of torso) {
-    const ra = order.indexOf(a.slot) * 10 + a.layer, rb = order.indexOf(b.slot) * 10 + b.layer
-    if (ra < rb && a.base === b.base && a.offset >= b.offset) out.push(`${a.label} would show through ${b.label}`)
-  }
-  const head = ids.map((i) => PIECES[i]).filter((p) => p && p.slot === 'head')
-  for (const a of head) for (const b of head) if (a.layer < b.layer && a.offset >= b.offset) out.push(`${a.label} would show through ${b.label}`)
+/** Per vertex: the thickest layer of the triangles around it (a hem slopes instead of cracking). */
+export function vertexThickness(tris: ArrayLike<number>, triT: ArrayLike<number>, nVerts: number, weld: ArrayLike<number>): Float32Array {
+  const byWeld = new Float32Array(nVerts)
+  for (let t = 0; t < triT.length; t++) for (let k = 0; k < 3; k++) { const w = weld[tris[t * 3 + k]]; if (triT[t] > byWeld[w]) byWeld[w] = triT[t] }
+  const out = new Float32Array(nVerts)
+  for (let v = 0; v < nVerts; v++) out[v] = byWeld[weld[v]]
   return out
 }
 
-/** Protection a loadout gives one area against one damage type: layers stack as 1 - product of (1 - p). */
-export function protection(ids: string[], area: Area, dmg: Dmg): number {
-  let pass = 1
-  for (const id of ids) { const p = PIECES[id]; if (p && p.covers.includes(area)) pass *= 1 - p.protect[dmg] }
-  return 1 - pass
-}
-/** Noise and stamina cost of a whole loadout (sums). */
-export function burden(ids: string[]): { noise: number; stamina: number } {
-  let noise = 0, stamina = 0
-  for (const id of ids) { const p = PIECES[id]; if (p) { noise += p.noise; stamina += p.stamina } }
-  return { noise, stamina }
-}
+// ---------------------------------------------------------------- materials (shader patterns)
 
-// ---------------------------------------------------------------------------------------------------------------
-// Building the meshes
+const LIVERY = { madder: new THREE.Color('#7a2a20'), linen: new THREE.Color('#b9ad94'), black: new THREE.Color('#1c1814'), walnut: new THREE.Color('#4a3626') }
 
-interface BaseInfo {
-  mesh: THREE.SkinnedMesh
-  bindP: Float32Array // bind positions (m)
-  h: Float32Array     // height share
-  m: Float32Array     // region margin for the piece being built (scratch)
-  bone: string[]
-  weld: Float32Array  // welded smooth normal in geometry space
-}
-
-/** The figure's frame in bind space: floor, height, the head's centre (x, z) and radius. */
-export interface Frame { lo: number; H: number; hx: number; hz: number; hr: number }
-
-/** How far inside a region's limits a vertex is (>= 0 inside), in shares of the figure's height; null if its
- *  bone isn't one of the region's. Edges are cut where this crosses 0. */
-export function regionMargin(r: Region, bone: string, x: number, y: number, z: number, f: Frame): number | null {
-  if (!r.bones.test(bone)) return null
-  const h = (y - f.lo) / f.H
-  let m = Infinity
-  if (r.hMin !== undefined) m = Math.min(m, h - r.hMin)
-  if (r.hMax !== undefined) m = Math.min(m, r.hMax - h)
-  if (r.wMax !== undefined) m = Math.min(m, r.wMax - Math.abs(x) / f.H)
-  if (r.noFace) {
-    const ov = ((x - f.hx) / (FACE.halfW * f.hr)) ** 2 + ((h - FACE.mid) / FACE.halfH) ** 2
-    m = Math.min(m, Math.max((ov - 1) * 0.03, (f.hz + FACE.front * f.hr - z) / f.H))
+const GLSL = /* glsl */ `
+  varying vec3 vKB; varying vec3 vKN;
+  float k_h(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float k_n(vec3 x) {
+    vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(k_h(i), k_h(i + vec3(1,0,0)), f.x), mix(k_h(i + vec3(0,1,0)), k_h(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(k_h(i + vec3(0,0,1)), k_h(i + vec3(1,0,1)), f.x), mix(k_h(i + vec3(0,1,1)), k_h(i + vec3(1,1,1)), f.x), f.y), f.z);
   }
-  return m
-}
-
-function baseInfo(mesh: THREE.SkinnedMesh, floor: number, height: number): BaseInfo {
-  const g = mesh.geometry
-  const P = g.getAttribute('position'), N = g.getAttribute('normal'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight')
-  const n = P.count
-  const bindP = new Float32Array(n * 3), h = new Float32Array(n), bone: string[] = new Array(n)
-  const v = new THREE.Vector3()
-  for (let i = 0; i < n; i++) {
-    v.fromBufferAttribute(P, i).applyMatrix4(mesh.bindMatrix)
-    bindP[i * 3] = v.x; bindP[i * 3 + 1] = v.y; bindP[i * 3 + 2] = v.z
-    h[i] = (v.y - floor) / height
-    let bk = 0, bw = -1
-    for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > bw) { bw = sw.getComponent(i, k); bk = si.getComponent(i, k) }
-    bone[i] = mesh.skeleton.bones[bk]?.name ?? ''
+  // mail: rows of interlocking rings (two staggered lattices), ring size in metres
+  float k_ring(vec2 q) {
+    vec2 a = q; a.x += 0.5 * mod(floor(a.y), 2.0);
+    float d1 = length((fract(a) - 0.5) * vec2(1.0, 1.25));
+    vec2 b = q + vec2(0.5, 0.5); b.x += 0.5 * mod(floor(b.y), 2.0);
+    float d2 = length((fract(b) - 0.5) * vec2(1.0, 1.25));
+    float r1 = 1.0 - smoothstep(0.0, 0.13, abs(d1 - 0.36)), r2 = 1.0 - smoothstep(0.0, 0.13, abs(d2 - 0.36));
+    return max(r1, r2 * 0.85);
   }
-  // welded smooth normals (UV seams split vertices: offsetting by split normals would open cracks)
-  const key = (i: number) => `${Math.round(P.getX(i) * 1e4)},${Math.round(P.getY(i) * 1e4)},${Math.round(P.getZ(i) * 1e4)}`
-  const acc = new Map<string, THREE.Vector3>()
-  for (let i = 0; i < n; i++) { const k = key(i); const a = acc.get(k) ?? new THREE.Vector3(); a.add(v.fromBufferAttribute(N, i)); acc.set(k, a) }
-  const weld = new Float32Array(n * 3)
-  for (let i = 0; i < n; i++) { const a = acc.get(key(i))!.clone().normalize(); weld[i * 3] = a.x; weld[i * 3 + 1] = a.y; weld[i * 3 + 2] = a.z }
-  return { mesh, bindP, h, m: new Float32Array(n), bone, weld }
+  // three projections blended by the rest-pose normal
+  float k_tri(vec3 p, vec3 n, float size, out float fw) {
+    vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z);
+    vec3 q = p / size;
+    fw = fwidth(q.x + q.y + q.z) * 0.6;
+    return k_ring(q.zy) * w.x + k_ring(q.xy) * w.z + k_ring(q.xz) * w.y;
+  }
+  float k_quilt(vec3 p, vec3 n) {
+    vec3 w = pow(abs(n), vec3(4.0)); w /= (w.x + w.y + w.z);
+    vec2 uv = p.xy * w.z + p.zy * w.x + p.xz * w.y;
+    float a = abs(fract((uv.x + uv.y) / 0.055) - 0.5), b = abs(fract((uv.x - uv.y) / 0.055) - 0.5);
+    float seam = min(a, b);
+    return smoothstep(0.0, 0.22, seam); // 0 in the stitched groove, 1 on the puff
+  }
+  vec3 k_bump(vec3 pos, vec3 n, vec2 dH, float fd) {
+    vec3 dpx = dFdx(pos), dpy = dFdy(pos);
+    vec2 slope = dH / vec2(max(length(dpx), 1e-6), max(length(dpy), 1e-6));
+    vec3 sx = normalize(dpx), sy = normalize(dpy);
+    vec3 R1 = cross(sy, n), R2 = cross(n, sx);
+    float det = dot(sx, R1) * fd;
+    vec3 g = sign(det) * (slope.x * R1 + slope.y * R2);
+    return normalize(abs(det) * n - g);
+  }`
+
+type MatKind = LayerId | 'steel' | 'aventail' | 'beltLeather' | 'skirtKnight' | 'skirtWatch'
+
+/** The pattern code for each kind: sets kCol (albedo), kH (height, m), kRough, kMetal. */
+function patternOf(kind: MatKind, liv: 'knight' | 'watch'): string {
+  const v3 = (c: THREE.Color) => `vec3(${c.r.toFixed(3)}, ${c.g.toFixed(3)}, ${c.b.toFixed(3)})`
+  const lin = (c: THREE.Color) => c.clone().convertSRGBToLinear()
+  const steel = 'vec3(0.5, 0.53, 0.57)' // a touch cool: torchlit steel still reads as steel, not brass
+  switch (kind) {
+    case 'mail': case 'aventail':
+      return `
+        float fw; float r = k_tri(vKB, vKN, 0.0085, fw);
+        float vis = 1.0 - smoothstep(0.18, 0.5, fw);
+        float rust = smoothstep(0.62, 0.85, k_n(vKB * 14.0)) * 0.6;
+        kCol = mix(${steel} * 0.55, ${steel} * mix(0.35, 1.0, r), vis);
+        kCol = mix(kCol, vec3(0.32, 0.17, 0.08), rust * 0.6);
+        kH = r * vis * 0.0016; kRough = mix(0.58, 0.42, r * vis) + rust * 0.3; kMetal = 0.78 - rust * 0.45;`
+    case 'plate': case 'steel': case 'gauntlet': case 'sabaton': {
+      const lame = kind === 'gauntlet' ? 0.022 : kind === 'sabaton' ? 0.03 : 0.0
+      return `
+        float sc = k_n(vKB * vec3(260.0, 18.0, 260.0)) * 0.6 + k_n(vKB * 40.0) * 0.4; // brushing and old scratches
+        kH = 0.0;
+        ${lame > 0 ? `float ax = abs(vKB.x) > 0.25 ? abs(vKB.x) : vKB.y; float l = fract(ax / ${lame.toFixed(3)}); kH = l * 0.0014; float fwl = fwidth(ax / ${lame.toFixed(3)}); kH *= 1.0 - smoothstep(0.3, 0.6, fwl);` : ''}
+        float dent = k_n(vKB * 9.0);
+        kCol = ${steel} * (0.82 + 0.25 * sc) * (0.9 + 0.1 * dent);
+        float rust = smoothstep(0.7, 0.9, k_n(vKB * 11.0 + 3.0)) * 0.5;
+        kCol = mix(kCol, vec3(0.3, 0.16, 0.08), rust * 0.5);
+        kRough = 0.32 + 0.2 * sc + rust * 0.4; kMetal = 0.82 - rust * 0.5;`
+    }
+    case 'gambeson':
+      return `
+        float q = k_quilt(vKB, vKN);
+        float fwq = fwidth(vKB.y / 0.055); q = mix(0.8, q, 1.0 - smoothstep(0.25, 0.6, fwq));
+        kCol = ${v3(lin(LIVERY.linen))} * (0.62 + 0.38 * q) * (0.9 + 0.12 * k_n(vKB * 60.0));
+        kH = q * 0.0035; kRough = 0.93; kMetal = 0.0;`
+    case 'leather': case 'beltLeather':
+      return `
+        float g = k_n(vKB * 180.0) * 0.5 + k_n(vKB * 25.0) * 0.5;
+        kCol = ${v3(lin(LIVERY.walnut))} * (0.7 + 0.5 * g);
+        kH = g * 0.0004; kRough = 0.55 + 0.2 * g; kMetal = 0.0;`
+    case 'livery': case 'skirtKnight': case 'tabard': case 'skirtWatch': {
+      const knight = kind === 'livery' || kind === 'skirtKnight' || liv === 'knight' && kind !== 'tabard' && kind !== 'skirtWatch'
+      const field = knight ? lin(LIVERY.madder) : lin(LIVERY.linen)
+      const side = knight ? lin(LIVERY.madder) : lin(LIVERY.madder)
+      // the badge (front of the chest): knight = a linen roundel with the black thorn; Watch = the black thorn on the linen
+      return `
+        float wn = k_n(vKB * 70.0) * 0.5 + k_n(vKB * 9.0) * 0.5;
+        vec3 col = ${v3(field)};
+        ${knight ? '' : `col = mix(col, ${v3(side)}, smoothstep(0.125, 0.135, abs(vKB.x)));`}
+        float front = smoothstep(0.2, 0.5, vKN.z);
+        vec2 b = vec2(vKB.x, vKB.y - uChestY);
+        ${knight ? `float disc = (1.0 - smoothstep(0.068, 0.074, length(b))) * front; col = mix(col, ${v3(lin(LIVERY.linen))}, disc);` : 'float disc = front * (1.0 - smoothstep(0.08, 0.09, abs(b.x))) * (1.0 - smoothstep(0.08, 0.09, abs(b.y)));'}
+        // the thorn branch: a wavy stem with alternate spikes
+        float sx = b.x - 0.008 * sin(b.y * 55.0);
+        float stem = (1.0 - smoothstep(0.004, 0.007, abs(sx))) * (1.0 - smoothstep(0.05, 0.056, abs(b.y)));
+        float cell = floor(b.y / 0.022), ty = fract(b.y / 0.022), sd = mod(cell, 2.0) * 2.0 - 1.0;
+        float spike = step(0.0, sx * sd) * (1.0 - smoothstep(0.0, 0.003, abs(sx * sd) - (0.022 * (1.0 - ty)))) * step(abs(sx), 0.024) * (1.0 - smoothstep(0.044, 0.05, abs(b.y)));
+        float thorn = max(stem, spike) * front * disc;
+        col = mix(col, ${v3(lin(LIVERY.black))}, thorn);
+        kCol = col * (0.82 + 0.25 * wn);
+        kH = wn * 0.0006; kRough = 0.9; kMetal = 0.0;`
+    }
+  }
 }
 
-/** Triangles (by first index position) of a base whose three vertices are all in the mask. */
-function trisIn(index: ArrayLike<number>, mask: Uint8Array): number[] {
-  const out: number[] = []
-  for (let t = 0; t < index.length; t += 3) if (mask[index[t]] && mask[index[t + 1]] && mask[index[t + 2]]) out.push(t)
-  return out
-}
-
-export interface KitPart { id: string; mesh: THREE.Object3D; base?: THREE.SkinnedMesh; src?: Uint32Array; offset: number }
-/** The body's measure for things hung on it later (Step 53 cloth): floor and height in bind space, the skeleton, and the
- *  bind-space box of the body's vertices in a height band (shares of H), only on bones matching `bones`. */
-export interface KitFit {
-  lo: number; H: number; skeleton: THREE.Skeleton
-  band(h0: number, h1: number, bones: RegExp): { x0: number; x1: number; z0: number; z1: number; n: number }
-}
-export interface KitResult {
-  loadout: string[]; parts: KitPart[]; hidden: number; added: number; unit?: number; debug?: string; drawn: THREE.Object3D[]
-  fit?: KitFit
-  /** with `clothSkirt`: the surcoat / tabard stops at the hip and its skirt (top and bottom, shares of H) is left to the cloth */
-  skirt?: { id: string; top: number; bottom: number }
-}
-
-/** Shared look materials per figure call. */
-async function lookMaterial(t: Tracker, sets: TextureSets, tier: TierName, look: Look, cache: Map<string, THREE.Material>): Promise<THREE.Material> {
-  const k = JSON.stringify(look)
-  const hit = cache.get(k)
+/**
+ * A material of this kind for one character (its own instance: Blighthold's LOD dither keeps its fade on the
+ * material). The shader program is shared by every character with the same kind and livery.
+ */
+export function kitMaterial(kind: MatKind, liv: 'knight' | 'watch', chestY: number, own?: Map<string, THREE.MeshStandardMaterial>): THREE.MeshStandardMaterial {
+  const key = `kit|${kind}|${liv}`
+  const hit = own?.get(key)
   if (hit) return hit
-  let m: THREE.Material
-  if (look.kind === 'mail') m = await mailMaterial(t, sets, tier, 'bind')
-  else if (look.kind === 'steel') m = await steelMaterial(t, sets, tier, look.rust, 'bind')
-  else if (look.kind === 'leather') m = await projectedMaterial(t, sets, tier, 'fab_leather', look.tint, 0.4)
-  else if (look.kind === 'livery') m = await projectedMaterial(t, sets, tier, 'fab_wool', 0xffffff, FABRICS.wool_broadcloth.tile, [LIVERY.right, LIVERY.left])
-  else m = await projectedMaterial(t, sets, tier, look.set, look.tint, 0.27)
-  cache.set(k, m)
+  const m = new THREE.MeshStandardMaterial({ name: `kit_${kind}`, roughness: 0.6, metalness: 0, side: kind === 'skirtKnight' || kind === 'skirtWatch' || kind === 'aventail' ? THREE.DoubleSide : THREE.FrontSide })
+  const code = patternOf(kind, liv)
+  const uChestY = { value: chestY }
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uChestY = uChestY
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vKB; varying vec3 vKN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKB = position; vKN = normal;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uChestY;\n' + GLSL + '\nvec3 kCol; float kH; float kRough; float kMetal;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n{' + code + '\n diffuseColor.rgb = kCol; }')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = kRough;')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = kMetal;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec2 kD = vec2(dFdx(kH), dFdy(kH)); normal = k_bump(-vViewPosition, normal, kD, faceDirection); }')
+  }
+  m.customProgramCacheKey = () => key
+  m.userData.kit = kind
+  own?.set(key, m)
   return m
 }
 
-/** A cloth / leather set projected on the bind pose at real scale (kit pieces have no UVs of their own worth using).
- *  `pale` = [right, left] colours split down the body's middle (the livery). */
-export async function projectedMaterial(t: Tracker, sets: TextureSets, tier: TierName, set: SetName, tint: number, tile: number, pale?: [number, number]): Promise<THREE.MeshStandardMaterial> {
-  const m = await sets.load(set, texTierFor(tier))
-  const mat = t.track(new THREE.MeshStandardMaterial({
-    name: 'kit_' + set, color: new THREE.Color(pale ? 0xffffff : tint).multiplyScalar(pale ? 1 : 2), map: m.col, normalMap: m.nrm,
-    roughnessMap: m.orm, aoMap: m.orm, roughness: 1, metalness: 0, side: THREE.DoubleSide,
-  }))
-  const uni = { bfKTile: { value: 1 / tile }, bfKPaleR: { value: new THREE.Color(pale?.[0] ?? 0xffffff).multiplyScalar(2) }, bfKPaleL: { value: new THREE.Color(pale?.[1] ?? 0xffffff).multiplyScalar(2) } }
-  if (pale) mat.defines = { ...mat.defines, BF_KIT_PALE: '' }
-  const sub = (chunk: string) => THREE.ShaderChunk[chunk as keyof typeof THREE.ShaderChunk].replace(/v(Map|NormalMap|RoughnessMap|AoMap)Uv/g, 'bfKUv')
-  mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uni)
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBfKP;\nvarying vec3 vBfKN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBfKP = position;\nvBfKN = normal;')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vBfKP;\nvarying vec3 vBfKN;\nuniform float bfKTile;\nuniform vec3 bfKPaleR;\nuniform vec3 bfKPaleL;\nvec2 bfKUv;')
-      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-  { vec3 a = abs( normalize( vBfKN ) ); bfKUv = ( a.x > a.y && a.x > a.z ? vBfKP.zy : ( a.z > a.y ? vBfKP.xy : vBfKP.xz ) ) * bfKTile; }`)
-      .replace('#include <map_fragment>', sub('map_fragment') + `
-#ifdef BF_KIT_PALE
-  diffuseColor.rgb *= vBfKP.x < 0.0 ? bfKPaleR : bfKPaleL;
-#endif`)
-      .replace('#include <normal_fragment_begin>', sub('normal_fragment_begin'))
-      .replace('#include <normal_fragment_maps>', sub('normal_fragment_maps'))
-      .replace('#include <roughnessmap_fragment>', sub('roughnessmap_fragment'))
-      .replace('#include <aomap_fragment>', sub('aomap_fragment'))
-  }
-  mat.customProgramCacheKey = () => '|bfkitproj' + (pale ? 'p' : '')
-  return mat
-}
+// ---------------------------------------------------------------- the layered body
 
-/** Hide the head hair (cards and the forge's hair) under a head piece; call again if hair is added after the kit. */
-export function hideHeadHair(root: THREE.Object3D): void {
-  root.traverse((o) => {
-    const m = o as THREE.Mesh
-    if (m.isMesh && !Array.isArray(m.material) && /^(bf_headhair|bf_headcloth|fire_hair)$/.test((m.material as THREE.Material).name)) m.visible = false
-  })
-}
-/** True when a loadout covers the head. */
-export function coversHead(ids: string[]): boolean { return ids.some((i) => PIECES[i]?.slot === 'head') }
-
-/** Dress a figure (its forge outfit and skin meshes, high detail). Returns the parts (for checks). */
-export async function applyKit(root: THREE.Object3D, loadoutName: string | string[], tier: TierName, t: Tracker, sets: TextureSets, opts: { clothSkirt?: boolean } = {}): Promise<KitResult> {
-  const ids = (typeof loadoutName === 'string' ? LOADOUTS[loadoutName] ?? [] : loadoutName).filter((i) => PIECES[i])
-  const result: KitResult = { loadout: ids, parts: [], hidden: 0, added: 0, drawn: [] }
-  if (!ids.length) return result
-  root.updateMatrixWorld(true)
-  const bases: Record<'outfit' | 'skin', BaseInfo[]> = { outfit: [], skin: [] }
-  const found: [THREE.SkinnedMesh, 'outfit' | 'skin'][] = []
-  root.traverse((o) => {
-    const m = o as THREE.SkinnedMesh
-    if (!m.isSkinnedMesh || /_lod|_far/.test(m.name) || Array.isArray(m.material) || m.name.startsWith('kit_')) return
-    const name = (m.material as THREE.Material).name
-    if (/^mh_outfit/.test(name)) found.push([m, 'outfit'])
-    else if (/^mh_skin/.test(name)) found.push([m, 'skin']) // body, and on the hero set its own face and hands
-  })
-  // the figure's height in bind space, from the skin (feet to crown)
-  let lo = Infinity, hi = -Infinity
-  const w = new THREE.Vector3()
-  for (const [m] of found) { const P = m.geometry.getAttribute('position'); for (let i = 0; i < P.count; i++) { w.fromBufferAttribute(P, i).applyMatrix4(m.bindMatrix); lo = Math.min(lo, w.y); hi = Math.max(hi, w.y) } }
-  const height = hi - lo
-  // metres per bind-space unit: the model is scaled to the figure's height after it was bound
-  const sk0 = found[0]?.[0].skeleton
-  const unit = sk0 ? new THREE.Vector3().setFromMatrixScale(sk0.bones[0].matrixWorld).x * new THREE.Vector3().setFromMatrixScale(sk0.boneInverses[0]).x / (new THREE.Vector3().setFromMatrixScale(root.matrixWorld).x || 1) : 1
-  result.unit = unit
-  for (const [m, k] of found) bases[k].push(baseInfo(m, lo, height))
-  // the head: the skull's box above the brow (no nose or ears in it): centre and radius
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity
-  for (const b of bases.skin) for (let i = 0; i < b.h.length; i++) if (b.bone[i] === 'Head' && b.h[i] > HELMET.brow) {
-    x0 = Math.min(x0, b.bindP[i * 3]); x1 = Math.max(x1, b.bindP[i * 3]); z0 = Math.min(z0, b.bindP[i * 3 + 2]); z1 = Math.max(z1, b.bindP[i * 3 + 2])
-  }
-  const ok = x1 > x0
-  const hx = ok ? (x0 + x1) / 2 : 0, hz = ok ? (z0 + z1) / 2 : 0, hr = ok ? Math.max(x1 - x0, z1 - z0) / 2 : 0
-  const skull = { rx: ok ? (x1 - x0) / 2 : 0, rz: ok ? (z1 - z0) / 2 : 0 }
-  const frame: Frame = { lo, H: height, hx, hz, hr: hr || 0.09 }
-  if (sk0) result.fit = {
-    lo, H: height, skeleton: sk0,
-    band(h0, h1, bones) {
-      const o = { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity, n: 0 }
-      for (const b of [...bases.outfit, ...bases.skin]) for (let i = 0; i < b.h.length; i++) {
-        if (b.h[i] < h0 || b.h[i] > h1 || !bones.test(b.bone[i])) continue
-        const x = b.bindP[i * 3], z = b.bindP[i * 3 + 2]
-        o.x0 = Math.min(o.x0, x); o.x1 = Math.max(o.x1, x); o.z0 = Math.min(o.z0, z); o.z1 = Math.max(o.z1, z); o.n++
-      }
-      return o
-    },
-  }
-  const cache = new Map<string, THREE.Material>()
-  // masks per piece per base
-  type Job = { id: string; p: Piece; b: BaseInfo; mask: Uint8Array; hide: Uint8Array; margin: Float32Array; bone: Uint8Array }
-  const jobs: Job[] = []
-  for (const id of ids) {
-    let p = PIECES[id]
-    // Step 53: on cloth tiers the skirt of a surcoat / tabard hangs free: the piece stops at the hip
-    if (opts.clothSkirt && p.hideMin !== undefined && (p.region.hMin ?? 0) < p.hideMin) {
-      result.skirt = { id, top: p.hideMin, bottom: p.region.hMin ?? 0 }
-      p = { ...p, region: { ...p.region, hMin: p.hideMin - SKIRT_OVERLAP } }
-    }
-    const list = p.base === 'helmet' ? [] : p.base === 'body' ? [...bases.outfit, ...bases.skin] : bases[p.base]
-    for (const b of list) {
-      const n = b.h.length, mask = new Uint8Array(n), margin = new Float32Array(n), bone = new Uint8Array(n)
-      let any = 0
-      for (let i = 0; i < n; i++) {
-        const mg = regionMargin(p.region, b.bone[i], b.bindP[i * 3], b.bindP[i * 3 + 1], b.bindP[i * 3 + 2], frame)
-        if (mg === null) continue
-        bone[i] = 1; margin[i] = mg
-        if (mg >= 0) { mask[i] = 1; any++ }
-      }
-      const hide = p.hideMin === undefined ? mask : mask.map((m, i) => (m && b.h[i] >= p.hideMin! ? 1 : 0))
-      if (any) jobs.push({ id, p, b, mask, hide, margin, bone })
-    }
-  }
-  // build each piece, minus triangles a solid piece further out covers
-  const v = new THREE.Vector3(), inv = new THREE.Matrix4()
-  for (const j of jobs) {
-    const g0 = j.b.mesh.geometry
-    const index = g0.getIndex()!.array
-    let tris = trisIn(index, j.mask)
-    const above = jobs.filter((o) => o.b === j.b && o.p.opaque && o.p.offset > j.p.offset)
-    if (above.length) tris = tris.filter((tt) => !above.some((o) => o.hide[index[tt]] && o.hide[index[tt + 1]] && o.hide[index[tt + 2]]))
-    if (!tris.length) continue
-    // hems: triangles crossing a height limit (bone and face tests passed) are cut at the limit, so the edge is a
-    // straight line round the body instead of a stair of whole triangles
-    const edges: number[] = []
-    for (let tt = 0; tt < index.length; tt += 3) {
-      const a = index[tt], b = index[tt + 1], c = index[tt + 2]
-      const n = j.mask[a] + j.mask[b] + j.mask[c]
-      if (n > 0 && n < 3 && j.bone[a] && j.bone[b] && j.bone[c]) edges.push(tt)
-    }
-    // vertices: [a, b, t] = the point t of the way from base vertex a to b (a plain vertex: [a, a, 0])
-    const verts: [number, number, number][] = []
-    const remap = new Map<number, number>()
-    const idx: number[] = []
-    const plain = (vi: number) => { let q = remap.get(vi); if (q === undefined) { q = verts.length; remap.set(vi, q); verts.push([vi, vi, 0]) } return q }
-    for (const tt of tris) for (let k = 0; k < 3; k++) idx.push(plain(index[tt + k]))
-    // clip each crossing triangle against margin >= 0 (Sutherland-Hodgman, keeps the winding), then fan it
-    const cut = (u: number, w: number) => {
-      const mu = j.margin[u], mw = j.margin[w]
-      const tc = Math.min(1, Math.max(0, mu / ((mu - mw) || 1e-6)))
-      verts.push([u, w, tc]); return verts.length - 1
-    }
-    for (const tt of edges) {
-      const tri = [index[tt], index[tt + 1], index[tt + 2]]
-      const poly: number[] = []
-      for (let k = 0; k < 3; k++) {
-        const u = tri[k], w = tri[(k + 1) % 3]
-        const iu = j.margin[u] >= 0, iw = j.margin[w] >= 0
-        if (iu) poly.push(plain(u))
-        if (iu !== iw) poly.push(cut(u, w))
-      }
-      for (let k = 1; k + 1 < poly.length; k++) idx.push(poly[0], poly[k], poly[k + 1])
-    }
-    const src = verts.map(([a, b, tc]) => (tc < 0.5 ? a : b))
-    const g = new THREE.BufferGeometry()
-    const P0 = g0.getAttribute('position'), N0 = g0.getAttribute('normal'), SI = g0.getAttribute('skinIndex'), SW = g0.getAttribute('skinWeight')
-    const pos = new Float32Array(src.length * 3), nor = new Float32Array(src.length * 3)
-    const si = new (SI.array.constructor as Uint16ArrayConstructor)(src.length * 4), sw = new Float32Array(src.length * 4)
-    // offset in geometry space: the bind matrix may scale, so convert the metre offset back
-    inv.copy(j.b.mesh.bindMatrixInverse)
-    const scale = new THREE.Vector3().setFromMatrixScale(j.b.mesh.bindMatrix).x || 1
-    const pa = new THREE.Vector3(), pb = new THREE.Vector3()
-    const off = j.p.offset + (j.p.base === 'body' && bases.skin.includes(j.b) ? SKIN_UNDER : 0)
-    const at = (vi: number, out: THREE.Vector3) => {
-      v.set(j.b.weld[vi * 3], j.b.weld[vi * 3 + 1], j.b.weld[vi * 3 + 2]).multiplyScalar(off / unit / scale)
-      return out.fromBufferAttribute(P0, vi).add(v)
-    }
-    for (let i = 0; i < verts.length; i++) {
-      const [a, b, tc] = verts[i], s = src[i]
-      at(a, pa); if (b !== a) pa.lerp(at(b, pb), tc)
-      pos[i * 3] = pa.x; pos[i * 3 + 1] = pa.y; pos[i * 3 + 2] = pa.z
-      nor[i * 3] = N0.getX(s); nor[i * 3 + 1] = N0.getY(s); nor[i * 3 + 2] = N0.getZ(s)
-      for (let k = 0; k < 4; k++) { si[i * 4 + k] = SI.getComponent(s, k); sw[i * 4 + k] = SW.getComponent(s, k) }
-    }
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
-    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
-    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(src.length * 2), 2))
-    g.setAttribute('skinIndex', new THREE.BufferAttribute(si, 4))
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4))
-    g.setIndex(idx)
-    g.computeBoundingSphere()
-    const mat = await lookMaterial(t, sets, tier, j.p.look, cache)
-    const mesh = new THREE.SkinnedMesh(g, mat)
-    mesh.name = 'kit_' + j.id
-    mesh.castShadow = j.b.mesh.castShadow; mesh.receiveShadow = true
-    mesh.bind(j.b.mesh.skeleton, j.b.mesh.bindMatrix)
-    result.parts.push({ id: j.id, mesh, base: j.b.mesh, src: Uint32Array.from(src), offset: off })
-    result.added += idx.length / 3
-  }
-  // one draw per material: skinned pieces sharing a material and a skeleton are merged (the knight's mail shirt,
-  // coif and chausses are one mesh); the per-piece meshes stay out of the scene for the clearance check
-  const groups = new Map<string, KitPart[]>()
-  for (const part of result.parts) {
-    const m = part.mesh as THREE.SkinnedMesh
-    const key = (m.material as THREE.Material).uuid + '|' + m.skeleton.uuid + '|' + m.bindMatrix.elements.map((e) => e.toFixed(5)).join(',')
-    groups.set(key, [...(groups.get(key) ?? []), part])
-  }
-  for (const parts of groups.values()) {
-    const first = parts[0].mesh as THREE.SkinnedMesh
-    const geo = parts.length > 1 ? mergeGeometries(parts.map((q) => (q.mesh as THREE.SkinnedMesh).geometry)) : first.geometry
-    if (!geo) continue
-    const mesh = parts.length > 1 ? new THREE.SkinnedMesh(geo, first.material) : first
-    mesh.name = 'kit_' + parts.map((q) => q.id).join('+')
-    mesh.castShadow = first.castShadow; mesh.receiveShadow = true
-    parts[0].base!.parent!.add(mesh)
-    mesh.bind(first.skeleton, first.bindMatrix)
-    // culled like the body (not drawn into every shadow view): the posed bounds, padded for the limbs' reach
-    mesh.computeBoundingSphere()
-    mesh.boundingSphere!.radius = mesh.boundingSphere!.radius * KIT_BOUNDS[0] + KIT_BOUNDS[1] / unit
-    t.track(geo)
-    result.drawn.push(mesh)
-  }
-  // the base's own triangles under a solid piece are not drawn (a new index on the same attributes)
-  for (const kind of ['outfit', 'skin'] as const) for (const b of bases[kind]) {
-    const solid = jobs.filter((j) => j.b === b && j.p.opaque)
-    if (!solid.length) continue
-    const g0 = b.mesh.geometry, index = g0.getIndex()!.array
-    const keep: number[] = []
-    for (let tt = 0; tt < index.length; tt += 3) {
-      const covered = solid.some((j) => j.hide[index[tt]] && j.hide[index[tt + 1]] && j.hide[index[tt + 2]])
-      if (covered) result.hidden++
-      else keep.push(index[tt], index[tt + 1], index[tt + 2])
-    }
-    const g = new THREE.BufferGeometry()
-    for (const [name, a] of Object.entries(g0.attributes)) g.setAttribute(name, a)
-    g.setIndex(keep)
-    g.boundingSphere = g0.boundingSphere; g.boundingBox = g0.boundingBox
-    b.mesh.geometry = g
-    t.track(g)
-  }
-  // head pieces hide the head hair (cards and forge hair) under them
-  if (ids.some((i) => PIECES[i].slot === 'head')) hideHeadHair(root)
-  // helmets: rigid shells on the head bone, fitted to the skull (an ellipsoid through the skin above the ears)
-  const head = bases.skin.length ? bases.skin[0].mesh.skeleton.bones.find((x) => x.name === 'Head') : undefined
-  for (const id of ids) {
-    const p = PIECES[id]
-    if (p.base !== 'helmet' || !head || !p.helmet) continue
-    let top = -Infinity
-    const cy = frame.lo + (p.helmet === 'kettle' ? HELMET.kettleAt : HELMET.bascinetAt) * frame.H
-    for (const b of bases.skin) for (let i = 0; i < b.h.length; i++) if (b.bone[i] === 'Head') top = Math.max(top, b.bindP[i * 3 + 1])
-    const rx = skull.rx, rz = skull.rz
-    if (!rx) continue
-    const ry = top - cy
-    result.debug = `unit ${unit.toFixed(3)} H ${frame.H.toFixed(3)} r ${rx.toFixed(3)},${ry.toFixed(3)},${rz.toFixed(3)} hr ${frame.hr.toFixed(3)}`
-    const o = p.offset / unit
-    const geos = helmetGeometry(p.helmet, rx + o, ry + o, rz + o, 1 / unit)
-    const sk = bases.skin.find((b) => b.mesh.skeleton.bones.includes(head))!.mesh.skeleton
-    const bi = sk.boneInverses[sk.bones.indexOf(head)]
-    const mat = await lookMaterial(t, sets, tier, p.look, cache)
-    for (const [k, geo] of geos.entries()) {
-      geo.setAttribute('bfPiece', new THREE.BufferAttribute(new Float32Array(geo.getAttribute('position').count * 2), 2))
-      const mesh = new THREE.Mesh(geo, mat)
-      mesh.name = `kit_${id}_${k}`
-      // bind space == world at bind time: local to the head = boneInverse x world
-      const local = new THREE.Matrix4().multiplyMatrices(bi, new THREE.Matrix4().makeTranslation(frame.hx, cy, frame.hz))
-      local.decompose(mesh.position, mesh.quaternion, mesh.scale)
-      mesh.castShadow = true
-      head.add(mesh)
-      t.track(geo)
-      result.parts.push({ id, mesh, offset: p.offset })
-      result.drawn.push(mesh)
-      result.added += (geo.getIndex()?.count ?? 0) / 3
-    }
-  }
-  return result
-}
-
-/** Clipping check in the current pose: for every kit vertex, how far it sits outside the base vertex it came from,
- *  along the base's skinned normal, as a share of its offset (1 = exactly the offset, < 0 = inside the body). */
-export function kitClearance(kit: KitResult): { worst: number; under: number; total: number } {
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3()
-  let worst = Infinity, under = 0, total = 0
-  for (const part of kit.parts) {
-    if (!part.base || !part.src) continue
-    const km = part.mesh as THREE.SkinnedMesh, bm = part.base
-    const KP = km.geometry.getAttribute('position'), BP = bm.geometry.getAttribute('position'), BN = bm.geometry.getAttribute('normal')
-    const step = Math.max(1, Math.floor(part.src.length / 2000))
-    for (let i = 0; i < part.src.length; i += step) {
-      const s = part.src[i]
-      a.fromBufferAttribute(KP, i); km.applyBoneTransform(i, a)
-      b.fromBufferAttribute(BP, s); bm.applyBoneTransform(s, b)
-      c.fromBufferAttribute(BP, s).addScaledVector(n.fromBufferAttribute(BN, s), 0.01); bm.applyBoneTransform(s, c)
-      n.subVectors(c, b).normalize()
-      const scale = new THREE.Vector3().setFromMatrixScale(bm.bindMatrix).x || 1
-      const d = a.sub(b).dot(n) * scale * (kit.unit ?? 1) / part.offset
-      worst = Math.min(worst, d); total++
-      if (d < 0.25) under++
-    }
-  }
-  return { worst: total ? worst : 1, under, total }
-}
-
-/** A helmet's shell(s) round the origin (the skull's centre at ear-top height), +z forward:
- *  bascinet = a dome down past the ears to the nape with the face open and a slight point at the back of the crown,
- *  plus its visor turned up over the brow; kettle = a cap with a sloping brim. */
-export function helmetGeometry(kind: 'bascinet' | 'kettle', rx: number, ry: number, rz: number, m = 1): THREE.BufferGeometry[] {
-  const H = HELMET
-  const shell = (thetaMax: number, phiStart = 0, phiLen = Math.PI * 2, thetaStart = 0) => {
-    const g = new THREE.SphereGeometry(1, 64, 32, phiStart, phiLen, thetaStart, thetaMax - thetaStart)
-    const P = g.getAttribute('position')
-    for (let i = 0; i < P.count; i++) {
-      const x = P.getX(i), y = P.getY(i), z = P.getZ(i)
-      const pt = kind === 'bascinet' ? H.point * Math.pow(Math.max(0, y), 4) : 0
-      P.setXYZ(i, x * rx, (y + pt) * ry, (z - pt * 0.6) * rz)
-    }
-    return g
-  }
-  const out: THREE.BufferGeometry[] = []
-  if (kind === 'kettle') {
-    out.push(shell(Math.PI * H.kettleDown))
-    const brim = new THREE.CylinderGeometry(1, 1, 1, 32, 1, true)
-    const P = brim.getAttribute('position')
-    for (let i = 0; i < P.count; i++) {
-      const up = P.getY(i) > 0
-      const a = Math.atan2(P.getZ(i), P.getX(i))
-      const k = up ? 0.99 : 1 + H.brim * m / Math.min(rx, rz)
-      P.setXYZ(i, Math.cos(a) * rx * k, up ? 0.003 * m : -H.brimDrop * m, Math.sin(a) * rz * k)
-    }
-    brim.computeVertexNormals()
-    out.push(brim)
-  } else {
-    const g = shell(Math.PI * H.bascinetDown)
-    // open the face: drop triangles in front below the brow
-    const P = g.getAttribute('position'), I = g.getIndex()!.array, keep: number[] = []
-    for (let k = 0; k < I.length; k += 3) {
-      let y = 0, z = 0
-      for (let q = 0; q < 3; q++) { y += P.getY(I[k + q]) / ry / 3; z += P.getZ(I[k + q]) / rz / 3 }
-      if (!(z > 0.3 && y < 0.42)) keep.push(I[k], I[k + 1], I[k + 2])
-    }
-    g.setIndex(keep)
-    g.computeVertexNormals()
-    out.push(g)
-    // the visor: the face part of a slightly bigger shell, turned up on its side pivots
-    const v = new THREE.SphereGeometry(1, 24, 8, Math.PI / 2 - 0.85, 1.7, Math.PI * 0.36, Math.PI * 0.26)
-    const VP = v.getAttribute('position')
-    for (let i = 0; i < VP.count; i++) VP.setXYZ(i, VP.getX(i) * (rx + 0.01 * m), VP.getY(i) * (ry + 0.01 * m), VP.getZ(i) * (rz + 0.012 * m))
-    v.rotateX(H.visorLift)
-    v.computeVertexNormals()
-    out.push(v)
-  }
-  for (const g of out) g.computeBoundingSphere()
+/** Rest-pose position of each bone in a skinned mesh's own space. */
+function bindBones(mesh: THREE.SkinnedMesh): Map<string, THREE.Vector3> {
+  const out = new Map<string, THREE.Vector3>()
+  const s = mesh.skeleton
+  s.bones.forEach((b, i) => out.set(b.name, new THREE.Vector3().setFromMatrixPosition(s.boneInverses[i].clone().invert()).applyMatrix4(mesh.bindMatrixInverse)))
   return out
+}
+
+/** Weld vertices that share a position (UV seams), so the push-out uses one normal and seams do not open. */
+function weldOf(pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): Int32Array {
+  const map = new Map<string, number>(), out = new Int32Array(pos.count)
+  for (let i = 0; i < pos.count; i++) {
+    const k = `${Math.round(pos.getX(i) * 2e4)},${Math.round(pos.getY(i) * 2e4)},${Math.round(pos.getZ(i) * 2e4)}`
+    let w = map.get(k)
+    if (w === undefined) { w = i; map.set(k, i) }
+    out[i] = w
+  }
+  return out
+}
+
+/** Re-make one body mesh with the loadout's layers on it (multi-material groups; returns null if nothing applies). */
+function layerMesh(mesh: THREE.SkinnedMesh, l: Loadout, chestY: number, own: Map<string, THREE.MeshStandardMaterial>): boolean {
+  const src = mesh.geometry
+  const pos = src.getAttribute('position'), idx = src.getIndex()
+  const si = src.getAttribute('skinIndex'), sw = src.getAttribute('skinWeight')
+  if (!idx || !si || !sw || !pos) return false
+  const names = mesh.skeleton.bones.map((b) => b.name)
+  const bones = bindBones(mesh)
+  const knee = Math.max(bones.get('calf_l')?.y ?? 0.5, bones.get('calf_r')?.y ?? 0.5)
+  const hip = bones.get('thigh_l')?.y ?? 0.9
+  const split = knee + (hip - knee) * 0.5
+  const nT = idx.count / 3
+  const layerOfTri: (LayerId | null)[] = new Array(nT)
+  const triT = new Float32Array(nT)
+  const acc = new Map<number, number>()
+  let any = false
+  for (let t = 0; t < nT; t++) {
+    acc.clear()
+    let y = 0
+    for (let k = 0; k < 3; k++) {
+      const v = idx.getX(t * 3 + k)
+      y += pos.getY(v) / 3
+      for (let j = 0; j < 4; j++) { const w = sw.getComponent(v, j); if (w > 0) { const b = si.getComponent(v, j); acc.set(b, (acc.get(b) ?? 0) + w) } }
+    }
+    let best = -1, bw = 0
+    for (const [b, w] of acc) if (w > bw) { bw = w; best = b }
+    let r = best >= 0 ? boneRegion(names[best]) : null
+    if (r === 'thighHi' && y < split) r = 'thighLo'
+    const id = r ? l.layers[r] ?? null : null
+    layerOfTri[t] = id
+    triT[t] = id ? LAYERS[id].t : 0
+    if (id) any = true
+  }
+  if (!any) return false
+  const geo = src.clone()
+  const p = geo.getAttribute('position') as THREE.BufferAttribute
+  const weld = weldOf(p)
+  // welded, area-weighted normals
+  const nAcc = new Float32Array(p.count * 3)
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3()
+  const tris = new Uint32Array(idx.count)
+  for (let i = 0; i < idx.count; i++) tris[i] = idx.getX(i)
+  for (let t = 0; t < nT; t++) {
+    a.fromBufferAttribute(p, tris[t * 3]); b.fromBufferAttribute(p, tris[t * 3 + 1]); c.fromBufferAttribute(p, tris[t * 3 + 2])
+    n.subVectors(c, b).cross(a.clone().sub(b))
+    for (let k = 0; k < 3; k++) { const w = weld[tris[t * 3 + k]]; nAcc[w * 3] += n.x; nAcc[w * 3 + 1] += n.y; nAcc[w * 3 + 2] += n.z }
+  }
+  const tv = vertexThickness(tris, triT, p.count, weld)
+  for (let v = 0; v < p.count; v++) {
+    if (tv[v] <= 0) continue
+    const w = weld[v]
+    n.set(nAcc[w * 3], nAcc[w * 3 + 1], nAcc[w * 3 + 2]).normalize()
+    p.setXYZ(v, p.getX(v) + n.x * tv[v], p.getY(v) + n.y * tv[v], p.getZ(v) + n.z * tv[v])
+  }
+  p.needsUpdate = true
+  // index regrouped: the body's own material first, then one group per layer
+  const order: (LayerId | null)[] = [null, ...(Object.keys(LAYERS) as LayerId[])]
+  const out: number[] = []
+  const mats: THREE.Material[] = []
+  geo.clearGroups()
+  for (const id of order) {
+    const start = out.length
+    for (let t = 0; t < nT; t++) if (layerOfTri[t] === id) out.push(tris[t * 3], tris[t * 3 + 1], tris[t * 3 + 2])
+    if (out.length === start) continue
+    mats.push(id ? kitMaterial(id === 'livery' && l.livery === 'watch' ? 'tabard' : id, l.livery, chestY, own) : (mesh.material as THREE.Material))
+    geo.addGroup(start, out.length - start, mats.length - 1)
+  }
+  geo.setIndex(out)
+  geo.computeBoundingSphere()
+  mesh.geometry = geo
+  mesh.material = mats
+  mesh.userData.kit = true
+  return true
+}
+
+/** Rest-pose bone position in the character root's space. */
+function rootPos(c: Character, bone: string): THREE.Vector3 | null {
+  const b = c.bones.get(bone)
+  return b ? c.root.worldToLocal(b.getWorldPosition(new THREE.Vector3())) : null
+}
+
+/** How far down the dome reaches at column angle th (0 = front), in radians from the top. */
+export function helmDown(kind: 'bascinet' | 'kettle', th: number): number {
+  const front = Math.max(0, Math.cos(th))
+  return kind === 'bascinet' ? 2.05 - 0.72 * Math.pow(front, 1.5) : 1.45
+}
+
+/** A dome over the skull: rim at the brow in front, down to the ears and nape (a bascinet) or level (kettle hat). */
+function helmGeometry(kind: 'bascinet' | 'kettle', r: number): THREE.BufferGeometry {
+  const seg = 32, rows = 12
+  const P: number[] = [], I: number[] = []
+  for (let i = 0; i <= rows; i++) {
+    for (let j = 0; j <= seg; j++) {
+      const th = (j / seg) * Math.PI * 2 // 0 = front (+z)
+      const ph = (i / rows) * helmDown(kind, th)
+      const lift = kind === 'bascinet' ? 0.38 * Math.pow(Math.max(0, Math.cos(ph)), 5) : 0 // the bascinet's point
+      const rr = r * Math.sin(ph)
+      P.push(rr * Math.sin(th) * 0.9, r * Math.cos(ph) * (kind === 'kettle' ? 0.8 : 1) + r * lift, rr * Math.cos(th) * 1.08 - (kind === 'bascinet' ? 0.018 * lift / 0.38 : 0))
+    }
+  }
+  for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) {
+    const a = i * (seg + 1) + j, b = a + seg + 1
+    I.push(a, b, a + 1, a + 1, b, b + 1)
+  }
+  if (kind === 'kettle') {
+    // the brim: a ring sloping down and out from the rim
+    const base = P.length / 3, y0 = r * Math.cos(1.45) * 0.8, r0 = r * Math.sin(1.45)
+    for (let k = 0; k < 2; k++) for (let j = 0; j <= seg; j++) {
+      const th = (j / seg) * Math.PI * 2, rr = r0 + k * 0.06
+      P.push(rr * Math.sin(th) * 0.92, y0 - k * 0.03, rr * Math.cos(th) * 1.06)
+    }
+    for (let j = 0; j < seg; j++) { const a = base + j, b = a + seg + 1; I.push(a, b, a + 1, a + 1, b, b + 1) }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  g.setIndex(I)
+  g.computeVertexNormals()
+  return g
+}
+
+/**
+ * The mail aventail: from the helmet's rim at the sides and back, and from under the chin in front (the face stays
+ * open), down over the neck onto the top of the shoulders.
+ */
+function aventailGeometry(r: number, chin: number): THREE.BufferGeometry {
+  const seg = 32, rows = 6
+  const P: number[] = [], I: number[] = []
+  for (let i = 0; i <= rows; i++) {
+    const t = i / rows
+    for (let j = 0; j <= seg; j++) {
+      const th = (j / seg) * Math.PI * 2, front = Math.pow(Math.max(0, Math.cos(th)), 2)
+      const ph = helmDown('bascinet', th)
+      const rimY = r * Math.cos(ph), rimR = r * Math.sin(ph)
+      const y0 = rimY * (1 - front) + chin * front
+      const y = y0 - t * (0.12 - 0.03 * front)
+      const rr = (Math.max(rimR, r * 0.72) * (1 - front) + 0.072 * front) * (1 + t * (0.5 - 0.1 * front)) + 0.006
+      P.push(rr * Math.sin(th) * 0.95, y, rr * Math.cos(th) * 1.02)
+    }
+  }
+  for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) { const a = i * (seg + 1) + j, b = a + seg + 1; I.push(a, b, a + 1, a + 1, b, b + 1) }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  g.setIndex(I)
+  g.computeVertexNormals()
+  return g
+}
+
+/** A shell cap (part of a sphere) whose open side faces -`dir`. */
+function capGeometry(r: number, open: number, sx = 1, sy = 1, sz = 1): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(r, 16, 8, 0, Math.PI * 2, 0, open)
+  g.scale(sx, sy, sz)
+  return g
+}
+
+/** Attach a rigid piece: placed in the rest pose (root space), then parented to the bone so it moves with it. */
+function attach(c: Character, bone: string, m: THREE.Object3D, at: THREE.Vector3, look?: THREE.Vector3): void {
+  const b = c.bones.get(bone)
+  if (!b) return
+  m.position.copy(at)
+  if (look) m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), look.clone().normalize())
+  m.traverse((o) => { o.castShadow = true; o.userData.kit = true })
+  c.root.add(m)
+  b.attach(m)
+}
+
+/** The surcoat skirt: two panels (left and right, slit front and back), each following its own thigh. */
+function skirtMesh(body: THREE.SkinnedMesh, bones: Map<string, THREE.Vector3>, mat: THREE.Material): THREE.SkinnedMesh | null {
+  const names = body.skeleton.bones.map((b) => b.name)
+  const iP = names.indexOf('pelvis'), iL = names.indexOf('thigh_l'), iR = names.indexOf('thigh_r')
+  const pel = bones.get('pelvis'), kl = bones.get('calf_l'), kr = bones.get('calf_r')
+  if (iP < 0 || iL < 0 || iR < 0 || !pel || !kl || !kr) return null
+  const yTop = pel.y + 0.02, yBot = (kl.y + kr.y) / 2 + 0.06
+  // the body's outline round the hips and legs at each height: the skirt hangs just outside it
+  const pos = body.geometry.getAttribute('position')
+  const rows = 9, cols = 16, slit = 0.1
+  const hull = (y: number, th: number): number => {
+    let best = 0.12
+    for (let v = 0; v < pos.count; v += 2) {
+      const py = pos.getY(v)
+      if (Math.abs(py - y) > 0.03) continue
+      const dx = pos.getX(v) - pel.x, dz = pos.getZ(v) - pel.z
+      const a = Math.atan2(dx, dz)
+      let d = a - th; d = Math.atan2(Math.sin(d), Math.cos(d))
+      if (Math.abs(d) < 0.3) best = Math.max(best, Math.hypot(dx, dz) * Math.cos(d))
+    }
+    return best
+  }
+  const P: number[] = [], SI: number[] = [], SW: number[] = [], I: number[] = []
+  for (const side of [1, -1]) {
+    const base = P.length / 3
+    for (let i = 0; i <= rows; i++) {
+      const t = i / rows, y = yTop + (yBot - yTop) * t
+      for (let j = 0; j <= cols; j++) {
+        const u = j / cols
+        const sl = slit * Math.max(0, (t - 0.35) / 0.65) // closed at the waist, slit open toward the hem
+        const th = side > 0 ? sl + u * (Math.PI - 2 * sl) : -(sl + u * (Math.PI - 2 * sl))
+        const r = hull(y, th) + 0.028 + 0.02 * t
+        P.push(pel.x + Math.sin(th) * r, y, pel.z + Math.cos(th) * r)
+        const k = Math.min(1, Math.pow(t, 0.8) * 1.15)
+        SI.push(iP, side > 0 ? iL : iR, 0, 0); SW.push(1 - k, k, 0, 0)
+      }
+    }
+    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
+      const a = base + i * (cols + 1) + j, b = a + cols + 1
+      if (side > 0) I.push(a, a + 1, b, a + 1, b + 1, b); else I.push(a, b, a + 1, a + 1, b, b + 1)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4))
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4))
+  g.setIndex(I)
+  g.computeVertexNormals()
+  const m = new THREE.SkinnedMesh(g, mat)
+  m.name = 'kit_skirt'
+  m.bind(body.skeleton, body.bindMatrix)
+  m.castShadow = true
+  m.frustumCulled = false
+  m.userData.kit = true
+  return m
+}
+
+/** The state kept on a dressed character (so late .lod / .far meshes get the same kit). */
+interface Kitted { loadout: Loadout; done: WeakSet<THREE.Object3D>; chestY: number; mats: Map<string, THREE.MeshStandardMaterial> }
+
+/** Put a loadout on a character: layers on every body mesh (now and when its .lod / .far arrive), pieces on the bones. */
+export function wearKit(c: Character, l: Loadout): void {
+  c.model.updateMatrixWorld(true)
+  const bodyMesh = c.detail.high.find((m) => /outfit/.test((m.material as THREE.Material).name)) ?? c.detail.high[0]
+  if (!bodyMesh) return
+  const bones = bindBones(bodyMesh)
+  const chestY = ((bones.get('spine_02')?.y ?? 1.2) + (bones.get('spine_03')?.y ?? 1.3)) / 2 + 0.02
+  const mats = new Map<string, THREE.MeshStandardMaterial>()
+  const k: Kitted = { loadout: l, done: new WeakSet(), chestY, mats }
+  // the top of the skull (measured before the skin gets its layers)
+  const skin = c.detail.high.find((m) => /skin/.test((m.material as THREE.Material).name))
+  let top = (c.meta.builtHeight ?? c.meta.height ?? 1.75) * c.model.scale.y
+  if (skin) { skin.geometry.computeBoundingBox(); top = c.root.worldToLocal(new THREE.Vector3(0, skin.geometry.boundingBox!.clone().applyMatrix4(skin.matrixWorld).max.y, 0)).y }
+  c.root.userData.kit = k
+  kitCatchUp(c)
+  // the skirt is skinned with the body's skeleton (same space as the body mesh)
+  if (l.pieces.includes('skirt')) {
+    const sk = skirtMesh(bodyMesh, bones, kitMaterial(l.livery === 'knight' ? 'skirtKnight' : 'skirtWatch', l.livery, chestY, mats))
+    if (sk) bodyMesh.parent?.add(sk)
+  }
+  // rigid pieces, placed from the rest pose
+  const head = rootPos(c, 'Head')
+  const steel = kitMaterial('steel', l.livery, chestY, mats)
+  const helm = l.pieces.includes('bascinet') ? 'bascinet' : l.pieces.includes('kettle') ? 'kettle' : null
+  if (head && helm) {
+    for (const m of [...c.detail.high, ...c.detail.low, ...c.detail.far]) if ((m.material as THREE.Material).name?.includes('hair')) { m.visible = false; m.userData.hidden = true }
+    c.root.userData.hideHair = true
+    const r = helm === 'kettle' ? 0.122 : 0.112
+    const g = new THREE.Group()
+    const dome = new THREE.Mesh(helmGeometry(helm, r), steel)
+    g.add(dome)
+    if (helm === 'bascinet') g.add(new THREE.Mesh(aventailGeometry(r, -0.155), kitMaterial('aventail', l.livery, chestY, mats)))
+    attach(c, 'Head', g, new THREE.Vector3(head.x, top - (helm === 'bascinet' ? 0.088 : 0.1), head.z + 0.01))
+  }
+  const capAt = (bone: string, child: string, back: number, out: THREE.Vector3, r: number, open: number, sx = 1, sy = 1, sz = 1, lift = 0.02): void => {
+    const p = rootPos(c, bone), q = rootPos(c, child)
+    if (!p || !q) return
+    const at = p.clone().lerp(q, back).addScaledVector(out.clone().normalize(), lift)
+    attach(c, bone, new THREE.Mesh(capGeometry(r, open, sx, sy, sz), steel), at, out)
+  }
+  for (const s of ['l', 'r'] as const) {
+    const sx = s === 'l' ? 1 : -1
+    if (l.pieces.includes('pauldrons')) capAt(`upperarm_${s}`, `lowerarm_${s}`, 0.06, new THREE.Vector3(sx * 0.8, 1, 0), 0.08, 1.2, 1, 0.75, 1.1, -0.022)
+    if (l.pieces.includes('couters')) capAt(`lowerarm_${s}`, `hand_${s}`, 0.0, new THREE.Vector3(sx * 0.3, 0, -1), 0.048, 1.2)
+    if (l.pieces.includes('poleyns')) capAt(`calf_${s}`, `foot_${s}`, 0.0, new THREE.Vector3(0, 0, 1), 0.056, 1.25, 1, 1, 0.9)
+  }
+  mergeRigidSteel(c, bodyMesh, steel) // Step 53: one draw for the figure's steel
+  if (l.pieces.includes('belt')) {
+    const pel = bones.get('pelvis')
+    if (pel) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.014, 6, 28), kitMaterial('beltLeather', l.livery, chestY, mats))
+      ring.rotation.x = Math.PI / 2
+      ring.scale.set(1.0, 0.8, 1)
+      const g = new THREE.Group(); g.add(ring)
+      const at = rootPos(c, 'pelvis')!
+      attach(c, 'pelvis', g, new THREE.Vector3(at.x, at.y + 0.04, at.z + 0.01))
+    }
+  }
+}
+
+/**
+ * Blighthold Step 53 (merge with Realism stage 13): one draw for all of a figure's rigid steel. The bascinet or kettle
+ * hat, pauldrons, couters and poleyns each rode their own bone as a separate mesh (up to 7 draws a figure: the Watch
+ * and the knight together broke phone Medium's 270). Here they become one skinned mesh, each piece weighted wholly
+ * to its own bone, so they move exactly as before.
+ */
+export function mergeRigidSteel(c: Character, body: THREE.SkinnedMesh, steel: THREE.Material): void {
+  const parts: { m: THREE.Mesh; bi: number }[] = []
+  c.root.updateMatrixWorld(true)
+  const bones = body.skeleton.bones
+  c.root.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || m.material !== steel || !m.userData.kit) return
+    let a: THREE.Object3D | null = m.parent
+    while (a && !bones.includes(a as THREE.Bone)) a = a.parent
+    if (a) parts.push({ m, bi: bones.indexOf(a as THREE.Bone) })
+  })
+  if (parts.length < 2) return
+  body.updateMatrixWorld(true)
+  const bindInv = body.bindMatrix.clone().invert()
+  const P: number[] = [], N: number[] = [], SI: number[] = [], SW: number[] = [], I: number[] = []
+  const v = new THREE.Vector3(), n = new THREE.Vector3(), M = new THREE.Matrix4(), NM = new THREE.Matrix3()
+  for (const { m, bi } of parts) {
+    // world now -> the bone's bind frame -> the body's bind space
+    M.copy(bones[bi].matrixWorld).invert().premultiply(body.skeleton.boneInverses[bi].clone().invert()).premultiply(bindInv).multiply(m.matrixWorld)
+    NM.getNormalMatrix(M)
+    const g = m.geometry, gp = g.getAttribute('position'), gn = g.getAttribute('normal'), base = P.length / 3
+    for (let i = 0; i < gp.count; i++) {
+      v.fromBufferAttribute(gp, i).applyMatrix4(M); P.push(v.x, v.y, v.z)
+      if (gn) { n.fromBufferAttribute(gn, i).applyMatrix3(NM).normalize(); N.push(n.x, n.y, n.z) } else N.push(0, 1, 0)
+      SI.push(bi, 0, 0, 0); SW.push(1, 0, 0, 0)
+    }
+    const idx = g.getIndex()
+    if (idx) for (let i = 0; i < idx.count; i++) I.push(base + idx.getX(i))
+    else for (let i = 0; i < gp.count; i++) I.push(base + i)
+    m.removeFromParent()
+    g.dispose()
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3))
+  g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(SI, 4))
+  g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(SW, 4))
+  g.setIndex(I)
+  const sm = new THREE.SkinnedMesh(g, steel)
+  sm.name = 'kit_steel'
+  sm.castShadow = true
+  sm.userData.kit = true
+  body.parent!.add(sm)
+  sm.bind(body.skeleton, body.bindMatrix)
+  sm.computeBoundingSphere()
+  sm.boundingSphere!.radius *= 1.3 // the limbs' reach in any clip
+}
+
+/** Layer any body meshes that arrived since (the .lod / .far levels load after the character). Cheap when nothing is new. */
+export function kitCatchUp(c: Character): void {
+  const k = c.root.userData.kit as Kitted | undefined
+  if (!k) return
+  for (const m of [...c.detail.high, ...c.detail.low, ...c.detail.far]) {
+    if (k.done.has(m)) continue
+    k.done.add(m)
+    const name = (m.material as THREE.Material).name ?? ''
+    if (c.root.userData.hideHair && name.includes('hair')) { m.visible = false; m.userData.hidden = true }
+    if (/skin|outfit/.test(name)) layerMesh(m, k.loadout, k.chestY, k.mats)
+  }
 }

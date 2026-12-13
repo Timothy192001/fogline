@@ -10,6 +10,7 @@ import { LOADOUTS, loadoutById } from './weapons.ts'
 import { Body } from '../engine/body.ts'
 import { Tracker } from './memory.ts'
 import { loadCharacter } from '../engine/character.ts'
+import { wearKit, loadoutFor as playLoadoutFor, type Loadout } from './kit.ts'
 import { Hero } from './hero.ts'
 import { cutout, liveAa } from './post.ts'
 import type { BlightApp } from './app.ts'
@@ -30,7 +31,7 @@ import type { TierName } from './tiers.ts'
 import { FABRICS, FABRIC_NAMES, fabricMaterial, type FabricName } from './fabric.ts'
 import { TextureSets } from './textures.ts'
 import { mailMaterial } from './mail.ts'
-import { applyKit, kitClearance, loadoutFor, type KitResult } from './kit.ts'
+import { applyKit, kitClearance, loadoutFor, LIVERY, type KitResult } from './kitfit.ts'
 import { CLOTH_SIM, CLOTH_WEAR, clothTier, hangCloth, windAt, type ClothRig } from './cloth.ts'
 import { steelMaterial, breastplateGeometry, rivetGeometry } from './plate.ts'
 import { LEATHERS, LEATHER_NAMES, leatherMaterial, leatherPiece, type LeatherName } from './leather.ts'
@@ -108,11 +109,12 @@ function benchEyes(root: THREE.Object3D, tier: TierName, t: Tracker, dead: boole
   }
 }
 
-function forgePerson(id: string, label: string, url: string): BenchItem {
+function forgePerson(id: string, label: string, url: string, kit?: Loadout): BenchItem {
   return {
     id, label,
     async make(t, tier) {
       const c = await loadCharacter(url, { lod: false })
+      if (kit) wearKit(c, kit) // Realism stage 13: the cast in their Step 52.5 loadouts (play's kit, kit.ts)
       applySkin(c.root, tier, { dead: /zombie|dead/.test(url) })
       benchEyes(c.root, tier, t, /zombie|dead/.test(url))
       t.track(c.root)
@@ -151,11 +153,11 @@ function castPerson(id: string, label: string): BenchItem {
       const kq = q.get('kit')
       if (kq && renderer) {
         const lo = kq === 'auto' ? loadoutFor(id) : kq
-        if (lo) kit = await applyKit(c.root, lo.includes(',') ? lo.split(',') : lo, tier, t, new TextureSets(t, renderer), { clothSkirt: !q.has('nocloth') && clothTier(tier) !== 'none' })
-        // Step 53: hanging cloth (the loadout's cloak, `&cloak` for anyone; the free skirt); `&nocloth` keeps the kit's own skirt
-        if (kit && !q.has('nocloth')) {
-          const kinds = [...(typeof lo === 'string' ? CLOTH_WEAR[lo] ?? [] : []), ...(q.has('cloak') ? ['cloak' as const] : [])]
-          rigs = await hangCloth(c.root, kit, kinds, tier, t, new TextureSets(t, renderer))
+        if (lo) kit = await applyKit(c.root, lo.includes(',') ? lo.split(',') : lo, tier, t, new TextureSets(t, renderer), { clothSkirt: !q.has('nohang') && clothTier(tier) !== 'none' })
+        // Step 53: hanging cloth (the loadout's cloak, `&cloak` for anyone; the free skirt); `&nohang` keeps the kit's own skirt
+        if (kit && !q.has('nohang')) {
+          const cloak = (typeof lo === 'string' && (CLOTH_WEAR[lo] ?? []).includes('cloak')) || q.has('cloak')
+          if (kit.fit) rigs = await hangCloth(c.root, kit.fit, { cloak, skirt: kit.skirt, pale: [LIVERY.right, LIVERY.left] }, tier, t, new TextureSets(t, renderer))
         }
       }
       t.track(c.root)
@@ -559,6 +561,7 @@ function greyCard(): BenchItem {
 }
 
 const M = (n: string) => `${import.meta.env.BASE_URL}models/${n}.json`
+const BM = (n: string) => `${import.meta.env.BASE_URL}blight/models/${n}.json`
 /** Items in order: studio cards, the hero, Fogline stand-ins, then the Blighthold cast (Step 28, src/blight/cast.ts). */
 export const BENCH_ITEMS: BenchItem[] = [
   greyCard(),
@@ -573,6 +576,8 @@ export const BENCH_ITEMS: BenchItem[] = [
   breastplates(),
   ...CAST.map((c) => castPerson(c.id, c.label)),
   ...LOADOUTS.map((l) => gripItem(l.id)),
+  // Realism stage 13 (Step 52.5): the knight and the Watch in play's kit (kit_<id>); `<id>&kit=auto` is the fitted kit
+  ...CAST.filter((c) => playLoadoutFor(c.id)).map((c) => forgePerson('kit_' + c.id, c.label + ' in kit', BM(c.id), playLoadoutFor(c.id)!)),
 ]
 
 export class Bench {

@@ -1,0 +1,18 @@
+{
+  "name": "Dead woman in a coat",
+  "id": "mod_rb_dead_1",
+  "model": "mod_rb_dead_1.glb",
+  "lod": "mod_rb_dead_1.lod.glb",
+  "far": "mod_rb_dead_1.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.64,
+  "builtHeight": 1.731,
+  "rig": "makehuman",
+  "hipScale": 0.996103161762192,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "era": "modern",
+  "source": "Microsoft Rocketbox (MIT), see CREDITS.md"
+}

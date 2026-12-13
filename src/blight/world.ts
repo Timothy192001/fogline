@@ -36,8 +36,8 @@ import { Marks, MARKS, pickWound } from './marks.ts'
 import { applyWinter, sweatStep, type WinterUniforms } from './winter.ts'
 import { Grime, GRIME } from './grime.ts'
 import { applyCloth, loadWeaves } from './clothshade.ts'
-import { applyKit, coversHead, hideHeadHair } from './kit.ts'
-import { CLOTH_WEAR, ClothSet, clothTier, hangCloth, windAt } from './cloth.ts'
+import { LOADOUTS } from './kit.ts'
+import { ClothSet, clothTier, hangCloth, KNIGHT_CLOTH, measureFit, skirtSpan, windAt } from './cloth.ts'
 import { applyHeadHair, disposeHeadHair, setHairWet, HEAD_HAIR } from './hair.ts'
 import { applyBeard } from './beard.ts'
 import { Wind } from './alive.ts'
@@ -48,6 +48,7 @@ import { brightnessGain } from '../engine/settings.ts'
 import { DeadAI } from './ai.ts'
 import { FireFx } from './firefx.ts'
 import { slide, blocked } from '../engine/collide.ts'
+import { Watch, type WatchMember } from './watch.ts'
 
 export const SHELL = {
   /** How many dead walk at once, where they come from (z), their swing damage and reach. */
@@ -55,7 +56,8 @@ export const SHELL = {
   playerHp: 100, regenAfter: 6, regen: 3,
 }
 
-const KINDS: [string, DeadKind][] = [['stand_dead_thin', 'shambler'], ['stand_dead_thin', 'shambler'], ['stand_dead_heavy', 'tank'], ['stand_dead_runner', 'shambler'], ['stand_dead_crawler', 'crawler']]
+// Realism stage 13: the Step 28 medieval dead walk in play (the Fogline stand-ins stay for the Bench)
+const KINDS: [string, DeadKind][] = [['dead_shambler_thin', 'shambler'], ['dead_shambler_woman', 'shambler'], ['dead_shambler_broad', 'tank'], ['dead_fevered', 'shambler'], ['dead_crawler', 'crawler']]
 
 const FRONT = new THREE.Vector3(0, 0, 1), BACK = new THREE.Vector3(0, 0, -1)
 
@@ -67,6 +69,8 @@ export class World {
   player: FpsPlayer
   hero: Hero
   dead: Dead[] = []
+  /** Realism stage 13 (Blighthold Step 116): the knight's company. */
+  watch!: Watch
   /** Realism Stage 6: how the dead find you (ai.ts, flow.ts). */
   ai!: DeadAI
   /** Realism Stage 7: embers and smoke. */
@@ -77,7 +81,8 @@ export class World {
   kills = 0
   private pause: PauseMenu
   private hud: HTMLElement
-  private pending: { at: number; d: Dead }[] = []
+  /** Set by dispose(): a load still running stops at its next await instead of adding to a freed world. */
+  private pending: { at: number; d: Dead; on?: WatchMember }[] = []
   ready = false
   /** ?spot=<id>: the camera stays at a fixed spot (screenshots). */
   spot: Spot | null = spotById(new URLSearchParams(location.search).get('spot'))
@@ -132,9 +137,10 @@ export class World {
   private handsShown = -1
   private textures: TextureSets
   /** Step 52: what the player wears (Phase F reads the loadout's protection, noise and stamina). */
-  heroKit: { loadout: string[]; added: number; hidden: number } | null = null
   /** Step 53: hanging cloth (cloaks, skirts); `cloth.ms` is its cost a frame */
   readonly cloth: ClothSet
+  /** the hero's measure the cloth was hung from (checks) */
+  clothFit: ReturnType<typeof measureFit> = null
   /** Which texture folder the village wears, how long it took, ktx2 or webp (tools and notes read this). */
   texInfo: { tier: TexTier; ms: number; formats: string } | null = null
   probeInfo = { from: 'none', ms: 0 }
@@ -208,19 +214,19 @@ export class World {
     // Step 48: the weave maps for everyone's cloth (one small set per fabric in use)
     const weaves = await loadWeaves(this.textures, ['player_man', ...KINDS.map((k) => k[0])], this.app.tierName)
     if (this.stop()) return
-    await this.hero.load()
+    // Realism stage 13 / Step 52.5: the player is the knight (`&kit=none` for the forge clothes). Step 53: on cloth
+    // tiers the surcoat's skirt hangs free (the kit's split skirt is left off) and the knight wears a cloak (`&nohang` off)
+    const kq = new URLSearchParams(location.search).get('kit')
+    const noCloth = new URLSearchParams(location.search).has('nohang') || clothTier(this.app.tierName) === 'none'
+    const knight = kq === 'none' ? null : noCloth ? LOADOUTS.knight : { ...LOADOUTS.knight, pieces: LOADOUTS.knight.pieces.filter((p) => p !== 'skirt') }
+    await this.hero.load(knight)
     if (this.stop()) return
     applySkin(this.hero.c.root, this.app.tierName, { grime: true }) // Step 30: skin shading (before the probe / shadow patches chain on)
     applyCloth(this.hero.c.root, 'player_man', this.app.tierName, weaves) // Step 48: cloth sheen and weave (before grime chains on)
-    // Step 52: the player is a knight (`&kit=none` for the forge clothes, `&kit=<loadout>` for another)
-    const kitName = new URLSearchParams(location.search).get('kit') ?? 'knight'
-    if (kitName !== 'none') {
-      const noCloth = new URLSearchParams(location.search).has('nocloth') // `&nocloth`: no hanging cloth
-      const kit = await applyKit(this.hero.c.root, kitName, this.app.tierName, this.tracker, this.textures, { clothSkirt: !noCloth && clothTier(this.app.tierName) !== 'none' })
-      if (this.stop()) return
-      this.heroKit = { loadout: kit.loadout, added: kit.added, hidden: kit.hidden }
-      // Step 53: the cloak and the surcoat's skirt hang free and move (High / Ultra cloth, Medium a coarse sheet)
-      if (!noCloth) this.cloth.add(await hangCloth(this.hero.c.root, kit, CLOTH_WEAR[kitName] ?? [], this.app.tierName, this.tracker, this.textures))
+    if (knight && !noCloth) {
+      const fit = measureFit(this.hero.c.root)
+      this.clothFit = fit
+      if (fit) this.cloth.add(await hangCloth(this.hero.c.root, fit, { cloak: true, skirt: skirtSpan(fit), tint: KNIGHT_CLOTH }, this.app.tierName, this.tracker, this.textures))
       if (this.stop()) return
     }
     this.heroEyes = applyEyes(this.hero.c.root, this.app.tierName, this.tracker) // Step 36: layered eyes
@@ -229,7 +235,8 @@ export class World {
     const noHair = new URLSearchParams(location.search).has('forgehead') // Step 39: `&forgehead` keeps the forge's hair
     if (!noHair) applyHeadHair(this.hero.c.root, 'stand_villager', this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 39
     if (!noHair) applyBeard(this.hero.c.root, 'stand_villager', this.app.tierName, this.tracker, { seed: seedOf('player') }) // Step 40
-    if (this.heroKit && coversHead(this.heroKit.loadout)) hideHeadHair(this.hero.c.root) // Step 52: hair stays under the helmet
+    // the kit hid the hair there was under the helmet; the card hair and beard came after
+    if (this.hero.c.root.userData.hideHair) this.hero.c.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && /hair|headcloth/.test((m.material as THREE.Material).name ?? '')) m.visible = false })
     // Step 41: the face moves (lids, brows, breath); steam on every breath out where the tier has it
     if (FACE.steam.tiers.includes(this.app.tierName)) { this.steam = new BreathSteam(this.tracker); this.tracker.add(this.root, this.steam.points) }
     this.heroFace = applyFace(this.hero.c.root, this.app.tierName, { seed: seedOf('player'), mouth: heroMouth, steam: this.steam })
@@ -241,6 +248,14 @@ export class World {
     this.shadows.blob(this.hero.c.root)
     // Step 34: first person (`?fp`): the player's own arms hold the loadout in front of the eyes
     if (new URLSearchParams(location.search).has('fp')) { await this.hero.loadFp(this.app.tierName); if (this.stop()) return; this.probes?.apply(this.hero.fp!.group); this.grimeShown = -1; this.handsShown = -1 }
+    // Realism stage 13 (Step 116): the Watch turn out behind the knight, in their kit, sword in hand
+    this.watch = new Watch(this.tracker, this.root)
+    const castsW = this.shadows.mode === 'csm'
+    const patchW = (m: THREE.Object3D) => { this.probes?.apply(m); applyRim(m); this.shadows.setup(m); if (!castsW) m.traverse((o) => { o.castShadow = false }) }
+    await this.watch.load(this.player.pos, this.player.yaw, (c) => { patchW(c.root); this.shadows.blob(c.root) }, { fade: this.app.tier.lodFade, dist: this.app.tier.lod, onNew: patchW }, () => this.gone, Number(new URLSearchParams(location.search).get('watch') ?? 5)) // `&watch=N`: only the first N turn out
+    if (this.stop()) return
+    for (const m of this.watch.members) if (m.lod) m.lod.casts = castsW
+    this.watchUi()
     // Step 45: `&dead=N` asks for N dead; up to the tier's maxDead are full characters, the rest far impostors
     const ask = crowdSplit(Number(new URLSearchParams(location.search).get('dead') ?? SHELL.dead), this.app.tier.maxDead)
     for (let i = 0; i < ask.real; i++) {
@@ -370,6 +385,26 @@ export class World {
     this.ai.reset(d) // Realism Stage 6: a new body has not seen you yet
   }
 
+  /** Realism stage 13: the Watch's call-outs, and the Follow / Hold order button. */
+  private callout(text: string): void {
+    const el = this.hud.querySelector('.call') as HTMLElement | null
+    if (el && el.textContent !== text) el.textContent = text
+  }
+
+  private watchUi(): void {
+    const call = document.createElement('div')
+    call.className = 'call'
+    call.style.cssText = 'margin-top:4px;color:#f0dcb0;font-style:italic;min-height:1em'
+    this.hud.append(call)
+    const b = document.createElement('button')
+    b.textContent = 'Watch: Follow'
+    b.style.cssText = 'position:fixed;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));z-index:6;font:13px Georgia,serif;color:#e4d3b0;background:rgba(30,20,14,.7);border:1px solid #6e2a22;border-radius:6px;padding:6px 10px'
+    const flip = (e: Event) => { e.preventDefault(); e.stopPropagation(); const m = this.watch.mode === 'follow' ? 'hold' : 'follow'; this.watch.order(m); b.textContent = m === 'follow' ? 'Watch: Follow' : 'Watch: Hold' }
+    b.addEventListener('pointerdown', flip)
+    this.tracker.track(b)
+    this.app.ctx.ui.append(b)
+  }
+
   private msg(text: string): void { (this.hud.querySelector('.msg') as HTMLElement).textContent = text }
 
   /** Exposure follows how much light falls where the player stands (or where a fixed spot looks). */
@@ -491,13 +526,22 @@ export class World {
       }
       // Realism Stage 6: steering comes from ai.ts (drift, notice, chase along the flow field round the houses)
       const pos = d.pos
-      const dist = Math.hypot(p.x - pos.x, p.z - pos.z)
-      const close = dist < SHELL.reach && this.ai.stateOf(d) === 'chase'
-      if (close) { d.steerX = d.steerZ = 0; d.heading = Math.atan2(p.x - pos.x, p.z - pos.z) }
+      // Realism stage 13: the nearest of the knight and the Watch is the one it goes for (when it has noticed them)
+      let vx = p.x, vz = p.z, on: WatchMember | undefined
+      let dist = Math.hypot(p.x - pos.x, p.z - pos.z)
+      for (const m of this.watch?.members ?? []) {
+        if (!m?.up) continue
+        const md = Math.hypot(m.pos.x - pos.x, m.pos.z - pos.z)
+        if (md < dist && md < 3.5) { dist = md; vx = m.pos.x; vz = m.pos.z; on = m }
+      }
+      const chasing = this.ai.stateOf(d) === 'chase' || (on && this.ai.stateOf(d) !== undefined && dist < 3.5)
+      if (on && chasing && dist >= SHELL.reach) { const l = dist || 1; d.steerX = (vx - pos.x) / l; d.steerZ = (vz - pos.z) / l }
+      const close = dist < SHELL.reach && chasing
+      if (close) { d.steerX = d.steerZ = 0; d.heading = Math.atan2(vx - pos.x, vz - pos.z) }
       if (close && d.hitCooldown <= 0 && d.swing <= 0 && !this.over) {
         d.attack()
         d.hitCooldown = SHELL.attackEvery
-        this.pending.push({ at: this.time + SHELL.hitDelay, d })
+        this.pending.push({ at: this.time + SHELL.hitDelay, d, on })
       }
       // Realism Stage 6: the dead no longer walk through houses and walls: slide along them like the player
       const ox = pos.x, oz = pos.z
@@ -511,11 +555,31 @@ export class World {
     // swings that land
     this.pending = this.pending.filter((h) => {
       if (this.time < h.at) return true
-      if (h.d.alive && h.d.pos.distanceTo(this.player.pos) < SHELL.reach + 0.3) this.hurt(SHELL.hitDamage * (h.d.kind === 'tank' ? 2 : 1), h.d.pos)
+      const dmg = SHELL.hitDamage * (h.d.kind === 'tank' ? 2 : 1)
+      if (h.on) { if (h.d.alive && h.on.up && h.d.pos.distanceTo(h.on.pos) < SHELL.reach + 0.3) this.watch.hurt(h.on, dmg) }
+      else if (h.d.alive && h.d.pos.distanceTo(this.player.pos) < SHELL.reach + 0.3) this.hurt(dmg, h.d.pos)
       return false
     })
     // the sword
     if (this.hero.cutting) this.cut()
+    // Realism stage 13: the Watch fight beside the knight
+    if (this.watch) {
+      const walk = this.village.walk
+      this.watch.update(dt, cam, this.player.pos, this.player.yaw, this.dead, (d, part, amount, from) => {
+        const dir = new THREE.Vector3().subVectors(d.pos, from).setY(0).normalize()
+        const limb = part !== 'torso' && part !== 'pelvis' && part !== 'head'
+        const r = d.damage(part, part === 'head' ? 999 : amount * (limb ? HERO.limbFactor : 1), dir, false)
+        if (r.result !== 'hit') { this.kills++; return true }
+        return false
+      }, (m, dx, dz) => {
+        const x = m.pos.x, z = m.pos.z, y = walk.ground(x, z)
+        const [nx, nz] = blocked(walk, x, z, y, 0.3) ? [x + dx, z + dz] : slide(walk, x, z, dx, dz, y, 0.3)
+        m.pos.set(nx, this.village.ground(nx, nz), nz)
+      })
+      const sd = this.watch.said
+      if (sd && sd.t < 3.5) this.callout(sd.text)
+      else if (sd) { this.callout(''); this.watch.said = null }
+    }
   }
 
   private cut(): void {

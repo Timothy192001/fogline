@@ -1,0 +1,18 @@
+{
+  "name": "Dead commuter",
+  "id": "mod_rb_dead_3",
+  "model": "mod_rb_dead_3.glb",
+  "lod": "mod_rb_dead_3.lod.glb",
+  "far": "mod_rb_dead_3.far.glb",
+  "animations": "../../../models/animations.glb",
+  "height": 1.74,
+  "builtHeight": 1.815,
+  "rig": "makehuman",
+  "hipScale": 0.9657812884390445,
+  "kind": "zombie",
+  "gear": {
+    "type": "shambler"
+  },
+  "era": "modern",
+  "source": "Microsoft Rocketbox (MIT), see CREDITS.md"
+}

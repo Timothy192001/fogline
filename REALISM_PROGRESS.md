@@ -467,3 +467,56 @@ The civilian's hair cards look a bit dark and stringy at distance. Bodies are ~1
 Next if Tim likes it: run the script on more avatars (Military_Male_05 / 06, civilians for zombies; Adults folder
 has ~40 men and women) and give each a squad slot or zombie kind; then retire the old models one by one.
 
+
+## Stage 13: Blighthold, the knight and his company (Dec 12)
+
+Tim: "upgrade it to where there's more than just you as a soldier and the soldiers are actually dressed up as
+medieval knights". Done with the Blighthold plan's own people (Steps 28, 52.5, 55.3, 116.4), all in `src/blight`:
+- **The real cast walks in play:** the player is `player_man`, the dead are the Step 28 medieval dead
+  (`dead_shambler_thin / _woman / _broad`, `dead_fevered`, `dead_crawler`), not the Fogline stand-ins.
+- **Armour kit** (`src/blight/kit.ts`, tests in `kit.test.ts`): layers made from the body's own clothes, pushed out
+  by each layer's thickness (gambeson, mail, plate, gauntlets, sabatons, leather, livery / tabard), so they bend with
+  the body. Only the outer layer is drawn (no extra draw calls per layer). Mail rings, brushed and scratched plate,
+  quilting and the livery are drawn in the shader, in the body's own space, so they don't swim. Steel pieces: a bascinet
+  with aventail (open face) or a kettle hat, pauldrons, couters, poleyns, a two-panel mail skirt and a belt.
+  Loadouts: knight (the player, Thornwick livery: madder field, linen roundel, black thorn), captain, spear,
+  crossbow and archer. Hair is hidden under helmets.
+- **The Watch** (`src/blight/watch.ts`): Edda (captain), Osk, Maud, Tobin and Brannoc fight beside you. They keep
+  station abreast of you (Follow) or stand fast (Hold: the button top left), go for the dead within reach of you,
+  cut with swords (no spear or bow clips exist, so all use swords), go down when hurt and get up, and call out
+  ("Edda: Here, the dead!"). The dead go for whoever of you and the Watch is nearest.
+- Fixed on the way: leaving Thornwick while it was still loading kept the old world in memory (memcheck failed once the
+  Watch made loading longer). Loading now stops at the next step.
+
+Pictures: `reference/realism/13-knights/kit.jpg` (knight, captain, spearman, crossbowman), `fight.jpg` (the Watch
+cutting down the dead at the gate, phone, Medium).
+
+Checks: types clean, 126/126 tests, size ok, perf all 14 views pass, memcheck ok (83 -> 42 MB after leaving; with
+Stage 14 run as `PLAY_MS=45000 npm run memcheck`, 91 -> 77 MB: at 20 s the first visit is still loading),
+Blighthold playtest no errors (365k triangles / 225 draws on phone Medium with the Watch), fight test 5/5 dead killed.
+
+## Stage 14: more real people, smoother movement, more detail (Dec 12)
+
+- **Thirteen more Microsoft Rocketbox (MIT) people**, made with `tools/forge/rocketbox.sh` (now with `OUT`, `ANIMS` and
+  `ERA` for the modern era's folder):
+  - WW1 squad: `rb_soldier_2` (Military_Male_04), `rb_soldier_3` (Military_Male_06). The squad's first three men,
+    the ones around you, are now Rocketbox men.
+  - WW1 shamblers: `rb_zombie_2` (Male_Adult_02), `rb_zombie_3` (Male_Adult_05). 3 of the 5 shambler bodies.
+  - Modern dead (Holdfast / Endure / Ridgeway): `mod_rb_dead_1..5` (Female_Adult_03, Male_Adult_04, Male_Adult_06,
+    Construction_Male_02, Female_Adult_05), half the civilian dead.
+  - Modern survivors (Holdfast: you and your recruits): `mod_rb_surv_man / _woman / _worker / _young`
+    (Male_Adult_01, Female_Adult_01, Construction_Male_01, Male_Adult_03), new `plain` style (as they come).
+    The forge `mod_surv_*` stay in the lineup.
+  - 7-12k triangles, 0.7-1.2 MB each.
+- **Smoother movement** (`src/engine/body.ts`, every game): walk, jog and sprint keep the stride phase when they
+  cross-fade (before, the new loop started at a random point and a foot jumped every gait change); a new playback
+  speed eases in over ~0.2 s instead of snapping. Squad men turn toward where they run instead of snapping round.
+- **More detail on people:** the full-detail distance grows with how light the body is (`detailReach`: sqrt(28k /
+  its triangles), at most 2.5x), so Rocketbox people keep full detail ~2.4x further (squad 3.5 -> ~8.5 m, zombies
+  7 -> ~17 m) for about the same triangles. 4x anisotropic filtering on character textures (sharp clothes and faces
+  at a slant).
+
+Pictures: `reference/realism/14-people/ww1-squad.jpg`, `modern-dead.jpg` (the five new modern dead in the middle).
+
+Checks (Stage 14, with 13): types clean, 126/126 tests, size ok, perf all 14 views pass (stand 407k / 225),
+memcheck ok, phone controls ok, Blighthold playtest no errors (378k / 250 on phone Medium), Holdfast play no errors.

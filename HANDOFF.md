@@ -1793,7 +1793,7 @@ Tool: `node tools/blight/ww1-stats.cjs [out.json] [shot.png]` with `npx vite pre
 - `nails.mjs` writes a metallic-roughness map with the nail texture: clear plate 0.28 (a soft keratin shine), free edge 0.5, cuticle line 0.62, dirt 0.9 (matte). The plate is clear (alpha) over the painted pink bed; the free edge is opaque. The dead: longer nails (`deadOverhang`, the beds shrink back), cracked and split, dried blood in the base fold and soil packed in, roughness 0.72.
 - Wet hands: `wet.ts WetHands` (30 s wet, 8 s drying; rain 0.7, water 1, blood 0.85). `world.ts` wets the hero's hands in rain and on every landed cut; `applyWetHands` sets `bfSkin.w` (skin shader lowers roughness where `skinData.z`, the hand weight, is high) and the nails' roughness. Bench `&wethands`.
 
-## Realism upgrade (claude/realism, Stages 0-12 done and merged)
+## Realism upgrade (claude/realism, Stages 0-14 done and merged)
 
 Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Changes in shared files, all marked "Realism":
 - `src/engine/settings.ts` / `menu.ts`: **Brightness** slider (`brightness`, `brightnessGain()`), applied to exposure in
@@ -1838,6 +1838,14 @@ Progress, numbers and pictures: `REALISM_PROGRESS.md`, `reference/realism/`. Cha
   bones -> Head; `ww1` re-dyes the uniform khaki and drops helmet/knife, `dead` greys the skin and dirties the clothes
   -> pack.mjs LODs). `rb_soldier` is first in squad.ts MODELS, `rb_zombie` is a shambler (waves.ts). Licence:
   `public/models/Rocketbox-License.txt`. More people = run the script on more avatars (README in its header).
+- Stage 13 (Blighthold knights): the real cast in play; `src/blight/kit.ts` armour kit (layers from the body's own
+  clothes, shader patterns, steel pieces; loadouts knight / captain / spear / crossbow / archer); `src/blight/watch.ts`
+  the Watch (five of the knight's company: Follow / Hold button, fight, go down, get up, call out; the dead pick the
+  nearest of knight and Watch). World load stops if Thornwick is left mid-load.
+- Stage 14 (people and motion, all games): thirteen more Rocketbox people (WW1 squad x2, WW1 shamblers x2, modern dead
+  x5, modern survivors x4); `engine/body.ts` keeps the stride phase across walk/jog/sprint cross-fades and eases speed changes; squad men
+  turn smoothly; `engine/character.ts` `detailReach` keeps light bodies at full detail further out, 4x anisotropic
+  character textures. Details: REALISM_PROGRESS.md Stages 13-14.
 
 ## Genre plan (claude/genre)
 
@@ -2057,13 +2065,15 @@ Things Tim can change easily (genre):
 - `src/blight/plate.ts` `steelMaterial(...)` (sets `plate` + `rust` from `tools/blight/plate.py`): hammer marks, polish, file-marked edges, rust stages by amount (`PLATE.rust` presets: watch light, dead_knight heavy). Rivets `rivetGeometry()`. Bench `breastplate`.
 
 ## The Layered Kit (Step 52)
-- `src/blight/kit.ts`: `PIECES` (gambeson, mail shirt, breastplate, coat of plates, surcoat, tabard, coif, hood, bascinet, kettle hat, gloves, gauntlets, chausses, sabatons), `LOADOUTS` (knight, watch_captain, watch_spear[_bascinet], watch_crossbow, watch_archer), `loadoutFor(id)`, `protection`, `burden`, `applyKit(root, loadout, tier, tracker, sets)` and `kitClearance`.
+- Since the stage 13 merge, play dresses the knight and the Watch with main's `src/blight/kit.ts` (`wearKit`, outermost layer per region, rigid pieces, LOD catch-up). My fitted kit moved to `src/blight/kitfit.ts` and dresses bench figures only (`<cast id>&kit=auto`); its clearance numbers are in `reference/blight/52/NOTES.md`. Bench `kit_<id>` shows play's kit.
+- `src/blight/kitfit.ts`: `PIECES` (gambeson, mail shirt, breastplate, coat of plates, surcoat, tabard, coif, hood, bascinet, kettle hat, gloves, gauntlets, chausses, sabatons), `LOADOUTS` (knight, watch_captain, watch_spear[_bascinet], watch_crossbow, watch_archer), `loadoutFor(id)`, `protection`, `burden`, `applyKit(root, loadout, tier, tracker, sets)` and `kitClearance`.
 - Pieces are cut from the figure's own skinned mesh and offset along its normals, so they deform with any clip. Skirts (`hideMin`) do not hide below the hip.
-- Wired: bench `castPerson` (`&kit=auto|<loadout>|a,b,`, `&anim=&at=`) and the play hero (`world.ts` `heroKit`, `&kit=none` turns it off).
+- Wired: bench `castPerson` (`&kit=auto|<loadout>|a,b,`, `&anim=&at=`). Play: `hero.load(kit)` with main's knight loadout (`&kit=none` = the forge clothes).
 - Pictures and numbers: `reference/blight/52/NOTES.md`.
 
 ## Cloth motion (Step 53)
 - `src/blight/cloth.ts`: `ClothSim` (Verlet, tethers, drag, capsules; no three.js), `ClothRig` (a sheet pinned to a bone, world-space mesh), `hangCloth(root, kit, kinds, tier, t, sets)` (cloak and the free skirt), `ClothSet` (nearest 3 move; `.ms` cost), `windAt(t)` (the weather's breeze), `CLOTH_WEAR` (who wears a cloak).
-- `applyKit(..., { clothSkirt })` stops a surcoat / tabard at the hip on cloth tiers and returns `skirt` and `fit` (body measure).
-- Play: the hero's cloak and skirt move (`&nocloth` off). Bench: `&sim=<s>&run=<m/s>&wind=<m/s>`, `&cloak` for anyone.
-- Kit meshes are now frustum-culled (big shadow-pass saving on High). `hideHeadHair` / `coversHead` exported.
+- `measureFit(root)` measures any dressed figure; `skirtSpan(fit)` = pelvis to just above the knees. kitfit's `applyKit(..., { clothSkirt })` stops its surcoat / tabard at the hip and returns `skirt` and `fit`.
+- Play: the knight's cloak and a free madder skirt move (main's split `skirt` piece is left off on cloth tiers; `&nohang` keeps it). The Watch keep their split skirts (only the knight's cloth moves for now). Bench: `&sim=<s>&run=<m/s>&wind=<m/s>`, `&cloak` for anyone, `&nohang`.
+- kitfit meshes are frustum-culled (big shadow-pass saving). World hides card hair after it is added when the kit hid the hair (`userData.hideHair`).
+- Shared Blighthold edits in main's files (flagged): `kit.ts` `mergeRigidSteel` (one draw for a figure's rigid steel), `hero.ts` `armWithSword` makes one mesh, `hero.load(kit)` takes the loadout, `watch.ts` `load(..., count)` (`&watch=N`). High/Ultra draw calls over target since the Watch: Step 127.

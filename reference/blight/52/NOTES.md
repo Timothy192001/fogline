@@ -5,7 +5,7 @@ Pictures (high tier, studio light, bench `?mode=blight&bench=<figure>&kit=auto[&
   player_man / player_woman / watch_captain wear the knight (or captain) kit; spears, crossbows and archers their Watch kit.
 - `skirt-fix.jpg`: the poses that showed holes before the skirt rule (surcoat/tabard hide nothing below 0.52 H), plus the Ultra knight.
 
-How the kit works (`src/blight/kit.ts`): each piece is cut from the figure's own skinned mesh by bone and height region
+How the kit works (`src/blight/kit.ts`, now `src/blight/kitfit.ts`: bench only since the stage 13 merge; play wears main's kit.ts): each piece is cut from the figure's own skinned mesh by bone and height region
 (hems clipped to a straight line), pushed out along the welded normals by its offset (gambeson 8 mm, mail 14, plate 22,
 surcoat 30), skinned to the same skeleton, and merged into one mesh per material. Base triangles under a solid piece are
 dropped. Helmets are rigid shells on the Head bone sized from the skull above the brow.

@@ -2,6 +2,7 @@
 // walk / jog / sprint matched to the ground speed, a placeholder sword in the right hand, and one simple
 // swing (Step 10). Phase F replaces the swing with directional strikes, stamina, blocks and the rest.
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { loadCharacter, type Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
 import { playStride, strideFor, breathe } from '../engine/gait.ts'
@@ -12,6 +13,7 @@ import { Holding } from './hold.ts'
 import { loadoutById, type Loadout } from './weapons.ts'
 import { FpArms, FP } from './fparms.ts'
 import type { TierName } from './tiers.ts'
+import { wearKit, LOADOUTS, type Loadout as KitLoadout } from './kit.ts'
 
 export const HERO = {
   /** Over-the-shoulder camera: distance back, right, height of the pivot (m). */
@@ -20,6 +22,10 @@ export const HERO = {
   swings: [{ clip: 'Sword_Attack', from: 0.2, to: 0.62 }], swingSpeed: 1.25, damage: 52,
   /** The slash clips cut across the right half: turn the body this much (rad) while swinging so the blade crosses the aim line. */
   swingTurn: -0.2, limbFactor: 1.9,
+  /** Blade: grip to tip length (m) of the placeholder sword the Watch carry (`armWithSword`). */
+  blade: 0.95,
+  /** Realism stage 13: the knight's body (Step 28 cast; the knight's kit goes on in kit.ts). */
+  model: 'player_man',
 }
 
 export class Hero {
@@ -43,9 +49,11 @@ export class Hero {
 
   constructor(private t: Tracker, private scene: THREE.Object3D) {}
 
-  async load(): Promise<void> {
-    this.c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/stand_villager.json`, { lod: false })
+  /** `kit`: the knight's loadout (default the Knight; null = the forge clothes). */
+  async load(kit: KitLoadout | null = LOADOUTS.knight): Promise<void> {
+    this.c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/${HERO.model}.json`, { lod: false })
     this.t.add(this.scene, this.c.root)
+    if (kit) wearKit(this.c, kit) // Realism stage 13 (Blighthold Step 52.5): the player is a knight
     this.body = new Body(this.c)
     this.body.play('Sword_Idle', 0)
     // the loadout held (Step 34): weapons ride their hand, two-handed ones sit in a hold and both hands reach
@@ -148,4 +156,49 @@ export class Hero {
     cam.rotation.set(pitch, yaw, 0)
     if (Math.abs(cam.fov - HERO.fov) > 0.01) { cam.fov = HERO.fov; cam.updateProjectionMatrix() }
   }
+}
+
+/**
+ * Put a placeholder arming sword (blade, guard, leather grip, pommel) in a forge body's right fist: the grip across
+ * the fist, blade out past the index knuckle (Character Forge's attachKatana), worked out from the body's own hand
+ * bones in the bind pose so it fits any forge body. Used by the hero and the Watch (watch.ts).
+ */
+export function armWithSword(c: Character, t: Tracker, sword = new THREE.Group()): THREE.Group {
+  // Step 53: one mesh, one draw (the Watch carry five): steel blade, guard and pommel, the dark grip coloured per
+  // vertex (it sits in the fist; a touch of metal on it does not show)
+  const part = (g: THREE.BufferGeometry, y: number, col: number) => {
+    const n = g.index ? g.toNonIndexed() : g.clone()
+    g.dispose()
+    n.deleteAttribute('uv'); n.translate(0, y, 0)
+    const c = new THREE.Color(col), cs = new Float32Array(n.getAttribute('position').count * 3)
+    for (let i = 0; i < cs.length; i += 3) c.toArray(cs, i)
+    n.setAttribute('color', new THREE.BufferAttribute(cs, 3))
+    return n
+  }
+  const parts = [
+    part(new THREE.BoxGeometry(0.045, HERO.blade - 0.2, 0.007), 0.2 + (HERO.blade - 0.2) / 2 + 0.02, 0xc8ccd0),
+    part(new THREE.BoxGeometry(0.2, 0.022, 0.03), 0.2, 0xc8ccd0),
+    part(new THREE.CylinderGeometry(0.015, 0.017, 0.12, 10), 0.13, 0x24170e),
+    part(new THREE.SphereGeometry(0.026, 12, 10), 0.06, 0xc8ccd0),
+  ]
+  const merged = mergeGeometries(parts)!
+  for (const g of parts) g.dispose()
+  sword.add(new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.9, roughness: 0.32 })))
+  sword.traverse((o) => { o.castShadow = true })
+  const root = c.root, hand = c.bones.get('hand_r')!
+  root.updateMatrixWorld(true)
+  const inv = new THREE.Matrix4().copy(hand.matrixWorld).invert()
+  const at = (n: string) => new THREE.Vector3().setFromMatrixPosition(c.bones.get(n)!.matrixWorld).applyMatrix4(inv)
+  const across = at('index_01_r').sub(at('pinky_01_r')).normalize()
+  const gripAt = at('index_01_r').add(at('pinky_01_r')).multiplyScalar(0.5).lerp(new THREE.Vector3(), 0.35)
+  const handScale = new THREE.Vector3().setFromMatrixScale(hand.matrixWorld).x || 1
+  const holder = new THREE.Group()
+  holder.add(sword)
+  sword.position.set(0, -0.13, 0) // the grip's middle sits in the fist
+  holder.position.copy(gripAt)
+  holder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), across)
+  holder.scale.setScalar(1 / handScale)
+  hand.add(holder)
+  t.track(holder)
+  return sword
 }

@@ -26,7 +26,7 @@ export function disposeTree(o: THREE.Object3D): void {
 }
 
 /** Tim: the over-the-shoulder camera (m), its field of view, and which body you wear. */
-export const SURVIVOR = { camBack: 2.8, camRight: 0.55, camUp: 1.62, fov: 62, model: 'eras/modern/models/mod_surv_man', portraitBack: 3.6, portraitRight: 0.18 }
+export const SURVIVOR = { camBack: 2.8, camRight: 0.55, camUp: 1.62, fov: 62, model: 'eras/modern/models/mod_rb_surv_man' /* Realism stage 14: Rocketbox (MIT) */, portraitBack: 3.6, portraitRight: 0.18 }
 
 export class Survivor {
   c: Character | null = null

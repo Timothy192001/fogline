@@ -31,3 +31,14 @@ collides. Hoods stay kit pieces (they do not hang far enough to swing); banners 
 Cloth does not collide with cloth: the cloak's hip capsules are padded for the skirt's flare. Arms are not colliders
 (a swinging arm can pass through the cloak's edge).
 NEEDS PHONE TEST: Medium's 0.2 ms on a real phone CPU.
+
+## After merging main (Realism stages 13-14: main's kit.ts and the Watch company)
+- Main brought its own `kit.ts` (play's kit for the knight and the five Watch members). Mine moved to `kitfit.ts`
+  (bench only). The cloth now measures any figure itself (`measureFit`); in play the knight wears main's kit minus its
+  split skirt on cloth tiers, plus the free madder skirt and the dark cloak.
+- The Watch put phone Medium at the square over budget (299 draws). Fixed: each figure's rigid steel (helmet,
+  pauldrons, couters, poleyns) is one skinned mesh (`mergeRigidSteel` in kit.ts), the Watch's placeholder sword one
+  mesh. Medium now 266k tris / 270 calls at the square (`&watch=0`: 201). Tight: Step 127 should take more.
+- High at the square: 1.17M tris / ~900 calls (`&watch=0`: 553; before the merge 558). The Watch draw into the AO
+  normal pass and the shadow cascades. Over the plan's ~600 desktop target: left to Step 127 (performance pass)
+  with Ultra (already over before this step).
