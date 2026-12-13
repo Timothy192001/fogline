@@ -560,3 +560,31 @@ Pictures: `reference/realism/16-wood/`.
 Checks: types clean, 126/126 tests, size ok, Holdfast perf all 12 views pass (busiest breach 261k / 116 on phone
 Medium), Holdfast memcheck ok, Blighthold memcheck ok, phone controls ok, Blighthold playtest no errors
 (382k / 250, 6.8 ms median), WW1 perf all 14 views pass.
+
+## Stage 17: like the video, movement and graphics (Dec 13)
+
+Tim: "make it look identical, not outfit-wise but movement and graphics-wise". Holdfast at night, matched to the
+mood reference by measuring it (brightness spread, colour of the darks) and comparing shot for shot
+(`tools/shots/night-look.cjs`, pictures in `reference/realism/17-video/`). Nothing from the video is copied.
+
+- **Framing and facing** (`survivor.ts`): a closer, lower over-the-shoulder camera with the body low on the left;
+  standing still, the survivor squares up to where you look, so you see their back as in the reference.
+- **The lit foreground** (`nearlight.ts`): a soft warm-white light over your shoulder at night; the grass round you
+  and your back catch it, the wood past ~15 m falls to black (half strength on the town's paving).
+- **Long grass round you** (`grasscarpet.ts`): thousands of tufts in a tile wrapped round the player (one draw call,
+  none on Low), thick near you and thinning to nothing at the tile's edge; only in the wood and on the field.
+- **Trees** (`townplants.ts`): thicker trunks with a root flare; ferns darker and fewer.
+- **Night sky and fog** (`lights.ts`): sky and moonlit clouds at 38% at night, night fog darker, so the canopy and the
+  far wood go near black.
+- **Walls of fire** (`townfires.ts`, `game/fires.ts` crisp flames): the two car blazes spill into 12 m and 16 m walls of
+  tall, torn flame tongues with dark soot through them and sparks over them; Holdfast's flames use a sharper shader
+  (the WW1 fires keep theirs).
+- **Grade** (`app.ts`): nearly neutral darks (the reference's are grey-green), less crushed blacks.
+- **Crosshair** (`townfight.ts`): a thin open cross of four ticks.
+
+Checks: types clean, 130/130 tests, Holdfast perf all 12 views pass (busiest breach 290k / 121 on phone Medium),
+Holdfast memcheck ok.
+
+Honest limits: a browser game on phones can't match an Unreal Engine 5 trailer: the fire is flame cards, not a
+simulated volume; the trees and grass are cards; there is no real-time global illumination or soft shadows from the
+fire. Skin, hair and clothes are unchanged (Tim: not outfits).

@@ -10,7 +10,9 @@ import { lightLevel } from '../../genre/clock.ts'
 /** Tim: daylight. sun/hemi = intensity at full day (night keeps the stage's own); fog = day fog colour; lamp spacing (m). */
 export const TOWN_LIGHT = { indoorHemi: 0.9, daySun: 2.4, dayHemi: 1.1, daySunColor: 0xfff2dc, dayFog: 0x9aa0a6, lampEvery: 20, lampH: 6, realLights: 4, realRange: 18,
   /** Realism stage 15 (B3): a dimmer, cooler moon and fill at night, so fires and lamps carry the scene. */
-  nightSun: 0.6, nightHemi: 0.65, nightSunColor: 0xa9bfd8, nightFog: 0.55 }
+  nightSun: 0.6, nightHemi: 0.65, nightSunColor: 0xa9bfd8, nightFog: 0.22, /* night look: was 0.55; the far wood fades to near black */
+  /** Night look: the sky and its moonlit clouds this much as bright at night (the canopy against a near-black sky). */
+  nightSky: 0.38 }
 
 export class TownLights {
   private readonly stage: Stage
@@ -20,13 +22,17 @@ export class TownLights {
   power = false
   level = -1
   private indoor = false
+  /** The sky dome's colours as the stage made them, and the ones that dim at night. */
+  private readonly skyCols: { c: THREE.Color; orig: THREE.Color }[] = []
 
   constructor(stage: Stage, t: Tracker, root: THREE.Object3D, tier: 'low' | 'medium' | 'high') {
     this.stage = stage
     const fog = stage.scene.fog as THREE.Fog | THREE.FogExp2 | null
     this.night = { sun: stage.sun.intensity * TOWN_LIGHT.nightSun, hemi: stage.hemi.intensity * TOWN_LIGHT.nightHemi, sunColor: stage.sun.color.clone().lerp(new THREE.Color(TOWN_LIGHT.nightSunColor), 0.5), fog: fog ? fog.color.clone().multiplyScalar(TOWN_LIGHT.nightFog) : null }
+    const su = (stage.sky.material as THREE.ShaderMaterial).uniforms ?? {}
+    for (const k of ['uHorizon', 'uMid', 'uZenith', 'uGlow', 'uCloudLit', 'uCloudShade']) { const c = su[k]?.value as THREE.Color | undefined; if (c?.isColor) this.skyCols.push({ c, orig: c.clone() }) }
     const orig = { sun: stage.sun.intensity, hemi: stage.hemi.intensity, color: stage.sun.color.clone(), fog: fog?.color.clone() }
-    t.later(() => { this.apply(0); stage.sun.intensity = orig.sun; stage.hemi.intensity = orig.hemi; stage.sun.color.copy(orig.color); if (fog && orig.fog) fog.color.copy(orig.fog) }) // leave the stage as it was (night)
+    t.later(() => { this.apply(0); stage.sun.intensity = orig.sun; stage.hemi.intensity = orig.hemi; stage.sun.color.copy(orig.color); if (fog && orig.fog) fog.color.copy(orig.fog); for (const s of this.skyCols) s.c.copy(s.orig) }) // leave the stage as it was (night)
     // street lamps along both sides of the inner roads: one merged mesh for the poles, one for the heads
     const poles: THREE.BufferGeometry[] = [], heads: THREE.BufferGeometry[] = []
     for (const road of [-25, 25]) for (let a = -70; a <= 70; a += TOWN_LIGHT.lampEvery) for (const [x, z] of [[road - 4.6, a], [a, road - 4.6]]) {
@@ -57,6 +63,8 @@ export class TownLights {
     s.sun.color.copy(this.night.sunColor).lerp(new THREE.Color(TOWN_LIGHT.daySunColor), k)
     const fog = s.scene.fog as THREE.Fog | THREE.FogExp2 | null
     if (fog && this.night.fog) fog.color.copy(this.night.fog).lerp(new THREE.Color(TOWN_LIGHT.dayFog), k)
+    const sk = THREE.MathUtils.lerp(TOWN_LIGHT.nightSky, 1, k)
+    for (const c of this.skyCols) c.c.copy(c.orig).multiplyScalar(sk)
     const lamps = this.power ? 1 - k : 0
     this.heads.emissiveIntensity = lamps * 2.2
     for (const l of this.real) l.intensity = lamps * 30

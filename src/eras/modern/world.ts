@@ -21,6 +21,8 @@ import { applyFlesh, setFleshTier } from '../../game/look-flesh.ts'
 import { applyRim, setRim, RIM } from '../../engine/rim.ts'
 import { TownPlants, groundMaps } from './townplants.ts'
 import { TownFires } from './townfires.ts'
+import { NearLight } from './nearlight.ts'
+import { GrassCarpet } from './grasscarpet.ts'
 import { FootContacts } from '../../engine/contact.ts'
 import type { Character } from '../../engine/character.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
@@ -42,7 +44,7 @@ import { modernGun, MODERN_THROWN, modernMelee } from './arms.ts'
 import { DEAD_IDS, MODERN_DEAD } from './dead.ts'
 import { Scavenging } from './scavui.ts'
 import { HeatMap } from '../../genre/heat.ts'
-import { HOLDFAST, BLOCKS, searchRoom } from './ridgeway.ts'
+import { HOLDFAST, BLOCKS, searchRoom, TOWN, blockRect } from './ridgeway.ts'
 import type { Box } from '../../engine/collide.ts'
 import { timeAt, dayOf, isNight, hourOf, skipToDawn, CLOCK } from '../../genre/clock.ts'
 import type { HoldfastApp } from './app.ts'
@@ -73,6 +75,8 @@ export class HoldfastWorld {
   /** Realism stage 15 (A2): soft contact shadows under everyone's feet. */
   readonly contacts = new FootContacts()
   readonly fires: TownFires
+  private readonly nearLight: NearLight
+  private readonly carpet: GrassCarpet
   readonly plants: TownPlants
   /** Who you play (Fogline's 'play as someone else'). */
   playing = 'You'
@@ -119,7 +123,9 @@ export class HoldfastWorld {
     this.lights = new TownLights(app.stage, t, this.root, app.tier)
     setFleshTier(app.tier) // Realism stage 15 (A7): skin light per tier
     this.fires = new TownFires(t, this.root, app.tier) // Realism stage 15 (B2)
+    this.nearLight = new NearLight(t, this.root, app.tier) // night look: the lit foreground
     this.plants = new TownPlants(t, this.root, app.tier) // Realism stage 15 (B5)
+    this.carpet = new GrassCarpet(t, this.root, app.tier, TOWN.size / 2, blockRect(BLOCKS.find((b) => b.id === 'lot-se')!)) // night look: long grass round you
     t.later(() => setRim(RIM.strength)) // leave the shared rim as the other games expect it
     const hour = Number(new URLSearchParams(location.search).get('hour'))
     // C17: a loaded campaign starts at its dawn (the day was run and saved then); a new one at 09:00 on day 1
@@ -252,6 +258,7 @@ export class HoldfastWorld {
     const dark = Math.max(0, 1 - Math.max(0, this.lights.level))
     setRim(RIM.strength * 1.3 * dark); this.fires.dayK = 1 - dark
     this.plants.update(dt)
+    this.carpet.update(dt, this.player.pos.x, this.player.pos.z)
     this.fires.update(dt, this.renderCamera, this.app.stage.scene.fog as THREE.FogExp2 | null) // Realism stage 15 (B2)
     this.time += dt
     if (this.time > 12 && !this.hud.hidden) this.hud.hidden = true // the controls hint, then out of the way
@@ -325,6 +332,7 @@ export class HoldfastWorld {
     const cam = this.app.stage.camera
     if (this.view) { cam.position.set(this.view.x, this.view.y, this.view.z); cam.lookAt(this.view.lx, this.view.ly, this.view.lz) }
     else this.survivor.camera(cam, this.player, this.walk.boxes)
+    this.nearLight.update(cam, this.player.pos, Math.max(0, 1 - Math.max(0, this.lights.level)), !!searchRoomAt(this.player.pos.x, this.player.pos.z))
     this.app.stage.follow(this.player.pos)
     this.contacts.update(cam, this.walk.ground, this.people())
   }

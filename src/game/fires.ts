@@ -52,7 +52,7 @@ export function smokeTexture(): THREE.Texture { // exported: Holdfast town fires
 export const FIRE_TIME = { value: 0 }
 
 /** Camera-facing quads; per-instance colour (rgb) and alpha. Fog applies (fires deep out fade into it). */
-function quadMaterial(map: THREE.Texture, additive: boolean): THREE.ShaderMaterial {
+function quadMaterial(map: THREE.Texture, additive: boolean, crisp = false): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -93,6 +93,17 @@ function quadMaterial(map: THREE.Texture, additive: boolean): THREE.ShaderMateri
         ${additive ? `
         // graphics pass: turbulent fire inside the sprite - rising noise bends the teardrop into licking tongues,
         // a white-hot core fading to orange and a dark red edge
+        ${crisp ? `
+        // Holdfast night look: finer, faster turbulence and hard edges, so a fire reads as torn, licking tongues
+        // with dark gaps between them, not a soft glow
+        vec2 q = vec2(vUv.x * 6.0 + vSeed, vUv.y * 4.2 - uTime * 4.6 - vSeed);
+        float n = fn(q) * 0.42 + fn(q * 2.3 + 5.0) * 0.29 + fn(q * 5.1 - 3.0) * 0.18 + fn(q * 11.3 + 1.7) * 0.11;
+        vec2 uv = vUv + vec2((n - 0.5) * 0.75 * vUv.y, (n - 0.5) * 0.2);
+        float shape = texture2D(map, uv).a;
+        float heat = shape * 1.55 - (1.0 - n) * (0.28 + vUv.y * 1.2);
+        vec3 ramp = mix(vec3(0.42, 0.04, 0.01), vec3(1.0, 0.36, 0.05), smoothstep(0.06, 0.38, heat));
+        ramp = mix(ramp, vec3(1.0, 0.82, 0.5), smoothstep(0.6, 1.0, heat));
+        float a = smoothstep(0.07, 0.15, heat) * vCol.a;` : `
         vec2 q = vec2(vUv.x * 4.0 + vSeed, vUv.y * 3.0 - uTime * 3.2 - vSeed);
         float n = fn(q) * 0.5 + fn(q * 2.1 + 5.0) * 0.3 + fn(q * 4.7 - 3.0) * 0.2;
         vec2 uv = vUv + vec2((n - 0.5) * 0.55 * vUv.y, (n - 0.5) * 0.16);
@@ -101,7 +112,7 @@ function quadMaterial(map: THREE.Texture, additive: boolean): THREE.ShaderMateri
         float heat = shape * 1.35 - (1.0 - n) * (0.15 + vUv.y * 0.95);
         vec3 ramp = mix(vec3(0.5, 0.07, 0.02), vec3(1.0, 0.42, 0.07), smoothstep(0.05, 0.4, heat));
         ramp = mix(ramp, vec3(1.0, 0.9, 0.62), smoothstep(0.55, 0.95, heat));
-        float a = smoothstep(0.0, 0.18, heat) * vCol.a;` : `
+        float a = smoothstep(0.0, 0.18, heat) * vCol.a;`}` : `
         float a = texture2D(map, vUv).a * vCol.a;`}
         if (a < 0.004) discard;
         float f = 1.0 - exp(-fogDensity * fogDensity * vDist * vDist);
@@ -115,8 +126,9 @@ export class Quads {
   readonly col: THREE.InstancedBufferAttribute
   readonly spin: THREE.InstancedBufferAttribute
   readonly mat: THREE.ShaderMaterial
-  constructor(n: number, map: THREE.Texture, additive: boolean) {
-    this.mat = quadMaterial(map, additive)
+  /** `crisp`: Holdfast's sharper, torn flames (the WW1 fires keep the soft ones). */
+  constructor(n: number, map: THREE.Texture, additive: boolean, crisp = false) {
+    this.mat = quadMaterial(map, additive, crisp)
     const g = new THREE.PlaneGeometry(1, 1)
     this.col = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)
     this.spin = new THREE.InstancedBufferAttribute(new Float32Array(n), 1)

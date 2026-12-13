@@ -139,7 +139,10 @@ export class TownFight {
     this.hurtFx = t.track(document.createElement('div'))
     this.hurtFx.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(150,0,0,.65))'
     this.dot = t.track(document.createElement('div'))
-    this.dot.style.cssText = 'position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#f4ecd8;box-shadow:0 0 2px #000;pointer-events:none;z-index:3;opacity:.85'
+    // night look: a thin open cross, four short ticks round a gap (the mood reference's sight), not a dot
+    this.dot.style.cssText = 'position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:3;opacity:.9'
+    const tick = 'position:absolute;background:#f4ecd8;box-shadow:0 0 2px rgba(0,0,0,.8)'
+    this.dot.innerHTML = [[-1, -12, 2, 7], [-1, 5, 2, 7], [-12, -1, 7, 2], [5, -1, 7, 2]].map(([x, y, w, h]) => `<i style="${tick};left:${x}px;top:${y}px;width:${w}px;height:${h}px"></i>`).join('')
     h.ui.append(this.hud, this.hurtFx, this.dot)
   }
 

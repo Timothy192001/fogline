@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+// Holdfast at night, the shots that are compared with the mood reference (reference/dense/): the edge of the wood
+// with one of the dead standing in the dark, a big fire with the dead in front of it, and the yard.
+//   node tools/shots/night-look.cjs <outDir> [port=47330] [tier=medium] [only=wood,fire]
+// Needs `npx vite preview --port <port>` running on a fresh build.
+const { chromium } = require('playwright')
+const path = require('path')
+const fs = require('fs')
+const [out = 'shots', port = '47330', tier = 'medium', only = ''] = process.argv.slice(2)
+fs.mkdirSync(out, { recursive: true })
+
+const SHOTS = [
+  // the wood: you at the town edge looking out, one of the dead 13 m off among the trunks
+  { id: 'wood', js: `const w = genre.app.world; w.player.spawn(6, -86, 0.15); w.player.pitch = -0.04; const d = w.fight.dead.find((q) => q.hp > 0); d.x = 9.5; d.z = -97; d.homeX = d.x; d.homeZ = d.z; d.near = true` },
+  // a big blaze in the car park with the dead in front of it
+  { id: 'fire', js: `const w = genre.app.world; w.player.spawn(-42, -33.5, 0.2); w.player.pitch = 0.1; w.fight.dead.filter((q) => q.hp > 0).slice(0, 4).forEach((d, i) => { d.x = -48 + i * 2.2; d.z = -39 + (i % 2) * 0.8; d.homeX = d.x; d.homeZ = d.z; d.near = true })` },
+  // the yard by the gate fires
+  { id: 'yard', js: `const w = genre.app.world; w.player.spawn(2, 12, 0); w.player.pitch = -0.02` },
+]
+const SIZES = [{ id: 'pc', w: 1280, h: 720, mobile: false }, { id: 'phone', w: 430, h: 932, mobile: true }]
+
+;(async () => {
+  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  for (const sz of SIZES) {
+    const ctx = await browser.newContext({ viewport: { width: sz.w, height: sz.h }, isMobile: sz.mobile, hasTouch: sz.mobile, deviceScaleFactor: 1 })
+    await ctx.addInitScript((q) => { try { localStorage.setItem('fogline.settings.v1', JSON.stringify({ quality: q })) } catch { /* blocked */ } }, tier)
+    const page = await ctx.newPage()
+    const errors = []
+    page.on('pageerror', (e) => errors.push(String(e)))
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+    await page.goto(`http://127.0.0.1:${port}/?mode=holdfast&play&hour=22`, { timeout: 90000 })
+    await page.waitForFunction(() => window.genre && window.genre.ready, null, { timeout: 400000 })
+    await page.waitForTimeout(3000)
+    // hide the hint and buttons so the picture is the world
+    await page.addStyleTag({ content: '.genre-hud, .genre-btn, button { visibility: hidden !important }' })
+    for (const s of SHOTS) {
+      if (only && !only.split(',').includes(s.id)) continue
+      await page.evaluate(s.js)
+      await page.waitForTimeout(5000)
+      const file = path.join(out, `${s.id}-${sz.id}.jpg`)
+      await page.screenshot({ path: file, quality: 88, type: 'jpeg' })
+      const st = await page.evaluate(() => window.genre.stats())
+      console.log(file, JSON.stringify(st))
+    }
+    if (errors.length) console.log('errors:', errors.slice(0, 5))
+    await ctx.close()
+  }
+  await browser.close()
+})()

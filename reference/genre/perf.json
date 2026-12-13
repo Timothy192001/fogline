@@ -1,12 +1,12 @@
 {
-  "when": "2026-12-13T01:33:44.743Z",
+  "when": "2026-12-13T05:02:22.803Z",
   "viewport": "844x390",
   "results": {
     "crowd-bench": {
       "label": "crowd bench: 150 walkers coming at the camera",
       "tier": "medium",
-      "triangles": 25040,
-      "calls": 29,
+      "triangles": 23049,
+      "calls": 26,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -16,8 +16,8 @@
     "crowd-close": {
       "label": "crowd bench: 60 walkers pulled inside 25 m (near cap full), the rest far",
       "tier": "medium",
-      "triangles": 219029,
-      "calls": 103,
+      "triangles": 160441,
+      "calls": 98,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -38,8 +38,8 @@
     "holdfast-yard": {
       "label": "Holdfast: inside the yard, looking at the shop and forecourt",
       "tier": "medium",
-      "triangles": 202354,
-      "calls": 58,
+      "triangles": 223376,
+      "calls": 61,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -49,8 +49,8 @@
     "holdfast-street": {
       "label": "Holdfast: down the east street from the south edge",
       "tier": "medium",
-      "triangles": 196681,
-      "calls": 77,
+      "triangles": 217313,
+      "calls": 79,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -60,8 +60,8 @@
     "holdfast-roof": {
       "label": "Holdfast: from the shop roof over the whole town",
       "tier": "medium",
-      "triangles": 203492,
-      "calls": 68,
+      "triangles": 223856,
+      "calls": 69,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -71,7 +71,7 @@
     "holdfast-roof-low": {
       "label": "Holdfast on Low: the roof view",
       "tier": "low",
-      "triangles": 87986,
+      "triangles": 83758,
       "calls": 68,
       "budget": {
         "triangles": 180000,
@@ -82,8 +82,8 @@
     "holdfast-night": {
       "label": "Holdfast at 22:00 with Power on (street lamps and the yard's lights)",
       "tier": "medium",
-      "triangles": 201916,
-      "calls": 59,
+      "triangles": 222300,
+      "calls": 60,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -93,8 +93,8 @@
     "holdfast-final": {
       "label": "Holdfast's busiest moment: the day-30 last swarm at its peak (110 dead 2-18 m round the yard, the Bulwark), at night with power, your own camera at the south fence",
       "tier": "medium",
-      "triangles": 231111,
-      "calls": 108,
+      "triangles": 258548,
+      "calls": 95,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -104,8 +104,8 @@
     "holdfast-final-low": {
       "label": "the last swarm at its peak on Low, your camera at the south fence",
       "tier": "low",
-      "triangles": 104790,
-      "calls": 83,
+      "triangles": 100078,
+      "calls": 85,
       "budget": {
         "triangles": 180000,
         "calls": 140
@@ -115,8 +115,8 @@
     "holdfast-breach": {
       "label": "the last swarm through the wall: 40 of its 110 dead inside the yard in front of you, at night with power",
       "tier": "medium",
-      "triangles": 260881,
-      "calls": 116,
+      "triangles": 289550,
+      "calls": 121,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -126,8 +126,8 @@
     "holdfast-breach-low": {
       "label": "the breach on Low",
       "tier": "low",
-      "triangles": 112962,
-      "calls": 92,
+      "triangles": 121308,
+      "calls": 94,
       "budget": {
         "triangles": 180000,
         "calls": 140

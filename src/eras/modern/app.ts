@@ -36,8 +36,8 @@ export const HOLDFAST_POST: Partial<typeof POST> = {
   bloom: 0.85,
   vignette: 0.38,
   grain: 0.03,
-  grade: 0.5, // shadows to cold blue-green, warm light kept
-  contrast: 0.32, // black blacks
+  grade: 0.18, // night look: shadows nearly neutral (the reference's darks are grey-green, not blue-green); warm light kept
+  contrast: 0.2, // night look: dark, not crushed: the wood keeps some shape in the shadows
   sharpen: 0.3,
 }
 

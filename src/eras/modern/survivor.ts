@@ -33,7 +33,7 @@ export function disposeTree(o: THREE.Object3D): void {
 }
 
 /** Tim: the over-the-shoulder camera (m), its field of view, and which body you wear. */
-export const SURVIVOR = { camBack: 2.4, camRight: 0.62, camUp: 1.58, fov: 62, model: 'eras/modern/models/mod_rb_surv_man' /* Realism stage 14: Rocketbox (MIT) */, portraitBack: 2.7, portraitRight: 0.4 /* Realism stage 15 (B6): closer, lower, the survivor to one side */ }
+export const SURVIVOR = { camBack: 1.95, camRight: 0.74, camUp: 1.66, fov: 58, /* night look: close over the right shoulder, the body low on the left (the mood reference's framing) */ model: 'eras/modern/models/mod_rb_surv_man' /* Realism stage 14: Rocketbox (MIT) */, portraitBack: 1.65, portraitRight: 0.2, /** an upright phone sees more round you */ portraitFov: 66, /** standing still, turn to face where you look once it is this far round (radians) */ turnAt: 0.7 /* Realism stage 15 (B6): closer, lower, the survivor to one side */ }
 
 /** Ridgeway's ground is flat (roads 1 cm up). */
 const FLAT = (): number => 0.012
@@ -53,6 +53,8 @@ export class Survivor {
   face: number | null = null
   /** Seconds a one-off clip (a swing) still owns the body. */
   private busy = 0
+  /** Standing still and turning to face where you look (until it's square on). */
+  private squaring = false
 
   /** Realism stage 15 (A6): the gun in your hands (townfight.ts sets which), its model, and whether it is a long gun. */
   gunId: ModernGunId | null = null
@@ -89,7 +91,12 @@ export class Survivor {
     this.c.root.position.copy(p.pos)
     const moving = p.speed > 0.3
     // prone or sliding: the body lines up with the camera (crawling sideways would roll the body over)
-    const want = p.proning || p.sliding ? p.yaw + Math.PI : this.face ?? (moving ? Math.atan2(p.move.vx, p.move.vz) : this.heading)
+    // standing still, the body squares up to where you look once you look far enough round (your back stays to the camera)
+    const lookYaw = p.yaw + Math.PI
+    const off = Math.abs(Math.atan2(Math.sin(lookYaw - this.heading), Math.cos(lookYaw - this.heading)))
+    if (moving || off < 0.05) this.squaring = false
+    else if (off > SURVIVOR.turnAt) this.squaring = true
+    const want = p.proning || p.sliding ? lookYaw : this.face ?? (moving ? Math.atan2(p.move.vx, p.move.vz) : this.squaring ? lookYaw : this.heading)
     let d = want - this.heading
     d = Math.atan2(Math.sin(d), Math.cos(d))
     this.heading += d * Math.min(1, dt * (this.face !== null ? 16 : 9))
@@ -187,7 +194,8 @@ export class Survivor {
     if (cam.position.y < 0.3) cam.position.y = 0.3
     cam.rotation.order = 'YXZ'
     cam.rotation.set(pitch, yaw, 0)
-    if (Math.abs(cam.fov - SURVIVOR.fov) > 0.01) { cam.fov = SURVIVOR.fov; cam.updateProjectionMatrix() }
+    const fov = portrait ? SURVIVOR.portraitFov : SURVIVOR.fov
+    if (Math.abs(cam.fov - fov) > 0.01) { cam.fov = fov; cam.updateProjectionMatrix() }
   }
 }
 

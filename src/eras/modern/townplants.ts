@@ -13,7 +13,7 @@ export const TOWN_PLANTS = {
   tier: { low: 0.35, medium: 1, high: 1.5 } as Record<string, number>,
   grass: { field: 2800, verge: 1300, wood: 3200 },
   /** C3: fern clumps in the wood and round the field's edge. */
-  ferns: { wood: 650, field: 160 },
+  ferns: { wood: 420, field: 120 },
   trees: { wood: 420, field: 12 },
   /** The wood: from the town edge (m from the middle) out to here. */
   woodFrom: 83, woodTo: 150,
@@ -86,7 +86,7 @@ function fernGeo(): THREE.BufferGeometry {
   const g = mergeGeometries(parts, false)!
   for (const q of parts) q.dispose()
   const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0)
-  shade(g, (_x, y) => { const k = Math.min(1, y / 0.5); return [0.07 + 0.12 * k, 0.1 + 0.18 * k, 0.05 + 0.06 * k] }) // darker than grass: ferns grow in shade
+  shade(g, (_x, y) => { const k = Math.min(1, y / 0.5); return [0.05 + 0.08 * k, 0.07 + 0.12 * k, 0.035 + 0.04 * k] }) // night look: darker still; darker than grass: ferns grow in shade
   return g
 }
 
@@ -190,7 +190,17 @@ function foliage(r: () => number, blobs: { x: number; y: number; z: number; rad:
 }
 
 function trunk(h: number, r0: number, r1: number, forks: number, r: () => number): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(r1, r0, h, 8, 4).translate(0, h / 2, 0)]
+  const main = new THREE.CylinderGeometry(r1, r0, h, 9, 3).translate(0, h / 2, 0)
+  { // night look: a root flare and a slightly uneven trunk, so a near tree reads as a real one
+    const P = main.attributes.position
+    for (let i = 0; i < P.count; i++) {
+      const y = P.getY(i), a = Math.atan2(P.getZ(i), P.getX(i))
+      const k = 1 + 0.55 * Math.exp(-y * 2.2) * (0.75 + 0.25 * Math.sin(a * 5 + h)) + 0.04 * Math.sin(a * 3 + y * 0.7)
+      P.setX(i, P.getX(i) * k); P.setZ(i, P.getZ(i) * k)
+    }
+    main.computeVertexNormals()
+  }
+  const parts: THREE.BufferGeometry[] = [main]
   for (let i = 0; i < forks; i++) {
     const a = (i / forks) * Math.PI * 2 + r()
     parts.push(new THREE.CylinderGeometry(r1 * 0.35, r1 * 0.75, 3, 5).translate(0, 1.5, 0).rotateZ(0.55 + r() * 0.3).rotateY(a).translate(0, h * (0.82 + r() * 0.1), 0))
@@ -205,14 +215,14 @@ function trunk(h: number, r0: number, r1: number, forks: number, r: () => number
 function pineParts(): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
   const r = rnd(61), blobs: { x: number; y: number; z: number; rad: number }[] = []
   for (let i = 0; i < 6; i++) blobs.push({ x: 0, y: 8.6 + i * 1.25, z: 0, rad: 2.0 - i * 0.3 })
-  return { wood: trunk(15, 0.3, 0.12, 0, r), leaves: foliage(r, blobs, 12, 2.6, 0.35) }
+  return { wood: trunk(16, 0.46, 0.16, 0, r), leaves: foliage(r, blobs, 12, 2.6, 0.35) }
 }
 
 /** A broadleaf: a straight trunk, a fork and a broad, loose crown of leaf clusters. */
 function broadParts(): { wood: THREE.BufferGeometry; leaves: THREE.BufferGeometry } {
   const r = rnd(41), blobs: { x: number; y: number; z: number; rad: number }[] = [{ x: 0, y: 11.2, z: 0, rad: 1.8 }]
   for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + r() * 0.5, d = 1.6 + r() * 0.8; blobs.push({ x: Math.cos(a) * d, y: 9.8 + r() * 2, z: Math.sin(a) * d, rad: 1.3 + r() * 0.5 }) }
-  return { wood: trunk(10, 0.36, 0.2, 3, r), leaves: foliage(r, blobs, 11, 2.5, 0) }
+  return { wood: trunk(11, 0.56, 0.26, 3, r), leaves: foliage(r, blobs, 11, 2.5, 0) }
 }
 
 /** Sway the tops in the wind (instanced; the higher, the more). */
