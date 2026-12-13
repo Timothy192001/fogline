@@ -145,6 +145,8 @@ export class DeadView {
   get bodies(): number { return this.slots.filter((s) => s.d).length }
   /** Realism stage 15: the near dead's bodies in use (foot contact shadows). */
   *characters(): Generator<Character> { for (const s of this.slots) if (s.d && alive(s.d) && s.d.kind !== 'crawler') yield s.c }
+  /** Every pooled body, shown or not (Realism stage 15, A7: dead skin goes on each once). */
+  *pool(): Generator<Character> { for (const s of this.slots) yield s.c }
 }
 
 /** Tim: how a Blight Nest looks (radius m, colours, pulse rate) and its gas cloud. */

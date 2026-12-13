@@ -14,6 +14,7 @@ import type { Box } from '../../engine/collide.ts'
 import { clearShare } from './plan.ts'
 import { buildGun, type GunModel } from '../../game/guns.ts'
 import { rifleReady } from '../../game/poses.ts'
+import { buildPack, wearPack } from '../../engine/pack.ts'
 import { MODERN_GUNS, type ModernGunId } from './arms.ts'
 
 /** Free a body's geometries, materials and textures (the Tracker would do it on leaving; this is for a swap). */
@@ -52,6 +53,7 @@ export class Survivor {
 
   /** Realism stage 15 (A6): the gun in your hands (townfight.ts sets which), its model, and whether it is a long gun. */
   gunId: ModernGunId | null = null
+  private pack: THREE.Object3D | null = null // Realism stage 15 (A7.5)
   private gun: { id: ModernGunId; m: GunModel; long: boolean } | null = null
   private aimK = 0
   private t: Tracker | null = null
@@ -75,6 +77,8 @@ export class Survivor {
     this.c = c
     this.body = new Body(c)
     this.body.play('Idle_Loop', 0)
+    if (!this.pack) { this.pack = buildPack(); t.track(this.pack) }
+    scene.add(this.pack)
   }
 
   update(dt: number, p: FpsPlayer): void {
@@ -97,8 +101,9 @@ export class Survivor {
     const cp = THREE.MathUtils.clamp(p.pitch, -0.9, 0.7)
     _look.set(-Math.sin(p.yaw) * Math.cos(cp), Math.sin(cp), -Math.cos(p.yaw) * Math.cos(cp))
     posture(this.body, dt, { speed: p.speed, yaw: this.heading, look: _look, lookDir: true, armsFree: this.busy <= 0 && !this.gunId })
-    footToGround(this.body, FLAT)
-    this.holdGun(dt, _look) // Realism stage 15 (A2): toes roll instead of going through the floor
+    footToGround(this.body, FLAT) // Realism stage 15 (A2): toes roll instead of going through the floor
+    this.holdGun(dt, _look)
+    if (this.pack) wearPack(this.pack, this.body) // Realism stage 15 (A7.5): the pack rides the back
     // Realism stage 15 (A1 hands): fists in a swing, the right hand round a grip and the left ready when aiming,
     // half-closed running, a loose natural curl otherwise (the clips clench both hands all the time)
     const held = this.gun && this.busy <= 0

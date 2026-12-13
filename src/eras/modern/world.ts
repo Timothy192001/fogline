@@ -17,6 +17,7 @@ import { setLeader } from './campaign.ts'
 import { MARKET, trade, traderToday } from './market.ts'
 import type { Supply } from './colony.ts'
 import { Crew } from './crew.ts'
+import { applyFlesh, setFleshTier } from '../../game/look-flesh.ts'
 import { FootContacts } from '../../engine/contact.ts'
 import type { Character } from '../../engine/character.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
@@ -111,6 +112,7 @@ export class HoldfastWorld {
     // Ridgeway's placeholder blockout (Step C2): blocks, the fenced yard, roads (ridgeway.ts, blockout.ts)
     this.fixedBoxes = buildBlockout(t, this.root, (p) => p.kind === 'fence')
     this.lights = new TownLights(app.stage, t, this.root, app.tier)
+    setFleshTier(app.tier) // Realism stage 15 (A7): skin light per tier
     const hour = Number(new URLSearchParams(location.search).get('hour'))
     // C17: a loaded campaign starts at its dawn (the day was run and saved then); a new one at 09:00 on day 1
     this.save = start.save ?? newCampaign(Math.floor(Math.random() * 1e9), start.difficulty ?? 'hard')
@@ -228,6 +230,7 @@ export class HoldfastWorld {
   }
 
   update(dt: number): void {
+    if ((this.fleshT -= dt) <= 0) { this.fleshT = 0.5; this.flesh() } // Realism stage 15 (A7)
     this.time += dt
     if (this.time > 12 && !this.hud.hidden) this.hud.hidden = true // the controls hint, then out of the way
     this.clock += dt
@@ -302,6 +305,25 @@ export class HoldfastWorld {
     else this.survivor.camera(cam, this.player, this.walk.boxes)
     this.app.stage.follow(this.player.pos)
     this.contacts.update(cam, this.walk.ground, this.people())
+  }
+
+  /** Realism stage 15 (A7): living skin on you and the crew, dead skin on the dead; again when a body's detail meshes arrive. */
+  private fleshT = 0
+  private readonly fleshN = new WeakMap<Character, number>()
+  private flesh(): void {
+    const put = (c: Character | null, kind: 'living' | 'dead'): void => {
+      if (!c) return
+      let n = 0; c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) n++ })
+      if (this.fleshN.get(c) === n) return
+      this.fleshN.set(c, n); applyFlesh(c, kind)
+      c.root.traverse((o) => { // hair and lashes: soft strand edges where the screen is anti-aliased
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined
+        if (m && !Array.isArray(m) && m.name === 'rb_lashes' && !m.alphaToCoverage) { m.alphaToCoverage = true; m.needsUpdate = true }
+      })
+    }
+    put(this.survivor.c, 'living')
+    for (const c of this.crew.characters()) put(c, 'living')
+    if (this.fight.view.ready) for (const c of this.fight.view.pool()) put(c, 'dead')
   }
 
   /** Everyone on their feet near you: you, the crew, the near dead. */
