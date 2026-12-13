@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import { FpsPlayer, FPS } from './fps.ts'
+import type { Walkable } from './collide.ts'
+import type { Controls } from './input.ts'
+
+const flat: Walkable = { ground: () => 0, boxes: [], ladders: [], minX: -500, maxX: 500, minZ: -500, maxZ: 500 }
+const pad = (o: Partial<Controls> = {}): Controls => ({
+  moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false,
+  crouch: false, prone: false, slide: false, sprint: false, swap: false, pause: false, use: false, useHeld: false, melee: false,
+  shoulder: false, grenade: false, grenadeHeld: false, swapHeld: false, inventory: false, map: false, ...o,
+})
+const dt = 1 / 60
+const run = (p: FpsPlayer, secs: number, c: Controls) => { for (let t = 0; t < secs; t += dt) p.update(dt, c) }
+
+// a slide: faster than a run at first, carries on without the stick, ends in a crouch
+{
+  const p = new FpsPlayer(flat)
+  p.spawn(0, 0, 0)
+  run(p, 1, pad({ moveY: 1, sprint: true }))
+  assert.ok(p.speed > FPS.sprint - 0.2, 'up to a sprint')
+  const z0 = p.pos.z
+  p.update(dt, pad({ moveY: 1, crouch: true, slide: true }))
+  assert.ok(p.sliding)
+  run(p, 0.1, pad({ crouch: true }))
+  assert.ok(p.sliding && p.speed > FPS.sprint, `the slide is quicker than the run (${p.speed.toFixed(2)})`)
+  run(p, FPS.slideTime, pad({ crouch: true }))
+  assert.ok(!p.sliding, 'it runs out')
+  assert.ok(z0 - p.pos.z > 3, `it carried you (${(z0 - p.pos.z).toFixed(2)} m)`)
+  run(p, 0.5, pad({ crouch: true }))
+  assert.ok(p.speed < 0.1, 'and stops in a crouch with the stick let go')
+  assert.ok(p.eyeHeight < FPS.eye - 0.3)
+}
+// no slide from a walk
+{
+  const p = new FpsPlayer(flat)
+  p.spawn(0, 0, 0)
+  run(p, 1, pad({ moveY: 1 }))
+  p.update(dt, pad({ moveY: 1, crouch: true, slide: true }))
+  assert.ok(!p.sliding)
+}
+// prone: slow crawl, eye near the ground, no jumping
+{
+  const p = new FpsPlayer(flat)
+  p.spawn(0, 0, 0)
+  const c = pad({ moveY: 1, crouch: true, prone: true })
+  run(p, 2, c)
+  assert.ok(p.proning)
+  assert.ok(Math.abs(p.speed - FPS.prone) < 0.1, `crawling at ${p.speed.toFixed(2)}`)
+  assert.ok(p.eyeHeight < FPS.eyeProne + 0.05)
+  run(p, 0.2, { ...c, jump: true })
+  assert.ok(p.pos.y < 0.01, 'no jump while prone')
+}
+console.log('fps ok')

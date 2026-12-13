@@ -104,6 +104,11 @@ export interface HeldState {
   aimFov?: number
 }
 
+/** Prone: tipped this far face down (radians), moved back (m) and lifted off the ground (m). */
+export const PRONE_POSE = { tip: Math.PI / 2 - 0.08, back: 0.95, lift: 0.16 }
+/** Slide: leaning back (radians), hips this low (m), feet pushed ahead (m). */
+export const SLIDE_POSE = { lean: 0.5, sink: -0.55, ahead: 0.25 }
+
 export class ThirdPerson {
   /** Over the shoulder (true) or first person (false). Starts off with ?fp in the address; setOn switches live. */
   get on(): boolean { return this._on }
@@ -162,6 +167,9 @@ export class ThirdPerson {
   private glanceT = 0
   private stepping = false
   private crouchY = 0
+  /** Prone and slide blends 0..1 (no clips for them: the body is tipped over or back by hand). */
+  private proneK = 0
+  private slideK = 0
   private seenHits = 0
   private flinch = 0
   private flinchV = 0
@@ -268,7 +276,7 @@ export class ThirdPerson {
     const fov = THREE.MathUtils.lerp(TPS.fov, held.aimFov ?? TPS.aimFov, k)
     p.applyCamera(cam, fitFov(fov, cam.aspect)) // rotation with recoil and shake; position is replaced below
     const pivot = this.v.copy(p.pos)
-    pivot.y += p.eyeHeight - TPS.drop
+    pivot.y += Math.max(0.6, p.eyeHeight - TPS.drop) // prone: the camera stays a little above the back
     // trail behind a run, stride bob, landing dip, shake: added before the wall test so it can't end in a wall
     pivot.add(this.feel.update(dt, { vx: p.move.vx, vz: p.move.vz, grounded: p.move.grounded, stride: p.stride, aimK: k, landDip: p.landDip, trauma: p.trauma }))
     const fwd = this.v2.set(0, 0, -1).applyQuaternion(cam.quaternion)
@@ -305,7 +313,7 @@ export class ThirdPerson {
     const speed = p.move.grounded ? Math.hypot(vx, vz) : 0
     if (held.firing || held.reloading || held.aiming) this.aimHold = TPS.holdAim
     this.aimHold -= dt
-    const faceAim = this.aimHold > 0 || speed < 0.3
+    const faceAim = this.aimHold > 0 || speed < 0.3 || p.proning || p.sliding
     // the model faces +z; the player looks along -z at yaw 0
     let want = faceAim ? p.yaw + Math.PI + (this.aimHold > 0 && speed < 1.5 ? TPS.stance : 0) : Math.atan2(vx, vz)
     if (!faceAim && speed < 0.3) want = this.bodyYaw
@@ -328,6 +336,13 @@ export class ThirdPerson {
     this.staggerT -= dt
     if (this.staggerT > 0) {
       this.stepping = false
+    } else if (p.sliding) {
+      this.stepping = false
+      b.play('Jump_Loop', 0.15) // knees up, leaning back on the slide
+    } else if (p.proning) {
+      this.stepping = false
+      if (speed > 0.2) playStride(b, 'Walk_Loop', 0.3, Math.max(0.5, speed / TPS.walkClip) * 1.4) // the crawl
+      else b.play('Idle_Loop', 0.4)
     } else if (j.clip) {
       this.stepping = false
       if (j.once) b.playOnce(j.clip, j.fade, j.speed)
@@ -391,13 +406,18 @@ export class ThirdPerson {
     const wantRoll = THREE.MathUtils.clamp(-turn * speed * 0.02, -0.14, 0.14)
     this.lean.x += (wantPitch - this.lean.x) * Math.min(1, dt * 6)
     this.lean.y += (wantRoll - this.lean.y) * Math.min(1, dt * 6)
-    c.model.rotation.x = this.lean.x + THREE.MathUtils.clamp(this.settle, -0.08, 0.14) + j.pitch
+    this.proneK += ((p.proning ? 1 : 0) - this.proneK) * Math.min(1, dt * 5)
+    this.slideK += ((p.sliding ? 1 : 0) - this.slideK) * Math.min(1, dt * 12)
+    // prone: tipped face down from the feet, then moved back so the chest is where the player is
+    c.model.rotation.x = (this.lean.x + THREE.MathUtils.clamp(this.settle, -0.08, 0.14) + j.pitch) * (1 - this.proneK) + this.proneK * PRONE_POSE.tip - this.slideK * SLIDE_POSE.lean
+    c.model.position.z = -this.proneK * PRONE_POSE.back + this.slideK * SLIDE_POSE.ahead
     c.model.rotation.z = this.lean.y + this.idleK * Math.sin((this.clock * Math.PI * 2) / TPS.shift) * 0.018
     c.model.position.x = this.idleK * Math.sin((this.clock * Math.PI * 2) / TPS.shift) * TPS.shiftAmp
     // crouch: sink the body a little (no crouch clip in the set)
-    this.crouchY += ((p.crouching ? -0.32 : 0) - this.crouchY) * Math.min(1, dt * 10)
+    const sink = p.proning ? PRONE_POSE.lift : p.sliding ? SLIDE_POSE.sink : p.crouching ? -0.32 : 0
+    this.crouchY += (sink - this.crouchY) * Math.min(1, dt * (p.proning ? 5 : 10))
     // feet on the ground under each one (fire step edge, duckboards, mud), hips dropping to let one reach
-    const footW = p.move.grounded && !p.climbing ? 1 : 0
+    const footW = p.move.grounded && !p.climbing && this.proneK < 0.1 && this.slideK < 0.1 ? 1 : 0
     plantFeet(b, (x, z) => floorAt(this.world, x, z, p.pos.y + 0.35, 0.04), p.pos.y, this.crouchY + j.sink, footW, dt)
 
     if (lad) {
@@ -414,6 +434,8 @@ export class ThirdPerson {
     // shooting, low ready when walking, across the chest at a sprint, tipped up to reload
     this.recoil(b, dt)
     this.holdGun(b, fwd, held, p.sprinting && speed > 3)
+    // prone: lift the head to look along the ground
+    if (this.proneK > 0.5) b.twist('neck_01', this.bashAxis.set(Math.cos(this.bodyYaw), 0, -Math.sin(this.bodyYaw)), -0.9 * this.proneK)
     // the head follows the camera's look
     const look = this.v2.copy(fwd).applyAxisAngle(UP, this.glance)
     b.aim('neck_01', 'Head', new THREE.Vector3(look.x * 0.35, 1, look.z * 0.35).normalize(), 0.5)

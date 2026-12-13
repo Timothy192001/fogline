@@ -7,6 +7,7 @@ import { Body } from '../engine/body.ts'
 import { playStride, strideFor, breathe } from '../engine/gait.ts'
 import { poseHands } from '../engine/hands.ts'
 import type { FpsPlayer } from '../engine/fps.ts'
+import { LowPose } from '../engine/lowpose.ts'
 import type { Tracker } from './memory.ts'
 import { wearKit, LOADOUTS } from './kit.ts'
 
@@ -39,6 +40,7 @@ export class Hero {
   /** Bodies already hit by this swing. */
   readonly struck = new Set<unknown>()
   heading = 0
+  private low = new LowPose()
   ready = false
 
   constructor(private t: Tracker, private scene: THREE.Object3D) {}
@@ -82,7 +84,7 @@ export class Hero {
     const moving = p.speed > 0.3
     let want = this.heading
     if (this.swingT >= 0) want = p.yaw + Math.PI + HERO.swingTurn
-    else if (!moving) want = p.yaw + Math.PI
+    else if (!moving || p.proning || p.sliding) want = p.yaw + Math.PI
     else want = Math.atan2(p.move.vx, p.move.vz)
     let d = want - this.heading
     d = Math.atan2(Math.sin(d), Math.cos(d))
@@ -98,6 +100,7 @@ export class Hero {
       else this.body.play('Sword_Idle', 0.25)
     }
     this.body.update(dt)
+    this.low.update(this.c.model, dt, p)
     if (this.swingT < 0) breathe(this.body, dt)
     poseHands(this.body, dt, 2, 'relaxed', 'grip')
     this.sword.updateMatrixWorld(true)
@@ -119,7 +122,7 @@ export class Hero {
     const yaw = p.yaw, pitch = THREE.MathUtils.clamp(p.pitch, -0.9, 0.7)
     const back = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw))
-    const pivot = new THREE.Vector3(p.pos.x, p.pos.y + (p.crouching ? HERO.camUp - 0.45 : HERO.camUp), p.pos.z)
+    const pivot = new THREE.Vector3(p.pos.x, p.pos.y + HERO.camUp + LowPose.camDrop(p), p.pos.z)
     cam.position.copy(pivot).addScaledVector(back, HERO.camBack).addScaledVector(right, HERO.camRight)
     if (cam.position.y < 0.3) cam.position.y = 0.3
     cam.rotation.order = 'YXZ'

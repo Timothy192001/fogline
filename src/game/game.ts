@@ -458,7 +458,7 @@ export class Game {
     ui.append(cross)
     this.hint = document.createElement('div')
     this.hint.className = 'hint'
-    this.hint.textContent = this.input.touch ? (settings.stickRight ? 'Right thumb: move · Left thumb: look' : 'Left thumb: move · Right thumb: look') : 'Click to play · WASD move · Mouse look · Shift sprint · C crouch · Space jump · Esc pause · ladders: walk into them'
+    this.hint.textContent = this.input.touch ? (settings.stickRight ? 'Right thumb: move · Left thumb: look' : 'Left thumb: move · Right thumb: look') : 'Click to play · WASD move · Mouse look · Shift sprint · C crouch (hold: prone, sprinting: slide) · Space jump · Esc pause · ladders: walk into them'
     ui.append(this.hint)
     this.tutorial = new Tutorial(ui, this.input)
     this.tutorial.enabled = !new URLSearchParams(location.search).has('test') // automated tests: no tips

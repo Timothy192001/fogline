@@ -2,20 +2,20 @@
 // plus a few fixed extras (arrow keys, Ctrl for crouch, 1 / 2 to swap) that always work. Plain code, tested.
 
 export type KeyAction =
-  | 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'jump' | 'crouch'
+  | 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'jump' | 'crouch' | 'prone'
   | 'reload' | 'use' | 'swap' | 'melee' | 'grenade' | 'shoulder' | 'pause' | 'inventory' | 'map'
 
 /** In the order Settings lists them, with what the row says. */
 export const KEY_ACTIONS: [KeyAction, string][] = [
   ['forward', 'Forward'], ['back', 'Back'], ['left', 'Left'], ['right', 'Right'],
-  ['sprint', 'Run'], ['jump', 'Jump / vault'], ['crouch', 'Crouch'], ['reload', 'Reload'],
+  ['sprint', 'Run'], ['jump', 'Jump / vault'], ['crouch', 'Crouch (hold: prone; at a run: slide)'], ['prone', 'Prone'], ['reload', 'Reload'],
   ['use', 'Use / take'], ['swap', 'Swap gun'], ['melee', 'Melee'], ['grenade', 'Grenade'],
   ['shoulder', 'Swap shoulder'], ['pause', 'Pause'], ['inventory', 'Inventory'], ['map', 'Field map'],
 ]
 
 export const DEFAULT_KEYS: Record<KeyAction, string> = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', sprint: 'ShiftLeft', jump: 'Space',
-  crouch: 'KeyC', reload: 'KeyR', use: 'KeyE', swap: 'KeyQ', melee: 'KeyV', grenade: 'KeyG',
+  crouch: 'KeyC', prone: 'KeyZ', reload: 'KeyR', use: 'KeyE', swap: 'KeyQ', melee: 'KeyV', grenade: 'KeyG',
   shoulder: 'KeyX', pause: 'KeyP', inventory: 'KeyI', map: 'KeyM',
 }
 

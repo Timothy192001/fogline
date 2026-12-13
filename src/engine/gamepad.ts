@@ -49,7 +49,7 @@ export const PAD_NAMES: Record<PadAction, string> = {
 export const PAD_HELP: readonly string[] = [
   'Left stick moves (click it to sprint). Right stick aims.',
   'RT fires, LT aims down the sights. X reloads, Y swaps weapon.',
-  'A jumps and vaults, B crouches. Right stick click: melee. LB uses and takes things (hold where asked). RB: grenade.',
+  'A jumps and vaults, B crouches (hold B to go prone; B at a run slides). Right stick click: melee. LB uses and takes things (hold where asked). RB: grenade.',
   'D-pad left / right swaps the camera shoulder. Menu button pauses.',
 ]
 

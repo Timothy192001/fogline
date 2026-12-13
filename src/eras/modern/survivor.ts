@@ -16,6 +16,7 @@ import { buildGun, type GunModel } from '../../game/guns.ts'
 import { rifleReady } from '../../game/poses.ts'
 import { buildPack, wearPack } from '../../engine/pack.ts'
 import { MODERN_GUNS, type ModernGunId } from './arms.ts'
+import { LowPose } from '../../engine/lowpose.ts'
 
 /** Free a body's geometries, materials and textures (the Tracker would do it on leaving; this is for a swap). */
 export function disposeTree(o: THREE.Object3D): void {
@@ -44,6 +45,8 @@ export class Survivor {
   c: Character | null = null
   body: Body | null = null
   heading = 0
+  /** Crouch, prone and slide, posed by hand (no clips for them). */
+  private low = new LowPose()
 
   model = ''
   /** Face this way (aiming, shooting) instead of where you walk; null: face where you walk. */
@@ -85,17 +88,19 @@ export class Survivor {
     if (!this.c || !this.body) return
     this.c.root.position.copy(p.pos)
     const moving = p.speed > 0.3
-    const want = this.face ?? (moving ? Math.atan2(p.move.vx, p.move.vz) : this.heading)
+    // prone or sliding: the body lines up with the camera (crawling sideways would roll the body over)
+    const want = p.proning || p.sliding ? p.yaw + Math.PI : this.face ?? (moving ? Math.atan2(p.move.vx, p.move.vz) : this.heading)
     let d = want - this.heading
     d = Math.atan2(Math.sin(d), Math.cos(d))
     this.heading += d * Math.min(1, dt * (this.face !== null ? 16 : 9))
     this.c.root.rotation.y = this.heading
     this.busy = Math.max(0, this.busy - dt)
-    const s = strideFor(p.speed, p.sprinting)
+    const s = p.sliding ? null : p.proning && p.speed > 0.2 ? { clip: 'Walk_Loop', ts: 1.2 } : strideFor(p.speed, p.sprinting)
     if (this.busy > 0) { /* the swing plays out */ }
     else if (s) playStride(this.body, s.clip, 0.2, s.ts)
     else this.body.play('Idle_Loop', 0.25)
     this.body.update(dt)
+    this.low.update(this.c.model, dt, p)
     // Realism stage 15 (A3-A6): weight shift, lean and bank, breath that follows effort, the head looks where the
     // camera looks, hanging arms rest in (posture.ts; it does the breathing)
     const cp = THREE.MathUtils.clamp(p.pitch, -0.9, 0.7)
@@ -174,7 +179,7 @@ export class Survivor {
     const yaw = p.yaw, pitch = THREE.MathUtils.clamp(p.pitch, -0.9, 0.7)
     const back = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
     const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw))
-    const pivot = new THREE.Vector3(p.pos.x, p.pos.y + (p.crouching ? SURVIVOR.camUp - 0.45 : SURVIVOR.camUp), p.pos.z)
+    const pivot = new THREE.Vector3(p.pos.x, p.pos.y + SURVIVOR.camUp + LowPose.camDrop(p), p.pos.z)
     const portrait = cam.aspect < 1 // a phone held upright sees little to the sides: pull back, nearer the middle
     const want = new THREE.Vector3().copy(pivot).addScaledVector(back, portrait ? SURVIVOR.portraitBack : SURVIVOR.camBack).addScaledVector(right, portrait ? SURVIVOR.portraitRight : SURVIVOR.camRight)
     const k = clearShare(pivot, want, blockers)

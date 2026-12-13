@@ -3,12 +3,13 @@
 // re-shaped for a shooter: move, look, fire, aim, reload, jump, crouch, sprint, swap, pause.
 //
 // Desktop: WASD move, mouse look (click the game to capture the mouse), left click fire,
-//          right click aim, R reload, Space jump, C / Ctrl crouch, Shift sprint, Q / 1 / 2 swap, Esc / P pause,
+//          right click aim, R reload, Space jump, C / Ctrl crouch (hold: prone, at a run: slide), Z prone, Shift sprint, Q / 1 / 2 swap, Esc / P pause,
 //          V / middle mouse melee.
 // Phone:   left side = movement stick (push to the edge to sprint), drag the right side to look,
-//          buttons: FIRE (hold), AIM (toggle), RELOAD, JUMP, CROUCH, SWAP.
+//          buttons: FIRE (hold), AIM (toggle), RELOAD, JUMP, CROUCH (hold: prone), SWAP.
 import { PAD, PAD_NAMES, PAD_SHARE, actionDown, deadzone, isDown, lookCurve, pickPad, type PadAction } from './gamepad.ts'
 import { settings, onSettings } from './settings.ts'
+import { Stance } from './stance.ts'
 import { codeTable, keyName, resolveKeys, type KeyAction } from './keymap.ts'
 
 export interface Controls {
@@ -23,7 +24,11 @@ export interface Controls {
   aim: boolean
   reload: boolean
   jump: boolean
-  crouch: boolean // crouch is a toggle state
+  crouch: boolean // crouched or prone (a toggle state: stance.ts)
+  /** Lying flat (hold crouch, or the prone key). `crouch` is true too. */
+  prone: boolean
+  /** Crouch pressed at a run: start a slide this frame. */
+  slide: boolean
   sprint: boolean
   swap: boolean
   pause: boolean
@@ -57,7 +62,7 @@ const TOUCH_RAD = 0.0055
 export class Input {
   private keys = new Set<string>()
   private edge = Input.noEdges()
-  private static noEdges() { return { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, use: false, melee: false, shoulder: false, grenade: false, inventory: false, map: false } }
+  private static noEdges() { return { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, prone: false, use: false, melee: false, shoulder: false, grenade: false, inventory: false, map: false } }
   /** key code → actions (rebuilt when the bindings change). */
   private table = codeTable(resolveKeys(settings.keys))
   /** Last device used: keyboard and mouse, touch, or a controller. */
@@ -66,7 +71,10 @@ export class Input {
   private mouseAim = false
   private lx = 0
   private ly = 0
-  private crouchOn = false
+  private stance = new Stance()
+  private touchCrouch = false
+  /** When read() last ran (ms): the prone hold counts real time, not the game's capped frame time. */
+  private lastRead = 0
   private stick: { id: number; x0: number; y0: number; x: number; y: number } | null = null
   private look: { id: number; x: number; y: number } | null = null
   private touchFire = false
@@ -113,6 +121,7 @@ export class Input {
         else if (a === 'use') ed.use = true
         else if (a === 'swap') ed.swap = true
         else if (a === 'crouch') ed.crouch = true
+        else if (a === 'prone') ed.prone = true
         else if (a === 'pause') ed.pause = true
         else if (a === 'melee') ed.melee = true
         else if (a === 'shoulder') ed.shoulder = true
@@ -192,7 +201,7 @@ export class Input {
     let fire = this.mouseFire || this.touchFire || k.has('Mouse0')
     let aim = this.mouseAim || this.touchAim || k.has('Mouse2')
     const ed = this.edge
-    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, use = ed.use, melee = ed.melee, shoulder = ed.shoulder, grenade = ed.grenade, inventory = ed.inventory, map = ed.map
+    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, crouchHeld = this.touchCrouch || this.held('crouch'), use = ed.use, melee = ed.melee, shoulder = ed.shoulder, grenade = ed.grenade, inventory = ed.inventory, map = ed.map
     let lookYaw = this.lx, lookPitch = this.ly
     let useHeld = this.touchUse || this.held('use')
     let grenadeHeld = this.touchGrenade || this.held('grenade')
@@ -230,25 +239,30 @@ export class Input {
         swapHeld ||= actionDown(down, 'swap')
         pause ||= pressed('pause')
         crouchEdge ||= pressed('crouch')
+        crouchHeld ||= actionDown(down, 'crouch')
         this.padPrev = down
       }
     }
     const padOn = !!pad && this.device === 'pad' && !this.touch
     if (padOn !== this.padOn) { this.padOn = padOn; document.body.classList.toggle('pad-live', padOn) }
-    if (crouchEdge) this.crouchOn = !this.crouchOn
-    if (sprint && my > 0.3) this.crouchOn = false
+    const now = performance.now()
+    const realDt = this.lastRead ? Math.min(0.25, (now - this.lastRead) / 1000) : dt
+    this.lastRead = now
+    const st = this.stance.step(realDt, { crouchEdge, crouchHeld, proneEdge: ed.prone, jumpEdge: jump, sprinting: sprint && my > 0.3 && this.enabled })
+    if (st.ateJump) jump = false
+    const crouch = st.pose !== 'stand', prone = st.pose === 'prone'
     this.lx = 0
     this.ly = 0
     this.edge = Input.noEdges()
     const sens = settings.sensitivity * (aim ? settings.aimSensitivity : 1)
     if (!this.enabled) {
-      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch: this.crouchOn, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false, grenade: false, grenadeHeld: false, swapHeld: false, inventory, map }
+      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch, prone, slide: false, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false, grenade: false, grenadeHeld: false, swapHeld: false, inventory, map }
     }
     return {
       moveX: mx, moveY: my,
       lookYaw: lookYaw * sens,
       lookPitch: lookPitch * sens * (settings.invertY ? -1 : 1),
-      fire, firePressed, aim, reload, jump, crouch: this.crouchOn, sprint: sprint && my > 0.3, swap, pause, use, useHeld, melee, shoulder, grenade, grenadeHeld, swapHeld, inventory, map,
+      fire, firePressed, aim, reload, jump, crouch, prone, slide: st.slide, sprint: sprint && my > 0.3 && !crouch, swap, pause, use, useHeld, melee, shoulder, grenade, grenadeHeld, swapHeld, inventory, map,
     }
   }
 
@@ -267,7 +281,7 @@ export class Input {
   }
 
   /** Force crouch on or off (going down). */
-  setCrouch(on: boolean): void { this.crouchOn = on }
+  setCrouch(on: boolean): void { this.stance.set(on ? 'crouch' : 'stand') }
 
   /** Phone: aim is a toggle; the game turns it off on reload / sprint. */
   setAim(on: boolean): void {
@@ -386,7 +400,7 @@ export class Input {
     on('aim', () => this.setAim(!this.touchAim))
     on('reload', () => { this.edge.reload = true })
     on('jump', () => { this.edge.jump = true })
-    on('crouch', () => { this.edge.crouch = true })
+    on('crouch', () => { this.edge.crouch = true; this.touchCrouch = true }, () => { this.touchCrouch = false })
     on('swap', (t) => { this.edge.swap = true; this.touchSwap = true; this.swapStart = { x: t.clientX, y: t.clientY }; this.swapDrag = [0, 0] }, () => { this.touchSwap = false; this.swapStart = null })
     on('pause', () => { this.edge.pause = true })
     on('use', (t) => { this.edge.use = true; this.touchUse = true; this.useStart = { x: t.clientX, y: t.clientY }; this.useDrag = [0, 0] }, () => { this.touchUse = false; this.useStart = null })

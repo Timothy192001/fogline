@@ -23,6 +23,7 @@ export const HOW_TO_PLAY = [
   '<b>Roster</b> gives everyone a job, picks a leader and trades. <b>Research</b> unlocks better walls, power, turrets and guns.',
   '<b>At night</b> the dead are faster and Nightrunners hunt in the open: keep to the light. Each dawn the day is saved.',
   '<b>Start on day</b> drops you into a later day with a seasoned colony and the guns to match, and a swarm every night that grows into the hundreds. The battle rifle, belt-fed MG and flamethrower arrive on days 10, 12 and 14.',
+  '<b>Moving:</b> Shift runs, C crouches, hold C (or Z) to lie prone and crawl, and C while running slides. On a controller B does the same; on a phone, the ▾ button.',
   '<b>Controller:</b> left stick moves, right stick aims, RT fires, LT aims, X reloads, Y swaps gun, LB uses, RB throws, R3 melee. D-pad and A work the menus, B goes back, View reaches the Plan, Roster and Research buttons.',
 ]
 

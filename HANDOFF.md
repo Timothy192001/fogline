@@ -1927,3 +1927,13 @@ Things Tim can change easily (genre):
 - **Hold the Line "Start at wave" (1-40):** the mode screen's row under Hold the Line (`START_WAVE` in menu.ts). `lateWave()`
   in game.ts: the horde starts at that wave, guns by `HOLD_START` (game.ts), Pay per wave held; it doesn't count for your
   best. Test: `?mode=hold&wave=14`.
+
+## Slide and prone (Dec 13)
+
+- `src/engine/stance.ts` (tested): stand / crouch / prone from the crouch button. Tap = crouch toggle, hold 0.45 s = prone,
+  crouch at a sprint = slide, Z = prone toggle, jump from prone = up to a crouch, jump in a slide = jump out with the speed.
+  input.ts feeds it (keyboard C / Ctrl / Z, pad B, phone ▾ held) and adds `Controls.prone` and `Controls.slide`.
+- `src/engine/fps.ts` (tested in fps.test.ts): `proning` (0.9 m/s crawl, eye 0.38) and `sliding` (run speed + 1.2, up to
+  7.4 m/s, 0.85 s, scrapes along walls). Both keep `crouching` true, so stealth and search rules treat them as crouched.
+- No clips for these: third.ts (Hold the Line) and `src/engine/lowpose.ts` (Holdfast survivor, Blighthold hero) tip the
+  model face down or lean it back by hand. Shoulder cameras follow the eye height down, capped at 0.95 m.
