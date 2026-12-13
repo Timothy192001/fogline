@@ -615,3 +615,10 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **Shader:** `Quads(..., 'book')` in game/fires.ts plays the flipbook on each card, starting at its own frame and sometimes mirrored. Frames are blended so playback is smooth, and heat is coloured as glowing fire: dark red edge, orange, yellow, white-hot core.
 - **Holdfast fires:** every flame (barrels, burning cars, the walls of fire) is now a flipbook card standing on the fire's bed. Cards fade in and out as they are re-placed. Settings are in `TOWN_FIRES.book`. Fire light is a little softer (70 → 55), so the ground by a fire is no longer washed out. The WW1 fires are unchanged.
 - **Pictures:** reference/realism/19-fire/.
+
+## Stage 20: mist and light shafts (Dec 13) — step 3 of 6 toward the video
+
+- **Mist (`mist.ts`):** wide, soft cards 3.5–7 m tall hang round you. Each has a place in an 84 m tile wrapped round the camera, so they drift past and never pop. The mist is thick in the wood and thin in town, and fades out near the camera and at the tile's edge. At night it's a moonlit grey, lighter than the dark behind, so trunks stand out against it. By day it's fog-coloured and thinner (misty mornings). There's none indoors.
+- **Light shafts:** a few long, faint planes in the wood run down from the moon (or the sun, never flatter than 35°). Each turns round its length to face you and fades when seen edge-on or close up.
+- **Cost:** two draw calls, a few hundred triangles. Medium has 36 mist cards and 5 shafts; High has 64 and 9; Low has none. Settings are in `MIST`.
+- **Pictures:** reference/realism/20-mist/.
