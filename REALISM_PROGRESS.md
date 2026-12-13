@@ -559,4 +559,4 @@ Pictures: `reference/realism/16-wood/`.
 
 Checks: types clean, 126/126 tests, size ok, Holdfast perf all 12 views pass (busiest breach 261k / 116 on phone
 Medium), Holdfast memcheck ok, Blighthold memcheck ok, phone controls ok, Blighthold playtest no errors
-(382k / 250, 6.8 ms median), WW1 perf: see below.
+(382k / 250, 6.8 ms median), WW1 perf all 14 views pass.
