@@ -4,6 +4,13 @@
 // camera (a fixed count, so nothing recompiles as you walk); the rest only glow. Low quality: no lights.
 import * as THREE from 'three'
 import { Quads, flameTexture, smokeTexture, FIRE_TIME } from '../../game/fires.ts'
+
+/** The flame flipbook (tools/forge/fire/flipbook.py). */
+function flameBook(): THREE.Texture {
+  const t = new THREE.TextureLoader().load('./eras/modern/fx/flame_book.png')
+  t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.LinearFilter // no mip bleed between frames
+  return t
+}
 import type { Tracker } from '../../genre/track.ts'
 
 /** Tim: where the fires are (x, z, size, barrel?) and how they look. */
@@ -16,7 +23,7 @@ export const TOWN_FIRES = {
   ] as [number, number, number, boolean, number?, number?][],
   flames: 12, smoke: 6, embers: 10,
   /** Light: intensity per size², range per size (m), how many real lights. */
-  light: 70, range: 16, lights: 2,
+  light: 55, range: 16, lights: 2,
   barrel: { r: 0.29, h: 0.86 },
   /** C4: a big fire gets more flames, smoke and sparks (per size above 1). */
   bigMore: 1.6,
@@ -25,6 +32,10 @@ export const TOWN_FIRES = {
   /** Night look: a wall of fire (spilt fuel burning along a line): tongues per metre of it, how bright each is,
    *  and the dark soot that breaks it up (wisps per metre, how dark). */
   wall: { tongues: 5.5, alpha: 0.5, soot: 2.2, sootAlpha: 0.78, embers: 3, depth: 2.6 },
+  /** Step 2: flames are cards playing a simulated-flame flipbook. Per fire (×more for big ones) / per metre of a
+   *  wall; the card's width per fire size (its height is twice that); how long each card burns before it is
+   *  re-placed (s); its brightness. */
+  book: { flames: 5, wallPer: 1.1, w: 1.5, wallW: 1.9, life: [1.8, 1.4] as [number, number], hot: 1.0, alpha: 0.75 },
 }
 
 function glowTexture(): THREE.Texture {
@@ -81,7 +92,7 @@ export class TownFires {
     const more = (f: Fire): number => f.size > 1 ? Math.round(f.size * T.bigMore) : 1
     const sum = (k: number): number => this.fires.reduce((a, f) => a + k * more(f), 0)
     const wallN = (per: number): number => this.fires.reduce((a, f) => a + Math.round(f.len * per), 0)
-    this.flames = new Quads(sum(T.flames) + wallN(T.wall.tongues), t.track(flameTexture()), true, true)
+    this.flames = new Quads(sum(T.book.flames) + wallN(T.book.wallPer), t.track(flameBook()), true, 'book')
     this.sparks = new Quads(sum(T.embers) + wallN(T.wall.embers), t.track(flameTexture()), true)
     this.smoke = new Quads(sum(T.smoke) + wallN(0.4), t.track(smokeTexture()), false)
     this.soot = new Quads(Math.max(1, wallN(T.wall.soot)), t.track(smokeTexture()), false)
@@ -95,13 +106,13 @@ export class TownFires {
     this.fires.forEach((f, fi) => {
       const w = f.top > 0.5 ? 0.45 : 1.8 // a barrel's mouth is narrow
       const mm = more(f)
-      for (let k = 0; k < T.flames * mm; k++) this.puffs.push({ fire: fi, t: r(), life: 0.6 + r() * 0.5, x: (r() - 0.5) * w * f.size, z: (r() - 0.5) * w * f.size, spin: (r() - 0.5) * 0.5, kind: 0 })
+      for (let k = 0; k < T.book.flames * mm; k++) this.puffs.push({ fire: fi, t: r(), life: T.book.life[0] + r() * T.book.life[1], x: (r() - 0.5) * w * f.size, z: (r() - 0.5) * w * f.size, spin: (r() - 0.5) * 0.5, kind: 0 })
       for (let k = 0; k < T.smoke * mm; k++) this.puffs.push({ fire: fi, t: r(), life: 5 + r() * 3, x: (r() - 0.5) * f.size, z: (r() - 0.5) * f.size, spin: r() * 6, kind: 1 })
       for (let k = 0; k < T.embers * mm; k++) this.puffs.push({ fire: fi, t: r(), life: 1.4 + r() * 1.4, x: (r() - 0.5) * w * f.size, z: (r() - 0.5) * w * f.size, spin: r() * 6.28, kind: 2 })
       if (!f.len) return
       // a wall: tongues all along the line (x = along it, z = across), soot through it, sparks over it, smoke above
       const along = (): number => (r() - 0.5) * f.len, across = (): number => (r() - 0.5) * T.wall.depth
-      for (let k = 0; k < Math.round(f.len * T.wall.tongues); k++) this.puffs.push({ fire: fi, t: r(), life: 0.55 + r() * 0.55, x: along(), z: across(), spin: (r() - 0.5) * 0.6, kind: 0 })
+      for (let k = 0; k < Math.round(f.len * T.book.wallPer); k++) this.puffs.push({ fire: fi, t: r(), life: T.book.life[0] + r() * T.book.life[1], x: along(), z: across(), spin: (r() - 0.5) * 0.6, kind: 0 })
       for (let k = 0; k < Math.round(f.len * T.wall.soot); k++) this.puffs.push({ fire: fi, t: r(), life: 1.1 + r() * 0.9, x: along(), z: across(), spin: r() * 6.28, kind: 3 })
       for (let k = 0; k < Math.round(f.len * T.wall.embers); k++) this.puffs.push({ fire: fi, t: r(), life: 1.2 + r() * 1.6, x: along(), z: across(), spin: r() * 6.28, kind: 2 })
       for (let k = 0; k < Math.round(f.len * 0.4); k++) this.puffs.push({ fire: fi, t: r(), life: 5 + r() * 3, x: along(), z: across(), spin: r() * 6, kind: 1 })
@@ -129,14 +140,16 @@ export class TownFires {
       const t = p.t, base = f.p.y + f.top
       // a wall's puffs sit along its line (x along, z across); a round fire's round its middle
       const ox = f.len ? f.dir.x * p.x - f.dir.z * p.z : p.x, oz = f.len ? f.dir.z * p.x + f.dir.x * p.z : p.z
-      if (f.len && p.kind === 0) { // a wall's tongue: tall and narrow, licking up, so the wall reads as many flames
-        const flick = 0.75 + 0.25 * Math.sin(this.time * 7 + p.spin * 40)
-        const w = (0.95 - t * 0.5) * f.size, h = (2.4 + t * 2.2) * f.size * flick
-        this.v.set(f.p.x + ox + Math.sin(this.time * 2.7 + p.spin * 13) * 0.18 * t, base + 0.45 * h + t * 1.3 * f.size, f.p.z + oz)
+      if (p.kind === 0) { // a flame card: stands on the fire's bed, the flipbook moves inside it; fades in and out
+        // as it is re-placed. A barrel's flames are narrow (its mouth); a wall's wider and lower, overlapping
+        const B = T.book, barrel = f.top > 0.5
+        const w = (f.len ? B.wallW : barrel ? B.w * 0.95 : B.w) * f.size * (0.8 + 0.4 * Math.abs(Math.sin(p.spin * 17))), h = w * 2
+        this.v.set(f.p.x + ox, base + h * 0.44, f.p.z + oz) // the bed's bottom row just under the ground
         this.m4.compose(this.v, this.q, this.s.set(w, h, 1))
         this.flames.mesh.setMatrixAt(fi, this.m4)
-        this.flames.col.setXYZW(fi, 0.95, 0.42 - t * 0.26, 0.1 - t * 0.08, T.wall.alpha * Math.sin(Math.PI * Math.min(1, t * 1.1)))
-        this.flames.spin.setX(fi, p.spin * t)
+        const life = Math.sin(Math.PI * t)
+        this.flames.col.setXYZW(fi, B.hot * (0.55 + 0.45 * life), 0, 0, B.alpha * Math.min(1, life * 2.2))
+        this.flames.spin.setX(fi, p.spin * 0.25)
         fi++
         continue
       }
@@ -150,15 +163,7 @@ export class TownFires {
         oi++
         continue
       }
-      if (p.kind === 0) { // a flame tongue: rises, narrows, yellow to dark red
-        const w = (1.2 - t * 0.75) * f.size, h = (1.6 + t * 0.6) * f.size
-        this.v.set(f.p.x + ox * (1 - t * 0.6) + Math.sin(this.time * 3 + p.spin * 9) * 0.08 * t, base + 0.3 * f.size + t * 2.4 * f.size, f.p.z + oz * (1 - t * 0.6))
-        this.m4.compose(this.v, this.q, this.s.set(w, h, 1))
-        this.flames.mesh.setMatrixAt(fi, this.m4)
-        this.flames.col.setXYZW(fi, 0.92, 0.5 - t * 0.32, 0.14 - t * 0.12, (f.size > 1 ? 0.55 : 0.9) * Math.sin(Math.PI * Math.min(1, t * 1.15))) // deep orange; a big fire's tongues thinner so they read apart: bloom makes the core white
-        this.flames.spin.setX(fi, p.spin * t)
-        fi++
-      } else if (p.kind === 1) { // smoke: rises and spreads, leaning downwind, lit from below near the flames
+      if (p.kind === 1) { // smoke: rises and spreads, leaning downwind, lit from below near the flames
         const w = (1.0 + t * 4) * f.size
         this.v.set(f.p.x + ox + t * t * 3, base + 1.3 * f.size + t * 8 * Math.sqrt(f.size), f.p.z + oz + t * t * 1.2)
         this.m4.compose(this.v, this.q, this.s.set(w, w, 1))

@@ -608,3 +608,10 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **Ground:** the long grass round you now grows in patches inside the wood (glades), with bare leaf litter, ferns and rocks between. There is still a full verge 4 m deep at the wood's edge (`GRASS_CARPET.patch/verge`). There are fewer card tufts and card ferns in the wood (the scans replace them close up).
 - **Perf fix found on the way:** when a swarm arrived before the zombies' simpler models had loaded, every body was drawn at full detail. This took holdfast-breach to about 480k triangles, and current main has it too. Now the dead pool and the crowd bench wait for the simpler bodies before play starts (`detail.loaded`). At most `DEAD_LOOK.maxHigh` of the near dead (Medium: 10) are drawn at full detail. Busiest view is now about 270k / 350k.
 - **Pictures:** reference/realism/18-scans/.
+
+## Stage 19: real fire (Dec 13) — step 2 of 6 toward the video
+
+- **Flame flipbook:** `tools/forge/fire/flipbook.py` runs a small fluid simulation: hot gas rising from a flickering, patchy bed, curled by vorticity, cooling as it rises. It bakes 32 looping frames of heat into `public/eras/modern/fx/flame_book.png` (1024², grey, 248 KB).
+- **Shader:** `Quads(..., 'book')` in game/fires.ts plays the flipbook on each card, starting at its own frame and sometimes mirrored. Frames are blended so playback is smooth, and heat is coloured as glowing fire: dark red edge, orange, yellow, white-hot core.
+- **Holdfast fires:** every flame (barrels, burning cars, the walls of fire) is now a flipbook card standing on the fire's bed. Cards fade in and out as they are re-placed. Settings are in `TOWN_FIRES.book`. Fire light is a little softer (70 → 55), so the ground by a fire is no longer washed out. The WW1 fires are unchanged.
+- **Pictures:** reference/realism/19-fire/.

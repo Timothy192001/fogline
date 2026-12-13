@@ -16,6 +16,8 @@ const SHOTS = [
   { id: 'fire', js: `const w = genre.app.world; w.player.spawn(-42, -33.5, 0.2); w.player.pitch = 0.1; w.fight.dead.filter((q) => q.hp > 0).slice(0, 4).forEach((d, i) => { d.x = -48 + i * 2.2; d.z = -39 + (i % 2) * 0.8; d.homeX = d.x; d.homeZ = d.z; d.near = true })` },
   // deep in the wood among the scanned rocks, logs and ferns
   { id: 'deep', js: `const w = genre.app.world; w.player.spawn(18, -104, 0.6); w.player.pitch = -0.12` },
+  // the burning barrels at the gate, close
+  { id: 'gate', js: `const w = genre.app.world; w.player.spawn(1.5, 23.5, 0); w.player.pitch = 0.05` },
   // the yard by the gate fires
   { id: 'yard', js: `const w = genre.app.world; w.player.spawn(2, 12, 0); w.player.pitch = -0.02` },
 ]

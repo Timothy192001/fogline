@@ -52,7 +52,8 @@ export function smokeTexture(): THREE.Texture { // exported: Holdfast town fires
 export const FIRE_TIME = { value: 0 }
 
 /** Camera-facing quads; per-instance colour (rgb) and alpha. Fog applies (fires deep out fade into it). */
-function quadMaterial(map: THREE.Texture, additive: boolean, crisp = false): THREE.ShaderMaterial {
+function quadMaterial(map: THREE.Texture, additive: boolean, crisp: boolean | 'book' = false): THREE.ShaderMaterial {
+  const book = crisp === 'book'
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -93,7 +94,22 @@ function quadMaterial(map: THREE.Texture, additive: boolean, crisp = false): THR
         ${additive ? `
         // graphics pass: turbulent fire inside the sprite - rising noise bends the teardrop into licking tongues,
         // a white-hot core fading to orange and a dark red edge
-        ${crisp ? `
+        ${book ? `
+        // Holdfast step 2: a flame flipbook (tools/forge/fire/flipbook.py: a simulated flame, ${'8x4'} frames of heat).
+        // Each card plays it from its own start, mirrored or not, the frames blended so it runs smooth at any rate
+        float fr = uTime * 22.0 + vSeed * 13.7, k = fract(fr);
+        float i0 = mod(floor(fr), 32.0), i1 = mod(i0 + 1.0, 32.0);
+        vec2 cuv = vec2(fract(vSeed * 3.1) > 0.5 ? 1.0 - vUv.x : vUv.x, vUv.y);
+        cuv = clamp(cuv, vec2(0.01), vec2(0.99));
+        vec2 c0 = vec2(mod(i0, 8.0), floor(i0 / 8.0)), c1 = vec2(mod(i1, 8.0), floor(i1 / 8.0));
+        float heat = mix(texture2D(map, vec2((c0.x + cuv.x) / 8.0, 1.0 - (c0.y + 1.0 - cuv.y) / 4.0)).r,
+                         texture2D(map, vec2((c1.x + cuv.x) / 8.0, 1.0 - (c1.y + 1.0 - cuv.y) / 4.0)).r, k);
+        heat *= vCol.r; // vCol.r: how hot this card burns (fading in and out)
+        // blackbody: dark red at the cool edge, orange, yellow, a white-hot core
+        vec3 ramp = mix(vec3(0.35, 0.03, 0.005), vec3(1.0, 0.3, 0.03), smoothstep(0.08, 0.4, heat));
+        ramp = mix(ramp, vec3(1.0, 0.66, 0.18), smoothstep(0.4, 0.7, heat));
+        ramp = mix(ramp, vec3(1.0, 0.93, 0.7), smoothstep(0.72, 0.95, heat));
+        float a = smoothstep(0.06, 0.24, heat) * vCol.a;` : crisp ? `
         // Holdfast night look: finer, faster turbulence and hard edges, so a fire reads as torn, licking tongues
         // with dark gaps between them, not a soft glow
         vec2 q = vec2(vUv.x * 6.0 + vSeed, vUv.y * 4.2 - uTime * 4.6 - vSeed);
@@ -116,7 +132,7 @@ function quadMaterial(map: THREE.Texture, additive: boolean, crisp = false): THR
         float a = texture2D(map, vUv).a * vCol.a;`}
         if (a < 0.004) discard;
         float f = 1.0 - exp(-fogDensity * fogDensity * vDist * vDist);
-        ${additive ? 'gl_FragColor = vec4(vCol.rgb * ramp * 1.7 * (1.0 - f * 0.85), a);' : 'gl_FragColor = vec4(mix(vCol.rgb, fogColor, f), a);'}
+        ${book ? 'gl_FragColor = vec4(ramp * 1.6 * (1.0 - f * 0.85), a);' : additive ? 'gl_FragColor = vec4(vCol.rgb * ramp * 1.7 * (1.0 - f * 0.85), a);' : 'gl_FragColor = vec4(mix(vCol.rgb, fogColor, f), a);'}
       }`,
   })
 }
@@ -126,8 +142,8 @@ export class Quads {
   readonly col: THREE.InstancedBufferAttribute
   readonly spin: THREE.InstancedBufferAttribute
   readonly mat: THREE.ShaderMaterial
-  /** `crisp`: Holdfast's sharper, torn flames (the WW1 fires keep the soft ones). */
-  constructor(n: number, map: THREE.Texture, additive: boolean, crisp = false) {
+  /** `crisp`: Holdfast's sharper, torn flames (the WW1 fires keep the soft ones); 'book': a flame flipbook atlas as `map`. */
+  constructor(n: number, map: THREE.Texture, additive: boolean, crisp: boolean | 'book' = false) {
     this.mat = quadMaterial(map, additive, crisp)
     const g = new THREE.PlaneGeometry(1, 1)
     this.col = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4)
