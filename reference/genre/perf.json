@@ -1,5 +1,5 @@
 {
-  "when": "2026-12-13T20:59:22.324Z",
+  "when": "2026-12-13T21:55:43.040Z",
   "viewport": "844x390",
   "results": {
     "crowd-bench": {
@@ -16,8 +16,8 @@
     "crowd-close": {
       "label": "crowd bench: 60 walkers pulled inside 25 m (near cap full), the rest far",
       "tier": "medium",
-      "triangles": 188634,
-      "calls": 102,
+      "triangles": 160441,
+      "calls": 98,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -38,8 +38,8 @@
     "holdfast-yard": {
       "label": "Holdfast: inside the yard, looking at the shop and forecourt",
       "tier": "medium",
-      "triangles": 205396,
-      "calls": 63,
+      "triangles": 206106,
+      "calls": 64,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -49,8 +49,8 @@
     "holdfast-street": {
       "label": "Holdfast: down the east street from the south edge",
       "tier": "medium",
-      "triangles": 199649,
-      "calls": 82,
+      "triangles": 200245,
+      "calls": 83,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -60,8 +60,8 @@
     "holdfast-roof": {
       "label": "Holdfast: from the shop roof over the whole town",
       "tier": "medium",
-      "triangles": 205860,
-      "calls": 71,
+      "triangles": 207598,
+      "calls": 72,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -71,7 +71,7 @@
     "holdfast-roof-low": {
       "label": "Holdfast on Low: the roof view",
       "tier": "low",
-      "triangles": 77318,
+      "triangles": 79360,
       "calls": 68,
       "budget": {
         "triangles": 180000,
@@ -82,7 +82,7 @@
     "holdfast-night": {
       "label": "Holdfast at 22:00 with Power on (street lamps and the yard's lights)",
       "tier": "medium",
-      "triangles": 206622,
+      "triangles": 206538,
       "calls": 63,
       "budget": {
         "triangles": 350000,
@@ -93,8 +93,8 @@
     "holdfast-final": {
       "label": "Holdfast's busiest moment: the day-30 last swarm at its peak (110 dead 2-18 m round the yard, the Bulwark), at night with power, your own camera at the south fence",
       "tier": "medium",
-      "triangles": 221226,
-      "calls": 91,
+      "triangles": 238174,
+      "calls": 102,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -104,8 +104,8 @@
     "holdfast-final-low": {
       "label": "the last swarm at its peak on Low, your camera at the south fence",
       "tier": "low",
-      "triangles": 85215,
-      "calls": 76,
+      "triangles": 89937,
+      "calls": 75,
       "budget": {
         "triangles": 180000,
         "calls": 140
@@ -115,8 +115,8 @@
     "holdfast-breach": {
       "label": "the last swarm through the wall: 40 of its 110 dead inside the yard in front of you, at night with power",
       "tier": "medium",
-      "triangles": 258679,
-      "calls": 111,
+      "triangles": 259515,
+      "calls": 113,
       "budget": {
         "triangles": 350000,
         "calls": 220
@@ -126,8 +126,8 @@
     "holdfast-breach-low": {
       "label": "the breach on Low",
       "tier": "low",
-      "triangles": 115530,
-      "calls": 100,
+      "triangles": 110627,
+      "calls": 93,
       "budget": {
         "triangles": 180000,
         "calls": 140

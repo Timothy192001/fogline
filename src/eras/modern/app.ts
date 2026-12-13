@@ -2,6 +2,7 @@
 // removed), a title card, and the world you enter and leave. Test hook: window.holdfast.
 import * as THREE from 'three'
 import { createStage, type Stage } from '../../engine/stage.ts'
+import { setGroundAniso } from './townplants.ts'
 import { Input } from '../../engine/input.ts'
 import { settings } from '../../engine/settings.ts'
 import { setCheapShadows } from '../../engine/character.ts'
@@ -41,6 +42,8 @@ export const HOLDFAST_POST: Partial<typeof POST> = {
   sharpen: 0.3,
   ao: 0.75, // step 4: wider, deeper contact shade: trunk feet, rocks, wall bases, under cars
   aoRadius: 0.75,
+  msaaMedium: true, // step 6: smoothed edges on a computer at Medium too (it was High only)
+  fxaa: 1, // step 6: and on phones (no MSAA there) a cheap edge smoothing in the last pass
 }
 
 /** Step 4: softer shadow edges (PCF blurred over this many texels; three's PCFSoft ignores the radius). */
@@ -80,6 +83,8 @@ export class HoldfastApp {
     this.stage.sun.castShadow = this.tier !== 'low'
     setCheapShadows(this.stage.renderer, this.tier !== 'high')
     if (this.tier !== 'low') { this.stage.renderer.shadowMap.type = THREE.PCFShadowMap; this.stage.sun.shadow.radius = HOLDFAST_SHADOW.radius }
+    // step 6: ground textures stay sharp out to the distance (anisotropic filtering: as much as a computer's GPU allows, 4 on a phone)
+    setGroundAniso(matchMedia('(pointer: coarse)').matches ? 4 : Math.min(16, this.stage.renderer.capabilities.getMaxAnisotropy()))
     this.post = new Post(this.stage.renderer, () => this.tier)
     this.post.tune = { ...POST, ...HOLDFAST_POST }
     this.card = document.createElement('div')

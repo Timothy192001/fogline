@@ -22,12 +22,16 @@ export const TOWN_PLANTS = {
   wind: 0.12,
 }
 
+/** Step 6: anisotropic filtering for the ground and bark textures (HoldfastApp sets it from the GPU). */
+let groundAniso = 4
+export function setGroundAniso(n: number): void { groundAniso = Math.max(1, n) }
+
 /** Realism stage 16 (C1): a tiling Poly Haven (CC0) ground texture pair, `tile` metres a repeat over a plane `size` m wide. */
 export function groundMaps(t: Tracker, name: string, size: number, tile: number): { map: THREE.Texture; normalMap: THREE.Texture } {
   const L = new THREE.TextureLoader()
   const one = (file: string, srgb: boolean): THREE.Texture => {
     const x = t.track(L.load(`./textures/${file}`))
-    x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(size / tile, size / tile); x.anisotropy = 4
+    x.wrapS = x.wrapT = THREE.RepeatWrapping; x.repeat.set(size / tile, size / tile); x.anisotropy = groundAniso
     if (srgb) x.colorSpace = THREE.SRGBColorSpace
     return x
   }

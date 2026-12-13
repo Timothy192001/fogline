@@ -635,3 +635,12 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **Pale dead:** `look-flesh.ts` now has a game-wide dead-skin setting held in uniforms (`setDeadSkin`, no recompile). Holdfast sets `HOLDFAST_DEAD_SKIN` (tone ×1.5, pallor toward a slightly cold grey-white), as the video's dead look, and puts Fogline's own sallow grey-green back on leaving.
 - **Turning:** each near body's facing now eases toward where it is heading (`DEAD_LOOK.turn`: walkers 5/s, runners 9/s) instead of snapping. The survivor already eased.
 - **Pictures:** reference/realism/22-dead/ (before and after; a different body is picked each run).
+
+## Stage 23: sharper picture on PC, smoother on phones (Dec 13) — step 6 of 6 toward the video
+
+- **PC:** the frame is drawn into a buffer for the screen effects, and that buffer had no edge smoothing below High, so most PCs (Auto/Medium) saw stair-stepped edges. Holdfast now uses 4× MSAA at Medium as well (`POST.msaaMedium`). The grass's alpha-to-coverage edges benefit too.
+- **Phones:** MSAA costs too much there, so the last pass does FXAA instead (`POST.fxaa`). It blends across edges where the brightness jumps, and the sharpen is eased there so it doesn't put the stairs back. It costs 9 texture reads per pixel, with no extra pass.
+- **Ground and bark textures:** anisotropic filtering at the GPU's maximum (up to 16) on a computer, 4 on a phone (`setGroundAniso`). The asphalt and leaf litter stay crisp out to the distance.
+- **Defaults:** the WW1 game's are unchanged (`msaaMedium: false`, `fxaa: 0`).
+- **Known:** with MSAA, hairline joints between the siege wall's panels show as thin dark lines, like panel joints.
+- **Pictures:** reference/realism/23-sharp/.

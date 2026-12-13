@@ -32,6 +32,10 @@ export const POST = {
   aoRadius: 0.3,
   /** AO on the medium tier (phones) too, with fewer samples. */
   aoMedium: true,
+  /** Smoothed edges (MSAA) on a computer at Medium too, not only at High (Holdfast turns it on). */
+  msaaMedium: false,
+  /** Edge smoothing in the final pass (FXAA) where there is no MSAA, i.e. phones (0 off, 1 on; Holdfast turns it on). */
+  fxaa: 0,
 }
 
 const VERT = /* glsl */ `
@@ -84,16 +88,34 @@ const UP = /* glsl */ `
 // the frame + glow, graded, to the screen (all in screen colours: the frame is already tone mapped)
 const FINAL = /* glsl */ `
   uniform sampler2D tScene, tBloom;
-  uniform float uBloom, uVignette, uGrain, uGrade, uTime, uAspect, uSharp, uContrast;
+  uniform float uBloom, uVignette, uGrain, uGrade, uTime, uAspect, uSharp, uContrast, uFxaa;
   uniform vec2 uPx;
   varying vec2 vUv;
   float hash(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
+  // FXAA (Lottes' compact PC version): blend across an edge, along its direction, where the luma jumps
+  vec3 fxaa(vec3 rgbM) {
+    const vec3 W = vec3(0.299, 0.587, 0.114);
+    vec3 rgbNW = texture2D(tScene, vUv + vec2(-1.0, -1.0) * uPx).rgb, rgbNE = texture2D(tScene, vUv + vec2(1.0, -1.0) * uPx).rgb;
+    vec3 rgbSW = texture2D(tScene, vUv + vec2(-1.0, 1.0) * uPx).rgb, rgbSE = texture2D(tScene, vUv + vec2(1.0, 1.0) * uPx).rgb;
+    float lNW = dot(rgbNW, W), lNE = dot(rgbNE, W), lSW = dot(rgbSW, W), lSE = dot(rgbSE, W), lM = dot(rgbM, W);
+    float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+    if (lMax - lMin < max(0.0312, lMax * 0.125)) return rgbM; // no edge here
+    vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+    float red = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+    dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + red), -8.0, 8.0) * uPx;
+    vec3 a = 0.5 * (texture2D(tScene, vUv + dir * (1.0 / 3.0 - 0.5)).rgb + texture2D(tScene, vUv + dir * (2.0 / 3.0 - 0.5)).rgb);
+    vec3 b = a * 0.5 + 0.25 * (texture2D(tScene, vUv - dir * 0.5).rgb + texture2D(tScene, vUv + dir * 0.5).rgb);
+    float lB = dot(b, W);
+    return (lB < lMin || lB > lMax) ? a : b;
+  }
   void main() {
     vec3 c = texture2D(tScene, vUv).rgb;
     // sharpen (graphics pass): push each pixel away from the average of its 4 neighbours
     vec3 nb = texture2D(tScene, vUv + vec2(uPx.x, 0.0)).rgb + texture2D(tScene, vUv - vec2(uPx.x, 0.0)).rgb
             + texture2D(tScene, vUv + vec2(0.0, uPx.y)).rgb + texture2D(tScene, vUv - vec2(0.0, uPx.y)).rgb;
-    c = max(c + (c - nb * 0.25) * uSharp, 0.0);
+    vec3 sharp = (c - nb * 0.25) * uSharp;
+    if (uFxaa > 0.5) { c = fxaa(c); sharp *= 0.45; } // smoothed edges: sharpen less, or it puts the stairs back
+    c = max(c + sharp, 0.0);
     vec3 g = texture2D(tBloom, vUv).rgb * uBloom;
     c = 1.0 - (1.0 - c) * (1.0 - min(g, vec3(1.0))); // screen blend: glows without burning to white
     // grade: cold green-grey in the shadows, warm light left alone, a little less colour overall (old film)
@@ -201,6 +223,8 @@ export class Post {
   enabled = true
   /** The world camera, needed for ambient occlusion (no camera = no AO). */
   camera?: THREE.PerspectiveCamera
+  /** The scene buffer is multisampled (smoothed edges): no FXAA then. */
+  private msaa = false
   private aoRT?: THREE.WebGLRenderTarget
   private aoBlurRT?: THREE.WebGLRenderTarget
   private aoMat: { high: THREE.ShaderMaterial; medium: THREE.ShaderMaterial }
@@ -219,7 +243,7 @@ export class Post {
     this.final = mat(FINAL, {
       tScene: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uVignette: { value: 0 },
       uGrain: { value: 0 }, uGrade: { value: 0 }, uTime: { value: 0 }, uAspect: { value: 1 },
-      uSharp: { value: 0 }, uContrast: { value: 0 }, uPx: { value: new THREE.Vector2() },
+      uSharp: { value: 0 }, uContrast: { value: 0 }, uFxaa: { value: 0 }, uPx: { value: new THREE.Vector2() },
     })
     const aoUni = () => ({
       tDepth: { value: null }, uTan: { value: new THREE.Vector2() }, uNear: { value: 0.1 }, uFar: { value: 100 },
@@ -291,6 +315,7 @@ export class Post {
     u.uPx.value.set(1 / target.width, 1 / target.height)
     u.uSharp.value = this.tune.sharpen
     u.uContrast.value = this.tune.contrast
+    u.uFxaa.value = this.tune.fxaa > 0 && !this.msaa ? 1 : 0
     this.quad.material = this.final
     r.setRenderTarget(null)
     r.render(this.quad, this.cam)
@@ -353,8 +378,9 @@ export class Post {
     for (const m of this.mips) m.dispose()
     this.aoRT?.dispose(); this.aoBlurRT?.dispose()
     const desktop = !matchMedia('(pointer: coarse)').matches
+    this.msaa = desktop && (tier === 'high' || (tier === 'medium' && this.tune.msaaMedium)) && r.capabilities.isWebGL2
     this.scene = new THREE.WebGLRenderTarget(w, h, {
-      type: THREE.UnsignedByteType, depthBuffer: true, samples: desktop && tier === 'high' && r.capabilities.isWebGL2 ? 4 : 0,
+      type: THREE.UnsignedByteType, depthBuffer: true, samples: this.msaa ? 4 : 0,
     })
     // Treated like the screen by three.js: tone mapping + sRGB applied as normal, plain 8-bit storage.
     ;(this.scene as THREE.WebGLRenderTarget & { isXRRenderTarget: boolean }).isXRRenderTarget = true
