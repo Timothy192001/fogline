@@ -30,7 +30,7 @@ export function flameTexture(): THREE.Texture {
   return t
 }
 
-function smokeTexture(): THREE.Texture {
+export function smokeTexture(): THREE.Texture { // exported: Holdfast town fires (Realism stage 15, B2)
   const c = document.createElement('canvas')
   c.width = c.height = 64
   const x = c.getContext('2d')!

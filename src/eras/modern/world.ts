@@ -18,6 +18,7 @@ import { MARKET, trade, traderToday } from './market.ts'
 import type { Supply } from './colony.ts'
 import { Crew } from './crew.ts'
 import { applyFlesh, setFleshTier } from '../../game/look-flesh.ts'
+import { TownFires } from './townfires.ts'
 import { FootContacts } from '../../engine/contact.ts'
 import type { Character } from '../../engine/character.ts'
 import { radioAnswer, recruit, modelFor } from './recruits.ts'
@@ -69,6 +70,7 @@ export class HoldfastWorld {
   readonly crew: Crew
   /** Realism stage 15 (A2): soft contact shadows under everyone's feet. */
   readonly contacts = new FootContacts()
+  readonly fires: TownFires
   /** Who you play (Fogline's 'play as someone else'). */
   playing = 'You'
   private radioDay = 0
@@ -113,6 +115,7 @@ export class HoldfastWorld {
     this.fixedBoxes = buildBlockout(t, this.root, (p) => p.kind === 'fence')
     this.lights = new TownLights(app.stage, t, this.root, app.tier)
     setFleshTier(app.tier) // Realism stage 15 (A7): skin light per tier
+    this.fires = new TownFires(t, this.root, app.tier) // Realism stage 15 (B2)
     const hour = Number(new URLSearchParams(location.search).get('hour'))
     // C17: a loaded campaign starts at its dawn (the day was run and saved then); a new one at 09:00 on day 1
     this.save = start.save ?? newCampaign(Math.floor(Math.random() * 1e9), start.difficulty ?? 'hard')
@@ -231,6 +234,7 @@ export class HoldfastWorld {
 
   update(dt: number): void {
     if ((this.fleshT -= dt) <= 0) { this.fleshT = 0.5; this.flesh() } // Realism stage 15 (A7)
+    this.fires.update(dt, this.renderCamera, this.app.stage.scene.fog as THREE.FogExp2 | null) // Realism stage 15 (B2)
     this.time += dt
     if (this.time > 12 && !this.hud.hidden) this.hud.hidden = true // the controls hint, then out of the way
     this.clock += dt

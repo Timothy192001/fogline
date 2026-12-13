@@ -194,8 +194,9 @@ export class Post {
   private builtFor = ''
   private time = 0
   private floatGlow: boolean
-  /** The tuning numbers (handy from the browser console: fogline.post.tune.bloom = 1). */
-  readonly tune = POST
+  /** The tuning numbers (handy from the browser console: fogline.post.tune.bloom = 1). A game can give its own
+   *  copy for its own look (Realism stage 15: Holdfast); the WW1 game uses POST itself. */
+  tune: typeof POST = POST
   /** Set false to draw the plain frame (for comparisons). */
   enabled = true
   /** The world camera, needed for ambient occlusion (no camera = no AO). */
@@ -248,7 +249,7 @@ export class Post {
   /** Is ambient occlusion on for this frame? */
   get aoOn(): boolean {
     const t = this.tier()
-    return !!this.camera && POST.ao > 0 && this.renderer.capabilities.isWebGL2 && (t === 'high' || (t === 'medium' && POST.aoMedium))
+    return !!this.camera && this.tune.ao > 0 && this.renderer.capabilities.isWebGL2 && (t === 'high' || (t === 'medium' && this.tune.aoMedium))
   }
 
   /** Draw one frame. `draw` renders the world as usual; `overlay` (the gun, drawn over a cleared depth buffer)
@@ -270,8 +271,8 @@ export class Post {
     const calls2 = info.calls, tris2 = info.triangles
     // glow
     const mips = this.mips
-    this.prefilter.uniforms.uThreshold.value = POST.threshold
-    this.prefilter.uniforms.uKnee.value = POST.knee
+    this.prefilter.uniforms.uThreshold.value = this.tune.threshold
+    this.prefilter.uniforms.uKnee.value = this.tune.knee
     this.pass(this.prefilter, target.texture, mips[0], 1 / target.width, 1 / target.height)
     for (let i = 1; i < mips.length; i++) this.pass(this.down, mips[i - 1].texture, mips[i], 0.5 / mips[i - 1].width, 0.5 / mips[i - 1].height)
     r.autoClear = false
@@ -281,15 +282,15 @@ export class Post {
     const u = this.final.uniforms
     u.tScene.value = target.texture
     u.tBloom.value = mips[0].texture
-    u.uBloom.value = POST.bloom
-    u.uVignette.value = POST.vignette
-    u.uGrain.value = POST.grain
-    u.uGrade.value = POST.grade
+    u.uBloom.value = this.tune.bloom
+    u.uVignette.value = this.tune.vignette
+    u.uGrain.value = this.tune.grain
+    u.uGrade.value = this.tune.grade
     u.uTime.value = this.time
     u.uAspect.value = target.width / target.height
     u.uPx.value.set(1 / target.width, 1 / target.height)
-    u.uSharp.value = POST.sharpen
-    u.uContrast.value = POST.contrast
+    u.uSharp.value = this.tune.sharpen
+    u.uContrast.value = this.tune.contrast
     this.quad.material = this.final
     r.setRenderTarget(null)
     r.render(this.quad, this.cam)
@@ -311,7 +312,7 @@ export class Post {
     u.tDepth.value = target.depthTexture
     u.uTan.value.set(ty * cam.aspect, ty)
     u.uNear.value = cam.near; u.uFar.value = cam.far
-    u.uRadius.value = POST.aoRadius; u.uInt.value = POST.ao
+    u.uRadius.value = this.tune.aoRadius; u.uInt.value = this.tune.ao
     u.uRes.value.set(this.aoRT!.width, this.aoRT!.height)
     this.quad.material = m
     r.setRenderTarget(this.aoRT!); r.render(this.quad, this.cam)

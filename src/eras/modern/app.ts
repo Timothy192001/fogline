@@ -5,6 +5,7 @@ import { createStage, type Stage } from '../../engine/stage.ts'
 import { Input } from '../../engine/input.ts'
 import { settings } from '../../engine/settings.ts'
 import { setCheapShadows } from '../../engine/character.ts'
+import { Post, POST } from '../../engine/post.ts'
 import type { ModeHost } from '../../genre/placeholder.ts'
 import { HoldfastWorld } from './world.ts'
 import { HoldfastSound } from './soundui.ts'
@@ -24,8 +25,21 @@ export const HOW_TO_PLAY = [
 /** Tim: the difficulty a new campaign starts on (the card remembers the last pick while the page is open). */
 export const HOLDFAST_START = { difficulty: 'quiet' as Difficulty }
 
+/** Tim: Holdfast's night look (Realism stage 15, B1); anything left out is the WW1 game's (engine/post.ts POST). */
+export const HOLDFAST_POST: Partial<typeof POST> = {
+  threshold: 0.62, // lamps and fires glow sooner
+  bloom: 0.85,
+  vignette: 0.38,
+  grain: 0.03,
+  grade: 0.5, // shadows to cold blue-green, warm light kept
+  contrast: 0.32, // black blacks
+  sharpen: 0.3,
+}
+
 export class HoldfastApp {
   readonly stage: Stage
+  /** Realism stage 15 (B1): glow round fires and lamps, a blue-green night grade, black blacks, edge darkening. */
+  readonly post: Post
   readonly input: Input
   world: HoldfastWorld | null = null
   private card: HTMLElement
@@ -53,6 +67,8 @@ export class HoldfastApp {
     this.stage.renderer.shadowMap.enabled = this.tier !== 'low'
     this.stage.sun.castShadow = this.tier !== 'low'
     setCheapShadows(this.stage.renderer, this.tier !== 'high')
+    this.post = new Post(this.stage.renderer, () => this.tier)
+    this.post.tune = { ...POST, ...HOLDFAST_POST }
     this.card = document.createElement('div')
     this.card.className = 'overlay title'
     let store: Storage | null = null
@@ -123,13 +139,16 @@ export class HoldfastApp {
     const cam = this.stage.camera
     if (this.world) this.world.update(dt)
     else { cam.position.set(Math.sin(this.clock.elapsedTime * 0.05) * 20, 8, 30); cam.lookAt(0, 1, 0) }
-    this.stage.renderer.render(this.stage.scene, this.world?.renderCamera ?? cam)
+    const view = this.world?.renderCamera ?? cam
+    this.post.camera = (view as THREE.PerspectiveCamera).isPerspectiveCamera ? view as THREE.PerspectiveCamera : undefined
+    this.post.render(() => this.stage.renderer.render(this.stage.scene, view), dt)
     this.frameMs = performance.now() - t0
   }
 
   dispose(): void {
     this.leave()
     this.stage.renderer.setAnimationLoop(null)
+    this.post.dispose()
     removeEventListener('resize', this.onResize)
     this.card.remove()
   }
