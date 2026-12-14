@@ -87,6 +87,10 @@ export class Horde {
   maxAlive = 22
   /** Massive Swarm (rules/swarm.ts): hundreds a wave, from the front, the flanks and behind, all of maxAlive at once. */
   mass = false
+  /** Massive Swarm's great push (game/mass.ts): the crowd still out there (the wave isn't over till it's gone), and
+   *  `hold` stops new zombies coming while the fight is back on the reserve lines. */
+  more: (() => number) | null = null
+  hold = false
   /** Zombies put down by anyone (player and squad) this game. */
   killed = 0
   private loading = new Set<string>()
@@ -244,6 +248,33 @@ export class Horde {
     this.goals.delete(zb)
     this.behind.add(zb)
     return zb
+  }
+
+  /** Massive Swarm: one of the crowd close to you becomes a full zombie at (x, z), walking in (false: none free). */
+  admit(x: number, z: number): boolean {
+    if (this.aliveCount >= this.maxAlive) return false
+    const zb = this.take('shambler')
+    if (!zb) return false
+    zb.pack = null
+    this.goals.delete(zb); this.behind.delete(zb); this.inside.delete(zb); hops.delete(zb)
+    this.tracked.add(zb); this.left++
+    this.put(zb, x, z, 0)
+    if (this.barricades) { const i = pickBarricade(x, this.barricades.xs, Math.random()); if (i >= 0) this.goals.set(zb, { i, t: 0 }) }
+    return true
+  }
+
+  /** Massive Swarm: the fire trench has fallen; every zombie standing goes back into the crowd (mass.ts draws them as
+   *  cards from here): where they were, and they're gone from here. */
+  absorb(): { x: number; z: number; heading: number }[] {
+    const out: { x: number; z: number; heading: number }[] = []
+    for (const z of this.all) if (z.alive) {
+      out.push({ x: z.pos.x, z: z.pos.z, heading: z.heading })
+      z.alive = false; z.deadT = 999; z.c.root.visible = false; z.pack = null
+      hops.delete(z); climbs.delete(z)
+      if (this.tracked.delete(z)) this.left--
+    }
+    this.goals.clear(); this.behind.clear(); this.inside.clear(); this.howls.clear(); this.stalks.clear(); this.burst.clear(); this.blows.clear(); this.paths.clear()
+    return out
   }
 
   /** Last Stand (Step 56): clear the field and start a night's steady flow, as tough as wave `wave`. */
@@ -425,11 +456,11 @@ export class Horde {
       if (this.breakT <= 0) this.startWave()
     } else {
       this.spawnT -= dt
-      if (this.queue.length && this.spawnT <= 0 && this.aliveCount < (this.mass ? this.maxAlive : maxAliveFor(this.wave, this.maxAlive))) {
+      if (this.queue.length && !this.hold && this.spawnT <= 0 && this.aliveCount < (this.mass ? this.maxAlive : maxAliveFor(this.wave, this.maxAlive))) {
         this.spawnOne()
         this.spawnT = this.mass ? MASS_SWARM.gap : isBig(this.wave) ? WAVES.bigGap : WAVES.spawnGap[0] + Math.random() * (WAVES.spawnGap[1] - WAVES.spawnGap[0])
       }
-      if (!this.queue.length && this.aliveCount === 0 && !this.bossUp?.()) {
+      if (!this.queue.length && this.aliveCount === 0 && !this.bossUp?.() && !(this.more?.() ?? 0)) {
         this.inBreak = true
         this.breakT = WAVES.breakSec
         if (this.gasRound) this.nextGas = nextGasRound(this.wave, Math.random())

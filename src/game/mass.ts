@@ -1,0 +1,474 @@
+// Massive Swarm, the great push (rules/mass.ts has the numbers): thousands of the dead a wave, coming at hundreds of
+// men in four lines (the fire trench and three sandbag breastworks behind it), with machine guns and heavy guns on
+// every line and the artillery dropping shells into the crowd.
+//
+// - The crowd is data, drawn as camera-facing cards baked from the zombie models (genre/crowd.ts: one draw call
+//   however many). Near you, while the fire trench holds, they become full zombies (Horde.admit) so the fighting
+//   close in is the real thing.
+// - The men on the lines are cards too (baked from the soldier models, rifles up), firing by the odds; tracers and
+//   muzzle flashes are drawn for them (two more draws). The guns nobody mans sweep and fire on their own.
+// - Your shots, rifle or gun, go through the crowd too (combat.ts calls shoot()).
+// - Enough of them get into a line and it falls: its men are lost, some reach the next line, and you're moved back
+//   to it (game.ts). Lose the last line and the battle's over.
+import * as THREE from 'three'
+import { Tracker } from '../genre/track.ts'
+import { bakeCrowd, FarCrowd } from '../genre/crowd.ts'
+import { makeMember, type Member } from '../genre/crowdrules.ts'
+import { loadCharacter, type Character } from '../engine/character.ts'
+import type { Body } from '../engine/body.ts'
+import { rifleReady } from './poses.ts'
+import { buildGun } from './guns.ts'
+import type { MountedGun } from './emplacement.ts'
+import { T, groundAt, sandbagFarGeometry } from './map.ts'
+import { MASS, crowdSize, menHit, rayBody, nextLine, manX, type MassLine } from './rules/mass.ts'
+
+/** Tim: the card bodies, the cards' brightness by day and at night, the most tracers and flashes at once, the share of
+ *  riflemen's shots drawn as tracers, and the breastworks (bag rows deep, layers, bag scale). */
+export const MASS_LOOK = {
+  dead: ['rb_zombie', 'zombie_thin', 'rb_zombie_2', 'zombie_helmet'],
+  men: ['rb_soldier', 'soldier_1', 'rb_soldier_2', 'soldier_3'],
+  light: { day: 1.0, night: 0.42 },
+  tracers: 360, flashes: 260, tracerShare: 0.35, tracerSpeed: 420, tracerLen: 5,
+  berm: { rows: 2, layers: 6, scale: [0.95, 1.45, 1.5] as [number, number, number] },
+}
+
+type Dead = Member & { y: number; dying: number; yAt: number }
+type Man = Member & { y: number; line: number; alive: boolean; dying: number }
+
+export interface MassHooks {
+  scene: THREE.Scene
+  renderer: THREE.WebGLRenderer
+  camera: THREE.Camera
+  tier: 'low' | 'medium' | 'high'
+  day: boolean
+  burlap: THREE.Material
+  /** Where you are, and whether you're on a gun (the crowd bites you when it gets to you). */
+  player: () => THREE.Vector3
+  hurt: (dmg: number) => void
+  /** Make one a full zombie at (x, z) (Horde.admit); and take every full zombie back into the crowd (Horde.absorb). */
+  admit: (x: number, z: number) => boolean
+  absorb: () => { x: number; z: number; heading: number }[]
+  /** A shell landing (sound, light, earth), a distant shot (sound), dust and blood where one falls close by. */
+  shell: (at: THREE.Vector3) => void
+  shot: (at: THREE.Vector3, mg: boolean) => void
+  puff: (at: THREE.Vector3) => void
+  /** The line `from` fell; `to` is the line to fall back to (-1: none left, the battle's lost). */
+  fell: (from: number, to: number) => void
+  /** Solid boxes for the breastworks (the map's walkable boxes). */
+  boxes: { minX: number; maxX: number; minZ: number; maxZ: number; top: number }[]
+}
+
+const rnd = Math.random
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3()
+
+export class MassBattle {
+  readonly root = new THREE.Group()
+  /** The guns on each line (game.ts builds them with the emplacements: massGuns). */
+  readonly guns: MountedGun[][]
+  /** The line being held (index into MASS.lines). */
+  active = 0
+  /** How many have got into the line being held. */
+  inside = 0
+  /** Still to come out of the fog this wave. */
+  waiting = 0
+  readonly field: Dead[] = []
+  readonly men: Man[] = []
+  ready = false
+  /** Killed this wave: by you, by the line. */
+  kills = { you: 0, line: 0 }
+  manned: MountedGun | null = null
+
+  private t = new Tracker()
+  private deadCards: FarCrowd | null = null
+  private menCards: FarCrowd | null = null
+  private release = 0
+  private menShots = 0
+  private gunShots = new Map<MountedGun, number>()
+  private shellT = 5
+  private frame = 0
+  private biteK = 0
+  private tracer: { mesh: THREE.LineSegments; a: Float32Array; live: { ax: number; ay: number; az: number; dx: number; dy: number; dz: number; len: number; s: number }[] }
+  private flash: { pts: THREE.Points; a: Float32Array; live: { x: number; y: number; z: number; t: number }[] }
+
+  constructor(private h: MassHooks, guns: MountedGun[][]) {
+    this.guns = guns
+    h.scene.add(this.root)
+    this.root.name = 'mass'
+    // the breastworks
+    for (const L of MASS.lines) if (L.berm) this.root.add(this.berm(L))
+    // tracers and muzzle flashes
+    {
+      const n = MASS_LOOK.tracers, a = new Float32Array(n * 6)
+      const g = this.t.track(new THREE.BufferGeometry())
+      g.setAttribute('position', new THREE.BufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage))
+      g.setDrawRange(0, 0)
+      const m = this.t.track(new THREE.LineBasicMaterial({ color: 0xffc46a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }))
+      const mesh = new THREE.LineSegments(g, m)
+      mesh.frustumCulled = false
+      this.root.add(mesh)
+      this.tracer = { mesh, a, live: [] }
+    }
+    {
+      const n = MASS_LOOK.flashes, a = new Float32Array(n * 3)
+      const g = this.t.track(new THREE.BufferGeometry())
+      g.setAttribute('position', new THREE.BufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage))
+      g.setDrawRange(0, 0)
+      const c = document.createElement('canvas'); c.width = c.height = 32
+      const x = c.getContext('2d')!
+      const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16)
+      gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.35, 'rgba(255,170,70,0.8)'); gr.addColorStop(1, 'rgba(255,120,30,0)')
+      x.fillStyle = gr; x.fillRect(0, 0, 32, 32)
+      const tex = this.t.track(new THREE.CanvasTexture(c))
+      const m = this.t.track(new THREE.PointsMaterial({ size: 0.55, map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }))
+      const pts = new THREE.Points(g, m)
+      pts.frustumCulled = false
+      this.root.add(pts)
+      this.flash = { pts, a, live: [] }
+    }
+  }
+
+  /** Load and bake the card bodies (a few seconds); the men take their places. */
+  async load(): Promise<void> {
+    const load = (id: string) => loadCharacter(`./models/${id}.json`, { lod: true })
+    const [dead, men] = await Promise.all([Promise.all(MASS_LOOK.dead.map(load)), Promise.all(MASS_LOOK.men.map(load))])
+    const r = this.h.renderer
+    this.deadCards = new FarCrowd(this.t, bakeCrowd(this.t, r, dead), MASS.field.high)
+    const rifles = new Map<number, THREE.Object3D>()
+    const aim = new THREE.Vector3(0, 0.04, 1)
+    this.menCards = new FarCrowd(this.t, bakeCrowd(this.t, r, men, 8, {
+      clip: 'Idle_Loop',
+      pose: (body: Body, _p: number, vi: number, c: Character) => {
+        c.root.rotation.y = 0; c.root.updateMatrixWorld(true)
+        rifleReady(body, aim, 1)
+        c.root.updateMatrixWorld(true)
+        let rf = rifles.get(vi)
+        if (!rf) { rf = buildGun('rifle', { lite: true }).root; rifles.set(vi, rf) }
+        const hr = c.bones.get('hand_r'), hl = c.bones.get('hand_l')
+        if (hr && hl) {
+          const a = hr.getWorldPosition(v1), b = hl.getWorldPosition(v2), d = b.sub(a).normalize()
+          rf.position.copy(a).addScaledVector(d, -0.08)
+          rf.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), d)
+        }
+        if (rf.parent !== c.root) c.root.add(rf)
+      },
+    }), MASS.lines.reduce((s, L) => s + L.men, 0) + 40)
+    for (const c of [...dead, ...men]) this.t.track(c.root)
+    this.root.add(this.deadCards.mesh, this.menCards.mesh)
+    this.placeMen()
+    this.tint()
+    this.ready = true
+  }
+
+  /** The men at their places on every line, all alive (a new battle, or the line retaken between waves). */
+  placeMen(): void {
+    this.men.length = 0
+    MASS.lines.forEach((L, i) => {
+      const keep = [...L.guns, ...L.heavy, ...(i === 0 ? [-8.8, 8.8, -30.8, 30.8, ...T.ladders, ...T.over, 0, 2.2, -2.2] : [0])]
+      for (let k = 0; k < L.men; k++) {
+        const x = manX(L, k, L.men, keep) + (rnd() - 0.5) * 0.3
+        const z = L.stand + (rnd() - 0.5) * 0.15
+        const m = makeMember(x, z, x, z - 1, 0, rnd) as Man
+        m.heading = Math.PI + (rnd() - 0.5) * 0.25
+        m.y = i === 0 ? T.step : groundAt(x, z)
+        m.line = i; m.alive = true; m.dying = -1
+        this.men.push(m)
+      }
+    })
+    this.active = 0
+    this.inside = 0
+  }
+
+  /** A new wave: n's crowd waits in the fog. */
+  startWave(n: number): void {
+    this.waiting = crowdSize(n)
+    this.kills = { you: 0, line: 0 }
+  }
+
+  /** Still to kill this wave (waiting in the fog, and walking). */
+  remaining(): number {
+    let n = this.waiting
+    for (const d of this.field) if (d.dying < 0) n++
+    return n
+  }
+
+  /** The cards' brightness follows day and night. */
+  private tint(): void {
+    const k = this.h.day ? MASS_LOOK.light.day : MASS_LOOK.light.night
+    for (const [fc, b] of [[this.deadCards, 1.15], [this.menCards, 1.6]] as const) if (fc) ((fc.mesh.material as THREE.MeshBasicMaterial).color.setHex(0x8a8c94).multiplyScalar(k * b))
+  }
+
+  /** Your shot through the crowd: kills up to pen + 1 along it (combat.ts). */
+  shoot(o: THREE.Vector3, dir: THREE.Vector3, range: number, pen: number): number {
+    const hits: { t: number; d: Dead }[] = []
+    const n = pen + 1
+    for (const d of this.field) {
+      if (d.dying >= 0) continue
+      const t = rayBody(o.x, o.y, o.z, dir.x, dir.y, dir.z, d.x, d.y, d.z, range)
+      if (t < 0) continue
+      if (hits.length < n) { hits.push({ t, d }); hits.sort((a, b) => a.t - b.t) } else if (t < hits[n - 1].t) { hits[n - 1] = { t, d }; hits.sort((a, b) => a.t - b.t) }
+    }
+    for (const h of hits) { this.kill(h.d, true); if (h.t < 60) this.h.puff(v1.set(h.d.x, h.d.y + 1.2, h.d.z)) }
+    return hits.length
+  }
+
+  private kill(d: Dead, you: boolean): void {
+    if (d.dying >= 0) return
+    d.dying = 0
+    if (you) this.kills.you++; else this.kills.line++
+  }
+
+  private line(): MassLine { return MASS.lines[this.active] }
+
+  private menOn(i: number): number {
+    let n = 0
+    for (const m of this.men) if (m.alive && m.line === i) n++
+    return n
+  }
+
+  private randomTarget(maxD: number, fromZ: number): Dead | null {
+    const f = this.field
+    for (let k = 0; k < 6 && f.length; k++) {
+      const d = f[(rnd() * f.length) | 0]
+      if (d.dying < 0 && fromZ - d.z < maxD && fromZ - d.z > 2) return d
+    }
+    return null
+  }
+
+  private addTracer(ax: number, ay: number, az: number, bx: number, by: number, bz: number): void {
+    const tr = this.tracer.live
+    if (tr.length >= MASS_LOOK.tracers) return
+    const dx = bx - ax, dy = by - ay, dz = bz - az, len = Math.hypot(dx, dy, dz) || 1
+    tr.push({ ax, ay, az, dx: dx / len, dy: dy / len, dz: dz / len, len, s: 0 })
+  }
+
+  private addFlash(x: number, y: number, z: number): void {
+    if (this.flash.live.length < MASS_LOOK.flashes) this.flash.live.push({ x, y, z, t: 0.05 })
+  }
+
+  update(dt: number): void {
+    if (!this.ready) return
+    this.frame++
+    const L = this.line(), P = this.h.player(), cap = MASS.field[this.h.tier]
+    // ---- out of the fog
+    this.release += MASS.releasePerSec * dt
+    while (this.release >= 1 && this.waiting > 0 && this.field.length < cap) {
+      this.release--
+      this.waiting--
+      const x = MASS.from.x[0] + rnd() * (MASS.from.x[1] - MASS.from.x[0])
+      const z = Math.max(L.z, 0) + MASS.from.z[0] + rnd() * (MASS.from.z[1] - MASS.from.z[0])
+      const d = makeMember(x, z, x, L.z, MASS.speed[0] + rnd() * (MASS.speed[1] - MASS.speed[0]), rnd) as Dead
+      d.y = groundAt(x, z); d.yAt = 0; d.dying = -1
+      this.field.push(d)
+    }
+    if (this.waiting <= 0) this.release = 0
+    // ---- walk in; into the line; on to you
+    let admitted = 0
+    const near2 = MASS.near * MASS.near
+    for (let i = this.field.length - 1; i >= 0; i--) {
+      const d = this.field[i]
+      if (d.dying >= 0) {
+        d.dying += dt
+        d.card = Math.max(0, 1 - d.dying * 3)
+        if (d.card <= 0) { this.field[i] = this.field[this.field.length - 1]; this.field.pop() }
+        continue
+      }
+      const px = P.x - d.x, pz = P.z - d.z, pd2 = px * px + pz * pz
+      let tx = Math.min(Math.max(d.x, L.x0 + 1), L.x1 - 1), tz = L.z
+      if (pd2 < 64) { tx = P.x; tz = P.z } // close: they come for you
+      const dx = tx - d.x, dz = tz - d.z, dl = Math.hypot(dx, dz)
+      if (pd2 < MASS.bite * MASS.bite) this.biteK += dt
+      else if (dl > 0.05) {
+        const s = Math.min(dl, d.speed * dt)
+        d.x += dx / dl * s; d.z += dz / dl * s
+        const want = Math.atan2(dx, dz)
+        d.heading += Math.atan2(Math.sin(want - d.heading), Math.cos(want - d.heading)) * Math.min(1, dt * 4)
+      }
+      if ((d.yAt += dt) > 0.25) { d.yAt = rnd() * 0.05; d.y = groundAt(d.x, d.z) }
+      // the fire trench holding: close to you they become full zombies
+      if (this.active === 0 && admitted < 2 && pd2 < near2 && d.z < T.front - 4 && this.h.admit(d.x, d.z)) {
+        admitted++
+        this.field[i] = this.field[this.field.length - 1]; this.field.pop()
+        continue
+      }
+      // into the line
+      if (d.z >= L.z - 0.4 && pd2 >= 64) {
+        this.inside++
+        if (rnd() < MASS.killsMan) this.loseMan(this.active)
+        this.field[i] = this.field[this.field.length - 1]; this.field.pop()
+      }
+    }
+    if (this.biteK > 0) { this.h.hurt(MASS.dps * this.biteK); this.biteK = 0 }
+    // ---- the line fires
+    const menNow = this.menOn(this.active)
+    this.menShots += menNow * dt / ((MASS.men.every[0] + MASS.men.every[1]) / 2)
+    const camZ = this.h.camera.position
+    while (this.menShots >= 1) {
+      this.menShots--
+      const d = this.randomTarget(MASS.men.range, L.z)
+      if (!d) continue
+      const shooter = this.pickMan(this.active)
+      if (!shooter) break
+      const hit = rnd() < menHit(L.z - d.z)
+      if (hit) this.kill(d, false)
+      const sy = shooter.y + 1.45
+      if (rnd() < MASS_LOOK.tracerShare) this.addTracer(shooter.x, sy, shooter.z - 0.6, d.x + (hit ? 0 : (rnd() - 0.5) * 3), d.y + 1.1, d.z)
+      this.addFlash(shooter.x, sy, shooter.z - 0.7)
+      if (rnd() < 0.08 && Math.hypot(shooter.x - camZ.x, shooter.z - camZ.z) < 60) this.h.shot(v1.set(shooter.x, sy, shooter.z), false)
+    }
+    // ---- the guns nobody mans
+    for (const g of this.guns[this.active]) {
+      if (g === this.manned || !g.root.visible) continue
+      const G = g.heavy ? MASS.heavyGun : MASS.gun
+      let s = (this.gunShots.get(g) ?? rnd()) + G.rate * dt
+      let target: Dead | null = null
+      while (s >= 1) {
+        s--
+        target = target && target.dying < 0 && rnd() < 0.7 ? target : this.randomTarget(G.range, g.pivot.z)
+        if (!target) break
+        const ax = target.x - g.pivot.x, az = target.z - g.pivot.z
+        g.aimAt(Math.atan2(-ax, -az), Math.atan2(target.y + 1 - g.pivot.y, Math.hypot(ax, az)))
+        const m = g.muzzle(v2)
+        const hit = rnd() < G.hit
+        if (hit) {
+          this.kill(target, false)
+          if (g.heavy) for (let k = 0; k < MASS.heavyGun.through; k++) { const o = this.near(target.x, target.z, 3); if (o) this.kill(o, false) }
+        }
+        this.addTracer(m.x, m.y, m.z, target.x + (hit ? 0 : (rnd() - 0.5) * 4), target.y + 1, target.z)
+        this.addFlash(m.x, m.y, m.z)
+        if (rnd() < 0.15 && Math.hypot(m.x - camZ.x, m.z - camZ.z) < 80) this.h.shot(m, true)
+      }
+      this.gunShots.set(g, s)
+    }
+    // ---- the artillery
+    if ((this.shellT -= dt) <= 0) {
+      this.shellT = MASS.shells.every[0] + rnd() * (MASS.shells.every[1] - MASS.shells.every[0])
+      const d = this.randomTarget(400, L.z - MASS.shells.ahead)
+      if (d) {
+        const at = new THREE.Vector3(d.x, d.y, d.z), r2 = MASS.shells.r * MASS.shells.r
+        for (const o of this.field) if (o.dying < 0 && (o.x - at.x) ** 2 + (o.z - at.z) ** 2 < r2 && rnd() < MASS.shells.kill) this.kill(o, false)
+        this.h.shell(at)
+      }
+    }
+    // ---- the line holds, or falls
+    if (menNow > 0) this.inside = Math.max(0, this.inside - MASS.clear * dt)
+    if (this.inside >= MASS.overrun || menNow === 0) this.fall()
+    // ---- dying men; the ones right by the camera not drawn (a card that close looks flat)
+    const cp = this.h.camera.position
+    for (const m of this.men) {
+      if (m.dying >= 0) { m.dying += dt; m.card = Math.max(0, 1 - m.dying * 2) } else m.card = (m.x - cp.x) ** 2 + (m.z - cp.z) ** 2 < 16 ? 0 : 1
+    }
+    this.draw(dt)
+  }
+
+  /** One of the crowd within r m of (x, z), standing (or null). */
+  private near(x: number, z: number, r: number): Dead | null {
+    const f = this.field, r2 = r * r
+    for (let k = 0; k < 24 && f.length; k++) { const d = f[(rnd() * f.length) | 0]; if (d.dying < 0 && (d.x - x) ** 2 + (d.z - z) ** 2 < r2) return d }
+    return null
+  }
+
+  private pickMan(i: number): Man | null {
+    for (let k = 0; k < 8; k++) { const m = this.men[(rnd() * this.men.length) | 0]; if (m.alive && m.line === i) return m }
+    for (const m of this.men) if (m.alive && m.line === i) return m
+    return null
+  }
+
+  private loseMan(i: number): void {
+    const m = this.pickMan(i)
+    if (m) { m.alive = false; m.dying = 0 }
+  }
+
+  /** The line falls: its men are lost, some get back to the next, the crowd walks on. */
+  private fall(): void {
+    const from = this.active, to = nextLine(from)
+    const back = Math.round(this.menOn(from) * MASS.fallBack)
+    for (const m of this.men) if (m.line === from && m.alive) { m.alive = false; m.dying = 0 }
+    this.inside = 0
+    if (to < 0) { this.h.fell(from, -1); return }
+    // the ones who made it back fill the next line's empty places, and stand in the gaps beside its men
+    let add = back
+    const L = MASS.lines[to]
+    for (let k = 0; k < add && k < 40; k++) {
+      const x = L.x0 + 2 + rnd() * (L.x1 - L.x0 - 4), z = L.stand + 0.3
+      const m = makeMember(x, z, x, z - 1, 0, rnd) as Man
+      m.heading = Math.PI; m.y = groundAt(x, z); m.line = to; m.alive = true; m.dying = -1
+      this.men.push(m)
+    }
+    add = 0
+    this.active = to
+    // the full zombies in the fallen line walk on with the crowd
+    for (const a of this.h.absorb()) {
+      const d = makeMember(a.x, a.z, a.x, MASS.lines[to].z, MASS.speed[0] + rnd() * (MASS.speed[1] - MASS.speed[0]), rnd) as Dead
+      d.heading = a.heading; d.y = groundAt(a.x, a.z); d.yAt = 0; d.dying = -1
+      this.field.push(d)
+    }
+    this.h.fell(from, to)
+  }
+
+  private draw(dt: number): void {
+    this.deadCards!.update(dt)
+    this.deadCards!.sync(this.field, (_x, _z, m) => (m as Dead).y)
+    this.menCards!.sync(this.men, (_x, _z, m) => (m as Man).y)
+    // tracers: a short streak running along each path
+    const tr = this.tracer, sp = MASS_LOOK.tracerSpeed * dt, ln = MASS_LOOK.tracerLen
+    let n = 0
+    for (let i = tr.live.length - 1; i >= 0; i--) {
+      const t = tr.live[i]
+      t.s += sp
+      if (t.s > t.len) { tr.live[i] = tr.live[tr.live.length - 1]; tr.live.pop(); continue }
+      const s1 = Math.min(t.len, t.s + ln), a = tr.a, o = n * 6
+      a[o] = t.ax + t.dx * t.s; a[o + 1] = t.ay + t.dy * t.s; a[o + 2] = t.az + t.dz * t.s
+      a[o + 3] = t.ax + t.dx * s1; a[o + 4] = t.ay + t.dy * s1; a[o + 5] = t.az + t.dz * s1
+      n++
+    }
+    tr.mesh.geometry.setDrawRange(0, n * 2)
+    ;(tr.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+    const fl = this.flash
+    let k = 0
+    for (let i = fl.live.length - 1; i >= 0; i--) {
+      const f = fl.live[i]
+      if ((f.t -= dt) <= 0) { fl.live[i] = fl.live[fl.live.length - 1]; fl.live.pop(); continue }
+      fl.a[k * 3] = f.x; fl.a[k * 3 + 1] = f.y; fl.a[k * 3 + 2] = f.z
+      k++
+    }
+    fl.pts.geometry.setDrawRange(0, k)
+    ;(fl.pts.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+  }
+
+  /** Between waves: the line is retaken, every place filled again. */
+  retake(): void {
+    this.field.length = 0
+    this.waiting = 0
+    this.placeMen()
+  }
+
+  /** A sandbag breastwork along a reserve line: rows of bags on the open ground, and solid for walking. */
+  private berm(L: MassLine): THREE.InstancedMesh {
+    const B = MASS_LOOK.berm, geo = sandbagFarGeometry()
+    const bagW = 0.6 * B.scale[0], bagH = 0.13 * B.scale[1], bagD = 0.3 * B.scale[2]
+    const ms: THREE.Matrix4[] = []
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler()
+    for (let l = 0; l < B.layers; l++) for (let r = 0; r < B.rows; r++) {
+      const z = L.z + bagD * (r + 0.5) + l * 0.04
+      for (let x = L.x0 + (l % 2) * bagW / 2; x < L.x1; x += bagW * 0.98) {
+        p.set(x + (rnd() - 0.5) * 0.06, groundAt(x, z) + bagH * (l + 0.5) - 0.02, z + (rnd() - 0.5) * 0.06)
+        q.setFromEuler(e.set((rnd() - 0.5) * 0.22, (rnd() - 0.5) * 0.35, (rnd() - 0.5) * 0.2))
+        s.set(B.scale[0] * (0.95 + rnd() * 0.1), B.scale[1] * (0.9 + rnd() * 0.2), B.scale[2])
+        ms.push(m4.compose(p, q, s).clone())
+      }
+    }
+    const im = new THREE.InstancedMesh(this.t.track(geo), this.h.burlap, ms.length)
+    const col = new THREE.Color()
+    ms.forEach((m, i) => { im.setMatrixAt(i, m); im.setColorAt(i, col.setScalar(0.7 + rnd() * 0.45)) }) // no two bags the same shade
+    im.computeBoundingSphere(); im.computeBoundingBox()
+    im.receiveShadow = true
+    im.name = 'mass-berm'
+    // solid: 4 m pieces (the ground rises and falls along it)
+    const top = bagH * B.layers
+    for (let x = L.x0; x < L.x1; x += 4) {
+      const g = Math.max(groundAt(x, L.z), groundAt(x + 4, L.z), groundAt(x + 2, L.z + 0.5))
+      this.h.boxes.push({ minX: x, maxX: Math.min(L.x1, x + 4), minZ: L.z, maxZ: L.z + bagD * B.rows, top: g + top })
+    }
+    return im
+  }
+}

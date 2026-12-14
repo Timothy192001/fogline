@@ -39,7 +39,7 @@ import { Horde, type Defender } from './waves.ts'
 import { Squad, modelOf } from './squad.ts'
 import { Soundscape } from './soundscape.ts'
 import { fitFov } from '../engine/orient.ts'
-import { Emplacements, HMG, MG_TUNE, MountedGun } from './emplacement.ts'
+import { Emplacements, MG_TUNE, MountedGun } from './emplacement.ts'
 import { DefenceScene } from './defences.ts'
 import { RaidSites } from './raidsites.ts'
 import { NestScene } from './nests.ts'
@@ -70,6 +70,8 @@ import { STAMINA } from './stamina.ts'
 import { DOWN, PLAYER } from './rules/player.ts'
 import { WAVES } from './rules/waves.ts'
 import { MASS_SWARM } from './rules/swarm.ts'
+import { MASS } from './rules/mass.ts'
+import type { MassBattle, MassHooks } from './mass.ts'
 
 export { DOWN } from './rules/player.ts'
 /** Settings > Daylight: the field's fog by day (the night's is 0.011): a misty day, but you can see them coming. */
@@ -498,6 +500,13 @@ export class Game {
   /** Massive Swarm (rules/swarm.ts): Hold the Line with hundreds a wave from every side, and two more heavy guns. */
   private massSwarm = false
   private swarmGuns: MountedGun[] = []
+  /** The great push (mass.ts): the crowd of thousands, the men on four lines, the reserve lines' guns. */
+  private mass: MassBattle | null = null
+  private massBoxes: { minX: number; maxX: number; minZ: number; maxZ: number; top: number }[] = []
+  private massWave = 0
+  /** Each line's guns (MASS.lines), built hidden at load so they're in the emplacements; line 0 has the fire trench's. */
+  private massGuns: MountedGun[][] = []
+  private massHooks: MassHooks | null = null
 
   /** Straight into wave `n`: the waves before it count as come and gone, and you have the guns and Pay of a man who
    *  held them (HOLD_START). */
@@ -508,6 +517,71 @@ export class Game {
     this.wallet.earn(HOLD_START.payPerWave * (n - 1), 'start')
     this.combat.hud.setPay(this.wallet.pay)
     this.combat.hud.banner(`Wave ${n}`, 'Starting late: every gun you would have bought is in the racks', 4)
+  }
+
+  /** Massive Swarm's great push on or off (the start of every game). */
+  private massOn(on: boolean): void {
+    for (const gs of this.massGuns) for (const g of gs) if (!this.swarmGuns.includes(g) && g !== this.mgs.guns[0] && g !== this.mgs.guns[1]) g.root.visible = on
+    this.horde.hold = false
+    this.massWave = 0
+    const m = this.mass
+    if (!m) {
+      if (on && this.massHooks) { const hooks = this.massHooks; this.massHooks = null; void import('./mass.ts').then(async ({ MassBattle }) => { this.mass = new MassBattle(hooks, this.massGuns); await this.mass.load(); this.massOn(this.massSwarm) }).catch((e) => console.warn('mass', e)) }
+      this.combat.crowd = null; this.horde.more = null
+      return
+    }
+    m.root.visible = on
+    const w = this.map.walk.boxes
+    for (const b of this.massBoxes) { const i = w.indexOf(b as never); if (i >= 0) w.splice(i, 1) }
+    if (on) w.push(...(this.massBoxes as never[]))
+    this.combat.crowd = on ? (o, dir, range, pen) => m.shoot(o, dir, range, pen) : null
+    this.horde.more = on ? () => m.remaining() : null
+    if (on) m.retake()
+    if (on && !this.horde.inBreak) { this.massWave = this.horde.wave; m.startWave(this.horde.wave) } // loaded mid-wave: its crowd comes now
+  }
+
+  /** Each frame of the great push: a new wave's crowd, the battle, new zombies held back while the reserve lines fight. */
+  private massUpdate(dt: number): void {
+    const m = this.mass
+    if (!m || !this.massSwarm) return
+    const h = this.horde
+    if (!h.inBreak && h.wave !== this.massWave) { this.massWave = h.wave; m.startWave(h.wave) }
+    if (h.inBreak && m.active > 0) { // between waves: the line is retaken, and you go back up to it
+      m.retake()
+      if (this.mgs.manned) this.dismount()
+      this.player.pos.set(1.1, T.step, T.front + 0.36); this.player.yaw = 0; this.player.pitch = 0
+      this.combat.hud.banner('The line is retaken', 'Fresh men have come up into every line. Back to the fire trench', 4)
+    }
+    m.manned = this.mgs.manned
+    h.hold = m.active > 0
+    // a fallen line's guns and men are gone (and not drawn)
+    this.massGuns.forEach((gs, i) => { for (const g of gs) g.root.visible = i >= m.active || g === this.mgs.manned })
+    for (const s of this.squad.men) s.c.root.visible = m.active === 0 && s.alive
+    m.update(dt)
+  }
+
+  /** The great push: a line has fallen. Back to the next (you're moved there), or the battle's lost. */
+  private massFell(from: number, to: number): void {
+    const hud = this.combat.hud, L = MASS.lines
+    if (to < 0) {
+      hud.banner('The last line is overrun', 'There is nowhere left to fall back to', 4)
+      setTimeout(() => { if (!this.over) this.gameOver() }, 3000)
+      return
+    }
+    hud.banner(`${L[from].name[0].toUpperCase()}${L[from].name.slice(1)} is overrun!`, `Fall back to ${L[to].name}. The men who got out are with you`, 4)
+    this.squad.say('wire')
+    setTimeout(() => {
+      if (this.over || !this.mass || this.mass.active !== to) return
+      if (this.mgs.manned) this.dismount()
+      const P = this.player.pos, line = L[to]
+      if (P.z > line.z + 0.5) return // already back there
+      const heavy = this.mass.guns[to].filter((g) => g.heavy).sort((a, b) => Math.abs(a.seat.x - P.x) - Math.abs(b.seat.x - P.x))[0]
+      const x = heavy ? heavy.seat.x + 1.3 : 0
+      P.set(x, groundAt(x, line.stand), line.stand)
+      this.player.yaw = 0; this.player.pitch = 0
+      this.combat.vm.resupply()
+      hud.banner(`${line.name[0].toUpperCase()}${line.name.slice(1)}`, 'Ammunition topped up. The heavy gun beside you is yours', 3)
+    }, 2200)
   }
 
   /** Massive Swarm: the whole line open, the guns and Pay of a man who held at least MASS_SWARM.kitWave waves. */
@@ -586,6 +660,7 @@ export class Game {
     this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
     if (mode === 'stand') this.beginCampaign(resume)
+    this.massOn(this.massSwarm)
     if (this.massSwarm) this.swarmStart()
     else if (this.startWave > 1) this.lateWave(this.startWave)
     if (mode !== 'endure') this.medalKeeper.newGame(mode, mode === 'stand' && this.campaign ? this.campaign.night - 1 : 0, !resume) // Step 86 (genre lane: Endure's medals come in Phase D)
@@ -1265,6 +1340,25 @@ export class Game {
     { const k = DEFENCES.sockets.find((q) => !q.field)! // Step 80: the third gun, shown when placed
       this.defGun = new MountedGun(st.scene, k.x); this.defGun.root.visible = false; this.mgs.guns.push(this.defGun) }
     this.swarmGuns = MASS_SWARM.extraGuns.map((x) => { const g = new MountedGun(st.scene, x); g.root.visible = false; this.mgs.guns.push(g); return g }) // Massive Swarm's extra guns
+    this.massHooks = { // Massive Swarm's great push (mass.ts, loaded when it first starts)
+      scene: st.scene, renderer: st.renderer, camera: st.camera, day: settings.daylight, burlap: this.map.mats.burlap, boxes: this.massBoxes,
+      tier: this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high',
+      player: () => this.player.pos,
+      hurt: (dmg) => { if (!this.over && !this.downed) this.hurt(dmg) },
+      admit: (x, z) => this.horde.admit(x, z),
+      absorb: () => this.horde.absorb(),
+      shell: (at) => { const d = at.distanceTo(this.stage.camera.position); this.sound.strike(at, Math.max(0.3, 1 - d / 70), d, (k) => { this.player.shake(k); this.squad.blast(k) }) },
+      shot: (at, mg) => this.audio.play(mg ? 'mg' : 'rifle', { at, ref: 25, volume: 0.4, group: 'ambience', reverb: 0.4 }),
+      puff: (at) => this.combat.puffs.burst(at, new THREE.Vector3(0, 1, 0), { count: 3, speed: 1.5, spread: 0.8, size: [0.08, 0.5], life: 0.9, alpha: 0.4, color: 0x5a1c14, drag: 3, grav: -2 }),
+      fell: (from, to) => this.massFell(from, to),
+    }
+    this.massGuns = MASS.lines.map(() => [])
+    MASS.lines.forEach((L, i) => {
+      const put = (x: number, heavy: boolean) => { const g = L.berm ? new MountedGun(st.scene, x, { z: L.z + 1, y: groundAt(x, L.stand), heavy }) : new MountedGun(st.scene, x, { z: T.front, y: T.step, heavy }); g.root.visible = false; g.root.traverse((o) => { o.castShadow = false }); this.mgs.guns.push(g); this.massGuns[i].push(g) }
+      for (const x of L.guns) put(x, false)
+      for (const x of L.heavy) put(x, true)
+    })
+    this.massGuns[0].push(this.mgs.guns[0], this.mgs.guns[1], ...this.swarmGuns)
     this.pickups = new Pickups(st.scene, this.audio) // Sound chat: guns and ammo lying in the trench (pickups.ts)
     this.third = new ThirdPerson(st.scene, this.world, this.player)
     this.barricades = new BarricadeLine(st.scene, this.map, this.audio)
@@ -1583,11 +1677,11 @@ export class Game {
       this.mountT += dt
       mg.aimAt(mg.yaw - c.lookYaw, mg.pitch - c.lookPitch)
       this.player.aiming = c.aim
-      mg.placeCamera(this.stage.camera, fitFov(c.aim ? HMG.adsFov : 55, this.stage.camera.aspect))
+      mg.placeCamera(this.stage.camera, fitFov(c.aim ? mg.def.adsFov : 55, this.stage.camera.aspect))
       const rounds = mg.update(dt, c.fire)
       const at = new THREE.Vector3()
       const wasHot = mg.overheated
-      for (let i = 0; i < rounds; i++) { cb.fireMounted(HMG, mg.muzzle(at)); this.sound.hmg(at); mg.recoil() }
+      for (let i = 0; i < rounds; i++) { cb.fireMounted(mg.def, mg.muzzle(at)); this.sound.hmg(at); mg.recoil() }
       if (mg.overheated && !wasHot) this.sound.hmgJam()
       // a hot water jacket steams
       if (mg.heat > 0.55 && Math.random() < dt * 10 * mg.heat) cb.puffs.burst(mg.jacket(at), new THREE.Vector3(0, 1, 0), { count: 1, speed: 0.5, spread: 0.6, size: [0.06, 0.45], life: 1.8, alpha: 0.14, color: 0xcfd3d2, drag: 1.5, grav: 0.7 })
@@ -1685,7 +1779,7 @@ export class Game {
     vm.winded = this.stamina.winded
     vm.moving = Math.min(1, this.player.speed / 3)
     vm.stride = this.player.stride
-    if (this.mgs.manned) this.mgs.manned.placeCamera(this.stage.camera, fitFov(this.player.aiming ? HMG.adsFov : 55, this.stage.camera.aspect))
+    if (this.mgs.manned) this.mgs.manned.placeCamera(this.stage.camera, fitFov(this.player.aiming ? this.mgs.manned.def.adsFov : 55, this.stage.camera.aspect))
     else if (this.third.on) this.third.update(dt, this.stage.camera, { aiming: this.player.aiming, firing: live && c.fire, reloading: vm.state === 'reload', gun: vm.gun.id, aimFov: Math.min(56, vm.gun.adsFov + 4) }, vm.ads)
     else {
       // a scope (Step 39): its view comes up near the end of the aim; it sways with breathing, steady at first
@@ -1708,6 +1802,7 @@ export class Game {
       { const P = this.player.pos, y = this.player.yaw // Step 53: where the player aims (Stalkers dodge)
         this.horde.aim = { x: P.x, z: P.z, dx: -Math.sin(y), dz: -Math.cos(y), on: c.aim || c.fire } }
       this.horde.update(dt, this.stage.camera)
+      this.massUpdate(dt)
       this.squad.update(dt, this.stage.camera, this.horde.all)
       this.squad.checkLosses()
       if (this.boss.up) this.updateBoss(dt)
@@ -1736,7 +1831,7 @@ export class Game {
     cb.hud.setStatus(!this.started || this.over || !this.state.inGame ? [] : statusIcons({ bleed: this.wounds.bleed, rot: this.rot.p, needs: this.state.mode === 'stand' && this.campaign ? this.needs : null, nerve: this.nerve, gas: this.masked ? 0 : this.gasNow, winded: this.stamina.winded }))
     cb.hud.setStamina(this.stamina.share, this.stamina.spent)
     cb.hud.tick(dt, this.hp)
-    if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
+    if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left + (this.massSwarm && this.mass ? this.mass.remaining() : 0), this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
     ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     this.look.update(dt) // graphics pass: sky clock, far guns, wet

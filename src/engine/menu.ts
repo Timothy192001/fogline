@@ -232,7 +232,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
           <button data-a="wave" data-n="1" aria-label="A wave later" style="min-width:44px">›</button>
           <button data-a="wave" data-n="${START_WAVE.bigStep}" aria-label="${START_WAVE.bigStep} waves later" style="min-width:44px">»</button>
         </div>
-        <button data-a="mode-swarm" class="mode-btn">Massive Swarm<small>Hundreds a wave, from the front, round both ends of the line and from behind. Four heavy guns on the parapet: man them. Starts at the wave picked above.</small></button>
+        <button data-a="mode-swarm" class="mode-btn">Massive Swarm<small>Thousands a wave against 400 men in four lines: the fire trench and three reserve lines of sandbags behind it. Machine guns and heavy guns on every line, the artillery firing into them. If a line is overrun, fall back to the next. Starts at the wave picked above.</small></button>
         <button data-a="daylight" class="mode-btn">${settings.daylight ? 'Daylight: On' : 'Daylight: Off'}<small>${settings.daylight ? 'Every mode is played by day. Tap for the night.' : 'Night is dark: tap to play every mode by day.'}</small></button>
         <button data-a="mode-stand" class="mode-btn">Last Stand<small>A campaign of 14 nights in the line, with a day between. Hold to the last night's Big Push, or blow every nest and hold one more night. ${o.onContinue ? 'Starts a new one: your saved campaign is lost.' : ''}</small></button>
       </div>

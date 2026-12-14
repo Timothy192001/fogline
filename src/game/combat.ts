@@ -49,6 +49,9 @@ export class Combat {
   stats = { shots: 0, hits: 0, kills: 0, headshots: 0, limbs: 0 }
   /** Called for every bullet, after it's resolved (gore hooks in here in Stage 5). */
   onShot: ((r: ShotResult, dir: THREE.Vector3, def: GunDef) => void) | null = null
+  /** Massive Swarm's crowd (game/mass.ts): kill those along the shot (from o along dir, up to range, through `pen`);
+   *  returns how many fell. */
+  crowd: ((o: THREE.Vector3, dir: THREE.Vector3, range: number, pen: number) => number) | null = null
   /** The flamethrower's fire (Step 41): from the nozzle (world), along `dir`, for `dt` s. */
   onFlame: ((from: THREE.Vector3, dir: THREE.Vector3, dt: number) => void) | null = null
   /** The Storm Coil (Step 43): game.ts throws the arcs. */
@@ -149,6 +152,7 @@ export class Combat {
         const r = Math.sqrt(Math.random()) * spread, a = Math.random() * Math.PI * 2
         dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize()
       }
+      if (this.crowd) { const k = this.crowd(o, dir, def.range, def.pen); if (k) { hitAny = true; this.stats.kills += k; if (rank.kill > rank[best]) best = 'kill' } }
       const skip = new Set<Zombie>()
       for (let pass = 0; ; pass++) {
         const res = this.trace(o, dir, def.range, skip)

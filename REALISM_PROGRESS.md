@@ -684,3 +684,13 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
   - Off by default. The shot tools take `DAYLIGHT=1`.
 - **Budget:** the Fogline perf check passes (worst view 478k of 480k). On a phone, the gun view with 21 of the swarm close in drew 420k.
 - **Pictures:** reference/realism/27-swarm-day/.
+
+## Stage 28: Massive Swarm becomes the great push (Dec 14)
+
+- **Thousands a wave (`rules/mass.ts`, `game/mass.ts`):** 2,000 on wave 1, then 500 more each wave (4,000 on wave 5, 6,500 on wave 10, up to 12,000). Up to 1,100 are on the field at once on a phone (700 on Low, 2,600 on High); the rest wait in the fog and come out 70 a second. They are drawn as cards baked from the zombie models (genre/crowd.ts, one draw call). Within 30 m of you, while the fire trench holds, they become full zombies (`Horde.admit`). Your shots go through the crowd too, as many as the gun's penetration allows.
+- **Hundreds of men:** 410 riflemen across four lines (170 in the fire trench, then 90, 80 and 70), drawn as cards baked from the soldier models with rifles up. They fire by the odds, with tracers and muzzle flashes (two more draws). Cards within 4 m of the camera aren't drawn.
+- **Four lines:** the fire trench and three sandbag breastworks behind it, at z 62, 88 and 114. A line falls when 140 have got into it or its men are all dead. The men on it are lost, 60% reach the next line, and the full zombies in the fallen line go back into the crowd (`Horde.absorb`). You are moved back to the next line beside a heavy gun, with ammunition topped up. Lose the last line and the battle is over. Between waves the lines are retaken.
+- **Guns:** the fire trench has four heavy guns (±4.4, ±46.2) as well as its four machine guns. Each reserve line has two machine guns and two heavy guns. The heavy gun (`HEAVY_GUN`) is a big-bore gun behind a steel shield: slower, but a round goes through eight. Guns nobody mans fire on their own. The artillery drops a shell into the crowd every 3.5–7 s.
+- **Balance:** a test fights the battle by the odds without you. Waves 1–3 hold the fire trench, it falls about wave 4–6, the second reserve line about wave 8, and everything by wave 12.
+- **Budget:** a phone (medium) at night drew 241 draws / 406k triangles in the fire trench, and 249 / 442k on the first reserve line. Guns on fallen lines are hidden, and the reserve lines' guns cast no shadows. The perf check passes.
+- **Pictures:** reference/realism/28-great-push/.

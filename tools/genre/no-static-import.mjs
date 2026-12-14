@@ -14,6 +14,7 @@ while (queue.length) {
   const text = readFileSync(f, 'utf8')
   for (const m of text.matchAll(STATIC)) {
     const spec = m[1]
+    if (/^\s*(?:import|export)\s+type\b/.test(m[0])) continue // types only: erased from the build
     if (!spec.startsWith('.')) continue
     let p = normalize(join(dirname(f), spec)).replaceAll('\\', '/')
     if (!existsSync(p)) { if (existsSync(p + '.ts')) p += '.ts'; else continue }

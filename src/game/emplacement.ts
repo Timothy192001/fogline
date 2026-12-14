@@ -31,6 +31,17 @@ export const HMG: GunDef = {
   moveSpread: 0, fx: { volume: 1, shake: 0.05, flash: 45, smoke: 0.45, goreRange: Infinity },
 }
 
+/** Massive Swarm's heavy gun (a big-bore machine gun behind a steel shield): slower, but each round goes through
+ *  a file of them and takes anything apart. */
+export const HEAVY_GUN: GunDef = {
+  ...HMG, name: 'Heavy gun', interval: 0.13, damage: { head: 999, torso: 400, limb: 300 }, pen: 8,
+  hipSpread: 0.35, adsSpread: 0.35, adsFov: 34, noise: [200, 1], fx: { ...HMG.fx, shake: 0.09, flash: 70, smoke: 0.75 },
+}
+
+/** Where a gun stands off the fire trench (Massive Swarm's reserve lines): the line's front face (z), the ground the
+ *  gunner stands on (y), and whether it's a heavy gun. */
+export interface GunPlace { z: number; y: number; heavy?: boolean }
+
 let mats: { steel: THREE.MeshStandardMaterial; jacket: THREE.MeshStandardMaterial; box: THREE.MeshStandardMaterial; wood: THREE.MeshStandardMaterial; flash: THREE.MeshBasicMaterial } | null = null
 function materials() {
   if (mats) return mats
@@ -94,10 +105,17 @@ export class MountedGun {
   /** Shake of the view while firing (decays). */
   shake = 0
 
-  constructor(scene: THREE.Scene, x: number) {
+  /** Its numbers for the shooting code: HMG, or HEAVY_GUN. */
+  readonly def: GunDef
+  readonly heavy: boolean
+
+  constructor(scene: THREE.Scene, x: number, at?: GunPlace) {
     const m = materials()
-    this.pivot = new THREE.Vector3(x, T.parapet + 0.17, T.front - 0.2)
-    this.seat = new THREE.Vector3(x, T.step, T.front + 0.36)
+    const front = at ? at.z : T.front, stand = at ? at.y : T.step
+    this.heavy = !!at?.heavy
+    this.def = this.heavy ? HEAVY_GUN : HMG
+    this.pivot = new THREE.Vector3(x, stand + (T.parapet - T.step) + 0.17, front - 0.2)
+    this.seat = new THREE.Vector3(x, stand, front + 0.36)
     this.root.position.copy(this.pivot)
     scene.add(this.root)
     this.root.add(this.swing)
@@ -156,11 +174,20 @@ export class MountedGun {
     this.root.add(legMesh)
     // a spare ammunition crate on the fire step beside the gunner
     const crate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.26), m.wood)
-    crate.position.set(x + 0.62, T.step + 0.11, T.front + 0.2)
+    crate.position.set(x + 0.62, stand + 0.11, front + 0.2)
     crate.rotation.y = 0.2
     crate.receiveShadow = true
     crate.position.sub(this.pivot) // under the gun (root sits at the pivot), so it hides with it (Step 80)
     this.root.add(crate)
+    if (this.heavy) {
+      // a bigger gun: the whole thing a third larger, a fat barrel and a steel shield in front of the gunner
+      this.swing.scale.setScalar(1.3)
+      this.elev.add(new THREE.Mesh(tube(0.045, -0.64, -1.05, 14), m.steel))
+      // the shield: a low plate under the barrel and a wing either side, a gap in the middle to aim through
+      const shield = new THREE.Mesh(mergeGeometries([box(0.7, 0.2, 0.02, 0, -0.1, -0.2), box(0.09, 0.2, 0.02, -0.305, 0.1, -0.2), box(0.09, 0.2, 0.02, 0.305, 0.1, -0.2)]), m.jacket)
+      shield.castShadow = true
+      this.swing.add(shield)
+    }
     this.aimAt(0, 0)
   }
 
@@ -209,7 +236,7 @@ export class MountedGun {
     let rounds = 0
     if (trigger && !this.overheated) {
       while (this.fireT <= 0) {
-        this.fireT += HMG.interval
+        this.fireT += this.def.interval
         rounds++
         this.heat += MG_TUNE.heatPerShot
         if (this.heat >= 1) { this.heat = 1; this.overheated = true; break }

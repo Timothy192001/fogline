@@ -255,7 +255,7 @@ export function sandbagGeometry(): THREE.BufferGeometry {
 }
 
 /** Far-away sandbag: a plain squashed box (12 triangles), same size and colour attribute. */
-function sandbagFarGeometry(): THREE.BufferGeometry {
+export function sandbagFarGeometry(): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(0.6, 0.13, 0.3)
   const n = g.getAttribute('position').count
   const col = new Float32Array(n * 3).fill(0.85)
