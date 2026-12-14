@@ -15,7 +15,7 @@ for (const id of ['stood_fast', 'despatches', 'relieved', 'dead_eye', 'back_to_m
 for (const c of Object.values(COSMETICS)) if (!Object.values(DEFAULT_KIT).includes(c.id)) assert.ok(MEDALS.some((m) => m.unlocks.includes(c.id)), `${c.id} can be earned`)
 // starting looks are in their own slots; faces have a model
 for (const s of SLOTS) assert.equal(COSMETICS[DEFAULT_KIT[s]].slot, s)
-for (const c of Object.values(COSMETICS)) if (c.slot === 'face') assert.match(c.model ?? '', /^models\/soldier_\d\.json$/)
+for (const c of Object.values(COSMETICS)) if (c.slot === 'face') assert.match(c.model ?? '', /^models\/(soldier_\d|eb_soldier)\.json$/)
 
 // a fresh game earns nothing
 assert.deepEqual(newMedals([], newFacts('hold')), [])

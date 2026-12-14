@@ -195,7 +195,7 @@ export class ThirdPerson {
   constructor(private scene: THREE.Scene, private world: Walkable, private player: FpsPlayer) {}
 
   /** Loads even in first person (hidden), so setOn(true) can switch to it later. */
-  async load(url = 'models/soldier_1.json'): Promise<void> {
+  async load(url = 'models/eb_soldier.json'): Promise<void> {
     this.modelUrl = url
     const c = await loadCharacter(url, { lod: false })
     dress(c, c.meta.gear ?? {}); this.onDressed?.(c)
@@ -238,7 +238,7 @@ export class ThirdPerson {
     this.scene.add(c.root)
     this.showBody()
   }
-  private modelUrl = 'models/soldier_1.json'
+  private modelUrl = 'models/eb_soldier.json'
 
   /** World position of the held gun's muzzle (for the flash and smoke); null in first person (the view model's). */
   muzzle(out: THREE.Vector3): THREE.Vector3 | null {

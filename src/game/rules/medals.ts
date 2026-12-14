@@ -17,7 +17,7 @@ export interface Cosmetic {
 
 /** Everything a medal can unlock. The first of each slot is the one everybody starts with. */
 export const COSMETICS: Record<string, Cosmetic> = {
-  face_hale: { id: 'face_hale', slot: 'face', name: 'Private Hale', model: 'models/soldier_1.json' },
+  face_hale: { id: 'face_hale', slot: 'face', name: 'Private Hale', model: 'models/eb_soldier.json' },
   face_mercer: { id: 'face_mercer', slot: 'face', name: 'Corporal Mercer', model: 'models/soldier_2.json' },
   face_okafor: { id: 'face_okafor', slot: 'face', name: 'Private Okafor', model: 'models/soldier_3.json' },
   face_byrne: { id: 'face_byrne', slot: 'face', name: 'Lance Corporal Byrne', model: 'models/soldier_4.json' },

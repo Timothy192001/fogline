@@ -80,7 +80,7 @@ export class MedalKeeper {
 
   /** The looks chosen (locked ones fall back to the starting look). */
   get kit(): Record<Slot, string> { const d = gameSave().data; return cleanKit(d.kit, d.medals) }
-  get faceModel(): string { return COSMETICS[this.kit.face].model ?? 'models/soldier_1.json' }
+  get faceModel(): string { return COSMETICS[this.kit.face].model ?? 'models/eb_soldier.json' }
 
   /** Put the chosen gun finish and helmet cover on now. */
   apply(): void {

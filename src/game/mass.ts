@@ -26,7 +26,7 @@ import { MASS, crowdSize, menHit, rayBody, nextLine, manX, type MassLine } from 
  *  riflemen's shots drawn as tracers, and the breastworks (bag rows deep, layers, bag scale). */
 export const MASS_LOOK = {
   dead: ['rb_zombie', 'zombie_thin', 'rb_zombie_2', 'zombie_helmet'],
-  men: ['rb_soldier', 'soldier_1', 'rb_soldier_2', 'soldier_3'],
+  men: ['eb_soldier', 'rb_soldier', 'soldier_1', 'rb_soldier_2', 'soldier_3'],
   light: { day: 1.0, night: 0.42 },
   tracers: 360, flashes: 260, tracerShare: 0.35, tracerSpeed: 420, tracerLen: 5,
   berm: { rows: 2, layers: 6, scale: [0.95, 1.45, 1.5] as [number, number, number] },

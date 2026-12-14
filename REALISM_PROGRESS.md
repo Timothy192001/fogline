@@ -702,3 +702,11 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **The rifle, closer up:** a charger bridge over the bolt way, flat receiver sides, a knurled cocking piece, the safety catch, the magazine cut-off, a ribbed magazine with its catch, slotted screws through the furniture, the long-range volley-sight dial, a brass marking disc in the butt and finger grooves along the fore-end. The walnut and blued steel textures are drawn at four and two times the resolution.
 - **Budget:** the perf check passes (worst view 451k of 480k).
 - **Pictures:** reference/realism/29-first-person/.
+
+## Stage 30: Trial soldier on the Elemental Bastions captain (Dec 14)
+
+- **`eb_soldier` (`tools/forge/eb_soldier.mjs`):** the captain from Elemental Bastions (a Quaternius base character, CC0) with his samurai armour, under-suit and topknot taken off, wearing the Fogline uniform: tunic, webbing and pouches, trousers, puttees and boots. Both models have the same 65 UAL bones but different bind poses; the captain is taller and his shoulders sit 9 cm higher. So each vertex of the uniform is moved with its own bones from the Forge soldier's bind pose to the captain's, normals too. His face, eyes, brows and hands are kept. His close-cropped hair now shows under the helmet; the kit code hides longer hair.
+- **Where he is:** he's your own soldier (Private Hale, the default face, seen over the shoulder) and three in every nine of the squad. He's also one of the five models the Massive Swarm riflemen are baked from. 22,500 triangles, with 7,800 and 3,500 in the simpler versions. His separate nail mesh is left off to save a draw call per man (the first-person hands keep theirs), and the simpler versions have no separate eyes or brows (`tools/forge/strip_parts.mjs`).
+- **Squad mix:** captain, Rocketbox ×3, Forge soldiers 1, 3 and 5. This keeps the phone draw budget; soldiers 2, 4 and 6 are still used for the dead and as unlockable faces.
+- **Budget:** the perf check passes (worst view 469k triangles, 265 draws). Massive Swarm on the first reserve line drew 242 draws and 450k triangles on a computer.
+- **Pictures:** reference/realism/30-trial-soldier/.

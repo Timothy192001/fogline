@@ -1,0 +1,15 @@
+{
+  "name": "Private Hale",
+  "id": "eb_soldier",
+  "model": "eb_soldier.glb",
+  "lod": "eb_soldier.lod.glb",
+  "far": "eb_soldier.far.glb",
+  "animations": "animations.glb",
+  "height": 1.76,
+  "builtHeight": 1.82,
+  "kind": "soldier",
+  "gear": {
+    "helmet": true
+  },
+  "source": "The Elemental Bastions captain (Quaternius Universal Base Characters, CC0) in the Forge uniform: tools/forge/eb_soldier.mjs, see CREDITS.md"
+}

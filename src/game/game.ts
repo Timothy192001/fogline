@@ -422,7 +422,7 @@ export class Game {
   skills: Skills = newSkills()
   /** Step 77: who you are in Last Stand (a man of the section: `skills` above are his), and the body you wear. */
   you: Person = { name: 'You', traits: [], nerve: NERVE.start, skills: this.skills }
-  private myModel = 'models/soldier_1.json'
+  private myModel = 'models/eb_soldier.json'
   private study: SkillId | null = null
   private studyNights = 0
   private tonicSway = 1
@@ -691,7 +691,7 @@ export class Game {
       this.you = me.person ? loadPeople([me.person])[0]! : { ...rollPerson(Math.random, people.map((p) => p.name)), skills: loadSkills(me.skills) }
       this.skills = this.you.skills; if (me.person) this.nerve = this.you.nerve
       this.study = SKILL_IDS.includes(me.study as SkillId) ? me.study as SkillId : null; this.studyNights = typeof me.nights === 'number' ? me.nights : 0
-      this.wearModel(typeof me.model === 'string' && /^models\/(soldier_\d|rb_soldier(_\d)?)\.json$/.test(me.model) ? me.model : this.medalKeeper.faceModel)
+      this.wearModel(typeof me.model === 'string' && /^models\/(soldier_\d|rb_soldier(_\d)?|eb_soldier)\.json$/.test(me.model) ? me.model : this.medalKeeper.faceModel)
       this.campaign.me = this.meJSON() }
     this.campaign.health.forEach((h, i) => { const m = this.squad.men[i]; if (m?.alive) m.hp = Math.max(1, Math.round(h * SQUAD.hp)) })
     this.defences = this.campaign.defences = loadDefences(this.campaign.defences) // Step 80

@@ -31,7 +31,8 @@ import type { Gore } from './gore.ts'
 
 // Realism stage 12: 'rb_soldier' is a Microsoft Rocketbox (MIT) person fitted to our skeleton (first in the line, so he stands nearest)
 // Realism stage 14: three Rocketbox (MIT) men first, then the forge men, so most of the squad near you are the more real ones
-const MODELS = ['rb_soldier', 'rb_soldier_2', 'rb_soldier_3', 'soldier_1', 'soldier_2', 'soldier_3', 'soldier_4', 'soldier_5', 'soldier_6']
+// eb_soldier: the trial soldier built on the Elemental Bastions captain (tools/forge/eb_soldier.mjs)
+const MODELS = ['eb_soldier', 'rb_soldier', 'rb_soldier_2', 'soldier_1', 'eb_soldier', 'rb_soldier_3', 'soldier_3', 'eb_soldier', 'soldier_5']
 /** Step 77: the soldier model of the man at place `i` in the line. */
 export const modelOf = (i: number): string => `models/${MODELS[i % MODELS.length]}.json`
 const NAMES = ['Hale', 'Mercer', 'Okafor', 'Byrne', 'Novak', 'Lin', 'Ashdown', 'Pryce', 'Doyle', 'Tanner', 'Weir', 'Clegg', 'Fenn', 'Marsh', 'Rudd', 'Kemp', 'Lowe', 'Vance', 'Gibbs', 'Holt', 'Sykes', 'Bell', 'Crane', 'Dunn']
