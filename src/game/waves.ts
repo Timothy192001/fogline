@@ -14,6 +14,7 @@ import { NAV, buildNav, navRoute, nextPoint, clampToNav } from './rules/nav.ts'
 import { separate, weave } from '../engine/steer.ts'
 import type { Gore } from './gore.ts'
 import { WAVES, waveMakeup, waveSize, isBig, healthMul, maxAliveFor } from './rules/waves.ts'
+import { MASS_SWARM, massSize, massMakeup, massFrom } from './rules/swarm.ts'
 import { GAS, nextGasRound, gasMakeup } from './rules/gas.ts'
 import { STALKER, aimedAt, leapAt, circleFor } from './rules/stalker.ts'
 import { BRUTE, startCharge } from './rules/brute.ts'
@@ -84,6 +85,8 @@ export class Horde {
   inBreak = true
   /** At most this many alive at once (phones: fewer). */
   maxAlive = 22
+  /** Massive Swarm (rules/swarm.ts): hundreds a wave, from the front, the flanks and behind, all of maxAlive at once. */
+  mass = false
   /** Zombies put down by anyone (player and squad) this game. */
   killed = 0
   private loading = new Set<string>()
@@ -128,6 +131,16 @@ export class Horde {
   async preload(): Promise<void> {
     const want: [ZombieKind, number][] = [['shambler', 8], ['crawler', 2], ['runner', 2], ['tank', 1]]
     await Promise.all(want.flatMap(([k, n]) => Array.from({ length: n }, (_, i) => this.make(k, MODELS[k][i % MODELS[k].length]))))
+  }
+
+  /** Massive Swarm: grow the pool of shamblers toward `n` in the background, four at a time, so the swarm
+   *  fills the field at once instead of one new body per spawn. */
+  async warm(n: number): Promise<void> {
+    const have = () => this.all.filter((z) => z.kind === 'shambler').length
+    while (this.mass && have() < n) {
+      const h = have(), ids = MODELS.shambler
+      await Promise.all(Array.from({ length: Math.min(4, n - h) }, (_, i) => this.make('shambler', ids[(h + i) % ids.length])))
+    }
   }
 
   private async make(kind: ZombieKind, id: string): Promise<Zombie> {
@@ -276,6 +289,7 @@ export class Horde {
     if (this.bossRound) this.gasRound = false
     let q: ZombieKind[] = this.gasRound ? gasMakeup(waveSize(n), Math.random) : waveMakeup(n)
     if (this.bossRound) q = bossMakeup(q)
+    if (this.mass) q = massMakeup(q, massSize(n))
     this.queue = q
     this.called.length = 0
     this.left = q.length
@@ -297,7 +311,8 @@ export class Horde {
     // only in front of the parts of the line that are open (gates, Step 22)
     if (this.limits && !this.limits.spanAt(x)) x = this.limits.spawnX(Math.random())
     // just inside the fog's reach: about a minute's shamble from the parapet
-    const zz = -WAVES.spawnDist[0] - Math.random() * (WAVES.spawnDist[1] - WAVES.spawnDist[0])
+    const sd = this.mass ? MASS_SWARM.spawnDist : WAVES.spawnDist
+    const zz = -sd[0] - Math.random() * (sd[1] - sd[0])
     z.pack = null
     this.goals.delete(z)
     this.behind.delete(z)
@@ -313,6 +328,21 @@ export class Horde {
     }
     // the Howler walks alone, straight out of the fog in front
     if (kind === 'howler' || kind === 'stalker') { this.put(z, x, zz, 0); return }
+    // Massive Swarm: round both ends of the line, and from behind once the support line is open
+    if (this.mass) {
+      const from = massFrom(Math.random(), !!this.limits?.isOpen('support'))
+      if (from === 'flank') {
+        // out of the fog at the ends of the line, close in: over the ends and down the trench at you
+        const side = Math.random() < 0.5 ? -1 : 1, fx = side * (T.x1 - 4 - Math.random() * 16)
+        this.put(z, fx, -6 - Math.random() * 30, 0)
+        return
+      }
+      if (from === 'behind') {
+        this.put(z, NET.breach.x + (Math.random() - 0.5) * 24, NET.support.z + 32 + Math.random() * 12, Math.PI)
+        this.behind.add(z)
+        return
+      }
+    }
     // someone's holed up in the ruined farm: most come out of the fog all round it instead
     if (this.ruinHot && Math.random() < RUIN.aroundShare) {
       const [rx, rz] = aroundRuin(Math.random(), Math.random())
@@ -395,9 +425,9 @@ export class Horde {
       if (this.breakT <= 0) this.startWave()
     } else {
       this.spawnT -= dt
-      if (this.queue.length && this.spawnT <= 0 && this.aliveCount < maxAliveFor(this.wave, this.maxAlive)) {
+      if (this.queue.length && this.spawnT <= 0 && this.aliveCount < (this.mass ? this.maxAlive : maxAliveFor(this.wave, this.maxAlive))) {
         this.spawnOne()
-        this.spawnT = isBig(this.wave) ? WAVES.bigGap : WAVES.spawnGap[0] + Math.random() * (WAVES.spawnGap[1] - WAVES.spawnGap[0])
+        this.spawnT = this.mass ? MASS_SWARM.gap : isBig(this.wave) ? WAVES.bigGap : WAVES.spawnGap[0] + Math.random() * (WAVES.spawnGap[1] - WAVES.spawnGap[0])
       }
       if (!this.queue.length && this.aliveCount === 0 && !this.bossUp?.()) {
         this.inBreak = true

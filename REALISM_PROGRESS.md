@@ -673,3 +673,14 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **Swarms grow:** on Quiet/Hard/Dire they grow 8 a swarm (was 4): 10 up to 74, and 131 on the last.
 - **The Horde (new difficulty):** a swarm every night from the first, from every side from night 3. Sizes go 57, 85, 113 … 760 on day 10, 2,850 on day 20, and 9,500 on the last night (`HORDE`). 450 walk at once on a computer and 170 on a phone; the rest wait in the dark and step out 30 a second as others fall. The nearest are full bodies, the rest crowd cards (up to 700, one draw call). With 450 walking the frame held at 7–10 ms in software rendering (`tools/genre/horde-check.cjs`).
 - **Pictures:** reference/realism/26-horde/.
+
+## Stage 27: Massive Swarm and Daylight (Dec 14)
+
+- **Massive Swarm (Fogline, new mode, `rules/swarm.ts`):** on the mode screen under Hold the Line, and it uses the same "Start at wave" picker. Each wave is five times the biggest Hold the Line wave so far, plus 30 (120 on wave 3, 220 on wave 8). A new one steps out every 0.12 s, up to 30 at once on a phone (22 on Low, 60 on High). They come from 40–60 m out at the front, round both ends of the line (22%) and from behind through the support line's breach (14%). The whole line is open from the start, with the guns and Pay of wave 6 or later. Two more heavy machine guns stand on the parapet at ±30.8 m, so there are four to man. The pool of bodies loads in the background as the mode starts. It doesn't count for your best.
+- **Daylight (Settings, and a button on Fogline's mode screen):** every mode is played by day.
+  - Fogline: a grey overcast day (`SKIES.trenchDay`) with the fog thinned to about half.
+  - Holdfast: the sky stays between morning and late afternoon all day and all night, but the swarms still come by the clock (`dayLookHour`).
+  - Blighthold: a grey winter day with paler, thinner fog, a sun and sky fill instead of the moon, no stars, and no eye adaptation (`DAY_SKY`).
+  - Off by default. The shot tools take `DAYLIGHT=1`.
+- **Budget:** the Fogline perf check passes (worst view 478k of 480k). On a phone, the gun view with 21 of the swarm close in drew 420k.
+- **Pictures:** reference/realism/27-swarm-day/.

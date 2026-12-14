@@ -69,8 +69,11 @@ import { findVault, vaultArc, VAULT } from './rules/vault.ts'
 import { STAMINA } from './stamina.ts'
 import { DOWN, PLAYER } from './rules/player.ts'
 import { WAVES } from './rules/waves.ts'
+import { MASS_SWARM } from './rules/swarm.ts'
 
 export { DOWN } from './rules/player.ts'
+/** Settings > Daylight: the field's fog by day (the night's is 0.011): a misty day, but you can see them coming. */
+const DAY_FOG = 0.006
 /** The fog's colour at dawn (the Signal Quest's ending). */
 const DAWN = new THREE.Color(0xb8a48a)
 /** Last Stand's starting kit, and what using things does until wounds and needs exist (Step 58). Tim: change these. */
@@ -492,6 +495,9 @@ export class Game {
 
   /** Hold the Line started at a later wave (the mode screen's picker). */
   private startWave = 1
+  /** Massive Swarm (rules/swarm.ts): Hold the Line with hundreds a wave from every side, and two more heavy guns. */
+  private massSwarm = false
+  private swarmGuns: MountedGun[] = []
 
   /** Straight into wave `n`: the waves before it count as come and gone, and you have the guns and Pay of a man who
    *  held them (HOLD_START). */
@@ -504,9 +510,27 @@ export class Game {
     this.combat.hud.banner(`Wave ${n}`, 'Starting late: every gun you would have bought is in the racks', 4)
   }
 
+  /** Massive Swarm: the whole line open, the guns and Pay of a man who held at least MASS_SWARM.kitWave waves. */
+  private swarmStart(): void {
+    const n = this.startWave, kit = Math.max(n, MASS_SWARM.kitWave)
+    this.horde.wave = n - 1
+    this.gates.openAll()
+    for (const g of HOLD_START.guns) if (kit >= g.wave) for (const id of g.guns) this.combat.vm.unlock(id)
+    this.combat.vm.resupply()
+    this.wallet.earn(HOLD_START.payPerWave * (kit - 1), 'start')
+    this.combat.hud.setPay(this.wallet.pay)
+    void this.horde.warm(Math.round(this.horde.maxAlive * 0.8))
+    this.combat.hud.banner('Massive Swarm', `Wave ${n}: they're coming from every side. Man the heavy guns`, 5)
+  }
+
   /** Leave the title screen and start the fight. */
-  private start(mode: Mode = 'hold', resume = false, startWave = 1): void {
+  private start(mode: Mode = 'hold', resume = false, startWave = 1, swarm = false): void {
     this.state.mode = mode
+    this.massSwarm = mode === 'hold' && swarm
+    this.horde.mass = this.massSwarm
+    { const t = this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high'
+      this.horde.maxAlive = this.massSwarm ? MASS_SWARM.maxAlive[t] : WAVES.maxAlive[t] }
+    for (const g of this.swarmGuns) g.root.visible = this.massSwarm
     this.startWave = mode === 'hold' ? Math.max(1, Math.floor(startWave)) : 1
     if (mode === 'hold') this.state.go(this.horde.inBreak ? 'break' : 'playing')
     this.time = 0
@@ -562,7 +586,8 @@ export class Game {
     this.combat.hud.setPay(this.wallet.pay)
     if (this.input.touch && this.tutorial.pending('move')) this.hint.style.display = 'none' // the first tip says it
     if (mode === 'stand') this.beginCampaign(resume)
-    if (this.startWave > 1) this.lateWave(this.startWave)
+    if (this.massSwarm) this.swarmStart()
+    else if (this.startWave > 1) this.lateWave(this.startWave)
     if (mode !== 'endure') this.medalKeeper.newGame(mode, mode === 'stand' && this.campaign ? this.campaign.night - 1 : 0, !resume) // Step 86 (genre lane: Endure's medals come in Phase D)
   }
 
@@ -1239,6 +1264,7 @@ export class Game {
     this.mgs = new Emplacements(st.scene)
     { const k = DEFENCES.sockets.find((q) => !q.field)! // Step 80: the third gun, shown when placed
       this.defGun = new MountedGun(st.scene, k.x); this.defGun.root.visible = false; this.mgs.guns.push(this.defGun) }
+    this.swarmGuns = MASS_SWARM.extraGuns.map((x) => { const g = new MountedGun(st.scene, x); g.root.visible = false; this.mgs.guns.push(g); return g }) // Massive Swarm's extra guns
     this.pickups = new Pickups(st.scene, this.audio) // Sound chat: guns and ammo lying in the trench (pickups.ts)
     this.third = new ThirdPerson(st.scene, this.world, this.player)
     this.barricades = new BarricadeLine(st.scene, this.map, this.audio)
@@ -1389,7 +1415,7 @@ export class Game {
       // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
       // difference between starting a game and standing alone in an empty trench
       const menu = makeMainMenu(this.ui, {
-        onPlay: (m, opts) => this.start(m, false, opts?.startWave ?? 1), best, touch: this.input.touch, onTipsAgain: replayTips,
+        onPlay: (m, opts) => this.start(m, false, opts?.startWave ?? 1, !!opts?.swarm), best, touch: this.input.touch, onTipsAgain: replayTips,
         onContinue: savedCampaign ? () => this.start('stand', true) : undefined,
         continueLabel: savedCampaign ? `Continue · Last Stand, night ${savedCampaign.night}` : undefined,
         onMode: (id) => location.assign(`?mode=${id}`), // Blighthold: mode card
@@ -1712,7 +1738,7 @@ export class Game {
     cb.hud.tick(dt, this.hp)
     if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left, this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
-    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : 0.011 + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
+    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     this.look.update(dt) // graphics pass: sky clock, far guns, wet
     { const k = (1 - RUIN.dark.sky * this.ruin.darkness) * (1 + this.look.fieldFlash); this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
     this.dawn(dt)
@@ -2739,7 +2765,7 @@ export class Game {
   /** The fog lifting at dawn after the Signal Quest (dawnLift: 0..1). */
   /** Last Stand (Step 56): a simple light change, lighter at dusk and dawn, darkest in the small hours (Step 57 makes it beautiful). */
   private nightLight(dt: number): void {
-    if (this.state.mode !== 'stand' || !this.campaign || this.dawnT >= 0) return
+    if (this.state.mode !== 'stand' || !this.campaign || this.dawnT >= 0 || settings.daylight) return // Settings > Daylight: no night to run
     // Step 57: dusk, night, the small hours and dawn (rules/night.ts lookAt), against the night look the stage was built with
     const st = this.stage, base = st.look, L = lookAt(this.nightT), w = WEATHER[this.weather]
     const fog = st.scene.fog as THREE.FogExp2
@@ -3219,9 +3245,9 @@ export class Game {
     }
     const held = Math.max(0, this.horde.wave - 1)
     const best = gameSave().data.best
-    const late = this.startWave > 1 // a game started at a later wave doesn't count for the best
+    const late = this.startWave > 1 || this.massSwarm // a game started at a later wave doesn't count for the best
     if (held > best && !late) gameSave().update({ best: held })
-    const note = late ? `Started at wave ${this.startWave}` : held > best && best > 0 ? `New best: ${held} waves held (was ${best})` : held > best ? '' : `Your best: ${best} wave${best === 1 ? '' : 's'} held`
+    const note = this.massSwarm ? `Massive Swarm from wave ${this.startWave}` : late ? `Started at wave ${this.startWave}` : held > best && best > 0 ? `New best: ${held} waves held (was ${best})` : held > best ? '' : `Your best: ${best} wave${best === 1 ? '' : 's'} held`
     const mins = Math.floor(this.time / 60), secs = Math.floor(this.time % 60)
     const acc = s.shots ? Math.round((s.hits / s.shots) * 100) : 0
     this.combat.hud.gameOver([

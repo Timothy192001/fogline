@@ -13,6 +13,7 @@ async function spotShots(outDir, tier = 'medium', size = 'desktop', only = null,
     const [w, h] = SIZES[size] || SIZES.desktop
     const p = await b.newPage({ viewport: { width: w, height: h } })
     p.on('pageerror', (e) => errs.push(`${id}: ${e}`))
+    if (process.env.DAYLIGHT) await p.addInitScript(() => { localStorage.setItem('fogline.settings.v1', JSON.stringify({ daylight: true })) }) // DAYLIGHT=1: Settings > Daylight
     await p.goto(`http://localhost:${srv.port}/?mode=blight&play&tier=${tier}&spot=${id}${extra}`)
     await p.waitForFunction(() => window.blight?.world?.ready, null, { timeout: 600000 })
     await p.waitForTimeout(2500)

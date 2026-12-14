@@ -7,7 +7,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Stage } from '../../engine/stage.ts'
 import type { Tracker } from '../../genre/track.ts'
 import { hourOf } from '../../genre/clock.ts'
-import { skyAt, sunAt, type SkyKey, type Rgb } from './daysky.ts'
+import { skyAt, sunAt, dayLookHour, type SkyKey, type Rgb } from './daysky.ts'
+import { settings } from '../../engine/settings.ts'
 
 /** Tim: lights. The day's look is in daysky.ts; night keeps the stage's own (dimmed below); lamp spacing (m). */
 export const TOWN_LIGHT = { indoorHemi: 0.9, lampEvery: 20, lampH: 6, realLights: 4, realRange: 18,
@@ -111,7 +112,7 @@ export class TownLights {
 
   /** Each frame: `t` = clock seconds (src/genre/clock.ts). */
   update(t: number, indoor = false): void {
-    const h = hourOf(t)
+    const h = settings.daylight ? dayLookHour(hourOf(t)) : hourOf(t) // Settings > Daylight: the sky never leaves the day
     if (Math.abs(h - this.hour) < 0.004 && indoor === this.indoor && this.level >= 0) return
     this.hour = h
     this.indoor = indoor

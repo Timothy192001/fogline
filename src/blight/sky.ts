@@ -6,6 +6,22 @@ import { sunDirection, SKIES } from '../engine/sky.ts'
 import { moonLux } from './light.ts'
 import { FOG_UNIFORMS, fogGlsl } from './fog.ts'
 
+/** Settings > Daylight: Thornwick under a grey winter day (sRGB sky colours, the fog's colour, how much thinner it is,
+ *  the sun's strength against the moon's and the sky fill's colours). */
+export const DAY_SKY = {
+  horizon: [0.64, 0.66, 0.68] as [number, number, number],
+  mid: [0.52, 0.55, 0.6] as [number, number, number],
+  zenith: [0.38, 0.43, 0.52] as [number, number, number],
+  cloudLit: [0.82, 0.82, 0.83] as [number, number, number],
+  cloudShade: [0.47, 0.48, 0.52] as [number, number, number],
+  fog: 0x8d949b,
+  fogMul: 0.32,
+  sun: 1.25,
+  sunColor: 0xfff0de,
+  fillSky: 0xbac5d4,
+  fillGround: 0x5a4e40,
+}
+
 export const NIGHT_SKY = {
   /** Sky colours (sRGB): horizon, middle, top. */
   horizon: [0.075, 0.09, 0.12] as [number, number, number],
@@ -140,13 +156,23 @@ export class NightSky {
   }
 
   /** Advance clouds and the veil; dims the moon light under cloud. `fogDensity` hides stars in thick fog. */
+  /** Settings > Daylight: a grey day sky, no stars or moon disc. */
+  toDay(): void {
+    this.day = true
+    const u = this.material.uniforms, D = DAY_SKY
+    for (const [k, v] of [['uHorizon', D.horizon], ['uMid', D.mid], ['uZenith', D.zenith], ['uCloudLit', D.cloudLit], ['uCloudShade', D.cloudShade]] as const) (u[k].value as THREE.Color).setRGB(...v, THREE.SRGBColorSpace)
+    ;(u.uFog.value as THREE.Color).setHex(D.fog)
+    u.uMoonBright.value = 0; u.uHalo.value = 0; u.uStarFade.value = 0
+  }
+  private day = false
+
   update(dt: number, fogDensity: number): void {
     this.time += dt
     this.veil = moonVeil(this.time)
     const u = this.material.uniforms
     u.uTime.value = this.time
     u.uVeil.value = this.veil
-    u.uStarFade.value = Math.max(0, 1 - fogDensity / NIGHT_SKY.starFogGone)
+    u.uStarFade.value = this.day ? 0 : Math.max(0, 1 - fogDensity / NIGHT_SKY.starFogGone)
     this.sun.intensity = moonLux() * moonDim(this.veil)
   }
 

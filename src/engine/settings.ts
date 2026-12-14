@@ -36,6 +36,8 @@ export interface Settings {
   /** Step 78: bitten squad men can turn in Hold the Line (always on in Last Stand). */
   turnedMen: boolean
   showFps: boolean
+  /** Every mode by day instead of at night (Fogline, Holdfast, Blighthold; from the next game). */
+  daylight: boolean
   /** Realism Stage 1: lifts the night on a dim screen (1 = as designed; scales exposure in both modes). */
   brightness: number
   masterVolume: number
@@ -64,6 +66,7 @@ export const DEFAULTS: Settings = {
   trenchRot: true,
   turnedMen: false,
   showFps: false,
+  daylight: false,
   brightness: 1,
   masterVolume: 0.9,
   sfxVolume: 1,

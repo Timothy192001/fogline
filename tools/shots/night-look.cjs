@@ -37,7 +37,7 @@ const SIZES = [{ id: 'pc', w: 1280, h: 720, mobile: false }, { id: 'phone', w: 4
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
   for (const sz of SIZES) {
     const ctx = await browser.newContext({ viewport: { width: sz.w, height: sz.h }, isMobile: sz.mobile, hasTouch: sz.mobile, deviceScaleFactor: 1 })
-    await ctx.addInitScript((q) => { try { localStorage.setItem('fogline.settings.v1', JSON.stringify({ quality: q })) } catch { /* blocked */ } }, tier)
+    await ctx.addInitScript(([q, d]) => { try { localStorage.setItem('fogline.settings.v1', JSON.stringify({ quality: q, daylight: d })) } catch { /* blocked */ } }, [tier, !!process.env.DAYLIGHT]) // DAYLIGHT=1: Settings > Daylight
     const page = await ctx.newPage()
     const errors = []
     page.on('pageerror', (e) => errors.push(String(e)))

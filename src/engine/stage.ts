@@ -3,7 +3,7 @@
 // and the sky colours (sky.ts) come from Elemental Bastions; the dome shader is new and simpler.
 import * as THREE from 'three'
 import { SKIES, sunDirection, type SkyLook, type TimeOfDay } from './sky.ts'
-import { brightnessGain, onSettings } from './settings.ts'
+import { brightnessGain, onSettings, settings } from './settings.ts'
 
 export interface Stage {
   renderer: THREE.WebGLRenderer
@@ -28,7 +28,9 @@ export function createStage(canvas: HTMLCanvasElement, time: TimeOfDay = 'foglin
   })
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
-  const look = SKIES[time]
+  // Settings > Daylight: the trench night becomes an overcast day (Holdfast's clock and Blighthold's moon take it from here)
+  const day = settings.daylight && (time === 'fogline' || time === 'blight')
+  const look = SKIES[day && time === 'fogline' ? 'trenchDay' : time]
   renderer.toneMappingExposure = look.exposure * brightnessGain()
   onSettings(() => { renderer.toneMappingExposure = look.exposure * brightnessGain() }) // Realism Stage 1: Settings > Brightness
   renderer.shadowMap.enabled = true
@@ -59,6 +61,7 @@ export function createStage(canvas: HTMLCanvasElement, time: TimeOfDay = 'foglin
   scene.add(sun, sun.target)
 
   const sky = makeSkyDome(look)
+  if (day) (sky.material as THREE.ShaderMaterial).uniforms.uStars.value = 0
   scene.add(sky)
   // sky-made environment light (reflections on steel and wet mud, soft fill in the shade)
   {

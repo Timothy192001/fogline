@@ -13,6 +13,7 @@ type Row =
 const ROWS: Row[] = [
   { kind: 'choice', key: 'quality', label: 'Graphics', options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
   { kind: 'slider', key: 'brightness', label: 'Brightness', min: 0.6, max: 1.8, step: 0.05 },
+  { kind: 'toggle', key: 'daylight', label: 'Daylight in every mode (from the next game)' },
   { kind: 'choice', key: 'view', label: 'View', options: [['shoulder', 'Over the shoulder'], ['first', 'First person']] },
   { kind: 'choice', key: 'gore', label: 'Gore', options: [['full', 'Full'], ['reduced', 'Reduced'], ['off', 'Off']] },
   { kind: 'toggle', key: 'rain', label: 'Rain' },
@@ -130,6 +131,7 @@ export function buildSettings(host: HTMLElement): void {
         updateSettings({ [r.key]: v } as Partial<Settings>)
         b.classList.toggle('on', v)
         b.textContent = v ? 'On' : 'Off'
+        if (r.key === 'daylight' && document.querySelector('.overlay.title')) location.reload() // on the title screen: the sky is built at load
       }
       row.append(b)
     }
@@ -197,7 +199,7 @@ export function makePauseMenu(root: HTMLElement, onResume: () => void, onQuit: (
 /** Tim: Hold the Line's "Start at wave" picker: the highest wave, and the big steps of « ». */
 export const START_WAVE = { max: 40, bigStep: 5 }
 
-export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand', opts?: { startWave: number }) => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void; genreCards?: { id: string; title: string; blurb: string; early: boolean }[]; onRecords?: (el: HTMLElement) => void }): { close(): void; progress(f: number): void; ready(): void } {
+export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'stand', opts?: { startWave: number; swarm?: boolean }) => void; best: number; touch: boolean; onTipsAgain?: () => void; onContinue?: () => void; continueLabel?: string; onMode?: (id: string) => void; genreCards?: { id: string; title: string; blurb: string; early: boolean }[]; onRecords?: (el: HTMLElement) => void }): { close(): void; progress(f: number): void; ready(): void } {
   const el = document.createElement('div')
   el.className = 'overlay title'
   const how = o.touch
@@ -230,6 +232,8 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
           <button data-a="wave" data-n="1" aria-label="A wave later" style="min-width:44px">›</button>
           <button data-a="wave" data-n="${START_WAVE.bigStep}" aria-label="${START_WAVE.bigStep} waves later" style="min-width:44px">»</button>
         </div>
+        <button data-a="mode-swarm" class="mode-btn">Massive Swarm<small>Hundreds a wave, from the front, round both ends of the line and from behind. Four heavy guns on the parapet: man them. Starts at the wave picked above.</small></button>
+        <button data-a="daylight" class="mode-btn">${settings.daylight ? 'Daylight: On' : 'Daylight: Off'}<small>${settings.daylight ? 'Every mode is played by day. Tap for the night.' : 'Night is dark: tap to play every mode by day.'}</small></button>
         <button data-a="mode-stand" class="mode-btn">Last Stand<small>A campaign of 14 nights in the line, with a day between. Hold to the last night's Big Push, or blow every nest and hold one more night. ${o.onContinue ? 'Starts a new one: your saved campaign is lost.' : ''}</small></button>
       </div>
       <div class="page how" hidden>${how}
@@ -266,6 +270,8 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
       el.querySelector('.wave-note')!.textContent = startWave === 1 ? 'Endless waves, one night. Hold as long as you can.'
         : `Straight into wave ${startWave}, with the guns and Pay to match. Doesn't count for your best.`
     }
+    if (a === 'daylight') { updateSettings({ daylight: !settings.daylight }); location.reload() }
+    if (a === 'mode-swarm') { el.remove(); o.onPlay('hold', { startWave, swarm: true }) }
     if (a === 'mode-stand') { el.remove(); o.onPlay('stand') }
     if (a === 'continue' && !play.disabled) { el.remove(); o.onContinue?.() }
     if (a === 'how' || a === 'settings' || a === 'credits' || a === 'records') show(a)

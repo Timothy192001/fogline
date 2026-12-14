@@ -27,3 +27,11 @@ assert.ok(sunAt(13.25).elevation > 47 && Math.abs(sunAt(13.25).azimuth - 180) < 
 assert.ok(sunAt(7).azimuth < 120 && sunAt(19.5).azimuth > 240)
 assert.ok(sunAt(23).elevation < 0 && sunAt(3).elevation < 0)
 console.log('daysky ok')
+
+// Settings > Daylight: every hour shows as day
+{
+  const { dayLookHour: dl, SKY_HOURS: SH } = await import('./daysky.ts')
+  for (let h = 0; h < 24; h += 0.25) { const v = dl(h); assert.ok(v >= SH.day && v <= SH.dayEnd, `hour ${h} -> ${v}`) }
+  assert.ok(dl(12) < dl(20) && dl(23) < dl(3 + 24))
+  console.log('daylight hours ok')
+}

@@ -63,6 +63,14 @@ export function mixKey(a: SkyKey, b: SkyKey, k: number): SkyKey {
 
 const ease = (k: number): number => k * k * (3 - 2 * k)
 
+/** Settings > Daylight: the hour the sky shows at game hour `h`. The whole day and night are squeezed into the
+ *  daylight hours (the sun crossing slowly from morning to late afternoon), so it is never dark; the swarms still
+ *  come by the clock. */
+export function dayLookHour(h: number): number {
+  const H = SKY_HOURS, from = H.day + 0.3, to = H.dayEnd - 0.3
+  return from + (to - from) * ((((h - H.day) % 24) + 24) % 24) / 24
+}
+
 /** The look at game hour `h` (0..24), with `night` the tuned night look. */
 export function skyAt(h: number, night: SkyKey): SkyKey {
   const H = SKY_HOURS, K = DAY_KEYS

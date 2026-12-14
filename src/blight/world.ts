@@ -20,7 +20,7 @@ import { segSegDist } from './geom.ts'
 import type { BlightApp } from './app.ts'
 import type { Controls } from '../engine/input.ts'
 import { spotById, type Spot } from './spots.ts'
-import { NightSky, moonDim } from './sky.ts'
+import { NightSky, moonDim, DAY_SKY } from './sky.ts'
 import { fogForWave, setFogLights, clearFogLights } from './fog.ts'
 import { sunDirection, SKIES } from '../engine/sky.ts'
 import { Shadows } from './shadows.ts'
@@ -29,7 +29,7 @@ import { Wetness, applyWet } from './wet.ts'
 import { ProbeGrid, bakeProbes, obtainProbes, type ProbeData } from './probes.ts'
 import { applyMoon, applyTone, EyeAdapt, luxAt, READABLE, setMoonBoost, type SeenLight } from './light.ts'
 import { applyRim, setRim } from '../engine/rim.ts'
-import { brightnessGain } from '../engine/settings.ts'
+import { brightnessGain, settings } from '../engine/settings.ts'
 import { DeadAI } from './ai.ts'
 import { FireFx } from './firefx.ts'
 import { slide, blocked } from '../engine/collide.ts'
@@ -95,6 +95,9 @@ export class World {
   probeInfo = { from: 'none', ms: 0 }
   private baseExposure = 1
   private eyeSnapped = false
+  /** Settings > Daylight: played by day (thinner, paler fog, sun and sky fill instead of the moon, no eye adaptation). */
+  private day = settings.daylight
+  private fogMul = 1
 
   constructor(readonly app: BlightApp) {
     this.root.name = 'thornwick'
@@ -109,6 +112,17 @@ export class World {
     setCheapShadows(app.stage.renderer, app.tierName !== 'ultra') // Realism Stage 3: near figures' shadows from their .lod meshes below Ultra
     this.eye = new EyeAdapt(app.tier.post.eyeAdapt)
     this.sky = new NightSky(app.stage.sky, app.stage.sun)
+    if (this.day) {
+      const st = app.stage, D = DAY_SKY
+      setMoonBoost(read.moon * D.sun)
+      applyMoon(st.sun, st.hemi, read.fill)
+      st.sun.color.setHex(D.sunColor); st.hemi.color.setHex(D.fillSky); st.hemi.groundColor.setHex(D.fillGround)
+      ;(scene.fog as THREE.FogExp2).color.setHex(D.fog)
+      if (scene.background instanceof THREE.Color) scene.background.setHex(D.fog)
+      this.fogMul = D.fogMul
+      ;(scene.fog as THREE.FogExp2).density = fogForWave(this.wave) * this.fogMul
+      this.sky.toDay()
+    }
     // Realism Stage 2: the real village; ?village=shell keeps the Step 10 placeholder square for comparisons
     this.village = new URLSearchParams(location.search).get('village') === 'shell'
       ? buildVillage(this.tracker, app.tier.fireLights, app.tier.fireShadows, !app.tier.post.volumetric)
@@ -314,7 +328,7 @@ export class World {
     const fires: SeenLight[] = this.village.fires.seen()
     const at = this.spot ? new THREE.Vector3(...this.spot.look) : this.player.pos
     const lux = luxAt(at, fires)
-    const m = this.eyeSnapped ? this.eye.update(lux, dt) : this.eye.snap(lux)
+    const m = this.day ? 1 : this.eyeSnapped ? this.eye.update(lux, dt) : this.eye.snap(lux)
     this.eyeSnapped = true
     this.app.stage.renderer.toneMappingExposure = this.baseExposure * m * brightnessGain()
   }
@@ -333,7 +347,7 @@ export class World {
     this.fireFx.update(this.time)
     this.moveCrowd(dt)
     const fog = this.app.stage.scene.fog as THREE.FogExp2
-    fog.density += (fogForWave(this.wave) - fog.density) * Math.min(1, dt * 0.1) // thickens slowly between waves
+    fog.density += (fogForWave(this.wave) * this.fogMul - fog.density) * Math.min(1, dt * 0.1) // thickens slowly between waves
     this.sky.update(dt, fog.density)
     setFogLights(this.village.fires.lights, this.moonDir, moonDim(this.sky.veil), this.app.tier.post.volumetric, fog.density)
     this.adaptEye(dt)
