@@ -29,6 +29,10 @@ export const SCANS = {
   cardboard_box_01: 150,
   utility_box_02: 300,
   Barrel_02: 500,
+  // Blighthold's village and Fogline's line (scanprops.ts)
+  wooden_crate_02: 400,
+  wooden_bucket_01: 300,
+  old_military_crate: 500,
 }
 const cache = path.resolve('tools/forge/scans/.cache')
 const out = path.resolve('public/eras/modern/scans')

@@ -127,7 +127,11 @@ export class Tracker {
   }
 
   /** Free everything. The tracker can be used again afterwards. */
+  /** True once dispose() has run (a late load then frees itself instead of adding to a dead scene). */
+  gone = false
+
   dispose(): void {
+    this.gone = true
     for (const o of [...this.trees]) this.track(o)
     for (const o of this.roots) o.removeFromParent()
     for (const k of this.skeletons) k.dispose() // the bone texture made at first draw

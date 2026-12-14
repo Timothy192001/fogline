@@ -68,3 +68,16 @@ assert.equal(holdfastFallen({ deskHp: 10, alive: 1 }), false)
 { let carry = 0, k = 0; for (let i = 0; i < 100; i++) { const g = guardKills(2, 0.1, carry); carry = g.carry; k += g.kills } assert.equal(k, Math.floor(2 * GUARDS.killsPerSec * 10 + 1e-9)) }
 assert.deepEqual(guardKills(0, 1, 0), { kills: 0, carry: 0 })
 console.log('swarms ok')
+
+// the Horde: a swarm every night, from every side after the first nights, into the thousands
+{
+  const { HORDE, hordeSize } = await import('./swarms.ts')
+  const h = swarmCalendar(seeded(4), { difficulty: 'horde' })
+  assert.equal(h.length, SWARMS.finalDay)
+  assert.equal(h[0].size, hordeSize(1))
+  assert.ok(h[19].size > 2000, 'thousands by day 20')
+  assert.ok(h[h.length - 1].final && h[h.length - 1].size > 9000)
+  assert.ok(h.every((s, i) => i === 0 || s.size > h[i - 1].size), 'bigger every night')
+  assert.deepEqual(h[HORDE.allSidesFrom - 1].sides, ['N', 'E', 'S', 'W'])
+}
+console.log('horde ok')

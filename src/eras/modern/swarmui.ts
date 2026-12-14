@@ -7,7 +7,7 @@
 import * as THREE from 'three'
 import type { Tracker } from '../../genre/track.ts'
 import { CLOCK } from '../../genre/clock.ts'
-import { swarmWarning, prowlersTonight, HOLD, HOLDFAST_DIFFICULTY, SWARM_RUN, GUARDS, ONSLAUGHT, guardKills, type Swarm } from './swarms.ts'
+import { swarmWarning, prowlersTonight, HOLD, HOLDFAST_DIFFICULTY, SWARM_RUN, GUARDS, ONSLAUGHT, HORDE, guardKills, type Swarm } from './swarms.ts'
 import { FIGHT } from './fight.ts'
 export { SWARM_RUN }
 import { newSiege, siegeStep, wallBoxes, openPiles, killedAt, upgradeWall, repairWall, nextTier, bunkStep, doorOf, sleepersPer, SIEGE, type Siege, type WallSeg, type Bunk } from './siege.ts'
@@ -172,14 +172,14 @@ export class SwarmRun {
     const c = this.current!
     let walking = [...c.members].filter(alive).length
     // big swarms (a late start's) step out of the dark faster
-    c.carry += Math.max(SWARM_RUN.releasePerSec, c.swarm.size * ONSLAUGHT.releasePerSize) * dt
+    c.carry += Math.max(SWARM_RUN.releasePerSec, c.swarm.size * ONSLAUGHT.releasePerSize, this.h.save.difficulty === 'horde' ? HORDE.releasePerSec : 0) * dt
     while (c.carry >= 1 && c.queue > 0 && walking + 1 <= (this.h.maxAlive ?? SWARM_RUN.maxAlive)) {
       c.carry -= 1; c.queue--; walking++
       const side = c.swarm.sides[Math.floor(this.h.rnd() * c.swarm.sides.length)]
       const d = this.spawnOne(side, swarmKind(this.h.save.colony.day, this.h.rnd()))
       c.members.add(d)
     }
-    if (c.carry > 3) c.carry = 3
+    if (c.carry > 6) c.carry = 6
   }
 
   /** C17: swarms due before clock `t` (seconds) already happened (a loaded save starts at dawn). */

@@ -12,7 +12,7 @@ export const SWARMS = {
   jitterGameHours: 6,
   /** Swarms arrive at night: this hour of their day, plus or minus the jitter. */
   arriveHour: 23,
-  size: { base: 10, perSwarm: 4 }, // G4 balance (was 20 + 14 a swarm, final x3): see reference/genre/balance.md
+  size: { base: 10, perSwarm: 8 }, // G4 balance (was 20 + 14 a swarm, final x3): see reference/genre/balance.md; growth 4 -> 8 a swarm (they grow: 10 to 74, 131 on the last)
   finalMul: 1.6,
   prowlersFromDay: 8,
   prowlerSize: [3, 5] as [number, number],
@@ -24,7 +24,22 @@ export const HOLDFAST_DIFFICULTY = {
   quiet: { name: 'Quiet', swarmMul: 0.6, upkeepMul: 0.8, prowlersFromDay: SWARMS.prowlersFromDay, radioWarnsProwlers: true },
   hard: { name: 'Hard', swarmMul: 1, upkeepMul: 1, prowlersFromDay: SWARMS.prowlersFromDay, radioWarnsProwlers: true },
   dire: { name: 'Dire', swarmMul: 1.3, upkeepMul: 1, prowlersFromDay: 5, radioWarnsProwlers: false },
+  horde: { name: 'Horde', swarmMul: 1, upkeepMul: 0.7, prowlersFromDay: 3, radioWarnsProwlers: true },
 }
+
+/** Tim: the Horde difficulty. A swarm EVERY night from the first, sized size.base + size.perDaySq x day²: about 85 on
+ *  night 2, 760 on day 10, 2,800 on day 20, and 6,350 on day 30 (x finalMul on the last). From `allSidesFrom` they come
+ *  from every side at once. They step out of the dark `releasePerSec` a second, and this many walk at once (the rest
+ *  wait in the dark behind them; the nearest are full bodies, the rest crowd cards). */
+export const HORDE = {
+  size: { base: 50, perDaySq: 7 },
+  finalMul: 1.5,
+  allSidesFrom: 3,
+  releasePerSec: 30,
+  maxAlive: { desktop: 450, phone: 170 },
+}
+/** A Horde night's swarm size. */
+export const hordeSize = (day: number): number => Math.round(HORDE.size.base + HORDE.size.perDaySq * day * day)
 export type Difficulty = keyof typeof HOLDFAST_DIFFICULTY
 
 /** Tim: starting a campaign on a later day (the Holdfast card's "Start on day"). From the start day on, a swarm comes
@@ -66,6 +81,18 @@ export function swarmCalendar(rnd: () => number, o: { difficulty?: Difficulty; h
   const nestMul = Math.pow(0.9, o.nestsDestroyed ?? 0)
   const out: Swarm[] = []
   const start = Math.floor(o.startDay ?? 1)
+  if (o.difficulty === 'horde') {
+    // the Horde: every night, from the first, swelling into the thousands
+    for (let day = start, i = 0; day <= SWARMS.finalDay; day++, i++) {
+      const final = day === SWARMS.finalDay
+      const jitter = i === 0 || final ? 0 : (rnd() * 2 - 1) * ONSLAUGHT.jitterGameHours
+      const at = (day - 1) * 24 + ONSLAUGHT.arriveHour + jitter
+      const warn = (final ? SWARMS.finalWarnGameHours : SWARMS.warnGameHours) + (o.hoursEarlier ?? 0)
+      const side = SIDES[Math.floor(rnd() * 4) % 4]
+      out.push({ index: i, day, at, warnAt: at - warn, sides: final || day >= HORDE.allSidesFrom ? [...SIDES] : [side], size: Math.round(hordeSize(day) * (final ? HORDE.finalMul : 1) * nestMul), final })
+    }
+    return out
+  }
   if (start > 1) {
     // a late start: a swarm every night from the start day to the last
     for (let day = start, i = 0; day <= SWARMS.finalDay; day++, i++) {

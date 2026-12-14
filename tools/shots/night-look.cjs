@@ -25,6 +25,9 @@ const SHOTS = [
   { id: 'cross', js: `const w = genre.app.world; w.player.spawn(25, 36, 1.2); w.player.pitch = -0.03` },
   // from the town's edge out over the wooded hills (terrain.ts)
   { id: 'hills', js: `const w = genre.app.world; w.player.spawn(-20, -92, 0.3); w.player.pitch = 0.08` },
+  // aiming (survivor.ts aimArms): a handgun, then a rifle, held up
+  { id: 'aim', js: `const w = genre.app.world; w.player.spawn(-24, -12, 0); w.player.pitch = -0.02; const sv = w.survivor; Object.defineProperty(sv, 'face', { get: () => w.player.yaw + Math.PI + 1.25, set() {}, configurable: true }); clearInterval(window.__aim); window.__aim = setInterval(() => { sv.gunId = 'pistol' }, 50)` },
+  { id: 'aimrifle', js: `const w = genre.app.world; w.player.spawn(-24, -12, 0); w.player.pitch = -0.02; clearInterval(window.__aim); window.__aim = setInterval(() => { w.survivor.gunId = 'lever' }, 50)` },
   // the yard by the gate fires
   { id: 'yard', js: `const w = genre.app.world; w.player.spawn(2, 12, 0); w.player.pitch = -0.02` },
 ]

@@ -12,7 +12,7 @@ import { HoldfastWorld } from './world.ts'
 import { HoldfastSound } from './soundui.ts'
 import { GenreSlot } from '../../genre/save.ts'
 import { HOLDFAST_SLOT, type HoldfastSave } from './campaign.ts'
-import { HOLDFAST_DIFFICULTY, ONSLAUGHT, SWARMS, onslaughtSize, type Difficulty } from './swarms.ts'
+import { HOLDFAST_DIFFICULTY, ONSLAUGHT, SWARMS, HORDE, onslaughtSize, hordeSize, type Difficulty } from './swarms.ts'
 import { ARMS_BY_DAY } from './campaign.ts'
 import { modernGun } from './arms.ts'
 
@@ -125,7 +125,7 @@ export class HoldfastApp {
     this.card.innerHTML = `<section class="panel menu"><h1>Holdfast</h1><p class="sub">Ridgeway, 2029. Build a town. Survive the swarms.</p>
       <div class="main">${live ? `<button class="big" data-a="continue">Continue: day ${live.colony.day}, ${HOLDFAST_DIFFICULTY[live.difficulty].name}</button>` : ''}
       <div style="display:flex;gap:6px" class="genre-diff">${diff}</div>
-      <p class="sub" style="margin:2px 0">${this.pick === 'quiet' ? 'Smaller swarms, lighter upkeep.' : this.pick === 'hard' ? 'The town as it is.' : 'Bigger swarms, prowlers from day 5, no radio warnings.'}</p>
+      <p class="sub" style="margin:2px 0">${this.pick === 'quiet' ? 'Smaller swarms, lighter upkeep.' : this.pick === 'hard' ? 'The town as it is.' : this.pick === 'horde' ? `A swarm every night from every side: ${hordeSize(this.startDay)} tonight, thousands by day 20, ${Math.round(hordeSize(SWARMS.finalDay) * HORDE.finalMul).toLocaleString()} on the last.` : 'Bigger swarms, prowlers from day 5, no radio warnings.'}</p>
       <div class="genre-startday" style="display:flex;gap:6px;align-items:center">
         <button data-a="day" data-n="-${HOLDFAST_START.bigStep}" aria-label="${HOLDFAST_START.bigStep} days earlier" style="min-height:44px;min-width:44px">«</button>
         <button data-a="day" data-n="-1" aria-label="A day earlier" style="min-height:44px;min-width:44px">‹</button>
@@ -133,7 +133,7 @@ export class HoldfastApp {
         <button data-a="day" data-n="1" aria-label="A day later" style="min-height:44px;min-width:44px">›</button>
         <button data-a="day" data-n="${HOLDFAST_START.bigStep}" aria-label="${HOLDFAST_START.bigStep} days later" style="min-height:44px;min-width:44px">»</button>
       </div>
-      <p class="sub" style="margin:2px 0">${this.startDay === 1 ? 'From the beginning: one survivor, a pistol, a fence.' : this.dayBlurb()}</p>
+      <p class="sub" style="margin:2px 0">${this.pick === 'horde' && this.startDay === 1 ? 'From the beginning: one survivor, a pistol, a fence, and the dead in their hundreds.' : this.startDay === 1 ? 'From the beginning: one survivor, a pistol, a fence.' : this.dayBlurb()}</p>
       <button ${live ? '' : 'class="big" '}data-a="new">${this.confirmNew ? 'Tap again: this ends the saved campaign' : `New campaign (${HOLDFAST_DIFFICULTY[this.pick].name}${this.startDay > 1 ? `, day ${this.startDay}` : ''})`}</button>
       <button data-a="how" style="min-height:44px">How to play</button>
       <button data-a="back" style="min-height:44px">Back to Fogline</button></div></section>`
@@ -147,9 +147,10 @@ export class HoldfastApp {
   /** What starting on the picked day means: tonight's swarm, a swarm every night, and the guns you carry. */
   private dayBlurb(): string {
     const d = this.startDay
-    const size = Math.round(onslaughtSize(d) * HOLDFAST_DIFFICULTY[this.pick].swarmMul)
+    const horde = this.pick === 'horde'
+    const size = horde ? hordeSize(d) : Math.round(onslaughtSize(d) * HOLDFAST_DIFFICULTY[this.pick].swarmMul)
     const heavy = ARMS_BY_DAY.filter((a) => d >= a.day).map((a) => modernGun(a.gun).name.replace(/^./, (c) => c.toLowerCase()))
-    const last = Math.round(onslaughtSize(SWARMS.finalDay) * SWARMS.finalMul * HOLDFAST_DIFFICULTY[this.pick].swarmMul)
+    const last = horde ? Math.round(hordeSize(SWARMS.finalDay) * HORDE.finalMul) : Math.round(onslaughtSize(SWARMS.finalDay) * SWARMS.finalMul * HOLDFAST_DIFFICULTY[this.pick].swarmMul)
     return `A seasoned colony. A swarm of about ${size} tonight and every night after, growing to ${last} on day 30.${heavy.length ? ` You carry the ${heavy.join(', the ')}.` : ' Heavier guns arrive from day 10.'}`
   }
 

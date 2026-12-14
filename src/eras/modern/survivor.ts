@@ -7,7 +7,7 @@ import { loadCharacter, type Character } from '../../engine/character.ts'
 import { Body } from '../../engine/body.ts'
 import { playStride, strideFor, footToGround } from '../../engine/gait.ts'
 import { posture } from '../../engine/posture.ts'
-import { poseHands } from '../../engine/hands.ts'
+import { poseHands, reach } from '../../engine/hands.ts'
 import type { FpsPlayer } from '../../engine/fps.ts'
 import type { Tracker } from '../../genre/track.ts'
 import type { Box } from '../../engine/collide.ts'
@@ -38,7 +38,15 @@ export const SURVIVOR = { camBack: 1.95, camRight: 0.74, camUp: 1.66, fov: 58, /
 /** Ridgeway's ground is flat (roads 1 cm up). */
 const FLAT = (): number => 0.012
 const _look = new THREE.Vector3()
-const _gf = new THREE.Vector3(), _gd = new THREE.Vector3(), _gu = new THREE.Vector3(), _ga = new THREE.Vector3(), _gr = new THREE.Vector3()
+const _gf = new THREE.Vector3(), _gd = new THREE.Vector3(), _gu = new THREE.Vector3()
+const _ik = { sl: new THREE.Vector3(), sr: new THREE.Vector3(), mid: new THREE.Vector3(), now: new THREE.Vector3(), tr: new THREE.Vector3(), tl: new THREE.Vector3(), pole: new THREE.Vector3(), rt: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }
+/** Tim: the aiming hold (m, along the aim / to the body's right / up, from between the shoulders). Handgun: both hands
+ *  meet out in front; rifle: the grip hand by the right shoulder, the other hand out on the fore-end. Poles: which way
+ *  the elbows point (out to the side and down). */
+export const AIM_HOLD = {
+  pistol: { out: 0.5, right: 0.02, up: -0.06, leftOff: [-0.05, -0.03] as [number, number], pole: [0.75, -1] as [number, number] },
+  rifle: { out: 0.2, right: 0.16, up: -0.04, fore: 0.42, foreUp: -0.04, poleR: [0.9, -0.9] as [number, number], poleL: [-0.45, -1] as [number, number] },
+}
 const _g1 = new THREE.Vector3(), _g2 = new THREE.Vector3(), _g3 = new THREE.Vector3(), _gz = new THREE.Vector3(), _gq = new THREE.Quaternion()
 
 export class Survivor {
@@ -152,18 +160,8 @@ export class Survivor {
     _gd.copy(fwd).multiplyScalar(0.75).add(_gu.set(0, -0.65, 0)).normalize().lerp(look, this.aimK).normalize()
     const hr = c.bones.get('hand_r'), hl = c.bones.get('hand_l')
     if (!hr || !hl) return
-    if (g.long) rifleReady(b, _gd, 0.25 + this.aimK * 0.75)
-    else if (this.aimK > 0.05) {
-      // two hands out along the aim, elbows a little bent and down
-      const k = this.aimK
-      _ga.copy(_gd).addScaledVector(_gu.set(0, -1, 0), 0.25).normalize()
-      b.aim('upperarm_r', 'lowerarm_r', _ga, k); b.aim('lowerarm_r', 'hand_r', _gd, k)
-      _gr.crossVectors(fwd, _gu.set(0, 1, 0)).normalize() // the body's right
-      _ga.copy(_gd).addScaledVector(_gr, 0.35).addScaledVector(_gu, -0.35).normalize()
-      b.aim('upperarm_l', 'lowerarm_l', _ga, k)
-      _ga.copy(_gd).addScaledVector(_gr, 0.55).normalize()
-      b.aim('lowerarm_l', 'hand_l', _ga, k)
-    }
+    if (g.long) rifleReady(b, _gd, 0.25) // carried; aimed below
+    if (this.aimK > 0.02) this.aimArms(b, _gd, g.long, this.aimK)
     c.model.updateMatrixWorld(true)
     // the gun: grip in the right hand, pointing at the left hand (long) or along the aim / the forearm (handgun)
     const a = hr.getWorldPosition(_g1)
@@ -179,6 +177,35 @@ export class Survivor {
     root.updateMatrix()
     root.matrixWorld.copy(root.matrix)
     root.traverse((o) => { if (o !== root) o.updateMatrixWorld(true) })
+  }
+
+  /**
+   * Aiming: the hands put where a gun is held (two-bone reach, engine/hands.ts), the elbows pushed out and down,
+   * eased in from wherever the hands were by `k`. Replaces turning each bone along a direction, which folded the
+   * elbows in across the chest and jumped as the aim moved.
+   */
+  private aimArms(b: Body, aim: THREE.Vector3, long: boolean, k: number): void {
+    const L = b.bone('upperarm_l'), R = b.bone('upperarm_r'), hl = b.bone('hand_l'), hr = b.bone('hand_r')
+    if (!L || !R || !hl || !hr) return
+    const I = _ik
+    L.getWorldPosition(I.sl); R.getWorldPosition(I.sr)
+    I.mid.copy(I.sl).add(I.sr).multiplyScalar(0.5)
+    I.rt.crossVectors(aim, I.up)
+    if (I.rt.lengthSq() < 1e-6) I.rt.subVectors(I.sr, I.sl)
+    I.rt.normalize() // the aim's right
+    if (long) {
+      const A = AIM_HOLD.rifle
+      I.tr.copy(I.mid).addScaledVector(aim, A.out).addScaledVector(I.rt, A.right).addScaledVector(I.up, A.up)
+      I.tl.copy(I.tr).addScaledVector(aim, A.fore).addScaledVector(I.up, A.foreUp)
+      reach(b, 'r', I.now.copy(hr.getWorldPosition(I.now)).lerp(I.tr, k), I.pole.copy(I.rt).multiplyScalar(A.poleR[0]).addScaledVector(I.up, A.poleR[1]))
+      reach(b, 'l', I.now.copy(hl.getWorldPosition(I.now)).lerp(I.tl, k), I.pole.copy(I.rt).multiplyScalar(A.poleL[0]).addScaledVector(I.up, A.poleL[1]))
+    } else {
+      const A = AIM_HOLD.pistol
+      I.tr.copy(I.mid).addScaledVector(aim, A.out).addScaledVector(I.rt, A.right).addScaledVector(I.up, A.up)
+      I.tl.copy(I.tr).addScaledVector(I.rt, A.leftOff[0]).addScaledVector(I.up, A.leftOff[1])
+      reach(b, 'r', I.now.copy(hr.getWorldPosition(I.now)).lerp(I.tr, k), I.pole.copy(I.rt).multiplyScalar(A.pole[0]).addScaledVector(I.up, A.pole[1]))
+      reach(b, 'l', I.now.copy(hl.getWorldPosition(I.now)).lerp(I.tl, k), I.pole.copy(I.rt).multiplyScalar(-A.pole[0]).addScaledVector(I.up, A.pole[1]))
+    }
   }
 
   /** Place the camera behind the shoulder; `blockers` (walls) pull it in so it never ends up inside one. */

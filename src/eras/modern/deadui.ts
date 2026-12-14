@@ -30,7 +30,7 @@ export const DEAD_LOOK = {
   } as Record<BodyGroup, string[]>,
   keep: { riot: 2, bloater: 2, crawler: 2 },
   cards: ['mod_dead_jeans', 'mod_dead_hoodie', 'mod_dead_jogger', 'mod_riot_1'],
-  maxCards: 220,
+  maxCards: 700, // the Horde: hundreds at once (one draw call however many)
   /** at most this many of the near dead at full detail (the nearest); the rest use their simpler bodies */
   maxHigh: { low: 6, medium: 10, high: 24 } as Record<string, number>,
   /** step 5: how fast a body turns to its heading (1/s): walkers, runners */

@@ -22,11 +22,15 @@ import type { FireKind } from './light.ts'
 import type { TexSlot } from './textures.ts'
 import { paintTexture, type Torch, type Village } from './village.ts'
 import { cutout, type AaMode } from './post.ts'
+import { placeScans, scanPose } from '../engine/scanprops.ts'
 
 /** Sizes and counts. Counts are scaled per tier (`dressing`). */
 export const THORN = {
   palisade: { x: 70, z: 60, gateHalf: 3, logR: [0.16, 0.21] as [number, number], logH: [3.7, 4.1] as [number, number] },
   ditch: { from: 2.5, to: 8, depth: 1.1 },
+  /** Hills past the fields: start `from` m outside the palisade, full by `full`; height (m) of the broad swells and the
+   *  smaller knolls on them; `sea` the share of the noise left as low ground; kept off the marsh water (from, to m). */
+  hills: { from: 22, full: 75, scale: 0.0085, height: 18, sea: 0.36, knoll: 3, marsh: [34, 58] as [number, number] },
   wallWalk: { y: 3.0, x: 30 },
   square: { r: 13 },
   /** Terrain: size (m) and grid cells along a side per tier. */
@@ -37,6 +41,9 @@ export const THORN = {
   /** Texture tiling: metres per repeat. */
   tile: { mud: 3, cobble: 2.2, plaster: 1.6, timber: 1.2, thatch: 1.5, stone: 2.4, wood: 1.6, bark: 1.4, snow: 3 },
   wind: { amp: 0.06, speed: 1 },
+  /** Photo-scanned dressing out in the fields and hills (per tier `dressing`): rock clusters (per set), stumps,
+   *  fallen trunks, dead branches. */
+  scans: { rocks: 9, stumps: 22, trunks: 14, branches: 6 },
 }
 
 /** Wind time shared by every swaying material. */
@@ -76,6 +83,9 @@ export function groundAt(x: number, z: number): number {
   }
   // the marsh basin and the plague pit
   const dm = Math.hypot(x - 70, z + 115)
+  // more uneven: the fields roll up into real hills further out (none by the gate, the dead's ground or the marsh's water)
+  const H = THORN.hills
+  h += smooth(H.from, H.full, out) * smooth(H.marsh[0], H.marsh[1], dm) * ((fbm(x * H.scale + 1.7, z * H.scale + 4.2) - H.sea) * H.height + (fbm(x * 0.031 + 8.3, z * 0.031 + 2.9) - 0.5) * H.knoll)
   h -= 1.1 * (1 - smooth(14, 32, dm))
   const dp = Math.hypot(x + 50, z + 95)
   h -= 1.4 * (1 - smooth(2.5, 5.5, dp))
@@ -695,6 +705,34 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
     standIns.push(b)
     spots.push({ x, y, z, rot: x * 1.7 })
     solid(x, z, 0.33, 0.33, y + 0.9)
+  }
+
+  // more detail: photo-scanned rocks, stumps, fallen trunks and dead branches out in the fields and up the hills
+  // (frosted, cold), crates and buckets by the barrels in the village (engine/scanprops.ts)
+  {
+    const r2 = rnd(4242), D = THORN.scans, dress = THORN.dressing[tier] ?? 1
+    const field = (): [number, number] | null => {
+      const x = (r2() - 0.5) * 300, z = (r2() - 0.5) * 300, out = outside(x, z)
+      if (out < 11 || Math.hypot(x - 70, z + 115) < 32 || (z < 0 && Math.abs(x) < 7)) return null // the ditch, the marsh, the road
+      return [x, z]
+    }
+    const scatter = (n: number, pose: (x: number, z: number) => THREE.Matrix4): THREE.Matrix4[] => {
+      const out: THREE.Matrix4[] = []
+      for (let i = 0, k = Math.round(n * dress); i < k * 3 && out.length < k; i++) { const p = field(); if (p) out.push(pose(p[0], p[1])) }
+      return out
+    }
+    const frost = 0xaeb3ba, big = tier === 'high' || tier === 'ultra'
+    const sets = [
+      { id: 'rock_moss_set_01', poses: scatter(D.rocks, (x, z) => scanPose(x, groundAt(x, z) - 0.25, z, r2() * 6.3, 0.55 + r2() * 0.5)), cast: big, tint: frost },
+      { id: 'rock_moss_set_02', poses: scatter(D.rocks, (x, z) => scanPose(x, groundAt(x, z) - 0.2, z, r2() * 6.3, 0.55 + r2() * 0.5)), cast: big, tint: frost },
+      { id: 'tree_stump_01', poses: scatter(D.stumps, (x, z) => scanPose(x, groundAt(x, z) - 0.08, z, r2() * 6.3, 0.8 + r2() * 0.5)), cast: big, tint: 0x9a968e },
+      { id: 'dead_tree_trunk', poses: scatter(D.trunks, (x, z) => scanPose(x, groundAt(x, z) - 0.06, z, r2() * 6.3, 1 + r2() * 0.8, 0, (r2() - 0.5) * 0.1)), cast: big, tint: 0x8f8a82 },
+      { id: 'dry_branches_medium_01', poses: scatter(D.branches, (x, z) => scanPose(x, groundAt(x, z) - 0.03, z, r2() * 6.3, 0.9 + r2() * 0.7)), tint: 0x8a8478 },
+      // by the village barrels: a crate or a bucket each
+      { id: 'wooden_crate_02', poses: spots.filter((_, i) => i % 2 === 0).map((p, i) => { const a = p.rot + 1.2; return scanPose(p.x + Math.cos(a) * 0.95, groundAt(p.x + Math.cos(a) * 0.95, p.z + Math.sin(a) * 0.95), p.z + Math.sin(a) * 0.95, a + i, 1) }), cast: true, tint: 0x8c8278 },
+      { id: 'wooden_bucket_01', poses: spots.filter((_, i) => i % 2 === 1).map((p) => { const a = p.rot - 1.4; const tip = r2() < 0.3 ? 1.5 : 0; return scanPose(p.x + Math.cos(a) * 0.7, groundAt(p.x + Math.cos(a) * 0.7, p.z + Math.sin(a) * 0.7) + (tip ? 0.17 : 0), p.z + Math.sin(a) * 0.7, a, 1, tip) }), tint: 0x8c8278 },
+    ]
+    void placeScans(group, sets, (o) => t.track(o), () => !t.gone, 'thorn-scan')
   }
 
   const P2 = THORN.palisade

@@ -12,6 +12,7 @@ import type { Walkable, Box, Ladder } from '../engine/collide.ts'
 import { NET, netRects, netWalls, netGraph, inNet, type Rect, type NavNode } from './rules/trenchnet.ts'
 import { DUGOUT, dugoutFloor, stairCut } from './rules/dugout.ts'
 import { RUIN, ruinFlat } from './rules/ruin.ts'
+import { placeScans, scanPose } from '../engine/scanprops.ts'
 
 export const T = {
   x0: -100, x1: 100, // a 200 m stretch of the line
@@ -31,6 +32,13 @@ export const T = {
 }
 
 // ---------------------------------------------------------------- ground shape
+/** Tim: how torn up the ground is. `moreCraters` added shell holes; `churn` the roughness of no-man's-land beyond
+ *  the wire (m); `swell` broad rises far out past where the dead come from and well behind the lines (m). */
+export const GROUND_SHAPE = { moreCraters: 170, churn: 0.45, swell: { front: 7, back: 5 } }
+/** Tim: how many photo-scanned pieces (Poly Haven, CC0): stumps and fallen trunks out in the field; crates, boxes,
+ *  drums and buckets behind the line. */
+export const SCAN_DRESS = { stumps: 4, trunks: 0, crates: 3, boxes: 8, drums: 4, buckets: 6 }
+
 interface Crater { x: number; z: number; r: number; d: number }
 const craters: Crater[] = []
 const cell = new Map<string, Crater[]>()
@@ -49,6 +57,13 @@ const cell = new Map<string, Crater[]>()
   }
   // a couple behind the lines too (shelling), small
   for (let i = 0; i < 10; i++) craters.push({ x: -90 + r() * 180, z: 6 + r() * 30, r: 1.2 + r() * 1.5, d: 0.3 + r() * 0.4 })
+  // more uneven (the earlier ones above stay exactly where they were): fresh shell holes all across the field,
+  // small ones pocking the ground between the big ones, some overlapping
+  const r2 = mulberry(277)
+  for (let i = 0; i < GROUND_SHAPE.moreCraters; i++) {
+    const z = -8 - Math.pow(r2(), 0.9) * 150, x = -140 + r2() * 280
+    craters.push({ x, z, r: 0.9 + r2() * (r2() < 0.25 ? 4 : 1.8), d: 0.25 + r2() * 0.8 })
+  }
   for (const c of craters) {
     const k = Math.ceil(c.r * 1.5 / 8)
     const cx = Math.floor(c.x / 8), cz = Math.floor(c.z / 8)
@@ -98,6 +113,12 @@ function rawHeight(x: number, z: number): number {
   const away = THREE.MathUtils.smoothstep(dz, 0.2, 2.5)
   let y = ((vnoise(x * 0.08, z * 0.08) - 0.5) * 0.7 + (vnoise(x * 0.3, z * 0.3) - 0.5) * 0.15) * away
   y += 0.3 * Math.exp(-(((dz - 2.4) / 1.2) ** 2))
+  // churned beyond the wire: lumps and ruts at a few metres
+  const G = GROUND_SHAPE
+  if (z < -12) y += ((vnoise(x * 0.45 + 3.1, z * 0.45 + 1.7) - 0.5) * 0.7 + (vnoise(x * 0.17, z * 0.17 + 9.2) - 0.5)) * G.churn * THREE.MathUtils.smoothstep(-z, 12, 26)
+  // broad swells far out (past where the dead come from) and well behind the lines: a land that rises and falls
+  y += (vnoise(x * 0.018 + 4.4, z * 0.018 + 0.6) - 0.35) * G.swell.front * THREE.MathUtils.smoothstep(-z, 100, 165)
+  if (z > 0) y += (vnoise(x * 0.02 + 7.7, z * 0.02 + 2.2) - 0.35) * G.swell.back * THREE.MathUtils.smoothstep(z, 60, 120)
   // flatter behind the lines
   if (z > 0) y *= 0.6
   const l = cell.get(`${Math.floor(x / 8)},${Math.floor(z / 8)}`)
@@ -799,6 +820,40 @@ export function buildMap(scene: THREE.Scene): MapBuild {
     add(bags, sack, 'german-line', false, true)
     add(posts, M.wood, 'german-pickets', false, true)
     for (const lx of [-96, -51, -12, 31, 74, 108]) { const z = lineZ(lx) + 0.6; lanterns.push(new THREE.Vector3(lx, outsideHeight(lx, z) + 0.9, z)) }
+  }
+
+  // more detail: photo-scanned shattered stumps and fallen trunks across no-man's-land, crates, buckets and drums
+  // behind the line (engine/scanprops.ts; their own random numbers, so nothing above moves)
+  {
+    const r = mulberry(515), S = SCAN_DRESS
+    const field = (n: number, z0: number, z1: number, pose: (x: number, z: number) => THREE.Matrix4): THREE.Matrix4[] => {
+      const out: THREE.Matrix4[] = []
+      for (let i = 0; i < n * 4 && out.length < n; i++) {
+        const x = -125 + r() * 250, z = z0 + r() * (z1 - z0)
+        if (ruinFlat(x, z) > 0 || T.wire.some((w) => Math.abs(z - w) < 1.5)) continue
+        out.push(pose(x, z))
+      }
+      return out
+    }
+    const behind = (n: number, pose: (x: number, z: number) => THREE.Matrix4, solid = 0): THREE.Matrix4[] => {
+      const out: THREE.Matrix4[] = []
+      for (let i = 0; i < n * 6 && out.length < n; i++) {
+        const x = -90 + r() * 180, z = 4 + r() * 30
+        if (inTrench(x, z) || onNet(x, z, 1.4) || Math.abs(x - DUGOUT.x) < 3 && z > 38) continue
+        out.push(pose(x, z))
+        if (solid) boxes.push({ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.5, maxZ: z + 0.5, top: outsideHeight(x, z) + solid })
+      }
+      return out
+    }
+    const mud = 0x8a7e70
+    void placeScans(scene, [
+      { id: 'tree_stump_01', poses: field(S.stumps, -14, -150, (x, z) => scanPose(x, outsideHeight(x, z) - 0.12, z, r() * 6.3, 0.8 + r() * 0.6, (r() - 0.5) * 0.15, (r() - 0.5) * 0.15)), tint: 0x7d756c }, // no shadows: the phone budget
+      { id: 'dead_tree_trunk', poses: field(S.trunks, -10, -150, (x, z) => scanPose(x, outsideHeight(x, z) - 0.08, z, r() * 6.3, 1.1 + r() * 1.2, 0, (r() - 0.5) * 0.12)), tint: 0x6f6860 },
+      { id: 'old_military_crate', poses: behind(S.crates, (x, z) => scanPose(x, outsideHeight(x, z), z, r() * 6.3, 1), 0.35), tint: mud },
+      { id: 'wooden_crate_02', poses: behind(S.boxes, (x, z) => scanPose(x, outsideHeight(x, z), z, r() * 6.3, 1), 0.5), tint: mud },
+      { id: 'Barrel_01', poses: behind(S.drums, (x, z) => scanPose(x, outsideHeight(x, z), z, r() * 6.3, 1), 0.9), cast: true, tint: 0x7a6e62 },
+      { id: 'wooden_bucket_01', poses: behind(S.buckets, (x, z) => { const tip = r() < 0.4 ? 1.5 : 0; return scanPose(x, outsideHeight(x, z) + (tip ? 0.17 : 0), z, r() * 6.3, 1, tip) }), tint: mud },
+    ], <T>(o: T) => o, () => true, 'scan')
   }
 
   const walk: Walkable = { ground: groundAt, boxes, ladders, minX: T.x0 + 0.4, maxX: T.x1 - 0.4, minZ: -200, maxZ: 120 }

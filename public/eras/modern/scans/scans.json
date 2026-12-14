@@ -70,6 +70,21 @@
       "before": 2688,
       "after": 500,
       "kb": 166
+    },
+    "wooden_crate_02": {
+      "before": 5176,
+      "after": 665,
+      "kb": 315
+    },
+    "wooden_bucket_01": {
+      "before": 5116,
+      "after": 751,
+      "kb": 311
+    },
+    "old_military_crate": {
+      "before": 10476,
+      "after": 1790,
+      "kb": 340
     }
   }
 }

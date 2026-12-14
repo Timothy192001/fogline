@@ -662,3 +662,14 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **Junk in the gutters:** scanned bin bags, bins, cardboard boxes, drums and utility boxes (Poly Haven, CC0), in heaps along all four roads. They avoid the crossings, the cars and the fires. One draw call each, and only the bins and boxes cast shadows. None on Low.
 - **Budget:** the busiest phone view went from 263k to 319k triangles (budget 350k). Hydrant and crate scans were too heavy and were left out.
 - **Pictures:** reference/realism/25-hills/ (day: hills, street; night: wood, cross).
+
+## Stage 26: hills in all three games, elbows, the Horde (Dec 14)
+
+- **Shared scanned props (`engine/scanprops.ts`):** any game can now place Poly Haven scans (merged per material, instanced). New scans: wooden_crate_02, wooden_bucket_01 and old_military_crate.
+- **Blighthold:** past the fields, 22 m or more outside the palisade, the ground rolls up into hills up to about 9 m with knolls on them (`THORN.hills`). They stay off the gate, the dead's spawn ground and the marsh water. Frosted rock clusters, stumps, fallen trunks and dead branches lie out in the fields and up the hills, and there are crates and buckets by the village barrels (`THORN.scans`; counts follow the tier).
+- **Fogline:** 170 more shell holes, the ground churned beyond the wire, and broad swells far out past where the dead come from and well behind the line (`GROUND_SHAPE`). The firing field stays readable. There are scanned shattered stumps in the field and crates, drums and buckets behind the line (`SCAN_DRESS`, kept small for the phone budget: worst view 475k of 480k).
+- **Holdfast hills:** steeper and higher (up to 24 m).
+- **Aiming (`survivor.ts` aimArms):** the hands now reach for the gun with two-bone IK, elbows out and down (`AIM_HOLD`). A handgun is held out in both hands; a rifle has the grip by the shoulder and the other hand on the fore-end. Before, each bone was pointed along a direction, which folded the left elbow in across the chest and jumped as the aim moved.
+- **Swarms grow:** on Quiet/Hard/Dire they grow 8 a swarm (was 4): 10 up to 74, and 131 on the last.
+- **The Horde (new difficulty):** a swarm every night from the first, from every side from night 3. Sizes go 57, 85, 113 … 760 on day 10, 2,850 on day 20, and 9,500 on the last night (`HORDE`). 450 walk at once on a computer and 170 on a phone; the rest wait in the dark and step out 30 a second as others fall. The nearest are full bodies, the rest crowd cards (up to 700, one draw call). With 450 walking the frame held at 7–10 ms in software rendering (`tools/genre/horde-check.cjs`).
+- **Pictures:** reference/realism/26-horde/.

@@ -6,7 +6,7 @@
 
 /** Tim: the hills. Flat inside `flat` (m from the middle, on either axis), rising over `rise` m to full height;
  *  full height grows by `grow` m per m further out, up to `max`; `base` lifts the hills above the valley floor. */
-export const TERRAIN = { flat: 74, rise: 28, base: 2.2, grow: 0.11, max: 18, mound: 0.45 }
+export const TERRAIN = { flat: 74, rise: 26, base: 3, grow: 0.14, max: 24, mound: 0.6 }
 
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
 

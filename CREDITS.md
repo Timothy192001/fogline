@@ -41,6 +41,9 @@ Still made by code: the hit-marker ticks (the code-made music drone is now only 
 | `public/eras/modern/scans/cardboard_box_01.glb` (street clutter) | https://polyhaven.com/a/cardboard_box_01 | Poly Haven | CC0 |
 | `public/eras/modern/scans/utility_box_02.glb` (street clutter) | https://polyhaven.com/a/utility_box_02 | Poly Haven | CC0 |
 | `public/eras/modern/scans/Barrel_02.glb` (street clutter) | https://polyhaven.com/a/Barrel_02 | Poly Haven | CC0 |
+| `public/eras/modern/scans/wooden_crate_02.glb` (Blighthold village, Fogline line) | https://polyhaven.com/a/wooden_crate_02 | Poly Haven | CC0 |
+| `public/eras/modern/scans/wooden_bucket_01.glb` (Blighthold village, Fogline line) | https://polyhaven.com/a/wooden_bucket_01 | Poly Haven | CC0 |
+| `public/eras/modern/scans/old_military_crate.glb` (Fogline line) | https://polyhaven.com/a/old_military_crate | Poly Haven | CC0 |
 | `public/textures/ph_rust_col.jpg` (burnt-out cars) | https://polyhaven.com/a/rusty_metal_02 | Poly Haven | CC0 |
 | `public/textures/ph_conc_col.jpg` (town walls) | https://polyhaven.com/a/concrete_wall_008 | Poly Haven | CC0 |
 | `public/textures/ph_plaster_col.jpg` (house fronts) | https://polyhaven.com/a/worn_plaster_wall | Poly Haven | CC0 |

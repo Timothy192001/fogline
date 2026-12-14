@@ -38,7 +38,7 @@ import { newCampaign, dawn, omenEffect, lateWallTier, LATE_START, type HoldfastS
 import { DayScreen } from './dayui.ts'
 import { HOLDFAST_SOUND, type SoundEvent } from './sounds.ts'
 import { alive, type Dead as TownDead } from './deadsim.ts'
-import { HOLDFAST_DIFFICULTY, ONSLAUGHT, SWARM_RUN, type Difficulty } from './swarms.ts'
+import { HOLDFAST_DIFFICULTY, ONSLAUGHT, SWARM_RUN, HORDE, type Difficulty } from './swarms.ts'
 import { nestsLeft } from './outposts.ts'
 import { TownFight } from './townfight.ts'
 import { SwarmRun } from './swarmui.ts'
@@ -176,7 +176,7 @@ export class HoldfastWorld {
       root: this.root, save: this.save, dead: this.fight.dead, segs: () => this.swarm.siege.segs, rnd: Math.random, say: (l) => this.toast(l),
       safe: (x, z) => this.fight.nearOutpost(x, z),
     }, t)
-    this.swarm = new SwarmRun({ root: this.root, ui, save: this.save, dead: this.fight.dead, rnd: Math.random, say: (l) => this.toast(l), changed: () => this.refreshBoxes(), maxAlive: app.input.touch ? SWARM_RUN.maxAlive : ONSLAUGHT.maxAliveDesktop }, t)
+    this.swarm = new SwarmRun({ root: this.root, ui, save: this.save, dead: this.fight.dead, rnd: Math.random, say: (l) => this.toast(l), changed: () => this.refreshBoxes(), maxAlive: this.save.difficulty === 'horde' ? (app.input.touch ? HORDE.maxAlive.phone : HORDE.maxAlive.desktop) : app.input.touch ? SWARM_RUN.maxAlive : ONSLAUGHT.maxAliveDesktop }, t)
     this.swarm.loadWalls(this.save.walls)
     if (late) { const tier = lateWallTier(this.save.colony.day); if (tier) this.swarm.lateWalls(tier, this.save.colony.day >= LATE_START.lightsFrom) }
     this.swarm.skipBefore(this.clock)
