@@ -27,9 +27,19 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
 
 /** Oiled walnut: dark wavy grain, lighter where hands have worn it, the odd dent. */
 function grainTexture(): THREE.CanvasTexture {
-  return canvasTex(64, 256, (g) => {
+  // drawn at 64 x 256 and scaled up 4x: sharp enough for the rifle a hand's breadth from your eye
+  return canvasTex(256, 1024, (g) => {
+    g.scale(4, 4)
     g.fillStyle = '#5e3b22'
     g.fillRect(0, 0, 64, 256)
+    // figure: broad soft bands of lighter and darker walnut under the grain lines
+    for (let i = 0; i < 9; i++) {
+      const x = Math.random() * 64, w = 6 + Math.random() * 16
+      const gr = g.createLinearGradient(x - w, 0, x + w, 0)
+      const c = Math.random() < 0.5 ? '35,18,6' : '125,82,45'
+      gr.addColorStop(0, `rgba(${c},0)`); gr.addColorStop(0.5, `rgba(${c},${0.1 + Math.random() * 0.14})`); gr.addColorStop(1, `rgba(${c},0)`)
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 256)
+    }
     for (let i = 0; i < 110; i++) {
       const x = Math.random() * 64
       const dark = Math.random() < 0.7
@@ -42,7 +52,7 @@ function grainTexture(): THREE.CanvasTexture {
       g.stroke()
     }
     // pores: tiny dark flecks along the grain
-    for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(20,10,4,${Math.random() * 0.35})`; g.fillRect(Math.random() * 64, Math.random() * 256, 1, 2 + Math.random() * 3) }
+    for (let i = 0; i < 2200; i++) { g.fillStyle = `rgba(20,10,4,${Math.random() * 0.35})`; g.fillRect(Math.random() * 64, Math.random() * 256, 0.3 + Math.random() * 0.4, 1 + Math.random() * 3) }
     // handling wear and mud
     for (let i = 0; i < 14; i++) {
       g.fillStyle = `rgba(160,120,80,${Math.random() * 0.12})`
@@ -57,12 +67,13 @@ function grainTexture(): THREE.CanvasTexture {
 
 /** Blued steel, worn: fine polishing lines along the part, bright metal on the edges, rust freckles. */
 function steelTexture(base: string, wear: number): THREE.CanvasTexture {
-  return canvasTex(128, 128, (g) => {
+  return canvasTex(256, 256, (g) => {
+    g.scale(2, 2)
     g.fillStyle = base
     g.fillRect(0, 0, 128, 128)
     for (let i = 0; i < 260; i++) {
       g.fillStyle = Math.random() < 0.5 ? `rgba(0,0,0,${Math.random() * 0.12})` : `rgba(200,205,215,${Math.random() * 0.06})`
-      g.fillRect(Math.random() * 128, Math.random() * 128, 1, 6 + Math.random() * 30)
+      g.fillRect(Math.random() * 128, Math.random() * 128, 0.5, 6 + Math.random() * 30)
     }
     for (let i = 0; i < 30 * wear; i++) {
       g.fillStyle = `rgba(170,170,175,${0.05 + Math.random() * 0.1})`
@@ -227,6 +238,17 @@ const merge = (gs: THREE.BufferGeometry[]) => mergeGeometries(gs.map((g) => (g.i
   if (!g.getAttribute('normal')) g.computeVertexNormals()
   return g
 }), false)!
+/** A disc lying flat on the gun's side (normal along x): screw heads, dials, marking discs. */
+function sideDisc(r: number, t: number, x: number, y: number, z: number): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(r, r, t, 14)
+  g.rotateZ(Math.PI / 2)
+  g.translate(x, y, z)
+  return g
+}
+/** A slotted screw head on the right side. */
+function screw(x: number, y: number, z: number): THREE.BufferGeometry {
+  return merge([sideDisc(0.0035, 0.0016, x, y, z), bar(0.0012, 0.0055, z - 0.0006, z + 0.0006, y, x + 0.001)])
+}
 /** Spun copies of a part round the line (x 0, y): flutes, ribs, chambers. */
 function around(n: number, y: number, make: () => THREE.BufferGeometry, a0 = 0): THREE.BufferGeometry[] {
   return Array.from({ length: n }, (_, i) => { const g = make(); g.rotateZ(a0 + (i / n) * Math.PI * 2); g.translate(0, y, 0); return g })
@@ -320,14 +342,33 @@ function buildRifle(): GunModel {
     bar(0.022, 0.014, -0.594, -0.612, 0.025),
     // butt swivel
     bend(0.008, 0.0017, Math.PI * 2, -0.114, 0.36),
+    // receiver: flat sides below the round top, and the charger bridge arching over the bolt way
+    bar(0.034, 0.02, -0.112, 0.06, 0.004),
+    bar(0.005, 0.01, 0.018, 0.03, 0.031, -0.0125), bar(0.005, 0.01, 0.018, 0.03, 0.031, 0.0125),
+    bar(0.03, 0.004, 0.016, 0.032, 0.037),
+    // magazine cut-off plate (right) and the safety catch (left, by the thumb)
+    bar(0.003, 0.009, -0.07, -0.042, 0.004, 0.018),
+    bar(0.004, 0.007, 0.046, 0.074, 0.018, -0.0185), bar(0.006, 0.006, 0.07, 0.078, 0.024, -0.0185),
+    // magazine: ribbed sides and a catch in front of the trigger guard
+    bar(0.023, 0.003, -0.024, -0.092, -0.045), bar(0.023, 0.003, -0.024, -0.092, -0.07),
+    bar(0.008, 0.012, -0.01, -0.018, -0.058),
+    // screws through the furniture (heads on the right side)
+    ...[[-0.306, -0.003, 0.0222], [-0.435, -0.001, 0.0192], [-0.535, 0.002, 0.0177], [0.05, -0.03, 0.0185], [0.2, -0.035, 0.0165]].map(([z, y, x]) => screw(x, y, z)),
+    // long-range 'volley' sight dial on the left of the fore-end
+    sideDisc(0.012, 0.002, -0.0195, -0.01, -0.21), bar(0.002, 0.003, -0.2, -0.22, -0.004, -0.021),
   ])
   root.add(new THREE.Mesh(steel, M.steel))
+  // brass marking disc let into the butt, and finger grooves cut along the fore-end
+  root.add(new THREE.Mesh(sideDisc(0.016, 0.0015, 0.0215, -0.048, 0.3), M.brass))
+  root.add(new THREE.Mesh(merge([-1, 1].map((sx) => bar(0.0016, 0.005, -0.13, -0.27, -0.014, sx * 0.0198))), M.grip))
   const bore = new THREE.Mesh(tube(0.0034, -0.6905, -0.689, 0.012, 0, 8), M.bore)
   root.add(bore)
   // the bolt: a body that slides back, with a handle that turns up (handle.children[1] is the knob)
   const bolt = new THREE.Group()
   bolt.position.set(0, 0.022, -0.02)
-  const boltBody = new THREE.Mesh(merge([tube(0.0075, 0.1, -0.06, 0, 0, 10), bar(0.012, 0.012, 0.1, 0.12, 0.0), bar(0.004, 0.01, 0.112, 0.124, 0.008)]), M.worn)
+  const boltBody = new THREE.Mesh(merge([tube(0.0075, 0.1, -0.06, 0, 0, 10), bar(0.012, 0.012, 0.1, 0.12, 0.0), bar(0.004, 0.01, 0.112, 0.124, 0.008),
+    // the cocking piece at the back: a knurled knob you can feel is cocked
+    tube(0.0085, 0.12, 0.146, 0.001, 0, 12), ...[0.126, 0.132, 0.138].map((z) => tube(0.0092, z - 0.0015, z + 0.0015, 0.001, 0, 12)), bar(0.004, 0.006, 0.12, 0.15, 0.009)]), M.worn)
   const handle = new THREE.Group()
   handle.position.set(0, 0, 0.07)
   const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.0038, 0.0045, 0.06, 6), M.worn)

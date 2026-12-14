@@ -13,6 +13,7 @@ Everything in Fogline is original or from free CC0 (public domain) sources.
 | Burlap and plain wood textures (`tools/textures.py`) | Made in code for Fogline | original |
 | Rifle, revolver, machine gun, self-loading pistol, submachine gun (generic period designs), arms, trench, wire, trees, fog, rain, flares, blood | Made in code for Fogline | original |
 | Rocks (rock_07 / rock_09) | Poly Haven via Elemental Bastions | CC0 |
+| First-person hands, nails and sleeves (`public/models/fp_arms.glb`, cut from the Elemental Bastions captain by `tools/forge/fp_arms.mjs`, sleeves dyed khaki with the `wool_caban` scan) | Quaternius Universal Base Characters (quaternius.com), via Elemental Bastions | CC0 |
 | Mesh compression | meshoptimizer (Arseny Kapoulkine) | MIT (build tool only) |
 
 ## Sound

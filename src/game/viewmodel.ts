@@ -140,12 +140,15 @@ class Arm {
  */
 const FPARMS = {
   /** Where the middle of the shoulders sits in view space (camera at 0, looking down -z), hip and aimed. */
-  hip: new THREE.Vector3(0.05, -0.45, 0.06),
-  ads: new THREE.Vector3(0.02, -0.47, 0.12),
+  hip: new THREE.Vector3(0.05, -0.3, 0.08),
+  /** One-handed guns: the arm comes up from low down, so its cut-off top stays out of sight. */
+  hipOne: new THREE.Vector3(0.08, -0.58, 0.1),
+  // aiming, the head is down on the stock and the shoulders come forward, so the support hand reaches the fore-end
+  ads: new THREE.Vector3(0, -0.24, -0.04),
   /** How far in front of the palm the grip's centre sits (palm thickness + grip radius). */
   palmIn: 0.024,
   /** The view model's lights were set for the old dark stand-ins; this brings the body's own colours down to sit with the gun. */
-  tone: 0.8,
+  tone: 0.72,
   /**
    * The view model's guns sit further out than a real man's arms reach (it's framed for the screen),
    * so the arms are drawn a little bigger; first-person games all do this.
@@ -231,7 +234,7 @@ class FpArms {
     // screen. The right arm is put away then (you'd see the gun and the support hand)
     for (const m of this.right) m.visible = adsK < 0.45
     // the shoulders where a man holding this gun would have them, moved in if the right hand can't reach
-    const want = this.v.copy(FPARMS.hip).lerp(FPARMS.ads, adsK)
+    const want = this.v.copy(pistol ? FPARMS.hipOne : FPARMS.hip).lerp(FPARMS.ads, adsK)
     c.root.position.copy(want).sub(this.mid0)
     c.root.updateMatrixWorld(true)
     const sh = c.bones.get('upperarm_r')!.getWorldPosition(this.w)
@@ -339,14 +342,15 @@ export const KICK: Record<GunId, { back: number; rise: number; roll: number; fla
   smg: { back: 0.3, rise: 0.38, roll: 0.03, flash: 0.2, flame: 0.18 },
 }
 /** Where each gun sits at the hip (camera space) and how far out it is held on the sights (z). */
-export const HOLD: Record<GunId, { hip: [number, number, number]; sightZ: number }> = {
-  rifle: { hip: [0.09, -0.105, -0.3], sightZ: -0.25 },
+export const HOLD: Record<GunId, { hip: [number, number, number]; sightZ: number; cant?: [number, number] }> = {
+  // the rifle low on the right like a man carrying it ready, not along your eye line (cant: [turn in, roll])
+  rifle: { hip: [0.13, -0.15, -0.3], sightZ: -0.25, cant: [0.04, -0.12] },
   pistol: { hip: [0.09, -0.068, -0.3], sightZ: -0.26 },
   shotgun: { hip: [0.09, -0.1, -0.24], sightZ: -0.2 },
   mg: { hip: [0.12, -0.15, -0.14], sightZ: -0.06 },
-  semi: { hip: [0.09, -0.07, -0.3], sightZ: -0.27 },
+  semi: { hip: [0.1, -0.1, -0.32], sightZ: -0.27 },
   smg: { hip: [0.13, -0.125, -0.2], sightZ: -0.2 },
-  scoped: { hip: [0.09, -0.105, -0.3], sightZ: -0.25 },
+  scoped: { hip: [0.13, -0.15, -0.3], sightZ: -0.25, cant: [0.04, -0.12] },
   flamer: { hip: [0.11, -0.13, -0.18], sightZ: -0.14 },
   coil: { hip: [0.13, -0.16, -0.26], sightZ: -0.2 },
 }
@@ -900,7 +904,9 @@ export class ViewModel {
     const sights = this.v2.set(0, -model.sightY, HOLD[id].sightZ)
     const a = this.adsK
     const pos = hip.lerp(sights, a)
-    const rot = new THREE.Euler(0, (1 - a) * 0.06, 0, 'YXZ')
+    // at the hip the gun is canted over a little and turned in, so you see its right side and the bolt
+    const cant = HOLD[id].cant ?? [0, 0]
+    const rot = new THREE.Euler(0, (1 - a) * (0.06 + cant[0]), cant[1] * (1 - a), 'YXZ')
     // breathing + walking bob (much less when aiming)
     const bobK = (1 - a * 0.85) * this.moving
     pos.x += Math.sin(this.stride * Math.PI) * 0.012 * bobK + this.sway.x * (1 - a * 0.7)
@@ -1070,8 +1076,9 @@ export class ViewModel {
     this.scene.updateMatrixWorld()
     if (this.arms && this.drawArms) {
       const onR = handR.distanceTo(model.gripR) < 0.01, onL = showL && handL.distanceTo(model.gripL) < 0.1
+      // the support hand closes round the wood
       this.arms.pose(dt, this.adsK, this.armR.hand.getWorldPosition(new THREE.Vector3()), this.armL.hand.getWorldPosition(new THREE.Vector3()), model.root,
-        onR, onL, showL, h.def.hold === 'one', [!showL ? 'loose' : onL ? (h.def.hold === 'one' ? 'grip' : 'cradle') : 'loose', onR ? 'trigger' : 'loose'])
+        onR, onL, showL, h.def.hold === 'one', [!showL ? 'loose' : onL ? 'grip' : 'loose', onR ? 'trigger' : 'loose'])
     }
     const wr = this.armR.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))
     const wl = this.armL.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))

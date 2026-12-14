@@ -1,0 +1,10 @@
+{
+  "name": "First-person arms",
+  "id": "fp_arms",
+  "model": "fp_arms.glb",
+  "animations": "animations.glb",
+  "height": 1.74,
+  "builtHeight": 1.85,
+  "kind": "soldier",
+  "source": "Hands and sleeves of the Elemental Bastions captain (Quaternius Universal Base Characters, CC0), see CREDITS.md"
+}

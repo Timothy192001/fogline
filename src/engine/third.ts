@@ -205,8 +205,9 @@ export class ThirdPerson {
     this.body.play('Idle_Loop')
     this.scene.add(c.root)
     this.fx = new GunFx(this.scene)
-    // a second copy of the same soldier for the first-person arms (real hands and sleeves)
-    void loadCharacter(url, { lod: false }).then((a) => { setDetail(a, 'high'); this.gunState?.useArms(a) }).catch(() => {})
+    // the first-person arms: the Elemental Bastions captain's hands (finger bones, nails, knuckles) in
+    // khaki wool sleeves (tools/forge/fp_arms.mjs); a copy of this soldier if they don't load
+    void loadCharacter('models/fp_arms.json', { lod: false }).catch(() => loadCharacter(url, { lod: false })).then((a) => { setDetail(a, 'high'); this.gunState?.useArms(a) }).catch(() => {})
     for (const id of Object.keys(GUNS) as GunId[]) {
       const g = buildGun(id)
       if (g.parts.clip) g.parts.clip.visible = GUNS[id].feed !== 'clip' // the rifle's stripper clip only shows while reloading

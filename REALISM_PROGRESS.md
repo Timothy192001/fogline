@@ -694,3 +694,11 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **Balance:** a test fights the battle by the odds without you. Waves 1–3 hold the fire trench, it falls about wave 4–6, the second reserve line about wave 8, and everything by wave 12.
 - **Budget:** a phone (medium) at night drew 241 draws / 406k triangles in the fire trench, and 249 / 442k on the first reserve line. Guns on fallen lines are hidden, and the reserve lines' guns cast no shadows. The perf check passes.
 - **Pictures:** reference/realism/28-great-push/.
+
+## Stage 29: First person with real hands (Dec 14)
+
+- **Arms from the Elemental Bastions captain (`public/models/fp_arms.glb`, `tools/forge/fp_arms.mjs`):** the first-person arms are now the captain's hands (8,000 triangles for the pair, with finger bones, nails, and knuckle and vein texture) in sleeves cut from his under-suit. The sleeves are dyed khaki with the scanned `wool_caban` wool, and run down over the wrist where his gauntlets used to be. The captain is a Quaternius base character (CC0) on the same skeleton as every Fogline soldier. If the file can't load, your own soldier's arms are used as before.
+- **The hold, like a modern shooter:** the rifle is carried low on the right, canted over and turned in, so you see its right side, the bolt and the sights rather than the top of the receiver along your eye line (`HOLD.rifle.cant`). Your left hand is under the fore-end with its fingers closed round the wood. Aiming, the shoulders come forward (head down on the stock), so the support hand reaches the fore-end instead of sliding back to the magazine. One-handed guns bring the arm up from lower, so the cut end of the sleeve stays out of sight.
+- **The rifle, closer up:** a charger bridge over the bolt way, flat receiver sides, a knurled cocking piece, the safety catch, the magazine cut-off, a ribbed magazine with its catch, slotted screws through the furniture, the long-range volley-sight dial, a brass marking disc in the butt and finger grooves along the fore-end. The walnut and blued steel textures are drawn at four and two times the resolution.
+- **Budget:** the perf check passes (worst view 451k of 480k).
+- **Pictures:** reference/realism/29-first-person/.
