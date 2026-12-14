@@ -131,13 +131,13 @@ export class FarCrowd {
   }
 
   /** Draw every member whose card still shows. */
-  sync(ms: readonly Member[]): void {
+  sync(ms: readonly Member[], ground: (x: number, z: number) => number = () => 0): void {
     let n = 0
     const a = this.info.array as Float32Array
     for (const m of ms) {
       if (m.card <= 0 || n >= this.mesh.instanceMatrix.count) continue
       this.q.setFromAxisAngle(this.up, m.heading)
-      this.m.compose(this.v.set(m.x, 0, m.z), this.q, this.s.setScalar(m.scale))
+      this.m.compose(this.v.set(m.x, ground(m.x, m.z), m.z), this.q, this.s.setScalar(m.scale))
       this.mesh.setMatrixAt(n, this.m)
       a[n * 4] = (m.variant % this.variants) * CROWD.phases; a[n * 4 + 1] = m.phase; a[n * 4 + 2] = m.card; a[n * 4 + 3] = m.speed
       n++

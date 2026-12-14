@@ -4,6 +4,7 @@
 // and in front of it are drawn (picked again when the camera has moved or turned enough), so the triangle cost stays
 // small. The card ferns and grass of TownPlants still fill the distance. None on Low.
 import * as THREE from 'three'
+import { terrainAt } from './terrain.ts'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Tracker } from '../../genre/track.ts'
 import { sway } from './townplants.ts'
@@ -110,7 +111,7 @@ export class TownScans {
       const near = pickNear(pc.spots, p.x, p.z, this.look.x, this.look.z, k.radius * (0.6 + 0.4 * this.mul), S.behind, cap)
       near.forEach((s, i) => {
         this.q.setFromAxisAngle(this.up, s.yaw)
-        this.m4.compose(this.v.set(s.x, -k.sink * pc.height * s.s, s.z), this.q, this.sc.setScalar(s.s))
+        this.m4.compose(this.v.set(s.x, terrainAt(s.x, s.z) - k.sink * pc.height * s.s, s.z), this.q, this.sc.setScalar(s.s))
         pc.mesh.setMatrixAt(i, this.m4)
       })
       pc.mesh.count = near.length; pc.mesh.visible = near.length > 0

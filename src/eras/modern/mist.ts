@@ -5,6 +5,7 @@
 // faint, slanted planes along the moon's (or the low sun's) direction in the wood near you, turned to face the
 // camera round their own length, fading when seen edge-on. Two draw calls. None on Low.
 import * as THREE from 'three'
+import { terrainAt } from './terrain.ts'
 import { Quads } from '../../game/fires.ts'
 import type { Tracker } from '../../genre/track.ts'
 
@@ -116,7 +117,7 @@ export class Mist {
         const d = Math.hypot(x - cx, z - cz)
         const fade = THREE.MathUtils.smoothstep(d, M.near[0], M.near[1]) * (1 - THREE.MathUtils.smoothstep(d, R * 0.65, R))
         const a = thick * fade * THREE.MathUtils.lerp(M.alpha.town, M.alpha.wood, inWood(x, z)) * (0.8 + 0.2 * Math.sin(this.time * 0.3 + c.phase))
-        this.v.set(x, c.h * 0.36, z)
+        this.v.set(x, terrainAt(x, z) + c.h * 0.36, z)
         this.m4.compose(this.v, this.q, this.s.set(c.w, c.h, 1))
         q.mesh.setMatrixAt(i, this.m4)
         q.col.setXYZW(i, this.col.r, this.col.g, this.col.b, a)
@@ -136,7 +137,7 @@ export class Mist {
         const x = wrap(sd.ox, cx, S.radius), z = wrap(sd.oz, cz, S.radius)
         const wood = inWood(x, z), d = Math.hypot(x - cx, z - cz)
         // centre halfway along it, its foot on the ground at (x, z)
-        this.v.set(x + this.ax.x * S.len * 0.5, this.ax.y * S.len * 0.5, z + this.ax.z * S.len * 0.5)
+        this.v.set(x + this.ax.x * S.len * 0.5, terrainAt(x, z) + this.ax.y * S.len * 0.5, z + this.ax.z * S.len * 0.5)
         // turned round its own length to face the camera
         this.side.subVectors(cam.position, this.v).cross(this.ax).normalize()
         this.nrm.crossVectors(this.side, this.ax).normalize()

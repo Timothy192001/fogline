@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tracker } from '../../genre/track.ts'
 import { BLOCKS, blockRect, TOWN } from './ridgeway.ts'
 import { makeWet } from './wet.ts'
+import { terrainAt } from './terrain.ts'
 
 /** Tim: how much green, per quality tier (multiplier), and where. */
 export const TOWN_PLANTS = {
@@ -45,6 +46,26 @@ function shade(g: THREE.BufferGeometry, col: (x: number, y: number) => Rgb): voi
   const p = g.attributes.position, c = new Float32Array(p.count * 3)
   for (let i = 0; i < p.count; i++) { const [r, gg, b] = col(p.getX(i), p.getY(i)); c[i * 3] = r; c[i * 3 + 1] = gg; c[i * 3 + 2] = b }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3))
+}
+
+/** The forest floor over the hills (terrain.ts): a grid `size` m across, fine (`fine` m) near the town where you
+ *  see it close, coarser and coarser out to the fog. Lies flat in the xz plane already (no rotation). */
+export function terrainGrid(size: number, fine: number, fineTo: number): THREE.BufferGeometry {
+  const half = size / 2, ticks: number[] = []
+  for (let x = 0, step = fine; x < half; ) { ticks.push(x); x += step; if (x > fineTo) step *= 1.3 }
+  ticks.push(half)
+  const xs = [...ticks.slice(1).reverse().map((v) => -v), ...ticks]
+  const n = xs.length, pos = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2), idx: number[] = []
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const k = j * n + i, x = xs[i], z = xs[j]
+    pos[k * 3] = x; pos[k * 3 + 1] = terrainAt(x, z); pos[k * 3 + 2] = z
+    uv[k * 2] = (x + half) / size; uv[k * 2 + 1] = 1 - (z + half) / size
+  }
+  for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; idx.push(a, c, b, b, c, d) }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  g.setIndex(idx); g.computeVertexNormals()
+  return g
 }
 
 /** Blades on a card: an alpha texture of thin tapering strokes. */
@@ -263,21 +284,22 @@ export class TownPlants {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3()
     const at = (x: number, z: number, yaw: number, sxz: number, sy: number): THREE.Matrix4 => {
       q.setFromEuler(e.set((r() - 0.5) * 0.06, yaw, (r() - 0.5) * 0.06))
-      return m4.compose(v.set(x, 0, z), q, sc.set(sxz, sy, sxz)).clone()
+      return m4.compose(v.set(x, terrainAt(x, z) - 0.08 * sy, z), q, sc.set(sxz, sy, sxz)).clone() // on the hills, the foot a little sunk in
     }
     const half = TOWN.size / 2
     // the forest floor past the town's paving, out to where the fog closes in (no sky showing under its edge)
-    const floor = new THREE.Mesh(t.track(new THREE.PlaneGeometry(1100, 1100)), t.track(new THREE.MeshStandardMaterial({ color: P.floor, roughness: 1, ...groundMaps(t, 'ph_leaves', 1100, 3.5) })))
-    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.03; floor.receiveShadow = true; floor.name = 'forest-floor'
+    const floor = new THREE.Mesh(t.track(terrainGrid(1100, tier === 'low' ? 10 : 6, 150)), t.track(new THREE.MeshStandardMaterial({ color: P.floor, roughness: 1, ...groundMaps(t, 'ph_leaves', 1100, 3.5) })))
+    floor.position.y = -0.03; floor.receiveShadow = true; floor.name = 'forest-floor'
     makeWet(floor.material as THREE.MeshStandardMaterial, 'wood') // step 4: damp leaves
     root.add(floor)
     // the far treeline: a ring inside the camera's reach with a ragged top, lost in the fog (fog colour by night or day)
     const ring = new THREE.CylinderGeometry(330, 330, 1, 720, 1, true)
     const rp = ring.attributes.position
     for (let i = 0; i < rp.count; i++) {
-      if (rp.getY(i) < 0) { rp.setY(i, -2); continue }
+      const hill = terrainAt(rp.getX(i), rp.getZ(i))
+      if (rp.getY(i) < 0) { rp.setY(i, hill - 2); continue }
       const a = Math.atan2(rp.getZ(i), rp.getX(i))
-      rp.setY(i, 24 + Math.sin(a * 23) * 3 + Math.sin(a * 61 + 1.3) * 2 + (i % 2 ? r() * 9 : r() * 3)) // crowns and gaps
+      rp.setY(i, hill + 22 + Math.sin(a * 23) * 3 + Math.sin(a * 61 + 1.3) * 2 + Math.sqrt(Math.abs(Math.sin(a * 83 + Math.sin(a * 7) * 2))) * 4 + r() * 1.2) // rounded crowns, dips between
     }
     const line = new THREE.Mesh(t.track(ring), t.track(new THREE.MeshBasicMaterial({ color: 0x0c0f0b, side: THREE.BackSide })))
     line.name = 'far-treeline'; line.frustumCulled = false

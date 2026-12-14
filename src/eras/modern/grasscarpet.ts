@@ -6,6 +6,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tracker } from '../../genre/track.ts'
+import { TERRAIN_GLSL } from './terrain.ts'
 
 /** Tim: the grass carpet. count per quality tier (Low: none), radius in m, tuft size in m. */
 export const GRASS_CARPET = {
@@ -65,7 +66,8 @@ export class GrassCarpet {
       Object.assign(sh.uniforms, this.u)
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
         uniform vec2 uCenter; uniform float uT;
-        vec2 carpetShift;
+        vec2 carpetShift; float carpetLift;
+        ${TERRAIN_GLSL}
         float carpetHash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
         float carpetNoise(vec2 q) {
           vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
@@ -76,7 +78,7 @@ export class GrassCarpet {
           vec2 ip = instanceMatrix[3].xz;
           // the tuft's place in the tile, wrapped round the player
           vec2 p = uCenter + mod(ip - uCenter + ${R}, 2.0 * ${R}) - ${R};
-          carpetShift = p - ip;
+          carpetShift = p - ip; carpetLift = terrainAt(p) - 0.05; // on the hills (terrain.ts)
           vec2 a = abs(p);
           // step 1: in the wood the grass grows in patches (glades), with bare leaf litter, ferns and rocks between;
           // a full verge along the wood's edge. A tuft is either there or not (no shrunken stubs at a patch's edge)
@@ -94,7 +96,7 @@ export class GrassCarpet {
         .replace('#include <project_vertex>', `
           vec4 mvPosition = vec4(transformed, 1.0);
           mvPosition = instanceMatrix * mvPosition;
-          mvPosition.xz += carpetShift;
+          mvPosition.xz += carpetShift; mvPosition.y += carpetLift;
           mvPosition = modelViewMatrix * mvPosition;
           gl_Position = projectionMatrix * mvPosition;`)
       // lit as the ground is (both faces), so a tuft is never a black cut-out

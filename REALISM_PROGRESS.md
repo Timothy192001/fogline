@@ -653,3 +653,12 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **Dead clothes:** in Holdfast (`HOLDFAST_DEAD_SKIN.rags`) the dead's clothes are filthier, with small ragged holes torn through them. Fogline is unchanged.
 - **Not done:** the video's dead is gaunt and nearly bare. The bodies we have are clothed people, and that would need new models.
 - **Pictures:** reference/realism/24-town/.
+
+## Stage 25: hills round the town, abandoned streets (Dec 14)
+
+- **Uneven ground (`terrain.ts`):** the town stays flat (inside ±74 m, where the roads, blocks and yard are). Past that the land rises into rolling wooded hills, up to 18 m, with smaller mounds on top (`TERRAIN`). One height function, also written in GLSL, and a test checks it is flat in town, capped, and has no cliffs.
+- **Everything stands on it:** the forest floor is now a grid that follows the ground (6 m cells near the town, 10 m on Low, coarser out to the fog). On top of it go the trees, grass tufts, the grass carpet (on the GPU), the scanned rocks, logs and ferns, the mist and light shafts, the dead (near bodies, their feet and the far cards), and your own feet. The far treeline rides the hills, with rounded crowns instead of spikes.
+- **Abandoned cars (`streetclutter.ts`):** 16 parked cars along the kerbs and in the car park. They use the saloon from `carwreck.ts`, but still painted in faded colours, with rust coming through low down and in patches, dark glass, tyres on, and some leaning on a flat. They are solid, so you and the dead go round them.
+- **Junk in the gutters:** scanned bin bags, bins, cardboard boxes, drums and utility boxes (Poly Haven, CC0), in heaps along all four roads. They avoid the crossings, the cars and the fires. One draw call each, and only the bins and boxes cast shadows. None on Low.
+- **Budget:** the busiest phone view went from 263k to 319k triangles (budget 350k). Hydrant and crate scans were too heavy and were left out.
+- **Pictures:** reference/realism/25-hills/ (day: hills, street; night: wood, cross).

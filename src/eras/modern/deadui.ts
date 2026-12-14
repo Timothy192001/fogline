@@ -4,6 +4,7 @@
 // modern Forge models (recipes/genre/modern/), kept in groups so a riot officer comes back as an Armoured, a bloated
 // worker as a Bloater and a crawler crawls. Also the Blight Nests (C11.2).
 import * as THREE from 'three'
+import { terrainAt } from './terrain.ts'
 import { loadCharacter, setDetail, updateDetail, type Character } from '../../engine/character.ts'
 import { poseHands } from '../../engine/hands.ts'
 import { footToGround } from '../../engine/gait.ts'
@@ -120,7 +121,7 @@ export class DeadView {
       const d = s.d
       if (!d) continue
       const r = s.c.root
-      r.position.set(d.x, 0, d.z)
+      r.position.set(d.x, terrainAt(d.x, d.z), d.z) // on the hills out in the wood
       // step 5: turn, not snap: ease toward the heading (runners quicker); the dead stay as they fell
       if (alive(d)) { const k = d.kind === 'runner' || d.kind === 'nightrunner' ? DEAD_LOOK.turn[1] : DEAD_LOOK.turn[0]; s.yaw += Math.atan2(Math.sin(d.heading - s.yaw), Math.cos(d.heading - s.yaw)) * Math.min(1, dt * k) }
       r.rotation.y = s.yaw
@@ -151,10 +152,10 @@ export class DeadView {
       // Realism stage 15 (A1 hands): grasping claws as they come, hooked open in a swing, slack once dead
       const shape = !alive(d) ? 'limp' : d.swing > 0 || d.kind === 'crawler' ? 'grab' : 'claw'
       poseHands(s.body, dt, Math.hypot(d.x - cam.position.x, d.z - cam.position.z), shape)
-      if (alive(d) && d.kind !== 'crawler' && Math.hypot(d.x - cam.position.x, d.z - cam.position.z) < 15) footToGround(s.body, () => 0.012) // Realism stage 15 (A2)
+      if (alive(d) && d.kind !== 'crawler' && Math.hypot(d.x - cam.position.x, d.z - cam.position.z) < 15) footToGround(s.body, (x, z) => terrainAt(x, z) + 0.012) // Realism stage 15 (A2)
     }
     for (const [k, v] of this.screams) if (v - dt <= 0) this.screams.delete(k); else this.screams.set(k, v - dt)
-    this.far.sync(list)
+    this.far.sync(list, terrainAt)
     this.far.update(dt)
   }
 

@@ -44,7 +44,8 @@ function inWindow(x: number, y: number): boolean {
   return Math.abs(x - -0.42) > 0.07 // B pillar
 }
 
-export function carGeometry(): { shell: THREE.BufferGeometry; rims: THREE.BufferGeometry } {
+/** `parked`: an abandoned car (streetclutter.ts), its tyres still on. */
+export function carGeometry(kind: 'burnt' | 'parked' = 'burnt'): { shell: THREE.BufferGeometry; rims: THREE.BufferGeometry } {
   const W = CAR.width
   const body = new THREE.ExtrudeGeometry(outline(), { depth: W - 0.16, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.07, bevelSegments: 2, curveSegments: 6, steps: 1 })
   body.translate(0, 0, -(W - 0.16) / 2)
@@ -64,7 +65,7 @@ export function carGeometry(): { shell: THREE.BufferGeometry; rims: THREE.Buffer
       const y = p.getY(i + k), soot = THREE.MathUtils.clamp(1.15 - y * 0.45, 0.4, 1) // blacker low down and on the bonnet
       const c = win ? 0.03 : 0.55 + 0.45 * soot
       col[(i + k) * 3] = c; col[(i + k) * 3 + 1] = c * (win ? 1 : 0.92); col[(i + k) * 3 + 2] = c * (win ? 1 : 0.86)
-      glow[i + k] = win ? THREE.MathUtils.clamp(1.3 - (y - CAR.sill) * 2.2, 0, 1) : 0
+      glow[i + k] = kind === 'parked' ? (win ? 1 : 0) : win ? THREE.MathUtils.clamp(1.3 - (y - CAR.sill) * 2.2, 0, 1) : 0 // parked: just which is glass
     }
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
@@ -79,6 +80,12 @@ export function carGeometry(): { shell: THREE.BufferGeometry; rims: THREE.Buffer
   // rims: steel discs with a raised lip, the tyre gone
   const rims: THREE.BufferGeometry[] = []
   for (const [x, z] of [[CAR.wheelBase / 2, 1], [CAR.wheelBase / 2, -1], [-CAR.wheelBase / 2, 1], [-CAR.wheelBase / 2, -1]]) {
+    if (kind === 'parked') { // a tyre: a fat disc, a little sidewall bulge
+      const tyre = new THREE.CylinderGeometry(CAR.wheelR, CAR.wheelR, 0.21, 16, 1).rotateX(Math.PI / 2)
+      const wall = new THREE.TorusGeometry(CAR.wheelR * 0.86, 0.06, 5, 16)
+      for (const q of [tyre, wall]) { q.translate(x, CAR.wheelR, z * (W / 2 - 0.12)); rims.push(q.toNonIndexed()); q.dispose() }
+      continue
+    }
     const rim = new THREE.CylinderGeometry(CAR.wheelR * 0.72, CAR.wheelR * 0.72, 0.2, 14, 1).rotateX(Math.PI / 2)
     const lip = new THREE.TorusGeometry(CAR.wheelR * 0.72, 0.035, 5, 14)
     for (const q of [rim, lip]) { q.translate(x, CAR.wheelR * 0.72, z * (W / 2 - 0.12)); rims.push(q.toNonIndexed()); q.dispose() }
@@ -89,10 +96,14 @@ export function carGeometry(): { shell: THREE.BufferGeometry; rims: THREE.Buffer
 }
 
 /** Scorched steel: triplanar rust (no UVs needed), the vertex colour for soot, a glow where it still burns. */
-export function carMaterials(t: Tracker): { shell: THREE.MeshStandardMaterial; rims: THREE.MeshStandardMaterial } {
+/** `parked`: paint (the instance colour) gone dull, rust coming through low down and in patches, no fire. */
+export function carMaterials(t: Tracker, kind: 'burnt' | 'parked' = 'burnt'): { shell: THREE.MeshStandardMaterial; rims: THREE.MeshStandardMaterial } {
+  const parked = kind === 'parked'
   const L = new THREE.TextureLoader()
   const tex = t.track(L.load('./textures/ph_rust_col.jpg')); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping
-  const shell = t.track(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.35, color: 0x7a6c60, emissive: 0xff5a14, emissiveIntensity: CAR.glow }))
+  const shell = t.track(parked
+    ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.25 })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.35, color: 0x7a6c60, emissive: 0xff5a14, emissiveIntensity: CAR.glow }))
   shell.onBeforeCompile = (sh) => {
     sh.uniforms.tRust = { value: tex }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGlow;\nvarying float vGlow;\nvarying vec3 vRustP;\nvarying vec3 vRustN;')
@@ -101,10 +112,15 @@ export function carMaterials(t: Tracker): { shell: THREE.MeshStandardMaterial; r
       .replace('#include <map_fragment>', `
         vec3 rw = abs(normalize(vRustN)); rw /= rw.x + rw.y + rw.z;
         vec3 rust = texture2D(tRust, vRustP.zy * 0.6).rgb * rw.x + texture2D(tRust, vRustP.xz * 0.6).rgb * rw.y + texture2D(tRust, vRustP.xy * 0.6).rgb * rw.z;
-        diffuseColor.rgb *= rust * 1.05;`)
+        ${parked ? '' : 'diffuseColor.rgb *= rust * 1.05;'}`)
+      .replace('#include <color_fragment>', parked ? `#include <color_fragment>
+        // the paint (instance colour) dulled; rust low down and in patches; the glass dark
+        float rk = smoothstep(0.5, 0.75, dot(rust, vec3(0.9)) + (0.75 - vRustP.y) * 0.35) * (1.0 - vGlow);
+        diffuseColor.rgb = mix(diffuseColor.rgb, rust * 0.8, rk * 0.75);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02), vGlow);` : '#include <color_fragment>')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow * (0.75 + 0.25 * sin(vRustP.x * 7.0 + vRustP.y * 5.0));')
   }
-  shell.customProgramCacheKey = () => 'car-wreck'
-  const rims = t.track(new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.7, metalness: 0.6 }))
+  shell.customProgramCacheKey = () => `car-wreck-${kind}`
+  const rims = t.track(new THREE.MeshStandardMaterial(parked ? { color: 0x1c1c1c, roughness: 0.95 } : { color: 0x2a2622, roughness: 0.7, metalness: 0.6 }))
   return { shell, rims }
 }

@@ -23,6 +23,12 @@ export const SCANS = {
   shrub_04: 2200,
   Barrel_01: 1400, // the gate's fire barrels
   old_tyre: 900, // by the burnt-out cars
+  // street clutter (streetclutter.ts): what a town left behind
+  trashbag: 260,
+  metal_trash_can: 500,
+  cardboard_box_01: 150,
+  utility_box_02: 300,
+  Barrel_02: 500,
 }
 const cache = path.resolve('tools/forge/scans/.cache')
 const out = path.resolve('public/eras/modern/scans')

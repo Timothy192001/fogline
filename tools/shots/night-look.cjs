@@ -20,6 +20,11 @@ const SHOTS = [
   { id: 'deep', js: `const w = genre.app.world; w.player.spawn(18, -104, 0.6); w.player.pitch = -0.12` },
   // the burning barrels at the gate, close
   { id: 'gate', js: `const w = genre.app.world; w.player.spawn(1.5, 23.5, 0); w.player.pitch = 0.05` },
+  // down a street: the abandoned cars and the junk in the gutters (streetclutter.ts)
+  { id: 'street', js: `const w = genre.app.world; w.player.spawn(-24, -12, 0); w.player.pitch = -0.03` },
+  { id: 'cross', js: `const w = genre.app.world; w.player.spawn(25, 36, 1.2); w.player.pitch = -0.03` },
+  // from the town's edge out over the wooded hills (terrain.ts)
+  { id: 'hills', js: `const w = genre.app.world; w.player.spawn(-20, -92, 0.3); w.player.pitch = 0.08` },
   // the yard by the gate fires
   { id: 'yard', js: `const w = genre.app.world; w.player.spawn(2, 12, 0); w.player.pitch = -0.02` },
 ]

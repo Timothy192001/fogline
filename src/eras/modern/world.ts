@@ -23,9 +23,11 @@ import { applyFlesh, setFleshTier, setDeadSkin } from '../../game/look-flesh.ts'
 export const HOLDFAST_DEAD_SKIN = { lift: 1.5, tint: [0.97, 1.0, 1.03] as [number, number, number], rags: 1 }
 import { applyRim, setRim, RIM } from '../../engine/rim.ts'
 import { TownPlants, groundMaps } from './townplants.ts'
-import { TownFires } from './townfires.ts'
+import { TownFires, TOWN_FIRES } from './townfires.ts'
 import { NearLight } from './nearlight.ts'
 import { GrassCarpet } from './grasscarpet.ts'
+import { terrainAt } from './terrain.ts'
+import { StreetClutter } from './streetclutter.ts'
 import { TownScans } from './townscans.ts'
 import { Mist } from './mist.ts'
 import { makeWet } from './wet.ts'
@@ -133,6 +135,8 @@ export class HoldfastWorld {
     setFleshTier(app.tier) // Realism stage 15 (A7): skin light per tier
     setDeadSkin(HOLDFAST_DEAD_SKIN); t.later(() => setDeadSkin()) // step 5: pale dead
     this.fires = new TownFires(t, this.root, app.tier) // Realism stage 15 (B2)
+    const clutter = new StreetClutter(t, this.root, app.tier, TOWN_FIRES.spots.map(([x, z]) => [x, z] as [number, number])) // more details: abandoned cars, junk
+    this.fixedBoxes.push(...clutter.boxes)
     this.nearLight = new NearLight(t, this.root, app.tier) // night look: the lit foreground
     this.plants = new TownPlants(t, this.root, app.tier) // Realism stage 15 (B5)
     this.carpet = new GrassCarpet(t, this.root, app.tier, TOWN.size / 2, blockRect(BLOCKS.find((b) => b.id === 'lot-se')!)) // night look: long grass round you
@@ -147,7 +151,7 @@ export class HoldfastWorld {
     this.clock = start.save ? timeAt(this.save.colony.day, CLOCK.dayStart) + 1
       : late ? timeAt(this.save.colony.day, ONSLAUGHT.startHour)
       : timeAt(1, hour >= 0 && hour < 24 && new URLSearchParams(location.search).has('hour') ? hour : 9)
-    this.walk = { ground: () => 0, boxes: [...this.fixedBoxes], ladders: [], minX: -half + 1, maxX: half - 1, minZ: -half + 1, maxZ: half - 1 }
+    this.walk = { ground: terrainAt, boxes: [...this.fixedBoxes], ladders: [], minX: -half + 1, maxX: half - 1, minZ: -half + 1, maxZ: half - 1 }
     this.player = new FpsPlayer(this.walk)
     this.player.spawn(RIDGEWAY.start.x, RIDGEWAY.start.z, RIDGEWAY.start.yaw)
     const ui = app.host.ui
