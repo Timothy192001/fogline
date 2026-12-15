@@ -5,7 +5,9 @@
 import { FLAME } from './rules/flame.ts'
 import * as THREE from 'three'
 import { poseHands } from '../engine/hands.ts'
-import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
+import { updateDetail, type Character } from '../engine/character.ts'
+import { loadZombieBody } from './wwroster.ts'
+import { crawlRate } from './rules/wwzombies.ts'
 import { applyRim } from '../engine/rim.ts'
 import { applyFlesh } from './look-flesh.ts'
 import { Body } from '../engine/body.ts'
@@ -156,7 +158,11 @@ export class Zombie {
   /** Realism Stage 10: getting up off the ground with LayToIdle (the last part of a knock-down). */
   private gettingUp = false
 
+  /** WW2 variants: a real crawl clip (Zombie_Crawl, authored lying down), so the body isn't tipped over by code. */
+  readonly crawlClip: boolean
+
   constructor(readonly c: Character, readonly kind: ZombieKind) {
+    this.crawlClip = !!c.clips.get('Zombie_Crawl')
     dress(c, c.meta.gear ?? {})
     this.body = new Body(c)
     this.lurch = LURCH.kinds.includes(kind) && this.seed < LURCH.share && !!c.clips.get('Zombie_Walk_Fwd_Loop')
@@ -171,15 +177,21 @@ export class Zombie {
 
   /** The walking clip for this kind, and the playback speed that matches its pace. */
   private loco(): void {
-    if (this.crawling) { this.body.play('Idle_Loop', 0.2); return }
+    if (this.crawling) { this.playCrawl(); return }
     if (this.kind === 'runner' || this.kind === 'stalker') this.body.play('Sprint_Loop', 0.2, (this.kind === 'stalker' ? 1.05 : 0.9) + this.seed * 0.2)
     else if (this.lurch) this.body.play('Zombie_Walk_Fwd_Loop', 0.25, this.speed * 0.7)
     else this.body.play('Walk_Loop', 0.25, this.speed * 0.7)
   }
 
+  /** On the ground: the old bodies hold Idle_Loop tipped forward (update()); a WW2 variant plays its crawl at its pace. */
+  private playCrawl(): void {
+    if (!this.crawlClip) { this.body.play('Idle_Loop', 0.2); return }
+    const v = this.kind === 'crawler' ? ZOMBIES.crawl.crawler : ZOMBIES.crawl.other
+    this.body.play('Zombie_Crawl', 0.2, crawlRate(v, this.c.meta.rootSpeeds))
+  }
+
   static async load(id: string, kind: ZombieKind): Promise<Zombie> {
-    const c = await loadCharacter(`./models/${id}.json`, { lod: true })
-    return new Zombie(c, kind)
+    return new Zombie(await loadZombieBody(id), kind)
   }
 
   get pos(): THREE.Vector3 { return this.c.root.position }
@@ -295,10 +307,10 @@ export class Zombie {
     if (this.crawling) {
       // tip over onto the front over half a second
       this.fallT = Math.min(1, this.fallT + dt * 2.2)
-      const k = this.fallT * this.fallT
+      const k = this.crawlClip ? 0 : this.fallT * this.fallT
       this.c.model.rotation.x = k * 1.42
       this.c.model.position.set(0, k * 0.16, -k * 0.95)
-      if (this.alive && this.swing <= 0 && this.body.current !== 'Idle_Loop') this.body.play('Idle_Loop', 0.2)
+      if (this.alive && this.swing <= 0 && this.body.current !== (this.crawlClip ? 'Zombie_Crawl' : 'Idle_Loop')) this.playCrawl()
     }
     // the Stalker runs low, tipped forward (Step 53)
     if (this.kind === 'stalker' && this.alive && !this.crawling && this.stun <= 0) this.c.model.rotation.x = STALKER.lean * (this.manual ? 0.4 : 1)
@@ -306,7 +318,7 @@ export class Zombie {
     this.body.update(dt)
     holdSevered(this.c, this.limbs)
     const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }
-    if (this.alive && this.crawling && this.swing <= 0) crawl(this.body, this.time, this.seed, arms)
+    if (this.alive && this.crawling && this.swing <= 0 && !this.crawlClip) crawl(this.body, this.time, this.seed, arms)
     else if (this.alive && this.swing <= 0 && !this.gettingUp) {
       if (this.lurch) shamble(this.body, this.time, this.seed, 0, arms, 0) // Realism Stage 10: head loll and sway only
       else shamble(this.body, this.time, this.seed, this.kind === 'runner' ? 0.45 : this.kind === 'stalker' ? 0.3 : 1, arms)

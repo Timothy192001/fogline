@@ -10,6 +10,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { aliasBones } from './rigmap.ts'
 
 /** What Character Forge writes next to each model (<id>.json). */
 /** Frustum culling for a skinned mesh: a sphere around the bind pose, grown so no animation leaves it. */
@@ -27,12 +28,14 @@ export interface CharacterMeta {
   id: string
   /** Model file, relative to this JSON file. */
   model: string
-  /** Shared animation file, relative to this JSON file. */
-  animations: string
+  /** Shared animation file, relative to this JSON file (absent: the clips embedded in the model are used). */
+  animations?: string
   /** Standing height in metres. */
   height: number
   /** 'makehuman': the model keeps its own bone lengths (play only rotations, hips scaled by hipScale). */
-  rig?: 'makehuman'
+  rig?: 'makehuman' | 'mixamo'
+  /** 'mixamo' (62-bone, single Hips root): each embedded clip's in-place ground speed at rate 1 (m/s), by clip name. */
+  rootSpeeds?: Record<string, number>
   hipScale?: number
   /** Simplified copies for mid / far distance (same skeleton), relative to this file. */
   lod?: string
@@ -59,6 +62,8 @@ export interface Character {
   material: THREE.MeshStandardMaterial | null
   /** Bones by name (pelvis, spine_01..03, neck_01, Head, upperarm_l, lowerarm_l, hand_l, thigh_l, calf_l, foot_l, ... _r). */
   bones: Map<string, THREE.Bone>
+  /** Playback-rate factor per clip name (clip aliases: speed matching an old clip name to the new clip's feet). */
+  rate?: Map<string, number>
   /** Full, simplified and very simple meshes (the last two only if loaded with { lod: true }). */
   detail: { high: THREE.SkinnedMesh[]; low: THREE.SkinnedMesh[]; far: THREE.SkinnedMesh[]; level: Detail; /** settles once the simpler levels have loaded (or failed) */ loaded?: Promise<void> }
 }
@@ -208,6 +213,16 @@ function fitClips(clips: THREE.AnimationClip[], hipScale: number): THREE.Animati
   fittedClips.set(key, out)
   return out
 }
+/** Old clip name → the model's own clip that plays for it, and a playback-rate factor per old name (speed matching). */
+export interface ClipAlias { clips: Record<string, string>; rate?: Record<string, number> }
+/** A model's clip under another name (its own action in the mixer), made once per model file and shared by every copy. */
+const aliased = new Map<string, THREE.AnimationClip>()
+function aliasClip(modelUrl: string, name: string, clip: THREE.AnimationClip): THREE.AnimationClip {
+  const key = `${modelUrl}|${name}|${clip.name}`
+  let a = aliased.get(key)
+  if (!a) { a = new THREE.AnimationClip(name, clip.duration, clip.tracks, clip.blendMode); aliased.set(key, a) }
+  return a
+}
 const gltfCache = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>()
 const metaCache = new Map<string, Promise<CharacterMeta>>()
 
@@ -236,7 +251,7 @@ function loadMeta(url: string): Promise<CharacterMeta> {
  * Load a character from its JSON file (written by Character Forge next to the .glb).
  * reload: fetch the files again even if loaded before (after rebuilding the character).
  */
-export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; lod?: boolean } = {}): Promise<Character> {
+export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; lod?: boolean; alias?: ClipAlias } = {}): Promise<Character> {
   if (opts.reload) metaCache.delete(metaUrl)
   const meta = await loadMeta(metaUrl)
   const base = new URL(metaUrl, document.baseURI)
@@ -244,7 +259,7 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
   if (opts.reload) modelUrl += `?v=${Date.now()}`
   const [model, anims] = await Promise.all([
     loadGltf(modelUrl),
-    loadGltf(new URL(meta.animations, base).href),
+    meta.animations ? loadGltf(new URL(meta.animations, base).href) : null,
   ])
   const inner = cloneSkinned(model.scene) as THREE.Group
   inner.scale.setScalar((meta.height || BUILT_HEIGHT) / (meta.builtHeight || BUILT_HEIGHT))
@@ -303,9 +318,21 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
   const root = new THREE.Group()
   root.name = meta.id
   root.add(inner)
-  const list = meta.rig === 'makehuman' ? fitClips(anims.animations, meta.hipScale ?? 1) : anims.animations
+  const own = anims ? anims.animations : model.animations
+  const list = meta.rig === 'makehuman' ? fitClips(own, meta.hipScale ?? 1) : own
   const clips = new Map(list.map((c) => [c.name, c] as const))
+  let rate: Map<string, number> | undefined
+  if (opts.alias) {
+    rate = new Map()
+    for (const [old, now] of Object.entries(opts.alias.clips)) {
+      const clip = clips.get(now)
+      if (!clip || clips.has(old)) continue
+      clips.set(old, aliasClip(modelUrl, old, clip))
+      rate.set(old, opts.alias.rate?.[old] ?? 1)
+    }
+  }
   const bones = new Map<string, THREE.Bone>()
   inner.traverse((o) => { if ((o as THREE.Bone).isBone) bones.set(o.name, o as THREE.Bone) })
-  return { root, model: inner, clips, meta, material, bones, detail: { high, low, far, level: 'high', loaded } }
+  if (meta.rig === 'mixamo') aliasBones(bones)
+  return { root, model: inner, clips, meta, material, bones, rate, detail: { high, low, far, level: 'high', loaded } }
 }

@@ -15,6 +15,8 @@ import { Tracker } from '../genre/track.ts'
 import { bakeCrowd, FarCrowd } from '../genre/crowd.ts'
 import { makeMember, type Member } from '../genre/crowdrules.ts'
 import { loadCharacter, type Character } from '../engine/character.ts'
+import { rosterFor } from './rules/wwzombies.ts'
+import { wwAvailable, loadZombieBody } from './wwroster.ts'
 import type { Body } from '../engine/body.ts'
 import { rifleReady } from './poses.ts'
 import { buildGun } from './guns.ts'
@@ -130,7 +132,9 @@ export class MassBattle {
   /** Load and bake the card bodies (a few seconds); the men take their places. */
   async load(): Promise<void> {
     const load = (id: string) => loadCharacter(`./models/${id}.json`, { lod: true })
-    const [dead, men] = await Promise.all([Promise.all(MASS_LOOK.dead.map(load)), Promise.all(MASS_LOOK.men.map(load))])
+    // WW2 zombies: the crowd's cards are baked from the variants on hand (each falls back to its old body), else the old dead
+    const deadIds = rosterFor(MASS_LOOK.dead, await wwAvailable())
+    const [dead, men] = await Promise.all([Promise.all(deadIds.map(loadZombieBody)), Promise.all(MASS_LOOK.men.map(load))])
     const r = this.h.renderer
     this.deadCards = new FarCrowd(this.t, bakeCrowd(this.t, r, dead), MASS.field.high)
     const rifles = new Map<number, THREE.Object3D>()

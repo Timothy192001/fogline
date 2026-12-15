@@ -8,6 +8,8 @@ import * as THREE from 'three'
 import { PACKS, packSize, slotAt, followPace } from './rules/packs.ts'
 import { SIGHT, HEARING, canSee, heardStrength, fadedStrength, louder, heardRadius } from './rules/perception.ts'
 import { Zombie, type ZombieKind } from './zombie.ts'
+import { rosterFor, pickVariant } from './rules/wwzombies.ts'
+import { wwAvailable } from './wwroster.ts'
 import { T, groundAt } from './map.ts'
 import { NET } from './rules/trenchnet.ts'
 import { NAV, buildNav, navRoute, nextPoint, clampToNav } from './rules/nav.ts'
@@ -44,9 +46,11 @@ export interface Defender {
   player?: boolean
 }
 
+/** The old shamblers; in the WW1 modes they give way to the WW2 variants when those are on hand (rosterFor). */
+const OLD_SHAMBLERS = ['rb_zombie', 'zombie_thin', 'rb_zombie_2', 'zombie_helmet', 'rb_zombie_3']
 const MODELS: Record<ZombieKind, string[]> = {
   // Realism stages 12 / 14: rb_zombie* = Microsoft Rocketbox (MIT) townsmen, the most of the shamblers
-  shambler: ['rb_zombie', 'zombie_thin', 'rb_zombie_2', 'zombie_helmet', 'rb_zombie_3'],
+  shambler: [...OLD_SHAMBLERS],
   runner: ['zombie_runner'],
   crawler: ['zombie_crawler'],
   tank: ['zombie_heavy'],
@@ -133,6 +137,8 @@ export class Horde {
 
   /** Load a few of each kind up front so the first waves start without a pause. */
   async preload(): Promise<void> {
+    // WW2 zombies (rules/wwzombies.ts): the shambler roster is the variants on hand, mixed at random, else the old dead
+    MODELS.shambler = rosterFor(OLD_SHAMBLERS, await wwAvailable())
     const want: [ZombieKind, number][] = [['shambler', 8], ['crawler', 2], ['runner', 2], ['tank', 1]]
     await Promise.all(want.flatMap(([k, n]) => Array.from({ length: n }, (_, i) => this.make(k, MODELS[k][i % MODELS[k].length]))))
   }
@@ -141,6 +147,7 @@ export class Horde {
    *  fills the field at once instead of one new body per spawn. */
   async warm(n: number): Promise<void> {
     const have = () => this.all.filter((z) => z.kind === 'shambler').length
+    MODELS.shambler = rosterFor(OLD_SHAMBLERS, await wwAvailable())
     while (this.mass && have() < n) {
       const h = have(), ids = MODELS.shambler
       await Promise.all(Array.from({ length: Math.min(4, n - h) }, (_, i) => this.make('shambler', ids[(h + i) % ids.length])))
@@ -166,7 +173,7 @@ export class Horde {
     if (!this.loading.has(key) && this.all.length < this.maxAlive + 10) {
       this.loading.add(key)
       const ids = MODELS[kind]
-      void this.make(kind, ids[(Math.random() * ids.length) | 0]).finally(() => this.loading.delete(key))
+      void this.make(kind, pickVariant(ids, Math.random())).finally(() => this.loading.delete(key))
     }
     // recycle the oldest corpse of this kind
     let old: Zombie | null = null
