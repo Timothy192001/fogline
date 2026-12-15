@@ -29,6 +29,9 @@ export const RIFLEMAN = {
   moving: 0.25,
   /** Standing: Walk_Forward below this speed (m/s), Run_Sprint above (Fogline's 3 m/s walk is a jog: Run_Sprint at 0.5x). */
   runAbove: 2.2,
+  /** Tim: "he runs slow and it looks robotic". At Fogline's 3.3 m/s jog the run clip at its matched rate (0.53x)
+   *  was a slow-motion sprint; above runAbove it never plays slower than this (a livelier, shorter-looking stride). */
+  jogRate: 0.84,
   /** Posture transitions are skipped when moving faster than this (the clips are in place). */
   transitionMax: 0.6,
   /** Off the ground this long without a jump (s): falling (Jump_Air_Loop). */
@@ -108,7 +111,8 @@ export class RiflemanStates {
     const authored = RIFLEMAN.clipSpeed[s]
     if (!authored) return 1
     const max = s === 'ProneCrawl' ? RIFLEMAN.maxCrawlRate : RIFLEMAN.maxRate
-    return Math.min(max, Math.max(RIFLEMAN.minRate, speed / authored))
+    const min = s === 'Sprint' && speed > RIFLEMAN.runAbove ? RIFLEMAN.jogRate : RIFLEMAN.minRate
+    return Math.min(max, Math.max(min, speed / authored))
   }
 
   step(dt: number, i: RiflemanIn): RiflemanOut {

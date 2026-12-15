@@ -1947,3 +1947,6 @@ Things Tim can change easily (genre):
   the Forge soldier stays. `?norifleman` turns it off. First person (fp_arms), squad, zombies, Blighthold and Holdfast
   are unchanged. Newer export: `cp <new>.web.glb public/models/ww2_rifleman.glb && npm run size`.
   Full notes: INTEGRATION_WW2_RIFLEMAN.md. Headless check: `node tools/shots/rifleman.cjs` (with a preview running).
+- Dec 15: the rifleman aims. `Rifleman.shoulder()` poses spine, both arms (two-bone IK), left fingers and head over the
+  clip from `RiflemanFrame.aim` / `aimAt` (third.ts passes its `weldK` and a point 60 m down the camera ray). Tuning in
+  `RIFLE_AIM`. The jog uses the run clip at no less than `RIFLEMAN.jogRate` (0.84x).

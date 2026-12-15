@@ -258,6 +258,7 @@ export class ThirdPerson {
     }
   }
   private riflemanLod = 0
+  private aimAt = new THREE.Vector3()
 
   /** Hide the Forge body and its held gun and draw the rifleman in their place, with the same position and facing. */
   private skin(dt: number, cam: THREE.PerspectiveCamera, held: HeldState): void {
@@ -275,6 +276,8 @@ export class ThirdPerson {
       grounded: p.move.grounded, jumped: p.move.jumped, landed: p.move.landed,
       crouching: p.crouching, proning: p.proning, sliding: p.sliding, sprinting: p.sprinting, climbing: p.climbing,
       firing: held.firing, hurt,
+      aim: this.weldK * (p.proning || p.climbing ? 0 : 1),
+      aimAt: cam.getWorldDirection(this.aimAt).multiplyScalar(60).add(cam.position),
     })
     // hidden when the camera is pushed right into him (backed against a wall), like the Forge body
     const eye = this.v3.copy(p.pos); eye.y += Math.max(0.5, p.eyeHeight - 0.2)

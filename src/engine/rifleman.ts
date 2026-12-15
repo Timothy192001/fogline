@@ -21,6 +21,61 @@ export interface RiflemanFrame extends RiflemanIn {
   /** Ground velocity, to play the walk backwards when backing away. */
   vx: number
   vz: number
+  /** Shouldered (0..1, eased by the caller) and where the shot goes (world point the camera aims at). */
+  aim?: number
+  aimAt?: THREE.Vector3
+}
+
+/** The shouldered rifle (Tim: "when he aims it doesn't look like he's aiming"): the clips have no aim, so it is posed
+ *  over them: the chest follows the aim up and down and turns side-on, the butt goes into the right shoulder with
+ *  the barrel on the aim line, both arms reach it (the left hand under the fore-end), the cheek drops onto the stock,
+ *  and each shot kicks the gun back into the shoulder. */
+export const RIFLE_AIM = {
+  /** Chest turned further side-on (rad, right shoulder back; third.ts already turns the body ~0.6 off the aim), and how much of the aim's pitch the spine takes (the rest the arms). */
+  blade: 0, spinePitch: 0.75,
+  /** Butt pocket from the right upper-arm joint (m): in toward the chest, forward, up. */
+  pocket: [-0.1, 0.15, 0.04] as [number, number, number],
+  /** Left hand along the gun from the trigger hand (m), and below the bore. */
+  fore: 0.36, foreDown: 0.035,
+  /** The palm under the wood: the wrist this far back from where the fingers wrap, and this far below the fore-end;
+   *  the fingers curl by `curl` (rad) a joint. palmSide flips which side of the hand is the palm (1 or -1). */
+  palmLen: 0.075, palmDrop: -0.015, curl: 0.75, palmSide: 1,
+  /** Head: down onto the stock and over toward it (rad). */
+  headDown: 0.34, headRoll: 0.22,
+  /** Recoil per shot: back (m) and muzzle climb (rad), settling at `settle` per second. */
+  kickBack: 0.045, kickUp: 0.07, settle: 9,
+}
+
+const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion()
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3()
+const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4()
+const UP = new THREE.Vector3(0, 1, 0)
+
+/** Turn `b` by the world rotation `q` (keeps its children's local poses). */
+function turnWorld(b: THREE.Object3D, q: THREE.Quaternion): void {
+  b.getWorldQuaternion(_q3)
+  _q3.premultiply(q)
+  setWorldQuat(b, _q3)
+}
+function setWorldQuat(b: THREE.Object3D, q: THREE.Quaternion): void {
+  b.parent!.getWorldQuaternion(_q2)
+  b.quaternion.copy(_q2.invert().multiply(q))
+  b.updateMatrixWorld(true)
+}
+/** Two-bone reach: `a` and `m` turn so `e` lands on `target`, the middle joint bending toward `pole`. */
+function twoBone(a: THREE.Object3D, m: THREE.Object3D, e: THREE.Object3D, target: THREE.Vector3, pole: THREE.Vector3): void {
+  const s = a.getWorldPosition(new THREE.Vector3()), j = m.getWorldPosition(new THREE.Vector3()), h = e.getWorldPosition(new THREE.Vector3())
+  const l1 = s.distanceTo(j), l2 = j.distanceTo(h)
+  const d = new THREE.Vector3().subVectors(target, s)
+  const len = THREE.MathUtils.clamp(d.length(), Math.abs(l1 - l2) + 1e-3, l1 + l2 - 1e-3)
+  d.normalize()
+  const x = (l1 * l1 - l2 * l2 + len * len) / (2 * len), hh = Math.sqrt(Math.max(0, l1 * l1 - x * x))
+  const pl = pole.clone().addScaledVector(d, -pole.dot(d)).normalize()
+  const mid = s.clone().addScaledVector(d, x).addScaledVector(pl, hh)
+  turnWorld(a, _q.setFromUnitVectors(j.sub(s).normalize(), mid.sub(s).normalize()))
+  m.getWorldPosition(j); e.getWorldPosition(h)
+  const end = s.addScaledVector(d, len)
+  turnWorld(m, _q.setFromUnitVectors(h.sub(j).normalize(), end.sub(j).normalize()))
 }
 
 export class Rifleman {
@@ -41,6 +96,11 @@ export class Rifleman {
   lod = 0
   private gun: THREE.SkinnedMesh | null = null
   private muzzleVertex = -1
+  /** The rifle in its socket bone's space: butt, barrel axis, the way down (wood under the bore), fore-end. */
+  private rifle: { socket: THREE.Bone; butt: THREE.Vector3; axis: THREE.Vector3; down: THREE.Vector3; fore: THREE.Vector3 } | null = null
+  private bones: Record<string, THREE.Bone> = {}
+  private kick = 0
+  private wasFiring = false
 
   constructor(gltf: { scene: THREE.Group; animations: THREE.AnimationClip[] }) {
     this.object.name = 'ww2_rifleman'
@@ -69,6 +129,7 @@ export class Rifleman {
       durations[k] = clip.duration
     }
     this.states = new RiflemanStates(durations)
+    gltf.scene.traverse((o) => { if ((o as THREE.Bone).isBone && !this.bones[o.name]) this.bones[o.name] = o as THREE.Bone })
     this.findMuzzle()
     this.setLOD(0)
     this.start('Idle', 0, 1)
@@ -122,7 +183,90 @@ export class Rifleman {
       this.current.timeScale += (rate - this.current.timeScale) * Math.min(1, dt * 10)
     }
     this.mixer.update(dt)
+    if (f.firing && !this.wasFiring) this.kick = 1
+    this.wasFiring = f.firing
+    this.kick = Math.max(0, this.kick - dt * RIFLE_AIM.settle)
+    if ((f.aim ?? 0) > 0.01 && f.aimAt) this.shoulder(f.aim!, f.aimAt)
     this.face(dt, f)
+  }
+
+  /** Pose the shouldered rifle over the clip, by weight `w` (see RIFLE_AIM). */
+  private shoulder(w: number, aimAt: THREE.Vector3): void {
+    const R = this.rifle, B = this.bones
+    const names = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand']
+    const fingerBones = ['Index', 'Middle', 'Ring', 'Pinky'].flatMap((n) => [1, 2, 3].map((k) => `LeftHand${n}${k}`)).filter((n) => B[n])
+    if (!R || names.some((n) => !B[n])) return
+    const A = RIFLE_AIM
+    this.object.updateMatrixWorld(true)
+    const all = [...names, ...fingerBones]
+    const anim = all.map((n) => B[n].quaternion.clone())
+    // the chest: side-on, and up / down with the aim
+    const fwd = _v.set(Math.sin(this.object.rotation.y), 0, Math.cos(this.object.rotation.y))
+    const right = _v2.crossVectors(fwd, UP).normalize()
+    const sh = B.RightArm.getWorldPosition(_v3)
+    const dir = _v4.subVectors(aimAt, sh).normalize()
+    const pitch = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1))
+    for (const n of ['Spine', 'Spine1', 'Spine2']) {
+      turnWorld(B[n], _q.setFromAxisAngle(UP, -A.blade / 3))
+      turnWorld(B[n], _q.setFromAxisAngle(right, (pitch * A.spinePitch) / 3))
+    }
+    // the gun's frame: barrel along the aim, wood under the bore; the butt in the shoulder pocket
+    B.RightArm.getWorldPosition(sh)
+    dir.subVectors(aimAt, sh).normalize()
+    const kickUp = this.kick * A.kickUp
+    if (kickUp) dir.applyAxisAngle(_v.crossVectors(dir, UP).normalize(), kickUp)
+    const down = _v.copy(UP).negate().addScaledVector(dir, dir.y).normalize()
+    const cw = new THREE.Vector3().crossVectors(dir, down)
+    const cs = new THREE.Vector3().crossVectors(R.axis, R.down)
+    _m.makeBasis(dir, down, cw)
+    _m2.makeBasis(R.axis, R.down, cs).transpose()
+    const gunQ = new THREE.Quaternion().setFromRotationMatrix(_m.multiply(_m2))
+    // the pocket: in from the shoulder joint toward the chest, a little forward and up
+    const chestRight = new THREE.Vector3().crossVectors(dir, UP).normalize()
+    const pocket = sh.clone().addScaledVector(chestRight, A.pocket[0]).addScaledVector(dir, A.pocket[1] - this.kick * A.kickBack).addScaledVector(UP, A.pocket[2])
+    const sockPos = pocket.clone().sub(R.butt.clone().applyQuaternion(gunQ))
+    // the right hand, from the socket's place under it
+    const sockW = new THREE.Matrix4().compose(sockPos, gunQ, new THREE.Vector3(1, 1, 1))
+    const local = new THREE.Matrix4().compose(R.socket.position, R.socket.quaternion, R.socket.scale)
+    const handW = sockW.clone().multiply(local.invert())
+    const handPos = new THREE.Vector3(), handQ = new THREE.Quaternion()
+    handW.decompose(handPos, handQ, new THREE.Vector3())
+    twoBone(B.RightArm, B.RightForeArm, B.RightHand, handPos, chestRight.clone().multiplyScalar(0.8).addScaledVector(UP, -0.6))
+    setWorldQuat(B.RightHand, handQ)
+    // the left hand cupping the fore-end: palm up under the wood, fingers across it toward the right, curled round
+    const fore = R.fore.clone().applyMatrix4(sockW)
+    const gunDown = R.down.clone().applyQuaternion(gunQ)
+    const fingers = chestRight.clone().addScaledVector(gunDown, -0.35).addScaledVector(dir, 0.25).normalize()
+    const palm = gunDown.clone().negate().addScaledVector(fingers, gunDown.dot(fingers)).normalize()
+    const wrist = fore.clone().addScaledVector(gunDown, A.palmDrop).addScaledVector(fingers, -A.palmLen)
+    twoBone(B.LeftArm, B.LeftForeArm, B.LeftHand, wrist, chestRight.clone().multiplyScalar(-0.5).addScaledVector(UP, -1))
+    const handBasis = (h: THREE.Bone, f: THREE.Vector3, ac: THREE.Vector3) => {
+      const o = h.getWorldPosition(new THREE.Vector3())
+      f.copy(B.LeftHandMiddle1.getWorldPosition(new THREE.Vector3())).sub(o).normalize()
+      ac.copy(B.LeftHandIndex1.getWorldPosition(new THREE.Vector3())).sub(B.LeftHandPinky1.getWorldPosition(new THREE.Vector3()))
+      ac.addScaledVector(f, -ac.dot(f)).normalize()
+    }
+    if (B.LeftHandMiddle1 && B.LeftHandIndex1 && B.LeftHandPinky1) {
+      const f = new THREE.Vector3(), ac = new THREE.Vector3()
+      handBasis(B.LeftHand, f, ac)
+      const n = new THREE.Vector3().crossVectors(f, ac).multiplyScalar(A.palmSide)
+      // want: f -> fingers, n -> palm (toward the wood)
+      const n2 = palm.clone().multiplyScalar(A.palmSide), a2 = new THREE.Vector3().crossVectors(n2, fingers)
+      const cur = new THREE.Matrix4().makeBasis(f, ac, n.multiplyScalar(A.palmSide)), want = new THREE.Matrix4().makeBasis(fingers, a2.multiplyScalar(A.palmSide), n2.multiplyScalar(A.palmSide))
+      turnWorld(B.LeftHand, _q.setFromRotationMatrix(want.multiply(cur.transpose())))
+      handBasis(B.LeftHand, f, ac)
+      for (const fn of ['Index', 'Middle', 'Ring', 'Pinky']) for (let k = 1; k <= 3; k++) {
+        const fb = B[`LeftHand${fn}${k}`]
+        if (fb) turnWorld(fb, _q.setFromAxisAngle(ac, A.curl * A.palmSide))
+      }
+    }
+    // the head: down onto the stock, rolled toward it, looking along the aim
+    turnWorld(B.Neck, _q.setFromAxisAngle(right.crossVectors(dir, UP).normalize(), pitch * (1 - A.spinePitch) - A.headDown * 0.5))
+    turnWorld(B.Head, _q.setFromAxisAngle(right, -A.headDown * 0.5))
+    turnWorld(B.Head, _q.setFromAxisAngle(dir, A.headRoll))
+    // blend with the clip
+    if (w < 0.999) all.forEach((n, i) => { B[n].quaternion.copy(anim[i].slerp(B[n].quaternion, w)) })
+    this.object.updateMatrixWorld(true)
   }
 
   /** Expressions: a shout while firing, a grimace when hit, worn out after a long sprint, and a blink every 3-6 s. */
@@ -165,6 +309,21 @@ export class Rifleman {
     if (!g) return
     const sk = g.skeleton
     const si = sk.bones.findIndex((b) => b.name === 'RightHand_WeaponSocket')
+    if (si >= 0) {
+      // the rifle in the socket's own space: muzzle (furthest out), butt (furthest from the muzzle), the barrel axis,
+      // and down (the wood's mass hangs under the bore line)
+      const pos = g.geometry.getAttribute('position'), pts: THREE.Vector3[] = []
+      for (let i = 0; i < pos.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(g.bindMatrix).applyMatrix4(sk.boneInverses[si]))
+      let mz = pts[0], bt = pts[0], best = -1
+      for (const q of pts) { const d = q.lengthSq(); if (d > best) { best = d; mz = q } }
+      best = -1
+      for (const q of pts) { const d = q.distanceToSquared(mz); if (d > best) { best = d; bt = q } }
+      const axis = mz.clone().sub(bt).normalize(), down = new THREE.Vector3()
+      for (const q of pts) { const o = q.clone().sub(mz); o.addScaledVector(axis, -o.dot(axis)); down.add(o) }
+      down.normalize()
+      const fore = axis.clone().multiplyScalar(RIFLE_AIM.fore).addScaledVector(down, RIFLE_AIM.foreDown)
+      this.rifle = { socket: sk.bones[si], butt: bt.clone(), axis, down, fore }
+    }
     const socket = new THREE.Vector3()
     if (si >= 0) socket.setFromMatrixPosition(sk.boneInverses[si].clone().invert()).applyMatrix4(g.bindMatrixInverse)
     const pos = g.geometry.getAttribute('position')
