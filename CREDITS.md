@@ -153,3 +153,10 @@ Holdfast (`?mode=holdfast`) adds no downloaded art or sound files:
 |---|---|---|
 | `public/models/ww2_rifleman.glb` (the player's third-person body: body, face and 8 expressions, M1941 jacket, webbing, M1 helmet, M1 Garand, 14 clips, LOD1/LOD2) | Made in GameCharacterStudio (`04_Exports/ww2_rifleman/ww2_rifleman.web.glb`): base human, skeleton, skin, eyes, brows, lashes, teeth and hair from MPFB2 / MakeHuman system assets; uniform, gear, rifle, textures and hand-keyed clips made for the project | MPFB2/MakeHuman assets CC0 1.0 (the GPL add-on code is not shipped) |
 | Its locomotion and jump clips (Idle, Walk, Run_Sprint, Jump, Crouch) | Quaternius Universal Animation Library (UAL1), retargeted | CC0 1.0 |
+
+## WW2 zombies (the shamblers in the WW1 modes, Dec 14)
+
+| What | Source | Licence |
+|---|---|---|
+| `public/models/zombie_ww_a / _b / _c` (`.glb`, `.lod.glb`, `.far.glb`, `.json`: three dead infantrymen, 8 clips) | Made in GameCharacterStudio (`04_Exports/zombie_soldier/web`) on the WW2 rifleman's base: body, skin and hair from MPFB2 / MakeHuman system assets; uniform, helmet, boots, textures and hand-keyed clips made for the project. Merged, simplified and re-packed for Fogline by `tools/ww-zombies/import.mjs` | MPFB2/MakeHuman assets CC0 1.0 (the GPL add-on code is not shipped) |
+| Their idle, shamble, run, attack, hit and death clips | Quaternius Universal Animation Library 1 and 2, retargeted (some edited) | CC0 1.0 |

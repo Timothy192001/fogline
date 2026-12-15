@@ -1,13 +1,13 @@
 {
-  "when": "2026-12-15T00:53:23.118Z",
+  "when": "2026-12-15T02:45:50.692Z",
   "tier": "medium",
   "viewport": "844x390",
   "results": {
     "front": {
       "label": "start, looking out at x 0",
-      "triangles": 389887,
-      "calls": 192,
-      "gameMsInfoOnly": 3.2,
+      "triangles": 390543,
+      "calls": 194,
+      "gameMsInfoOnly": 2.7,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -16,9 +16,9 @@
     },
     "along-left": {
       "label": "along the trench, left",
-      "triangles": 425598,
-      "calls": 244,
-      "gameMsInfoOnly": 3.6,
+      "triangles": 421379,
+      "calls": 241,
+      "gameMsInfoOnly": 3.3,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -27,9 +27,9 @@
     },
     "along-right": {
       "label": "along the trench, right",
-      "triangles": 413277,
-      "calls": 244,
-      "gameMsInfoOnly": 3.6,
+      "triangles": 418299,
+      "calls": 247,
+      "gameMsInfoOnly": 3.5,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -38,9 +38,9 @@
     },
     "support": {
       "label": "support trench (Step 23), looking along it",
-      "triangles": 287161,
+      "triangles": 287117,
       "calls": 186,
-      "gameMsInfoOnly": 2.8,
+      "gameMsInfoOnly": 3.2,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -49,9 +49,9 @@
     },
     "comm": {
       "label": "communication trench (Step 23), looking back up it",
-      "triangles": 277928,
+      "triangles": 277824,
       "calls": 156,
-      "gameMsInfoOnly": 3.1,
+      "gameMsInfoOnly": 2.8,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -60,9 +60,9 @@
     },
     "hq": {
       "label": "HQ dugout (Step 24), from its door",
-      "triangles": 204906,
-      "calls": 128,
-      "gameMsInfoOnly": 2.7,
+      "triangles": 204678,
+      "calls": 127,
+      "gameMsInfoOnly": 3,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -71,9 +71,9 @@
     },
     "ruin": {
       "label": "ruined farm (Step 25), inside looking back at the line",
-      "triangles": 324315,
-      "calls": 191,
-      "gameMsInfoOnly": 2.8,
+      "triangles": 324515,
+      "calls": 192,
+      "gameMsInfoOnly": 3.2,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -82,9 +82,9 @@
     },
     "ruin-out": {
       "label": "ruined farm (Step 25), from the wire lane",
-      "triangles": 235030,
+      "triangles": 235046,
       "calls": 130,
-      "gameMsInfoOnly": 3.1,
+      "gameMsInfoOnly": 2.6,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -93,9 +93,9 @@
     },
     "over-top": {
       "label": "out of the trench at the x 24 wire lane, looking out",
-      "triangles": 322780,
-      "calls": 164,
-      "gameMsInfoOnly": 3.2,
+      "triangles": 321604,
+      "calls": 160,
+      "gameMsInfoOnly": 3,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -104,9 +104,9 @@
     },
     "burn": {
       "label": "mid-wave 3, all burning, flamethrower firing",
-      "triangles": 400649,
-      "calls": 218,
-      "gameMsInfoOnly": 3.9,
+      "triangles": 402108,
+      "calls": 219,
+      "gameMsInfoOnly": 4.2,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -115,9 +115,9 @@
     },
     "coil": {
       "label": "mid-wave 3, Storm Coil arcs",
-      "triangles": 399185,
-      "calls": 214,
-      "gameMsInfoOnly": 3.8,
+      "triangles": 398203,
+      "calls": 212,
+      "gameMsInfoOnly": 3.9,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -126,9 +126,9 @@
     },
     "mid5": {
       "label": "mid-wave 5, looking out",
-      "triangles": 423398,
-      "calls": 248,
-      "gameMsInfoOnly": 4.6,
+      "triangles": 420174,
+      "calls": 243,
+      "gameMsInfoOnly": 4.7,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -137,9 +137,9 @@
     },
     "stand": {
       "label": "Last Stand, the small hours, looking out",
-      "triangles": 423576,
-      "calls": 227,
-      "gameMsInfoOnly": 4.3,
+      "triangles": 418653,
+      "calls": 225,
+      "gameMsInfoOnly": 4.2,
       "budget": {
         "triangles": 480000,
         "calls": 270
@@ -148,9 +148,9 @@
     },
     "stand-field": {
       "label": "Last Stand, out by the packs, looking at the farm",
-      "triangles": 263302,
-      "calls": 136,
-      "gameMsInfoOnly": 3.1,
+      "triangles": 263914,
+      "calls": 138,
+      "gameMsInfoOnly": 3,
       "budget": {
         "triangles": 480000,
         "calls": 270

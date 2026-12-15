@@ -45,7 +45,7 @@ const stats = (hook) => hook === 'fogline'
   process.on('exit', stop)
   await new Promise((r) => setTimeout(r, 2500))
   fs.mkdirSync(path.join(root, 'reference/genre/phone'), { recursive: true })
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  const browser = await chromium.launch({ executablePath: process.env.FOGLINE_CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
   let failed = 0
   for (const r of ROUTES) {
     if (only && !only.includes(r.id)) continue

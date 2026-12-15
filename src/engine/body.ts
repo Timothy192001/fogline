@@ -36,6 +36,7 @@ export class Body {
   play(name: string, fade = 0.25, speed = 1): void {
     const a = this.action(name)
     if (!a) return
+    speed *= this.c.rate?.get(name) ?? 1 // clip aliases (WW2 zombies): the stand-in clip's own ground speed
     // Realism stage 14: a new speed eases in over ~0.2 s (update()) instead of snapping the stride rate
     this.speedWant.set(a, speed)
     if (this.current === name) return
@@ -58,6 +59,7 @@ export class Body {
   playOnce(name: string, fade = 0.15, speed = 1): void {
     const a = this.action(name)
     if (!a) return
+    speed *= this.c.rate?.get(name) ?? 1
     const prev = this.current ? this.actions.get(this.current) : null
     a.reset().setLoop(THREE.LoopOnce, 1)
     a.clampWhenFinished = true

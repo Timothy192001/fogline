@@ -56,7 +56,9 @@ function bindBones(c: Character, names: string[]): (THREE.Vector3 | null)[] {
   c.root.traverse((o) => { if (!sk && (o as THREE.SkinnedMesh).isSkinnedMesh) sk = (o as THREE.SkinnedMesh).skeleton })
   const s = sk as THREE.Skeleton | null
   return names.map((n) => {
-    const i = s ? s.bones.findIndex((b) => b.name === n) : -1
+    // through c.bones: a Mixamo-rigged body (the WW2 zombies) answers to these names there, not on the bone itself
+    const bone = c.bones.get(n)
+    const i = s && bone ? s.bones.indexOf(bone) : -1
     return s && i >= 0 ? new THREE.Vector3().setFromMatrixPosition(s.boneInverses[i].clone().invert()) : null
   })
 }

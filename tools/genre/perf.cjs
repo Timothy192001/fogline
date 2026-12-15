@@ -23,7 +23,7 @@ const budget = JSON.parse(fs.readFileSync(path.join(root, 'reference/genre/perf-
   const stop = () => { try { server.kill() } catch { /* gone */ } }
   process.on('exit', stop)
   await new Promise((r) => setTimeout(r, 2500))
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  const browser = await chromium.launch({ executablePath: process.env.FOGLINE_CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
   const results = {}
   let failed = 0
   for (const v of VIEWS) {

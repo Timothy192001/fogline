@@ -50,7 +50,8 @@ function sh(cmd) { execSync(cmd, { cwd: root, stdio: 'inherit' }) }
   await new Promise((r) => setTimeout(r, 2500))
   const budgetFile = path.join(root, 'reference/perf-budget.json')
   const budget = JSON.parse(fs.readFileSync(budgetFile, 'utf8'))
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  // FOGLINE_CHROME: a system Chrome when Playwright's own browser isn't downloaded (as tools/shots/rifleman.cjs does)
+  const browser = await chromium.launch({ executablePath: process.env.FOGLINE_CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
   const results = {}
   let failed = 0
   for (const v of VIEWS) {

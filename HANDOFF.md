@@ -1950,3 +1950,12 @@ Things Tim can change easily (genre):
 - Dec 15: the rifleman aims. `Rifleman.shoulder()` poses spine, both arms (two-bone IK), left fingers and head over the
   clip from `RiflemanFrame.aim` / `aimAt` (third.ts passes its `weldK` and a point 60 m down the camera ray). Tuning in
   `RIFLE_AIM`. The jog uses the run clip at no less than `RIFLEMAN.jogRate` (0.84x).
+
+
+## WW2 zombies in the WW1 modes (Dec 14, branch ww2-zombies)
+- The shamblers in Hold the Line / Last Stand / Massive Swarm (and the swarm's crowd cards) are three WW2 dead,
+  `zombie_ww_a/b/c`, mixed at random. Switch: `variants` in `public/models/zombie_ww_roster.json`, `WW_ZOMBIES.on` in
+  `src/game/rules/wwzombies.ts`, or `?oldzombies` for one session. A variant whose glb fails becomes its slot's `rb_zombie*`.
+- Newer export: `node tools/ww-zombies/import.mjs && npm run build && npm run size` (don't copy the glbs by hand: the raw
+  exports are over the horde's budget and their quantized positions break the mud / stain shaders).
+- Headless check: `node tools/shots/ww-zombies.cjs` (with a preview running). Full notes: INTEGRATION_WW2_ZOMBIES.md.
