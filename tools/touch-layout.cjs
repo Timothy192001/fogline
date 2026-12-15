@@ -19,7 +19,7 @@ const LAYOUTS = [
 ]
 
 ;(async () => {
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
+  const browser = await chromium.launch({ executablePath: process.env.FOGLINE_CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
   const out = path.join(__dirname, '..', 'reference', 'touch')
   if (shots) fs.mkdirSync(out, { recursive: true })
   let bad = 0

@@ -166,7 +166,9 @@ export class Horde {
 
   /** A free pooled zombie of this kind (one lying dead is recycled if none is free). */
   private take(kind: ZombieKind): Zombie | null {
-    const free = this.all.find((z) => z.kind === kind && !z.alive && !z.c.root.visible)
+    // any free one at random: the pool is filled in roster order, so "the first free" would repeat the same bodies
+    let free: Zombie | null = null, n = 0
+    for (const z of this.all) if (z.kind === kind && !z.alive && !z.c.root.visible && Math.random() * ++n < 1) free = z
     if (free) return free
     // grow the pool in the background (used from the next spawn on)
     const key = `${kind}:${this.all.filter((z) => z.kind === kind).length}`

@@ -15,6 +15,9 @@ export const WW_ZOMBIES = {
   fallback: ['rb_zombie', 'rb_zombie_2', 'rb_zombie_3'] as readonly string[],
   /** Playback rate limits after speed matching (a crawl at 2x looks like a seizure). */
   rate: [0.3, 2.5] as [number, number],
+  /** Playback factor on the AI's 1.1x attack swing. Zombie_Attack's arms reach furthest 0.79 s in; the AI lands the blow
+   *  0.38 s after the swing starts, so the clip runs 1.1 x 1.85 = 2x to meet it (the old punches peaked at 0.28 s as they were). */
+  attackRate: 1.85,
 }
 
 /** The eight clips each variant's LOD0 carries (in place; root speeds in its .json `rootSpeeds`). */
@@ -63,10 +66,11 @@ export function wwClipFor(oldClip: string): WwClip | null {
 /**
  * Speed matching: the factor on the AI's own playback rate for `oldClip` so that the new clip's feet match the same
  * ground speed. The AI plays the old clip at v / oldSpeed; the new one wants v / rootSpeed: factor oldSpeed / rootSpeed.
- * 1 when either speed is unknown or the clip doesn't move.
+ * 1 when either speed is unknown or the clip doesn't move; the attack has its own factor (WW_ZOMBIES.attackRate).
  */
 export function rateScale(oldClip: string, rootSpeeds: Readonly<Record<string, number>> | undefined): number {
   const o = OLD_CLIPS[oldClip], n = wwClipFor(oldClip)
+  if (n === 'Zombie_Attack') return WW_ZOMBIES.attackRate
   const s = n && rootSpeeds ? rootSpeeds[n] : 0
   return o && o.speed > 0 && s && s > 0 ? o.speed / s : 1
 }

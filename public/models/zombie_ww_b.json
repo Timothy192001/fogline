@@ -1,0 +1,23 @@
+{
+  "name": "Open-Chest Dead",
+  "id": "zombie_ww_b",
+  "model": "zombie_ww_b.glb",
+  "lod": "zombie_ww_b.lod.glb",
+  "far": "zombie_ww_b.far.glb",
+  "height": 1.793,
+  "builtHeight": 1.793,
+  "rig": "mixamo",
+  "kind": "zombie",
+  "gear": {},
+  "rootSpeeds": {
+    "Zombie_Idle": 0,
+    "Zombie_Shamble": 0.63,
+    "Zombie_Run": 3.45,
+    "Zombie_Lunge": 0,
+    "Zombie_Attack": 0,
+    "Zombie_HitReact": 0,
+    "Zombie_Death": 0,
+    "Zombie_Crawl": 0.31
+  },
+  "source": "GameCharacterStudio us_infantry_base v5 (MPFB2 CC0 body, UAL1/UAL2 CC0 animations retargeted); packed by tools/ww-zombies/import.mjs, see CREDITS.md"
+}

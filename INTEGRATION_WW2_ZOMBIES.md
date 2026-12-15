@@ -1,4 +1,62 @@
-# WW2 zombie variants in the WW1 modes (Fogline) — Phase 1 (prep)
+# WW2 zombie variants in the WW1 modes (Fogline)
+
+**Phase 2 (Dec 14): the assets are in and switched on.** This section is the current state; the phase 1 notes below are kept
+for the contract and the BEFORE numbers (where they say "the roster lists nothing", it now lists all three).
+
+## Phase 2: what was done
+- `tools/ww-zombies/import.mjs` brings the exports in (`~/GameCharacterStudio/04_Exports/zombie_soldier/web`, the polished
+  set of 20:34). They are **not** copied as they are: raw they cost 5-6 draws and 11.6k / 5.3k / 1.9k triangles a body
+  (budget 3 draws, 8k / 2.2k / 0.95k), each mesh has its own quantized bind space (the game draws .lod/.far with LOD0's
+  binds, and the mud / stain / fold shaders read bind positions as metres), and the textures come out near black under the
+  game's own dead-skin and grime shading. The tool puts everything in one bind space, merges to `mh_skin` + `mh_outfit`
+  (+ the helmet, LOD0 only), simplifies, lifts the colour (`LIFT`), and drops the constant animation tracks.
+  **Dropped: the 8 face morphs** (nothing drives them; the LOD0 head is the export's LOD1 head).
+- Result: LOD0 7.4-8.0k tris / 2-3 draws / 0.8 MB, lod 2.0-2.2k / 2 / 0.21 MB, far 0.87-0.93k / 2 / 0.09 MB; 3.3 MB for all three.
+  `tools/ww-zombies/check.mjs` (third part of `npm run size`) holds them to the contract.
+- Fixed on the way: `look-flesh.ts` found bones by the old names only (head / joint stains and folds missed the Mixamo rig);
+  `WW_ZOMBIES.attackRate`: `Zombie_Attack` reached furthest at 0.72 s while the blow lands at 0.38 s, now they meet;
+  `Horde.take` picks a free body at random (it took the first, so the same order of variants every time).
+- Head capsule against the visible head (rays at the skinned head, from the front): 0.96-1.0 count as head on the new bodies,
+  0.63-0.92 on the old ones. No change to the capsules.
+- `tools/shots/ww-zombies.cjs`: the browser check (clips read from the mixers, attack, kills by the player's rifle, crawl,
+  blocked glb, `?oldzombies`, Massive Swarm). `FOGLINE_CHROME` now also works for touch-layout, genre:perf, genre:phone.
+
+## Phase 2: results
+- `npm run check` ok; `npm test` 138/138 files; `npm run build` ok; `npm run size` ok; `npm run touch-layout` all clear;
+  `genre:perf` and `genre:phone` (20 s a route) passed.
+- `genre:models` **fails, as it did before this branch**: `mod_rb_surv_worker.glb` (modern era, 1.86 MB, cap 1.5). Not touched here.
+- `npm run perf` passed (phone Medium, budget 480k / 270), triangles / draws:
+
+| view | before | after |
+|---|---|---|
+| front | 388k / 190 | 391k / 194 |
+| along-left | 432k / 247 | 421k / 241 |
+| along-right | 413k / 244 | 418k / 247 |
+| support | 287k / 187 | 287k / 186 |
+| comm | 279k / 158 | 278k / 156 |
+| hq | 205k / 127 | 205k / 127 |
+| ruin | 325k / 192 | 325k / 192 |
+| ruin-out | 234k / 128 | 235k / 130 |
+| over-top | 322k / 163 | 322k / 160 |
+| burn | 400k / 213 | 402k / 219 |
+| coil | 401k / 217 | 398k / 212 |
+| mid5 | 421k / 243 | 420k / 243 |
+| stand | 424k / 231 | 419k / 225 |
+| stand-field | 264k / 137 | 264k / 138 |
+
+- Frame time, 20 full zombies in view, phone size, Medium, Apple M5, uncapped, two runs each: old dead 4.4 / 4.3 ms median,
+  WW2 4.1 / 4.1 ms (p95 4.7 / 4.6 and 4.5 / 4.6). Not measured on a real phone.
+- `tools/shots/ww-zombies.cjs` (desktop 1280x720, phone 844x390; `?`, `?mode=hold`, `?mode=blight`): 0 console errors in all six;
+  Blighthold asks for no `zombie_ww` file. Seen playing in the live game: Idle, Shamble, Lunge, Attack, HitReact, Death, Crawl.
+  `Zombie_Run` was only checked by playing it by hand (fast or burning shamblers use it). Body-shot and head-shot kills by
+  the player's rifle, blocked glb -> `rb_zombie_2`, `?oldzombies` and Massive Swarm ok.
+- If a browser run hangs on page load, check that the Mac didn't go to sleep (`pmset -g log`): that stopped two perf runs.
+
+Not checked: ragdolls on High with this rig, `npm run memcheck`, a real phone.
+
+---
+
+# Phase 1 (prep)
 
 Branch `ww2-zombies` (from `main` dee5ac2). Not pushed, not merged.
 

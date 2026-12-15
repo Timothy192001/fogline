@@ -1947,3 +1947,11 @@ Things Tim can change easily (genre):
   the Forge soldier stays. `?norifleman` turns it off. First person (fp_arms), squad, zombies, Blighthold and Holdfast
   are unchanged. Newer export: `cp <new>.web.glb public/models/ww2_rifleman.glb && npm run size`.
   Full notes: INTEGRATION_WW2_RIFLEMAN.md. Headless check: `node tools/shots/rifleman.cjs` (with a preview running).
+
+## WW2 zombies in the WW1 modes (Dec 14, branch ww2-zombies)
+- The shamblers in Hold the Line / Last Stand / Massive Swarm (and the swarm's crowd cards) are three WW2 dead,
+  `zombie_ww_a/b/c`, mixed at random. Switch: `variants` in `public/models/zombie_ww_roster.json`, `WW_ZOMBIES.on` in
+  `src/game/rules/wwzombies.ts`, or `?oldzombies` for one session. A variant whose glb fails becomes its slot's `rb_zombie*`.
+- Newer export: `node tools/ww-zombies/import.mjs && npm run build && npm run size` (don't copy the glbs by hand: the raw
+  exports are over the horde's budget and their quantized positions break the mud / stain shaders).
+- Headless check: `node tools/shots/ww-zombies.cjs` (with a preview running). Full notes: INTEGRATION_WW2_ZOMBIES.md.

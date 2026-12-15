@@ -30,7 +30,7 @@ const speeds = { Zombie_Shamble: 0.8, Zombie_Run: 4.0, Zombie_Crawl: 0.3 }
 assert.ok(Math.abs(rateScale('Walk_Loop', speeds) - 1.45 / 0.8) < 1e-9)
 assert.ok(Math.abs(rateScale('Zombie_Walk_Fwd_Loop', speeds) - 1.5 / 0.8) < 1e-9)
 assert.ok(Math.abs(rateScale('Sprint_Loop', speeds) - 5.6 / 4) < 1e-9)
-assert.equal(rateScale('Punch_Cross', speeds), 1, 'not a moving clip')
+assert.equal(rateScale('Hit_Chest', speeds), 1, 'not a moving clip')
 assert.equal(rateScale('Walk_Loop', undefined), 1, 'no root speeds: unchanged')
 assert.equal(rateScale('Walk_Loop', { Zombie_Shamble: 0 }), 1)
 // e.g. a 0.6 m/s shambler: old rate 0.6/1.45, times the factor = 0.6/0.8 (the new clip's own pace)
@@ -41,6 +41,9 @@ assert.equal(crawlRate(0.3, undefined, 0.7), 0.7)
 const al = clipAliases(speeds)
 assert.equal(al.clips.Walk_Loop, 'Zombie_Shamble')
 assert.equal(Object.keys(al.clips).length, Object.keys(OLD_CLIPS).length)
+
+// the attack's reach (0.79 s into the clip) meets the AI's blow (0.38 s into a swing played at 1.1)
+for (const c of ['Punch_Cross', 'Melee_Hook']) assert.ok(Math.abs(0.79 / (1.1 * rateScale(c, { Zombie_Attack: 0 })) - 0.38) < 0.03, c)
 
 // fallback roster: nothing available (assets missing), the switch off, or a malformed roster: the old dead unchanged
 const OLD = ['rb_zombie', 'zombie_thin', 'rb_zombie_2', 'zombie_helmet', 'rb_zombie_3']

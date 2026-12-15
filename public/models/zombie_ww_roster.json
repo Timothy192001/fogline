@@ -1,5 +1,5 @@
 {
   "about": "WW2 zombie variants on hand for the WW1 modes (src/game/rules/wwzombies.ts). List an id in 'variants' only once its .glb/.lod.glb/.far.glb/.json are in public/models/. Empty: the old Rocketbox dead are used (no requests for missing files).",
-  "variants": [],
+  "variants": ["zombie_ww_a", "zombie_ww_b", "zombie_ww_c"],
   "candidates": ["zombie_ww_a", "zombie_ww_b", "zombie_ww_c"]
 }
