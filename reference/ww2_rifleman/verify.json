@@ -3,19 +3,19 @@
     {
       "view": "desktop",
       "url": "?",
-      "loadMs": 15275,
+      "loadMs": 16431,
       "riflemanInScene": true,
       "errors": [],
       "warnings": [
-        "[.WebGL-0x12c00b96c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
-        "[.WebGL-0x12c00b96c00]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
+        "[.WebGL-0x10c00b91800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels",
+        "[.WebGL-0x10c00b91800]GL Driver Message (OpenGL, Performance, GL_CLOSE_PATH_NV, High): GPU stall due to ReadPixels (this message will no longer repeat)"
       ]
     },
     {
       "view": "desktop",
       "url": "?mode=hold",
-      "bootMs": 12083,
-      "riflemanMs": 15422,
+      "bootMs": 12101,
+      "riflemanMs": 15654,
       "inScene": {
         "Head_Mesh": true,
         "Weapon_M1_Garand": true,
@@ -23,7 +23,7 @@
         "lod": 0,
         "parentIsScene": true
       },
-      "speedMoving": 0.47,
+      "speedMoving": 0.84,
       "speedSprint": 3,
       "rateSprint": 0.5,
       "clips": {
@@ -56,13 +56,13 @@
         "zombieHits": 0
       },
       "muzzle": [
-        1.02,
+        0.99,
         0.45,
         -2.25
       ],
       "frame": {
-        "triangles": 377808,
-        "calls": 188
+        "triangles": 378550,
+        "calls": 190
       },
       "errors": [],
       "warnings": []
@@ -70,14 +70,14 @@
     {
       "view": "desktop",
       "url": "?mode=blight",
-      "loadMs": 698,
+      "loadMs": 635,
       "errors": [],
       "warnings": []
     },
     {
       "view": "phone",
       "url": "?",
-      "loadMs": 13198,
+      "loadMs": 12598,
       "riflemanInScene": true,
       "errors": [],
       "warnings": []
@@ -85,8 +85,8 @@
     {
       "view": "phone",
       "url": "?mode=hold",
-      "bootMs": 10914,
-      "riflemanMs": 13869,
+      "bootMs": 11310,
+      "riflemanMs": 14002,
       "inScene": {
         "Head_Mesh": true,
         "Weapon_M1_Garand": true,
@@ -94,12 +94,12 @@
         "lod": 1,
         "parentIsScene": true
       },
-      "speedMoving": 3,
+      "speedMoving": 1.5,
       "speedSprint": 3,
       "rateSprint": 0.5,
       "clips": {
         "idle": "Idle_Combat",
-        "moving": "Run_Sprint",
+        "moving": "Walk_Forward",
         "sprint": "Run_Sprint",
         "stopped": "Idle_Combat",
         "crouchStart": "Stand_To_Crouch",
@@ -127,13 +127,13 @@
         "zombieHits": 0
       },
       "muzzle": [
-        0.88,
-        0.45,
+        1.51,
+        0.44,
         -2.24
       ],
       "frame": {
-        "triangles": 322288,
-        "calls": 186
+        "triangles": 332983,
+        "calls": 190
       },
       "errors": [],
       "warnings": [
@@ -143,7 +143,7 @@
     {
       "view": "phone",
       "url": "?mode=blight",
-      "loadMs": 613,
+      "loadMs": 692,
       "errors": [],
       "warnings": []
     }
@@ -153,12 +153,12 @@
     "desktop": [
       {
         "q": "?mode=hold&norifleman",
-        "bootMs": 12423,
+        "bootMs": 12930,
         "bytesByBoot": 23944699
       },
       {
         "q": "?mode=hold",
-        "bootMs": 12671,
+        "bootMs": 12719,
         "bytesByBoot": 23944699
       }
     ]
