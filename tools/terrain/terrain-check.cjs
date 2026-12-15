@@ -52,7 +52,8 @@ const out = process.argv[2] || '/tmp'
         res.trenchWalk = { moved: +Math.hypot(a1.x - a0.x, a1.z - a0.z).toFixed(2), y: +a1.y.toFixed(2), inTrench: Math.abs(a1.z) < 1.1 && a1.y > -2 && a1.y < -0.5 }
         // the dead come: next wave, watch the nearest close in
         const near = () => p.evaluate(() => { const g = window.fogline; let d = 1e9; for (const z of g.horde.all) if (z.alive) d = Math.min(d, Math.hypot(z.pos.x - g.player.pos.x, z.pos.z - g.player.pos.z)); return d })
-        await p.evaluate(() => window.fogline.horde.debugNextWave())
+        // since the WW2 zombies merge, ?mode=hold starts wave 1 by itself; debugNextWave would end it
+        await p.evaluate(() => { if (window.fogline.state.state !== 'playing') window.fogline.horde.debugNextWave() })
         await p.waitForTimeout(4000); const d0 = await near(); await p.waitForTimeout(30000); const d1 = await near()
         res.zombies = { d0: +d0.toFixed(1), d1: +d1.toFixed(1), closing: d1 < d0 - 0.5 }
         // shoot
