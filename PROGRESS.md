@@ -109,3 +109,4 @@ Done: 86/100
 
 ## Notes
 - Step 1: `npm install`, `npm run check`, `npm test` (move tests passed), `npm run build` all exit 0 on Dec 11. `tools/shots/shot.cjs` was missing and is now written (usage at its top). Mid-wave screenshot waits for Step 7.
+- Dec 14: the WW2 rifleman (GameCharacterStudio) is the player's third-person body (INTEGRATION_WW2_RIFLEMAN.md); branch ww2-rifleman-player.

@@ -13,7 +13,7 @@
     "touch-layout": "node tools/touch-layout.cjs",
     "sim": "node --experimental-strip-types --no-warnings tools/sim.ts",
     "package": "vite build && cd dist && rm -f ../fogline-web.zip && zip -qr ../fogline-web.zip .",
-    "size": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/blight/size-check.mjs",
+    "size": "node --experimental-strip-types --disable-warning=ExperimentalWarning tools/blight/size-check.mjs && node tools/rifleman-check.mjs",
     "memcheck": "node tools/blight/memory-cycle.cjs",
     "genre:sim": "node --experimental-strip-types --no-warnings tools/genre/holdfast-sim.ts",
     "genre:models": "node tools/genre/model-budget.mjs",

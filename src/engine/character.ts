@@ -14,7 +14,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 /** What Character Forge writes next to each model (<id>.json). */
 /** Frustum culling for a skinned mesh: a sphere around the bind pose, grown so no animation leaves it. */
 const ROOMY = 2.2
-function roomySphere(m: THREE.SkinnedMesh): void {
+export function roomySphere(m: THREE.SkinnedMesh): void {
   // the geometry's own sphere is the bind pose (SkinnedMesh.computeBoundingSphere would read bones not yet posed)
   if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere()
   m.boundingSphere = m.geometry.boundingSphere!.clone()

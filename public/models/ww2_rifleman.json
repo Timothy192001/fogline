@@ -1,0 +1,12 @@
+{
+  "id": "ww2_rifleman",
+  "name": "WW2 rifleman (the player's body)",
+  "kind": "player",
+  "model": "ww2_rifleman.glb",
+  "load": "late",
+  "note": "Not a Forge character (not in index.json): engine/rifleman.ts loads it after Play is ready, over the Forge body. LOD0 on desktop, LOD1 on phones / Low, LOD2 beyond 25 m. Budgets are checked by tools/rifleman-check.mjs (npm run size); a newer export only needs copying over ww2_rifleman.glb.",
+  "budget": { "maxBytes": 8000000, "lod0Tris": 24000, "lod1Tris": 12500, "lod2Tris": 5000 },
+  "clips": ["Idle_Combat", "Walk_Forward", "Run_Sprint", "Jump_Start", "Jump_Air_Loop", "Jump_Land", "Crouch_Idle", "Crouch_Walk", "Prone_Idle", "Prone_Crawl", "Stand_To_Crouch", "Crouch_To_Prone", "Prone_To_Stand", "Stand_To_Prone"],
+  "nodes": ["Head_Mesh", "Weapon_M1_Garand", "RightHand_WeaponSocket", "Hips"],
+  "source": "GameCharacterStudio ww2_rifleman.web.glb (MPFB2 CC0 assets + Universal Animation Library CC0), see CREDITS.md"
+}

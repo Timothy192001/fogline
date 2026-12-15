@@ -1937,3 +1937,13 @@ Things Tim can change easily (genre):
   7.4 m/s, 0.85 s, scrapes along walls). Both keep `crouching` true, so stealth and search rules treat them as crouched.
 - No clips for these: third.ts (Hold the Line) and `src/engine/lowpose.ts` (Holdfast survivor, Blighthold hero) tip the
   model face down or lean it back by hand. Shoulder cameras follow the eye height down, capped at 0.95 m.
+
+## WW2 rifleman as your body (Dec 14)
+- In Hold the Line / Last Stand / Massive Swarm the over-the-shoulder body you see is now the WW2 rifleman from
+  GameCharacterStudio (`public/models/ww2_rifleman.glb`, manifest `ww2_rifleman.json`). `src/engine/rifleman.ts` loads it
+  late (after Play is ready) and is a skin over `third.ts`: the Forge soldier still runs unseen (its bones place the gun,
+  hands and aim), the rifleman copies its position and facing, plays his own 14 clips from `fps.ts` state
+  (`riflemanstate.ts`, tested) and gives the muzzle flash point at the end of his Garand. If the glb fails it warns and
+  the Forge soldier stays. `?norifleman` turns it off. First person (fp_arms), squad, zombies, Blighthold and Holdfast
+  are unchanged. Newer export: `cp <new>.web.glb public/models/ww2_rifleman.glb && npm run size`.
+  Full notes: INTEGRATION_WW2_RIFLEMAN.md. Headless check: `node tools/shots/rifleman.cjs` (with a preview running).

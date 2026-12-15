@@ -146,3 +146,10 @@ Holdfast (`?mode=holdfast`) adds no downloaded art or sound files:
 | Modern clothes colours, police vests, grime and the dead's wounds | painted by code (`tools/genre/forge_shim/sitecustomize.py`, `tools/forge/trench.py`) | original |
 | Holdfast's sounds and music layers | Fogline's code-made sounds (`src/engine/sfx.ts`); no recordings are downloaded in Holdfast | original |
 | Ridgeway's buildings, walls, crowd cards and effects | made by code (`src/eras/modern/`) | original |
+
+## WW2 rifleman (the player's body, Dec 14)
+
+| What | Source | Licence |
+|---|---|---|
+| `public/models/ww2_rifleman.glb` (the player's third-person body: body, face and 8 expressions, M1941 jacket, webbing, M1 helmet, M1 Garand, 14 clips, LOD1/LOD2) | Made in GameCharacterStudio (`04_Exports/ww2_rifleman/ww2_rifleman.web.glb`): base human, skeleton, skin, eyes, brows, lashes, teeth and hair from MPFB2 / MakeHuman system assets; uniform, gear, rifle, textures and hand-keyed clips made for the project | MPFB2/MakeHuman assets CC0 1.0 (the GPL add-on code is not shipped) |
+| Its locomotion and jump clips (Idle, Walk, Run_Sprint, Jump, Crouch) | Quaternius Universal Animation Library (UAL1), retargeted | CC0 1.0 |

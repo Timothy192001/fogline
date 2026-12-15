@@ -26,6 +26,7 @@ import type { ViewModel } from '../game/viewmodel.ts'
 import { GunFx } from './gunfx.ts'
 import { KICK } from '../game/viewmodel.ts'
 import { dress } from '../game/gear.ts'
+import { Rifleman } from './rifleman.ts'
 
 /** The melee swing's shape, u = 0..1 (same as game/rules/melee.ts swingCurve). */
 function bashCurve(u: number): number {
@@ -130,6 +131,7 @@ export class ThirdPerson {
   private showBody(): void {
     const show = this._on && !this.mounted
     if (this.c) this.c.root.visible = show
+    if (this.rifleman) this.rifleman.object.visible = show
     for (const [id, g] of this.guns) g.root.visible = show && id === this.gunId
     if (!show) this.fx?.quench()
     if (this.gunState) this.gunState.drawArms = !this._on
@@ -221,6 +223,56 @@ export class ThirdPerson {
       this.guns.set(id, g)
     }
     this.showBody() // hidden if the game starts in first person
+    void this.loadRifleman()
+  }
+
+  /**
+   * The WW2 rifleman (engine/rifleman.ts) becomes the body you see once he has loaded; he loads late, after Play is
+   * ready, and until then (or if he can't load) the Forge soldier above shows. The Forge body keeps running unseen:
+   * its bones still place the camera's aim, the gun and the hands.
+   */
+  rifleman: Rifleman | null = null
+  private riflemanHits = 0
+  private async loadRifleman(): Promise<void> {
+    if (new URLSearchParams(location.search).has('norifleman')) return
+    try {
+      const r = await Rifleman.load()
+      const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+      r.setLOD(coarse || settings.quality === 'low' ? 1 : 0) // phones: the half-triangle level (the camera is ~2 m away)
+      this.riflemanLod = r.lod
+      this.riflemanHits = this.player.hits
+      this.rifleman = r
+      this.scene.add(r.object)
+      this.showBody()
+    } catch (err) {
+      console.warn('[fogline] ww2_rifleman.glb did not load; keeping the Forge soldier as your body.', err)
+    }
+  }
+  private riflemanLod = 0
+
+  /** Hide the Forge body and its held gun and draw the rifleman in their place, with the same position and facing. */
+  private skin(dt: number, cam: THREE.PerspectiveCamera, held: HeldState): void {
+    const r = this.rifleman, c = this.c
+    if (!r || !c) return
+    const p = this.player
+    c.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.visible = false })
+    for (const g of this.guns.values()) g.root.visible = false
+    const vx = p.move.vx, vz = p.move.vz
+    const speed = p.move.grounded ? Math.hypot(vx, vz) : 0
+    const hurt = p.hits !== this.riflemanHits
+    this.riflemanHits = p.hits
+    r.update(dt, {
+      pos: c.root.position, yaw: c.root.rotation.y, vx, vz, speed,
+      grounded: p.move.grounded, jumped: p.move.jumped, landed: p.move.landed,
+      crouching: p.crouching, proning: p.proning, sliding: p.sliding, sprinting: p.sprinting, climbing: p.climbing,
+      firing: held.firing, hurt,
+    })
+    // hidden when the camera is pushed right into him (backed against a wall), like the Forge body
+    const eye = this.v3.copy(p.pos); eye.y += Math.max(0.5, p.eyeHeight - 0.2)
+    const d = cam.position.distanceTo(eye)
+    r.object.visible = d > 0.45
+    const lod = d > 25 ? 2 : this.riflemanLod
+    if (lod !== r.lod) r.setLOD(lod)
   }
 
   /** Step 77: wear another man's body (another soldier model). The guns and the first-person arms stay. */
@@ -243,6 +295,7 @@ export class ThirdPerson {
   /** World position of the held gun's muzzle (for the flash and smoke); null in first person (the view model's). */
   muzzle(out: THREE.Vector3): THREE.Vector3 | null {
     if (!this._on) return null
+    if (this.rifleman?.object.visible && this.rifleman.muzzle(out)) return out // the end of his Garand
     const g = this.guns.get(this.gunId)
     if (!g) return out.copy(this.player.pos).setY(this.player.pos.y + 1.4)
     return g.root.localToWorld(out.copy(g.muzzle))
@@ -270,6 +323,11 @@ export class ThirdPerson {
   /** Place the body, the gun and the camera. Call instead of player.applyCamera. */
   update(dt: number, cam: THREE.PerspectiveCamera, held: HeldState, adsK: number): void {
     if (this.mounted) return
+    this.place(dt, cam, held, adsK)
+    this.skin(dt, cam, held)
+  }
+
+  private place(dt: number, cam: THREE.PerspectiveCamera, held: HeldState, adsK: number): void {
     const p = this.player
     // ----- camera -----
     this.aimK += ((held.aiming ? 1 : 0) - this.aimK) * Math.min(1, dt * 10)
