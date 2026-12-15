@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { MASS, crowdSize, menHit, rayBody, nextLine, manX } from './mass.ts'
 
-assert.equal(crowdSize(1), 2000)
-assert.ok(crowdSize(5) >= 4000 && crowdSize(100) === MASS.wave.max)
+assert.equal(crowdSize(1), 3200)
+assert.ok(crowdSize(5) >= 6000 && crowdSize(100) === MASS.wave.max)
 assert.ok(menHit(0) > menHit(60) && menHit(60) > 0 && menHit(500) === 0)
 // a level shot through a body 20 m out, over it, and beside it
 assert.ok(Math.abs(rayBody(0, 1.2, 0, 0, 0, -1, 0, 0, -20, 100) - 20) < 1e-9)
@@ -15,7 +15,7 @@ for (const L of MASS.lines) {
   assert.ok(xs.every((x) => x >= L.x0 - 1.2 && x <= L.x1 + 1.2))
   assert.ok(L.z < L.stand)
 }
-for (let i = 1; i < MASS.lines.length; i++) assert.ok(MASS.lines[i].z > MASS.lines[i - 1].z + 20)
+for (let i = 1; i < MASS.lines.length; i++) assert.ok(MASS.lines[i].z > MASS.lines[i - 1].z + 15)
 
 // The battle by the odds (no player): the line holds the early waves and starts to fall later on
 function battle(n: number, seed: number): number {
@@ -42,7 +42,7 @@ function battle(n: number, seed: number): number {
       const r = count * G.rate * dt
       for (let k = 0; k < r && field.length; k++) { const i = Math.floor(rnd() * field.length); if (L.z - field[i].z < G.range && rnd() < G.hit) kill(i) }
     }
-    if ((shellT -= dt) <= 0) { shellT = 5; for (let k = 0; k < 6 && field.length; k++) if (rnd() < MASS.shells.kill) kill(Math.floor(rnd() * field.length)) }
+    if ((shellT -= dt) <= 0) { shellT = (MASS.shells.every[0] + MASS.shells.every[1]) / 2; for (let k = 0; k < 6 * MASS.shells.salvo && field.length; k++) if (rnd() < MASS.shells.kill) kill(Math.floor(rnd() * field.length)) }
     inside = Math.max(0, inside - MASS.clear * dt)
     for (let i = field.length - 1; i >= 0; i--) {
       field[i].z += field[i].v * dt

@@ -494,6 +494,18 @@ export class ViewModel {
     gunMats()
   }
 
+  /** A mode's own numbers for gun `id` (Massive Swarm's belt-fed heavy gun), or null for the gun as standard;
+   *  issued full, mods kept. */
+  issue(id: GunId, def: GunDef | null): void {
+    const h = this.guns.get(id)!
+    const d = def ?? GUNS[id]
+    if (h.base === d) return
+    h.base = h.plain = d
+    h.def = applyMods(d, h.mods)
+    h.ammo = h.def.mag
+    h.spare = h.def.spare
+  }
+
   /** Give the player the machine gun (later waves). */
   unlock(id: GunId): void {
     if (!this.order.includes(id)) this.order.push(id)

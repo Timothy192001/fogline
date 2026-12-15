@@ -6,8 +6,8 @@ import { floorAt, ladderAt, slide, type Walkable } from './collide.ts'
 import type { Controls } from './input.ts'
 
 export const FPS = {
-  walk: 3.0, // m/s (a loaded soldier)
-  sprint: 5.6,
+  walk: 3.3, // m/s (a loaded soldier)
+  sprint: 6.6,
   crouch: 1.8, // a little quicker than before (plan Step 12): sneaking is worth doing
   aimSlow: 0.55, // speed share while aiming down sights
   eye: 1.62,

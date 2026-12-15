@@ -1,5 +1,5 @@
 // Massive Swarm, the great push (rules/mass.ts has the numbers): thousands of the dead a wave, coming at hundreds of
-// men in four lines (the fire trench and three sandbag breastworks behind it), with machine guns and heavy guns on
+// men in six lines (the fire trench and five sandbag breastworks behind it), with machine guns and heavy guns on
 // every line and the artillery dropping shells into the crowd.
 //
 // - The crowd is data, drawn as camera-facing cards baked from the zombie models (genre/crowd.ts: one draw call
@@ -342,8 +342,9 @@ export class MassBattle {
     // ---- the artillery
     if ((this.shellT -= dt) <= 0) {
       this.shellT = MASS.shells.every[0] + rnd() * (MASS.shells.every[1] - MASS.shells.every[0])
-      const d = this.randomTarget(400, L.z - MASS.shells.ahead)
-      if (d) {
+      for (let k = 0; k < MASS.shells.salvo; k++) {
+        const d = this.randomTarget(400, L.z - MASS.shells.ahead)
+        if (!d) break
         const at = new THREE.Vector3(d.x, d.y, d.z), r2 = MASS.shells.r * MASS.shells.r
         for (const o of this.field) if (o.dying < 0 && (o.x - at.x) ** 2 + (o.z - at.z) ** 2 < r2 && rnd() < MASS.shells.kill) this.kill(o, false)
         this.h.shell(at)

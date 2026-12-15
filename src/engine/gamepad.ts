@@ -22,7 +22,7 @@ export const BUTTON = {
   right: 15,
 } as const
 
-export type PadAction = 'jump' | 'crouch' | 'fire' | 'aim' | 'reload' | 'swap' | 'sprint' | 'pause' | 'use' | 'melee' | 'shoulder' | 'grenade'
+export type PadAction = 'jump' | 'crouch' | 'fire' | 'aim' | 'reload' | 'swap' | 'sprint' | 'pause' | 'use' | 'melee' | 'shoulder' | 'view' | 'grenade'
 
 /** Which buttons do what in a match (Fogline: shooter layout). Several buttons can share an action. */
 export const PAD_MAP: Record<PadAction, readonly number[]> = {
@@ -30,6 +30,7 @@ export const PAD_MAP: Record<PadAction, readonly number[]> = {
   crouch: [BUTTON.b],
   melee: [BUTTON.r3],
   shoulder: [BUTTON.left, BUTTON.right],
+  view: [BUTTON.up],
   fire: [BUTTON.rt],
   aim: [BUTTON.lt],
   reload: [BUTTON.x],
@@ -42,7 +43,7 @@ export const PAD_MAP: Record<PadAction, readonly number[]> = {
 
 /** What prompts call each controller action's button (Xbox names; PlayStation players know them as L1, R1...). */
 export const PAD_NAMES: Record<PadAction, string> = {
-  jump: 'A', crouch: 'B', melee: 'R3', shoulder: 'D-pad', fire: 'RT', aim: 'LT', reload: 'X', swap: 'Y',
+  jump: 'A', crouch: 'B', melee: 'R3', shoulder: 'D-pad', view: 'D-pad up', fire: 'RT', aim: 'LT', reload: 'X', swap: 'Y',
   sprint: 'L3', pause: 'Menu', use: 'LB', grenade: 'RB',
 }
 
@@ -50,7 +51,7 @@ export const PAD_HELP: readonly string[] = [
   'Left stick moves (click it to sprint). Right stick aims.',
   'RT fires, LT aims down the sights. X reloads, Y swaps weapon.',
   'A jumps and vaults, B crouches (hold B to go prone; B at a run slides). Right stick click: melee. LB uses and takes things (hold where asked). RB: grenade.',
-  'D-pad left / right swaps the camera shoulder. Menu button pauses.',
+  'D-pad left / right swaps the camera shoulder; D-pad up switches first person / over the shoulder. Menu button pauses.',
 ]
 
 export const PAD = {

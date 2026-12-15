@@ -40,6 +40,8 @@ export interface Controls {
   useHeld: boolean
   /** Swap the camera's shoulder (X, phone ◧ button, controller d-pad left / right). Went down this frame. */
   shoulder: boolean
+  /** Switch first person / over the shoulder (T, controller d-pad up). Went down this frame. */
+  view: boolean
   /** Throw a grenade (G, controller RB; the phone button comes with grenades). Went down this frame. */
   grenade: boolean
   /** The grenade button held (Step 40: hold to pull the pin and aim, let go to throw). */
@@ -62,7 +64,7 @@ const TOUCH_RAD = 0.0055
 export class Input {
   private keys = new Set<string>()
   private edge = Input.noEdges()
-  private static noEdges() { return { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, prone: false, use: false, melee: false, shoulder: false, grenade: false, inventory: false, map: false } }
+  private static noEdges() { return { fire: false, reload: false, jump: false, swap: false, pause: false, crouch: false, prone: false, use: false, melee: false, shoulder: false, view: false, grenade: false, inventory: false, map: false } }
   /** key code → actions (rebuilt when the bindings change). */
   private table = codeTable(resolveKeys(settings.keys))
   /** Last device used: keyboard and mouse, touch, or a controller. */
@@ -125,6 +127,7 @@ export class Input {
         else if (a === 'pause') ed.pause = true
         else if (a === 'melee') ed.melee = true
         else if (a === 'shoulder') ed.shoulder = true
+        else if (a === 'view') ed.view = true
         else if (a === 'grenade') ed.grenade = true
         else if (a === 'inventory') { ed.inventory = true; if (e.code === 'Tab') e.preventDefault() }
         else if (a === 'map') ed.map = true
@@ -201,7 +204,7 @@ export class Input {
     let fire = this.mouseFire || this.touchFire || k.has('Mouse0')
     let aim = this.mouseAim || this.touchAim || k.has('Mouse2')
     const ed = this.edge
-    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, crouchHeld = this.touchCrouch || this.held('crouch'), use = ed.use, melee = ed.melee, shoulder = ed.shoulder, grenade = ed.grenade, inventory = ed.inventory, map = ed.map
+    let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, crouchHeld = this.touchCrouch || this.held('crouch'), use = ed.use, melee = ed.melee, shoulder = ed.shoulder, view = ed.view, grenade = ed.grenade, inventory = ed.inventory, map = ed.map
     let lookYaw = this.lx, lookPitch = this.ly
     let useHeld = this.touchUse || this.held('use')
     let grenadeHeld = this.touchGrenade || this.held('grenade')
@@ -234,6 +237,7 @@ export class Input {
         useHeld ||= actionDown(down, 'use')
         melee ||= pressed('melee')
         shoulder ||= pressed('shoulder')
+        view ||= pressed('view')
         grenade ||= pressed('grenade')
         grenadeHeld ||= actionDown(down, 'grenade')
         swapHeld ||= actionDown(down, 'swap')
@@ -256,13 +260,13 @@ export class Input {
     this.edge = Input.noEdges()
     const sens = settings.sensitivity * (aim ? settings.aimSensitivity : 1)
     if (!this.enabled) {
-      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch, prone, slide: false, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false, grenade: false, grenadeHeld: false, swapHeld: false, inventory, map }
+      return { moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false, crouch, prone, slide: false, sprint: false, swap: false, pause, use: false, useHeld: false, melee: false, shoulder: false, view: false, grenade: false, grenadeHeld: false, swapHeld: false, inventory, map }
     }
     return {
       moveX: mx, moveY: my,
       lookYaw: lookYaw * sens,
       lookPitch: lookPitch * sens * (settings.invertY ? -1 : 1),
-      fire, firePressed, aim, reload, jump, crouch, prone, slide: st.slide, sprint: sprint && my > 0.3 && !crouch, swap, pause, use, useHeld, melee, shoulder, grenade, grenadeHeld, swapHeld, inventory, map,
+      fire, firePressed, aim, reload, jump, crouch, prone, slide: st.slide, sprint: sprint && my > 0.3 && !crouch, swap, pause, use, useHeld, melee, shoulder, view, grenade, grenadeHeld, swapHeld, inventory, map,
     }
   }
 

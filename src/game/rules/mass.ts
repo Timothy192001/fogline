@@ -1,5 +1,5 @@
 // Massive Swarm, the great push (rules): thousands of the dead a wave against hundreds of men in four lines.
-// The fire trench, then three sandbag breastworks behind it (the reserve lines). The crowd is data (game/mass.ts
+// The fire trench, then five sandbag breastworks behind it (the support and reserve lines). The crowd is data (game/mass.ts
 // draws it as cards, one draw call); the men on the lines are cards too, firing at it by the odds below; the heavy
 // guns on every line fire on their own when nobody mans them. When enough of the dead reach a line it falls: the
 // men left on it fall back to the next, and so do you. Lose the last line and the battle is lost. Plain numbers
@@ -23,19 +23,21 @@ export interface MassLine {
 }
 
 export const MASS = {
-  /** The crowd a wave: base + per wave, up to max. Wave 1: 2,000; wave 5: 4,000; wave 10: 6,500. */
-  wave: { base: 1500, per: 500, max: 12000 },
+  /** The crowd a wave: base + per wave, up to max. Wave 1: 3,200; wave 5: 6,000; wave 10: 9,500. */
+  wave: { base: 2500, per: 700, max: 20000 },
   /** At most this many on the field at once (drawn as cards); the rest wait in the fog. */
   field: { low: 700, medium: 1100, high: 2600 } as Record<'low' | 'medium' | 'high', number>,
   /** How many step out of the fog a second while there's room. */
-  releasePerSec: 70,
+  releasePerSec: 100,
   /** Walking pace (m/s) and where they come from (x range, z range). */
   speed: [1.0, 1.9] as [number, number],
   from: { x: [-115, 115] as [number, number], z: [-175, -120] as [number, number] },
   lines: [
     { name: 'the fire trench', z: -1.2, stand: 0.36, x0: -100, x1: 100, men: 170, guns: [], heavy: [-4.4, 4.4, -46.2, 46.2], berm: false },
-    { name: 'the first reserve line', z: 62, stand: 63.4, x0: -56, x1: 56, men: 90, guns: [-22, 22], heavy: [-5, 5], berm: true },
-    { name: 'the second reserve line', z: 88, stand: 89.4, x0: -50, x1: 50, men: 80, guns: [-20, 20], heavy: [-5, 5], berm: true },
+    { name: 'the support line', z: 34, stand: 35.4, x0: -48, x1: 48, men: 90, guns: [-24, 24], heavy: [-6, 6], berm: true },
+    { name: 'the first reserve line', z: 60, stand: 61.4, x0: -56, x1: 56, men: 80, guns: [-22, 22], heavy: [-5, 5], berm: true },
+    { name: 'the second reserve line', z: 78, stand: 79.4, x0: -52, x1: 52, men: 70, guns: [-20, 20], heavy: [-5, 5], berm: true },
+    { name: 'the third reserve line', z: 96, stand: 97.4, x0: -48, x1: 48, men: 70, guns: [-19, 19], heavy: [-5, 5], berm: true },
     { name: 'the last line', z: 114, stand: 115.4, x0: -44, x1: 44, men: 70, guns: [-18, 18], heavy: [-5, 5], berm: true },
   ] as MassLine[],
   /** A line falls when this many have got into it (the men bayonet them out at `clear` a second), or its men are gone. */
@@ -47,8 +49,9 @@ export const MASS = {
   /** Guns nobody mans: rounds a second, the odds a round kills, range. Heavy guns hit harder and go through. */
   gun: { rate: 7, hit: 0.2, range: 150 },
   heavyGun: { rate: 5, hit: 0.35, range: 170, through: 2 },
-  /** Artillery on the crowd: a shell every `every` s, killing within `r` m with `kill` odds, at least `ahead` m out. */
-  shells: { every: [3.5, 7] as [number, number], r: 6, kill: 0.85, ahead: 30 },
+  /** Artillery and trench mortars on the crowd (Tim: "way more"): a salvo of `salvo` shells every `every` s, each
+   *  killing within `r` m with `kill` odds, at least `ahead` m out. */
+  shells: { every: [1.0, 2.2] as [number, number], salvo: 2, r: 6, kill: 0.85, ahead: 30 },
   /** Survivors of a fallen line who reach the next (the rest are lost on the way). */
   fallBack: 0.6,
   /** Close to you (m): a member becomes a full zombie while the fire trench holds (if one's free); within `bite` m of
@@ -66,7 +69,7 @@ export function crowdSize(n: number): number {
 }
 
 // Tuned with the battle in rules/mass.test.ts (no player): waves 1-2 hold the fire trench, it falls about wave 4-6,
-// the second reserve line about wave 8, all of it by wave 12. You on a heavy gun push all of that later.
+// the support and reserve lines one by one after it, all of it by wave 12. You on a heavy gun push all of that later.
 
 /** The odds a rifleman's shot kills at distance d. */
 export function menHit(d: number): number {

@@ -710,3 +710,14 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **Squad mix:** captain, Rocketbox ×3, Forge soldiers 1, 3 and 5. This keeps the phone draw budget; soldiers 2, 4 and 6 are still used for the dead and as unlockable faces.
 - **Budget:** the perf check passes (worst view 469k triangles, 265 draws). Massive Swarm on the first reserve line drew 242 draws and 450k triangles on a computer.
 - **Pictures:** reference/realism/30-trial-soldier/.
+
+## Stage 31: Aim, run, the .50, six lines, more shells, the view key (Dec 15)
+
+- **Aiming looks like aiming (`engine/third.ts`):** when a long gun is shouldered, the body now settles into the aim (`weldK`). The head comes down onto the stock with the sights at the eye, the shoulders lean in (`TPS.aimLean`), the knees soften (`aimKnees`) and the butt sits higher in the shoulder (`buttLift`). The body also turns to the aim 1.8 times faster and the aim comes up faster, so it doesn't trail the camera (the "laggy" feel).
+- **Running:** sprint is 6.6 m/s (was 5.6) and walk 3.3 m/s (was 3.0). The run clip plays faster to match. The shoulders twist with each stride, and the hands bob and sway with the steps when running or carrying the gun low, so the rifle no longer floats rigidly.
+- **The .50 (`SWARM_HMG`, `rules/swarm.ts`):** in Massive Swarm the machine gun you carry is a belt-fed heavy gun. It has a 250-round belt and 1,000 spare, fires faster, each round does 240 damage, goes through six bodies, and is louder. It is in your hands when the battle starts. `ViewModel.issue()` gives a mode its own numbers for a gun; other modes get the standard light machine gun back. Every heavy gun and machine gun on every line can be manned (checked from each seat).
+- **Six lines (`rules/mass.ts`):** the fire trench plus five breastworks at z 34 (the new support line), 60, 78 (new), 96 (new) and 114. That is 550 men, with two machine guns and two heavy guns on each breastwork. The map's walkable ground ends at z 120, so the new lines go between the old ones rather than further back.
+- **More of everything:** waves of 3,200 at wave 1, 700 more each wave, up to 20,000. They come out of the fog 100 a second (was 70). Artillery and trench mortars fire salvos of two shells every 1–2.2 s (was one every 3.5–7 s). The battle test still holds wave 1 and loses the fire trench about wave 4.
+- **First person / over the shoulder at a key:** T on a keyboard (rebindable in Settings > Controls) or d-pad up on a controller switches the view, and it is saved like Settings > View. On a mounted gun it switches when you leave the gun.
+- **Budget:** the perf check passes (worst view 469k triangles, 263 draws).
+- **Pictures:** reference/realism/31-swarm-heavy/ (aim before and after, sprint frames, the .50 in first person, the support line).

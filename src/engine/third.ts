@@ -57,7 +57,11 @@ export const TPS = {
   /** Clip ground speeds (m/s at timeScale 1) for the matched stride. */
   walkClip: 1.45,
   jogClip: 3.4,
-  sprintClip: 5.6,
+  sprintClip: 6.0,
+  /** Settled in the aim with a rifle: lean forward (radians), knees bend (m), the butt rides up the shoulder (m). */
+  aimLean: 0.09,
+  aimKnees: 0.05,
+  buttLift: 0.075,
   /** Seconds the body keeps facing the aim after a shot. */
   holdAim: 1.4,
   /** Camera heights to try above the shoulder when the spot behind is blocked (m). */
@@ -149,6 +153,11 @@ export class ThirdPerson {
   private camT = 1
   private aimHold = 0
   private aimK = 0
+  /** 0..1: settled into the aim (cheek on the stock, weight forward, knees soft); eases in over ~0.15 s. */
+  private weldK = 0
+  /** This frame's place in the locomotion clip (0..1, one full stride) and how much it shows (0 standing, 1 at a run). */
+  private gaitPhase = 0
+  private gaitK = 0
   private lean = new THREE.Vector2()
   private lastV = new THREE.Vector2()
   private lastYaw = Math.PI
@@ -330,7 +339,7 @@ export class ThirdPerson {
   private place(dt: number, cam: THREE.PerspectiveCamera, held: HeldState, adsK: number): void {
     const p = this.player
     // ----- camera -----
-    this.aimK += ((held.aiming ? 1 : 0) - this.aimK) * Math.min(1, dt * 10)
+    this.aimK += ((held.aiming ? 1 : 0) - this.aimK) * Math.min(1, dt * 14)
     const k = easeAim(Math.max(this.aimK, adsK * 0.8))
     const fov = THREE.MathUtils.lerp(TPS.fov, held.aimFov ?? TPS.aimFov, k)
     p.applyCamera(cam, fitFov(fov, cam.aspect)) // rotation with recoil and shake; position is replaced below
@@ -381,7 +390,8 @@ export class ThirdPerson {
     d = Math.atan2(Math.sin(d), Math.cos(d))
     // standing turns are slower and stepped (below), not a spin on the spot
     const standTurn = speed < 0.25 && Math.abs(d) > 0.05
-    this.bodyYaw += d * Math.min(1, dt * TPS.turn * (standTurn && this.aimHold <= 0 ? 0.55 : 1))
+    // aiming, the body keeps right up with the camera (it used to trail it, which read as lag)
+    this.bodyYaw += d * Math.min(1, dt * TPS.turn * (this.aimHold > 0 ? 1.8 : standTurn ? 0.55 : 1))
     c.root.rotation.y = this.bodyYaw
 
     // locomotion clip matched to the speed (no sliding feet)
@@ -461,7 +471,9 @@ export class ThirdPerson {
     this.settleV += (-TPS.settleStiff * this.settle - TPS.settleDamp * this.settleV) * dt
     this.settle += this.settleV * dt
     // speeding up leans into it; slowing down is the settle's job (leaning back looked like a skid)
-    const wantPitch = THREE.MathUtils.clamp(Math.max(0, acc) * 0.012 + speed * 0.012, -0.12, 0.16)
+    const longGun = GUNS[this.gunId].hold !== 'one'
+    this.weldK += ((held.aiming && !held.reloading && !(p.sprinting && speed > 3) && !p.proning ? 1 : 0) - this.weldK) * Math.min(1, dt * 12)
+    const wantPitch = THREE.MathUtils.clamp(Math.max(0, acc) * 0.012 + speed * 0.012, -0.12, 0.16) + TPS.aimLean * this.weldK
     const wantRoll = THREE.MathUtils.clamp(-turn * speed * 0.02, -0.14, 0.14)
     this.lean.x += (wantPitch - this.lean.x) * Math.min(1, dt * 6)
     this.lean.y += (wantRoll - this.lean.y) * Math.min(1, dt * 6)
@@ -473,7 +485,7 @@ export class ThirdPerson {
     c.model.rotation.z = this.lean.y + this.idleK * Math.sin((this.clock * Math.PI * 2) / TPS.shift) * 0.018
     c.model.position.x = this.idleK * Math.sin((this.clock * Math.PI * 2) / TPS.shift) * TPS.shiftAmp
     // crouch: sink the body a little (no crouch clip in the set)
-    const sink = p.proning ? PRONE_POSE.lift : p.sliding ? SLIDE_POSE.sink : p.crouching ? -0.32 : 0
+    const sink = p.proning ? PRONE_POSE.lift : p.sliding ? SLIDE_POSE.sink : p.crouching ? -0.32 : -TPS.aimKnees * this.weldK
     this.crouchY += (sink - this.crouchY) * Math.min(1, dt * (p.proning ? 5 : 10))
     // feet on the ground under each one (fire step edge, duckboards, mud), hips dropping to let one reach
     const footW = p.move.grounded && !p.climbing && this.proneK < 0.1 && this.slideK < 0.1 ? 1 : 0
@@ -492,12 +504,23 @@ export class ThirdPerson {
     // arms on the gun (two-bone reach to hand targets): butt in the right shoulder when aiming or
     // shooting, low ready when walking, across the chest at a sprint, tipped up to reload
     this.recoil(b, dt)
+    {
+      const a = b.action(b.current)
+      const moving = /Loop$/.test(b.current) && b.current !== 'Idle_Loop' && speed > 0.5
+      this.gaitPhase = a && moving ? (((a.time / a.getClip().duration) % 1) + 1) % 1 : this.gaitPhase
+      this.gaitK += ((moving ? Math.min(1, speed / 5) : 0) - this.gaitK) * Math.min(1, dt * 6)
+      // the shoulders swing against the hips with each stride: without it the arms, held on the gun by
+      // the reach, made the upper body move as one block
+      if (this.gaitK > 0.01) b.twist('spine_02', UP, Math.sin(this.gaitPhase * Math.PI * 2) * 0.09 * this.gaitK * (1 - this.weldK))
+    }
     this.holdGun(b, fwd, held, p.sprinting && speed > 3)
     // prone: lift the head to look along the ground
     if (this.proneK > 0.5) b.twist('neck_01', this.bashAxis.set(Math.cos(this.bodyYaw), 0, -Math.sin(this.bodyYaw)), -0.9 * this.proneK)
     // the head follows the camera's look
     const look = this.v2.copy(fwd).applyAxisAngle(UP, this.glance)
-    b.aim('neck_01', 'Head', new THREE.Vector3(look.x * 0.35, 1, look.z * 0.35).normalize(), 0.5)
+    // settled in the aim with a rifle: the head comes forward and down onto the stock, tipped toward it
+    const w = longGun ? this.weldK : 0, hR = this.hR
+    b.aim('neck_01', 'Head', new THREE.Vector3(look.x * (0.35 + 0.3 * w) + hR.x * 0.32 * w, 1, look.z * (0.35 + 0.3 * w) + hR.z * 0.32 * w).normalize(), 0.5 + 0.3 * w)
     this.placeGun(held.gun)
     this.gunEvents(dt, cam)
     this.turnHands(b)
@@ -622,7 +645,7 @@ export class ThirdPerson {
       const pistol = GUNS[this.gunId].hold === 'one'
       const butt = pistol
         ? this.hD.copy(sh).addScaledVector(along, this.armLen(b, 'r') * 0.86).addScaledVector(R, -0.1).addScaledVector(UP, -0.05)
-        : this.hD.copy(sh).addScaledVector(R, -0.07).addScaledVector(UP, 0.02)
+        : this.hD.copy(sh).addScaledVector(R, -0.07).addScaledVector(UP, 0.02 + TPS.buttLift * this.weldK) // the shoulder rises to bring the sights to the eye
       const g = this.guns.get(this.gunId)
       if (g) {
         g.root.quaternion.setFromRotationMatrix(this.hM.lookAt(_o, along, UP))
@@ -655,15 +678,24 @@ export class ThirdPerson {
       along.copy(F).multiplyScalar(0.35).addScaledVector(UP, 0.75).addScaledVector(R, -0.55).normalize()
       hr.copy(chest).addScaledVector(F, 0.24).addScaledVector(R, 0.12).addScaledVector(UP, -0.2)
       hl.copy(hr).addScaledVector(along, 0.38)
+      this.bob(hr, hl, R, 1)
     } else {
       // low ready
       const tip = held.reloading ? 0.35 : -0.55
       along.copy(F).addScaledVector(UP, tip).addScaledVector(R, -0.12).normalize()
       hr.copy(chest).addScaledVector(F, 0.2).addScaledVector(R, 0.14).addScaledVector(UP, held.reloading ? -0.12 : -0.22)
       hl.copy(hr).addScaledVector(along, 0.36)
+      this.bob(hr, hl, R, 0.6)
     }
     reach(b, 'r', hr, this.hD.copy(UP).multiplyScalar(-1).addScaledVector(R, 0.7).addScaledVector(F, -0.3))
     reach(b, 'l', hl, this.hD.copy(UP).multiplyScalar(-1).addScaledVector(R, -0.7).addScaledVector(F, -0.2))
+  }
+  /** The carried gun rides the stride: it bounces twice a stride (each footfall) and sways side to side once. */
+  private bob(hr: THREE.Vector3, hl: THREE.Vector3, R: THREE.Vector3, amt: number): void {
+    const k = this.gaitK * amt, ph = this.gaitPhase * Math.PI * 2
+    const up = -Math.abs(Math.sin(ph)) * 0.035 * k + 0.012 * k, side = Math.sin(ph) * 0.03 * k
+    for (const h of [hr, hl]) h.addScaledVector(UP, up).addScaledVector(R, side)
+    hl.addScaledVector(UP, Math.cos(ph) * 0.015 * k) // the muzzle end nods a little behind the butt
   }
   /** The hands' places on a posed gun: the view model's (on the bolt, the pump, a clip) or the grips. */
   private gunHands(g: GunModel, hr: THREE.Vector3, hl: THREE.Vector3): void {

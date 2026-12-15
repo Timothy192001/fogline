@@ -7,7 +7,7 @@ const flat: Walkable = { ground: () => 0, boxes: [], ladders: [], minX: -500, ma
 const pad = (o: Partial<Controls> = {}): Controls => ({
   moveX: 0, moveY: 0, lookYaw: 0, lookPitch: 0, fire: false, firePressed: false, aim: false, reload: false, jump: false,
   crouch: false, prone: false, slide: false, sprint: false, swap: false, pause: false, use: false, useHeld: false, melee: false,
-  shoulder: false, grenade: false, grenadeHeld: false, swapHeld: false, inventory: false, map: false, ...o,
+  shoulder: false, view: false, grenade: false, grenadeHeld: false, swapHeld: false, inventory: false, map: false, ...o,
 })
 const dt = 1 / 60
 const run = (p: FpsPlayer, secs: number, c: Controls) => { for (let t = 0; t < secs; t += dt) p.update(dt, c) }

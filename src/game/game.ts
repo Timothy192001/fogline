@@ -69,7 +69,7 @@ import { findVault, vaultArc, VAULT } from './rules/vault.ts'
 import { STAMINA } from './stamina.ts'
 import { DOWN, PLAYER } from './rules/player.ts'
 import { WAVES } from './rules/waves.ts'
-import { MASS_SWARM } from './rules/swarm.ts'
+import { MASS_SWARM, SWARM_HMG } from './rules/swarm.ts'
 import { MASS } from './rules/mass.ts'
 import type { MassBattle, MassHooks } from './mass.ts'
 
@@ -500,7 +500,7 @@ export class Game {
   /** Massive Swarm (rules/swarm.ts): Hold the Line with hundreds a wave from every side, and two more heavy guns. */
   private massSwarm = false
   private swarmGuns: MountedGun[] = []
-  /** The great push (mass.ts): the crowd of thousands, the men on four lines, the reserve lines' guns. */
+  /** The great push (mass.ts): the crowd of thousands, the men on six lines, the reserve lines' guns. */
   private mass: MassBattle | null = null
   private massBoxes: { minX: number; maxX: number; minZ: number; maxZ: number; top: number }[] = []
   private massWave = 0
@@ -590,11 +590,13 @@ export class Game {
     this.horde.wave = n - 1
     this.gates.openAll()
     for (const g of HOLD_START.guns) if (kit >= g.wave) for (const id of g.guns) this.combat.vm.unlock(id)
+    this.combat.vm.unlock('mg')
     this.combat.vm.resupply()
+    this.combat.vm.switchTo('mg') // up comes the belt-fed .50 (SWARM_HMG, issued in start)
     this.wallet.earn(HOLD_START.payPerWave * (kit - 1), 'start')
     this.combat.hud.setPay(this.wallet.pay)
     void this.horde.warm(Math.round(this.horde.maxAlive * 0.8))
-    this.combat.hud.banner('Massive Swarm', `Wave ${n}: they're coming from every side. Man the heavy guns`, 5)
+    this.combat.hud.banner('Massive Swarm', `Wave ${n}: they're coming from every side. Mow them down with the .50, or man a heavy gun`, 5)
   }
 
   /** Leave the title screen and start the fight. */
@@ -602,6 +604,7 @@ export class Game {
     this.state.mode = mode
     this.massSwarm = mode === 'hold' && swarm
     this.horde.mass = this.massSwarm
+    this.combat.vm.issue('mg', this.massSwarm ? SWARM_HMG : null)
     { const t = this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high'
       this.horde.maxAlive = this.massSwarm ? MASS_SWARM.maxAlive[t] : WAVES.maxAlive[t] }
     for (const g of this.swarmGuns) g.root.visible = this.massSwarm
@@ -1632,6 +1635,8 @@ export class Game {
       this.openPause()
       this.input.releaseMouse()
     }
+    // T / d-pad up: first person or over the shoulder (saved, as Settings > View; on a mounted gun it switches on leaving it)
+    if (c.view && this.state.inGame && !this.pause.isOpen) updateSettings({ view: settings.view === 'first' ? 'shoulder' : 'first' })
     // between waves or fighting: follow the horde (state.ts)
     if (this.state.inGame && this.state.mode === 'hold') this.state.go(this.horde.inBreak ? 'break' : 'playing')
     // Last Stand (Step 56): the night runs on to dawn

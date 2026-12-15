@@ -2,6 +2,7 @@
 // both ends of the line and from behind, faster than one rifle can stop them; the heavy guns are what hold. Plain
 // rules with no graphics, for the game (waves.ts, game.ts) and the tests.
 import { roundSize } from './rounds.ts'
+import { GUNS, type GunDef } from './guns.ts'
 
 /** Tim: the Massive Swarm. Round n brings roundSize(n) x sizeMul + add; this many walk at once per perf tier; one
  *  steps out of the fog every `gap` s; these shares come round the flanks and from behind (the rest from the front).
@@ -16,6 +17,14 @@ export const MASS_SWARM = {
   kitWave: 6,
   /** Extra heavy-gun spots (x along the trench) in this mode. */
   extraGuns: [-30.8, 30.8],
+}
+
+/** Tim: "pick up like a 50 cal and just mow them down". In Massive Swarm the machine gun you carry is a belt-fed
+ *  heavy gun: a 250-round belt, big rounds that go through a file of them (pen 6), slower to carry and to reload. */
+export const SWARM_HMG: GunDef = {
+  ...GUNS.mg, name: 'Heavy machine gun (.50)', mag: 250, spare: 1000, interval: 0.085,
+  damage: { head: 999, torso: 240, limb: 170 }, hipSpread: 2.8, adsSpread: 0.5, kick: 0.02, reload: 5.2, pen: 6,
+  mobility: 0.82, noise: [180, 1], moveSpread: 1, fx: { ...GUNS.mg.fx, shake: 0.08, flash: 60, smoke: 0.7 },
 }
 
 /** How many come in Massive Swarm round n (never fewer than the round before: the big pushes' extra carries on). */
