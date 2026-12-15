@@ -53,6 +53,10 @@ Still made by code: the hit-marker ticks (the code-made music drone is now only 
 | `public/textures/hd_rev_*` (graphics pass) | https://polyhaven.com/a/dark_wooden_planks | Poly Haven | CC0 |
 | `public/textures/hd_sack_*` (graphics pass) | https://polyhaven.com/a/hessian_230 | Poly Haven | CC0 |
 | `public/textures/hd_fmud_*` (graphics pass) | https://polyhaven.com/a/brown_mud_03 | Poly Haven | CC0 |
+| `public/textures/tr_wet_*` (terrain pass: wet mud in the hollows) | https://polyhaven.com/a/mud_forest | Poly Haven | CC0 |
+| `public/textures/tr_grass_*` (terrain pass: withered grass patches) | https://polyhaven.com/a/withered_grass | Poly Haven | CC0 |
+| `public/eras/modern/scans/fl_field.glb` (terrain pass: shattered trees, broken fences, ruined farmhouses; modelled in Blender by tools/terrain/kit.py) | textures from https://polyhaven.com/a/bark_brown_02, https://polyhaven.com/a/broken_brick_wall, https://polyhaven.com/a/weathered_planks | Poly Haven (textures); geometry made for Fogline | CC0 |
+| Concept renders only (tools/terrain/concept.py, not shipped): brown_mud_03, mud_forest, brown_mud_rocks_01, withered_grass, hessian_230, dark_wooden_planks, weathered_planks, bark_brown_02, broken_brick_wall, rusty_metal_02 textures; dead_tree_trunk, dead_tree_trunk_02, bark_debris_01 models; kloofendal_overcast_puresky HDRI | https://polyhaven.com | Poly Haven | CC0 |
 (Resized and toned down for phones.)
 
 ## Real sound recordings (Sound chat)

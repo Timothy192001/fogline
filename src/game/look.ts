@@ -12,6 +12,7 @@ import type { Stage } from '../engine/stage.ts'
 import { outsideHeight, type MapBuild } from './map.ts'
 import { stylePeople, type peopleUniforms } from './look-people.ts'
 import { Glows } from './look-glow.ts'
+import { terrainGround, placeFieldKit } from './terrain.ts'
 
 export const LOOK = {
   /** How wet everything is in the rain (0..1): darker and glossier. */
@@ -247,7 +248,10 @@ export class Look {
       dress(M.burlap, 'sack', { tint: 0xa49478, normal: 1.8, ao: 1, scale: 1.6, rough: 1, matte: true })
       M.burlap.envMapIntensity = 0.25
       dress(M.mud, 'fmud', { tint: 0xa89a8a, normal: 1.3 })
+      terrainGround(M.mud) // terrain pass (terrain.ts): wet mud in the hollows, grass patches, no visible tiling
     }, LOOK.texDelayMs)
+    // terrain pass: shattered trees, broken fences, ruined farmhouses (baked in Blender), every tier (fewer on low)
+    setTimeout(() => { void placeFieldKit(stage.scene, tier) }, LOOK.texDelayMs + 500)
     // standing water (crater pools, the trench sump): it was dark because the old sky was black; under the lit sky
     // it would mirror it white, so it keeps a murky, dim reflection (fires still shine in it)
     stage.scene.traverse((o) => {

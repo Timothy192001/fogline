@@ -723,3 +723,14 @@ Checks: types clean, 131/131 tests, Holdfast perf all 12 views pass (busiest bre
 - **First person / over the shoulder at a key:** T on a keyboard (rebindable in Settings > Controls) or d-pad up on a controller switches the view, and it is saved like Settings > View. On a mounted gun it switches when you leave the gun.
 - **Budget:** the perf check passes (worst view 469k triangles, 263 draws).
 - **Pictures:** reference/realism/31-swarm-heavy/ (the rifleman's aim before and after and his jog, the older body's aim before and after and sprint frames, the .50 in first person, the support line).
+
+## Terrain pass (Dec 14-15, 2026): the WW1 field made to match the Blender concept
+Asked by Tim: a realistic 3D concept of the Fogline battlefield, then the game made to match it.
+- Concept (tools/terrain/concept.py, Blender 5.3 Cycles, built on the game's real ground sampled by tools/terrain/export-height.ts):
+  trench line at dusk in heavy fog, sandbag walls, plank revetments, duckboards, craters with standing water, wire on stakes,
+  shattered trees, ruined farmhouses. Poly Haven CC0 textures, models and HDRI (see CREDITS.md).
+- Game (src/game/terrain.ts, hooked from look.ts, all after the 3 s photo-texture delay): the shared mud material blends in
+  wet mud (hollows, shell holes, trench floor) and withered grass patches, plus broad light/dark variation against tiling;
+  Blender-baked props (public/eras/modern/scans/fl_field.glb, tools/terrain/kit.py): shell-shattered trees, broken fences,
+  five ruined farmhouses, 4 draw calls, not solid. Phone tiers get fewer props. Assets: 4 textures (1.5 MB) + 0.68 MB glb, lazy.
+- Checks: tools/terrain/terrain-check.cjs (desktop + phone: default, ?mode=hold, ?mode=blight).
