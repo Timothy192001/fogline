@@ -1,0 +1,44 @@
+<!doctype html><html><body style="margin:0;background:#556"><canvas id="c"></canvas>
+<script type="module">
+// Dev check for tools/ww-moves/bake.mjs: a Blighthold / Holdfast body playing a retargeted clip next to the source
+// character playing the same clip. npm run dev, then /tools/ww-moves/view.html?clip=Walk_Forward&t=0.3&body=...
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { loadCharacter } from '/src/engine/character.ts'
+const q = new URLSearchParams(location.search)
+const clipName = q.get('clip') ?? 'Walk_Forward', T = +(q.get('t') ?? 0.3)
+const bodies = (q.get('body') ?? 'eras/modern/models/mod_rb_surv_man,blight/models/player_man,eras/modern/models/mod_dead_hoodie').split(',')
+const src = clipName.startsWith('Zombie') ? 'models/zombie_ww_a' : null
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true })
+r.setSize(innerWidth, innerHeight)
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x556070)
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2.5)); const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(2, 4, 3); scene.add(d)
+const side = q.get('side') === '1'
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 50)
+const n = bodies.length + 1
+cam.position.set(side ? 9 : (n - 1) * 0.6, 1.1, side ? 0 : 7.5); cam.lookAt((n - 1) * 0.6, 0.9, 0)
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+const moves = await loader.loadAsync('/public/models/ww_moves.glb'.replace('/public', ''))
+const mixers = []
+// the source
+let source
+if (src) source = await loadCharacter(`/${src}.json`)
+else { const g = await loader.loadAsync('/models/ww2_rifleman.glb'); const root = new THREE.Group(); root.add(g.scene); source = { root, model: g.scene, clips: new Map(g.animations.map((a) => [a.name, a])) }
+  g.scene.traverse((o) => { if (/_LOD[12]$/.test(o.name)) o.visible = false }) }
+scene.add(source.root); const ms = new THREE.AnimationMixer(source.model); ms.clipAction(source.clips.get(clipName)).play(); mixers.push(ms)
+let i = 1
+for (const b of bodies) {
+  const c = await loadCharacter(`/${b}.json`)
+  c.root.position.x = i++ * 1.2
+  scene.add(c.root)
+  const hip = c.meta.hipScale ?? 1
+  const clip = moves.animations.find((a) => a.name === clipName).clone()
+  clip.tracks = clip.tracks.filter((t) => !t.name.endsWith('.position') || t.name.startsWith('pelvis.'))
+  for (const t of clip.tracks) if (t.name.endsWith('.position')) for (let k = 0; k < t.values.length; k++) t.values[k] *= hip
+  const m = new THREE.AnimationMixer(c.model); m.clipAction(clip).play(); mixers.push(m)
+}
+for (const m of mixers) m.setTime(T * m._actions[0].getClip().duration)
+r.render(scene, cam)
+window.done = true
+</script></body></html>

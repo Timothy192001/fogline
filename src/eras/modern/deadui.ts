@@ -9,6 +9,7 @@ import { loadCharacter, setDetail, updateDetail, type Character } from '../../en
 import { poseHands } from '../../engine/hands.ts'
 import { footToGround } from '../../engine/gait.ts'
 import { Body } from '../../engine/body.ts'
+import { movesOn, movesUrl, deadAlias, deadCrawlRate } from '../../engine/wwmoves.ts'
 import { dress } from '../../game/gear.ts'
 import { shamble, crawl, howlPose } from '../../game/poses.ts'
 import { assign, fadeCards, CROWD, type CrowdTier } from '../../genre/crowdrules.ts'
@@ -55,7 +56,8 @@ export class DeadView {
   constructor(t: Tracker, root: THREE.Object3D, tier: CrowdTier) { this.t = t; this.root = root; this.tier = tier }
 
   async load(renderer: THREE.WebGLRenderer): Promise<void> {
-    const load = (id: string) => loadCharacter(DEAD_LOOK.url(id), { lod: true }).then((c) => { dress(c, c.meta.gear ?? {}); this.t.track(c.root); return c })
+    // WW moves: the WW2 dead's clips under the old names
+    const load = (id: string) => loadCharacter(DEAD_LOOK.url(id), movesOn() ? { lod: true, moves: movesUrl(), alias: deadAlias() } : { lod: true }).then((c) => { dress(c, c.meta.gear ?? {}); this.t.track(c.root); return c })
     const bake = await Promise.all(DEAD_LOOK.cards.map(load))
     if (this.t.disposed) return
     const atlas = bakeCrowd(this.t, renderer, bake)
@@ -130,10 +132,13 @@ export class DeadView {
         if (!s.died) { s.body.playOnce('Death01', 0.1, 0.9 + s.seed * 0.4); s.died = true }
       } else if (d.kind === 'crawler') {
         // face down, pulling along with the arms (the model tips inside the upright root, as Fogline's crawlers)
-        s.tip = Math.min(1, s.tip + dt * 2.2)
+        // (WW moves: the real crawl clip, lying down already, at the crawl's pace)
+        const real = s.c.clips.has('Zombie_Crawl')
+        s.tip = real ? 0 : Math.min(1, s.tip + dt * 2.2)
         s.c.model.rotation.x = s.tip * s.tip * 1.42
         s.c.model.position.set(0, s.tip * s.tip * 0.16, -s.tip * s.tip * 0.95)
-        if (s.body.current !== 'Idle_Loop') s.body.play('Idle_Loop', 0.2)
+        const clip = real ? 'Zombie_Crawl' : 'Idle_Loop'
+        if (s.body.current !== clip) s.body.play(clip, 0.2, real ? deadCrawlRate(d.speed / d.scale) : 1)
       } else if (d.swing > 0 && !s.swung) { s.body.playOnce(s.seed < 0.5 ? 'Punch_Cross' : 'Melee_Hook', 0.12, 1.1); s.swung = true }
       else if (d.swing <= 0 && s.hitT <= 0) {
         s.swung = false
@@ -143,7 +148,7 @@ export class DeadView {
       }
       s.hitT = Math.max(0, s.hitT - dt)
       s.body.update(dt)
-      if (alive(d) && d.kind === 'crawler') crawl(s.body, this.time, s.seed)
+      if (alive(d) && d.kind === 'crawler' && !s.c.clips.has('Zombie_Crawl')) crawl(s.body, this.time, s.seed)
       else if (alive(d) && d.swing <= 0 && s.hitT <= 0) shamble(s.body, this.time, s.seed, d.kind === 'runner' ? 0.45 : d.kind === 'listener' ? 0.3 : 1)
       if (alive(d) && (this.screams.get(d.uid) ?? 0) > 0) howlPose(s.body, this.time, Math.min(1, this.screams.get(d.uid)! / 0.3))
       const [n, f] = CROWD_LOOK.detail[this.tier]

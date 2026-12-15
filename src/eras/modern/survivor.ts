@@ -17,6 +17,7 @@ import { rifleReady } from '../../game/poses.ts'
 import { buildPack, wearPack } from '../../engine/pack.ts'
 import { MODERN_GUNS, type ModernGunId } from './arms.ts'
 import { LowPose } from '../../engine/lowpose.ts'
+import { WwMover, movesUrl } from '../../engine/wwmoves.ts'
 
 /** Free a body's geometries, materials and textures (the Tracker would do it on leaving; this is for a swap). */
 export function disposeTree(o: THREE.Object3D): void {
@@ -55,6 +56,8 @@ export class Survivor {
   heading = 0
   /** Crouch, prone and slide, posed by hand (no clips for them). */
   private low = new LowPose()
+  /** WW moves: the WW2 rifleman's motion on this body (null until loaded, or not ready: the old strides). */
+  mover: WwMover | null = null
 
   model = ''
   /** Face this way (aiming, shooting) instead of where you walk; null: face where you walk. */
@@ -82,7 +85,7 @@ export class Survivor {
 
   async load(t: Tracker, scene: THREE.Object3D, model = SURVIVOR.model): Promise<void> {
     this.t = t
-    const c = await loadCharacter(modelUrl(model), { lod: false })
+    const c = await loadCharacter(modelUrl(model), { lod: false, moves: movesUrl() })
     t.track(c.root)
     if (this.c) { const old = this.c.root; old.removeFromParent(); disposeTree(old) } // play as someone else: the old body goes
     scene.add(c.root)
@@ -90,6 +93,8 @@ export class Survivor {
     this.c = c
     this.body = new Body(c)
     this.body.play('Idle_Loop', 0)
+    this.mover = new WwMover(this.body)
+    if (!this.mover.ready) this.mover = null
     if (!this.pack) { this.pack = buildPack(); t.track(this.pack) }
     scene.add(this.pack)
   }
@@ -111,11 +116,19 @@ export class Survivor {
     this.c.root.rotation.y = this.heading
     this.busy = Math.max(0, this.busy - dt)
     const s = p.sliding ? null : p.proning && p.speed > 0.2 ? { clip: 'Walk_Loop', ts: 1.2 } : strideFor(p.speed, p.sprinting)
+    const mv = this.mover
     if (this.busy > 0) { /* the swing plays out */ }
+    else if (mv) mv.update(dt, p, this.heading) // WW moves: the rifleman's walk, jog, crouch, prone, crawl and jump
     else if (s) playStride(this.body, s.clip, 0.2, s.ts)
     else this.body.play('Idle_Loop', 0.25)
     this.body.update(dt)
-    this.low.update(this.c.model, dt, p)
+    if (mv && this.busy <= 0) {
+      // the arms: a long gun is carried the rifleman's way; empty hands or a handgun swing as before, in step
+      const standing = mv.state === 'Idle' || mv.state === 'Walk' || mv.state === 'Sprint' || mv.state === 'CrouchIdle' || mv.state === 'CrouchWalk'
+      const own = standing && !(this.gunId && this.gun?.long) ? (s && (mv.state === 'Walk' || mv.state === 'Sprint' || mv.state === 'CrouchWalk') ? s.clip : 'Idle_Loop') : null
+      mv.armLayer(dt, own)
+    }
+    this.low.update(this.c.model, dt, p, !!mv && this.busy <= 0)
     // Realism stage 15 (A3-A6): weight shift, lean and bank, breath that follows effort, the head looks where the
     // camera looks, hanging arms rest in (posture.ts; it does the breathing)
     const cp = THREE.MathUtils.clamp(p.pitch, -0.9, 0.7)

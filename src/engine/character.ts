@@ -190,15 +190,16 @@ function sharpen(m: THREE.Material): void {
 
 const loader = new GLTFLoader()
 loader.setMeshoptDecoder(MeshoptDecoder) // Forge models and animations are meshopt-compressed
-const fittedClips = new Map<string, THREE.AnimationClip[]>()
+const fittedClips = new WeakMap<THREE.AnimationClip[], Map<number, THREE.AnimationClip[]>>()
 
 /**
  * Animations for a MakeHuman-rigged character: its bones keep their own lengths, so only the
  * rotations are played, plus the hip (and root) movement scaled to the body.
  */
 function fitClips(clips: THREE.AnimationClip[], hipScale: number): THREE.AnimationClip[] {
-  const key = `${clips.length}:${hipScale}`
-  const hit = fittedClips.get(key)
+  let per = fittedClips.get(clips) // per animation file (the file's clip array) and hip scale
+  if (!per) { per = new Map(); fittedClips.set(clips, per) }
+  const hit = per.get(hipScale)
   if (hit) return hit
   const out = clips.map((c) => {
     const k = c.clone()
@@ -210,11 +211,11 @@ function fitClips(clips: THREE.AnimationClip[], hipScale: number): THREE.Animati
     }
     return k
   })
-  fittedClips.set(key, out)
+  per.set(hipScale, out)
   return out
 }
 /** Old clip name → the model's own clip that plays for it, and a playback-rate factor per old name (speed matching). */
-export interface ClipAlias { clips: Record<string, string>; rate?: Record<string, number> }
+export interface ClipAlias { clips: Record<string, string>; rate?: Record<string, number>; /** replace a clip the body already has under that name (WW moves on makehuman bodies) */ override?: boolean }
 /** A model's clip under another name (its own action in the mixer), made once per model file and shared by every copy. */
 const aliased = new Map<string, THREE.AnimationClip>()
 function aliasClip(modelUrl: string, name: string, clip: THREE.AnimationClip): THREE.AnimationClip {
@@ -251,7 +252,18 @@ function loadMeta(url: string): Promise<CharacterMeta> {
  * Load a character from its JSON file (written by Character Forge next to the .glb).
  * reload: fetch the files again even if loaded before (after rebuilding the character).
  */
-export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; lod?: boolean; alias?: ClipAlias } = {}): Promise<Character> {
+/** WW moves (engine/wwmoves.ts): the retargeted rifleman / WW2-dead clips, loaded once, added to makehuman bodies. */
+let movesFile: Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] } | null> | null = null
+function loadMoves(url: string) {
+  if (!movesFile) movesFile = loadGltf(url).catch((e) => { console.warn('[fogline] WW moves did not load: the old motion stays', e); return null })
+  return movesFile
+}
+
+/**
+ * opts.moves: the URL of public/models/ww_moves.glb (wwmoves.ts movesUrl()); its clips are added to a makehuman
+ * body's own (fitted the same way) before any `alias` is applied. If the file fails the body loads without them.
+ */
+export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; lod?: boolean; alias?: ClipAlias; moves?: string } = {}): Promise<Character> {
   if (opts.reload) metaCache.delete(metaUrl)
   const meta = await loadMeta(metaUrl)
   const base = new URL(metaUrl, document.baseURI)
@@ -261,6 +273,7 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
     loadGltf(modelUrl),
     meta.animations ? loadGltf(new URL(meta.animations, base).href) : null,
   ])
+  const moves = opts.moves && meta.rig === 'makehuman' ? await loadMoves(opts.moves) : null
   const inner = cloneSkinned(model.scene) as THREE.Group
   inner.scale.setScalar((meta.height || BUILT_HEIGHT) / (meta.builtHeight || BUILT_HEIGHT))
   let material: THREE.MeshStandardMaterial | null = null
@@ -319,14 +332,15 @@ export async function loadCharacter(metaUrl: string, opts: { reload?: boolean; l
   root.name = meta.id
   root.add(inner)
   const own = anims ? anims.animations : model.animations
-  const list = meta.rig === 'makehuman' ? fitClips(own, meta.hipScale ?? 1) : own
+  const list = (meta.rig === 'makehuman' ? fitClips(own, meta.hipScale ?? 1) : own).slice()
+  if (moves) list.push(...fitClips(moves.animations, meta.hipScale ?? 1).filter((m) => !list.some((c) => c.name === m.name)))
   const clips = new Map(list.map((c) => [c.name, c] as const))
   let rate: Map<string, number> | undefined
   if (opts.alias) {
     rate = new Map()
     for (const [old, now] of Object.entries(opts.alias.clips)) {
       const clip = clips.get(now)
-      if (!clip || clips.has(old)) continue
+      if (!clip || (clips.has(old) && !opts.alias.override)) continue
       clips.set(old, aliasClip(modelUrl, old, clip))
       rate.set(old, opts.alias.rate?.[old] ?? 1)
     }

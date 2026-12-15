@@ -15,6 +15,7 @@ import { shamble, crawl, zombieLife } from '../game/poses.ts'
 import { PARTS, PART, prepareLimbs, restoreLimbs, sever, holdSevered, type Limbs, type PartId } from '../game/limbs.ts'
 import { settings } from '../engine/settings.ts'
 import { HitReact, FEET } from '../game/reactions.ts'
+import { movesOn, movesUrl, deadAlias, deadCrawlRate } from '../engine/wwmoves.ts'
 
 /**
  * Realism Stage 10: the UAL2 zombie clips (Quaternius, CC0), as in Fogline's zombie.ts LURCH: a share of the
@@ -98,8 +99,11 @@ export class Dead {
   readonly react = new HitReact()
   /** Realism Stage 10: walks on the UAL2 zombie clip (see LURCH). */
   readonly lurch: boolean
+  /** WW moves: the WW2 dead's real crawl clip (Zombie_Crawl, lying down), so the body isn't tipped over by code. */
+  readonly crawlClip: boolean
 
   constructor(readonly c: Character, readonly kind: DeadKind) {
+    this.crawlClip = !!c.clips.get('Zombie_Crawl')
     this.body = new Body(c)
     this.lurch = kind !== 'runner' && kind !== 'crawler' && this.seed < LURCH.share && !!c.clips.get('Zombie_Walk_Fwd_Loop')
     this.limbs = prepareLimbs(c)
@@ -109,14 +113,21 @@ export class Dead {
 
   /** The walking clip for this kind, and the playback speed that matches its pace. */
   private loco(): void {
-    if (this.crawling) { this.body.play('Idle_Loop', 0.2); return }
+    if (this.crawling) { this.playCrawl(); return }
     if (this.kind === 'runner') this.body.play('Sprint_Loop', 0.2, 0.9 + this.seed * 0.2)
     else if (this.lurch) this.body.play('Zombie_Walk_Fwd_Loop', 0.25, this.speed * 0.7)
     else this.body.play('Walk_Loop', 0.25, this.speed * 0.7)
   }
 
+  /** On the ground: the old way holds Idle_Loop tipped forward (update()); with WW moves the crawl clip at its pace. */
+  private playCrawl(): void {
+    if (!this.crawlClip) { this.body.play('Idle_Loop', 0.2); return }
+    this.body.play('Zombie_Crawl', 0.2, deadCrawlRate(this.kind === 'crawler' ? 0.95 : 0.55))
+  }
+
   static async load(id: string, kind: DeadKind): Promise<Dead> {
-    const c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/${id}.json`, { lod: true })
+    // WW moves: the WW2 dead's shamble, run, lunge, attack, hit, death and crawl under the old clip names
+    const c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/${id}.json`, movesOn() ? { lod: true, moves: movesUrl(), alias: deadAlias() } : { lod: true })
     return new Dead(c, kind)
   }
 
@@ -205,16 +216,16 @@ export class Dead {
     if (this.crawling) {
       // tip over onto the front over half a second
       this.fallT = Math.min(1, this.fallT + dt * 2.2)
-      const k = this.fallT * this.fallT
+      const k = this.crawlClip ? 0 : this.fallT * this.fallT
       this.c.model.rotation.x = k * 1.42
       this.c.model.position.set(0, k * 0.16, -k * 0.95)
-      if (this.alive && this.swing <= 0 && this.body.current !== 'Idle_Loop') this.body.play('Idle_Loop', 0.2)
+      if (this.alive && this.swing <= 0 && this.body.current !== (this.crawlClip ? 'Zombie_Crawl' : 'Idle_Loop')) this.playCrawl()
     }
     if (this.alive && !this.manual && !this.crawling && this.swing <= 0) walkGait(this.body, Math.hypot(this.steerX, this.steerZ) * this.speed * this.slow, this.lurch)
     this.body.update(dt)
     holdSevered(this.c, this.limbs)
     const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }
-    if (this.alive && this.crawling && this.swing <= 0) crawl(this.body, this.time, this.seed, arms)
+    if (this.alive && this.crawling && this.swing <= 0 && !this.crawlClip) crawl(this.body, this.time, this.seed, arms)
     else if (this.alive && this.swing <= 0 && this.lurch) shamble(this.body, this.time, this.seed, 0, arms, 0) // Realism Stage 10: head loll and sway only
     else if (this.alive && this.swing <= 0) shamble(this.body, this.time, this.seed, this.kind === 'runner' ? 0.45 : 1, arms)
     if (this.alive) zombieLife(this.body, dt, cam.position, { camDist: this.camDist, crawling: this.crawling, swinging: this.swing > 0, walking: !this.manual && Math.hypot(this.steerX, this.steerZ) * this.slow > 0.05, runner: this.kind === 'runner', armsGone: arms }) // Characters: each zombie's own way of moving

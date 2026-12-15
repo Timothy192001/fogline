@@ -5,7 +5,7 @@ import * as THREE from 'three'
 import type { Character } from './character.ts'
 
 /** Locomotion loops whose stride phase carries across a cross-fade (Realism stage 14). */
-const GAIT = /(Walk|Jog|Sprint|Run|Crawl)[A-Za-z_]*Loop/
+const GAIT = /(Walk|Jog|Sprint|Run|Crawl)[A-Za-z_]*Loop|^(Walk_Forward|Run_Sprint|Crouch_Walk|Prone_Crawl|Zombie_Shamble|Zombie_Run|Zombie_Crawl)$/ // + the WW moves (wwmoves.ts)
 
 export class Body {
   readonly mixer: THREE.AnimationMixer
@@ -93,6 +93,12 @@ export class Body {
     const q = this.unbent.get(b)
     if (q) q.copy(b.quaternion)
     else this.unbent.set(b, b.quaternion.clone())
+  }
+
+  /** Set a bone's local rotation for this frame only (undone before the next mixer update, like aim / twist). */
+  setLocal(b: THREE.Bone, q: THREE.Quaternion): void {
+    this.keep(b)
+    b.quaternion.copy(q)
   }
 
   bone(name: string): THREE.Bone | undefined {

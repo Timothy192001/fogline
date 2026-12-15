@@ -8,6 +8,7 @@ import { playStride, strideFor, breathe } from '../engine/gait.ts'
 import { poseHands } from '../engine/hands.ts'
 import type { FpsPlayer } from '../engine/fps.ts'
 import { LowPose } from '../engine/lowpose.ts'
+import { WwMover, movesUrl } from '../engine/wwmoves.ts'
 import type { Tracker } from './memory.ts'
 import { wearKit, LOADOUTS } from './kit.ts'
 
@@ -41,16 +42,20 @@ export class Hero {
   readonly struck = new Set<unknown>()
   heading = 0
   private low = new LowPose()
+  /** WW moves: the WW2 rifleman's motion on the knight's legs and body, his sword arms kept (null: the old strides). */
+  mover: WwMover | null = null
   ready = false
 
   constructor(private t: Tracker, private scene: THREE.Object3D) {}
 
   async load(): Promise<void> {
-    this.c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/${HERO.model}.json`, { lod: false })
+    this.c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/${HERO.model}.json`, { lod: false, moves: movesUrl() })
     this.t.add(this.scene, this.c.root)
     wearKit(this.c, LOADOUTS.knight) // Realism stage 13 (Blighthold Step 52.5): the player is a knight
     this.body = new Body(this.c)
     this.body.play('Sword_Idle', 0)
+    this.mover = new WwMover(this.body)
+    if (!this.mover.ready) this.mover = null
     this.buildSword()
     this.ready = true
   }
@@ -94,14 +99,22 @@ export class Hero {
       this.swingT += dt
       if (this.swingT >= this.swingLen) { this.swingT = -1; this.body.current = '' }
     }
+    const s = strideFor(p.speed, p.sprinting)
+    const mv = this.mover
     if (this.swingT < 0) {
-      const s = strideFor(p.speed, p.sprinting)
-      if (s) playStride(this.body, s.clip, 0.2, s.ts)
+      if (mv) mv.update(dt, p, this.heading) // WW moves: the rifleman's walk, jog, crouch, prone, crawl and jump
+      else if (s) playStride(this.body, s.clip, 0.2, s.ts)
       else this.body.play('Sword_Idle', 0.25)
     }
     this.body.update(dt)
-    this.low.update(this.c.model, dt, p)
-    if (this.swingT < 0) breathe(this.body, dt)
+    if (mv && this.swingT < 0) {
+      // the arms keep the sword: the sword guard standing or crouched still, the knight's own arm swing walking
+      const st = mv.state
+      const arms = st === 'Idle' || st === 'CrouchIdle' ? 'Sword_Idle' : (st === 'Walk' || st === 'Sprint' || st === 'CrouchWalk') && s ? s.clip : null
+      mv.armLayer(dt, arms)
+    }
+    this.low.update(this.c.model, dt, p, !!mv && this.swingT < 0)
+    if (this.swingT < 0 && !mv) breathe(this.body, dt)
     poseHands(this.body, dt, 2, 'relaxed', 'grip')
     this.sword.updateMatrixWorld(true)
     this.prevBase.copy(this.base); this.prevTip.copy(this.tip)

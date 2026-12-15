@@ -17,12 +17,14 @@ export class LowPose {
   slideK = 0
   private y = 0
 
-  update(model: THREE.Object3D, dt: number, p: FpsPlayer): void {
+  /** clips: the body has real crouch / prone clips (engine/wwmoves.ts), so only the slide is posed by hand. */
+  update(model: THREE.Object3D, dt: number, p: FpsPlayer, clips = false): void {
     const L = LOW_POSE
-    this.proneK += ((p.proning ? 1 : 0) - this.proneK) * Math.min(1, dt * 5)
-    this.slideK += ((p.sliding ? 1 : 0) - this.slideK) * Math.min(1, dt * 12)
-    const want = p.proning ? L.prone.lift : p.sliding ? L.slide.sink : p.crouching ? L.crouchSink : 0
-    this.y += (want - this.y) * Math.min(1, dt * (p.proning ? 5 : 10))
+    const proning = p.proning && !clips, sliding = p.sliding, crouching = p.crouching && !clips
+    this.proneK += ((proning ? 1 : 0) - this.proneK) * Math.min(1, dt * 5)
+    this.slideK += ((sliding ? 1 : 0) - this.slideK) * Math.min(1, dt * 12)
+    const want = proning ? L.prone.lift : sliding ? L.slide.sink : crouching ? L.crouchSink : 0
+    this.y += (want - this.y) * Math.min(1, dt * (proning ? 5 : 10))
     model.rotation.x = this.proneK * L.prone.tip - this.slideK * L.slide.lean
     model.position.y = this.y
     model.position.z = -this.proneK * L.prone.back + this.slideK * L.slide.ahead
