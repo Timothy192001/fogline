@@ -17,7 +17,7 @@ import { rifleReady } from '../../game/poses.ts'
 import { buildPack, wearPack } from '../../engine/pack.ts'
 import { MODERN_GUNS, type ModernGunId } from './arms.ts'
 import { LowPose } from '../../engine/lowpose.ts'
-import { WwMover, movesUrl } from '../../engine/wwmoves.ts'
+import { WwMover, movesUrl, movesOn } from '../../engine/wwmoves.ts'
 
 /** Free a body's geometries, materials and textures (the Tracker would do it on leaving; this is for a swap). */
 export function disposeTree(o: THREE.Object3D): void {
@@ -85,7 +85,7 @@ export class Survivor {
 
   async load(t: Tracker, scene: THREE.Object3D, model = SURVIVOR.model): Promise<void> {
     this.t = t
-    const c = await loadCharacter(modelUrl(model), { lod: false, moves: movesUrl() })
+    const c = await loadCharacter(modelUrl(model), { lod: false, moves: movesOn() ? movesUrl() : undefined })
     t.track(c.root)
     if (this.c) { const old = this.c.root; old.removeFromParent(); disposeTree(old) } // play as someone else: the old body goes
     scene.add(c.root)

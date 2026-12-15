@@ -10,8 +10,7 @@
 //   behind the lines. Each prop kind is merged into one static mesh per material (4 draw calls in all).
 //   Not solid: bullets and zombies pass them, as with the stumps (gameplay is unchanged).
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { placeField, fieldPose, mulberry, type FieldProp } from '../engine/fieldkit.ts'
 import { outsideHeight, T } from './map.ts'
 import { RUIN } from './rules/ruin.ts'
 
@@ -93,17 +92,6 @@ export function terrainGround(m: THREE.MeshStandardMaterial): void {
   m.needsUpdate = true
 }
 
-function mulberry(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
 /** Keep clear of: the wire lines, the ruined farm (Step 25), the tank and the wagon, the trench and its lip. */
 function clear(x: number, z: number, pad: number): boolean {
   if (T.wire.some((w) => Math.abs(z - w) < 1.6 + pad)) return false
@@ -112,36 +100,15 @@ function clear(x: number, z: number, pad: number): boolean {
   return z < -26 || z > 46
 }
 
-/** Load the Blender-baked props and add them (merged per material). Resolves with the meshes added. */
+/** Load the Blender-baked props and add them (merged per material, engine/fieldkit.ts). Resolves with the meshes added. */
 export async function placeFieldKit(scene: THREE.Scene, tier: Tier, alive: () => boolean = () => true): Promise<THREE.Mesh[]> {
-  let g: { scene: THREE.Group }
-  try { g = await new GLTFLoader().loadAsync(`${base()}eras/modern/scans/fl_field.glb`) } catch (e) { console.warn('field kit', e); return [] }
-  if (!alive()) return []
-  g.scene.updateMatrixWorld(true)
-  // each prop: its pieces in its own space (centred, foot at y 0), by material
-  const kinds = new Map<string, Map<THREE.Material, THREE.BufferGeometry[]>>()
-  for (const node of g.scene.children) {
-    const inv = new THREE.Matrix4().makeTranslation(-node.position.x, -node.position.y, -node.position.z)
-    const by = new Map<THREE.Material, THREE.BufferGeometry[]>()
-    node.traverse((o) => {
-      const m = o as THREE.Mesh
-      if (!m.isMesh) return
-      const geo = m.geometry.clone().applyMatrix4(inv.clone().multiply(m.matrixWorld))
-      for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k)
-      const l = by.get(m.material as THREE.Material) ?? []
-      l.push(geo.index ? geo.toNonIndexed() : geo)
-      by.set(m.material as THREE.Material, l)
-    })
-    kinds.set(node.name, by)
-  }
   const r = mulberry(1914)
-  const poses: [string, THREE.Matrix4][] = []
-  const pose = (x: number, y: number, z: number, yaw: number, s: number, tx = 0, tz = 0) =>
-    new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(tx, yaw, tz, 'YXZ')), new THREE.Vector3(s, s, s))
+  const poses: [FieldProp, THREE.Matrix4][] = []
+  const pose = fieldPose
   for (let i = 0, n = 0; i < 400 && n < TERRAIN.snags[tier]; i++) {
     const x = -115 + r() * 230, z = -28 - r() * 100
     if (!clear(x, z, 0)) continue
-    poses.push([['snag_a', 'snag_b', 'snag_c'][n % 3], pose(x, outsideHeight(x, z) - 0.15, z, r() * 6.3, 0.8 + r() * 0.5, (r() - 0.5) * 0.12, (r() - 0.5) * 0.12)]); n++
+    poses.push([(['snag_a', 'snag_b', 'snag_c'] as const)[n % 3], pose(x, outsideHeight(x, z) - 0.15, z, r() * 6.3, 0.8 + r() * 0.5, (r() - 0.5) * 0.12, (r() - 0.5) * 0.12)]); n++
   }
   for (let i = 0, n = 0; i < 400 && n < TERRAIN.fences[tier]; i++) {
     const x = -100 + r() * 200, z = -30 - r() * 70
@@ -151,28 +118,5 @@ export async function placeFieldKit(scene: THREE.Scene, tier: Tier, alive: () =>
     poses.push(['fence', pose(x, outsideHeight(x, z) - 0.05, z, yaw, 1, (r() - 0.5) * 0.1, (r() - 0.5) * 0.1)]); n++
   }
   for (const [x, z, yaw, k] of TERRAIN.ruins) poses.push([k ? 'ruin_b' : 'ruin_a', pose(x, outsideHeight(x, z) - 0.2, z, yaw, 1)])
-  // merge each material's copies into one static mesh
-  const out: THREE.Mesh[] = []
-  const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>()
-  for (const [kind, m4] of poses) for (const [mat, l] of kinds.get(kind) ?? []) {
-    const list = byMat.get(mat) ?? []
-    for (const geo of l) list.push(geo.clone().applyMatrix4(m4))
-    byMat.set(mat, list)
-  }
-  for (const [mat, list] of byMat) {
-    const geo = mergeGeometries(list, false)
-    for (const x of list) x.dispose()
-    if (!geo) continue
-    const sm = mat as THREE.MeshStandardMaterial
-    sm.color.multiply(new THREE.Color(TERRAIN.tint))
-    sm.envMapIntensity = 0.3
-    const mesh = new THREE.Mesh(geo, sm)
-    mesh.name = 'field-kit'
-    mesh.receiveShadow = true
-    mesh.castShadow = false // the phone budget: far, in the fog
-    mesh.matrixAutoUpdate = false
-    scene.add(mesh); out.push(mesh)
-  }
-  for (const by of kinds.values()) for (const l of by.values()) for (const x of l) x.dispose()
-  return out
+  return placeField(scene, poses, { tint: TERRAIN.tint, alive })
 }

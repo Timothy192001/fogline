@@ -23,6 +23,7 @@ import type { TexSlot } from './textures.ts'
 import { paintTexture, type Torch, type Village } from './village.ts'
 import { cutout, type AaMode } from './post.ts'
 import { placeScans, scanPose } from '../engine/scanprops.ts'
+import { placeField, fieldPose, scatter as scatterField, type FieldProp } from '../engine/fieldkit.ts'
 
 /** Sizes and counts. Counts are scaled per tier (`dressing`). */
 export const THORN = {
@@ -44,6 +45,14 @@ export const THORN = {
   /** Photo-scanned dressing out in the fields and hills (per tier `dressing`): rock clusters (per set), stumps,
    *  fallen trunks, dead branches. */
   scans: { rocks: 9, stumps: 22, trunks: 14, branches: 6 },
+  /** Fogline's map pass kit (engine/fieldkit.ts): blight-shattered tall trees and broken fences out in the fields, ruined
+   *  farmsteads up on the hills (x, z, yaw, which), by tier. Night tint on the baked photo colour. */
+  field: {
+    snags: { low: 8, medium: 16, high: 26, ultra: 32 } as Record<string, number>,
+    fences: { low: 4, medium: 10, high: 14, ultra: 16 } as Record<string, number>,
+    ruins: [[-118, -96, 0.6, 0], [-128, 18, 1.4, 1], [122, 24, -0.8, 1], [18, -138, 0.2, 1], [-62, -132, -0.4, 0]] as [number, number, number, number][],
+    tint: 0x948a80,
+  },
 }
 
 /** Wind time shared by every swaying material. */
@@ -733,6 +742,14 @@ export function buildThornwick(t: Tracker, tier: string, fireLights: number, fir
       { id: 'wooden_bucket_01', poses: spots.filter((_, i) => i % 2 === 1).map((p) => { const a = p.rot - 1.4; const tip = r2() < 0.3 ? 1.5 : 0; return scanPose(p.x + Math.cos(a) * 0.7, groundAt(p.x + Math.cos(a) * 0.7, p.z + Math.sin(a) * 0.7) + (tip ? 0.17 : 0), p.z + Math.sin(a) * 0.7, a, 1, tip) }), tint: 0x8c8278 },
     ]
     void placeScans(group, sets, (o) => t.track(o), () => !t.gone, 'thorn-scan')
+    // WW map pass: the Fogline terrain pass's shattered trees, broken fences and ruined farmsteads (4 draw calls)
+    const F = THORN.field, r3 = rnd(1918), poses: [FieldProp, THREE.Matrix4][] = []
+    const at = (): [number, number] => [(r3() - 0.5) * 300, (r3() - 0.5) * 300]
+    const clearOf = (pad: number) => (x: number, z: number) => outside(x, z) > 12 + pad && Math.hypot(x - 70, z + 115) > 34 + pad && Math.hypot(x + 50, z + 95) > 8 + pad && !(z < 0 && Math.abs(x) < 9 + pad)
+    scatterField(poses, r3, F.snags[tier] ?? 16, ['snag_a', 'snag_b', 'snag_c'], at, clearOf(0), groundAt)
+    scatterField(poses, r3, F.fences[tier] ?? 10, ['fence'], () => [(r3() - 0.5) * 220, -64 - r3() * 70], clearOf(2), groundAt)
+    for (const [x, z, yaw, k] of F.ruins) poses.push([k ? 'ruin_b' : 'ruin_a', fieldPose(x, groundAt(x, z) - 0.2, z, yaw)])
+    void placeField(group, poses, { tint: F.tint, alive: () => !t.gone, castShadow: tier === 'high' || tier === 'ultra' }).then((ms) => { for (const m of ms) t.track(m) })
   }
 
   const P2 = THORN.palisade

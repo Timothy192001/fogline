@@ -29,6 +29,7 @@ import { GrassCarpet } from './grasscarpet.ts'
 import { terrainAt } from './terrain.ts'
 import { StreetClutter } from './streetclutter.ts'
 import { TownScans } from './townscans.ts'
+import { placeHoldfastField } from './fieldkit.ts'
 import { Mist } from './mist.ts'
 import { makeWet } from './wet.ts'
 import { FootContacts } from '../../engine/contact.ts'
@@ -141,6 +142,7 @@ export class HoldfastWorld {
     this.plants = new TownPlants(t, this.root, app.tier) // Realism stage 15 (B5)
     this.carpet = new GrassCarpet(t, this.root, app.tier, TOWN.size / 2, blockRect(BLOCKS.find((b) => b.id === 'lot-se')!)) // night look: long grass round you
     this.scans = new TownScans(t, this.root, app.tier) // look-like-the-video step 1: scanned rocks, ferns, logs
+    placeHoldfastField(t, this.root, app.tier) // WW map pass: Fogline's shattered trees, broken fences, ruined farmhouses
     this.mist = new Mist(t, this.root, app.tier) // step 3: mist and light shafts
     t.later(() => setRim(RIM.strength)) // leave the shared rim as the other games expect it
     const hour = Number(new URLSearchParams(location.search).get('hour'))

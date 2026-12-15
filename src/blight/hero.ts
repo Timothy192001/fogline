@@ -8,7 +8,7 @@ import { playStride, strideFor, breathe } from '../engine/gait.ts'
 import { poseHands } from '../engine/hands.ts'
 import type { FpsPlayer } from '../engine/fps.ts'
 import { LowPose } from '../engine/lowpose.ts'
-import { WwMover, movesUrl } from '../engine/wwmoves.ts'
+import { WwMover, movesUrl, movesOn } from '../engine/wwmoves.ts'
 import type { Tracker } from './memory.ts'
 import { wearKit, LOADOUTS } from './kit.ts'
 
@@ -49,7 +49,7 @@ export class Hero {
   constructor(private t: Tracker, private scene: THREE.Object3D) {}
 
   async load(): Promise<void> {
-    this.c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/${HERO.model}.json`, { lod: false, moves: movesUrl() })
+    this.c = await loadCharacter(`${import.meta.env.BASE_URL}blight/models/${HERO.model}.json`, { lod: false, moves: movesOn() ? movesUrl() : undefined })
     this.t.add(this.scene, this.c.root)
     wearKit(this.c, LOADOUTS.knight) // Realism stage 13 (Blighthold Step 52.5): the player is a knight
     this.body = new Body(this.c)
