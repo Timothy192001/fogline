@@ -13,6 +13,8 @@ import { outsideHeight, type MapBuild } from './map.ts'
 import { stylePeople, type peopleUniforms } from './look-people.ts'
 import { Glows } from './look-glow.ts'
 import { terrainGround, placeFieldKit } from './terrain.ts'
+import { PASS2, tuneAtmosphere, placePuddles, placeKit2 } from './pass2.ts'
+import { settings } from '../engine/settings.ts'
 
 export const LOOK = {
   /** How wet everything is in the rain (0..1): darker and glossier. */
@@ -26,7 +28,7 @@ export const LOOK = {
   /** Ground mist over no-man's-land: layers (height above the ground, opacity), colour (moonlit), drift (m/s). */
   /** Wait before the photo textures start loading (ms). */
   texDelayMs: 3000,
-  mist: { layers: [[0.45, 0.26], [1.6, 0.18]] as [number, number][], color: 0x6c7884, drift: 0.6, from: -4, to: -175, half: 150 },
+  mist: { layers: [[0.35, 0.3], [1.1, 0.2], [2.6, 0.12]] as [number, number][], color: PASS2.mist, drift: 0.6, from: -4, to: -175, half: 150 },
 }
 
 /** The ground height of no-man's-land baked into a small texture (8 bits over -4..+4 m), so the mist can fade
@@ -235,8 +237,9 @@ export class Look {
     if (tier !== 'low') this.people = stylePeople()
     // ground mist (2 draw calls; coarser grid on phones)
     const seg: [number, number] = tier === 'high' ? [96, 64] : [48, 32]
-    LOOK.mist.layers.forEach(([h, o], i) => stage.scene.add(mistSheet(h, o, i * 13.7, this.uTime, this.uFlash, seg[0], seg[1])))
+    LOOK.mist.layers.slice(0, tier === 'low' ? 2 : 3).forEach(([h, o], i) => stage.scene.add(mistSheet(h, o, i * 13.7, this.uTime, this.uFlash, seg[0], seg[1])))
     this.sky = stage.sky.material as THREE.ShaderMaterial
+    if (!settings.daylight) tuneAtmosphere(stage.scene, this.sky, stage.hemi, stage.sun, tier) // map pass 2: dusk haze, horizon band, burn rim light
     const u = this.sky.uniforms
     u.uBurn?.value.set(LOOK.burn.x, LOOK.burn.glow, LOOK.burn.z)
     const M = map.mats as MapBuild['mats'] & { bark?: THREE.MeshStandardMaterial }
@@ -252,6 +255,8 @@ export class Look {
     }, LOOK.texDelayMs)
     // terrain pass: shattered trees, broken fences, ruined farmhouses (baked in Blender), every tier (fewer on low)
     setTimeout(() => { void placeFieldKit(stage.scene, tier) }, LOOK.texDelayMs + 500)
+    // map pass 2: puddle shader water, wire coils/pickets/stakes, trench sandbag slumps and braces (lazy, instanced)
+    setTimeout(() => { placePuddles(stage.scene, this.sky, tier, this.uTime, this.uFlash); void placeKit2(stage.scene, tier) }, LOOK.texDelayMs + 1000)
     // standing water (crater pools, the trench sump): it was dark because the old sky was black; under the lit sky
     // it would mirror it white, so it keeps a murky, dim reflection (fires still shine in it)
     stage.scene.traverse((o) => {

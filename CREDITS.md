@@ -164,3 +164,6 @@ Holdfast (`?mode=holdfast`) adds no downloaded art or sound files:
 |---|---|---|
 | `public/models/zombie_ww_a / _b / _c` (`.glb`, `.lod.glb`, `.far.glb`, `.json`: three dead infantrymen, 8 clips) | Made in GameCharacterStudio (`04_Exports/zombie_soldier/web`) on the WW2 rifleman's base: body, skin and hair from MPFB2 / MakeHuman system assets; uniform, helmet, boots, textures and hand-keyed clips made for the project. Merged, simplified and re-packed for Fogline by `tools/ww-zombies/import.mjs` | MPFB2/MakeHuman assets CC0 1.0 (the GPL add-on code is not shipped) |
 | Their idle, shamble, run, attack, hit and death clips | Quaternius Universal Animation Library 1 and 2, retargeted (some edited) | CC0 1.0 |
+
+## Map pass 2 (Dec 15)
+`public/eras/modern/scans/fl_pass2.glb` (tools/terrain/kit2.py): barbed-wire coils, screw pickets, stakes, sandbag slumps and trench braces modelled in Blender. Textures are downscaled (256 px) copies of existing Poly Haven CC0 sets (hessian_230, dark_wooden_planks, bark_brown_02). No new downloads.
