@@ -37,6 +37,9 @@ const MODELS = ['eb_soldier', 'rb_soldier', 'rb_soldier_2', 'soldier_1', 'eb_sol
 export const modelOf = (i: number): string => `models/${MODELS[i % MODELS.length]}.json`
 const NAMES = ['Hale', 'Mercer', 'Okafor', 'Byrne', 'Novak', 'Lin', 'Ashdown', 'Pryce', 'Doyle', 'Tanner', 'Weir', 'Clegg', 'Fenn', 'Marsh', 'Rudd', 'Kemp', 'Lowe', 'Vance', 'Gibbs', 'Holt', 'Sykes', 'Bell', 'Crane', 'Dunn']
 const STEP_Z = (T.front + T.stepEdge) / 2 + 0.05
+/** How near (m) a man is drawn at full detail and how far before he's the simplest body: set by the quality tier
+ *  (game.ts), nearer on a phone's Medium and Low. */
+export const SQUAD_DETAIL = { near: 3.5, far: 14 }
 
 const LINES = {
   wave: ['Here they come!', 'Stand to! Stand to!', 'Movement in the fog!', 'Fix your eyes front, lads!'],
@@ -118,7 +121,7 @@ class Soldier implements Defender {
 
   update(dt: number, cam: THREE.Camera): void {
     this.camDist = this.pos.distanceTo(cam.position)
-    updateDetail(this.c, cam, 3.5, 14)
+    updateDetail(this.c, cam, SQUAD_DETAIL.near, SQUAD_DETAIL.far)
     // Realism Stage 4: own skin and wear; the .lod/.far meshes arrive later and are patched as they come
     const nMeshes = this.c.detail.low.length + this.c.detail.far.length
     if (nMeshes !== this.fleshN) { this.fleshN = nMeshes; applyFlesh(this.c, 'living') }

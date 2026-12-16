@@ -206,7 +206,12 @@ export class Rifleman {
     this.current = next
   }
 
+  /** Bones the aim pose turned last frame, with their animated rotation before it. */
+  private posed: [THREE.Bone, THREE.Quaternion][] = []
+
   update(dt: number, f: RiflemanFrame): void {
+    for (const [b, q] of this.posed) b.quaternion.copy(q)
+    this.posed.length = 0
     this.object.position.copy(f.pos)
     this.object.rotation.y = f.yaw
     const o = this.states.step(dt, f)
@@ -238,6 +243,9 @@ export class Rifleman {
     this.object.updateMatrixWorld(true)
     const all = [...names, ...fingerBones]
     const anim = all.map((n) => B[n].quaternion.clone())
+    // undone at the start of the next update(): the mixer only rewrites a bone whose animated value changed, so a pose
+    // left in place would be turned again next frame (fingers spinning, the spine folding, the gun climbing per shot)
+    this.posed = all.map((n, i) => [B[n], anim[i].clone()] as [THREE.Bone, THREE.Quaternion])
     // the chest: side-on, and up / down with the aim
     const fwd = _v.set(Math.sin(this.object.rotation.y), 0, Math.cos(this.object.rotation.y))
     const right = _v2.crossVectors(fwd, UP).normalize()

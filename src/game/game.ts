@@ -36,7 +36,7 @@ import { Fires } from './fires.ts'
 import { defineAll } from '../engine/sfx.ts'
 import { Combat } from './combat.ts'
 import { Horde, type Defender } from './waves.ts'
-import { Squad, modelOf } from './squad.ts'
+import { Squad, modelOf, SQUAD_DETAIL } from './squad.ts'
 import { Soundscape } from './soundscape.ts'
 import { fitFov } from '../engine/orient.ts'
 import { Emplacements, MG_TUNE, MountedGun } from './emplacement.ts'
@@ -443,7 +443,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
     this.input = new Input(canvas, ui)
-    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high'); setFleshTier(t); RAGDOLL.on = t === 'high' } })
+    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high'); setFleshTier(t); RAGDOLL.on = t === 'high'; SQUAD_DETAIL.near = t === 'high' ? 3.5 : 2.5; SQUAD_DETAIL.far = t === 'high' ? 14 : 9 } })
     setFleshTier(this.perf.tier) // Realism Stage 4: skin light per tier
     RAGDOLL.on = this.perf.tier === 'high' // Realism Stage 5: limp bodies on High only
     setCheapShadows(this.stage.renderer, this.perf.tier !== 'high') // Realism: near figures' shadows from their .lod meshes below High
@@ -1347,6 +1347,7 @@ export class Game {
       scene: st.scene, renderer: st.renderer, camera: st.camera, day: settings.daylight, burlap: this.map.mats.burlap, boxes: this.massBoxes,
       tier: this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high',
       player: () => this.player.pos,
+      squad: () => this.squad.men.filter((m) => m.alive).map((m) => m.pos),
       hurt: (dmg) => { if (!this.over && !this.downed) this.hurt(dmg) },
       admit: (x, z) => this.horde.admit(x, z),
       absorb: () => this.horde.absorb(),
@@ -1507,7 +1508,7 @@ export class Game {
     const qMode = modeFromQuery(location.search)
     const savedCampaign = this.campaignStore.load()
     if (qMode === 'stand') void Promise.allSettled(loads).then(() => this.start('stand', true)) // ?mode=stand: the saved campaign, or a new one (once the squad is in)
-    else if (new URLSearchParams(location.search).has('test') || qMode) this.start('hold', false, Number(new URLSearchParams(location.search).get('wave')) || 1) // &wave=14: a late start
+    else if (new URLSearchParams(location.search).has('test') || qMode) this.start('hold', false, Number(new URLSearchParams(location.search).get('wave')) || 1, new URLSearchParams(location.search).has('swarm')) // &wave=14: a late start; &swarm: Massive Swarm
     else {
       // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
       // difference between starting a game and standing alone in an empty trench

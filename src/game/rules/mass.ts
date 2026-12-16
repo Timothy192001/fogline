@@ -98,6 +98,13 @@ export function nextLine(i: number): number {
 /** Where along a line a man stands: `k` of `n`, spread evenly, kept `gap` m clear of the spots in `keep`. */
 export function manX(line: MassLine, k: number, n: number, keep: number[], gap = 1.1): number {
   let x = line.x0 + 1 + (line.x1 - line.x0 - 2) * (k + 0.5) / Math.max(1, n)
-  for (const s of keep) if (Math.abs(x - s) < gap) x = s + (x < s ? -gap : gap)
+  // pushed off a kept place, it may land by another: push on (the same way) till it's clear of them all
+  let dir = 0
+  for (let n = 0; n < 8; n++) {
+    const s = keep.find((s) => Math.abs(x - s) < gap - 1e-6)
+    if (s === undefined) break
+    if (!dir) dir = x < s ? -1 : 1
+    x = s + dir * gap
+  }
   return x
 }

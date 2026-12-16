@@ -25,6 +25,8 @@ const genreBudget = JSON.parse(fs.readFileSync(path.join(root, 'reference/genre/
 const ROUTES = [
   { id: 'hold', q: '?mode=hold&test', hook: 'fogline', budget: fogBudget,
     bot: `(() => { const g = window.fogline; if (!g || !g.player) return; g.input.forceLive = true; g.player.yaw = Math.sin(performance.now() / 4000) * 0.9 })()` },
+  { id: 'swarm', q: '?mode=hold&test&swarm', hook: 'fogline', budget: fogBudget,
+    bot: `(() => { const g = window.fogline; if (!g || !g.player) return; g.input.forceLive = true; g.player.yaw = Math.sin(performance.now() / 4000) * 0.9 })()` },
   { id: 'stand', q: '?mode=stand', hook: 'fogline', budget: fogBudget,
     bot: `(() => { const g = window.fogline; if (!g || !g.player) return; g.input.forceLive = true; g.player.yaw = Math.sin(performance.now() / 5000) * 1.2 })()` },
   { id: 'crowd', q: '?mode=holdfast&bench=crowd', hook: 'genre', budget: genreBudget, bot: '1' },

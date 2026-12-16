@@ -14,10 +14,14 @@ import * as THREE from 'three'
 import { Tracker } from '../genre/track.ts'
 import { bakeCrowd, FarCrowd } from '../genre/crowd.ts'
 import { makeMember, type Member } from '../genre/crowdrules.ts'
-import { loadCharacter, type Character } from '../engine/character.ts'
+import { loadCharacter, updateDetail, setDetail, type Character } from '../engine/character.ts'
 import { rosterFor } from './rules/wwzombies.ts'
 import { wwAvailable, loadZombieBody } from './wwroster.ts'
-import type { Body } from '../engine/body.ts'
+import { Body } from '../engine/body.ts'
+import { poseHands } from '../engine/hands.ts'
+import { standGait } from '../engine/gait.ts'
+import { dress } from './gear.ts'
+import { applyFlesh } from './look-flesh.ts'
 import { rifleReady } from './poses.ts'
 import { buildGun } from './guns.ts'
 import type { MountedGun } from './emplacement.ts'
@@ -32,7 +36,13 @@ export const MASS_LOOK = {
   light: { day: 1.0, night: 0.42 },
   tracers: 360, flashes: 260, tracerShare: 0.35, tracerSpeed: 420, tracerLen: 5,
   berm: { rows: 2, layers: 6, scale: [0.95, 1.45, 1.5] as [number, number, number] },
+  /** The men nearest the camera are real bodies (breathing, aiming about, kicked by each shot, falling) instead of
+   *  cards: how many by quality, and how near (m). A card that close looked flat and its views flicked round. */
+  near: { low: 2, medium: 4, high: 10, reach: 26, clear: 1.7 } as { low: number; medium: number; high: number; reach: number; clear: number },
 }
+
+/** One of the real bodies, given to whichever man is near the camera. */
+interface NearBody { c: Character; body: Body; rifle: THREE.Object3D; man: Man | null; kick: number; aim: THREE.Vector3; sway: number; dead: boolean; flesh: number }
 
 type Dead = Member & { y: number; dying: number; yAt: number }
 type Man = Member & { y: number; line: number; alive: boolean; dying: number }
@@ -46,6 +56,8 @@ export interface MassHooks {
   burlap: THREE.Material
   /** Where you are, and whether you're on a gun (the crowd bites you when it gets to you). */
   player: () => THREE.Vector3
+  /** Where the squad's own men stand (the fire trench's men keep clear of them). */
+  squad?: () => THREE.Vector3[]
   hurt: (dmg: number) => void
   /** Make one a full zombie at (x, z) (Horde.admit); and take every full zombie back into the crowd (Horde.absorb). */
   admit: (x: number, z: number) => boolean
@@ -61,7 +73,7 @@ export interface MassHooks {
 }
 
 const rnd = Math.random
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3()
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), _back = new THREE.Vector3(0, 0, -1)
 
 export class MassBattle {
   readonly root = new THREE.Group()
@@ -89,6 +101,8 @@ export class MassBattle {
   private shellT = 5
   private frame = 0
   private biteK = 0
+  private bodies: NearBody[] = []
+  private pickT = 0
   private tracer: { mesh: THREE.LineSegments; a: Float32Array; live: { ax: number; ay: number; az: number; dx: number; dy: number; dz: number; len: number; s: number }[] }
   private flash: { pts: THREE.Points; a: Float32Array; live: { x: number; y: number; z: number; t: number }[] }
 
@@ -158,6 +172,20 @@ export class MassBattle {
     }), MASS.lines.reduce((s, L) => s + L.men, 0) + 40)
     for (const c of [...dead, ...men]) this.t.track(c.root)
     this.root.add(this.deadCards.mesh, this.menCards.mesh)
+    // the near men: the card models (free once baked), then more of them if the quality wants more
+    const want = MASS_LOOK.near[this.h.tier]
+    const extra = await Promise.all(Array.from({ length: Math.max(0, want - men.length) }, (_, i) => load(MASS_LOOK.men[i % MASS_LOOK.men.length])))
+    for (const c of extra) this.t.track(c.root)
+    for (const c of [...men, ...extra].slice(0, want)) {
+      dress(c, c.meta.gear ?? {})
+      const body = new Body(c)
+      body.play('Idle_Loop', 0)
+      c.root.visible = false
+      const rifle = buildGun('rifle', { lite: true }).root
+      rifle.visible = false
+      this.root.add(c.root, rifle)
+      this.bodies.push({ c, body, rifle, man: null, kick: 0, aim: new THREE.Vector3(0, 0, -1), sway: rnd() * 10, dead: false, flesh: -1 })
+    }
     this.placeMen()
     this.tint()
     this.ready = true
@@ -168,8 +196,12 @@ export class MassBattle {
     this.men.length = 0
     MASS.lines.forEach((L, i) => {
       const keep = [...L.guns, ...L.heavy, ...(i === 0 ? [-8.8, 8.8, -30.8, 30.8, ...T.ladders, ...T.over, 0, 2.2, -2.2] : [0])]
+      // no two in the same place (two cards on one spot flicker through each other), and clear of the squad
+      const taken: number[] = i === 0 ? (this.h.squad?.() ?? []).map((p) => p.x) : []
       for (let k = 0; k < L.men; k++) {
         const x = manX(L, k, L.men, keep) + (rnd() - 0.5) * 0.3
+        if (taken.some((t) => Math.abs(t - x) < 0.8)) continue
+        taken.push(x)
         const z = L.stand + (rnd() - 0.5) * 0.15
         const m = makeMember(x, z, x, z - 1, 0, rnd) as Man
         m.heading = Math.PI + (rnd() - 0.5) * 0.25
@@ -317,6 +349,8 @@ export class MassBattle {
       const sy = shooter.y + 1.45
       if (rnd() < MASS_LOOK.tracerShare) this.addTracer(shooter.x, sy, shooter.z - 0.6, d.x + (hit ? 0 : (rnd() - 0.5) * 3), d.y + 1.1, d.z)
       this.addFlash(shooter.x, sy, shooter.z - 0.7)
+      const nb = this.bodies.find((b) => b.man === shooter)
+      if (nb) { nb.kick = 1; nb.aim.set(d.x - shooter.x, d.y + 1.1 - sy, d.z - shooter.z).normalize() }
       if (rnd() < 0.08 && Math.hypot(shooter.x - camZ.x, shooter.z - camZ.z) < 60) this.h.shot(v1.set(shooter.x, sy, shooter.z), false)
     }
     // ---- the guns nobody mans
@@ -362,6 +396,7 @@ export class MassBattle {
     for (const m of this.men) {
       if (m.dying >= 0) { m.dying += dt; m.card = Math.max(0, 1 - m.dying * 2) } else m.card = (m.x - cp.x) ** 2 + (m.z - cp.z) ** 2 < 16 ? 0 : 1
     }
+    this.nearMen(dt)
     this.draw(dt)
   }
 
@@ -410,6 +445,83 @@ export class MassBattle {
     this.h.fell(from, to)
   }
 
+  /** The real bodies go to the living men nearest the camera (looked at again four times a second) and are drawn
+   *  in their place: breathing in the Idle loop, rifle up and drifting a little over the field, kicked back by each
+   *  shot, and falling when the man is lost. */
+  private nearMen(dt: number): void {
+    if (!this.bodies.length) return
+    const cp = this.h.camera.position, R2 = MASS_LOOK.near.reach ** 2
+    const d2 = (m: Man) => (m.x - cp.x) ** 2 + (m.z - cp.z) ** 2
+    if ((this.pickT -= dt) <= 0) {
+      this.pickT = 0.25
+      const near: Man[] = []
+      for (const m of this.men) if (m.alive && d2(m) < R2 && d2(m) > MASS_LOOK.near.clear ** 2) near.push(m)
+      near.sort((a, b) => d2(a) - d2(b))
+      const keep = new Set(near.slice(0, this.bodies.length))
+      // a falling man keeps his body till he's down; a living one that's no longer among the nearest gives his up
+      for (const b of this.bodies) if (b.man && !b.dead && !keep.has(b.man)) this.freeBody(b)
+      for (const b of this.bodies) if (b.man) keep.delete(b.man)
+      for (const m of keep) {
+        const b = this.bodies.find((x) => !x.man)
+        if (!b) break
+        b.man = m; b.dead = false; b.kick = 0
+        b.aim.set(Math.sin(m.heading), 0.03, Math.cos(m.heading)).normalize()
+        b.body.play('Idle_Loop', 0)
+        b.body.update(rnd() * 3)
+        b.c.root.visible = b.rifle.visible = true
+      }
+    }
+    for (const b of this.bodies) {
+      const m = b.man
+      if (!m) continue
+      const root = b.c.root
+      if (!m.alive && !b.dead) { b.dead = true; b.body.playOnce('Death01', 0.15, 1); b.rifle.visible = false }
+      if (b.dead && m.dying > 3.5) { this.freeBody(b); continue }
+      if (!b.dead && d2(m) < MASS_LOOK.near.clear ** 2) { this.freeBody(b); m.card = 0; continue } // the camera's come right up to him
+      m.card = 0
+      root.position.set(m.x, m.y, m.z)
+      const camDist = Math.sqrt(d2(m))
+      // a phone: the simpler bodies (small on its screen), the simplest past a few metres
+      if (this.h.tier === 'high') updateDetail(b.c, this.h.camera, 3.5, 14)
+      else setDetail(b.c, camDist < 6 ? 'low' : 'far')
+      const n = b.c.detail.low.length + b.c.detail.far.length
+      if (n !== b.flesh) { b.flesh = n; applyFlesh(b.c, 'living') }
+      if (b.dead) { b.body.update(dt); poseHands(b.body, dt, camDist, 'limp'); continue }
+      // the aim wanders over the field between shots, and each shot shoves the muzzle up and the shoulder back
+      b.sway += dt
+      const want = v1.set(Math.sin(m.heading + Math.sin(b.sway * 0.37) * 0.25), 0.03 + Math.sin(b.sway * 0.53) * 0.03, Math.cos(m.heading + Math.sin(b.sway * 0.37) * 0.25)).normalize()
+      b.aim.lerp(want, Math.min(1, dt * 0.8)).normalize()
+      b.kick = Math.max(0, b.kick - dt * 5)
+      const yaw = Math.atan2(b.aim.x, b.aim.z)
+      let dy = yaw - root.rotation.y
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy))
+      root.rotation.y += dy * Math.min(1, dt * 4)
+      b.body.update(dt)
+      standGait(b.body, root.rotation.y, dt)
+      const ad = v2.copy(b.aim)
+      if (b.kick > 0) ad.y += b.kick * 0.22
+      rifleReady(b.body, ad.normalize(), 1)
+      if (b.kick > 0) b.body.twist('spine_03', v2.set(Math.cos(root.rotation.y), 0, -Math.sin(root.rotation.y)), -b.kick * 0.12)
+      b.body.aim('neck_01', 'Head', v2.set(b.aim.x * 0.3, 1, b.aim.z * 0.3).normalize(), 0.5)
+      poseHands(b.body, dt, camDist, 'grip', 'trigger')
+      root.updateMatrixWorld(true)
+      const hr = b.c.bones.get('hand_r'), hl = b.c.bones.get('hand_l')
+      if (hr && hl) {
+        const a = hr.getWorldPosition(v1), c = hl.getWorldPosition(v2), d = c.sub(a)
+        if (d.lengthSq() < 1e-4) d.copy(b.aim)
+        d.normalize()
+        b.rifle.position.copy(a).addScaledVector(d, -0.08)
+        b.rifle.quaternion.setFromUnitVectors(_back, d)
+      }
+    }
+  }
+
+  private freeBody(b: NearBody): void {
+    if (b.man) b.man.card = b.man.alive ? 1 : 0
+    b.man = null; b.dead = false
+    b.c.root.visible = b.rifle.visible = false
+  }
+
   private draw(dt: number): void {
     this.deadCards!.update(dt)
     this.deadCards!.sync(this.field, (_x, _z, m) => (m as Dead).y)
@@ -442,6 +554,7 @@ export class MassBattle {
 
   /** Between waves: the line is retaken, every place filled again. */
   retake(): void {
+    for (const b of this.bodies) this.freeBody(b)
     this.field.length = 0
     this.waiting = 0
     this.placeMen()

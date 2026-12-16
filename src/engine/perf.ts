@@ -17,8 +17,9 @@ const BACKGROUND_FRAME_SEC = 0.25
 const DROP_FPS_THRESHOLD = 42
 const DROP_HOLD_SEC = 4.0
 const RISE_FPS_THRESHOLD = 55
-// medium -> low only below this
-const LOW_FPS_THRESHOLD = 28
+// medium -> low below this: a phone that can only manage the low 30s on Medium feels slow and jerky, and plays
+// better on Low
+const LOW_FPS_THRESHOLD = 34
 const RISE_HOLD_SEC = 8.0
 const COOLDOWN_SEC = 5.0
 const BOUNCE_WINDOW_SEC = 60.0
