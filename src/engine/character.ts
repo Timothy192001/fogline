@@ -201,15 +201,17 @@ function fitClips(clips: THREE.AnimationClip[], hipScale: number): THREE.Animati
   if (!per) { per = new Map(); fittedClips.set(clips, per) }
   const hit = per.get(hipScale)
   if (hit) return hit
+  // Rotation tracks are the same for every body: shared, not copied (a copy per hip scale cost phones ~3 MB of heap per
+  // body shape with the WW moves). Only the hip / root travel is copied and scaled.
   const out = clips.map((c) => {
-    const k = c.clone()
-    k.tracks = k.tracks.filter((t) => !t.name.endsWith('.position') || /^(pelvis|root)\./.test(t.name))
-    for (const t of k.tracks) {
-      if (!t.name.endsWith('.position')) continue
-      const v = t.values // clone() copied the arrays, so this only changes our copy
+    const tracks = c.tracks.filter((t) => !t.name.endsWith('.position') || /^(pelvis|root)\./.test(t.name)).map((t) => {
+      if (!t.name.endsWith('.position')) return t
+      const k = t.clone()
+      const v = k.values
       for (let i = 0; i < v.length; i++) v[i] *= hipScale
-    }
-    return k
+      return k
+    })
+    return new THREE.AnimationClip(c.name, c.duration, tracks, c.blendMode)
   })
   per.set(hipScale, out)
   return out
