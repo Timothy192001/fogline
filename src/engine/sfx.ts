@@ -934,10 +934,12 @@ export const LOOPS: Record<string, [number, number]> = {
 type Bank = {
   define(name: string, make: Maker): void
   useFiles?(files: typeof RECORDED, loops: typeof LOOPS): void
+  offload?(names: string[]): void
 }
 
 /** Register every code-made sound with the audio manager, and the recordings that replace them. */
 export function defineAll(audio: Bank): void {
   for (const [name, make] of Object.entries(SFX)) audio.define(name, make)
+  audio.offload?.(Object.keys(SFX)) // made in a worker (sfxworker.ts), off the main thread
   audio.useFiles?.(RECORDED, LOOPS)
 }

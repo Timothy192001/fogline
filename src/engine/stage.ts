@@ -26,6 +26,9 @@ export function createStage(canvas: HTMLCanvasElement, time: TimeOfDay = 'foglin
     powerPreference: 'high-performance',
     stencil: false,
   })
+  // a released build doesn't read back every shader's compile log: that read stops the frame till the shader's
+  // built, where the browser would otherwise build it alongside (a hitch on a phone each time something new shows)
+  renderer.debug.checkShaderErrors = !import.meta.env.PROD
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.toneMapping = THREE.ACESFilmicToneMapping
   // Settings > Daylight: the trench night becomes an overcast day (Holdfast's clock and Blighthold's moon take it from here)

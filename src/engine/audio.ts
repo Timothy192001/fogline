@@ -112,11 +112,61 @@ export class Audio {
         return
       }
       const [name, make] = todo.splice(i, 1)[0]
+      // sfx.ts's own sounds go to the worker (it queues them; nothing to space out here), the rest are made here
+      if (this.offloaded.has(name) && this.makerThread()) {
+        if (!this.bank.has(name)) { this.inWorker.set(name, make); this.worker!.postMessage({ name, sampleRate: ctx.sampleRate }) }
+        next()
+        return
+      }
       if (!this.bank.has(name)) this.bank.set(name, make(ctx))
       setTimeout(next, 16)
     }
     next()
     void this.loadFiles()
+  }
+
+  /** Sounds the worker (sfxworker.ts) can make: sfx.ts's own makers, by name (defineAll). */
+  private offloaded = new Set<string>()
+  private worker: Worker | null = null
+  private workerFailed = false
+  /** Sent to the worker, not back yet: made here instead if the worker fails. */
+  private inWorker = new Map<string, (ctx: BaseAudioContext) => AudioBuffer[]>()
+  offload(names: string[]): void { for (const n of names) this.offloaded.add(n) }
+
+  /** The worker that makes sounds off the main thread (started with the first one; null if it can't be). */
+  private makerThread(): Worker | null {
+    if (this.worker || this.workerFailed) return this.worker
+    try {
+      const w = new Worker(new URL('./sfxworker.ts', import.meta.url), { type: 'module' })
+      w.onmessage = (e: MessageEvent<{ name: string; bufs: { sampleRate: number; data: Float32Array[] }[] | null }>) => {
+        const { name, bufs } = e.data
+        const make = this.inWorker.get(name)
+        this.inWorker.delete(name)
+        const ctx = this.ctx
+        if (!ctx || this.bank.has(name)) return // a recording got there first
+        if (!bufs) { if (make) this.bank.set(name, make(ctx)); return }
+        this.bank.set(name, bufs.map((b) => {
+          const ab = ctx.createBuffer(b.data.length, b.data[0].length, b.sampleRate)
+          b.data.forEach((d, i) => ab.getChannelData(i).set(d))
+          return ab
+        }))
+      }
+      w.onerror = (e) => {
+        e.preventDefault()
+        console.warn('sound worker failed; making sounds on the page', e.message)
+        this.workerFailed = true
+        this.worker = null
+        w.terminate()
+        // whatever it was making is made here
+        const left = [...this.inWorker]
+        this.inWorker.clear()
+        left.forEach(([name, make], i) => setTimeout(() => { if (this.ctx && !this.bank.has(name)) this.bank.set(name, make(this.ctx)) }, 16 * (i + 1)))
+      }
+      this.worker = w
+    } catch {
+      this.workerFailed = true
+    }
+    return this.worker
   }
 
   /** List the recordings that replace code-made sounds (see sfx.ts RECORDED). Call before the first tap. */

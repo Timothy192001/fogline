@@ -230,9 +230,14 @@ export class Zombie {
     this.body.mixer.stopAllAction() // a reused zombie's death clip must not stay mixed into its walk
     this.body.current = ''
     this.loco()
-    applyRim(this.c.root) // Realism Stage 1: the .lod/.far meshes arrive after the first spawn
-    applyFlesh(this.c, 'dead')
+    this.prepareLook() // the .lod/.far meshes arrive after the first spawn
     this.c.root.visible = true
+  }
+
+  /** Moonlit rim (Realism Stage 1) and dead skin (Stage 4) on every mesh, the .lod/.far ones included. */
+  prepareLook(): void {
+    applyRim(this.c.root)
+    applyFlesh(this.c, 'dead')
   }
 
   /** Knocked flat for `secs` (the trench club, Step 42): no walking or swinging until it's up again. */

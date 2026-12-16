@@ -22,6 +22,7 @@ import { poseHands } from '../engine/hands.ts'
 import { standGait } from '../engine/gait.ts'
 import { dress } from './gear.ts'
 import { applyFlesh } from './look-flesh.ts'
+import { warmShaders } from '../engine/warm.ts'
 import { rifleReady } from './poses.ts'
 import { buildGun } from './guns.ts'
 import type { MountedGun } from './emplacement.ts'
@@ -186,6 +187,8 @@ export class MassBattle {
       this.root.add(c.root, rifle)
       this.bodies.push({ c, body, rifle, man: null, kick: 0, aim: new THREE.Vector3(0, 0, -1), sway: rnd() * 10, dead: false, flesh: -1 })
     }
+    // their shaders built now, in the background, not when the first one is shown (engine/warm.ts)
+    for (const b of this.bodies) void (b.c.detail.loaded ?? Promise.resolve()).then(() => { applyFlesh(b.c, 'living'); return warmShaders(this.h.renderer, b.c.root, this.h.camera, this.h.scene) })
     this.placeMen()
     this.tint()
     this.ready = true

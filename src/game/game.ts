@@ -34,6 +34,7 @@ import { buildMap, T, outsideHeight, groundAt, type MapBuild } from './map.ts'
 import { Atmosphere } from './atmosphere.ts'
 import { Fires } from './fires.ts'
 import { defineAll } from '../engine/sfx.ts'
+import { warmShaders } from '../engine/warm.ts'
 import { Combat } from './combat.ts'
 import { Horde, type Defender } from './waves.ts'
 import { Squad, modelOf, SQUAD_DETAIL } from './squad.ts'
@@ -1408,6 +1409,7 @@ export class Game {
     this.medalKeeper.onMedal = (m, u) => { this.combat.hud.callout('Medal', `${m.name}. Unlocked: ${u} (Records on the title screen)`); this.audio.play('paper', { volume: 0.8, group: 'effects' }) }
     loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
     this.horde = new Horde(st.scene, this.combat.gore)
+    this.horde.warmLook = (root) => void warmShaders(st.renderer, root, st.camera, st.scene)
     this.horde.defences = (x, z) => (this.defences.length ? defSteer(this.defences, x, z) : [0, 1]) // Step 80
     this.gas = new GasFx(st.scene)
     // Step 54: the Brute's armour falls off with a clang
