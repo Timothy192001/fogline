@@ -5,7 +5,7 @@
 import { FLAME } from './rules/flame.ts'
 import * as THREE from 'three'
 import { poseHands } from '../engine/hands.ts'
-import { updateDetail, type Character } from '../engine/character.ts'
+import { updateDetail, isUnseen, type Character } from '../engine/character.ts'
 import { loadZombieBody } from './wwroster.ts'
 import { crawlRate } from './rules/wwzombies.ts'
 import { applyRim } from '../engine/rim.ts'
@@ -296,10 +296,10 @@ export class Zombie {
       }
     } else if (!this.alive) this.deadT += dt
     this.c.root.rotation.y = this.heading
-    // far away: animate every third frame (with the time saved up) to save phone CPU
+    // far away or (phones) off screen: animate every third frame (with the time saved up) to save phone CPU
     this.frameNo++
     this.skipDt += dt
-    if (this.camDist > 45 && this.frameNo % 3 !== 0) return
+    if ((this.camDist > 45 || isUnseen(this.c)) && this.frameNo % 3 !== 0) return
     dt = this.skipDt
     this.skipDt = 0
     if (!this.alive && this.rag?.used) {

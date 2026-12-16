@@ -112,11 +112,44 @@ export function updateDetail(c: Character, camera: THREE.Camera, near = 14, far 
   near *= k; far *= Math.min(k, 1.5)
   const d = c.root.getWorldPosition(_p).distanceTo(camera.getWorldPosition(_q))
   const cur = c.detail.level
-  const want: Detail = d > far * (cur === 'far' ? 0.92 : 1.08) ? 'far' : d > near * (cur === 'high' ? 1.08 : 0.92) ? 'low' : 'high'
+  let unseen = false
+  if (DETAIL_FOCUS.on) {
+    // phones: detail goes where you look. Where is the figure's chest on screen (-1..1 across)?
+    _p.y += 1
+    _p.project(camera)
+    const ax = Math.abs(_p.x), ay = Math.abs(_p.y)
+    unseen = d > DETAIL_FOCUS.keep && (_p.z > 1 || ax > 1 + DETAIL_FOCUS.margin || ay > 1 + DETAIL_FOCUS.margin)
+    if (!unseen && ax > DETAIL_FOCUS.from) {
+      // toward the sides of the screen the simpler models take over sooner (the middle keeps the full distances)
+      const t = Math.min(1, (ax - DETAIL_FOCUS.from) / (1 - DETAIL_FOCUS.from))
+      near *= 1 - (1 - DETAIL_FOCUS.edge) * t
+      far *= 1 - (1 - DETAIL_FOCUS.edge) * 0.5 * t
+    }
+  }
+  c.root.userData.unseen = unseen
+  const want: Detail = unseen ? 'far' : d > far * (cur === 'far' ? 0.92 : 1.08) ? 'far' : d > near * (cur === 'high' ? 1.08 : 0.92) ? 'low' : 'high'
   setDetail(c, want)
 }
 const _p = new THREE.Vector3()
 const _q = new THREE.Vector3()
+
+/**
+ * Phones (touch screens; `?focus=0` / `?focus=1` to force it off or on): characters get detail where you look.
+ * Off screen (beyond `keep` m, so ones right beside you, and any shadow that could fall in view, stay as they were): the simplest model,
+ * and updaters may animate them less often (see isUnseen). In view, the full-detail distance shrinks toward the
+ * sides of the screen: from `from` (0 = middle, 1 = edge) to `edge` x at the edge (the simple model's distance
+ * by half as much). `margin`: how far past the edge (in half-screens) still counts as seen, so a figure
+ * stepping in from the side is already detailed.
+ */
+export const DETAIL_FOCUS = { on: focusDefault(), keep: 6, margin: 0.2, from: 0.45, edge: 0.55 }
+function focusDefault(): boolean {
+  if (typeof window === 'undefined') return false
+  const q = new URLSearchParams(window.location?.search ?? '').get('focus')
+  if (q === '0' || q === '1') return q === '1'
+  return typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
+}
+/** Was this figure off screen at its last updateDetail (phones only; always false elsewhere)? */
+export function isUnseen(c: Character): boolean { return !!c.root.userData.unseen }
 
 /** How much further than the default distances this body can stay at full detail (1 for the heavy forge bodies, at most 2.5). */
 export function detailReach(c: Character): number {
