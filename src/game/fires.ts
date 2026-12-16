@@ -3,6 +3,7 @@
 // calls). The big fires each have one real flickering light that throws orange onto the mud and turns the
 // zombies walking past into silhouettes. Two more lights follow the trench lanterns nearest the camera.
 import * as THREE from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { ConcreteTier } from '../engine/perf.ts'
 import { outsideHeight } from './map.ts'
 import { RUIN } from './rules/ruin.ts'
@@ -198,15 +199,19 @@ export class Fires {
     })
     scene.add(this.smoke.mesh, this.flames.mesh)
     // charred timbers in each fire
+    // (one mesh per fire, its four logs merged: one draw each instead of four)
     const logs: THREE.BufferGeometry[] = []
     this.fires.forEach((f) => {
+      const four: THREE.BufferGeometry[] = []
       for (let k = 0; k < 4; k++) {
         const g = new THREE.CylinderGeometry(0.08, 0.1, 1.4 * f.size, 6)
         g.rotateZ(Math.PI / 2 - 0.25)
         g.rotateY(k * 1.3 + f.phase)
         g.translate(f.p.x, f.p.y + 0.18, f.p.z)
-        logs.push(g)
+        four.push(g)
       }
+      const one = mergeGeometries(four, false)
+      if (one) { logs.push(one); for (const g of four) g.dispose() } else logs.push(...four)
     })
     const charred = new THREE.MeshStandardMaterial({ color: 0x1a1410, roughness: 0.9, emissive: 0x401204, emissiveIntensity: 0.6 })
     for (const g of logs) scene.add(Object.assign(new THREE.Mesh(g, charred), { name: 'fire-logs' }))

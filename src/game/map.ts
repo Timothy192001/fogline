@@ -5,6 +5,7 @@
 import * as THREE from 'three'
 import { buildField, placeField } from './field.ts'
 import { buildWire, wireMaterial } from './wire.ts'
+import { tileMesh } from '../engine/tiles.ts'
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Walkable, Box, Ladder } from '../engine/collide.ts'
 
@@ -255,11 +256,21 @@ export function sandbagGeometry(): THREE.BufferGeometry {
 }
 
 /** Far-away sandbag: a plain squashed box (12 triangles), same size and colour attribute. */
-export function sandbagFarGeometry(): THREE.BufferGeometry {
+/** The plain box drawn for distant bags. `hide` leaves out faces that can't be seen in a wall of bags: 'bottom'
+ *  (it sits on the bag below or the mud: 10 triangles, not 12), or 'ends' (also the short ends, which touch the
+ *  next bag: top and the two long sides, 6 triangles, for bags deep in the fog). */
+export function sandbagFarGeometry(hide: 'none' | 'bottom' | 'ends' = 'none'): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(0.6, 0.13, 0.3)
   const n = g.getAttribute('position').count
   const col = new Float32Array(n * 3).fill(0.85)
   g.setAttribute('color', new THREE.BufferAttribute(col, 3))
+  if (hide !== 'none') {
+    // BoxGeometry's faces come in the order +x, -x, +y, -y, +z, -z, two triangles each
+    const keep = hide === 'bottom' ? [0, 1, 2, 4, 5] : [2, 4, 5]
+    const idx = g.getIndex()!.array
+    g.setIndex(keep.flatMap((f) => Array.from(idx.slice(f * 6, f * 6 + 6))))
+    g.clearGroups()
+  }
   return worldUV(g, 4)
 }
 
@@ -348,7 +359,14 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   // (the near piece reaches just past the support trench, so it can hold that trench's hole)
   const back = new THREE.Mesh(groundGeo(T.back, 44, false, 0, [...NET_RECTS, stairCut()]), M.mud)
   const backFar = new THREE.Mesh(groundGeo(42, 160, true, 0.04), M.mud)
-  for (const g of [front, frontFar, back, backFar]) { g.receiveShadow = true; g.name = 'ground'; scene.add(g); solids.push(g) }
+  // the two near pieces (fine grid, most of the ground's triangles) are cut into 70 m strips across the line so the
+  // camera skips the ground off to the sides; the triangles are the same, only drawn in pieces (strips, not
+  // squares: the view mostly runs out across the field, and every piece is one more draw). The coarse far pieces
+  // are cheap: they stay whole.
+  for (const g of [front, frontFar, back, backFar]) {
+    g.receiveShadow = true; g.name = 'ground'
+    for (const t of g === front || g === back ? tileMesh(g, 70, 1000) : [g]) { scene.add(t); solids.push(t) }
+  }
   // ground beyond the trench ends (the trench stops at x0 / x1): fill the cut with a strip
   for (const ex of [T.x0 - 15, T.x1 + 15]) {
     const g = new THREE.PlaneGeometry(30, T.back - T.front + 0.2)
@@ -506,7 +524,8 @@ export function buildMap(scene: THREE.Scene): MapBuild {
       chunks.get(k)!.push(m)
     }
     // Each chunk is a LOD: rounded bags up close, plain boxes further out (Three.js swaps them every frame).
-    const farGeo = sandbagFarGeometry()
+    const farGeo = sandbagFarGeometry('bottom'), fogGeo = sandbagFarGeometry('ends')
+    const BAG_FOG = 35 // past this the bags are deep in the fog: top and long sides only
     const off = new THREE.Matrix4()
     for (const [key, list] of chunks) {
       const [k, band] = key.split(',').map(Number)
@@ -516,6 +535,9 @@ export function buildMap(scene: THREE.Scene): MapBuild {
       off.makeTranslation(-lod.position.x, 0, -lod.position.z)
       const near = new THREE.InstancedMesh(geo, M.burlap, list.length)
       const far = new THREE.InstancedMesh(farGeo, M.burlap, list.length)
+      const fogged = new THREE.InstancedMesh(fogGeo, M.burlap, list.length)
+      // (the same instance data as `far`: shared, not copied)
+      fogged.instanceMatrix = far.instanceMatrix
       const c = new THREE.Color()
       list.forEach((m, i) => {
         const local = off.clone().multiply(m)
@@ -526,7 +548,8 @@ export function buildMap(scene: THREE.Scene): MapBuild {
         near.setColorAt(i, c)
         far.setColorAt(i, c)
       })
-      for (const im of [near, far]) {
+      fogged.instanceColor = far.instanceColor
+      for (const im of [near, far, fogged]) {
         im.computeBoundingSphere()
         im.castShadow = false // thousands of bags: too costly to draw twice on phones
         im.receiveShadow = true
@@ -534,6 +557,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
       }
       lod.addLevel(near, 0)
       lod.addLevel(far, BAG_NEAR)
+      lod.addLevel(fogged, BAG_FOG)
       scene.add(lod)
       solids.push(near) // bullets test the detailed bags (raycasts ignore which level is showing)
     }

@@ -10,8 +10,10 @@
 // - Kit (placeKit2, public/eras/modern/scans/fl_pass2.glb, tools/terrain/kit2.py): concertina coils, screw pickets and
 //   splintered stakes across no-man's-land, slumped sandbags and timber braces in the trench. All instanced, none
 //   solid (gameplay is unchanged).
+import { tileMatrices } from '../engine/tiles.ts'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { outsideHeight, T } from './map.ts'
 import { WIRE } from './wire.ts'
 
@@ -270,19 +272,37 @@ export async function placeKit2(scene: THREE.Scene, tier: Tier, alive: () => boo
   }
   const out: THREE.InstancedMesh[] = []
   for (const [kind, list] of poses) {
-    for (const { geo, mat } of kinds.get(kind) ?? []) {
+    const pieces = kinds.get(kind) ?? []
+    // (the colour tweak runs once per piece, as it always has: pieces share their material, so this is part of
+    // the look)
+    for (const { mat } of pieces) {
       const sm = mat as THREE.MeshStandardMaterial
       sm.envMapIntensity = 0.3
       if (kind === 'p2_coil' || kind === 'p2_picket') sm.color.multiplyScalar(1.4)
       else sm.color.multiply(new THREE.Color(0x9a9088))
-      const im = new THREE.InstancedMesh(geo, sm, list.length)
-      list.forEach((m, i) => im.setMatrixAt(i, m))
-      im.instanceMatrix.needsUpdate = true
-      im.name = kind
-      im.castShadow = false
-      im.receiveShadow = kind === 'p2_slump' || kind === 'p2_brace'
-      im.computeBoundingSphere()
-      scene.add(im); out.push(im)
+    }
+    // the pieces of one kind that share a material are merged: one draw for them, not one each
+    const byMat = new Map<THREE.Material, THREE.BufferGeometry[]>()
+    for (const { geo, mat } of pieces) byMat.set(mat, [...(byMat.get(mat) ?? []), geo])
+    const parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[] = []
+    for (const [mat, geos] of byMat) {
+      const one = geos.length > 1 ? mergeGeometries(geos, false) : geos[0]
+      if (one) parts.push({ geo: one, mat })
+      else for (const geo of geos) parts.push({ geo, mat })
+    }
+    for (const { geo, mat } of parts) {
+      // the coils (the heavy ones) in 60 m squares, so the ones off to the sides and behind aren't drawn; the
+      // light kinds stay one draw each (more pieces would cost more draws than they save)
+      for (const part of kind === 'p2_coil' ? tileMatrices(list, 60) : [list]) {
+        const im = new THREE.InstancedMesh(geo, mat, part.length)
+        part.forEach((m, i) => im.setMatrixAt(i, m))
+        im.instanceMatrix.needsUpdate = true
+        im.name = kind
+        im.castShadow = false
+        im.receiveShadow = kind === 'p2_slump' || kind === 'p2_brace'
+        im.computeBoundingSphere()
+        scene.add(im); out.push(im)
+      }
     }
   }
   return out
