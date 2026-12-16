@@ -78,6 +78,37 @@ function twoBone(a: THREE.Object3D, m: THREE.Object3D, e: THREE.Object3D, target
   turnWorld(m, _q.setFromUnitVectors(h.sub(j).normalize(), end.sub(j).normalize()))
 }
 
+/** Texture caps on phones (px): colour stays sharper than the normal / ORM maps. */
+export const RIFLEMAN_TEX = { phoneColor: 1024, phoneData: 512 }
+
+/** Redraw every texture bigger than its cap at the cap (same pixels, same orientation), freeing the big source. */
+function shrinkTextures(root: THREE.Object3D): void {
+  const seen = new Set<THREE.Texture>()
+  root.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh) return
+    for (const mat of ([] as THREE.Material[]).concat(m.material)) {
+      const sm = mat as THREE.MeshStandardMaterial
+      for (const [t, cap] of [[sm.map, RIFLEMAN_TEX.phoneColor], [sm.normalMap, RIFLEMAN_TEX.phoneData], [sm.roughnessMap, RIFLEMAN_TEX.phoneData], [sm.metalnessMap, RIFLEMAN_TEX.phoneData], [sm.aoMap, RIFLEMAN_TEX.phoneData]] as [THREE.Texture | null, number][]) {
+        if (!t || seen.has(t)) continue
+        seen.add(t)
+        const src = t.image as { width: number; height: number; close?: () => void } | undefined
+        if (!src || !src.width || Math.max(src.width, src.height) <= cap) continue
+        const k = cap / Math.max(src.width, src.height)
+        const c = document.createElement('canvas')
+        c.width = Math.round(src.width * k); c.height = Math.round(src.height * k)
+        const g = c.getContext('2d')
+        if (!g) continue
+        g.imageSmoothingQuality = 'high'
+        g.drawImage(src as CanvasImageSource, 0, 0, c.width, c.height)
+        src.close?.() // an ImageBitmap: free its decoded pixels now
+        t.image = c
+        t.needsUpdate = true
+      }
+    }
+  })
+}
+
 export class Rifleman {
   readonly object = new THREE.Group()
   readonly mixer: THREE.AnimationMixer
@@ -135,10 +166,17 @@ export class Rifleman {
     this.start('Idle', 0, 1)
   }
 
-  static async load(url = RIFLEMAN_URL): Promise<Rifleman> {
+  /**
+   * `phone`: shrink his textures before they reach the GPU. The glb carries twelve 2048 px maps (~268 MB of GPU memory
+   * with mips, as much as the rest of Fogline together), which made iPhones kill the page when Play started. On a
+   * phone he is a few hundred pixels tall: colour maps go to RIFLEMAN_TEX.phoneColor, normal / ORM maps to phoneData
+   * (~33 MB in all).
+   */
+  static async load(url = RIFLEMAN_URL, phone = false): Promise<Rifleman> {
     const loader = new GLTFLoader()
     loader.setMeshoptDecoder(MeshoptDecoder)
     const g = await loader.loadAsync(url)
+    if (phone) shrinkTextures(g.scene as THREE.Group)
     return new Rifleman({ scene: g.scene as THREE.Group, animations: g.animations })
   }
 

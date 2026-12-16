@@ -245,8 +245,8 @@ export class ThirdPerson {
   private async loadRifleman(): Promise<void> {
     if (new URLSearchParams(location.search).has('norifleman')) return
     try {
-      const r = await Rifleman.load()
       const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+      const r = await Rifleman.load(undefined, coarse || settings.quality === 'low') // phones: smaller textures (GPU memory)
       r.setLOD(coarse || settings.quality === 'low' ? 1 : 0) // phones: the half-triangle level (the camera is ~2 m away)
       this.riflemanLod = r.lod
       this.riflemanHits = this.player.hits
