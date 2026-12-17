@@ -1,19 +1,38 @@
-# Swarm overhaul
+# Massive Swarm overhaul · 17 December 2026
 
-Working from cef8e35 on astra-cod-overhaul. The sandbox mounts .git read-only. Git failed to create index.lock and the approval request failed. Ordered unified patches in astra_steps preserve the changes for local commits. No push or deployment.
+Work is local to `astra-cod-overhaul` from `cef8e35`. All six original patches are committed in order. No push or deployment. See [astra_plan.md](astra_plan.md) for the design, targets and Phase 2 layout.
 
-1. Plan recorded in astra_plan.md.
-2. Mode selection now gates body loads. Swarm reuses soldier_1 and WW meshes, defers recorded music to the next wave and skips the overlay rifleman. Measurement pending.
-3. First-person Swarm entry and local T toggle, new side feed, iron sights, leather and wool surfaces, rim light and H inspect. Retains recoil, IK, reload, melee and swap state machine. Browser verification pending.
-4. Added Swarm acceleration, braking, strafe lean, bob and sprint interruption. Walking now reaches 3.8 m/s, so the slide threshold is 4 m/s. Added touch dead zone, flick response and optional ADS auto-fire. Type check and tests passed, including 30/60 Hz movement. Existing aim assist preference retained.
-5. Added four near attackers from the existing wave, tier-sized card buffers, socket highlights, wet blood, head impulse and lower particle counts. Deferred decorative scans for the other modes. The offline smoke test passed for the 14,268-triangle viewmodel, WW variants and opening count. Synthetic touch events passed at 667×375 and 844×390. Canvas and image decoding are mocked.
-6. The dedicated build uses the compact audio bank, two shared field kits and a single mode button. The normal menu retains the full effects bank. Updated weapon geometry and cuff after inspecting a CPU projection of the skinned meshes. Final visible weapon and arm geometry totals 14,476 triangles. First-person choice is session-local. Dusk uses cooler fog at 0.021/m before gloom modifiers.
+## Changes
 
-## Verification
+| Commit | Work |
+| --- | --- |
+| cf2a54e | 01-plan · Design and acceptance criteria |
+| 4291495 | 02-roster · Gate body loads, reuse the squad soldier and WW dead, skip the overlay rifleman, delay music until wave two |
+| 002d86d | 03-first-person · Default Swarm to first person with local T toggle, glove and sleeve finishes, .50 side feed, sights, rim light and H inspect. Keep IK, recoil, reload, melee and swap |
+| 9994d80 | 04-controls · Acceleration, braking, strafe lean, bob, sprint interruption, 3.8 m/s walk and 4 m/s slide threshold. Touch dead zone, flick response and optional ADS auto-fire |
+| f6d643f | 05-dead · Four near attackers drawn from wave quota, scaled crowd buffers, socket highlights, wet blood, head impulse and fewer particles |
+| 5748723 | 06-package-and-verify · Standalone build, compact audio, two field kits, offline smoke tests |
+| e7623af | Measure HTTP transfers and firing in Chrome |
+| 5fbb8f1 | Move first contact ahead of the parapet. Add a boarded post with collision, lamp and burning drum. Adjust landscape controls and coaching |
+| 822ecb2 | Restore full speed with issued gear, raise faces, lead with a helmeted soldier, darken gloves and ammo, add rubble, wet reflections and cooler dense fog |
 
-- npm run check and npm run build passed. Vite reports the large index chunk warning. npm test passed 138/138 files.
-- npm run build:swarm produced 134 files totalling 14,735,231 bytes (14.74 decimal MB, 14.05 MiB). Subtracting the 452,925-byte delayed score leaves 14,282,306 bytes. These are measured file sizes for both devices. The full multi-game dist still has 742 files and 213,095,858 bytes. The supplied 40.3 MB baseline is a browser session. No live transfer comparison has been established.
-- npm run test:swarm -- --packed passed on Node 24 with real meshopt meshes, rig, clips, gun simulation, opening wave accounting, landscape input events and view preference checks. The touch check simulates a held fire flag and a pair of touches. It does not validate DOM layout.
-- Browser verification blocked. The sandbox denied listen on Vite preview with EPERM and denied Chrome internal socket operations (setsockopt and shutdown), including when serving local files via Playwright interception. Approval requests failed for loopback preview and offline Chrome. No browser screenshots, measured network transfer or FPS. The CPU projection only checked silhouettes. Run tools/swarm-browser.cjs on a Chrome-capable host and profile a physical midrange phone and desktop before sign-off. Targets remain 30 and 60 FPS.
-- Remaining art review covers final exposure, eye placement, grip through reload and slide, close zombie readability, special silhouettes and touch layout. The first-person feed differs from the shoulder LMG. The three WW bodies share rig conventions and reuse their own embedded clips. Legacy fallback files and optional alternate rosters are excluded from the standalone build. The full build retains them. No new downloaded art. Phase 2 compound and KTX2 conversion remain planned.
-- No commits created. The repository metadata remained read-only. Local files and ordered patches contain the work. Apply patches only to a clean cef8e35 tree, in filename order.
+## Verification at 822ecb2
+
+- `npm run check`, `npm test` (138/138 files), `npm run build` and `npm run build:swarm` passed. Vite warns about the large index chunk.
+- `npm run test:swarm -- --packed` passed on the packed roster, animation clips, wave count, simulated landscape input, firing and view preferences. The visible .50 and arms total 14,476 triangles.
+- Standalone `dist-swarm` totals 14,739,728 bytes including the 452,925-byte delayed score. The full multi-game build still includes the other games. Screenshots and measurement logs are outside both builds.
+- Run `node tools/swarm-browser.cjs` with Playwright available and CHROME pointing to Chrome. Vite preview serves the standalone build over loopback. Each viewport starts with a fresh browser context at DPR 1. Capture first contact with the HUD, then hold fire through the game input for at least ten seconds. Chrome Resource Timing includes the navigation and same-origin resources through that firing sample. Transfer includes Chrome's estimated header allowance. MB is decimal. This does not measure later waves or hosting latency.
+
+| Capture and raw timings | Transfer | Encoded bodies | Frames | FPS | p95 frame | Shots | Errors |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Desktop 1280×720](shots/astra-desktop.png) · [JSON](shots/astra-desktop.json) | 13,238,875 B | 13,197,175 B | 8 | 0.78 | 2,639.5 ms | 4 | 0 |
+| [Landscape touch 844×390](shots/astra-phone.png) · [JSON](shots/astra-phone.json) | 13,238,875 B | 13,197,175 B | 24 | 2.35 | 887.6 ms | 11 | 0 |
+
+Both cold sessions recorded 139 timing entries, first person active, full carry speed and no page, console or HTTP errors. Desktop was rerun separately after the combined process stopped. The first-contact transfer is about 67% below the supplied 40.3 MB session baseline. The original measurement window and server compression may differ.
+
+## Visual review and limits
+
+Compared with the old shoulder view, the player now sees approaching faces and wet ground immediately. In the initial first-person pass the sandbag wall still obscured the lane. Moving the patrol forward opened the foreground, and raising the gaze made the nearest helmeted zombie's eyes visible. The boarded post and fire put warm light on the right against blue fog as in the reference. Landscape controls leave the reticle and nearest attacker clear, though AIM overlaps the barrel. The weapon remains Swarm's belt-fed .50 to preserve gameplay. Its receiver hides more of the trigger hand than the reference rifle. Gloves, uniforms, flame shapes and masonry remain visibly simpler than the reference. The HUD is enabled for gameplay review.
+
+- Chrome used CPU SwiftShader on both viewports. The small samples are too slow to verify 60 FPS desktop or 30 FPS mobile. Profile sustained combat on real GPUs and test simultaneous thumb gestures, reload and slide on a physical phone before sign-off.
+- The three WW bodies reuse compatible rigs with embedded clips. Consolidating those clips and converting materials to KTX2 remain open. The firing post covers the opening lane only. The rest of the Phase 2 compound remains planned.
