@@ -1,15 +1,19 @@
 {
   "stats": {
-    "fps": 0.7841599686336013,
-    "p95ms": 2639.5,
+    "fps": 0.4692368332140663,
+    "p95ms": 4744.9000000059605,
     "carrySpeed": 1,
     "firstPerson": true,
-    "shots": 4,
-    "frames": 8,
+    "shots": 3,
+    "frames": 5,
     "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
-    "transfer": 13238875
+    "transfer": 13245084,
+    "breaches": [
+      true,
+      true
+    ]
   },
-  "bytes": 13197175,
+  "bytes": 13203384,
   "requests": [
     {
       "file": "",
@@ -20,24 +24,24 @@
       "bytes": 0
     },
     {
-      "file": "assets/index-DQXnwPUD.js",
+      "file": "assets/index-COR3ND0z.js",
       "bytes": 0
-    },
-    {
-      "file": "textures/ph_planks_nor.jpg",
-      "bytes": 25841
     },
     {
       "file": "textures/ph_planks_col.jpg",
       "bytes": 111035
     },
     {
-      "file": "textures/burlap_nor.jpg",
-      "bytes": 173677
+      "file": "textures/ph_planks_nor.jpg",
+      "bytes": 25841
     },
     {
       "file": "textures/burlap_col.jpg",
       "bytes": 81304
+    },
+    {
+      "file": "textures/burlap_nor.jpg",
+      "bytes": 173677
     },
     {
       "file": "textures/ph_mud_col.jpg",
@@ -116,12 +120,12 @@
       "bytes": 2133
     },
     {
-      "file": "audio/bolt_fwd_2.mp3",
-      "bytes": 2969
-    },
-    {
       "file": "audio/bolt_fwd_1.mp3",
       "bytes": 2133
+    },
+    {
+      "file": "audio/bolt_fwd_2.mp3",
+      "bytes": 2969
     },
     {
       "file": "audio/bolt_down_1.mp3",
@@ -168,24 +172,24 @@
       "bytes": 2133
     },
     {
-      "file": "audio/shotgun_2.mp3",
-      "bytes": 24600
-    },
-    {
       "file": "audio/pump_back_2.mp3",
       "bytes": 2133
+    },
+    {
+      "file": "audio/shotgun_2.mp3",
+      "bytes": 24600
     },
     {
       "file": "audio/pump_fwd_1.mp3",
       "bytes": 2969
     },
     {
-      "file": "audio/shell_in_1.mp3",
-      "bytes": 3387
-    },
-    {
       "file": "audio/pump_fwd_2.mp3",
       "bytes": 2969
+    },
+    {
+      "file": "audio/shell_in_1.mp3",
+      "bytes": 3387
     },
     {
       "file": "audio/shell_in_2.mp3",
@@ -332,16 +336,16 @@
       "bytes": 3805
     },
     {
-      "file": "audio/shell_2.mp3",
-      "bytes": 4641
-    },
-    {
       "file": "audio/shout_1.mp3",
       "bytes": 7821
     },
     {
       "file": "audio/shout_2.mp3",
       "bytes": 6093
+    },
+    {
+      "file": "audio/shell_2.mp3",
+      "bytes": 4641
     },
     {
       "file": "audio/sdie_1.mp3",
@@ -360,12 +364,12 @@
       "bytes": 4797
     },
     {
-      "file": "audio/fire_1.mp3",
-      "bytes": 51669
-    },
-    {
       "file": "audio/flare_up_1.mp3",
       "bytes": 7605
+    },
+    {
+      "file": "audio/fire_1.mp3",
+      "bytes": 51669
     },
     {
       "file": "audio/flare_up_2.mp3",
@@ -528,24 +532,16 @@
       "bytes": 744216
     },
     {
-      "file": "models/zombie_ww_b.glb",
-      "bytes": 821308
-    },
-    {
       "file": "models/zombie_ww_a.glb",
       "bytes": 825344
     },
     {
+      "file": "models/zombie_ww_b.glb",
+      "bytes": 821308
+    },
+    {
       "file": "models/zombie_ww_c.glb",
       "bytes": 813288
-    },
-    {
-      "file": "models/zombie_ww_b.lod.glb",
-      "bytes": 211760
-    },
-    {
-      "file": "models/zombie_ww_b.far.glb",
-      "bytes": 94424
     },
     {
       "file": "models/zombie_ww_a.lod.glb",
@@ -556,6 +552,14 @@
       "bytes": 95552
     },
     {
+      "file": "models/zombie_ww_b.lod.glb",
+      "bytes": 211760
+    },
+    {
+      "file": "models/zombie_ww_b.far.glb",
+      "bytes": 94424
+    },
+    {
       "file": "models/zombie_ww_c.lod.glb",
       "bytes": 211528
     },
@@ -564,7 +568,7 @@
       "bytes": 94552
     },
     {
-      "file": "assets/mass-C3LrSGed.js",
+      "file": "assets/mass-CJD2bvVt.js",
       "bytes": 0
     }
   ],
@@ -575,9 +579,9 @@
       "transfer": 1316
     },
     {
-      "file": "/assets/index-DQXnwPUD.js",
-      "bytes": 477937,
-      "transfer": 478237
+      "file": "/assets/index-COR3ND0z.js",
+      "bytes": 484122,
+      "transfer": 484422
     },
     {
       "file": "/assets/index--3mbRySh.css",
@@ -1230,16 +1234,6 @@
       "transfer": 813588
     },
     {
-      "file": "/models/zombie_ww_b.lod.glb",
-      "bytes": 211760,
-      "transfer": 212060
-    },
-    {
-      "file": "/models/zombie_ww_b.far.glb",
-      "bytes": 94424,
-      "transfer": 94724
-    },
-    {
       "file": "/models/zombie_ww_a.lod.glb",
       "bytes": 214252,
       "transfer": 214552
@@ -1248,6 +1242,16 @@
       "file": "/models/zombie_ww_a.far.glb",
       "bytes": 95552,
       "transfer": 95852
+    },
+    {
+      "file": "/models/zombie_ww_b.lod.glb",
+      "bytes": 211760,
+      "transfer": 212060
+    },
+    {
+      "file": "/models/zombie_ww_b.far.glb",
+      "bytes": 94424,
+      "transfer": 94724
     },
     {
       "file": "/models/zombie_ww_c.lod.glb",
@@ -1260,9 +1264,9 @@
       "transfer": 94852
     },
     {
-      "file": "/assets/mass-C3LrSGed.js",
-      "bytes": 8214,
-      "transfer": 8514
+      "file": "/assets/mass-CJD2bvVt.js",
+      "bytes": 8238,
+      "transfer": 8538
     }
   ],
   "errors": []

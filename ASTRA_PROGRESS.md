@@ -1,3 +1,34 @@
+# Phase 2 · Ruined compound and first-person .50
+
+Local branch `astra-cod-overhaul`, gameplay revision `abd7915`. Nothing pushed or deployed. The Phase 1 notes below are historical. The files under `shots/astra-*` now show Phase 2.
+
+| Commit | Changes |
+| --- | --- |
+| eb154aa | Replace the pan gun conversion with a separate .50 receiver, feed cover, vented shroud detailing, walnut, two iron sights and 16 linked rounds. Shape both gloves around the grips. Generate 512² colour, normal and packed occlusion, roughness and metalness maps and a half-float night panorama for Three's PMREM. |
+| 11a05c5 | Add a roughly 24 × 32 m yard, open-ended blockhouse, two 1.6 m breaches, wire, side gaps, cover and a timber return from the communication trench. Add collision to both crowd cards and near attackers. Add wet ground, warmer practicals, embers, smoke and drifting mist. |
+| 6f44989 | Add spalling, rubble, cloth sheen, a trigger guard, collision tests and a browser ray test. |
+| abd7915 | Correct rubble placement, expose wrist hardware, add stitching and steel scratches and generate tapered flame textures. |
+
+## Verification
+
+- `npm run check`, `npm test` (139/139 files), `npm run build:swarm` and `npm run test:swarm -- --packed` passed. Vite warns about the large entry chunk. Visible .50 and arm geometry totals 28,192 triangles.
+- Standalone build totals 14,753,423 bytes including 452,925 bytes of deferred music. Procedural maps reduce transfer at the cost of client-side generation and GPU memory. No downloaded art or KTX2 runtime added.
+- The existing 64/22/14 front, flank and rear split governs the near spawn queue when support is open. Flanks now start opposite the yard gaps. The separate distant mass continues advancing on the defensive lines. The new rear return links the original zigzag to a ladder and protected above-ground passage. It reuses the existing trench cut. Navigation uses local collision sliding, so groups can still bunch at corners.
+- Unit tests cover a walker with 0.3 m radius, cleared gates, repeated damage and an approaching agent sliding around a wall. Chrome opens each gate with five ray hits after collecting network and firing samples.
+
+| Fresh Chrome session | Transfer | Encoded bodies | Frames | FPS | p95 ms | Shots | Errors | Gates cleared |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Desktop 1280×720](shots/astra-desktop.png) · [log](shots/astra-desktop.json) | 13,245,084 B | 13,203,384 B | 5 | 0.47 | 4744.9 | 3 | 0 | 2/2 |
+| [Landscape 844×390](shots/astra-phone.png) · [log](shots/astra-phone.json) | 13,245,084 B | 13,203,384 B | 16 | 1.53 | 2489.7 | 8 | 0 | 2/2 |
+
+Measured with tools/swarm-browser.cjs over Vite preview, DPR 1, empty browser contexts, first contact plus at least ten seconds holding fire. Transfer includes Chrome's header estimate. Desktop ran separately after the combined process stopped. Both reported first person and full carry speed. These small CPU SwiftShader samples do not verify 60/30 FPS, sustained-wave navigation, full rear traversal or physical touch handling.
+
+## Visual audit
+
+Compared both captures to the supplied close-up and compound references. The initial probe blew out the shroud and cartridges and the weapon obscured the approach. Lowering the weapon, reducing probe intensity and darkening the cloth and brass restored the sight line and improved contrast. A second pass exposed pale walls and gaps below sacks. Added chipped concrete, rubble and darker timber, lowered the sacks and replaced soft flame blobs with tapered tongues. Final frames show both gloves, the cuff buckle, linked belt, reflected fire and zombies through low haze. AIM still overlays the drum on the landscape capture. The grips move as shaped units with their hand targets. Fingers do not articulate individually on this gun. Repeated sack shapes, simplified hands, vent insets and undead faces remain less realistic than the reference. Verify reload, ADS and close melee in motion on hardware.
+
+---
+
 # Massive Swarm overhaul · 17 December 2026
 
 Work is local to `astra-cod-overhaul` from `cef8e35`. All six original patches are committed in order. No push or deployment. See [astra_plan.md](astra_plan.md) for the design, targets and Phase 2 layout.
