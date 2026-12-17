@@ -452,10 +452,13 @@ export class Game {
     this.post = new Post(this.stage.renderer, () => this.perf.tier)
     this.post.camera = this.stage.camera // graphics pass 2: ambient occlusion needs the world camera
     FEET.tier = () => this.perf.tier // zombie foot planting range follows quality (reactions.ts)
+    let previousView = settings.view
     onSettings((s) => {
       this.perf.setMode(s.quality)
       this.fpsEl(s.showFps)
       this.applyRain()
+      if (s.view === previousView) return
+      previousView = s.view
       if (this.mgs?.manned) this.viewLater = s.view === 'shoulder' // on a mounted gun: switch when leaving it
       else this.third?.setOn(s.view === 'shoulder')
     })
@@ -597,13 +600,14 @@ export class Game {
     this.wallet.earn(HOLD_START.payPerWave * (kit - 1), 'start')
     this.combat.hud.setPay(this.wallet.pay)
     void this.horde.warm(Math.round(this.horde.maxAlive * 0.8))
-    this.combat.hud.banner('Massive Swarm', `Wave ${n}: they're coming from every side. Mow them down with the .50, or man a heavy gun`, 5)
+    this.combat.hud.banner('Massive Swarm', `Wave ${n} · Hold the line`, 2)
   }
 
   /** Leave the title screen and start the fight. */
   private start(mode: Mode = 'hold', resume = false, startWave = 1, swarm = false): void {
     this.state.mode = mode
     this.massSwarm = mode === 'hold' && swarm
+    if (this.massSwarm) this.third.setOn(false)
     this.horde.mass = this.massSwarm
     this.combat.vm.issue('mg', this.massSwarm ? SWARM_HMG : null)
     { const t = this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high'
@@ -1657,7 +1661,13 @@ export class Game {
       this.input.releaseMouse()
     }
     // T / d-pad up: first person or over the shoulder (saved, as Settings > View; on a mounted gun it switches on leaving it)
-    if (c.view && this.state.inGame && !this.pause.isOpen) updateSettings({ view: settings.view === 'first' ? 'shoulder' : 'first' })
+    if (c.view && this.state.inGame && !this.pause.isOpen) {
+      if (!this.massSwarm) updateSettings({ view: settings.view === 'first' ? 'shoulder' : 'first' })
+      else if (this.mgs.manned) this.viewLater = !(this.viewLater ?? this.third.on)
+      else this.third.setOn(!this.third.on)
+    }
+    if (this.input.inspect && this.state.inGame && !this.third.on && !this.mgs.manned) this.combat.vm.inspect()
+    this.input.inspect = false
     // between waves or fighting: follow the horde (state.ts)
     if (this.state.inGame && this.state.mode === 'hold') this.state.go(this.horde.inBreak ? 'break' : 'playing')
     // Last Stand (Step 56): the night runs on to dawn

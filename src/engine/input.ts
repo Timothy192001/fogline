@@ -77,6 +77,7 @@ export class Input {
   private touchCrouch = false
   /** When read() last ran (ms): the prone hold counts real time, not the game's capped frame time. */
   private lastRead = 0
+  inspect = false
   private stick: { id: number; x0: number; y0: number; x: number; y: number } | null = null
   private look: { id: number; x: number; y: number } | null = null
   private touchFire = false
@@ -116,6 +117,7 @@ export class Input {
       if (e.repeat) return
       this.device = 'kb'
       this.keys.add(e.code)
+      if (e.code === 'KeyH' && !this.table.has(e.code)) this.inspect = true
       const ed = this.edge
       for (const a of this.table.get(e.code) ?? []) {
         if (a === 'jump') ed.jump = true

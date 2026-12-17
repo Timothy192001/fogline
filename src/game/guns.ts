@@ -462,6 +462,33 @@ function buildPistol(): GunModel {
 }
 
 // ------------------------------------------------------------------ light machine gun
+export function fitBelt(model: GunModel): void {
+  const M = gunMats()
+  const { pan, carry } = model.parts
+  carry.visible = false
+  pan.clear()
+  // Same attachment origin as the pan. Slide the whole assembly out to the left on reload.
+  const box = new THREE.Mesh(merge([
+    bar(0.092, 0.128, -0.075, 0.065, -0.108, -0.09),
+    bar(0.096, 0.008, -0.078, 0.068, -0.046, -0.09),
+    ...[-0.05, 0.04].map(z => bar(0.095, 0.13, z, z + 0.006, -0.108, -0.09)),
+  ]), M.grip)
+  const rounds = Array.from({length: 7}, (_, i) => {
+    const x = -0.02 - i * 0.014, y = -0.029 + 0.013 * Math.sin(i * 0.62)
+    return merge([tube(0.006, -0.023, 0.04, y, x), tube(0.005, -0.046, -0.023, y, x, 8, 0.001)])
+  })
+  pan.add(box, new THREE.Mesh(merge(rounds), M.brass))
+  const rails = merge([
+    ...[-1, 1].map(s => bar(0.005, 0.012, 0.15, 0.16, 0.047, s * 0.006)),
+    ...[-0.52,-0.36,-0.14].map(z => tube(0.037, z, z + 0.009, 0, 0, 24)),
+    bar(0.044, 0.006, -0.105, 0.135, 0.028),
+    ...Array.from({length: 9}, (_, i) => bar(0.042, 0.003, i * 0.008, i * 0.008 + 0.003, 0.032)),
+  ])
+  model.root.add(new THREE.Mesh(rails, M.worn))
+  model.sightY = 0.054
+  finish(model.root)
+}
+
 function buildMg(): GunModel {
   const M = gunMats()
   const root = new THREE.Group()
@@ -487,7 +514,7 @@ function buildMg(): GunModel {
     tube(0.008, -0.12, -0.55, -0.044, 0, 8),
     tube(0.0045, -0.2, -0.56, -0.05, -0.018, 6), tube(0.0045, -0.2, -0.56, -0.05, 0.018, 6),
     bar(0.05, 0.01, -0.18, -0.21, -0.042),
-    bend(0.03, 0.004, Math.PI, 0.036, -0.28, Math.PI, 0, 1.4),
+
     // cocking handle on the right, butt plate
     bar(0.02, 0.008, 0.03, 0.015, 0.006, 0.028),
     bar(0.042, 0.112, 0.43, 0.438, -0.05),
@@ -504,10 +531,11 @@ function buildMg(): GunModel {
     ...Array.from({ length: 12 }, (_, i) => { const g = new THREE.BoxGeometry(0.09, 0.004, 0.008); g.translate(0.055, 0.014, 0); g.rotateY((i / 12) * Math.PI * 2); return g }),
   ]), M.worn))
   pan.add(new THREE.Mesh(merge([new THREE.CylinderGeometry(0.022, 0.026, 0.036, 14), new THREE.CylinderGeometry(0.105, 0.105, 0.004, 28).translate(0, -0.012, 0)]), M.dark))
-  root.add(pan)
+  const carry = new THREE.Mesh(bend(0.03, 0.004, Math.PI, 0.036, -0.28, Math.PI, 0, 1.4), M.dark)
+  root.add(pan, carry)
   finish(root)
   return {
-    root, parts: { pan },
+    root, parts: { pan, carry },
     muzzle: new THREE.Vector3(0, 0, -0.75), ejector: new THREE.Vector3(0.025, -0.01, 0.0),
     sightY: 0.04,
     gripR: new THREE.Vector3(0, -0.06, 0.1), gripL: new THREE.Vector3(-0.02, -0.035, -0.2),

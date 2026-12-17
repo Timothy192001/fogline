@@ -8,7 +8,7 @@ import { swingCurve, BAYONET_GUNS, type MeleeId } from './rules/melee.ts'
 import { buildBayonet, buildClub, buildSpade } from './meleemodels.ts'
 import { buildModPart } from './mods.ts'
 import { MODS, MOD_ORDER, applyMods, type ModId } from './rules/mods.ts'
-import { buildGun, caseGeometry, gunMats, GUNS, shellGeometry, type GunDef, type GunId, type GunModel } from './guns.ts'
+import { fitBelt, buildGun, caseGeometry, gunMats, GUNS, shellGeometry, type GunDef, type GunId, type GunModel } from './guns.ts'
 import type { Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
 import { poseHands, reach, turnHand, type HandShape } from '../engine/hands.ts'
@@ -204,7 +204,32 @@ class FpArms {
     // each mesh is split in two, left arm and right arm, so the right can be put away while aiming
     const meshes: THREE.SkinnedMesh[] = []
     c.root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(o as THREE.SkinnedMesh) })
+    const grain = new Uint8Array(256 * 256)
+    let seed = 49
+    for (let i = 0; i < grain.length; i++) {
+      seed = Math.imul(seed, 1664525) + 1013904223 | 0
+      grain[i] = 110 + (seed >>> 25) + ((i & 1) * 15)
+    }
+    const hide = new THREE.DataTexture(grain, 256, 256, THREE.RedFormat)
+    hide.wrapS = hide.wrapT = THREE.RepeatWrapping
+    hide.repeat.set(4, 4)
+    hide.generateMipmaps = true
+    hide.minFilter = THREE.LinearMipMapLinearFilter
+    hide.magFilter = THREE.LinearFilter
+    hide.needsUpdate = true
     for (const m of meshes) {
+      const material = m.material as THREE.MeshStandardMaterial
+      if (/fire_hand/.test(material.name)) {
+        // Keep the articulated knuckles, replace skin and nails with worn leather.
+        m.material = new THREE.MeshStandardMaterial({name: material.name, color: 0x705741,
+          roughness: 0.59, bumpMap: hide, bumpScale: 0.00035})
+      } else if (/fabric/.test(material.name)) {
+        const sleeve = material.clone()
+        m.material = sleeve
+        sleeve.color.setHex(0x928967)
+        sleeve.bumpMap = hide
+        sleeve.bumpScale = 0.0006
+      }
       const gl = armsOnly(m, 'l'), gr = armsOnly(m, 'r')
       if (gr) { const r = m.clone(); r.geometry = gr; m.parent!.add(r); this.right.push(r) }
       if (gl) m.geometry = gl
@@ -394,6 +419,11 @@ export class ViewModel {
   private ky = 0
   // turning parts ease to where the last shot left them
   private cylTo = 0
+  private belt = false
+  private inspectT = 0
+  inspect(): void {
+    if (!this.busy && !this.aiming && !this.sprinting) this.inspectT = 1.4
+  }
   private panTo = 0
   /** Counts the third-person body watches: shots fired, cases thrown (and the last one's kind). */
   shots = 0
@@ -500,6 +530,13 @@ export class ViewModel {
     const h = this.guns.get(id)!
     const d = def ?? GUNS[id]
     if (h.base === d) return
+    if (id === 'mg' && def && !this.belt) {
+      this.belt = true
+      fitBelt(h.model)
+      const rim = new THREE.DirectionalLight(0xc6ddff, 2.1)
+      rim.position.set(-2, 3, -1)
+      this.scene.add(rim)
+    }
     h.base = h.plain = d
     h.def = applyMods(d, h.mods)
     h.ammo = h.def.mag
@@ -731,6 +768,7 @@ export class ViewModel {
   jam(): void { this.jams.add(this.held.def.id) }
 
   trigger(pressed: boolean, held: boolean): void {
+    if (pressed || held) this.inspectT = 0
     const d = this.held.def
     // a shotgun being loaded a shell at a time can fire as soon as there's one in it
     if (this.state === 'reload' && d.id === 'shotgun' && pressed && this.held.ammo > 0) { this.endShellLoad(); this.state = 'ready'; this.cooldown = 0 }
@@ -888,7 +926,7 @@ export class ViewModel {
 
     // aiming / sprinting blends
     const canAds = this.aiming && this.state !== 'reload' && this.state !== 'lower' && this.state !== 'raise' && !this.sprinting
-    this.adsK += ((canAds ? 1 : 0) - this.adsK) * Math.min(1, dt * (h.def.hold === 'one' ? 14 : 11))
+    this.adsK += ((canAds ? 1 : 0) - this.adsK) * (1 - Math.exp(-dt * (h.def.hold === 'one' ? 14 : 12)))
     this.sprintK += ((this.sprinting && this.state !== 'reload' ? 1 : 0) - this.sprintK) * Math.min(1, dt * 8)
     // sway lags behind the look direction
     this.sway.x += (THREE.MathUtils.clamp(-lookYaw * 1.5, -0.06, 0.06) * this.swayMul - this.sway.x) * Math.min(1, dt * 10)
@@ -909,16 +947,33 @@ export class ViewModel {
       const lock = h.def.hold === 'one' && h.ammo === 0 && this.state !== 'reload'
       this.slideK = lock ? Math.max(this.slideK, 1) : this.slideK * Math.exp(-dt * 30)
     }
-    if (P.pan) P.pan.rotation.y += (this.panTo - P.pan.rotation.y) * Math.min(1, dt * 25)
+    if (P.pan && !this.belt) P.pan.rotation.y += (this.panTo - P.pan.rotation.y) * Math.min(1, dt * 25)
 
     // ---- base placement: hip <-> sights
     const hip = this.v.fromArray(HOLD[id].hip)
     const sights = this.v2.set(0, -model.sightY, HOLD[id].sightZ)
+    if (this.belt && id === 'mg') {
+      hip.set(0.115, -0.094, -0.29)
+      sights.z = -0.235
+    }
     const a = this.adsK
     const pos = hip.lerp(sights, a)
     // at the hip the gun is canted over a little and turned in, so you see its right side and the bolt
     const cant = HOLD[id].cant ?? [0, 0]
     const rot = new THREE.Euler(0, (1 - a) * (0.06 + cant[0]), cant[1] * (1 - a), 'YXZ')
+    if (this.belt && id === 'mg') {
+      rot.y += 0.076 * (1 - a)
+      rot.z -= 0.105 * (1 - a)
+    }
+    if (this.busy || this.aiming || this.sprinting || this.bashT >= 0) this.inspectT = 0
+    if (this.inspectT > 0) {
+      this.inspectT = Math.max(0, this.inspectT - dt)
+      const lift = Math.sin(Math.PI * this.inspectT / 1.4) ** 2
+      rot.z -= lift * 0.68
+      rot.y += lift * 0.42
+      pos.y += lift * 0.044
+      pos.z -= lift * 0.05
+    }
     // breathing + walking bob (much less when aiming)
     const bobK = (1 - a * 0.85) * this.moving
     pos.x += Math.sin(this.stride * Math.PI) * 0.012 * bobK + this.sway.x * (1 - a * 0.7)
@@ -952,7 +1007,7 @@ export class ViewModel {
     pos.x += Math.sin(this.time * 2.3) * 0.006 * this.winded
     pos.y += Math.sin(this.time * 4.6) * 0.007 * this.winded
     // sprint: gun down and across
-    pos.x -= this.sprintK * 0.05; pos.y -= this.sprintK * 0.06
+    pos.x -= this.sprintK * 0.05; pos.y -= this.sprintK * 0.055
     rot.y += this.sprintK * 0.6; rot.x -= this.sprintK * 0.35; rot.z += this.sprintK * 0.3
     // recoil: kick back and muzzle up
     pos.z += this.kz * (1 - a * 0.4)
@@ -1301,9 +1356,9 @@ export class ViewModel {
     rot.z += tilt * 0.35
     rot.x += tilt * 0.15
     const off = seg(t, 0.4, 0.9) - seg(t, total - 1.2, total - 0.6)
-    P.pan.position.set(-off * 0.25, 0.04 + off * 0.2, 0)
+    P.pan.position.set(-off * 0.25, 0.04 + off * (this.belt ? -0.24 : 0.2), 0)
     P.pan.visible = !(t > 0.9 && t < total - 1.2)
-    handL.copy(h.model.gripL).lerp(P.pan.position.clone().add(new THREE.Vector3(-0.1, 0.02, 0)), Math.max(seg(t, 0.3, 0.5) - seg(t, total - 0.5, total - 0.2), 0))
+    handL.copy(h.model.gripL).lerp(P.pan.position.clone().add(new THREE.Vector3(-0.1, this.belt ? -0.1 : 0.02, 0)), Math.max(seg(t, 0.3, 0.5) - seg(t, total - 0.5, total - 0.2), 0))
     this.cue(t, 0.5, 'bolt_back')
     this.cue(t, total - 0.8, 'clip')
     if (t >= total - 0.8 && t - this.lastDt < total - 0.8) {
