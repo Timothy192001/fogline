@@ -155,6 +155,14 @@ export class Horde {
   }
 
   private async make(kind: ZombieKind, id: string): Promise<Zombie> {
+    // Keep the AI kind, damage and gait independent of the shared visual roster.
+    if (this.mass) {
+      const variants = await wwAvailable()
+      if (variants.length && !variants.includes(id)) {
+        const slot = kind === 'tank' ? 0 : kind === 'runner' ? 2 : 1
+        id = variants[slot % variants.length]
+      }
+    }
     const z = await Zombie.load(id, kind)
     z.alive = false
     z.deadT = 999

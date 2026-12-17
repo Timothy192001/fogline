@@ -938,8 +938,9 @@ type Bank = {
 }
 
 /** Register every code-made sound with the audio manager, and the recordings that replace them. */
-export function defineAll(audio: Bank): void {
+export function defineAll(audio: Bank, deferMusic = false): void {
   for (const [name, make] of Object.entries(SFX)) audio.define(name, make)
   audio.offload?.(Object.keys(SFX)) // made in a worker (sfxworker.ts), off the main thread
-  audio.useFiles?.(RECORDED, LOOPS)
+  const { music, ...effects } = RECORDED
+  audio.useFiles?.(deferMusic ? effects : { ...effects, music }, LOOPS)
 }

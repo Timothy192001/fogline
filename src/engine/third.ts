@@ -206,7 +206,7 @@ export class ThirdPerson {
   constructor(private scene: THREE.Scene, private world: Walkable, private player: FpsPlayer) {}
 
   /** Loads even in first person (hidden), so setOn(true) can switch to it later. */
-  async load(url = 'models/eb_soldier.json'): Promise<void> {
+  async load(url = 'models/eb_soldier.json', lean = false): Promise<void> {
     this.modelUrl = url
     const c = await loadCharacter(url, { lod: false })
     dress(c, c.meta.gear ?? {}); this.onDressed?.(c)
@@ -218,7 +218,7 @@ export class ThirdPerson {
     this.fx = new GunFx(this.scene)
     // the first-person arms: the Elemental Bastions captain's hands (finger bones, nails, knuckles) in
     // khaki wool sleeves (tools/forge/fp_arms.mjs); a copy of this soldier if they don't load
-    void loadCharacter('models/fp_arms.json', { lod: false }).catch(() => loadCharacter(url, { lod: false })).then((a) => { setDetail(a, 'high'); this.gunState?.useArms(a) }).catch(() => {})
+    const arms = loadCharacter('models/fp_arms.json', { lod: false }).catch(() => loadCharacter(url, { lod: false })).then((a) => { setDetail(a, 'high'); this.gunState?.useArms(a) }).catch(() => {})
     for (const id of Object.keys(GUNS) as GunId[]) {
       const g = buildGun(id)
       if (g.parts.clip) g.parts.clip.visible = GUNS[id].feed !== 'clip' // the rifle's stripper clip only shows while reloading
@@ -232,7 +232,8 @@ export class ThirdPerson {
       this.guns.set(id, g)
     }
     this.showBody() // hidden if the game starts in first person
-    void this.loadRifleman()
+    if (!lean) void this.loadRifleman()
+    await arms
   }
 
   /**

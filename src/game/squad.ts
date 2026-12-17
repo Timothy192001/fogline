@@ -294,7 +294,7 @@ export class Squad {
   }
 
   /** Load the line: 24 soldiers along the fire step, leaving a gap round the player at x = 0. */
-  async load(count = SQUAD.men): Promise<void> {
+  async load(count = SQUAD.men, lean = false): Promise<void> {
     const xs: number[] = []
     // a little more crowded near the middle, gaps by the ladders
     for (let i = 0; i < count; i++) {
@@ -305,7 +305,7 @@ export class Squad {
       xs.push(THREE.MathUtils.clamp(x, T.x0 + 1, T.x1 - 1))
     }
     await Promise.all(xs.map(async (x, i) => {
-      const c = await loadCharacter(`./models/${MODELS[i % MODELS.length]}.json`, { lod: true })
+      const c = await loadCharacter(lean ? 'models/soldier_1.json' : `./models/${MODELS[i % MODELS.length]}.json`, { lod: true })
       const s = new Soldier(c, NAMES[i % NAMES.length], new THREE.Vector3(x, T.step, STEP_Z))
       this.scene.add(c.root)
       this.men.push(s)

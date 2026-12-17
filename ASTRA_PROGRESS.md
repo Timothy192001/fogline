@@ -1,0 +1,6 @@
+# Swarm overhaul
+
+Working from cef8e35 on astra-cod-overhaul. The sandbox mounts .git read-only. Git failed to create index.lock and the approval request failed. Ordered unified patches in astra_steps preserve the changes for local commits. No push or deployment.
+
+1. Plan recorded in astra_plan.md.
+2. Mode selection now gates body loads. Swarm reuses soldier_1 and WW meshes, defers recorded music to the next wave and skips the overlay rifleman. Measurement pending.

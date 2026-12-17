@@ -33,7 +33,7 @@ import type { Walkable } from '../engine/collide.ts'
 import { buildMap, T, outsideHeight, groundAt, type MapBuild } from './map.ts'
 import { Atmosphere } from './atmosphere.ts'
 import { Fires } from './fires.ts'
-import { defineAll } from '../engine/sfx.ts'
+import { defineAll, RECORDED, LOOPS } from '../engine/sfx.ts'
 import { warmShaders } from '../engine/warm.ts'
 import { Combat } from './combat.ts'
 import { Horde, type Defender } from './waves.ts'
@@ -1335,7 +1335,7 @@ export class Game {
     // on the fire step, just clear of the front wall (the 0.3 m body must not touch it or it can't slide)
     this.player.spawn(0, T.front + 0.33, 0)
     this.feet = new FootNoise(this.player, DEBUG ? this.stage.scene : null) // the ring only with ?debug
-    defineAll(this.audio)
+    defineAll(this.audio, true)
     this.combat = new Combat(this.stage.scene, this.stage.camera, this.audio, this.player, this.map, this.ui, this.input.touch)
     const st = this.stage
     this.combat.vm.setEnv(st.scene.environment, st.sun.position.clone().normalize(), st.sun.color, st.sun.intensity, st.hemi.color, st.hemi.groundColor, st.hemi.intensity, st.scene.environmentIntensity) // Characters: + the world's env strength
@@ -1407,7 +1407,7 @@ export class Game {
     loads.push(this.audio.prefetch(['music'])) // Sound chat: recordings download on the title screen (music may finish after Play)
     this.third.onDressed = (ch) => this.medalKeeper.dressed(ch); this.medalKeeper.body = () => this.third.c; this.medalKeeper.apply() // Step 86
     this.medalKeeper.onMedal = (m, u) => { this.combat.hud.callout('Medal', `${m.name}. Unlocked: ${u} (Records on the title screen)`); this.audio.play('paper', { volume: 0.8, group: 'effects' }) }
-    loads.push(this.third.load()); this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
+    this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
     this.horde = new Horde(st.scene, this.combat.gore)
     this.horde.warmLook = (root) => void warmShaders(st.renderer, root, st.camera, st.scene)
     this.horde.defences = (x, z) => (this.defences.length ? defSteer(this.defences, x, z) : [0, 1]) // Step 80
@@ -1455,6 +1455,7 @@ export class Game {
     this.horde.defenders = [this.me]
     this.horde.onEvent = (e) => {
       if (e.type === 'wave') {
+        if (this.massSwarm && e.n === this.startWave + 1) this.audio.useFiles({ music: RECORDED.music }, LOOPS)
         // what things looked like at the start of the wave, for the report at the end of it
         const st0 = this.combat.stats
         this.waveStart = { kills: st0.kills, heads: st0.headshots, line: this.horde.killed, men: this.squad.men.filter((m) => m.alive).length, pay: this.wallet.earned }
@@ -1484,7 +1485,7 @@ export class Game {
         }
       }
     }
-    loads.push(this.horde.preload())
+
     this.sound = new Soundscape(this.audio, this.stage.scene) // Sound chat: the scene, for the shell flashes
     this.squad = new Squad(st.scene, this.audio, this.combat.puffs, this.combat.gore)
     this.squad.onCallout = (c) => { this.combat.hud.callout(c.who, c.text); this.sound.shout(c.who) }
@@ -1492,7 +1493,7 @@ export class Game {
     this.squad.lanterns = this.map.lanterns
     this.squad.onTurn = (at, name) => { this.horde.rise('shambler', at.x, at.z); bus.emit('manTurned', { name }) } // Step 78
     this.sound.fires = this.fires.spots; this.sound.flare = this.atmo.flareLight; this.atmo.onFlare = (x, z, y) => this.sound.flareUp(x, z, y)
-    loads.push(this.squad.load().then(() => {
+    const loadSquad = (lean: boolean) => this.squad.load(undefined, lean).then(() => {
       this.horde.defenders.push(...this.squad.men)
       // Step 52: a fallen man's gas mask
       this.squad.men.forEach((m, i) => this.interact.add({
@@ -1501,7 +1502,24 @@ export class Game {
         label: () => 'take his gas mask',
         use: () => { this.hasMask = true; this.audio.play('paper', { volume: 0.7, group: 'effects' }); return 'Gas mask: you put it on when the gas comes' },
       }))
-    }))
+    })
+    // Wait for the mode before requesting bodies. Unlock audio in the click gesture.
+    const prepare = async (mode: Mode, resume = false, wave = 1, swarm = false) => {
+      this.horde.mass = swarm
+      if (!swarm) this.audio.useFiles({ music: RECORDED.music }, LOOPS)
+      this.audio.start()
+      const panel = document.createElement('div')
+      panel.className = 'overlay title'
+      panel.textContent = 'Manning the line…'
+      this.ui.append(panel)
+      const ready = await Promise.allSettled([
+        this.third.load(swarm ? 'models/soldier_1.json' : undefined, swarm),
+        this.horde.preload(), loadSquad(swarm),
+      ])
+      for (const result of ready) if (result.status === 'rejected') console.warn('Character load', result.reason)
+      panel.remove()
+      this.start(mode, resume, wave, swarm)
+    }
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.fpsEl(settings.showFps)
     this.stage.renderer.info.autoReset = false
@@ -1509,14 +1527,14 @@ export class Game {
     const best = gameSave().data.best
     const qMode = modeFromQuery(location.search)
     const savedCampaign = this.campaignStore.load()
-    if (qMode === 'stand') void Promise.allSettled(loads).then(() => this.start('stand', true)) // ?mode=stand: the saved campaign, or a new one (once the squad is in)
-    else if (new URLSearchParams(location.search).has('test') || qMode) this.start('hold', false, Number(new URLSearchParams(location.search).get('wave')) || 1, new URLSearchParams(location.search).has('swarm')) // &wave=14: a late start; &swarm: Massive Swarm
+    if (qMode === 'stand') void prepare('stand', true) // ?mode=stand: the saved campaign, or a new one (once the squad is in)
+    else if (new URLSearchParams(location.search).has('test') || qMode) void prepare('hold', false, Number(new URLSearchParams(location.search).get('wave')) || 1, new URLSearchParams(location.search).has('swarm')) // &wave=14: a late start; &swarm: Massive Swarm
     else {
       // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
       // difference between starting a game and standing alone in an empty trench
       const menu = makeMainMenu(this.ui, {
-        onPlay: (m, opts) => this.start(m, false, opts?.startWave ?? 1, !!opts?.swarm), best, touch: this.input.touch, onTipsAgain: replayTips,
-        onContinue: savedCampaign ? () => this.start('stand', true) : undefined,
+        onPlay: (m, opts) => void prepare(m, false, opts?.startWave ?? 1, !!opts?.swarm), best, touch: this.input.touch, onTipsAgain: replayTips,
+        onContinue: savedCampaign ? () => void prepare('stand', true) : undefined,
         continueLabel: savedCampaign ? `Continue · Last Stand, night ${savedCampaign.night}` : undefined,
         onMode: (id) => location.assign(`?mode=${id}`), // Blighthold: mode card
         genreCards: visibleModes(genreFlags(location.search)), // genre plan A1 (lane): ready genre modes
