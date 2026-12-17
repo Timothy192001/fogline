@@ -160,6 +160,11 @@ export function patrolKit(m:GunModel){
     add(trim,new T.CylinderGeometry(2,2,2,8).rotateZ(1.571),-47,y,z)
   }
   for(let i=0;i<60;i++) box(trim,[-36.6,39+Math.sin(i)*1.4,-117+i*4.6],[.85,.6,1+i%6])
+  for(let i=0;i<36;i++){
+    const z=-110+(i*53)%253
+    const yy=-18+(i*23)%26
+    add(trim,new T.BoxGeometry(.34,.28,2+i%11).rotateX(i*.42),-43,yy,z)
+  }
   for(const y of [-26,10]) box(trim,[-42,y,18],[1,.7,265])
   for(const x of [-21,21])tube(steel,x,0,184,7,6,7,6)
   tube(black,0,0,184,14,3)
@@ -201,18 +206,26 @@ export function patrolKit(m:GunModel){
       const a=i*Math.PI/21
       sleeve(wool,new T.BoxGeometry(6,1.2,2).translate(0,0,y===68?64:67).rotateY(a),y)
     }
-    for(const y of [65,97])sleeve(trim,new T.BoxGeometry(37,4,5).translate(0,0,68).rotateY(-1.8),y)
-    for(const x of [-16,16])sleeve(trim,new T.BoxGeometry(4,34,5).translate(x,0,68).rotateY(-1.8),81)
+    for(const y of [65,97])sleeve(trim,new T.BoxGeometry(37,4,5).translate(0,0,68).rotateY(left?1.22:-1.8),y)
+    for(const x of [-16,16])sleeve(trim,new T.BoxGeometry(4,34,5).translate(x,0,68).rotateY(left?1.22:-1.8),81)
+    sleeve(trim,new T.BoxGeometry(4,28,5).translate(0,0,69).rotateY(left?1.22:-1.8),81)
     if(left){
       pad(leather,[-14,-67,-329],[50,30,62])
       pad(leather,[-38,-41,-332],[19,29,58],-.33)
       pad(leather,[-40,-24,-363],[16,19,34],-.38)
       for(let i=0;i<4;i++)pad(leather,[33,-43,-366+i*23],[16,38,13],.18)
-      for(let i=0;i<11;i++)box(wool,[-57,-43,-363+i*6],[1,1,3])
+      for(let i=0;i<15;i++){
+        const a=i*.106-.76
+        box(wool,[-38-19*Math.cos(a),-41+18*Math.sin(a),-332+55*Math.sin(a)],[1.2,1.4,3])
+      }
     }else{
       pad(leather,[26,-83,136],[41,44,40])
       for(let i=0;i<4;i++)pad(leather,[-6,-55-i*19,106],[34,15,24],-.16)
       pad(leather,[-24,-63,135],[21,22,46],.22)
+      for(let f=0;f<4;f++)for(let j=0;j<12;j++){
+        const a=j*.18-.98
+        box(wool,[-6-34*Math.cos(a),-57-f*19,106+24*Math.sin(a)],[1.2,1,2.6])
+      }
       for(let j=0;j<12;j++){
         const a=j*.16-.8
         box(wool,[-24+20*Math.sin(a),-71,135+42*Math.cos(a)],[2,1,2])

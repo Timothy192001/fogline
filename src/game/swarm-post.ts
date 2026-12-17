@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { outsideHeight, type MapBuild } from './map.ts'
 import {finish} from "./patrol-kit.ts"
 import type {Yard} from "./yard.ts"
-import { flameTexture, smokeTexture } from './fires.ts'
+import { smokeTexture } from './fires.ts'
 
 export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D[],yard:Yard) {
   const stone=finish('concrete',0x6d675d,.86)
@@ -112,7 +112,7 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
       const g=new THREE.DodecahedronGeometry(r).scale(1.45,.88,1).rotateY(rand()*4)
       // Keep the shared stone batch indexed like the wall boxes.
       g.setIndex(Array.from({length:g.attributes.position.count},(_,k)=>k))
-      add(stone,g,xx,outsideHeight(xx,zz)+.1*(1-f),zz)
+      add(stone,g.translate(xx,outsideHeight(xx,zz)+.1*(1-f),zz))
     }
   }
   const lamp = new THREE.Vector3(3.34,2.54,-8.97)
@@ -156,7 +156,18 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
   const light=new THREE.PointLight(0xff9d52,10,7,2)
   light.position.set(x,y+1.22,z)
   scene.add(light)
-  const tex=flameTexture()
+  // Feathered taper with a ragged windward edge. Each tongue rolls independently.
+  const fire=new Uint8Array(64*128*4)
+  for(let j=0;j<128;j++)for(let i=0;i<64;i++){
+    const t=j/128
+    const u=i/32-1+t*(.19*Math.sin(t*15)+.11*Math.sin(t*32))
+    const width=.84*(1-t)**.74*(1+.14*Math.sin(26*t+u*6))
+    const alpha=THREE.MathUtils.smoothstep(width-Math.abs(u),-.04,.21)
+    fire.set([255,255-110*t,190-164*t,220*alpha*Math.min(1,(1-t)*5)],(64*j+i)*4)
+  }
+  const tex=new THREE.DataTexture(fire,64,128)
+  tex.magFilter=THREE.LinearFilter
+  tex.needsUpdate=true
   const tongues=Array.from({length:12},(_,i)=>{
     const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,blending:THREE.AdditiveBlending,depthWrite:false,color:i%2?0xff6515:0xffc16d}))
     sprite.position.set(x+0.19*Math.sin(i*4),y+1.1,z+0.13*Math.cos(i*4))
@@ -183,9 +194,9 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     p.needsUpdate=true
     light.intensity=11+1.6*Math.sin(t*14)+Math.sin(t*31)
     tongues.forEach((s,i)=>{
-      const h=0.7+0.21*Math.sin(t*13+i*2)+0.15*Math.sin(t*23+i)
-      s.scale.set(0.12+i%3*.024,h,1)
-      s.position.y=y+0.88+h*.36
+      const h=0.53+0.21*Math.sin(t*13+i*2)+0.15*Math.sin(t*23+i)
+      s.scale.set(0.105+i%3*.026,h,1)
+      s.position.y=y+0.88+h*.42
       s.material.rotation=Math.sin(t*7+i)*0.26
     })
   }
