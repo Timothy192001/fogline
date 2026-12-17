@@ -5,7 +5,7 @@
 // start, crawlers from wave 2, runners from wave 3, tanks on waves 5, 10, 15... A short break between
 // waves (ammo topped up, the fog creeps thicker). Zombies are pooled: made once, reused forever.
 import * as THREE from 'three'
-import { POST } from './swarm-post.ts'
+import type { Yard } from "./yard.ts"
 import { PACKS, packSize, slotAt, followPace } from './rules/packs.ts'
 import { SIGHT, HEARING, canSee, heardStrength, fadedStrength, louder, heardRadius } from './rules/perception.ts'
 import { Zombie, type ZombieKind } from './zombie.ts'
@@ -92,6 +92,7 @@ export class Horde {
   maxAlive = 22
   /** Massive Swarm (rules/swarm.ts): hundreds a wave, from the front, the flanks and behind, all of maxAlive at once. */
   mass = false
+  yard?: Yard
   /** Massive Swarm's great push (game/mass.ts): the crowd still out there (the wave isn't over till it's gone), and
    *  `hold` stops new zombies coming while the fight is back on the reserve lines. */
   more: (() => number) | null = null
@@ -400,9 +401,9 @@ export class Horde {
     if (this.mass) {
       const from = massFrom(Math.random(), !!this.limits?.isOpen('support'))
       if (from === 'flank') {
-        // out of the fog at the ends of the line, close in: over the ends and down the trench at you
-        const side = Math.random() < 0.5 ? -1 : 1, fx = side * (T.x1 - 4 - Math.random() * 16)
-        this.put(z, fx, -6 - Math.random() * 30, 0)
+        // enter opposite the two gaps in the yard perimeter
+        const side = Math.random() < 0.5 ? -1 : 1, fx = side * (15 + Math.random() * 6)
+        this.put(z, fx, -14.65 + Math.random() * 3, -side * Math.PI / 2)
         return
       }
       if (from === 'behind') {
@@ -524,12 +525,9 @@ export class Horde {
       if (!z.c.root.visible) continue
       if (z.alive) this.think(z, dt, sep[si++], sep)
       if (z.kind === 'gasbag' && !this.burst.has(z)) this.gasbag(z)
-      if (this.mass && z.alive && z.pos.z > POST.minZ - 3 && z.pos.z < POST.minZ - 0.2 &&
-          z.pos.x > POST.minX - 0.35 && z.pos.x < POST.maxX + 0.35 && z.steerZ > 0) {
-        z.steerX = z.pos.x < (POST.minX + POST.maxX) / 2 ? -1 : 1
-        z.steerZ = 0.1
-      }
+      const px=z.pos.x, pz=z.pos.z
       z.update(dt, cam)
+      if(this.mass && z.alive) this.yard?.slide(z.pos,px,pz)
       if (!z.alive) {
         if (this.tracked.delete(z)) { this.left--; this.killed++; this.onEvent?.({ type: 'kill', z }) }
         if (z.deadT > 1.2 && z.deadT - dt <= 1.2) this.gore.bloodPool(z.pos.x, z.pos.z)

@@ -185,7 +185,7 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
           // pallor: toward a grey-green (dead) or simply paler (cold, living)
           vec3 lfPale = ${kind === 'dead' ? 'lfG * uDeadTint' : 'vec3(lfG * 1.04, lfG, lfG * 0.98)'};
           diffuseColor.rgb = mix(diffuseColor.rgb, lfPale, uPallor);
-          ${kind === 'dead' ? 'diffuseColor.rgb *= 1.0 - 0.35 * smoothstep(0.55, 0.85, lfN); // mottling, livid blotches' : ''}
+          ${kind === 'dead' ? 'diffuseColor.rgb *= 1.0 - 0.62 * smoothstep(0.42, 0.78, lfN); // mottling, livid blotches' : ''}
           diffuseColor.rgb *= 1.0 - 0.3 * uDirt * smoothstep(0.5, 0.8, lf_n(vLfBind * 7.0 + uSeed + 4.0)); // grime
           // Realism Stage 11: short back and sides under the helmet (the hair mesh is hidden there): head-relative
           // position in head heights; the hairline runs from the nape up behind the ears to the temples
@@ -208,7 +208,7 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
           // faded cloth: less colour, a touch lighter, in patches
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lfG) * 1.12, uFade * (0.55 + 0.45 * lfN));
           diffuseColor.rgb *= 1.0 - 0.25 * uDirt * smoothstep(0.45, 0.8, lf_n(vLfBind * 5.0 + uSeed + 9.0));
-          ${kind === 'dead' ? `// rags (Holdfast): filthier, and torn through in small ragged holes (the garment's dark inside shows)
+          ${kind === 'dead' ? `diffuseColor.rgb *= vec3(0.85,0.73,0.68) * (0.58+0.56*lf_n(vLfBind*58.0)); // rags (Holdfast): filthier, and torn through in small ragged holes (the garment's dark inside shows)
           diffuseColor.rgb *= 1.0 - 0.35 * uDeadRags * smoothstep(0.3, 0.75, lf_n(vLfBind * 3.0 + uSeed + 13.0));
           if (uDeadRags > 0.5 && lf_n(vLfBind * 19.0 + uSeed + 21.0) * 0.7 + lf_n(vLfBind * 57.0 + uSeed) * 0.3 > 0.76) discard;` : ''}
           // old blood soaked in from the collar down the chest, plus a few splashes anywhere (uBlood is 0 on the living)
@@ -219,7 +219,7 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
               + smoothstep(0.8, 0.86, lf_n(vLfBind * 6.0 + uSeed + 5.0)) * 0.8;
           lfB = clamp(lfB * (0.4 + 0.6 * uBlood) * step(0.001, uBlood), 0.0, 0.9); // none on the living
           // dried blood: near black-brown, a little red where it is thick
-          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.05, 0.025, 0.015), vec3(0.07, 0.018, 0.01), lfEdge), lfB);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.05, 0.025, 0.015), vec3(0.10, 0.009, 0.005), lfEdge), lfB);
         }`
     f = f.replace('#include <map_fragment>', '#include <map_fragment>\n' + body)
     if (part === 'outfit') {

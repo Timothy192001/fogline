@@ -971,7 +971,7 @@ export class ViewModel {
     const hip = this.v.fromArray(HOLD[id].hip)
     const sights = this.v2.set(0, -model.sightY, HOLD[id].sightZ)
     if (this.belt && id === 'mg') {
-      hip.set(0.119, -0.056, -0.485)
+      hip.set(0.112, -0.078, -0.504)
       sights.z = -0.235
     }
     const a = this.adsK
@@ -981,7 +981,7 @@ export class ViewModel {
     const rot = new THREE.Euler(0, (1 - a) * (0.06 + cant[0]), cant[1] * (1 - a), 'YXZ')
     if (this.belt && id === 'mg') {
       rot.y += 0.412 * (1 - a)
-      rot.x += 0.116 * (1 - a)
+      rot.x += 0.026 * (1 - a)
       rot.z -= 0.074 * (1 - a)
     }
     if (this.busy || this.aiming || this.sprinting || this.bashT >= 0) this.inspectT = 0

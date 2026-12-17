@@ -49,6 +49,7 @@ type Dead = Member & { y: number; dying: number; yAt: number }
 type Man = Member & { y: number; line: number; alive: boolean; dying: number }
 
 export interface MassHooks {
+  yard?: () => import("./yard.ts").Yard | undefined
   scene: THREE.Scene
   renderer: THREE.WebGLRenderer
   camera: THREE.Camera
@@ -318,7 +319,9 @@ export class MassBattle {
       if (pd2 < MASS.bite * MASS.bite) this.biteK += dt
       else if (dl > 0.05) {
         const s = Math.min(dl, d.speed * dt)
+        const oldX=d.x, oldZ=d.z
         d.x += dx / dl * s; d.z += dz / dl * s
+        if (d.z < 0) this.h.yard?.()?.slide(d,oldX,oldZ)
         const want = Math.atan2(dx, dz)
         d.heading += Math.atan2(Math.sin(want - d.heading), Math.cos(want - d.heading)) * Math.min(1, dt * 4)
       }

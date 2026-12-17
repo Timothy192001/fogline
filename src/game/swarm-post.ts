@@ -3,39 +3,92 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { outsideHeight, type MapBuild } from './map.ts'
-import { flameTexture } from './fires.ts'
+import {finish} from "./patrol-kit.ts"
+import type {Yard} from "./yard.ts"
+import { flameTexture, smokeTexture } from './fires.ts'
 
-export const POST = { minX: 3.65, maxX: 7.4, minZ: -16, maxZ: -6.4, top: 3.7 }
-
-export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D[]) {
-  const stone = new THREE.MeshStandardMaterial({ map: map.mats.mud.map, normalMap: map.mats.mud.normalMap,
-    normalScale: new THREE.Vector2(1.6,1.6), color: 0xb3bbc4, roughness: 0.86 })
+export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D[],yard:Yard) {
+  const stone=finish('concrete',0x99938a,.86)
+  const sacks=finish('wool',0x80735b,.9)
+  const planks=finish('wood',0x84593c,.72)
   const groups = new Map<THREE.Material,THREE.BufferGeometry[]>()
   function add(m: THREE.Material, g: THREE.BufferGeometry) {
     if (!groups.has(m)) groups.set(m,[])
     groups.get(m)!.push(g)
   }
-  const { planks, iron } = map.mats
+  const { iron } = map.mats
   function block(m: THREE.Material,x:number,y:number,z:number,w:number,h:number,d:number,tilt=0) {
     const g=new THREE.BoxGeometry(w,h,d)
     const uv=g.attributes.uv
     for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*(i<8?d:w)*0.75+z,uv.getY(i)*h*0.75+y)
     add(m,g.rotateX(tilt).translate(x,y,z))
   }
-  const black = new THREE.MeshBasicMaterial({color:0x07090a})
-  block(stone,5.7,0,-11.2,3.4,2,9.6)
-  block(stone,5.55,3.1,-11.2,3.7,0.82,9.6)
-  block(black,5,1.85,-11.2,1,1.72,9.5)
+  function wall(x:number,z:number,w:number,d:number,h:number,mat:THREE.Material=stone){
+    block(mat,x,h/2-.25,z,w,h+.5,d)
+    yard.wall(x,z,w,d,h)
+  }
+  // Open passage through the east blockhouse. Two windows and two shootable gates.
+  block(stone,5.8,3.08,-11.2,4,.84,9.6)
+  wall(7.45,-11.2,.44,9.6,3)
   for(let i=0;i<=4;i++){
     const z=-6.75-i*2.22
-    block(stone,5.6,1.22,z,3.8,3.4,0.72)
-    if(i===4) break
-    for(let j=0;j<3;j++) block(planks,3.97+j*0.04,1.24+j*0.46,z-1.1,0.105,0.18,2,Math.sin(i*3+j*9)*0.28)
-    block(iron,4.18,2.25,z-1.1,0.04,0.035,2.2)
+    wall(4,z,.7,.62,3)
+    if(i===4)break
+    const mid=z-1.11
+    block(iron,3.7,2.64,mid,.15,.15,1.8)
+    if(i%2===0){
+      wall(4,mid,.47,1.6,.94)
+      for(let j=0;j<3;j++)block(planks,3.81+j*.04,1.18+j*.51,mid,.1,.18,1.72,Math.sin(i+j*9)*.22)
+    }else{
+      const boards=new THREE.Mesh(mergeGeometries(Array.from({length:6},(_,j)=>
+        new THREE.BoxGeometry(.12,.26,1.78).rotateX(.14*Math.sin(j*8)).translate(3.96,.15+j*.43,mid))),planks)
+      boards.name='wood'
+      scene.add(boards)
+      hit.push(boards)
+      boards.userData.breakBoard=yard.board(mid,i===1?'south':'north',()=>{
+        scene.remove(boards)
+        hit.splice(hit.indexOf(boards),1)
+        boards.geometry.dispose()
+      })
+    }
+  }
+  // Broken perimeter. Side gaps feed the rear return along the fire step.
+  // A ladder out of the communication zigzag and a protected return to the fire trench.
+  map.walk.ladders.push({x:.56,z:14,r:.44,bottom:-1.75,top:outsideHeight(-.8,14),exitX:-.8,exitZ:14})
+  for(const z of [13.76,14.24]) block(planks,.32,-.63,z,.08,2.1,.08)
+  for(let j=0;j<7;j++)block(planks,.38,-1.46+j*.29,14,.09,.05,.52)
+  for(const x of [-5,-2.5]){
+    wall(x,7.6,.25,10.8,1.25,planks)
+    for(let i=0;i<10;i++)block(iron,x+.13,.63,3+i,.15,1.4,.16)
+  }
+  for(const x of [-8,8]){
+    map.walk.ladders.push({x,z:-.68,r:.46,bottom:-1.75,top:.65,exitX:x,exitZ:-2.12})
+    for(const dx of [-.24,.24])block(planks,x+dx,-.21,-.79,.07,1.98,.07,-.19)
+    for(let j=0;j<6;j++)block(planks,x,-1+j*.28,-.64-j*.054,.48,.05,.06)
+  }
+  for(const side of [-1,1]){
+    for(const z of [-9,-21,-30]){
+      const x=side*11.7
+      wall(x,z,.57,5.5,1.65)
+      for(let j=0;j<15;j++)add(iron,new THREE.TorusGeometry(.37,.016,3,14).rotateY(.4).translate(x,1.98,z-2.5+j*.35))
+    }
+    wall(side*7.1,-32,8.8,.65,2.7)
+    wall(side*7.6,-4.55,4.7,.42,1.3,planks)
+    for(let i=0;i<6;i++)block(iron,side*(5.5+i*.82),.74,-4.33,.12,1.6,.12)
+  }
+  for(const [x,z,w,h] of [[-6,-9,3,1.3],[-7,-16,6,3.4],[5,-21,4,2.1],[-4,-25,3,1.6],[8,-27,4,3.4]]){
+    wall(x,z,w,1,h)
+    for(let i=0;i<w*4;i++){
+      const xx=x-w/2+i*.25
+      block(stone,xx,h,z,.32,.5+.47*Math.sin(i),.96,.21*Math.cos(i))
+      block(iron,xx,h+.21,z,.034,.9,.034,.42*Math.sin(i))
+    }
+    for(let j=0;j<3;j++)for(let i=0;i<w*2-1;i++)
+      add(sacks,new THREE.SphereGeometry(1,9,6).scale(.34,.15,.26).translate(x-w/2+i*.5+.36+(j%2)*.16,h+.32+j*.23,z+.28))
   }
   for(let i=0;i<44;i++){
     const g=new THREE.SphereGeometry(1,8,5).scale(0.32,0.15,0.41)
-    add(planks,g.rotateX(Math.sin(i)*0.12).translate(4+(i%2)*0.28,3.58+(i%2)*0.19,-6.7-Math.floor(i/2)*0.42))
+    add(sacks,g.rotateX(Math.sin(i)*0.12).translate(4+(i%2)*0.28,3.58+(i%2)*0.19,-6.7-Math.floor(i/2)*0.42))
   }
   // Keep the roof and foot of the wall irregular, even at phone resolution.
   let seed = 311
@@ -68,23 +121,56 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     hit.push(mesh)
     list.forEach(g=>g.dispose())
   }
-  map.walk.boxes.push(POST,{minX:x-0.3,maxX:x+0.3,minZ:z-0.3,maxZ:z+0.3,top:y+0.88})
+  yard.wall(x,z,.6,.6,y+.88)
+  const practical=new THREE.PointLight(0xffb875,17,7)
+  practical.position.copy(lamp).x-=.29
+  scene.add(practical)
+  const smoke=smokeTexture()
+  const haze=Array.from({length:8},(_,i)=>{
+    const s=new THREE.Sprite(new THREE.SpriteMaterial({map:smoke,color:i<4?0x899bac:0x393b42,transparent:true,depthWrite:false,opacity:.26}))
+    scene.add(s)
+    return s
+  })
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:smoke,color:0xffab58,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.55}))
+  glow.position.copy(lamp).x-=.1
+  glow.scale.set(1.5,2.4,1)
+  scene.add(glow)
+  const sparks=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(120),3)),new THREE.PointsMaterial({color:0xffac46,size:.018,blending:THREE.AdditiveBlending,depthWrite:false}))
+  sparks.frustumCulled=false
+  scene.add(sparks)
   const light=new THREE.PointLight(0xff9d52,10,7,2)
   light.position.set(x,y+1.22,z)
   scene.add(light)
   const tex=flameTexture()
-  const tongues=Array.from({length:7},(_,i)=>{
+  const tongues=Array.from({length:12},(_,i)=>{
     const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,blending:THREE.AdditiveBlending,depthWrite:false,color:i%2?0xff6515:0xffc16d}))
     sprite.position.set(x+0.19*Math.sin(i*4),y+1.1,z+0.13*Math.cos(i*4))
     scene.add(sprite)
     return sprite
   })
   return (t:number)=>{
+    haze.forEach((s,i)=>{
+      const v=(t*.36+i*.25)%1
+      if(i<4){
+        s.position.set(Math.sin(t*.18+i)*4,.75,-9-i*4)
+        s.scale.set(18,3.8,1)
+      }else{
+        s.position.set(x+v*.53,y+1.32+v*2,z)
+        s.scale.setScalar(.63+v)
+        s.material.opacity=.45*Math.sin(v*Math.PI)
+      }
+    })
+    const p=sparks.geometry.attributes.position
+    for(let i=0;i<40;i++){
+      const v=(t*(.6+i%3*.2)+i*.417)%1
+      p.setXYZ(i,x+.22*Math.sin(i*3+t)+v*v*.34,y+.89+v*(.41+i%7*.19),z+.21*Math.cos(i))
+    }
+    p.needsUpdate=true
     light.intensity=11+1.6*Math.sin(t*14)+Math.sin(t*31)
     tongues.forEach((s,i)=>{
       const h=0.7+0.21*Math.sin(t*13+i*2)+0.15*Math.sin(t*23+i)
-      s.scale.set(0.32,h,1)
-      s.position.y=y+0.88+h*0.27
+      s.scale.set(0.12+i%3*.024,h,1)
+      s.position.y=y+0.88+h*.36
       s.material.rotation=Math.sin(t*7+i)*0.26
     })
   }

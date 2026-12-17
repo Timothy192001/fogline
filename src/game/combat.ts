@@ -156,6 +156,7 @@ export class Combat {
       const skip = new Set<Zombie>()
       for (let pass = 0; ; pass++) {
         const res = this.trace(o, dir, def.range, skip)
+        res.breakBoard?.(1)
         const r: ShotResult = { zombie: null, part: null, point: res.point, result: 'none' }
         if (res.boss && this.boss) { // the Mudborn: the glowing spots or the mud; Sharp Steel cuts deeper, it doesn't kill outright
           const dmg = passDamage(def, 'torso', res.t, pass) * (this.sharp ? 3 : 1)
@@ -281,7 +282,7 @@ export class Combat {
   }
 
   /** Follow a bullet: nearest of zombies, walls/props, ground. */
-  trace(o: THREE.Vector3, dir: THREE.Vector3, range: number, skip?: ReadonlySet<Zombie>): { t: number; point: THREE.Vector3; zombie?: Zombie; part?: PartId; normal?: THREE.Vector3; what?: string; boss?: { weak: boolean } } {
+  trace(o: THREE.Vector3, dir: THREE.Vector3, range: number, skip?: ReadonlySet<Zombie>): { t: number; point: THREE.Vector3; zombie?: Zombie; part?: PartId; normal?: THREE.Vector3; what?: string; breakBoard?: (damage:number)=>void; boss?: { weak: boolean } } {
     let best = Infinity
     let hitZ: Zombie | undefined, part: PartId | undefined
     let normal: THREE.Vector3 | undefined, what = ''
@@ -326,7 +327,7 @@ export class Combat {
     const bh = this.boss?.hitTest(o, dir, Math.min(best, range))
     if (bh && bh.t < best) { best = bh.t; boss = { weak: bh.weak }; hitZ = undefined; part = undefined }
     const point = o.clone().addScaledVector(dir, Math.min(best, range))
-    return { t: best, point, zombie: hitZ, part, normal, what, boss }
+    return { t: best, point, zombie: hitZ, part, normal, what, boss, breakBoard: hits[0]?.distance === best ? hits[0].object.userData.breakBoard : undefined }
   }
 
   /**

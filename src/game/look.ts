@@ -218,10 +218,10 @@ export class Look {
     m.customProgramCacheKey = () => key() + '|patrol'
     m.onBeforeCompile = (shader, renderer) => {
       previous.call(m, shader, renderer)
-      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      shader.fragmentShader = shader.fragmentShader.replace('roughnessFactor = mix(roughnessFactor, 0.07, lookP)', 'roughnessFactor = mix(0.88, 0.15, smoothstep(0.16,0.56,lookP))').replace('#include <opaque_fragment>', `
         float skyEdge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         float pools = smoothstep(0.24, 0.67, lookP) * smoothstep(0.75, 0.99, vLookN.y);
-        outgoingLight += vec3(0.14, 0.21, 0.29) * skyEdge * (0.15 + pools * 0.85);
+        outgoingLight += vec3(0.14, 0.21, 0.29) * skyEdge * (0.065 + pools * 0.85);
         #include <opaque_fragment>`)
     }
     m.needsUpdate = true

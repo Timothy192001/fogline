@@ -1,3 +1,4 @@
+import { Yard } from "./yard.ts"
 import {nightProbe} from './patrol-kit.ts'
 // Fogline: the game loop. Hold the trench against waves of the dead coming out of the fog.
 import { FLAME, Burns, inCone } from './rules/flame.ts'
@@ -594,15 +595,15 @@ export class Game {
     const n = this.startWave, kit = Math.max(n, MASS_SWARM.kitWave)
     this.horde.wave = n - 1
     this.ui.classList.add('swarm')
-    this.tickPost = buildPost(this.stage.scene, this.map, this.combat.walls)
+    this.tickPost = buildPost(this.stage.scene, this.map, this.combat.walls, this.horde.yard = new Yard(this.map.walk.boxes))
     const probe = nightProbe()
     this.stage.scene.environment = this.combat.vm.scene.environment = probe
-    this.combat.vm.scene.environmentIntensity = 1.25
+    this.combat.vm.scene.environmentIntensity = .72
     const amber = new THREE.DirectionalLight(0xff9a52, 1.6)
     amber.position.set(3,1,0)
     this.combat.vm.scene.add(amber)
     const tick = this.tickPost
-    this.tickPost = t => { tick(t); amber.intensity = 1.45 + .23*Math.sin(t*14) }
+    this.tickPost = t => { tick(t); amber.intensity = .84 + .23*Math.sin(t*14) }
     if (n === 1) {
       this.horde.breakT = 1.1
       this.player.spawn(-0.88, -3.4, 0)
@@ -616,7 +617,7 @@ export class Game {
       u.uCloudShade.value.setHex(0x192936)
       u.uFog.value.copy(this.fogBase)
       u.uBurn.value.y = 0.035
-      this.stage.hemi.color.setHex(0x93adbf)
+      this.stage.hemi.color.setHex(0x8299b0)
       this.look.patrolMud(this.map.mats.mud)
     }
     this.gates.openAll()
@@ -1385,6 +1386,7 @@ export class Game {
       player: () => this.player.pos,
       squad: () => this.squad.men.filter((m) => m.alive).map((m) => m.pos),
       hurt: (dmg) => { if (!this.over && !this.downed) this.hurt(dmg) },
+      yard: () => this.horde.yard,
       admit: (x, z) => this.horde.admit(x, z),
       absorb: () => this.horde.absorb(),
       shell: (at) => { const d = at.distanceTo(this.stage.camera.position); this.sound.strike(at, Math.max(0.3, 1 - d / 70), d, (k) => { this.player.shake(k); this.squad.blast(k) }) },
@@ -1919,7 +1921,7 @@ export class Game {
     cb.hud.tick(dt, this.hp)
     if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left + (this.massSwarm && this.mass ? this.mass.remaining() : 0), this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
-    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : this.massSwarm ? 0.065 : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
+    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : this.massSwarm ? 0.076 : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     this.look.update(dt) // graphics pass: sky clock, far guns, wet
     { const k = (1 - RUIN.dark.sky * this.ruin.darkness) * (1 + this.look.fieldFlash); this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
     this.dawn(dt)

@@ -50,7 +50,7 @@ export function finish(kind:string,color:number,rough:number,metal=0){
   const map=tex(base), packed=tex(orm)
   map.colorSpace=T.SRGBColorSpace
   const m=new T.MeshStandardMaterial({color,map,normalMap:tex(norm),roughnessMap:packed,metalnessMap:packed,metalness:1,aoMap:packed})
-  m.normalScale.setScalar(metal?.26:wool?.88:.65)
+  m.normalScale.setScalar(metal?.45:wool?.88:.65)
   cache.set(key,m)
   return m
 }
@@ -60,8 +60,8 @@ export function nightProbe(){
   const data=new Uint16Array(256*128*4)
   for(let y=0;y<128;y++)for(let x=0;x<256;x++){
     const sky=y>63?.26+.15*Math.sin(x*.18):.035
-    const key=Math.exp(-(((x-44)/32)**2+((y-91)/6)**2))*9
-    const fire=Math.exp(-(((x-121)/8)**2+((y-61)/14)**2))*5
+    const key=Math.exp(-(((x-44)/32)**2+((y-91)/6)**2))*4
+    const fire=Math.exp(-(((x-121)/8)**2+((y-61)/14)**2))*2
     const a=sky+key
     data.set([a*.65+fire,a*.81+fire*.37,a+fire*.105,1].map(T.DataUtils.toHalfFloat),4*(y*256+x))
   }
@@ -73,13 +73,13 @@ export function nightProbe(){
 }
 
 export function patrolKit(m:GunModel){
-  const steel=finish('steel',0x68696c,.4,.83), leather=finish('hide',0x755240,.59)
-  const wool=finish('wool',0x878166,.9), wood=finish('wood',0x97532c,.48)
-  const trim=new T.MeshStandardMaterial({color:0x99948b,metalness:.85,roughness:.32})
+  const steel=finish('steel',0x505156,.4,.83), leather=finish('hide',0x482f20,.59)
+  const wool=finish('wool',0x534e40,.9), wood=finish('wood',0x613118,.48)
+  const trim=new T.MeshStandardMaterial({color:0x77736e,metalness:.85,roughness:.32})
   const black=new T.MeshStandardMaterial({color:0x100f0e})
   const brass=steel.clone(), copper=steel.clone()
-  brass.color.setHex(0xc59c58)
-  copper.color.setHex(0xb76943)
+  brass.color.setHex(0x886132)
+  copper.color.setHex(0x89452b)
   const parts=new Map<T.Material,T.BufferGeometry[]>()
   type V=[number,number,number]
   function add(mat:T.Material,g:T.BufferGeometry,x:number,y:number,z:number){
@@ -184,8 +184,8 @@ export function patrolKit(m:GunModel){
       const a=i*Math.PI/21
       sleeve(wool,new T.BoxGeometry(6,1.2,2).translate(0,0,y===68?64:67).rotateY(a),y)
     }
-    for(const y of [65,97])sleeve(trim,new T.BoxGeometry(37,4,5).translate(0,0,68),y)
-    for(const x of [-16,16])sleeve(trim,new T.BoxGeometry(4,34,5).translate(x,0,68),81)
+    for(const y of [65,97])sleeve(trim,new T.BoxGeometry(37,4,5).translate(0,0,68).rotateY(-1.8),y)
+    for(const x of [-16,16])sleeve(trim,new T.BoxGeometry(4,34,5).translate(x,0,68).rotateY(-1.8),81)
     if(left){
       pad(leather,[-14,-67,-329],[50,30,62])
       pad(leather,[-38,-41,-332],[19,29,58],-.33)
@@ -194,8 +194,8 @@ export function patrolKit(m:GunModel){
       for(let i=0;i<11;i++)box(wool,[-57,-43,-363+i*6],[1,1,3])
     }else{
       pad(leather,[26,-83,136],[41,44,40])
-      for(let i=0;i<4;i++)pad(leather,[-8,-55-i*21,100],[36,13,21],-.16)
-      pad(leather,[-20,-63,141],[21,22,46],.22)
+      for(let i=0;i<4;i++)pad(leather,[-6,-55-i*19,106],[34,15,24],-.16)
+      pad(leather,[-24,-63,135],[21,22,46],.22)
     }
     const hand=m.parts[left?'support':'triggerHand']=new T.Group()
     flush(hand)
