@@ -971,7 +971,7 @@ export class ViewModel {
     const hip = this.v.fromArray(HOLD[id].hip)
     const sights = this.v2.set(0, -model.sightY, HOLD[id].sightZ)
     if (this.belt && id === 'mg') {
-      hip.set(0.163, -0.085, -0.35)
+      hip.set(0.119, -0.056, -0.485)
       sights.z = -0.235
     }
     const a = this.adsK
@@ -980,8 +980,9 @@ export class ViewModel {
     const cant = HOLD[id].cant ?? [0, 0]
     const rot = new THREE.Euler(0, (1 - a) * (0.06 + cant[0]), cant[1] * (1 - a), 'YXZ')
     if (this.belt && id === 'mg') {
-      rot.y += 0.154 * (1 - a)
-      rot.z -= 0.20 * (1 - a)
+      rot.y += 0.412 * (1 - a)
+      rot.x += 0.116 * (1 - a)
+      rot.z -= 0.074 * (1 - a)
     }
     if (this.busy || this.aiming || this.sprinting || this.bashT >= 0) this.inspectT = 0
     if (this.inspectT > 0) {
@@ -1164,6 +1165,12 @@ export class ViewModel {
       // the support hand closes round the wood
       this.arms.pose(dt, this.adsK, this.armR.hand.getWorldPosition(new THREE.Vector3()), this.armL.hand.getWorldPosition(new THREE.Vector3()), model.root,
         onR, onL, showL, h.def.hold === 'one', [!showL ? 'loose' : onL ? 'grip' : 'loose', onR ? 'trigger' : 'loose'])
+    }
+    if (this.arms) this.arms.c.root.visible = !P.support
+    if (P.support) {
+      P.support.visible = showL
+      P.support.position.copy(handL).sub(model.gripL)
+      P.triggerHand.position.copy(handR).sub(model.gripR)
     }
     const wr = this.armR.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))
     const wl = this.armL.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))

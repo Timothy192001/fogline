@@ -1,3 +1,4 @@
+import {nightProbe} from './patrol-kit.ts'
 // Fogline: the game loop. Hold the trench against waves of the dead coming out of the fog.
 import { FLAME, Burns, inCone } from './rules/flame.ts'
 import { FlameScene } from './flame.ts'
@@ -594,6 +595,14 @@ export class Game {
     this.horde.wave = n - 1
     this.ui.classList.add('swarm')
     this.tickPost = buildPost(this.stage.scene, this.map, this.combat.walls)
+    const probe = nightProbe()
+    this.stage.scene.environment = this.combat.vm.scene.environment = probe
+    this.combat.vm.scene.environmentIntensity = 1.25
+    const amber = new THREE.DirectionalLight(0xff9a52, 1.6)
+    amber.position.set(3,1,0)
+    this.combat.vm.scene.add(amber)
+    const tick = this.tickPost
+    this.tickPost = t => { tick(t); amber.intensity = 1.45 + .23*Math.sin(t*14) }
     if (n === 1) {
       this.horde.breakT = 1.1
       this.player.spawn(-0.88, -3.4, 0)
