@@ -348,6 +348,7 @@ export class Game {
   private invScreen!: InvScreen
   sacks!: Sacks
   carrySpeed = 1
+  private issuedKg = 0
   /** Searchable spots (Step 59), Last Stand only. */
   search!: SearchSpots
   /** Step 81: the raid targets out in no-man's-land; tonight's (chosen on the day screen), those searched out, those
@@ -594,8 +595,9 @@ export class Game {
     this.ui.classList.add('swarm')
     this.tickPost = buildPost(this.stage.scene, this.map, this.combat.walls)
     if (n === 1) {
-      this.player.spawn(0, -3.4, 0)
-      this.player.pitch = -0.105
+      this.horde.breakT = 1.1
+      this.player.spawn(-0.88, -3.4, 0)
+      this.player.pitch = -0.135
     }
     if (!settings.daylight) {
       const u = (this.stage.sky.material as THREE.ShaderMaterial).uniforms
@@ -606,11 +608,14 @@ export class Game {
       u.uFog.value.copy(this.fogBase)
       u.uBurn.value.y = 0.035
       this.stage.hemi.color.setHex(0x93adbf)
+      this.look.patrolMud(this.map.mats.mud)
     }
     this.gates.openAll()
     for (const g of HOLD_START.guns) if (kit >= g.wave) for (const id of g.guns) this.combat.vm.unlock(id)
     this.combat.vm.unlock('mg')
     this.combat.vm.resupply()
+    // Only loot beyond the issued kit consumes the player's pack allowance.
+    this.issuedKg = this.carriedKg()
     this.combat.vm.switchTo('mg') // up comes the belt-fed .50 (SWARM_HMG, issued in start)
     this.wallet.earn(HOLD_START.payPerWave * (kit - 1), 'start')
     this.combat.hud.setPay(this.wallet.pay)
@@ -991,7 +996,7 @@ export class Game {
     if (this.carryT > 0) return
     this.carryT = 0.25
     const was = this.carrySpeed
-    this.carrySpeed = speedFor(this.carriedKg(), this.inv.limit)
+    this.carrySpeed = speedFor(this.carriedKg(), (this.inv.limit + this.issuedKg))
     if (this.carrySpeed < 1 && was >= 1) this.combat.hud.banner('Overloaded', 'Too much to carry: drop something (I / Tab, or the pause menu)', 2.5)
   }
 
@@ -1030,7 +1035,7 @@ export class Game {
       rows: g.items.map(({ id, n }) => ({ key: id, name: ITEMS[id].name + (this.inv.pack === id ? ' (worn)' : ''), n, kg: ITEMS[id].kg * n, note: ITEMS[id].note, acts: itemActs(id, this.inv.pack === id) })),
     }))]
     const needs = this.state.mode === 'stand' ? NEED_IDS.map((k) => needWord(k, this.needs[k])).filter(Boolean).join(' · ') : ''
-    return { groups, kg: this.carriedKg(), limit: this.inv.limit, live: this.state.mode === 'stand', craft: craftList(this.inv, this.facilities()), wounds: this.wounds.toJSON(), needs, nerve: nerveWord(this.nerve), skills: this.skillsLine() }
+    return { groups, kg: this.carriedKg(), limit: (this.inv.limit + this.issuedKg), live: this.state.mode === 'stand', craft: craftList(this.inv, this.facilities()), wounds: this.wounds.toJSON(), needs, nerve: nerveWord(this.nerve), skills: this.skillsLine() }
   }
 
   private invAction(key: string, act: string): void {
@@ -1113,7 +1118,7 @@ export class Game {
       }
       case 'haversack': case 'largePack':
         this.inv.wear(this.inv.pack === id ? 'none' : id)
-        return this.inv.pack === id ? `${ITEMS[id].name} on: you can carry ${this.inv.limit} kg` : `${ITEMS[id].name} off`
+        return this.inv.pack === id ? `${ITEMS[id].name} on: you can carry ${(this.inv.limit + this.issuedKg)} kg` : `${ITEMS[id].name} off`
       default: return ''
     }
   }
@@ -1481,7 +1486,7 @@ export class Game {
         const st0 = this.combat.stats
         this.waveStart = { kills: st0.kills, heads: st0.headshots, line: this.horde.killed, men: this.squad.men.filter((m) => m.alive).length, pay: this.wallet.earned }
         this.combat.hud.hideReport()
-        this.atmo.launchFlare(this.player.pos.x + (Math.random() - 0.5) * 30) // flare up as they come
+        if (!this.massSwarm || e.n > 1) this.atmo.launchFlare(this.player.pos.x + (Math.random() - 0.5) * 30) // flare up as they come
         if (!this.massSwarm || e.n > 1) this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
         if (e.gas) { // Step 52: a gas round
           this.roundGasT = 0; this.roundGasClear = -1
@@ -1905,7 +1910,7 @@ export class Game {
     cb.hud.tick(dt, this.hp)
     if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left + (this.massSwarm && this.mass ? this.mass.remaining() : 0), this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
-    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : this.massSwarm ? 0.045 : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
+    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : this.massSwarm ? 0.065 : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     this.look.update(dt) // graphics pass: sky clock, far guns, wet
     { const k = (1 - RUIN.dark.sky * this.ruin.darkness) * (1 + this.look.fieldFlash); this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
     this.dawn(dt)

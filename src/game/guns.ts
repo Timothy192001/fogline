@@ -482,7 +482,10 @@ export function fitBelt(model: GunModel): void {
     const x = -0.02 - i * 0.014, y = -0.027 - 0.002 * i * i
     return merge([tube(0.0066, -0.01, 0.012, y, x), bar(0.017, 0.003, -0.004, 0.006, y, x)])
   })
-  pan.add(box, new THREE.Mesh(merge(rounds), M.brass), new THREE.Mesh(merge(links), M.steel))
+  const patina = M.brass.clone()
+  patina.color.setHex(0x826743)
+  patina.roughness = 0.52
+  pan.add(box, new THREE.Mesh(merge(rounds), patina), new THREE.Mesh(merge(links), M.steel))
   const guard = loft([[-0.2, -0.024, -0.044, 0.05], [-0.22, -0.014, -0.058, 0.069],
     [-0.31, -0.014, -0.058, 0.069], [-0.33, -0.024, -0.044, 0.05]])
   model.root.add(new THREE.Mesh(guard, M.wood))

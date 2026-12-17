@@ -23,7 +23,7 @@ async function sample(browser, phone, url) {
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000})
   await page.getByRole('button',{name:'Hold the line',exact:true}).click({timeout:90000})
   await page.waitForFunction(()=>window.fogline?.mass?.ready && fogline.combat.vm.arms && fogline.started,null,{timeout:120000})
-  await page.evaluate(()=>{fogline.input.forceLive=true; fogline.horde.breakT=0.2})
+  await page.evaluate(()=>{fogline.input.forceLive=true})
   await page.waitForFunction(()=>fogline.horde.aliveCount>0,null,{timeout:120000})
   await page.waitForFunction(()=>fogline.combat.vm.state==='ready' && fogline.combat.vm.gun.id==='mg',null,{timeout:90000})
   await page.screenshot({path:'shots/astra-'+tag+'.png',timeout:90000})
@@ -41,7 +41,7 @@ async function sample(browser, phone, url) {
     g.input.holdKey('Mouse0',false)
     times.sort((a,b)=>a-b)
     return {fps:times.length*1000/(prev-start),p95ms:times[Math.floor(times.length*.95)],
-      firstPerson:!g.third.on, shots:g.combat.vm.shots, frames:times.length, renderer:g.stage.renderer.getContext().getExtension('WEBGL_debug_renderer_info') ? g.stage.renderer.getContext().getParameter(0x9246) : 'unknown'}
+      carrySpeed:g.carrySpeed, firstPerson:!g.third.on, shots:g.combat.vm.shots, frames:times.length, renderer:g.stage.renderer.getContext().getExtension('WEBGL_debug_renderer_info') ? g.stage.renderer.getContext().getParameter(0x9246) : 'unknown'}
   })
   const timing=await page.evaluate(()=>[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource')]
     .filter(e=>e.name.startsWith(location.origin)).map(e=>({file:e.name.slice(location.origin.length),bytes:e.encodedBodySize,transfer:e.transferSize})))
@@ -51,7 +51,7 @@ async function sample(browser, phone, url) {
   fs.writeFileSync('shots/astra-'+tag+'.json',JSON.stringify({stats,bytes,requests,timing,errors},null,2))
   await page.close()
   assert.deepEqual(errors,[])
-  assert.ok(stats.firstPerson && stats.shots && bytes<16e6)
+  assert.ok(stats.carrySpeed === 1 && stats.firstPerson && stats.shots && bytes<16e6)
 }
 async function main() {
   fs.mkdirSync('shots',{recursive:true})

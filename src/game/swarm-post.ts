@@ -37,6 +37,20 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     const g=new THREE.SphereGeometry(1,8,5).scale(0.32,0.15,0.41)
     add(planks,g.rotateX(Math.sin(i)*0.12).translate(4+(i%2)*0.28,3.58+(i%2)*0.19,-6.7-Math.floor(i/2)*0.42))
   }
+  // Keep the roof and foot of the wall irregular, even at phone resolution.
+  let seed = 311
+  const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647
+  for (let i = 0; i < 100; i++) {
+    const z = -6.4 - rand() * 9.6, x = 3.6 - 1.3 * rand() ** 2
+    const r = 0.04 + rand() ** 2 * 0.21
+    block(stone, x, outsideHeight(x,z), z, r * 1.3, r, r * 1.9, rand())
+  }
+  for (let i = 0; i < 32; i++) {
+    const z = -6.6 - i * 0.29
+    add(iron, new THREE.TorusGeometry(0.34, 0.011, 3, 16)
+      .rotateY(0.32).rotateX(rand()*0.4).translate(3.81,3.96+rand()*0.1,z))
+    block(stone,3.7,3.39,z,0.14+rand()*0.11,0.17+rand()*0.15,0.31,rand()*0.22)
+  }
   const lamp = new THREE.Vector3(3.34,2.54,-8.97)
   block(iron,3.55,2.72,lamp.z,0.65,0.055,0.43)
   const bulb=new THREE.MeshBasicMaterial({color:new THREE.Color(5,3,1.3)})

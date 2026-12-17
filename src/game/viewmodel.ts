@@ -239,14 +239,14 @@ class FpArms {
       const material = m.material as THREE.MeshStandardMaterial
       if (/fire_hand/.test(material.name)) {
         // Keep the articulated knuckles, replace skin and nails with worn leather.
-        m.material = new THREE.MeshStandardMaterial({name: material.name, color: 0x705741,
-          roughness: 0.59, bumpMap: hide, bumpScale: 0.00035})
+        m.material = new THREE.MeshStandardMaterial({name: material.name, color: 0x493a2b,
+          roughness: 0.59, bumpMap: hide, bumpScale: 0.0025})
       } else if (/fabric/.test(material.name)) {
         const sleeve = material.clone()
         m.material = sleeve
         sleeve.color.setHex(0x928967)
         sleeve.bumpMap = hide
-        sleeve.bumpScale = 0.0006
+        sleeve.bumpScale = 0.002
       }
       const gl = armsOnly(m, 'l'), gr = armsOnly(m, 'r')
       if (gr) { const r = m.clone(); r.geometry = gr; m.parent!.add(r); this.right.push(r) }
@@ -971,7 +971,7 @@ export class ViewModel {
     const hip = this.v.fromArray(HOLD[id].hip)
     const sights = this.v2.set(0, -model.sightY, HOLD[id].sightZ)
     if (this.belt && id === 'mg') {
-      hip.set(0.141, -0.09, -0.31)
+      hip.set(0.163, -0.085, -0.35)
       sights.z = -0.235
     }
     const a = this.adsK
@@ -980,7 +980,7 @@ export class ViewModel {
     const cant = HOLD[id].cant ?? [0, 0]
     const rot = new THREE.Euler(0, (1 - a) * (0.06 + cant[0]), cant[1] * (1 - a), 'YXZ')
     if (this.belt && id === 'mg') {
-      rot.y += 0.129 * (1 - a)
+      rot.y += 0.154 * (1 - a)
       rot.z -= 0.20 * (1 - a)
     }
     if (this.busy || this.aiming || this.sprinting || this.bashT >= 0) this.inspectT = 0

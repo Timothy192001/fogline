@@ -180,7 +180,11 @@ export class Horde {
   warmLook: ((root: THREE.Object3D) => void) | null = null
 
   /** A free pooled zombie of this kind (one lying dead is recycled if none is free). */
-  private take(kind: ZombieKind): Zombie | null {
+  private take(kind: ZombieKind, preferred?: string): Zombie | null {
+    if (preferred) {
+      const actor = this.all.find(z => z.kind === kind && z.c.meta.id === preferred && !z.alive && !z.c.root.visible)
+      if (actor) return actor
+    }
     // any free one at random: the pool is filled in roster order, so "the first free" would repeat the same bodies
     let free: Zombie | null = null, n = 0
     for (const z of this.all) if (z.kind === kind && !z.alive && !z.c.root.visible && Math.random() * ++n < 1) free = z
@@ -275,9 +279,9 @@ export class Horde {
   }
 
   /** Massive Swarm: one of the crowd close to you becomes a full zombie at (x, z), walking in (false: none free). */
-  admit(x: number, z: number): boolean {
+  admit(x: number, z: number, preferred?: string): boolean {
     if (this.aliveCount >= this.maxAlive) return false
-    const zb = this.take('shambler')
+    const zb = this.take('shambler', preferred)
     if (!zb) return false
     zb.pack = null
     this.goals.delete(zb); this.behind.delete(zb); this.inside.delete(zb); hops.delete(zb)
@@ -350,9 +354,9 @@ export class Horde {
     this.left = q.length
     // Start four of the scheduled dead between the wire runs. No extra kills or pay.
     if (this.mass && n === 1) {
-      for (const [x, z] of [[-2.1, -6.55], [-1.4, -9.5], [0.65, -10.2], [-3.2, -13.8]]) {
+      for (const [x, z] of [[-3.1, -6.6], [-2.9, -10.4], [-1.35, -9.4], [-4.4, -13.8]]) {
         const i = q.indexOf('shambler')
-        if (i < 0 || !this.admit(x, z)) break
+        if (i < 0 || !this.admit(x, z, z === -6.6 ? 'zombie_ww_a' : undefined)) break
         q.splice(i, 1)
         this.left--
       }

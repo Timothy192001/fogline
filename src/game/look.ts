@@ -211,6 +211,22 @@ function wetten(m: THREE.MeshStandardMaterial, puddles: number, uWet: { value: n
 }
 
 export class Look {
+  // Cool sky reflection at grazing angles, broken up by the actual normal map.
+  patrolMud(m: THREE.MeshStandardMaterial): void {
+    const previous = m.onBeforeCompile
+    const key = m.customProgramCacheKey.bind(m)
+    m.customProgramCacheKey = () => key() + '|patrol'
+    m.onBeforeCompile = (shader, renderer) => {
+      previous.call(m, shader, renderer)
+      shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float skyEdge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
+        float pools = smoothstep(0.24, 0.67, lookP) * smoothstep(0.75, 0.99, vLookN.y);
+        outgoingLight += vec3(0.14, 0.21, 0.29) * skyEdge * (0.15 + pools * 0.85);
+        #include <opaque_fragment>`)
+    }
+    m.needsUpdate = true
+  }
+
   private readonly uWet = { value: LOOK.wet }
   private t = 0
   private gunT = 3

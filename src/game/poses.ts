@@ -185,6 +185,12 @@ export function zombieLife(body: Body, dt: number, look: THREE.Vector3, o: { cam
     body.twist('spine_02', R, -u.hunch * (o.runner ? 0.6 : 1))
     body.twist('neck_01', F, u.tilt)
   }
+  // The WW shamble already contains a deep hunch. Lift the gaze through
+  // the upper spine so the brow catches the moon instead of facing the dirt.
+  if (upright && body.c.meta.id.startsWith('zombie_ww_')) {
+    body.twist('spine_03', R, o.runner ? 0.09 : 0.23)
+    body.twist('neck_01', R, 0.29)
+  }
   // ---- limp: lean over the bad leg while it bears weight, drag its foot through the swing
   if (upright && o.walking && u.limp) {
     const bad = body.bone(`foot_${u.limp}`), good = body.bone(`foot_${u.limp === 'l' ? 'r' : 'l'}`)
