@@ -28,6 +28,13 @@ export function finish(kind:string,color:number,rough:number,metal=0){
     const scar=metal && (field(x,y,2)<-.42 || (noise[y*n]<-.47 && cloud>.23))
     h[i]=grain+f*.55+cloud*.32-(scar?.55:0)
     base[p]=base[p+1]=base[p+2]=scar?255:199+cloud*80+grain*77+f*74
+    if(kind==='concrete'){
+      const pit=field(x,y,8)+f*.48+cloud*.6
+      const split=Math.abs(field(x,y,64)+field(x,y,16)*.21+f*.027)
+      const chip=split<.011 || pit<-.48
+      h[i]+=chip?-.85:pit*.67
+      base[p]=base[p+1]=base[p+2]=chip?60+f*65:166+pit*110+f*75
+    }
     orm[p]=235+h[i]*45
     orm[p+1]=255*(rough+Math.max(-1,Math.min(1,cloud*2+grain+f))*(wool?.05:.15))
     orm[p+2]=metal*255
@@ -50,6 +57,13 @@ export function finish(kind:string,color:number,rough:number,metal=0){
   const map=tex(base), packed=tex(orm)
   map.colorSpace=T.SRGBColorSpace
   const m=new T.MeshStandardMaterial({color,map,normalMap:tex(norm),roughnessMap:packed,metalnessMap:packed,metalness:1,aoMap:packed})
+  if(wool){
+    m.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+        outgoingLight += diffuseColor.rgb * .36 * pow(1.0 - clamp(dot(normal, normalize(vViewPosition)),0.0,1.0), 3.0);
+        #include <opaque_fragment>`)
+    }
+  }
   m.normalScale.setScalar(metal?.45:wool?.88:.65)
   cache.set(key,m)
   return m
@@ -109,7 +123,7 @@ export function patrolKit(m:GunModel){
     add(mat,new T.SphereGeometry(1,14,10).scale(...d).rotateX(a),...p)
   }
   const {pan,carry}=m.parts
-  m.root.clear()
+  for(const child of [...m.root.children]) if(child instanceof T.Mesh && child.visible) m.root.remove(child)
   pan.clear()
   carry.visible=false
   m.root.add(pan,carry)
@@ -118,6 +132,9 @@ export function patrolKit(m:GunModel){
   box(steel,[0,0,21],[72,82,326],8)
   box(steel,[0,38,18],[74,17,298],6)
   box(steel,[0,-68,112],[39,106,46],7)
+  box(steel,[0,-73,66],[11,7,61],2)
+  box(steel,[0,-54,39],[10,38,7],2)
+  box(black,[0,-51,72],[6,22,6],2)
   box(wood,[0,-34,-263],[62,53,238],12)
   tube(steel,0,0,-356,34,441)
   tube(steel,0,0,-660,12,180)
@@ -196,6 +213,10 @@ export function patrolKit(m:GunModel){
       pad(leather,[26,-83,136],[41,44,40])
       for(let i=0;i<4;i++)pad(leather,[-6,-55-i*19,106],[34,15,24],-.16)
       pad(leather,[-24,-63,135],[21,22,46],.22)
+      for(let j=0;j<12;j++){
+        const a=j*.16-.8
+        box(wool,[-24+20*Math.sin(a),-71,135+42*Math.cos(a)],[2,1,2])
+      }
     }
     const hand=m.parts[left?'support':'triggerHand']=new T.Group()
     flush(hand)

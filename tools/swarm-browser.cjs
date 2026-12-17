@@ -47,10 +47,23 @@ async function sample(browser, phone, url) {
     .filter(e=>e.name.startsWith(location.origin)).map(e=>({file:e.name.slice(location.origin.length),bytes:e.encodedBodySize,transfer:e.transferSize})))
   const bytes=timing.reduce((sum,r)=>sum+r.bytes,0)
   stats.transfer=timing.reduce((sum,r)=>sum+r.transfer,0)
+  // Exercise the actual raycast, collision array and mesh removal after measuring combat.
+  stats.breaches=await page.evaluate(()=>{
+    const {horde,combat,stage}=window.fogline
+    const yard=horde.yard
+    return yard.openings.map(g=>{
+      const origin=stage.camera.position.clone().set(2,1.44,g.z)
+      const dir=origin.clone().set(1,0,0)
+      const before=yard.solids.length
+      for(let i=0;i<5;i++)combat.trace(origin,dir,4).breakBoard?.(1)
+      return g.hp===0 && yard.solids.length===before-1 && !combat.trace(origin,dir,4).breakBoard
+    })
+  })
   console.log(tag,stats,bytes,errors)
   fs.writeFileSync('shots/astra-'+tag+'.json',JSON.stringify({stats,bytes,requests,timing,errors},null,2))
   await page.close()
   assert.deepEqual(errors,[])
+  assert.deepEqual(stats.breaches,[true,true])
   assert.ok(stats.carrySpeed === 1 && stats.firstPerson && stats.shots && bytes<16e6)
 }
 async function main() {

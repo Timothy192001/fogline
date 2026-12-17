@@ -8,9 +8,9 @@ import type {Yard} from "./yard.ts"
 import { flameTexture, smokeTexture } from './fires.ts'
 
 export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D[],yard:Yard) {
-  const stone=finish('concrete',0x99938a,.86)
+  const stone=finish('concrete',0x6d675d,.86)
   const sacks=finish('wool',0x80735b,.9)
-  const planks=finish('wood',0x84593c,.72)
+  const planks=finish('wood',0x63422d,.72)
   const groups = new Map<THREE.Material,THREE.BufferGeometry[]>()
   function add(m: THREE.Material, g: THREE.BufferGeometry) {
     if (!groups.has(m)) groups.set(m,[])
@@ -84,7 +84,7 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
       block(iron,xx,h+.21,z,.034,.9,.034,.42*Math.sin(i))
     }
     for(let j=0;j<3;j++)for(let i=0;i<w*2-1;i++)
-      add(sacks,new THREE.SphereGeometry(1,9,6).scale(.34,.15,.26).translate(x-w/2+i*.5+.36+(j%2)*.16,h+.32+j*.23,z+.28))
+      add(sacks,new THREE.SphereGeometry(1,9,6).scale(.34,.15,.26).translate(x-w/2+i*.5+.36+(j%2)*.16,h+.05+j*.23,z+.28))
   }
   for(let i=0;i<44;i++){
     const g=new THREE.SphereGeometry(1,8,5).scale(0.32,0.15,0.41)
@@ -104,6 +104,17 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
       .rotateY(0.32).rotateX(rand()*0.4).translate(3.81,3.96+rand()*0.1,z))
     block(stone,3.7,3.39,z,0.14+rand()*0.11,0.17+rand()*0.15,0.31,rand()*0.22)
   }
+  // Broken corners and a low apron of fallen masonry obscure the straight wall bases.
+  for(const [cx,cz,n] of [[-5,-8.35,65],[-6,-15,80],[3.53,-8.2,48],[3.47,-12,60]]){
+    for(let i=0;i<n;i++){
+      const f=rand(), r=.04+.21*(1-f)*rand()
+      const xx=cx+(cx<0?(rand()-.5)*3:-f*.84), zz=cz+(cx<0?f:(rand()-.5)*3)
+      const g=new THREE.DodecahedronGeometry(r).scale(1.45,.88,1).rotateY(rand()*4)
+      // Keep the shared stone batch indexed like the wall boxes.
+      g.setIndex(Array.from({length:g.attributes.position.count},(_,k)=>k))
+      add(stone,g,xx,outsideHeight(xx,zz)+.1*(1-f),zz)
+    }
+  }
   const lamp = new THREE.Vector3(3.34,2.54,-8.97)
   block(iron,3.55,2.72,lamp.z,0.65,0.055,0.43)
   const bulb=new THREE.MeshBasicMaterial({color:new THREE.Color(5,3,1.3)})
@@ -122,7 +133,7 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     list.forEach(g=>g.dispose())
   }
   yard.wall(x,z,.6,.6,y+.88)
-  const practical=new THREE.PointLight(0xffb875,17,7)
+  const practical=new THREE.PointLight(0xffb875,10,7)
   practical.position.copy(lamp).x-=.29
   scene.add(practical)
   const smoke=smokeTexture()
@@ -135,6 +146,10 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
   glow.position.copy(lamp).x-=.1
   glow.scale.set(1.5,2.4,1)
   scene.add(glow)
+  const shaft=new THREE.Sprite(new THREE.SpriteMaterial({map:smoke,color:0xffb578,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.19,rotation:-.27}))
+  shaft.position.copy(lamp).add(new THREE.Vector3(-.48,-1,0))
+  shaft.scale.set(1.22,3,1)
+  scene.add(shaft)
   const sparks=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(120),3)),new THREE.PointsMaterial({color:0xffac46,size:.018,blending:THREE.AdditiveBlending,depthWrite:false}))
   sparks.frustumCulled=false
   scene.add(sparks)
