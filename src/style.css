@@ -459,3 +459,11 @@ body.scoping .cross { display: none; }
 /* Controller menus (engine/padnav.ts): the highlighted button, and no mouse pointer over the game while a pad plays */
 .pad-focus { outline: 3px solid #ffd27a !important; outline-offset: 2px; box-shadow: 0 0 0 5px rgba(255, 210, 122, 0.25) !important; }
 body.pad-live #view { cursor: none; }
+
+/* Swarm keeps the centre lane free during the first rush. */
+#ui.swarm .coach { bottom: auto; top: 64px; left: 16px; transform: none; }
+#ui.swarm.touch-on .coach { top: 106px; font-size: 11px; max-width: 28vw; }
+#ui.swarm.touch-on .tb.shoulder { display: none; }
+#ui.swarm.touch-on .tb { border: 1px solid #e5dfc66b; background: #0c121944; }
+#ui.swarm.touch-on .tb.fire { border: 2px solid #e5dfc68a; background: #271c1466; }
+#ui.swarm.touch-on .tb.down, #ui.swarm.touch-on .tb.on { background:#be96587a; }

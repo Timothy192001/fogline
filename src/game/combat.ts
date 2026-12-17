@@ -57,7 +57,7 @@ export class Combat {
   /** The Storm Coil (Step 43): game.ts throws the arcs. */
   onCoil: ((from: THREE.Vector3, dir: THREE.Vector3) => void) | null = null
   private ray = new THREE.Raycaster()
-  private walls: THREE.Object3D[]
+  readonly walls: THREE.Object3D[]
   private snap: { yaw: number; pitch: number; t: number } | null = null
   private wasAiming = false
   readonly muzzleLight = new THREE.PointLight(0xffb060, 0, 14, 1.6)

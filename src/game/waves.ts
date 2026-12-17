@@ -5,6 +5,7 @@
 // start, crawlers from wave 2, runners from wave 3, tanks on waves 5, 10, 15... A short break between
 // waves (ammo topped up, the fog creeps thicker). Zombies are pooled: made once, reused forever.
 import * as THREE from 'three'
+import { POST } from './swarm-post.ts'
 import { PACKS, packSize, slotAt, followPace } from './rules/packs.ts'
 import { SIGHT, HEARING, canSee, heardStrength, fadedStrength, louder, heardRadius } from './rules/perception.ts'
 import { Zombie, type ZombieKind } from './zombie.ts'
@@ -349,7 +350,7 @@ export class Horde {
     this.left = q.length
     // Start four of the scheduled dead between the wire runs. No extra kills or pay.
     if (this.mass && n === 1) {
-      for (const [x, z] of [[-2.6, -5.8], [1, -9], [-1, -11], [4, -15]]) {
+      for (const [x, z] of [[-2.1, -6.55], [-1.4, -9.5], [0.65, -10.2], [-3.2, -13.8]]) {
         const i = q.indexOf('shambler')
         if (i < 0 || !this.admit(x, z)) break
         q.splice(i, 1)
@@ -519,6 +520,11 @@ export class Horde {
       if (!z.c.root.visible) continue
       if (z.alive) this.think(z, dt, sep[si++], sep)
       if (z.kind === 'gasbag' && !this.burst.has(z)) this.gasbag(z)
+      if (this.mass && z.alive && z.pos.z > POST.minZ - 3 && z.pos.z < POST.minZ - 0.2 &&
+          z.pos.x > POST.minX - 0.35 && z.pos.x < POST.maxX + 0.35 && z.steerZ > 0) {
+        z.steerX = z.pos.x < (POST.minX + POST.maxX) / 2 ? -1 : 1
+        z.steerZ = 0.1
+      }
       z.update(dt, cam)
       if (!z.alive) {
         if (this.tracked.delete(z)) { this.left--; this.killed++; this.onEvent?.({ type: 'kill', z }) }

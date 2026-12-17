@@ -4,6 +4,7 @@ import { FlameScene } from './flame.ts'
 import { CoilScene } from './coil.ts'
 import { COIL, chain } from './rules/coil.ts'
 import { coilGlowMat } from './guns.ts'
+import { buildPost } from './swarm-post.ts'
 import { Zombie } from './zombie.ts'
 /** Fog lit by burning (Step 41). */
 const FIRE_FOG = new THREE.Color(0x8a4a22)
@@ -499,6 +500,7 @@ export class Game {
   /** Hold the Line started at a later wave (the mode screen's picker). */
   private startWave = 1
   /** Massive Swarm (rules/swarm.ts): Hold the Line with hundreds a wave from every side, and two more heavy guns. */
+  private tickPost?: (t: number) => void
   private massSwarm = false
   private swarmGuns: MountedGun[] = []
   /** The great push (mass.ts): the crowd of thousands, the men on six lines, the reserve lines' guns. */
@@ -589,6 +591,22 @@ export class Game {
   private swarmStart(): void {
     const n = this.startWave, kit = Math.max(n, MASS_SWARM.kitWave)
     this.horde.wave = n - 1
+    this.ui.classList.add('swarm')
+    this.tickPost = buildPost(this.stage.scene, this.map, this.combat.walls)
+    if (n === 1) {
+      this.player.spawn(0, -3.4, 0)
+      this.player.pitch = -0.105
+    }
+    if (!settings.daylight) {
+      const u = (this.stage.sky.material as THREE.ShaderMaterial).uniforms
+      u.uHorizon.value.setHex(0x607889)
+      u.uMid.value.setHex(0x30425a)
+      u.uCloudLit.value.setHex(0x516777)
+      u.uCloudShade.value.setHex(0x192936)
+      u.uFog.value.copy(this.fogBase)
+      u.uBurn.value.y = 0.035
+      this.stage.hemi.color.setHex(0x93adbf)
+    }
     this.gates.openAll()
     for (const g of HOLD_START.guns) if (kit >= g.wave) for (const id of g.guns) this.combat.vm.unlock(id)
     this.combat.vm.unlock('mg')
@@ -597,7 +615,7 @@ export class Game {
     this.wallet.earn(HOLD_START.payPerWave * (kit - 1), 'start')
     this.combat.hud.setPay(this.wallet.pay)
     void this.horde.warm(Math.round(this.horde.maxAlive * 0.8))
-    this.combat.hud.banner('Massive Swarm', `Wave ${n} · Hold the line`, 2)
+    if (n > 1) this.combat.hud.banner('Massive Swarm', `Wave ${n} · Hold the line`, 2)
   }
 
   /** Leave the title screen and start the fight. */
@@ -606,7 +624,7 @@ export class Game {
     this.massSwarm = mode === 'hold' && swarm
     this.player.swarm = this.massSwarm
     if (this.massSwarm) {
-      if (!settings.daylight) this.fogBase.setHex(0x3e505e)
+      if (!settings.daylight) this.fogBase.setHex(0x516574)
       startFirstPersonSession()
       this.third.setOn(false)
     }
@@ -1464,7 +1482,7 @@ export class Game {
         this.waveStart = { kills: st0.kills, heads: st0.headshots, line: this.horde.killed, men: this.squad.men.filter((m) => m.alive).length, pay: this.wallet.earned }
         this.combat.hud.hideReport()
         this.atmo.launchFlare(this.player.pos.x + (Math.random() - 0.5) * 30) // flare up as they come
-        this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
+        if (!this.massSwarm || e.n > 1) this.combat.hud.banner(e.big ? `Wave ${e.n}` : `Wave ${e.n}`, e.big ? 'A big push — tanks among them' : e.n === 1 ? 'Here they come' : '')
         if (e.gas) { // Step 52: a gas round
           this.roundGasT = 0; this.roundGasClear = -1
           this.combat.hud.banner('Gas! Gas! Gas!', this.hasMask ? 'Mask on — Gasbags and runners coming' : 'No mask — find one: the HQ dugout, or a fallen man', 4)
@@ -1850,6 +1868,7 @@ export class Game {
     this.stage.follow(this.player.pos)
     this.areas.update(dt, this.player.pos)
     this.atmo.update(dt, this.stage.camera)
+    this.tickPost?.(this.time)
     this.fires.update(dt, this.stage.camera)
     if (live && !this.over) {
       { const P = this.player.pos, y = this.player.yaw // Step 53: where the player aims (Stalkers dodge)
@@ -1886,7 +1905,7 @@ export class Game {
     cb.hud.tick(dt, this.hp)
     if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left + (this.massSwarm && this.mass ? this.mass.remaining() : 0), this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
-    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : this.massSwarm ? 0.021 : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
+    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : this.massSwarm ? 0.045 : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     this.look.update(dt) // graphics pass: sky clock, far guns, wet
     { const k = (1 - RUIN.dark.sky * this.ruin.darkness) * (1 + this.look.fieldFlash); this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
     this.dawn(dt)

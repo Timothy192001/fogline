@@ -41,7 +41,7 @@ async function sample(browser, phone, url) {
     g.input.holdKey('Mouse0',false)
     times.sort((a,b)=>a-b)
     return {fps:times.length*1000/(prev-start),p95ms:times[Math.floor(times.length*.95)],
-      firstPerson:!g.third.on, shots:g.combat.vm.shots, frames:times.length, renderer:g.stage.renderer.getContext().getParameter(0x9246)}
+      firstPerson:!g.third.on, shots:g.combat.vm.shots, frames:times.length, renderer:g.stage.renderer.getContext().getExtension('WEBGL_debug_renderer_info') ? g.stage.renderer.getContext().getParameter(0x9246) : 'unknown'}
   })
   const timing=await page.evaluate(()=>[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource')]
     .filter(e=>e.name.startsWith(location.origin)).map(e=>({file:e.name.slice(location.origin.length),bytes:e.encodedBodySize,transfer:e.transferSize})))
@@ -59,7 +59,7 @@ async function main() {
   try {
     const server=await preview({build:{outDir:'dist-swarm'},preview:{host:'127.0.0.1',port:47822}})
     try {
-      for(const phone of [false,true]) await sample(browser,phone,server.resolvedUrls.local[0])
+      for(const phone of [true,false]) await sample(browser,phone,server.resolvedUrls.local[0])
     } finally { server.httpServer.close() }
   } finally { await browser.close() }
 }
