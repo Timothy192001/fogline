@@ -1,12 +1,11 @@
 // Which WW2 zombie variants are on hand (rules/wwzombies.ts), read once from public/models/zombie_ww_roster.json, and
 // loading one with a fallback: a variant that is missing or fails to load becomes its slot's old Rocketbox body, with a
 // single console.info (no error). Only the WW1 game (Horde, MassBattle) calls this.
-import { loadCharacter, type Character } from '../engine/character.ts'
+import { loadMeta, loadCharacter, type Character } from '../engine/character.ts'
 import { WW_ZOMBIES, clipAliases, fallbackFor, isWw, parseRoster } from './rules/wwzombies.ts'
 
 let roster: Promise<string[]> | null = null
 const failed = new Set<string>()
-const speeds = new Map<string, Promise<Record<string, number> | undefined>>()
 let told = false
 
 /** The variants listed as available (none with ?oldzombies, the switch off, or no roster file). */
@@ -32,16 +31,9 @@ export async function loadZombieBody(id: string): Promise<Character> {
   if (!isWw(id)) return old(id)
   if (failed.has(id)) return old(fallbackFor(id))
   try {
-    // the root speeds (for speed matching) are read once per variant; loadCharacter caches the rest
-    let sp = speeds.get(id)
-    if (!sp) {
-      sp = fetch(`./models/${id}.json`, { cache: 'no-store' }).then((r) => {
-        if (!r.ok) throw new Error(`${id}.json missing`)
-        return (r.json() as Promise<{ rootSpeeds?: Record<string, number> }>).then((m) => m.rootSpeeds)
-      })
-      speeds.set(id, sp)
-    }
-    return await loadCharacter(`./models/${id}.json`, { lod: true, alias: clipAliases(await sp) })
+    const url = `./models/${id}.json`
+    const { rootSpeeds } = await loadMeta(url)
+    return await loadCharacter(url, { lod: true, alias: clipAliases(rootSpeeds) })
   } catch (e) {
     failed.add(id)
     note(`WW2 zombie ${id} unavailable (${(e as Error).message}): using ${fallbackFor(id)}`)

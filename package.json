@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 47330 --strictPort",
     "build": "vite build",
+    "build:swarm": "node --experimental-strip-types tools/swarm-build.mjs",
+    "test:swarm": "node --experimental-transform-types tools/swarm-smoke.mjs",
     "preview": "vite preview --host 0.0.0.0 --port 47330 --strictPort",
     "check": "tsc --noEmit",
     "test": "node tools/blight/no-static-import.mjs && node tools/genre/no-static-import.mjs && node tools/run-tests.mjs",

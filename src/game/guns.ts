@@ -467,17 +467,25 @@ export function fitBelt(model: GunModel): void {
   const { pan, carry } = model.parts
   carry.visible = false
   pan.clear()
+  model.gripL.set(-0.006, -0.046, -0.294)
   // Same attachment origin as the pan. Slide the whole assembly out to the left on reload.
   const box = new THREE.Mesh(merge([
-    bar(0.092, 0.128, -0.075, 0.065, -0.108, -0.09),
-    bar(0.096, 0.008, -0.078, 0.068, -0.046, -0.09),
-    ...[-0.05, 0.04].map(z => bar(0.095, 0.13, z, z + 0.006, -0.108, -0.09)),
+    bar(0.092, 0.128, -0.075, 0.065, -0.135, -0.016),
+    bar(0.096, 0.008, -0.078, 0.068, -0.073, -0.016),
+    ...[-0.05, 0.04].map(z => bar(0.095, 0.13, z, z + 0.006, -0.135, -0.016)),
   ]), M.grip)
-  const rounds = Array.from({length: 7}, (_, i) => {
-    const x = -0.02 - i * 0.014, y = -0.029 + 0.013 * Math.sin(i * 0.62)
-    return merge([tube(0.006, -0.023, 0.04, y, x), tube(0.005, -0.046, -0.023, y, x, 8, 0.001)])
+  const rounds = Array.from({length: 5}, (_, i) => {
+    const x = -0.02 - i * 0.014, y = -0.027 - 0.002 * i * i
+    return merge([tube(0.006, -0.023, 0.04, y, x), tube(0.001, -0.046, -0.023, y, x, 8, 0.005)])
   })
-  pan.add(box, new THREE.Mesh(merge(rounds), M.brass))
+  const links = rounds.map((_, i) => {
+    const x = -0.02 - i * 0.014, y = -0.027 - 0.002 * i * i
+    return merge([tube(0.0066, -0.01, 0.012, y, x), bar(0.017, 0.003, -0.004, 0.006, y, x)])
+  })
+  pan.add(box, new THREE.Mesh(merge(rounds), M.brass), new THREE.Mesh(merge(links), M.steel))
+  const guard = loft([[-0.2, -0.024, -0.044, 0.05], [-0.22, -0.014, -0.058, 0.069],
+    [-0.31, -0.014, -0.058, 0.069], [-0.33, -0.024, -0.044, 0.05]])
+  model.root.add(new THREE.Mesh(guard, M.wood))
   const rails = merge([
     ...[-1, 1].map(s => bar(0.005, 0.012, 0.15, 0.16, 0.047, s * 0.006)),
     ...[-0.52,-0.36,-0.14].map(z => tube(0.037, z, z + 0.009, 0, 0, 24)),

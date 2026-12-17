@@ -271,7 +271,7 @@ function loadGltf(url: string) {
   return p
 }
 
-function loadMeta(url: string): Promise<CharacterMeta> {
+export function loadMeta(url: string): Promise<CharacterMeta> {
   let p = metaCache.get(url)
   if (!p) {
     p = fetch(url, { cache: 'no-store' }).then((r) => {

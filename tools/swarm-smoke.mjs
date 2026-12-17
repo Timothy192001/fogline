@@ -18,7 +18,7 @@ globalThis.fetch = async url => {
   const u = new URL(url.url || url, location)
   if (u.protocol === 'blob:') return nativeFetch(url)
   assert.equal(u.origin,location.origin)
-  return new Response(fs.readFileSync('public'+u.pathname))
+  return new Response(fs.readFileSync((process.argv.includes('--packed') ? 'dist-swarm' : 'public')+u.pathname))
 }
 const vm = new ViewModel({shot(){},sound(){}})
 vm.useArms(await loadCharacter('models/fp_arms.json'))
@@ -81,7 +81,7 @@ globalThis.addEventListener = () => {}
 globalThis.matchMedia = () => ({matches:false})
 for (const [clientWidth,clientHeight] of [[667,375],[844,390]]) {
   const events={}
-  const input=new Input({clientWidth,clientHeight,addEventListener:(name,fn)=>events[name]=fn},{})
+  const input=new Input({clientWidth,clientHeight,addEventListener:(name,fn)=>events[name]=fn},{querySelector:()=>null})
   const dispatch=(type,x,y)=>events[type]({preventDefault(){},changedTouches:[
     {identifier:0,clientX:90,clientY:y},{identifier:1,clientX:x,clientY:125}
   ]})
@@ -96,3 +96,17 @@ for (const [clientWidth,clientHeight] of [[667,375],[844,390]]) {
   assert.equal(input.read(1/30).moveY,0)
 }
 console.log('Landscape input simulation passed')
+
+const soldier = await loadCharacter('models/soldier_1.json',{lod:true})
+await soldier.detail.loaded
+assert.ok(soldier.detail.far.length && soldier.detail.low.length)
+assert.ok(triangles<45000)
+const {settings,startFirstPersonSession,updateSettings}=await import('../src/engine/settings.ts')
+let saved
+globalThis.localStorage={setItem(key,v){saved=JSON.parse(v)}}
+settings.view='shoulder'
+startFirstPersonSession()
+updateSettings({rain:false})
+assert.equal(settings.view,'first')
+assert.equal(saved.view,'shoulder')
+console.log('Shared soldier and view preference passed')

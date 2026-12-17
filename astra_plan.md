@@ -40,3 +40,10 @@ Keep meshopt and embedded WebP. No second geometry decoder. Split Blight and mod
 - Compare matched 1280×720 and landscape captures to the supplied target for grip, worn edges, silhouette separation, puddle highlights and warm/cool balance. Phase 1 retains the open battlefield.
 - Verify normal Hold, campaign resume, death/restart, settings, audio unlock and touch after mode deferral. Avoid stale global view changes and missing clips on remapped specials.
 - Check cold and repeat requests through wave transition. Inspect compressed and decoded memory separately. Fallback assets and extra skins can erase savings. Keep a hardware sign-off pending if only emulation is available.
+
+## Implementation handoff
+
+- Run `npm run build:swarm` for the dedicated static site in `dist-swarm/`. The standard build keeps the other routes. The compact package contains only two shared field GLBs under eras. Keep this path layout for relative URLs.
+- Use `npm run test:swarm -- --packed` with Node 24 to exercise compressed GLBs and clip playback offscreen. Use `node tools/swarm-browser.cjs` with Playwright and CHROME pointing at the Chrome executable for cold response counts, hip captures and a 10 s firing sample. Inspect shots/swarm-{desktop,phone}.json. Follow with hardware profiling above.
+- Swarm controls use H to inspect and T to switch view. The slide gate is 4 m/s to prevent a 3.8 m/s walk becoming a slide. Existing aim assist follows settings. Touch auto-fire requires ADS, a live hit on the combat trace, ammunition and a ready weapon.
+- Use engine/character.ts loadMeta for cached clip-speed metadata. The renderer uses 256² generated leather bump plus existing procedural gun finishes. For Phase 2 add src/engine/surfaces.ts for compressed material loading. Leave tiles.ts responsible for spatial culling.

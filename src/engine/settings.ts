@@ -93,11 +93,19 @@ function load(): Settings {
 
 export const settings: Settings = load()
 
+// Swarm lasts until the page reloads. Keep the menu and T in sync without
+// overwriting the player's preferred view for other modes when settings save.
+let savedView: View | undefined
+export function startFirstPersonSession(): void {
+  savedView ??= settings.view
+  settings.view = 'first'
+}
+
 /** Change some settings, save them and tell everyone listening. */
 export function updateSettings(patch: Partial<Settings>): void {
   Object.assign(settings, patch)
   try {
-    localStorage.setItem(KEY, JSON.stringify(settings))
+    localStorage.setItem(KEY, JSON.stringify(savedView ? { ...settings, view: savedView } : settings))
   } catch {
     /* ignore */
   }

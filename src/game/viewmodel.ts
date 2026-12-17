@@ -140,7 +140,7 @@ class Arm {
  */
 const FPARMS = {
   /** Where the middle of the shoulders sits in view space (camera at 0, looking down -z), hip and aimed. */
-  hip: new THREE.Vector3(0.05, -0.3, 0.08),
+  hip: new THREE.Vector3(0.045, -0.25, -0.04),
   /** One-handed guns: the arm comes up from low down, so its cut-off top stays out of sight. */
   hipOne: new THREE.Vector3(0.08, -0.58, 0.1),
   // aiming, the head is down on the stock and the shoulders come forward, so the support hand reaches the fore-end
@@ -174,6 +174,24 @@ function armsOnly(m: THREE.SkinnedMesh, side: 'l' | 'r'): THREE.BufferGeometry |
     let a = 0
     for (let k = 0; k < 4; k++) if (arm[si.getComponent(v, k)]) a += sw.getComponent(v, k)
     w[v] = a
+  }
+  // Pull the oversized captain's cuff back from the palm, in bind space.
+  if (/fabric/.test((m.material as THREE.Material).name)) {
+    const bind = (name: string) => {
+      const i = m.skeleton.bones.findIndex(b => b.name === name + '_' + side)
+      return new THREE.Vector3().setFromMatrixPosition(m.skeleton.boneInverses[i].clone().invert())
+    }
+    const elbow = bind('lowerarm'), axis = bind('hand').sub(elbow)
+    const p = g.getAttribute('position'), v = new THREE.Vector3()
+    for (let i = 0; i < n; i++) {
+      if (w[i] < 0.5) continue
+      v.fromBufferAttribute(p, i).sub(elbow)
+      const t = v.dot(axis) / axis.lengthSq()
+      if (t < 0.6) continue
+      v.addScaledVector(axis, -t).multiplyScalar(1 - 0.36 * (t - 0.6))
+      v.addScaledVector(axis, t - 0.34 * (t - 0.6)).add(elbow)
+      p.setXYZ(i, v.x, v.y, v.z)
+    }
   }
   const src = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i)
   const keep: number[] = []
@@ -273,7 +291,7 @@ class FpArms {
     const fingR = Y.clone().multiplyScalar(-0.85).addScaledVector(Fw, pistol ? 0.25 : 0.45), palmR = X.clone().negate()
     // (turnHand's palm side is index-minus-pinky x fingers, which on a left hand is the back of the hand,
     // so the left 'palm' given is -Y to have the real palm facing up under the wood)
-    const fingL = X.clone().addScaledVector(Fw, 0.4).addScaledVector(Y, 0.05), palmL = Y.clone().negate()
+    const fingL = X.clone().addScaledVector(Fw, 0.55).addScaledVector(Y, 0.05), palmL = Y.clone().negate()
     // the right elbow comes up and out to the side when aiming (a shooter's 'wing'), so the forearm runs
     // away to the right instead of up through the view
     this.hand('r', hr, new THREE.Vector3(0.7, -1, 0.3).lerp(new THREE.Vector3(1, -0.1, 0.5), adsK), onR ? fingR : null, palmR)
@@ -953,7 +971,7 @@ export class ViewModel {
     const hip = this.v.fromArray(HOLD[id].hip)
     const sights = this.v2.set(0, -model.sightY, HOLD[id].sightZ)
     if (this.belt && id === 'mg') {
-      hip.set(0.115, -0.094, -0.29)
+      hip.set(0.141, -0.09, -0.31)
       sights.z = -0.235
     }
     const a = this.adsK
@@ -962,8 +980,8 @@ export class ViewModel {
     const cant = HOLD[id].cant ?? [0, 0]
     const rot = new THREE.Euler(0, (1 - a) * (0.06 + cant[0]), cant[1] * (1 - a), 'YXZ')
     if (this.belt && id === 'mg') {
-      rot.y += 0.076 * (1 - a)
-      rot.z -= 0.105 * (1 - a)
+      rot.y += 0.129 * (1 - a)
+      rot.z -= 0.20 * (1 - a)
     }
     if (this.busy || this.aiming || this.sprinting || this.bashT >= 0) this.inspectT = 0
     if (this.inspectT > 0) {

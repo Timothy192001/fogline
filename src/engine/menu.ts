@@ -24,7 +24,6 @@ const ROWS: Row[] = [
   { kind: 'slider', key: 'touchSensitivity', label: 'Touch look speed', min: 0.3, max: 2.5, step: 0.05 },
   { kind: 'slider', key: 'padSensitivity', label: 'Controller look speed', min: 0.3, max: 2.5, step: 0.05 },
   { kind: 'toggle', key: 'leftShoulder', label: 'Camera on left shoulder' },
-  { kind: 'toggle', key: 'autoFire', label: 'Swarm · auto-fire while aiming (touch)' },
   { kind: 'toggle', key: 'aimAssist', label: 'Aim assist' },
   { kind: 'toggle', key: 'invertY', label: 'Invert look' },
   { kind: 'toggle', key: 'haptics', label: 'Vibration' },
@@ -39,6 +38,7 @@ const ROWS: Row[] = [
 /** Phone-only rows (Step 17). */
 const TOUCH_ROWS: Row[] = [
   { kind: 'head', label: 'Phone controls' },
+  { kind: 'toggle', key: 'autoFire', label: 'Swarm · auto-fire while aiming (touch)' },
   { kind: 'toggle', key: 'stickRight', label: 'Move stick on the right' },
   { kind: 'choice', key: 'buttonSize', label: 'Button size', options: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']] },
 ]

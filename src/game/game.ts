@@ -26,7 +26,7 @@ import { PerfGovernor } from '../engine/perf.ts'
 import { setCheapShadows } from '../engine/character.ts'
 import { setFleshTier } from './look-flesh.ts'
 import { RAGDOLL } from '../engine/ragdoll.ts'
-import { settings, onSettings, getStored, setStored, updateSettings, brightnessGain } from '../engine/settings.ts'
+import { settings, startFirstPersonSession, onSettings, getStored, setStored, updateSettings, brightnessGain } from '../engine/settings.ts'
 import { makePauseMenu, makeMainMenu, type PauseMenu } from '../engine/menu.ts'
 import { Audio } from '../engine/audio.ts'
 import type { Walkable } from '../engine/collide.ts'
@@ -452,13 +452,10 @@ export class Game {
     this.post = new Post(this.stage.renderer, () => this.perf.tier)
     this.post.camera = this.stage.camera // graphics pass 2: ambient occlusion needs the world camera
     FEET.tier = () => this.perf.tier // zombie foot planting range follows quality (reactions.ts)
-    let previousView = settings.view
     onSettings((s) => {
       this.perf.setMode(s.quality)
       this.fpsEl(s.showFps)
       this.applyRain()
-      if (s.view === previousView) return
-      previousView = s.view
       if (this.mgs?.manned) this.viewLater = s.view === 'shoulder' // on a mounted gun: switch when leaving it
       else this.third?.setOn(s.view === 'shoulder')
     })
@@ -608,7 +605,11 @@ export class Game {
     this.state.mode = mode
     this.massSwarm = mode === 'hold' && swarm
     this.player.swarm = this.massSwarm
-    if (this.massSwarm) this.third.setOn(false)
+    if (this.massSwarm) {
+      if (!settings.daylight) this.fogBase.setHex(0x3e505e)
+      startFirstPersonSession()
+      this.third.setOn(false)
+    }
     this.horde.mass = this.massSwarm
     this.combat.vm.issue('mg', this.massSwarm ? SWARM_HMG : null)
     { const t = this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high'
@@ -623,11 +624,6 @@ export class Game {
     this.audio.start()
     this.player.yaw = 0
     this.player.pitch = 0
-    if (this.input.touch) {
-      // phones: full screen (may be refused; that's fine); upright or sideways both work
-      const de = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void }
-      try { void (de.requestFullscreen?.() ?? de.webkitRequestFullscreen?.())?.catch?.(() => {}) } catch { /* not allowed */ }
-    }
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.tutorial.reset()
     this.wallet.reset()
@@ -648,7 +644,8 @@ export class Game {
     this.nerve = NERVE.start; this.deadSeen.clear()
     this.lightCtl = false; this.lightUsed = false; this.searchlight?.reset()
     this.skills = newSkills(); this.study = null; this.studyNights = 0
-    this.you = { name: 'You', traits: [], nerve: NERVE.start, skills: this.skills }; if (!this.massSwarm) this.wearModel(this.medalKeeper.faceModel) // Step 86: the face you chose
+    this.you = { name: 'You', traits: [], nerve: NERVE.start, skills: this.skills }
+    if (!this.massSwarm) this.wearModel(this.medalKeeper.faceModel) // Step 86: the face you chose
     this.squad.setPeople(null) // Step 74: Hold the Line's plain riflemen (Last Stand gives them their people below)
     this.combat.vm.jams.clear(); this.combat.vm.clearTime = WORKSHOP.clearSec
     this.search.group.visible = mode === 'stand'; this.search.reset()
@@ -1340,7 +1337,8 @@ export class Game {
     // on the fire step, just clear of the front wall (the 0.3 m body must not touch it or it can't slide)
     this.player.spawn(0, T.front + 0.33, 0)
     this.feet = new FootNoise(this.player, DEBUG ? this.stage.scene : null) // the ring only with ?debug
-    defineAll(this.audio, true)
+    const compact = import.meta.env.MODE === 'swarm' || new URLSearchParams(location.search).has('swarm')
+    defineAll(this.audio, true, compact)
     this.combat = new Combat(this.stage.scene, this.stage.camera, this.audio, this.player, this.map, this.ui, this.input.touch)
     const st = this.stage
     this.combat.vm.setEnv(st.scene.environment, st.sun.position.clone().normalize(), st.sun.color, st.sun.intensity, st.hemi.color, st.hemi.groundColor, st.hemi.intensity, st.scene.environmentIntensity) // Characters: + the world's env strength
@@ -1510,6 +1508,11 @@ export class Game {
     })
     // Wait for the mode before requesting bodies. Unlock audio in the click gesture.
     const prepare = async (mode: Mode, resume = false, wave = 1, swarm = false) => {
+      if (this.input.touch) {
+        // phones: full screen (may be refused; that's fine); upright or sideways both work
+        const de = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void }
+        try { void (de.requestFullscreen?.() ?? de.webkitRequestFullscreen?.())?.catch?.(() => {}) } catch { /* not allowed */ }
+      }
       this.horde.mass = swarm
       if (!swarm) this.map.dressRear()
       if (!swarm) this.audio.useFiles({ music: RECORDED.music }, LOOPS)
@@ -1533,11 +1536,19 @@ export class Game {
     const best = gameSave().data.best
     const qMode = modeFromQuery(location.search)
     const savedCampaign = this.campaignStore.load()
-    if (qMode === 'stand') void prepare('stand', true) // ?mode=stand: the saved campaign, or a new one (once the squad is in)
+    if (import.meta.env.MODE === 'swarm') {
+      const panel = document.createElement('div')
+      panel.className = 'overlay title'
+      panel.innerHTML = '<section class="panel menu"><h1>Fogline</h1><p class="sub">Massive Swarm</p><div class="main"><button class="big">Hold the line</button></div></section>'
+      panel.querySelector('button')!.onclick = () => {
+        panel.remove()
+        void prepare('hold', false, 1, true)
+      }
+      this.ui.append(panel)
+    } else if (qMode === 'stand') void prepare('stand', true) // ?mode=stand: the saved campaign, or a new one (once the squad is in)
     else if (new URLSearchParams(location.search).has('test') || qMode) void prepare('hold', false, Number(new URLSearchParams(location.search).get('wave')) || 1, new URLSearchParams(location.search).has('swarm')) // &wave=14: a late start; &swarm: Massive Swarm
     else {
-      // Play waits for your soldier, the zombies and the squad: on a slow phone connection that is the
-      // difference between starting a game and standing alone in an empty trench
+      // Shared effects preload here. Character loading starts with the mode selection.
       const menu = makeMainMenu(this.ui, {
         onPlay: (m, opts) => void prepare(m, false, opts?.startWave ?? 1, !!opts?.swarm), best, touch: this.input.touch, onTipsAgain: replayTips,
         onContinue: savedCampaign ? () => void prepare('stand', true) : undefined,
@@ -1664,9 +1675,7 @@ export class Game {
     }
     // T / d-pad up: first person or over the shoulder (saved, as Settings > View; on a mounted gun it switches on leaving it)
     if (c.view && this.state.inGame && !this.pause.isOpen) {
-      if (!this.massSwarm) updateSettings({ view: settings.view === 'first' ? 'shoulder' : 'first' })
-      else if (this.mgs.manned) this.viewLater = !(this.viewLater ?? this.third.on)
-      else this.third.setOn(!this.third.on)
+      updateSettings({ view: settings.view === 'first' ? 'shoulder' : 'first' })
     }
     if (this.input.inspect && this.state.inGame && !this.third.on && !this.mgs.manned) this.combat.vm.inspect()
     this.input.inspect = false
@@ -1877,7 +1886,7 @@ export class Game {
     cb.hud.tick(dt, this.hp)
     if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left + (this.massSwarm && this.mass ? this.mass.remaining() : 0), this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
-    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
+    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : this.massSwarm ? 0.021 : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     this.look.update(dt) // graphics pass: sky clock, far guns, wet
     { const k = (1 - RUIN.dark.sky * this.ruin.darkness) * (1 + this.look.fieldFlash); this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
     this.dawn(dt)

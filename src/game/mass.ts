@@ -146,7 +146,7 @@ export class MassBattle {
 
   /** Load and bake the card bodies (a few seconds); the men take their places. */
   async load(): Promise<void> {
-    const load = (id: string) => loadCharacter(`./models/${id}.json`, { lod: true })
+    const load = (id: string) => loadCharacter(`models/${id}.json`, { lod: true })
     // WW2 zombies: the crowd's cards are baked from the variants on hand (each falls back to its old body), else the old dead
     const deadIds = rosterFor(MASS_LOOK.dead, await wwAvailable())
     const [dead, men] = await Promise.all([Promise.all(deadIds.map(loadZombieBody)), Promise.all(MASS_LOOK.men.map(load))])

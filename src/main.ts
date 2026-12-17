@@ -8,7 +8,7 @@ const ui = document.querySelector<HTMLElement>('#ui')!
 const boot = document.querySelector<HTMLElement>('#boot')!
 startPadNav(ui) // controller menus in every mode
 
-const mode = new URLSearchParams(location.search).get('mode')
+const mode = import.meta.env.MODE === 'swarm' ? null : new URLSearchParams(location.search).get('mode')
 if (mode === 'blight') {
   // Blighthold: the WW1 game is never built on this page (BLIGHTHOLD_MASTER_PLAN 0b)
   boot.hidden = true
@@ -44,7 +44,7 @@ if (mode === 'blight') {
     bar.textContent = `${title} could not load. Tap Back.`
     throw err
   })
-} else if (new URLSearchParams(location.search).has('lineup')) {
+} else if (import.meta.env.MODE !== 'swarm' && new URLSearchParams(location.search).has('lineup')) {
   void import('./game/lineup.ts').then((m) => m.runLineup(canvas, ui)).then(() => { boot.hidden = true })
 } else try {
   const game = new Game(canvas, ui)

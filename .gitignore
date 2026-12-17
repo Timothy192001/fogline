@@ -10,3 +10,4 @@ shots/
 fogline-web.zip
 tools/blight/src-textures/
 !tools/shots/
+/dist-swarm/
