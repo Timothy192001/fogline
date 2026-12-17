@@ -151,7 +151,7 @@ export class MassBattle {
     const deadIds = rosterFor(MASS_LOOK.dead, await wwAvailable())
     const [dead, men] = await Promise.all([Promise.all(deadIds.map(loadZombieBody)), Promise.all(MASS_LOOK.men.map(load))])
     const r = this.h.renderer
-    this.deadCards = new FarCrowd(this.t, bakeCrowd(this.t, r, dead), MASS.field.high)
+    this.deadCards = new FarCrowd(this.t, bakeCrowd(this.t, r, dead), MASS.field[this.h.tier])
     const rifles = new Map<number, THREE.Object3D>()
     const aim = new THREE.Vector3(0, 0.04, 1)
     this.menCards = new FarCrowd(this.t, bakeCrowd(this.t, r, men, 8, {

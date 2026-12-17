@@ -71,6 +71,7 @@ export class HitReact {
   private lastDx = 0
   private lastDz = 1
   private lastAmount = 0
+  private headImpulse = 0
 
   /**
    * A hit landed. `dir` is the way the bullet (or blow) was travelling; `mass` 1 = a normal man,
@@ -80,6 +81,7 @@ export class HitReact {
     const h = Math.hypot(dir.x, dir.z) || 1
     const dx = dir.x / h, dz = dir.z / h
     const k = Math.min(1.4, amount / REACT.full) / mass
+    this.headImpulse = part === 'head' ? 1 : 0
     this.lastDx = dx; this.lastDz = dz; this.lastAmount = amount
     // the bend spring gets a kick (velocity), so it swings out and back with one overshoot
     const kick = REACT.bend * k * Math.sqrt(REACT.stiff)
@@ -148,12 +150,13 @@ export class HitReact {
     }
     this.stallK += (1 - this.stallK) * Math.min(1, dt / R.recover * 2.5)
     // bend the spine: lower and upper back share it, so it curves rather than hinging
+    this.headImpulse *= Math.exp(-dt * 7)
     const b = Math.hypot(this.bx, this.bz)
     if (b > 1e-4) {
       _axis.set(this.bz / b, 0, -this.bx / b)
       body.twist('spine_02', _axis, b * 0.4) // spine_01 is in no clip: a twist there would pile up each frame
       body.twist('spine_03', _axis, b * 0.6)
-      body.twist('neck_01', _axis, b * 0.3) // the head lags and whips a little
+      body.twist('neck_01', _axis, Math.min(0.38, b * (0.3 + 1.3 * this.headImpulse))) // the head lags and whips a little
     }
     if (Math.abs(this.spinA) > 1e-4) body.twist('spine_03', UP, this.spinA)
     if (!ownModel) return
@@ -182,6 +185,7 @@ export class HitReact {
 
   /** New life (pooled zombies, revived soldiers): straighten up. */
   reset(model: THREE.Object3D): void {
+    this.headImpulse = 0
     this.bx = this.bz = this.vx = this.vz = this.spinA = this.spinV = this.dip = this.dipV = 0
     this.px = this.pz = this.pT = 0
     this.stallK = 1

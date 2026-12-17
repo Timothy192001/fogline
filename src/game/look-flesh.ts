@@ -32,7 +32,7 @@ export function setFold(k: number): void { shared.uFold.value = k }
 
 export type FleshKind = 'living' | 'dead'
 interface Figure {
-  uTone: { value: THREE.Vector3 }; uPallor: { value: number }; uDirt: { value: number }
+  uGlint: { value: number }; uTone: { value: THREE.Vector3 }; uPallor: { value: number }; uDirt: { value: number }
   uFade: { value: number }; uBlood: { value: number }; uSeed: { value: number }
   // Realism Stage 11: hair clipped short under a helmet or cap, and folds in the uniform
   uHead: { value: THREE.Vector3 }; uHeadH: { value: number }; uHairOn: { value: number }; uHairCol: { value: THREE.Color }
@@ -77,7 +77,7 @@ function figureOf(c: Character, kind: FleshKind): Figure {
     ? new THREE.Vector3(0.92 + r(1) * 0.16, 0.9 + r(2) * 0.12, 0.88 + r(3) * 0.12)
     : new THREE.Vector3(0.56 + r(1) * 0.12, 0.6 + r(2) * 0.1, 0.48 + r(3) * 0.1) // dull grey-yellow-green, not chalk
   const f: Figure = {
-    uTone: { value: tone },
+    uGlint: { value: 0 }, uTone: { value: tone },
     uPallor: { value: kind === 'living' ? r(4) * 0.15 : 0.45 + r(4) * 0.35 },
     uDirt: { value: kind === 'living' ? 0.3 + r(5) * 0.6 : 0.6 + r(5) * 0.4 },
     uFade: { value: r(6) * (kind === 'living' ? 0.35 : 0.55) },
@@ -100,7 +100,7 @@ function figureOf(c: Character, kind: FleshKind): Figure {
 }
 
 const NOISE = /* glsl */ `
-  uniform float uSss, uPallor, uDirt, uFade, uBlood, uSeed, uDeadLift, uDeadRags; uniform vec3 uTone, uDeadTint;
+  uniform float uGlint, uSss, uPallor, uDirt, uFade, uBlood, uSeed, uDeadLift, uDeadRags; uniform vec3 uTone, uDeadTint;
   uniform vec3 uHead, uHairCol; uniform float uHeadH, uHairOn, uFold; uniform vec3 uJoints[${8}];
   float lf_h(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float lf_n(vec3 x) {
@@ -238,6 +238,24 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
     if (part === 'outfit') f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = max(roughnessFactor, ${CLOTH.rough.toFixed(2)}); // Realism Stage 11: wool, not plastic\nroughnessFactor = mix(roughnessFactor, 0.95, lfB);`)
     if (part === 'skin') f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.8, lfHairK);' +
       (kind === 'dead' ? '\nroughnessFactor = max(roughnessFactor, 0.78); // Realism Stage 11: dead skin is dull, not wet plastic' : ''))
+    if (kind === 'dead' && part === 'skin') {
+      // WW heads and hands share a material. Bind-space sockets follow the face through
+      // every pose and LOD without another mesh or a light per actor.
+      f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        vec2 socket = (vec2(abs(vLfBind.x), vLfBind.y) - vec2(0.032, 1.655)) * vec2(1.0, 1.45);
+        float face = smoothstep(0.108, 0.134, vLfBind.z) * uGlint;
+        diffuseColor.rgb *= 1.0 - 0.63 * face * (1.0 - smoothstep(0.01, 0.032, length(socket)));
+        totalEmissiveRadiance += vec3(1.25, 0.47, 0.12) * face * (1.0 - smoothstep(0.002, 0.008, length(socket)));
+      `)
+    }
+    if (kind === 'dead' && part === 'outfit') {
+      f = f.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        // Wet centres with a matte dried rim. Reuse the collar stain mask.
+        float fresh = smoothstep(0.5, 0.85, lfB);
+        roughnessFactor = mix(roughnessFactor, 0.37, fresh);
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(1.12, 0.41, 0.31), fresh);
+      `)
+    }
     sh.fragmentShader = f
   }
   m.customProgramCacheKey = () => `${prevKey()}|flesh-${kind}-${part}`
@@ -245,6 +263,10 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
 }
 
 /** Give a character its own flesh and wear (safe to call again: new .lod/.far meshes get patched, others skipped). */
+export function setEyeGlint(c: Character, alive: boolean): void {
+  if (c.meta.id.startsWith('zombie_ww_')) figureOf(c, 'dead').uGlint.value = alive ? 1 : 0
+}
+
 export function applyFlesh(c: Character, kind: FleshKind): void {
   const fig = figureOf(c, kind)
   c.root.traverse((o) => {

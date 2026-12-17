@@ -9,7 +9,7 @@ import { updateDetail, isUnseen, type Character } from '../engine/character.ts'
 import { loadZombieBody } from './wwroster.ts'
 import { crawlRate } from './rules/wwzombies.ts'
 import { applyRim } from '../engine/rim.ts'
-import { applyFlesh } from './look-flesh.ts'
+import { applyFlesh, setEyeGlint } from './look-flesh.ts'
 import { Body } from '../engine/body.ts'
 import { walkGait, plantFeet, settleCorpse } from '../engine/gait.ts'
 import { dress } from './gear.ts'
@@ -197,6 +197,7 @@ export class Zombie {
   get pos(): THREE.Vector3 { return this.c.root.position }
 
   place(x: number, z: number, heading: number): void {
+    setEyeGlint(this.c, true)
     this.pos.set(x, groundAt(x, z), z)
     this.heading = heading
     this.c.root.rotation.y = heading
@@ -459,6 +460,7 @@ export class Zombie {
   }
 
   die(): void {
+    setEyeGlint(this.c, false)
     this.alive = false
     this.deadT = 0
     this.pinning = false

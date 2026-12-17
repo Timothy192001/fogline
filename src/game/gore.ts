@@ -31,7 +31,7 @@ export const GORE = {
   burst: 0.7,
 }
 
-const tierK = (): number => (FEET.tier() === 'low' ? 0.35 : FEET.tier() === 'medium' ? 0.65 : 1)
+const tierK = (): number => (FEET.tier() === 'low' ? 0.23 : FEET.tier() === 'medium' ? 0.4 : 1)
 
 // ------------------------------------------------------------------ textures
 function splatTexture(seed: number, streaks: boolean): THREE.Texture {

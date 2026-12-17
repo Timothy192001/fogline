@@ -276,6 +276,7 @@ export function sandbagFarGeometry(hide: 'none' | 'bottom' | 'ends' = 'none'): T
 
 // ---------------------------------------------------------------- building
 export interface MapBuild {
+  dressRear(): void
   walk: Walkable
   /** Static meshes the shooter's bullets should hit (walls, sandbags, ground). */
   solids: THREE.Object3D[]
@@ -848,7 +849,7 @@ export function buildMap(scene: THREE.Scene): MapBuild {
 
   // more detail: photo-scanned shattered stumps and fallen trunks across no-man's-land, crates, buckets and drums
   // behind the line (engine/scanprops.ts; their own random numbers, so nothing above moves)
-  {
+  const dressRear = () => {
     const r = mulberry(515), S = SCAN_DRESS
     const field = (n: number, z0: number, z1: number, pose: (x: number, z: number) => THREE.Matrix4): THREE.Matrix4[] => {
       const out: THREE.Matrix4[] = []
@@ -881,5 +882,5 @@ export function buildMap(scene: THREE.Scene): MapBuild {
   }
 
   const walk: Walkable = { ground: groundAt, boxes, ladders, minX: T.x0 + 0.4, maxX: T.x1 - 0.4, minZ: -200, maxZ: 120 }
-  return { walk, solids, lanterns, wire, mats: { burlap: M.burlap, planks: M.planks, wood: M.wood, canvas: M.canvas, iron: M.iron, mud: M.mud }, net: { rects: NET_RECTS, graph: NET_GRAPH } }
+  return { dressRear, walk, solids, lanterns, wire, mats: { burlap: M.burlap, planks: M.planks, wood: M.wood, canvas: M.canvas, iron: M.iron, mud: M.mud }, net: { rects: NET_RECTS, graph: NET_GRAPH } }
 }

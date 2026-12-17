@@ -347,6 +347,15 @@ export class Horde {
     this.queue = q
     this.called.length = 0
     this.left = q.length
+    // Start four of the scheduled dead between the wire runs. No extra kills or pay.
+    if (this.mass && n === 1) {
+      for (const [x, z] of [[-2.6, -5.8], [1, -9], [-1, -11], [4, -15]]) {
+        const i = q.indexOf('shambler')
+        if (i < 0 || !this.admit(x, z)) break
+        q.splice(i, 1)
+        this.left--
+      }
+    }
     this.inBreak = false
     this.spawnT = 0
     this.onEvent?.({ type: 'wave', n, big, gas: this.gasRound, boss: this.bossRound })
@@ -404,7 +413,7 @@ export class Horde {
       return
     }
     // once the support line is open, some come from behind, making for the breach in its back wall
-    if (this.limits?.isOpen('support') && Math.random() < NET.behind) {
+    if (!this.mass && this.limits?.isOpen('support') && Math.random() < NET.behind) {
       this.put(z, NET.breach.x + (Math.random() - 0.5) * 24, NET.support.z + 32 + Math.random() * 12, Math.PI)
       this.behind.add(z)
       return

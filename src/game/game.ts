@@ -648,7 +648,7 @@ export class Game {
     this.nerve = NERVE.start; this.deadSeen.clear()
     this.lightCtl = false; this.lightUsed = false; this.searchlight?.reset()
     this.skills = newSkills(); this.study = null; this.studyNights = 0
-    this.you = { name: 'You', traits: [], nerve: NERVE.start, skills: this.skills }; this.wearModel(this.medalKeeper.faceModel) // Step 86: the face you chose
+    this.you = { name: 'You', traits: [], nerve: NERVE.start, skills: this.skills }; if (!this.massSwarm) this.wearModel(this.medalKeeper.faceModel) // Step 86: the face you chose
     this.squad.setPeople(null) // Step 74: Hold the Line's plain riflemen (Last Stand gives them their people below)
     this.combat.vm.jams.clear(); this.combat.vm.clearTime = WORKSHOP.clearSec
     this.search.group.visible = mode === 'stand'; this.search.reset()
@@ -1511,6 +1511,7 @@ export class Game {
     // Wait for the mode before requesting bodies. Unlock audio in the click gesture.
     const prepare = async (mode: Mode, resume = false, wave = 1, swarm = false) => {
       this.horde.mass = swarm
+      if (!swarm) this.map.dressRear()
       if (!swarm) this.audio.useFiles({ music: RECORDED.music }, LOOPS)
       this.audio.start()
       const panel = document.createElement('div')
@@ -1543,7 +1544,7 @@ export class Game {
         continueLabel: savedCampaign ? `Continue · Last Stand, night ${savedCampaign.night}` : undefined,
         onMode: (id) => location.assign(`?mode=${id}`), // Blighthold: mode card
         genreCards: visibleModes(genreFlags(location.search)), // genre plan A1 (lane): ready genre modes
-        onRecords: (el) => this.medalKeeper.buildRecords(el, () => { if (!this.started) this.wearModel(this.medalKeeper.faceModel) }), // Step 86
+        onRecords: (el) => this.medalKeeper.buildRecords(el, () => { if (!this.started && this.third.c) this.wearModel(this.medalKeeper.faceModel) }), // Step 86
       })
       const lm = THREE.DefaultLoadingManager
       // Progress by megabytes downloaded (models are a few big files), measured against what a full load
