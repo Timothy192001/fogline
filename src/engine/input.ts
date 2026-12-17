@@ -198,16 +198,23 @@ export class Input {
       const dx = (this.stick.x - this.stick.x0) / R
       const dy = (this.stick.y - this.stick.y0) / R
       const m = Math.hypot(dx, dy)
-      const s = m > 1 ? 1 / m : 1
+      const s = m <= 0.08 ? 0 : Math.min(1, (m - 0.08) / 0.92) / m
       mx = dx * s
       my = -dy * s
-      if (m > 1.25) sprint = true
+      if (m >= 0.98) sprint = true
     }
     let fire = this.mouseFire || this.touchFire || k.has('Mouse0')
     let aim = this.mouseAim || this.touchAim || k.has('Mouse2')
     const ed = this.edge
     let firePressed = ed.fire, reload = ed.reload, jump = ed.jump, swap = ed.swap, pause = ed.pause, crouchEdge = ed.crouch, crouchHeld = this.touchCrouch || this.held('crouch'), use = ed.use, melee = ed.melee, shoulder = ed.shoulder, view = ed.view, grenade = ed.grenade, inventory = ed.inventory, map = ed.map
     let lookYaw = this.lx, lookPitch = this.ly
+    // Measure the drag per second, independent of touch event coalescing.
+    if (this.device === 'touch' && !aim) {
+      const rate = Math.hypot(lookYaw, lookPitch) / Math.max(dt, 1 / 120)
+      const boost = 1 + Math.min(0.24, Math.max(0, rate - 2) * 0.06)
+      lookYaw *= boost
+      lookPitch *= boost
+    }
     let useHeld = this.touchUse || this.held('use')
     let grenadeHeld = this.touchGrenade || this.held('grenade')
     let swapHeld = this.touchSwap || this.held('swap')

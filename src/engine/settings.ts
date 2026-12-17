@@ -20,6 +20,7 @@ export interface Settings {
   /** Over-the-shoulder camera on the left shoulder (Step 14). */
   leftShoulder: boolean
   /** Light pull toward zombies while aiming (phones / controllers). */
+  autoFire: boolean
   aimAssist: boolean
   invertY: boolean
   /** Desktop key changes (action → key code); missing actions use the defaults in keymap.ts (Step 17). */
@@ -56,6 +57,7 @@ export const DEFAULTS: Settings = {
   touchSensitivity: 1,
   padSensitivity: 1,
   leftShoulder: false,
+  autoFire: false,
   aimAssist: true,
   invertY: false,
   keys: {},

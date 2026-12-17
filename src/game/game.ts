@@ -607,6 +607,7 @@ export class Game {
   private start(mode: Mode = 'hold', resume = false, startWave = 1, swarm = false): void {
     this.state.mode = mode
     this.massSwarm = mode === 'hold' && swarm
+    this.player.swarm = this.massSwarm
     if (this.massSwarm) this.third.setOn(false)
     this.horde.mass = this.massSwarm
     this.combat.vm.issue('mg', this.massSwarm ? SWARM_HMG : null)
@@ -1751,7 +1752,7 @@ export class Game {
       }
       if (this.boss.snared > 0) { c.moveX = 0; c.moveY = 0; c.sprint = false; c.jump = false } // Step 55: the Mudborn's wire holds you
       // stamina (Step 10): no sprint when spent; out of breath, the aim drifts with each breath
-      if (!this.stamina.canSprint) c.sprint = false
+      if (!this.stamina.canSprint || (this.massSwarm && c.fire)) c.sprint = false
       const w = this.stamina.winded
       if (w > 0) { c.lookYaw += Math.sin(this.time * 2.3) * 0.0009 * w * (c.aim ? 1 : 0.5); c.lookPitch += Math.sin(this.time * 4.6) * 0.0011 * w * (c.aim ? 1 : 0.5) }
       this.tryVault(c)
@@ -1767,6 +1768,12 @@ export class Game {
       if (c.melee && !this.over && vm.state !== 'reload' && this.bandageT <= 0) this.melee.swing()
       this.updateGrenadeHand(dt, c.grenadeHeld && !this.over && !this.downed)
       if (c.shoulder) updateSettings({ leftShoulder: !settings.leftShoulder }) // Step 14: saved
+      if (this.massSwarm && this.input.device === 'touch' && settings.autoFire && !this.third.on &&
+          c.aim && !c.reload && !c.fire && !this.over && !this.downed && vm.ads > 0.85 && !vm.busy && vm.ammo > 0) {
+        const cam = this.stage.camera
+        const hit = cb.trace(cam.position, cam.getWorldDirection(new THREE.Vector3()), vm.gun.range)
+        if (hit.zombie?.alive) c.fire = c.firePressed = true
+      }
       if (!this.player.sprinting && !this.melee.busy && this.bandageT <= 0 && !this.lightCtl) vm.trigger(c.firePressed, c.fire) // Step 68: no shooting while bandaging (Step 79: or working the searchlight)
       if (!this.over && !this.downed) { const got = this.interact.update(dt, this.player.pos, this.player.yaw, c.use, c.useHeld); if (got) this.combat.hud.banner(got, '', 2) }
       else this.interact.current = null

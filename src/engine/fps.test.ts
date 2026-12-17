@@ -51,3 +51,21 @@ const run = (p: FpsPlayer, secs: number, c: Controls) => { for (let t = 0; t < s
   assert.ok(p.pos.y < 0.01, 'no jump while prone')
 }
 console.log('fps ok')
+
+for (const hz of [30, 60]) {
+  const p = new FpsPlayer(flat)
+  p.swarm = true
+  p.spawn(0, 0, 0)
+  const hold = (input: Partial<Controls>) => {
+    for (let i = 0; i < hz; i++) p.update(1 / hz, pad(input))
+  }
+  hold({ moveY: 1 })
+  assert.ok(Math.abs(p.speed - 3.8) < 0.01)
+  assert.ok(Math.abs(p.pos.z + 3.65) < 0.08)
+  hold({ moveY: 1, aim: true, sprint: true })
+  assert.ok(Math.abs(p.speed - 3.8 * 0.55) < 0.01)
+  hold({ moveY: 1, sprint: true })
+  assert.ok(Math.abs(p.speed - 6.8) < 0.01)
+  hold({})
+  assert.ok(p.speed < 0.001)
+}

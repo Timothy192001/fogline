@@ -31,7 +31,10 @@ export const FPS = {
   pitchMax: 1.45,
 }
 
+const SWARM_RATES = [36, 50] as const
 export class FpsPlayer {
+  swarm = false
+  private lean = 0
   readonly pos = new THREE.Vector3()
   yaw = 0
   pitch = 0
@@ -134,7 +137,7 @@ export class FpsPlayer {
     this.aiming = c.aim
     const s0 = this.move
     const flat = Math.hypot(s0.vx, s0.vz)
-    if (c.slide && s0.grounded && flat >= FPS.slideMin && !this.proning) {
+    if (c.slide && s0.grounded && flat >= (this.swarm ? 4 : FPS.slideMin) && !this.proning) {
       // crouch at a run: drop and carry the speed along the ground
       const v = Math.min(FPS.slideTop, flat + FPS.slideBoost)
       this.slideV.x = (s0.vx / flat) * v
@@ -146,7 +149,7 @@ export class FpsPlayer {
     // a slide ends when it runs out, slows to a crouch, you stand, go prone, jump or leave the ground
     if (this.sliding && (this.slideT >= FPS.slideTime || Math.hypot(this.slideV.x, this.slideV.z) <= FPS.crouch || !c.crouch || this.proning || c.jump || !s0.grounded)) this.sliding = false
     this.sprinting = c.sprint && !c.aim && !this.crouching
-    const top = this.sprinting ? FPS.sprint : this.proning ? FPS.prone : this.crouching ? FPS.crouch : FPS.walk
+    const top = this.sprinting ? (this.swarm ? 6.8 : FPS.sprint) : this.proning ? FPS.prone : this.crouching ? FPS.crouch : this.swarm ? 3.8 : FPS.walk
     const sp = top * (this.aiming ? FPS.aimSlow : 1) * this.slow
     // stick to world: forward is -z when yaw = 0
     const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw)
@@ -194,7 +197,9 @@ export class FpsPlayer {
     const wasGrounded = this.pos.y - floor0 < 0.02 && s.vy <= 0
     s.y = Math.max(0, this.pos.y - floor0)
     // no double jumps for a soldier: only pass the press when standing
-    stepMove(s, { wantX, wantZ, jump: c.jump && !this.crouching && wasGrounded, dodge: false, faceX: fx, faceZ: fz }, dt)
+    const targetLean = this.swarm ? -mx * (this.aiming ? 0.003 : 0.014) : 0
+    this.lean += (targetLean - this.lean) * (1 - Math.exp(-dt * 11))
+    stepMove(s, { groundRates: this.swarm ? SWARM_RATES : undefined, wantX, wantZ, jump: c.jump && !this.crouching && wasGrounded, dodge: false, faceX: fx, faceZ: fz }, dt)
     if (s.jumped) s.vy = FPS.jump // a hop in full kit (~0.5 m), not the samurai's 1.3 m leap
     const [nx, nz] = slide(this.world, this.pos.x, this.pos.z, s.vx * dt, s.vz * dt, this.pos.y, FPS.radius)
     // if we were blocked, kill the velocity into the wall
@@ -237,8 +242,9 @@ export class FpsPlayer {
   /** Put the camera at the player's eyes with all the feel layered on. */
   applyCamera(cam: THREE.PerspectiveCamera, fov: number): void {
     const bobAmt = Math.min(1, this.speed / FPS.walk) * (this.aiming ? 0.25 : 1)
-    const bobY = Math.abs(Math.sin(this.bobT * Math.PI)) * FPS.bobAmp * bobAmt
-    const bobX = Math.sin(this.bobT * Math.PI) * FPS.bobAmp * 0.6 * bobAmt
+    const amplitude = this.swarm ? 0.018 : FPS.bobAmp
+    const bobY = Math.abs(Math.sin(this.bobT * Math.PI)) * amplitude * bobAmt
+    const bobX = Math.sin(this.bobT * Math.PI) * amplitude * 0.6 * bobAmt
     const t2 = this.trauma * this.trauma
     const sh = (f: number, o: number) => Math.sin(this.shakeT * f + o) * t2
     cam.position.set(this.pos.x, this.pos.y + this.eyeH + bobY - this.landDip, this.pos.z)
@@ -247,7 +253,7 @@ export class FpsPlayer {
     cam.rotation.order = 'YXZ'
     cam.rotation.y = this.yaw + this.recoilYaw + this.aimOffset.yaw + sh(37, 1) * 0.02
     cam.rotation.x = this.pitch + this.recoilPitch + this.aimOffset.pitch + sh(41, 2) * 0.02
-    cam.rotation.z = sh(29, 3) * 0.015 + bobX * 0.15
+    cam.rotation.z = sh(29, 3) * 0.015 + bobX * 0.15 + this.lean
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov += (fov - cam.fov) * 0.25
       cam.updateProjectionMatrix()

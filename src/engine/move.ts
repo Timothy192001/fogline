@@ -175,6 +175,7 @@ export interface MoveState {
 }
 
 export interface MoveIntent {
+  groundRates?: readonly [number, number]
   // Horizontal velocity the stick asks for, m/s, already scaled by speed, sprint and swing slow.
   wantX: number
   wantZ: number
@@ -545,7 +546,7 @@ export function stepMove(s: MoveState, it: MoveIntent, dt: number): void {
     if (t1 >= dur) endDodge(s)
   } else {
     const slow = landingSlow(s)
-    if (s.grounded) approachVel(s, it.wantX * slow, it.wantZ * slow, MOVE.groundAccel, MOVE.groundDecel, dt)
+    if (s.grounded) approachVel(s, it.wantX * slow, it.wantZ * slow, it.groundRates?.[0] ?? MOVE.groundAccel, it.groundRates?.[1] ?? MOVE.groundDecel, dt)
     else approachVel(s, it.wantX * slow, it.wantZ * slow, MOVE.airAccel, MOVE.airAccel, dt)
   }
 
