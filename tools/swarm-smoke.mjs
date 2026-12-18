@@ -35,17 +35,36 @@ function tick(frames) {
 }
 tick(90)
 assert.equal(vm.ammo,250)
+const {support,triggerHand}=vm.held.model.parts
+for(const hand of [support,triggerHand]){
+  const digits=hand.children.filter(o=>o.morphTargetInfluences?.length)
+  assert.equal(digits.length,5)
+  for(const mesh of digits){
+    const g=mesh.geometry
+    for(const a of [g.attributes.position,g.attributes.normal,...g.morphAttributes.position]){
+      assert.ok(a.array.every(Number.isFinite))
+    }
+  }
+}
+const pull=triggerHand.getObjectByName('index').morphTargetInfluences
+const release=support.getObjectByName('support0').morphTargetInfluences
 vm.inspect()
 tick(30)
 vm.aiming=true
 tick(30)
 assert.ok(vm.ads>0.99)
 vm.trigger(true,true)
-tick(15)
+tick(1)
+assert.ok(pull[0]>0)
+tick(14)
+assert.equal(pull[0],0)
 assert.equal(vm.ammo,249)
 vm.aiming=false
 vm.reload()
-tick(330)
+tick(72)
+assert.equal(release[0],1)
+tick(258)
+assert.equal(release[0],0)
 assert.equal(vm.ammo,250)
 assert.equal(vm.state,'ready')
 let triangles=0

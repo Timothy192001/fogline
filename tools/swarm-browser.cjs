@@ -47,6 +47,32 @@ async function sample(browser, phone, url) {
     .filter(e=>e.name.startsWith(location.origin)).map(e=>({file:e.name.slice(location.origin.length),bytes:e.encodedBodySize,transfer:e.transferSize})))
   const bytes=timing.reduce((sum,r)=>sum+r.bytes,0)
   stats.transfer=timing.reduce((sum,r)=>sum+r.transfer,0)
+  if (!phone) {
+    // Render the live scene from a temporary camera beside the left cheek of the gun.
+    // No HUD or changes to the gameplay camera. Keep the same materials and lights.
+    const closeup=await page.evaluate(()=>{
+      const {stage,combat:{vm}}=window.fogline
+      const gun=vm.held.model.root, camera=vm.camera.clone(), r=stage.renderer
+      const point=(x,y,z)=>gun.localToWorld(camera.position.clone().set(x,y,z))
+      camera.position.copy(point(-.596,-.115,.047))
+      camera.fov=35
+      camera.aspect=16/9
+      camera.up.set(0,1,0).transformDirection(gun.matrixWorld)
+      camera.lookAt(point(0,-.056,-.11))
+      camera.updateProjectionMatrix()
+      const target=r.getRenderTarget()
+      r.setRenderTarget(null)
+      r.render(stage.scene,stage.camera)
+      r.autoClear=false
+      r.clearDepth()
+      r.render(vm.scene,camera)
+      const png=r.domElement.toDataURL()
+      r.autoClear=true
+      r.setRenderTarget(target)
+      return png.split(',')[1]
+    })
+    fs.writeFileSync('shots/astra-phase3-hands-closeup.png',Buffer.from(closeup,'base64'))
+  }
   // Exercise the actual raycast, collision array and mesh removal after measuring combat.
   stats.breaches=await page.evaluate(()=>{
     const {horde,combat,stage}=window.fogline
