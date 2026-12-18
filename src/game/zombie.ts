@@ -118,6 +118,7 @@ export class Zombie {
   heardX = 0
   heardZ = 0
   /** The horde moves it itself (climbing over the parapet). */
+  grabbing = false
   manual = false
   /** tear: outside a barricade, pulling the sandbags off (Step 21). */
   /** path: finding its way through the trenches behind (Step 23). */
@@ -205,6 +206,7 @@ export class Zombie {
     this.hp = ZOMBIES.hp[this.kind]
     this.speed = zombieSpeed(this.kind, Math.random())
     this.state = 'advance'
+    this.grabbing = false
     this.manual = false
     this.swing = 0
     this.hitCooldown = 0

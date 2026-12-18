@@ -80,3 +80,18 @@ for (const hz of [30, 60]) {
   p.update(dt, pad({moveY:1}))
   assert.ok(p.climbing)
 }
+
+// Stop short on either lip after jumping down, then walk along the cut.
+for (const fps of [20,30,60]) for (const side of [-1,1]) {
+  const trench = {...flat,ground:(_x:number,z:number)=>Math.abs(z)<.75?-1.66:0}
+  const p=new FpsPlayer(trench)
+  p.swarm=true
+  p.spawn(0,side*.6,0)
+  p.pos.y=.4
+  p.move.grounded=false
+  for(let i=0;i<fps;i++)p.update(1/fps,pad())
+  assert.equal(p.pos.y,-1.66)
+  assert.ok(Math.abs(p.pos.z)<=.45)
+  for(let i=0;i<fps;i++)p.update(1/fps,pad({moveX:1}))
+  assert.ok(p.pos.x>3)
+}

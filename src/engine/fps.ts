@@ -2,7 +2,7 @@
 // camera feel (head bob, landing dip, recoil, shake). The weapon code adds recoil and reads `aiming`.
 import * as THREE from 'three'
 import { makeMoveState, stepMove, type MoveState } from './move.ts'
-import { floorAt, ladderAt, slide, type Walkable } from './collide.ts'
+import { floorAt, ladderAt, settleDrop, slide, type Walkable } from './collide.ts'
 import type { Controls } from './input.ts'
 
 export const FPS = {
@@ -178,7 +178,8 @@ export class FpsPlayer {
 
     // ladders: pushing forward at a ladder climbs it
     const lad = !guided && ladderAt(this.world, this.pos.x, this.pos.z, this.pos.y)
-    if (lad && my > 0.3 && !this.proning) {
+    if (lad && my > 0.3 && !this.proning && (!this.swarm || this.climbing ||
+        (this.move.grounded && (lad.exitX-lad.x)*fx+(lad.exitZ-lad.z)*fz > .45))) {
       this.climbing = true
       this.pos.y += FPS.climb * dt
       this.move.vy = 0
@@ -218,6 +219,13 @@ export class FpsPlayer {
     } else if (s.grounded) {
       // stepMove thinks we're on the ground but the floor dropped away: start falling
       s.grounded = false
+    }
+    if (this.swarm && (y < this.pos.y || this.speed === 0 && m > 0)) {
+      const [x,z] = settleDrop(this.world,nx,nz,y,FPS.radius)
+      this.pos.x=x
+      this.pos.z=z
+      const support=floorAt(this.world,x,z,y,FPS.radius)
+      if (y<=support && s.vy<=0) { y=support; s.grounded=true; s.vy=0; s.y=0 }
     }
     if (s.landed) this.landDip = Math.min(0.12, 0.03 + s.landImpact * 0.1)
     this.pos.y = y

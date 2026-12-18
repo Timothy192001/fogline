@@ -142,14 +142,14 @@ export function groundAt(x: number, z: number): number {
     if (z > -0.32 && z < 0.78) return T.duck
     return T.floor
   }
-  if (z > T.back && inNet(NET_RECTS, x, z)) return NET.floor
+  if (z >= T.back && inNet(NET_RECTS, x, z)) return NET.floor
   if (z > NET.support.z) { const d = dugoutFloor(x, z); if (d !== null) return d } // the HQ dugout (Step 24)
   return outsideHeight(x, z)
 }
 
 /** Is this point down inside a trench (the fire trench or the ones behind it)? */
 export function inTrench(x: number, z: number): boolean {
-  return (x > T.x0 && x < T.x1 && z > T.front && z < T.back) || (z > T.back && (inNet(NET_RECTS, x, z) || dugoutFloor(x, z) !== null))
+  return (x > T.x0 && x < T.x1 && z > T.front && z < T.back) || (z >= T.back && (inNet(NET_RECTS, x, z) || dugoutFloor(x, z) !== null))
 }
 
 /** Openings in the fire trench's back wall where the trenches behind join it ([x0, x1]). */

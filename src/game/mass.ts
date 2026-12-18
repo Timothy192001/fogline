@@ -11,6 +11,7 @@
 // - Enough of them get into a line and it falls: its men are lost, some reach the next line, and you're moved back
 //   to it (game.ts). Lose the last line and the battle's over.
 import * as THREE from 'three'
+import { SwarmInfantry } from './swarm-infantry.ts'
 import { Tracker } from '../genre/track.ts'
 import { bakeCrowd, FarCrowd } from '../genre/crowd.ts'
 import { makeMember, type Member } from '../genre/crowdrules.ts'
@@ -44,7 +45,7 @@ export const MASS_LOOK = {
 /** One of the real bodies, given to whichever man is near the camera. */
 interface NearBody { c: Character; body: Body; rifle: THREE.Object3D; man: Man | null; kick: number; aim: THREE.Vector3; sway: number; dead: boolean; flesh: number }
 
-type Dead = Member & { y: number; dying: number; yAt: number; spottedAt?: number; entered?: number }
+type Dead = Member & { y: number; dying: number; yAt: number; spottedAt?: number; entered?: number; distance?: number; slope?:number }
 type Man = Member & { y: number; line: number; alive: boolean; dying: number }
 
 export interface MassHooks {
@@ -96,8 +97,10 @@ export class MassBattle {
   manned: MountedGun | null = null
 
   private t = new Tracker()
+  private infantry?: SwarmInfantry
+  private candidates: Dead[]=[]
   private fallenCards: FarCrowd | null = null
-  private fallen: (Dead & {lifetime:number})[] = []
+  private fallen: (Dead & {lifetime:number;turn:number;fallTime:number})[] = []
   private deadCards: FarCrowd | null = null
   private menCards: FarCrowd | null = null
   elapsed = 0
@@ -166,6 +169,8 @@ export class MassBattle {
     const phases = r.capabilities.maxTextureSize >= 128 * 6 * dead.length ? 6 : 4
     this.deadCards = new FarCrowd(this.t, bakeCrowd(this.t, r, dead, 6, { phases, sprintVariant:this.runnerRow }), MASS.field[this.h.tier]+64)
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    await dead[0].detail.loaded
+    this.infantry = new SwarmInfantry(this.t,this.root,dead[0],{low:32,medium:54,high:108}[this.h.tier])
     // One extra draw, sharing the actual infantry death animation across the battlefield.
     this.fallenCards = new FarCrowd(this.t, bakeCrowd(this.t,r,[dead[0]],6,
       {phases:10,clip:'Death01',falling:true}), 144)
@@ -282,10 +287,11 @@ export class MassBattle {
   }
 
   // Transfer an existing attacker into the close fight without spawning an extra kill.
-  breakThrough(at:THREE.Vector3, grab:(x:number,z:number)=>boolean): boolean {
-    let nearest=-1, best=7*7
+  breakThrough(at:THREE.Vector3, grab:(x:number,z:number)=>boolean, approach=false): boolean {
+    let nearest=-1, best=approach?40*40:7*7
     for (let i=0;i<this.field.length;i++) {
       const d=this.field[i]
+      if(approach && (d.x< -2.4 || d.x>1.8 || d.z>at.z-4))continue
       const dist=(d.x-at.x)**2+(d.z-at.z)**2
       if (d.dying<0 && dist<best) { nearest=i; best=dist }
     }
@@ -296,14 +302,32 @@ export class MassBattle {
     return true
   }
 
+  /** Leave a lightweight body in place when a full skeleton returns to the pool. */
+  settled(x:number,z:number,heading:number):void {
+    const d=makeMember(x,z,x,z,0,rnd) as Dead
+    d.heading=heading
+    d.scale=1
+    d.dying=4
+    this.leaveBody(d,true)
+  }
+
+  private leaveBody(d:Dead,priority:boolean):void {
+    if(this.fallen.length>=144) {
+      const oldest=this.fallen.findIndex(o=>o.lifetime<15)
+      if(oldest<0 && !priority)return
+      this.fallen.splice(Math.max(0,oldest),1)
+    }
+    const turn=d.dying>0?0:(rnd()-.5)*1.95
+    const a=d.heading+turn
+    const y=groundAt(d.x,d.z)
+    const slope=THREE.MathUtils.clamp(groundAt(d.x-Math.sin(a),d.z-Math.cos(a))-y,-.32,.32)
+    this.fallen.push({...d,y,slope,turn,fallTime:.92+rnd()*.53,speed:-1,phase:0,card:1,lifetime:priority?32:10})
+  }
+
   private kill(d: Dead, you: boolean): void {
     if (d.dying >= 0) return
     d.dying = 0
-    // Retire the actor from targeting immediately. Prefer player kills over distant line fire.
-    if (d.card > .1 && (you || this.fallen.length < 100)) {
-      if (this.fallen.length >= 144) this.fallen.shift()
-      this.fallen.push({...d, speed:-1, phase:0, lifetime:you ? 12 : 6})
-    }
+    if (you || d.card>.1) this.leaveBody(d,you)
     d.card = 0
     if (you) this.kills.you++; else this.kills.line++
   }
@@ -389,6 +413,7 @@ export class MassBattle {
     // The support line fights from behind wire. A crossing costs line
     // strength, so attackers cannot crowd the player through the parapet.
     const covered = this.active===1 && P.z>=37
+    const parapet = this.active===0 && P.z>=T.front
     let admitted = 0
     const near2 = MASS.near * MASS.near
     for (let i = this.field.length - 1; i >= 0; i--) {
@@ -399,7 +424,7 @@ export class MassBattle {
       }
       const px = P.x - d.x, pz = P.z - d.z, pd2 = px * px + pz * pz
       let tx = Math.min(Math.max(d.x, L.x0 + 1), L.x1 - 1), tz = L.z
-      if (!covered && pd2 < 64 && (this.active>0 || Math.abs(d.x-P.x)<3)) { tx = P.x; tz = P.z } // close: they come for you
+      if (!covered && !parapet && pd2 < 64 && (this.active>0 || Math.abs(d.x-P.x)<3)) { tx = P.x; tz = P.z } // close: they come for you
       const dx = tx - d.x, dz = tz - d.z, dl = Math.hypot(dx, dz)
       if (!covered && pd2 < MASS.bite * MASS.bite) this.biteK += dt
       else if (dl > 0.05) {
@@ -421,10 +446,12 @@ export class MassBattle {
         continue
       }
       // into the line
-      if (covered ? d.z>=35 : d.z >= L.z - 0.4 && pd2 >= 9) {
+      if (covered ? d.z>=35 : d.z >= L.z - .4 && (pd2>=9 || parapet)) {
         this.inside++
         if ((this.active!==1 || this.lineAge>PUSH.regroup) && rnd() < MASS.killsMan) this.loseMan(this.active)
-        this.field[i] = this.field[this.field.length - 1]; this.field.pop()
+        // The visible front rank falls at the wire. Only full actors can climb over.
+        if (pd2<18*18) this.kill(d,false)
+        else { this.field[i] = this.field[this.field.length - 1]; this.field.pop() }
       }
     }
     if (this.biteK > 0) { this.h.hurt(MASS.dps * Math.min(dt*1.6,this.biteK)); this.biteK = 0 }
@@ -634,10 +661,25 @@ export class MassBattle {
     // Dead cards take their phase directly from the distance moved after collision.
     // Keep distance culling separate from the simulation and hit tests.
     const eye=this.h.camera.position
+    const candidates=this.candidates
+    candidates.length=0
+    const forward=this.h.camera.getWorldDirection(v1)
+    const select=(d:Dead,dist:number)=>{
+      const kept=d.near
+      d.near=false
+      if (dist>1600 || d.card<=0) return
+      const along=(d.x-eye.x)*forward.x+(d.z-eye.z)*forward.z
+      if (along<-.8 || (dist>25 && along*along<dist*.09)) return
+      // Bias toward already drawn actors so neighbours do not swap detail every frame.
+      const priority=d.dying<0 ? 1 : d.dying<1.2 ? .38 : 1.6
+      d.distance=dist*priority*(kept ? .84 : 1)
+      candidates.push(d)
+    }
     for (const d of this.field) if (d.dying < 0) {
       const distanceSq = (d.x-eye.x)**2+(d.z-eye.z)**2
       const fade = d.entered === undefined ? 1 : Math.min(1,(this.elapsed-d.entered)/1.6)
       d.card = Math.max(0, Math.min(1, (3600-distanceSq)/1300, fade))
+      select(d,distanceSq)
     }
     for(const m of this.men) if((m.x-eye.x)**2+(m.z-eye.z)**2>3600)m.card=0
     for (let i=this.fallen.length-1;i>=0;i--) {
@@ -645,12 +687,22 @@ export class MassBattle {
       d.dying += dt
       const left = d.lifetime - d.dying
       if (left<=0) { this.fallen.splice(i,1); continue }
-      d.phase = Math.min(.999, d.dying / 1.12)
+      const last=d.phase
+      d.phase = Math.min(.999, d.dying / d.fallTime)
+      d.heading+=d.turn*(Math.min(1,d.phase*2)-Math.min(1,last*2))
       d.card = Math.min(d.card, left / 1.5)
+      select(d,(d.x-eye.x)**2+(d.z-eye.z)**2)
     }
-    this.fallenCards!.sync(this.fallen, (_x,_z,m)=>(m as Dead).y+.035)
+    candidates.sort((a,b)=>a.distance!-b.distance!)
+    this.infantry!.begin(this.flashStrength)
+    for(const d of candidates) {
+      if(!this.infantry!.add(d,d.variant===this.runnerRow))break
+      d.near=true
+    }
+    this.infantry!.end()
+    this.fallenCards!.sync(this.fallen, (_x,_z,m)=>(m as Dead).y+.035,true)
     this.deadCards!.flash.value = this.flashStrength
-    this.deadCards!.sync(this.field, (_x, _z, m) => (m as Dead).y)
+    this.deadCards!.sync(this.field, (_x, _z, m) => (m as Dead).y,true)
     this.menCards!.sync(this.men, (_x, _z, m) => (m as Man).y)
     // tracers: a short streak running along each path
     const tr = this.tracer, sp = Math.min(6,MASS_LOOK.tracerSpeed * dt), ln = MASS_LOOK.tracerLen

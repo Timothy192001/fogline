@@ -75,3 +75,17 @@ export function ladderAt(w: Walkable, x: number, z: number, y: number): Ladder |
   }
   return null
 }
+
+/** A drop can put the centre over the boards while a shoulder still overlaps the
+ * lip. Clear that overlap locally, never stepping through an intervening wall. */
+export function settleDrop(w: Walkable, x: number, z: number, y: number, r: number): [number, number] {
+  if (!blocked(w,x,z,y,r)) return [x,z]
+  for (let i=1;i<=12;i++) {
+    const d=i*r/10
+    for (let j=0;j<16;j++) {
+      const a=j*Math.PI/8, nx=x+Math.cos(a)*d, nz=z+Math.sin(a)*d
+      if (!blocked(w,nx,nz,y,r) && w.ground((x+nx)/2,(z+nz)/2)<=y+STEP) return [nx,nz]
+    }
+  }
+  return [x,z]
+}

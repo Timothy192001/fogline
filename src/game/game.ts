@@ -520,6 +520,8 @@ export class Game {
   private advancing=false
   private nextSwarmHit = 0
   private massWave = 0
+  private nextGrab = 0
+  private rescueName = ''
   private orderAt = -10
   private bulletAt = 0
   private order(name: 'hold'|'back'|'advance'|'secure'|'push'): void {
@@ -600,6 +602,25 @@ export class Game {
         this.combat.hud.banner('Trench ' + (target + 1) + ' retaken', 'Guns back in action · Ammunition replenished', 2.4)
       }
     }
+    // The forward pickets can be overwhelmed while the player is still facing the field.
+    if (!h.struggling) this.rescueName=''
+    if (!m.active && !h.inBreak && !h.attacking && this.time>=this.nextGrab && this.squad.aliveCount>1) {
+      this.nextGrab=this.time+.2
+      for(const s of this.squad.men){
+        if(!s.alive || s.errand || s.post || s.pos.z> -3 || s.pos.distanceToSquared(p)>144)continue
+        if(!h.intercept(s) && !m.breakThrough(s.pos,(x,z)=>h.grab(x,z,s),m.elapsed<3))continue
+        this.nextGrab=this.time+10
+        break
+      }
+    }
+    if (h.struggling && !this.rescueName) {
+      const s=this.squad.men.find(s=>s===h.struggling)
+      if (s) {
+        this.rescueName=s.name
+        this.combat.hud.callout(s.name,'Get it off me!')
+        this.audio.play('shurt',{at:s.pos,ref:9,volume:1.15,group:'voice'})
+      }
+    }
     m.manned = this.mgs.manned
     h.hold = m.active > 0 || (m.waiting > 0 && (m.pressure.thinning || m.pressure.lull > 0))
     // a fallen line's guns and men are gone (and not drawn)
@@ -657,6 +678,7 @@ export class Game {
     const touch = this.input.touch
     if (this.withdrawing) return (touch ? 'Pull stick down' : 'Hold S') + ' · Trench 2 · ' + Math.max(1, Math.ceil(40-this.player.pos.z)) + ' m south'
     if (!m) return 'Hold Trench 1'
+    if(this.rescueName)return 'Save '+this.rescueName+' · Shoot the attacker'
     const time = this.horde.inBreak ? this.horde.breakT : m.pressure.lull
     const move = touch ? 'Push stick up' : 'Hold W'
     if (this.advancing) return move + ' · Retake Trench ' + m.active + ' · ' + Math.max(1, Math.ceil(this.player.pos.z - MASS.lines[m.active-1].stand)) + ' m north'
@@ -678,7 +700,7 @@ export class Game {
       const exposed = this.squad.men.filter(s=>s.alive && !s.errand)
       const p=this.player.pos
       exposed.sort((a,b)=>a.pos.distanceToSquared(p)-b.pos.distanceToSquared(p))
-      if (exposed.length>1) for (const s of exposed) {
+      if (!this.horde.attacking && exposed.length>1) for (const s of exposed) {
         if (s.pos.distanceToSquared(p)>144) break
         if (this.mass?.breakThrough(s.pos,(x,z)=>this.horde.grab(x,z,s))) break
       }
@@ -732,9 +754,15 @@ export class Game {
     firingSteps(this.stage.scene,this.map)
     this.squad.onVolley=(m,t)=>this.mass?.volley(m,t)
     for(const [i,s] of this.squad.men.entries()){
-      const x=(i%2?1:-1)*(i<2?1.09:3.7+Math.floor(i/2)*2.9)
+      const x=(i%2?1:-1)*(i<2?1.46:3.7+Math.floor(i/2)*2.9)
       s.home.set(x,i<2?PUSH.step:T.step,-.71)
+      // Two riflemen cover the approach beyond the parapet, visible over the sights.
+      if(i===2 || i===3){
+        const x=i===2?-2.65:1.8
+        s.home.set(x,groundAt(x,-4.8),-4.8)
+      }
       s.pos.copy(s.home)
+      s.takeCover=true
       s.nextShot=3.7+i*.16
     }
     this.tickPost = buildPost(this.stage.scene, this.map, this.combat.walls, this.horde.yard = new Yard(this.map.walk.boxes),this.player.pos)
@@ -1598,6 +1626,7 @@ export class Game {
     this.medalKeeper.onMedal = (m, u) => { this.combat.hud.callout('Medal', `${m.name}. Unlocked: ${u} (Records on the title screen)`); this.audio.play('paper', { volume: 0.8, group: 'effects' }) }
     this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
     this.horde = new Horde(st.scene, this.combat.gore)
+    this.horde.settled=(x,z,heading)=>this.mass?.settled(x,z,heading)
     this.horde.warmLook = (root) => warmShaders(st.renderer, root, st.camera, st.scene)
     this.horde.defences = (x, z) => (this.defences.length ? defSteer(this.defences, x, z) : [0, 1]) // Step 80
     this.gas = new GasFx(st.scene)
@@ -3503,7 +3532,7 @@ export class Game {
     // Covering fire reduces exposure while the squad withdraws.
     if (this.massSwarm && this.mass && this.mass.active < 2) {
       if (this.time < this.nextSwarmHit) return
-      this.nextSwarmHit = this.time + .7
+      this.nextSwarmHit = this.time + .85
       dmg = this.withdrawing ? 2 : this.mass.active === 0 ? 4 : 8
     }
     this.hurt(dmg)

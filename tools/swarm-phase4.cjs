@@ -112,7 +112,35 @@ async function sample(browser, phone, url) {
   assert.ok(counter.inCut && counter.moving.line===1 && counter.covering>0 && counter.back>0)
   assert.ok(counter.front.line===0 && counter.held.pos[2]<1 && counter.held.pos[1]>-.8)
   assert.ok(counter.trickle>0 && counter.trickle<35 && counter.surge===2 && counter.next.field>150 && !counter.next.over)
-  const stats={front,breach,rear,counter}
+  // End the run by jumping off the north lip. Exercise actual input edges and
+  // the live frame loop, including vault selection and joystick cancellation.
+  const jump=await page.evaluate(phone=>{
+    const g=fogline,p=g.player
+    g.post.render=()=>{}
+    p.spawn(10,-1.45,0)
+    const tick=n=>{for(let i=0;i<n;i++)g.frame()}
+    tick(3)
+    const start=p.pos.y
+    const stick=g.stage.renderer.domElement
+    const send=(target,type,id,x,y)=>target.dispatchEvent(new TouchEvent('touch'+type,{bubbles:true,cancelable:true,changedTouches:[new Touch({identifier:id,target,clientX:x,clientY:y})]}))
+    const jump=document.querySelector('[data-btn=jump]')
+    if(phone){
+      send(stick,'start',66,100,225);send(stick,'move',66,100,300)
+      send(jump,'start',67,740,270);send(jump,'end',67,740,270)
+    }else {g.input.holdKey('KeyS',true);window.dispatchEvent(new KeyboardEvent('keydown',{code:'Space',bubbles:true}))}
+    tick(7)
+    const peak=p.pos.y
+    if(phone)send(stick,'end',66,100,300)
+    else {g.input.holdKey('KeyS',false);window.dispatchEvent(new KeyboardEvent('keyup',{code:'Space',bubbles:true}))}
+    tick(30)
+    const at=p.pos.toArray()
+    if(phone){send(stick,'start',66,110,250);send(stick,'move',66,175,250)}
+    else g.input.holdKey('KeyD',true)
+    tick(14)
+    return {start,peak,at,end:p.pos.toArray()}
+  },phone)
+  assert.ok(jump.peak>jump.start+.2 && jump.at[1]<-.6 && jump.end[0]-jump.at[0]>1,JSON.stringify(jump))
+  const stats={front,breach,rear,counter,jump}
   const timing=await page.evaluate(()=>[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource')]
     .filter(e=>e.name.startsWith(location.origin)).map(e=>({file:e.name.slice(location.origin.length),bytes:e.encodedBodySize,transfer:e.transferSize})))
   const bytes=timing.reduce((sum,r)=>sum+r.bytes,0)

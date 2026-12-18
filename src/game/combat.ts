@@ -158,8 +158,10 @@ export class Combat {
         dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize()
       }
       const skip = new Set<Zombie>()
+      // A penetrating round follows one ray. Only the set of actors changes per hit.
+      const scenery=this.traceScenery(o,dir,def.range)
       for (let pass = 0; ; pass++) {
-        const res = this.trace(o, dir, def.range, skip)
+        const res = this.trace(o, dir, def.range, skip, scenery)
         // Reuse the scenery trace once per pellet so the crowd cannot be hit through cover.
         if (pass === 0 && this.crowd) {
           const { kills, heads } = this.crowd(o, dir, res.coverRange, def.pen)
@@ -297,10 +299,8 @@ export class Combat {
     return kills
   }
 
-  /** Follow a bullet: nearest of zombies, walls/props, ground. */
-  trace(o: THREE.Vector3, dir: THREE.Vector3, range: number, skip?: ReadonlySet<Zombie>): { t: number; coverRange: number; point: THREE.Vector3; zombie?: Zombie; part?: PartId; normal?: THREE.Vector3; what?: string; breakBoard?: (damage:number)=>void; boss?: { weak: boolean } } {
+  private traceScenery(o:THREE.Vector3,dir:THREE.Vector3,range:number) {
     let best = Infinity
-    let hitZ: Zombie | undefined, part: PartId | undefined
     let normal: THREE.Vector3 | undefined, what = ''
     // ground: march the height field, then refine
     const step = 0.35
@@ -332,6 +332,14 @@ export class Combat {
       if (normal && normal.dot(dir) > 0) normal.negate()
       what = hits[0].object.name
     }
+    return {best,normal,what,board:hits[0]?.distance===best ? hits[0].object.userData.breakBoard : undefined}
+  }
+
+  /** Follow a bullet: nearest of zombies, walls/props, ground. */
+  trace(o: THREE.Vector3, dir: THREE.Vector3, range: number, skip?: ReadonlySet<Zombie>, scenery=this.traceScenery(o,dir,range)): { t: number; coverRange: number; point: THREE.Vector3; zombie?: Zombie; part?: PartId; normal?: THREE.Vector3; what?: string; breakBoard?: (damage:number)=>void; boss?: { weak: boolean } } {
+    let hitZ: Zombie | undefined, part: PartId | undefined
+    let best=scenery.best
+    const {normal,what}=scenery
     const coverRange = Math.min(best, range)
     // zombies
     for (const zb of this.zombies) {
@@ -344,7 +352,7 @@ export class Combat {
     const bh = this.boss?.hitTest(o, dir, Math.min(best, range))
     if (bh && bh.t < best) { best = bh.t; boss = { weak: bh.weak }; hitZ = undefined; part = undefined }
     const point = o.clone().addScaledVector(dir, Math.min(best, range))
-    return { t: best, coverRange, point, zombie: hitZ, part, normal, what, boss, breakBoard: hits[0]?.distance === best ? hits[0].object.userData.breakBoard : undefined }
+    return { t: best, coverRange, point, zombie: hitZ, part, normal, what, boss, breakBoard: scenery.best===best ? scenery.board : undefined }
   }
 
   /**

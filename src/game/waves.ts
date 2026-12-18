@@ -38,6 +38,9 @@ export interface BarricadeHooks {
 
 /** Anyone the zombies can go for (the player, and the AI soldiers in Stage 7). */
 export interface Defender {
+  struggling?: number
+  chestPosition?:(v:THREE.Vector3)=>THREE.Vector3
+  faceAttack?:(at:THREE.Vector3)=>void
   pos: THREE.Vector3
   alive: boolean
   /** Hurt by a zombie. */
@@ -90,6 +93,7 @@ export class Horde {
   breakT = WAVES.firstBreak
   inBreak = true
   /** At most this many alive at once (phones: fewer). */
+  settled?: (x:number,z:number,heading:number)=>void
   maxAlive = 22
   /** Massive Swarm (rules/swarm.ts): hundreds a wave, from the front, the flanks and behind, all of maxAlive at once. */
   mass = false
@@ -207,7 +211,9 @@ export class Horde {
     // recycle the oldest corpse of this kind
     let old: Zombie | null = null
     for (const z of this.all) if (z.kind === kind && !z.alive && (!old || z.deadT > old.deadT)) old = z
-    return old && old.deadT > 3 ? old : null
+    if (!old || old.deadT<=3) return null
+    if (this.mass && old.c.root.visible) this.settled?.(old.pos.x,old.pos.z,old.heading)
+    return old
   }
 
   get aliveCount(): number {
@@ -308,12 +314,34 @@ export class Horde {
   }
 
   // At most one close grapple at a time. The attacker remains a shootable wave actor.
-  private grapple: {z:Zombie; victim:Defender; time:number; reach:number} | null = null
+  private bitePoint=new THREE.Vector3()
+  private grapple: {z:Zombie; victim:Defender; time:number; reach:number; second?:Zombie} | null = null
+  get attacking() {return !!this.grapple}
+  get struggling() {return this.grapple && this.grapple.reach>0 && this.grapple.victim.alive ? this.grapple.victim : null}
+  intercept(victim:Defender): boolean {
+    if(this.grapple || !victim.alive)return false
+    let nearest: Zombie | undefined, best=5.5**2
+    for(const z of this.all){
+      if(!z.alive || z.manual || z.stun>0 || z.crawling || z.pos.z>victim.pos.z ||
+        (z.kind!=='runner' && z.kind!=='shambler'))continue
+      const dist=victim.pos.distanceToSquared(z.pos)
+      if(dist<best){nearest=z;best=dist}
+    }
+    if(!nearest)return false
+    return this.engage(nearest,victim)
+  }
+
   grab(x:number, z:number, victim:Defender): boolean {
     if (this.grapple || !victim.alive) return false
     const actor = this.rise('shambler',x,z)
     if (!actor) return false
+    return this.engage(actor,victim)
+  }
+
+  private engage(actor:Zombie,victim:Defender): boolean {
+    this.blows.delete(actor)
     actor.manual = true
+    actor.grabbing = true
     this.grapple = {z:actor,victim,time:0,reach:0}
     return true
   }
@@ -322,41 +350,68 @@ export class Horde {
 
   private releaseGrab(): void {
     if (!this.grapple) return
-    const z=this.grapple.z
-    z.manual=false
-    z.c.model.position.y=0
+    for (const z of [this.grapple.z,this.grapple.second]) if (z) {
+      z.manual=false
+      z.grabbing=false
+      z.c.model.position.y=0
+    }
+    this.grapple.victim.struggling=0
     this.grapple=null
   }
 
   private biteDefender(z:Zombie, dt:number): void {
     const g=this.grapple!
     const p=g.victim.pos
-    const dx=p.x-z.pos.x, dz=p.z-z.pos.z, d=Math.hypot(dx,dz)
+    const side=p.x<0?1:-1
+    const dx=p.x+side*.69-z.pos.x, dz=p.z-.12-z.pos.z, d=Math.hypot(dx,dz)
     g.time+=dt
-    z.heading=Math.atan2(dx,dz)
-    if (d>.66 && g.time<2) {
-      const step=Math.min(d-.62,dt*4.7)/d
+    if (d>.09 && !g.reach && g.time<11) {
+      const step=Math.min(d,dt*4.7)/d
+      z.heading=Math.atan2(dx,dz)
       z.pos.x+=dx*step
       z.pos.z+=dz*step
       z.pos.y=groundAt(z.pos.x,z.pos.z)
       z.body.play('Sprint_Loop',.15)
       return
     }
-    if (d>1.2 || g.reach>3.6) { this.releaseGrab(); return }
+    if ((d>1.2 && g.victim.alive) || g.reach>6.5) { this.releaseGrab(); return }
+    if (g.victim.alive) g.victim.faceAttack?.(z.pos)
+    const target=(!g.victim.alive && g.victim.chestPosition?.(this.bitePoint)) || p
+    if (!g.victim.alive) {
+      // Follow the actual chest as the defender rolls back, staying on the far side.
+      const k=Math.min(1,dt*5)
+      z.pos.x+=(target.x+.62*side-z.pos.x)*k
+      z.pos.z+=(target.z-.21-z.pos.z)*k
+      z.pos.y=groundAt(z.pos.x,z.pos.z)
+    }
+    z.heading=Math.atan2(target.x-z.pos.x,target.z-z.pos.z)
     const before=g.reach
     g.reach+=dt
-    if (z.swing<=0) z.attack()
-    if (before<.48 && g.reach>=.48 && g.victim.alive) {
+    if (z.swing<=0 && g.victim.alive) z.attack()
+    if (!g.victim.alive && z.swing<=0) z.body.play('Idle_Loop',.15)
+    g.victim.struggling=g.reach
+    // Give the player time to aim at the attacker before the fatal bite.
+    if (before<2.1 && g.reach>=2.1 && g.victim.alive) {
       g.victim.hurt(1000,z.pos)
       this.gore.hit(p.clone().add(new THREE.Vector3(0,1.25,0)),new THREE.Vector3(dx,.2,dz).normalize(),false)
     }
-    if (before<1.6 && g.reach>=1.6) this.gore.bloodPool(p.x,p.z)
+    // Only a second attacker already within reach can join the first.
+    if (before<2.4 && g.reach>=2.4 && !g.victim.alive) {
+      const other=this.all.find(o=>o.alive && !o.manual && !o.crawling && o.stun<=0 &&
+        o.pos.distanceToSquared(p)<8 && o.pos.z<=p.z && (o.kind==='runner'||o.kind==='shambler'))
+      if(other){
+        this.blows.delete(other)
+        other.manual=other.grabbing=true
+        g.second=other
+      }
+    }
+    if (before<3.2 && g.reach>=3.2) this.gore.bloodPool(target.x,target.z)
   }
 
   absorb(): { x: number; z: number; heading: number }[] {
-    this.releaseGrab()
     const out: { x: number; z: number; heading: number }[] = []
     for (const z of this.all) if (z.alive) {
+      if (z.grabbing) continue
       out.push({ x: z.pos.x, z: z.pos.z, heading: z.heading })
       z.alive = false; z.deadT = 999; z.c.root.visible = false; z.pack = null
       hops.delete(z); climbs.delete(z)
@@ -585,20 +640,37 @@ export class Horde {
     for (const z of this.all) {
       if (!z.c.root.visible) continue
       if (this.grapple?.z===z && (!z.alive || z.stun>0 || z.crawling)) this.releaseGrab()
+      if(this.grapple?.second===z && (!z.alive || z.stun>0 || z.crawling)){
+        z.manual=z.grabbing=false
+        z.c.model.position.y=0
+        this.grapple.second=undefined
+      }
       if (z.alive) {
         const self=sep[si++]
         if (this.grapple?.z===z) this.biteDefender(z,dt)
-        else this.think(z, dt, self, sep)
+        else if(this.grapple?.second===z){
+          const p=this.grapple.victim.pos
+          const dx=p.x-z.pos.x,dz=p.z-.72-z.pos.z
+          const step=Math.min(1,dt*3/Math.max(.01,Math.hypot(dx,dz)))
+          z.pos.x+=dx*step;z.pos.z+=dz*step
+          z.pos.y=groundAt(z.pos.x,z.pos.z)
+          z.heading=Math.atan2(p.x-z.pos.x,p.z-z.pos.z)
+          if(z.swing<=0)z.attack()
+        } else this.think(z, dt, self, sep)
       }
       if (z.kind === 'gasbag' && !this.burst.has(z)) this.gasbag(z)
       const px=z.pos.x, pz=z.pos.z
       z.update(dt, cam, this.mass)
-      if (this.grapple?.z===z) feeding(z.body,this.grapple.reach)
+      if (this.grapple?.z===z) feeding(z.body,this.grapple.reach-1.65)
+      if (this.grapple?.second===z) feeding(z.body,this.grapple.reach-2.3)
       if(this.mass && z.alive) this.yard?.slide(z.pos,px,pz)
       if (!z.alive) {
         if (this.tracked.delete(z)) { this.left--; this.killed++; this.onEvent?.({ type: 'kill', z }) }
         if (z.deadT > 1.2 && z.deadT - dt <= 1.2) this.gore.bloodPool(z.pos.x, z.pos.z)
-        if (z.deadT > 10) z.sink(dt)
+        if (this.mass && this.settled && z.deadT>8) {
+          this.settled(z.pos.x,z.pos.z,z.heading)
+          z.c.root.visible=false
+        } else if (z.deadT > 10) z.sink(dt)
       }
     }
   }

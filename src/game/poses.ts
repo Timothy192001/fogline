@@ -25,11 +25,11 @@ export function feeding(body: Body, time: number): void {
   const k=Math.min(1,Math.max(0,(time-.45)/.85))
   if (!k) return
   frame(body)
-  const bite=Math.sin(time*10)
-  body.c.model.position.y=-.43*k
-  body.twist('spine_01', R, -.58*k)
-  body.twist('spine_02', R, -(.55+.12*bite)*k)
-  body.twist('spine_03', R, -.39*k)
+  const bite=Math.sin(time*6.5)
+  body.c.model.position.y=-.29*k
+  body.twist('spine_01', R, -.35*k)
+  body.twist('spine_02', R, -(.42+.22*bite)*k)
+  body.twist('spine_03', R, -.35*k)
   body.twist('neck_01', R, -(.3+.16*bite)*k)
   for (const side of ['l','r']) {
     const sign=side==='l'?-1:1

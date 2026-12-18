@@ -63,6 +63,8 @@ class Soldier implements Defender {
   // A counterattack continues until this man reaches his own firing position.
   advanceLine = -1
   departAt = 0
+  takeCover=false
+  struggling = 0
   covering = 0
   readonly coverAim = new THREE.Vector3(0,0,-1)
   private aimDir = new THREE.Vector3(0, 0, -1)
@@ -119,12 +121,21 @@ class Soldier implements Defender {
     }
   }
 
+  chestPosition(out:THREE.Vector3):THREE.Vector3 {
+    return this.c.bones.get('spine_03')?.getWorldPosition(out) ?? out.copy(this.pos)
+  }
+
+  faceAttack(at:THREE.Vector3):void {
+    this.c.root.rotation.y=Math.atan2(at.x-this.pos.x,at.z-this.pos.z)
+  }
+
   /** Muzzle point (world). */
   muzzle(out: THREE.Vector3): THREE.Vector3 {
     return this.rifle.localToWorld(out.set(0, 0.012, -0.68))
   }
 
   update(dt: number, cam: THREE.Camera): void {
+    if(this.takeCover)this.c.model.position.y=0
     this.camDist = this.pos.distanceTo(cam.position)
     updateDetail(this.c, cam, SQUAD_DETAIL.near, SQUAD_DETAIL.far)
     // Realism Stage 4: own skin and wear; the .lod/.far meshes arrive later and are patched as they come
@@ -135,6 +146,21 @@ class Soldier implements Defender {
       this.body.update(dt)
       settleCorpse(this.body, groundAt, dt) // Characters: slide off the fire step instead of lying in mid-air
       poseHands(this.body, dt, this.camDist, 'limp') // Characters: slack hands
+      return
+    }
+    if (this.struggling>0) {
+      this.body.play('Idle_Loop',.12)
+      this.body.update(dt)
+      const t=this.struggling
+      const axis=this.coverAim.set(Math.cos(this.c.root.rotation.y),0,-Math.sin(this.c.root.rotation.y))
+      this.body.twist('spine_02',axis,-.28+.15*Math.sin(11*t))
+      this.body.twist('neck_01',axis,-.22*Math.sin(8*t))
+      for(const side of ['l','r']){
+        axis.set(Math.sin(this.c.root.rotation.y),.2+.35*Math.sin(13*t+(side==='r'?2:0)),Math.cos(this.c.root.rotation.y))
+        this.body.aim('upperarm_'+side,'lowerarm_'+side,axis,.9)
+        this.body.aim('lowerarm_'+side,'hand_'+side,axis,.9)
+      }
+      poseHands(this.body,dt,this.camDist,'grab')
       return
     }
     if (this.errand) { this.runErrand(dt); return }
@@ -157,6 +183,19 @@ class Soldier implements Defender {
     this.skipDt = 0
     const up = this.reloading > 0 ? 0.2 : 1
     const ad = this.reloading > 0 ? this.aimDir.clone().setY(-0.6).normalize() : this.aimDir
+    if(this.takeCover && this.reloading>0 && this.camDist<15) {
+      const phase=1-this.reloading/SQUAD.reload
+      const duck=Math.min(1,phase*6,(1-phase)*6)
+      const yaw=this.c.root.rotation.y
+      const dir=this.coverAim
+      this.c.model.position.y=-.29*duck
+      this.body.twist('spine_02',dir.set(Math.cos(yaw),0,-Math.sin(yaw)),.32*duck)
+      for(const side of ['l','r']){
+        this.body.aim('thigh_'+side,'calf_'+side,dir.set(Math.sin(yaw),-1,Math.cos(yaw)),duck)
+        this.body.aim('calf_'+side,'foot_'+side,dir.set(-Math.sin(yaw),-1,-Math.cos(yaw)),duck)
+      }
+      ad.y+=.24*Math.sin(phase*Math.PI*3)
+    }
     rifleReady(this.body, ad, up)
     // head follows the aim
     this.body.aim('neck_01', 'Head', new THREE.Vector3(this.aimDir.x * 0.3, 1, this.aimDir.z * 0.3).normalize(), 0.5)
@@ -349,7 +388,8 @@ export class Squad {
       s.update(dt, cam)
       if (s.alive) this.bite(s, dt)
       if (s.person && !s.alive && !s.mourned) { s.mourned = true; this.mourn(s) }
-      if (!s.alive || s.errand) continue
+      if (!s.alive || s.errand || s.struggling) continue
+      if(s.target?.grabbing)s.target=null
       const moving = s.post && !s.posted
       if (moving && s.advanceLine < 0) continue
       if (s.person && (s.nerveT -= dt) <= 0) { s.nerveT = 0.5; this.steady(s, zombies) }
@@ -375,7 +415,7 @@ export class Squad {
     // rifles follow the hands (hidden for the dead)
     const zero = new THREE.Matrix4().makeScale(0, 0, 0)
     for (const im of this.rifles) {
-      this.men.forEach((s, i) => im.setMatrixAt(i, s.alive && s.c.root.visible ? s.rifle.matrixWorld : zero))
+      this.men.forEach((s, i) => im.setMatrixAt(i, s.alive && !s.struggling && s.c.root.visible ? s.rifle.matrixWorld : zero))
       im.instanceMatrix.needsUpdate = true
     }
     // shout when they reach the wire or get in
@@ -408,7 +448,7 @@ export class Squad {
   private choose(s: Soldier, zombies: Zombie[]): void {
     let best: Zombie | null = null, bestScore = Infinity
     for (const z of zombies) {
-      if (!z.alive) continue
+      if (!z.alive || z.grabbing) continue
       // behind the back wall (the trenches behind, the ground beyond): out of sight from the fire step
       if (z.pos.z > T.back + 0.3) continue
       const dx = z.pos.x - s.pos.x, dz = z.pos.z - s.pos.z

@@ -99,7 +99,7 @@ assert.ok(!horde.grab(1,-.6,victim))
 const attacker=horde.grapple.z
 for(let i=0;i<10;i++)horde.biteDefender(attacker,1/30)
 assert.ok(victim.alive)
-for(let i=0;i<110 && horde.held(victim);i++)horde.biteDefender(attacker,1/30)
+for(let i=0;i<210 && horde.held(victim);i++)horde.biteDefender(attacker,1/30)
 assert.ok(!victim.alive && !horde.held(victim) && !attacker.manual)
 console.log('WW roster and opening count passed')
 

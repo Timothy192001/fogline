@@ -169,11 +169,11 @@ export class FarCrowd {
   }
 
   /** Draw every member whose card still shows. */
-  sync(ms: readonly Member[], ground: (x: number, z: number, m: Member) => number = () => 0): void {
+  sync(ms: readonly Member[], ground: (x: number, z: number, m: Member) => number = () => 0, skipNear=false): void {
     let n = 0
     const a = this.info.array as Float32Array
     for (const m of ms) {
-      if (m.card <= 0 || n >= this.mesh.instanceMatrix.count) continue
+      if (m.card <= 0 || (skipNear && m.near) || n >= this.mesh.instanceMatrix.count) continue
       this.q.setFromAxisAngle(this.up, m.heading)
       this.m.compose(this.v.set(m.x, ground(m.x, m.z, m), m.z), this.q, this.s.setScalar(m.scale))
       this.mesh.setMatrixAt(n, this.m)
