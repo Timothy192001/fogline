@@ -1,5 +1,7 @@
 # Massive Swarm · Holding and retaking the line
 
+Phase 3 · [Character sculpt and inspection frames](SWARM_ART_PLAN.md#phase-3--close-encounters). All nine WW models updated without adding draws or triangles. Phone-sized Chromium reached the second surge with 13,322,298 bytes transferred and no browser errors. The close-up camera is a test fixture. No physical mobile timing data.
+
 [Visual roadmap and phone comparisons](SWARM_ART_PLAN.md) · Medium and High now batch three existing WW2 meshes within the same total actor budget. Low keeps one. Phone-sized Chromium test reached surge two with 13,320,781 transfer bytes and no browser errors. Physical frame time remains unmeasured.
 
 Direct launch at [Fogline Massive Swarm](https://timothy192001.github.io/fogline/?swarm). The main menu for the other modes remains at the site root.

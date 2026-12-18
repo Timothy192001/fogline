@@ -37,3 +37,25 @@ The shapes and uniforms now differ. The shoulder poses and final falls still rep
 ![The withdrawal cue above the sightline](shots/astra-art-order.png)
 
 The order now leaves the sight clear. On the left two attackers overlap and a body intersects the bags. Add local spacing near the wire and test body contact with the parapet before spending more on small surface details.
+
+## Phase 3 · Close encounters
+
+The helmeted soldier was the first study. A bind-pose sculpt now changes the cheeks, brow, temples and jaw on all three models at each level of detail. The full meshes part the lips using their UV seams. The simplified meshes ease the jaw down as a single shape. The three bites differ in opening and direction. The rig, texture sets and triangle counts are unchanged.
+
+The full characters use the measured eye and brow positions, a damp lip, uneven skin colour, clouded irises and a small highlight which goes out on death. The helmet uses a weathered steel finish. The animated ranks and distant sprites inherit the revised geometry and keep cheaper shading. The jaw is posed, with no independent bite animation yet.
+
+To reproduce the models, keep the original GLBs from commit f5c283b in a separate folder and run `node tools/ww-zombies/sculpt.mjs /path/to/originals` once from the repository root. Check them with `node --experimental-strip-types tools/ww-zombies/check.mjs`. After a Swarm build, run `VIEWPORT=phone node tools/swarm-portrait.cjs` with Playwright and Chromium available. This is a close camera inspection using live pooled characters and the battlefield lights. It excludes the HUD and weapon.
+
+### Battlefield camera comparison
+
+The same character in two runs. The walking pose and light can shift slightly.
+
+![Helmeted zombie before the sculpt](shots/swarm-face-before.png)
+
+![Helmeted zombie after the sculpt](shots/phone-zombie_ww_a-front.png)
+
+![Three-quarter view of the new sculpt](shots/phone-zombie_ww_a-side.png)
+
+![Second character with the wider jaw](shots/phone-zombie_ww_b-front.png)
+
+![Third character with a narrower opening](shots/phone-zombie_ww_c-front.png)

@@ -124,7 +124,9 @@ const FOLD = /* glsl */ `
     lfBand = lfBand * lfBand * smoothstep(0.35, 0.75, lf_n(p * vec3(3.0, 9.0, 3.0) + uSeed + 7.0));
     float lfSoft = lf_n(p * 9.0 + 3.0);
     return (lfBand * (${CLOTH.fold.toFixed(2)} + ${CLOTH.foldJoint.toFixed(2)} * lfJ) + lfSoft * 0.3) * 0.005 * uFold;
-  }
+  }`
+
+const BUMP = /* glsl */ `
   // three's perturbNormalArb, with the height's slope per metre (the folds are sized in metres)
   vec3 lf_bump(vec3 pos, vec3 n, vec2 dH, float fd) {
     vec3 dpx = dFdx(pos), dpy = dFdy(pos);
@@ -134,6 +136,56 @@ const FOLD = /* glsl */ `
     float fDet = dot(vSigmaX, R1) * fd;
     vec3 vGrad = sign(fDet) * (slope.x * R1 + slope.y * R2);
     return normalize(abs(fDet) * n - vGrad);
+  }`
+
+// All three WW models share these bind-space landmarks. The face and hands use the
+// same skin material. Work in millimetres relative to the eyes, gating by depth
+// so the features never appear on the nape. Only the close actor uses this shader.
+const WW_FACE = /* glsl */ `
+  {
+    vec2 p = vec2(abs(vLfBind.x), vLfBind.y - 1.663) * 1000.;
+    float front = smoothstep(.108, .139, vLfBind.z);
+    vec2 eye = p - vec2(31., 0.);
+    eye.y -= eye.x * .085;
+    float orbit = 1. - smoothstep(.23, 1., length(eye / vec2(26., 19.)));
+    float brow = 1. - smoothstep(.12, 1., length((eye - vec2(0., 17.)) / vec2(32., 10.)));
+    float cheek = 1. - smoothstep(.1, 1., length((p - vec2(44., -24.)) / vec2(23., 14.)));
+    float hollow = 1. - smoothstep(.1, 1., length((p - vec2(43., -49.)) / vec2(18., 21.)));
+    // Only the forward surface of the upper lip catches moisture. The open jaw
+    // and exposed teeth vary by mesh and retain their texture shading.
+    float lip = (1. - smoothstep(.15, 1., length(vec2(p.x / 24., (p.y + 56.) / 6.))))
+              * smoothstep(.158, .164, vLfBind.z);
+    float opening = 1. - smoothstep(.55, 1., length(eye / vec2(14., 6.)));
+    float iris = 1. - smoothstep(3.5, 5.4, length(eye));
+    float pupil = 1. - smoothstep(1.3, 2.4, length(eye));
+    float glint = 1. - smoothstep(.25, 1.25, length(eye - vec2(sign(vLfBind.x)*1.7, 1.6)));
+
+    // A few millimetres of apparent relief. Take derivatives outside control flow
+    // and fade the smaller forms as they fall below the pixel footprint.
+    float detail = 1. - smoothstep(.004, .018, fwidth(vLfBind.y));
+    float relief = front * (.0028*brow - .0038*orbit + .0028*cheek - .002*hollow
+                   + .0009*lip + .0012*opening);
+    vec2 slope = vec2(dFdx(relief), dFdy(relief));
+    normal = lf_bump(-vViewPosition, normal, slope * detail, faceDirection);
+
+    diffuseColor.rgb *= 1. + front * (.22*brow + .28*cheek - .35*hollow - .58*orbit);
+    // A narrow broken capillary pattern over cold, uneven skin. Use the
+    // existing bind coordinates so it follows the skull through each pose.
+    float skin = front * (1. - smoothstep(86., 123., length(p))) * detail;
+    float marbling = lf_n(vLfBind*140. + uSeed);
+    float veins = 1. - smoothstep(.01, .07, abs(marbling - .46));
+    float fleck = lf_n(vLfBind*485. + uSeed);
+    diffuseColor.rgb *= mix(vec3(1.),vec3(1.24,.97,.89)*(.83+.37*fleck)
+      - vec3(.08,.3,.19)*veins*(.28+hollow+orbit),skin);
+    // Occlude the back of the mouth, keeping the incisors bright at the rim.
+    float mouth = (1. - smoothstep(19., 32., p.x)) * (1. - smoothstep(17., 29., abs(p.y+71.)));
+    throat = mouth*smoothstep(.035,.075,vLfBind.z)*(1.-smoothstep(.139,.146,vLfBind.z));
+    diffuseColor.rgb *= mix(vec3(1.),vec3(.13,.042,.03),throat);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.15,.14,.11), opening * front * .65);
+    float wet = max(opening, .65 * lip) * front;
+    roughnessFactor = mix(roughnessFactor, .23, wet);
+    totalEmissiveRadiance += uGlint * front * opening *
+      (vec3(.42,.26,.11)*iris*(1.-.91*pupil*detail)+vec3(.63,.71,.76)*glint*detail);
   }`
 
 type Part = 'skin' | 'outfit' | 'eyes' | 'other'
@@ -152,10 +204,32 @@ function sssLights(): string {
     }`)
 }
 
-function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
+function patch(m: THREE.Material, kind: FleshKind, fig: Figure, ww: boolean): void {
   const std = m as THREE.MeshStandardMaterial
   if (!std.isMeshStandardMaterial || m.userData.flesh) return
   const part = partOf(m)
+  const wwFace = ww && kind === 'dead' && part === 'skin'
+  if (ww && m.name === 'ww_helmet') {
+    m.userData.flesh = true
+    const prior = m.onBeforeCompile.bind(m)
+    const key = m.customProgramCacheKey()
+    m.onBeforeCompile = (sh,r) => {
+      prior(sh,r)
+      sh.vertexShader = 'varying vec3 shell;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nshell=position;')
+      sh.fragmentShader = 'varying vec3 shell;\n'+sh.fragmentShader.replace('#include <common>', '#include <common>\n'+NOISE)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          float grit = lf_n(shell*185.);
+          float patina = lf_n(shell*31.)*.67 + grit*.33;
+          vec3 olive = vec3(.085,.093,.066)*(.4+patina+.35*grit);
+          diffuseColor.rgb = mix(olive,vec3(.13,.065,.033),smoothstep(.59,.76,patina));
+          diffuseColor.rgb *= .65+.63*lf_n(shell*485.);
+        `)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=.36+.5*patina;')
+    }
+    m.customProgramCacheKey = () => key+'|ww-steel'
+    m.needsUpdate = true
+    return
+  }
   if (part === 'other') return
   m.userData.flesh = true
   if (part === 'eyes') {
@@ -185,11 +259,12 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
           // pallor: toward a grey-green (dead) or simply paler (cold, living)
           vec3 lfPale = ${kind === 'dead' ? 'lfG * uDeadTint' : 'vec3(lfG * 1.04, lfG, lfG * 0.98)'};
           diffuseColor.rgb = mix(diffuseColor.rgb, lfPale, uPallor);
-          ${kind === 'dead' ? `vec3 decay = (vLfBind-uHead)/max(.06,uHeadH);
+          ${kind === 'dead' ? `
           float crust = lf_n(vLfBind*86.0+uSeed);
-          float sockets = length((vec2(abs(decay.x),decay.y)-vec2(.16,.28))*vec2(5.,9.));
           diffuseColor.rgb *= (1.0 - .62*smoothstep(.42,.78,lfN))*(.67+.61*crust);
-          diffuseColor.rgb *= mix(.38,1.,smoothstep(.35,1.1,sockets));
+          ${wwFace ? '' : `vec3 decay = (vLfBind-uHead)/max(.06,uHeadH);
+          float sockets = length((vec2(abs(decay.x),decay.y)-vec2(.16,.28))*vec2(5.,9.));
+          diffuseColor.rgb *= mix(.38,1.,smoothstep(.35,1.1,sockets));`}
           diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.066,.013,.009),smoothstep(.72,.89,.52*lfN+.48*crust));` : ''}
           diffuseColor.rgb *= 1.0 - 0.3 * uDirt * smoothstep(0.5, 0.8, lf_n(vLfBind * 7.0 + uSeed + 4.0)); // grime
           // Realism Stage 11: short back and sides under the helmet (the hair mesh is hidden there): head-relative
@@ -230,7 +305,7 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
     if (part === 'outfit') {
       // Realism Stage 11: soft folds and creases, deepest where cloth bunches (elbows, knees, waist, armpits).
       // Bands run across each limb (arms hang out to the side in the rest pose: across x; legs and body: across y)
-      f = f.replace(NOISE, NOISE + FOLD)
+      f = f.replace(NOISE, NOISE + FOLD + BUMP)
       f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           float lfH = lf_fold(vLfBind);
@@ -243,15 +318,12 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
     if (part === 'outfit') f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = max(roughnessFactor, ${CLOTH.rough.toFixed(2)}); // Realism Stage 11: wool, not plastic\nroughnessFactor = mix(roughnessFactor, 0.95, lfB);`)
     if (part === 'skin') f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.8, lfHairK);' +
       (kind === 'dead' ? '\nroughnessFactor = max(roughnessFactor, 0.78); // Realism Stage 11: dead skin is dull, not wet plastic' : ''))
-    if (kind === 'dead' && part === 'skin') {
-      // WW heads and hands share a material. Bind-space sockets follow the face through
-      // every pose and LOD without another mesh or a light per actor.
-      f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        vec2 socket = (vec2(abs(vLfBind.x), vLfBind.y) - vec2(0.032, 1.655)) * vec2(1.0, 1.45);
-        float face = smoothstep(0.108, 0.134, vLfBind.z) * uGlint;
-        diffuseColor.rgb *= 1.0 - 0.63 * face * (1.0 - smoothstep(0.01, 0.032, length(socket)));
-        totalEmissiveRadiance += vec3(1.25, 0.47, 0.12) * face * (1.0 - smoothstep(0.002, 0.008, length(socket)));
-      `)
+    if (wwFace) {
+      f = f.replace(NOISE, NOISE + BUMP)
+      f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat throat=0.;\n' + WW_FACE)
+      // Sky and rim highlights cannot reach the back of the jaw.
+      f = f.replace('#include <opaque_fragment>', `outgoingLight *= mix(vec3(1.), vec3(.085,.025,.022), throat);
+        #include <opaque_fragment>`)
     }
     if (kind === 'dead' && part === 'outfit') {
       f = f.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
@@ -263,7 +335,7 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
     }
     sh.fragmentShader = f
   }
-  m.customProgramCacheKey = () => `${prevKey()}|flesh-${kind}-${part}`
+  m.customProgramCacheKey = () => `${prevKey()}|flesh-${kind}-${part}${wwFace ? '-ww' : ''}`
   m.needsUpdate = true
 }
 
@@ -274,9 +346,10 @@ export function setEyeGlint(c: Character, alive: boolean): void {
 
 export function applyFlesh(c: Character, kind: FleshKind): void {
   const fig = figureOf(c, kind)
+  const ww = c.meta.id.startsWith('zombie_ww_')
   c.root.traverse((o) => {
     const m = (o as THREE.Mesh).material
     if (!m) return
-    for (const mat of Array.isArray(m) ? m : [m]) patch(mat, kind, fig)
+    for (const mat of Array.isArray(m) ? m : [m]) patch(mat, kind, fig, ww)
   })
 }
