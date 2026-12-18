@@ -6,6 +6,7 @@ const { preview } = require('vite')
 const assert = require('node:assert/strict')
 
 async function sample(browser, phone, url) {
+  const prefix=process.env.MAUL?'shots/maul-game-':'shots/astra-phase4-'
   const tag = phone ? 'phone' : 'desktop'
   const viewport = phone ? {width:844,height:390} : {width:1280,height:720}
   const page = await browser.newPage({viewport,hasTouch:phone,isMobile:phone})
@@ -35,7 +36,7 @@ async function sample(browser, phone, url) {
   assert.equal(await page.locator('.front-film').count(),0)
   await page.evaluate(()=>{fogline.input.forceLive=true})
   // Run actual gameplay at fixed steps, drawing only the checkpoints.
-  const front=await page.evaluate(()=>{
+  const front=await page.evaluate(testMaul=>{
     const g=window.fogline,r=g.stage.renderer
     r.setAnimationLoop(null)
     r.info.autoReset=false
@@ -59,17 +60,20 @@ async function sample(browser, phone, url) {
     g.post.render=()=>{}
     for(let i=0;i<120 && (!g.mass.field.length || g.combat.vm.state!=="ready" || g.combat.vm.gun.id!=="mg");i++)g.frame()
     g.post.render=render
+    if(testMaul)g.player.yaw=-.28 // Keep the opening burst off the incoming attacker.
     g.input.holdKey('Mouse0',true)
     const state=advance(157,()=>volleys>0 && g.mass.flash.live.some(f=>Math.abs(f.x)<1.9 && f.z<0))
     g.input.holdKey('Mouse0',false)
+    if(testMaul)g.player.yaw=0
     return state
-  })
+  },!!process.env.MAUL)
   assert.ok(front.fallen>0 && front.fallen<=144)
   console.log(tag,'front',front)
-  await page.screenshot({path:'shots/astra-phase4-'+tag+'.png',timeout:90000})
+  await page.screenshot({path:prefix+tag+'.png',timeout:90000})
+  if(process.env.MAUL)await require('./swarm-maul.cjs')(page,phone)
   const breach=await page.evaluate(()=>advance(1500,()=>fogline.mass.active>0||fogline.over))
   console.log('breach',breach)
-  await page.screenshot({path:'shots/astra-phase4-order-'+tag+'.png',timeout:90000})
+  await page.screenshot({path:prefix+'order-'+tag+'.png',timeout:90000})
   const rear=await page.evaluate(phone=>{
     const g=fogline
     let release=()=>{}
@@ -87,7 +91,7 @@ async function sample(browser, phone, url) {
     return advance(126,()=>false)
   },phone)
   console.log('rear',rear)
-  await page.screenshot({path:'shots/astra-phase4-retreat-'+tag+'.png',timeout:90000})
+  await page.screenshot({path:prefix+'retreat-'+tag+'.png',timeout:90000})
   const counter = await page.evaluate(phone => {
     const g=fogline, m=g.mass
     const lull=advance(2100,()=>m.pressure.lull>0 || g.over)
@@ -146,7 +150,7 @@ async function sample(browser, phone, url) {
   const bytes=timing.reduce((sum,r)=>sum+r.bytes,0)
   stats.transfer=timing.reduce((sum,r)=>sum+r.transfer,0)
   console.log(tag,stats,bytes,errors)
-  fs.writeFileSync('shots/astra-phase4-'+tag+'.json',JSON.stringify({stats,bytes,requests,timing,errors},null,2))
+  fs.writeFileSync(prefix+tag+'.json',JSON.stringify({stats,bytes,requests,timing,errors},null,2))
   await page.close()
   assert.deepEqual(errors,[])
   assert.ok(front.volleys>0 && front.field>100 && front.runners>0 && front.shots && breach.hp>0 && rear.hp>0 && rear.arrived && breach.retreat && rear.line===1 && rear.pos[2]>39 && !rear.retreat && !rear.over)

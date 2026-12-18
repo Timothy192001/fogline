@@ -20,29 +20,6 @@ function frame(body: Body): void {
   R.crossVectors(F, U).normalize() // character's right... (F x up = right-hand side for +z forward)
 }
 
-/** Sink at the knees and fold over the fallen soldier. Keep both feet under the hips. */
-export function feeding(body: Body, time: number): void {
-  const k=Math.min(1,Math.max(0,(time-.45)/.85))
-  if (!k) return
-  frame(body)
-  const bite=Math.sin(time*6.5)
-  body.c.model.position.y=-.29*k
-  body.twist('spine_01', R, -.35*k)
-  body.twist('spine_02', R, -(.42+.22*bite)*k)
-  body.twist('spine_03', R, -.35*k)
-  body.twist('neck_01', R, -(.3+.16*bite)*k)
-  for (const side of ['l','r']) {
-    const sign=side==='l'?-1:1
-    D.copy(F).multiplyScalar(.8).addScaledVector(U,-.54).addScaledVector(R,sign*.22)
-    body.aim('thigh_'+side,'calf_'+side,D,k)
-    D.copy(F).multiplyScalar(-.8).addScaledVector(U,-.54)
-    body.aim('calf_'+side,'foot_'+side,D,k)
-    D.copy(U).negate().addScaledVector(R,sign*.28)
-    body.aim('upperarm_'+side,'lowerarm_'+side,D,k)
-    body.aim('lowerarm_'+side,'hand_'+side,D,k)
-  }
-}
-
 /** Zombie walking: reaching arms, hunch, lolling head. `seed` (0..1) varies each zombie, `t` = time. */
 export function shamble(body: Body, t: number, seed: number, reach = 1, armsGone = { l: false, r: false }, lean = 1): void {
   frame(body)
@@ -325,4 +302,18 @@ export function zombieLife(body: Body, dt: number, look: THREE.Vector3, o: { cam
     }
     if (x >= 1) u.lurchT = -1
   }
+}
+
+// Catch a missed step with the outside arm, or throw the shoulders through
+// the strike. This layer only runs on nearby, upright Swarm actors.
+export function surgePose(body:Body,seed:number,trip:number,thrust:number) {
+  if(trip+thrust<.001)return
+  frame(body)
+  const side=seed<.5?'l':'r',sign=seed<.5?-1:1
+  body.twist('spine_01',R,-.31*trip-.17*thrust)
+  body.twist('spine_03',F,sign*(.28*trip-.09*thrust))
+  body.twist('neck_01',R,.19*trip+.12*thrust)
+  D.copy(F).addScaledVector(R,sign*.7).addScaledVector(U,-.36)
+  body.aim('upperarm_'+side,'lowerarm_'+side,D,trip*.89)
+  body.aim('lowerarm_'+side,'hand_'+side,D,trip*.83)
 }

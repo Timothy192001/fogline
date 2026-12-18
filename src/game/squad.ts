@@ -1,6 +1,7 @@
 // The other 24 soldiers on the line. Each stands on the fire step with a rifle, picks a zombie in
 // front of them, aims (not perfectly), fires, works the bolt, reloads, shouts the odd call-out, and
 // can be pulled down and killed. Far from the camera they think less often to save the phone's CPU.
+import { biteCycle, RESCUE } from './rules/maul.ts'
 import * as THREE from 'three'
 import { bus, at } from './events.ts'
 import { loadCharacter, updateDetail, type Character } from '../engine/character.ts'
@@ -144,6 +145,14 @@ class Soldier implements Defender {
     if (!this.alive) {
       this.deadT += dt
       this.body.update(dt)
+      // One shoulder tugs upward with the attacker's pull. Release as soon
+      // as the grip breaks, even if the soldier has already fallen.
+      if(this.struggling>RESCUE){
+        const pull=biteCycle(this.struggling).pull
+        const axis=this.coverAim.set(Math.cos(this.c.root.rotation.y),0,-Math.sin(this.c.root.rotation.y))
+        this.body.twist('spine_02',axis,.17*pull)
+        this.body.twist('neck_01',axis,-.12*pull)
+      }
       settleCorpse(this.body, groundAt, dt) // Characters: slide off the fire step instead of lying in mid-air
       poseHands(this.body, dt, this.camDist, 'limp') // Characters: slack hands
       return
@@ -153,8 +162,9 @@ class Soldier implements Defender {
       this.body.update(dt)
       const t=this.struggling
       const axis=this.coverAim.set(Math.cos(this.c.root.rotation.y),0,-Math.sin(this.c.root.rotation.y))
-      this.body.twist('spine_02',axis,-.28+.15*Math.sin(11*t))
-      this.body.twist('neck_01',axis,-.22*Math.sin(8*t))
+      const recoil=biteCycle(t).dive
+      this.body.twist('spine_02',axis,-.2+.12*Math.sin(11*t)-.21*recoil)
+      this.body.twist('neck_01',axis,-.22*Math.sin(8*t)-.24*recoil)
       for(const side of ['l','r']){
         axis.set(Math.sin(this.c.root.rotation.y),.2+.35*Math.sin(13*t+(side==='r'?2:0)),Math.cos(this.c.root.rotation.y))
         this.body.aim('upperarm_'+side,'lowerarm_'+side,axis,.9)

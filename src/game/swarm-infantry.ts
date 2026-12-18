@@ -1,5 +1,6 @@
 // Share the far rig's posed vertices across ranks. Two texture reads per vertex
 // interpolate adjacent poses, without an animation mixer per soldier.
+import { stumble } from './rules/maul.ts'
 import * as THREE from 'three'
 import type { Character } from '../engine/character.ts'
 import type { Tracker } from '../genre/track.ts'
@@ -18,6 +19,7 @@ export class SwarmInfantry {
   private tilt=new THREE.Matrix4()
   private matrix=new THREE.Matrix4()
   private size=new THREE.Vector3()
+  private elapsed=0
   private count=0
   private light={value:0}
   constructor(t:Tracker,root:THREE.Group,roster:Character[],private capacity:number) {
@@ -68,7 +70,7 @@ export class SwarmInfantry {
       const tex=t.track(new THREE.DataTexture(tables[k],width,rows,THREE.RGBAFormat,THREE.FloatType))
       tex.needsUpdate=true
       const geo=t.track(m.geometry.clone())
-      const motion=new THREE.InstancedBufferAttribute(new Float32Array(this.capacity*3),3)
+      const motion=new THREE.InstancedBufferAttribute(new Float32Array(this.capacity*4),4)
       geo.setAttribute('motion',motion)
       const source=(Array.isArray(m.material)?m.material[0]:m.material) as THREE.MeshStandardMaterial
       const mat=t.track(new THREE.MeshBasicMaterial({map:source.map,color:source.color}))
@@ -77,11 +79,15 @@ export class SwarmInfantry {
       mat.onBeforeCompile=s=>{
         s.uniforms.poses={value:tex}
         s.uniforms.flash=this.light
-        s.vertexShader='uniform highp sampler2D poses; attribute vec3 motion; varying vec2 look; varying vec3 fieldPoint;\n'+s.vertexShader
+        s.vertexShader='uniform highp sampler2D poses; attribute vec4 motion; varying vec2 look; varying vec3 fieldPoint;\n'+s.vertexShader
           .replace('#include <begin_vertex>',`
             int row=int(motion.x);
             vec3 transformed=mix(texelFetch(poses,ivec2(gl_VertexID,row),0).xyz,
               texelFetch(poses,ivec2(gl_VertexID,row+1),0).xyz,fract(motion.x));
+            // A missed step shifts the shoulders forward and down. Leave
+            // the supporting boots anchored to the existing stride.
+            float pitch=motion.w*smoothstep(.28,1.6,transformed.y);
+            transformed.xyz+=vec3((motion.z-.5)*.24,-.19,.22)*pitch;
             look=motion.yz;
             fieldPoint=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;`)
         s.fragmentShader='uniform float flash; varying vec2 look; varying vec3 fieldPoint;\n'+s.fragmentShader
@@ -119,7 +125,7 @@ export class SwarmInfantry {
     }
   }
 
-  begin(flash:number){this.count=0;this.counts.fill(0);this.light.value=flash}
+  begin(flash:number,elapsed:number){this.elapsed=elapsed;this.count=0;this.counts.fill(0);this.light.value=flash}
   add(d:Figure,runner:boolean):boolean {
     if(!this.batches.length || this.count>=this.capacity)return false
     const row=(d.dying>=0?2:runner?1:0)*(frames+1)+d.phase*frames
@@ -133,8 +139,9 @@ export class SwarmInfantry {
     const index=this.counts[batch]++
     // Stable through pose changes and sorting. Scale is randomized at spawn.
     const dye=(d.scale*73.13+d.variant*.31)%1
+    const trip=d.dying<0?stumble(this.elapsed,dye):0
     for(const {mesh,motion} of this.batches[batch]){
-      motion.setXYZ(index,row,d.card,dye)
+      motion.setXYZW(index,row,d.card,dye,trip)
       mesh.setMatrixAt(index,this.matrix)
     }
     this.count++

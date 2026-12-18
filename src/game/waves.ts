@@ -8,7 +8,8 @@ import * as THREE from 'three'
 import type { Yard } from "./yard.ts"
 import { PACKS, packSize, slotAt, followPace } from './rules/packs.ts'
 import { SIGHT, HEARING, canSee, heardStrength, fadedStrength, louder, heardRadius } from './rules/perception.ts'
-import { feeding } from './poses.ts'
+import { feeding } from './maul.ts'
+import { RESCUE, RELEASE } from './rules/maul.ts'
 import { Zombie, type ZombieKind } from './zombie.ts'
 import { rosterFor, pickVariant } from './rules/wwzombies.ts'
 import { wwAvailable } from './wwroster.ts'
@@ -315,6 +316,13 @@ export class Horde {
 
   // At most one close grapple at a time. The attacker remains a shootable wave actor.
   private bitePoint=new THREE.Vector3()
+  // Keep the second attacker at the flank instead of putting two heads on
+  // the same shoulder. The defender falls away from the first attacker.
+  private flank(victim:Defender) {
+    const chest=victim.chestPosition?.(this.bitePoint) ?? this.bitePoint.copy(victim.pos)
+    chest.x+=victim.pos.x<0 ? .33 : -.33
+    return chest
+  }
   private grapple: {z:Zombie; victim:Defender; time:number; reach:number; second?:Zombie} | null = null
   get attacking() {return !!this.grapple}
   get struggling() {return this.grapple && this.grapple.reach>0 && this.grapple.victim.alive ? this.grapple.victim : null}
@@ -351,9 +359,7 @@ export class Horde {
   private releaseGrab(): void {
     if (!this.grapple) return
     for (const z of [this.grapple.z,this.grapple.second]) if (z) {
-      z.manual=false
-      z.grabbing=false
-      z.c.model.position.y=0
+      z.endGrab()
     }
     this.grapple.victim.struggling=0
     this.grapple=null
@@ -366,15 +372,19 @@ export class Horde {
     const dx=p.x+side*.69-z.pos.x, dz=p.z-.12-z.pos.z, d=Math.hypot(dx,dz)
     g.time+=dt
     if (d>.09 && !g.reach && g.time<11) {
-      const step=Math.min(d,dt*4.7)/d
+      // Launch through the last stride, then brace both hands.
+      const lunging=d<1.5
+      const step=Math.min(d,dt*(lunging?5.6:4.4))/d
       z.heading=Math.atan2(dx,dz)
       z.pos.x+=dx*step
       z.pos.z+=dz*step
       z.pos.y=groundAt(z.pos.x,z.pos.z)
-      z.body.play('Sprint_Loop',.15)
+      if(lunging && z.body.action('Zombie_Scratch')){
+        if(z.body.current!=='Zombie_Scratch')z.body.playOnce('Zombie_Scratch',.08,2)
+      } else z.body.play('Sprint_Loop',.15)
       return
     }
-    if ((d>1.2 && g.victim.alive) || g.reach>6.5) { this.releaseGrab(); return }
+    if ((d>1.2 && g.victim.alive) || g.reach>RELEASE) { this.releaseGrab(); return }
     if (g.victim.alive) g.victim.faceAttack?.(z.pos)
     const target=(!g.victim.alive && g.victim.chestPosition?.(this.bitePoint)) || p
     if (!g.victim.alive) {
@@ -387,13 +397,13 @@ export class Horde {
     z.heading=Math.atan2(target.x-z.pos.x,target.z-z.pos.z)
     const before=g.reach
     g.reach+=dt
-    if (z.swing<=0 && g.victim.alive) z.attack()
-    if (!g.victim.alive && z.swing<=0) z.body.play('Idle_Loop',.15)
+    z.swing=0
+    z.body.play('Idle_Loop',.17)
     g.victim.struggling=g.reach
     // Give the player time to aim at the attacker before the fatal bite.
-    if (before<2.1 && g.reach>=2.1 && g.victim.alive) {
+    if (before<RESCUE && g.reach>=RESCUE && g.victim.alive) {
       g.victim.hurt(1000,z.pos)
-      this.gore.hit(p.clone().add(new THREE.Vector3(0,1.25,0)),new THREE.Vector3(dx,.2,dz).normalize(),false)
+      this.gore.hit(g.victim.chestPosition?.(this.bitePoint) ?? p,new THREE.Vector3(side,.3,.14).normalize(),false)
     }
     // Only a second attacker already within reach can join the first.
     if (before<2.4 && g.reach>=2.4 && !g.victim.alive) {
@@ -405,6 +415,9 @@ export class Horde {
         g.second=other
       }
     }
+    // One timed hit on each pull, capped by the finite grapple duration.
+    if(!g.victim.alive && before>3 && Math.floor((before-RESCUE-.08)/.94)<Math.floor((g.reach-RESCUE-.08)/.94))
+      this.gore.hit(target,new THREE.Vector3(side,.9,.12).normalize(),false)
     if (before<3.2 && g.reach>=3.2) this.gore.bloodPool(target.x,target.z)
   }
 
@@ -641,28 +654,32 @@ export class Horde {
       if (!z.c.root.visible) continue
       if (this.grapple?.z===z && (!z.alive || z.stun>0 || z.crawling)) this.releaseGrab()
       if(this.grapple?.second===z && (!z.alive || z.stun>0 || z.crawling)){
-        z.manual=z.grabbing=false
-        z.c.model.position.y=0
+        z.endGrab()
         this.grapple.second=undefined
       }
       if (z.alive) {
         const self=sep[si++]
         if (this.grapple?.z===z) this.biteDefender(z,dt)
         else if(this.grapple?.second===z){
-          const p=this.grapple.victim.pos
+          const p=this.flank(this.grapple.victim)
           const dx=p.x-z.pos.x,dz=p.z-.72-z.pos.z
           const step=Math.min(1,dt*3/Math.max(.01,Math.hypot(dx,dz)))
           z.pos.x+=dx*step;z.pos.z+=dz*step
           z.pos.y=groundAt(z.pos.x,z.pos.z)
           z.heading=Math.atan2(p.x-z.pos.x,p.z-z.pos.z)
-          if(z.swing<=0)z.attack()
+          z.swing=0
+          z.body.play('Idle_Loop',.18)
         } else this.think(z, dt, self, sep)
       }
       if (z.kind === 'gasbag' && !this.burst.has(z)) this.gasbag(z)
       const px=z.pos.x, pz=z.pos.z
       z.update(dt, cam, this.mass)
-      if (this.grapple?.z===z) feeding(z.body,this.grapple.reach-1.65)
-      if (this.grapple?.second===z) feeding(z.body,this.grapple.reach-2.3)
+      const grip=this.grapple
+      if(grip && (grip.z===z || grip.second===z) && grip.reach>0){
+        const chest=grip.second===z ? this.flank(grip.victim)
+          : grip.victim.chestPosition?.(this.bitePoint) ?? this.bitePoint.copy(grip.victim.pos).setY(grip.victim.pos.y+1.3)
+        feeding(z.body,grip.reach,chest,grip.second===z)
+      }
       if(this.mass && z.alive) this.yard?.slide(z.pos,px,pz)
       if (!z.alive) {
         if (this.tracked.delete(z)) { this.left--; this.killed++; this.onEvent?.({ type: 'kill', z }) }

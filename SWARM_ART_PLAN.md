@@ -59,3 +59,29 @@ The same character in two runs. The walking pose and light can shift slightly.
 ![Second character with the wider jaw](shots/phone-zombie_ww_b-front.png)
 
 ![Third character with a narrower opening](shots/phone-zombie_ww_c-front.png)
+
+## Phase 4 · The grab and the rescue
+
+The closer WW bodies now bend forward over a missed step, brace with one arm and slow briefly. A regular melee swing pushes the upper body forward into the strike. The middle ranks get an offset shoulder dip on the existing instanced draw. The distant crowd keeps its atlas.
+
+A forward rifleman can be caught by an existing wave attacker. During the last stride the runner uses the lunge clip. The soldier leans away, the attacker braces both hands, and the lower jaw opens before the first bite. Shooting or stunning the attacker within 2.1 seconds of contact can still save the soldier. On a fatal bite, the attacker follows the falling chest into a crouch and alternates contact and pullback. A second nearby attacker can join from the flank. The sequence ends at 6.5 seconds or when interrupted.
+
+The jaw rotates in the vertex shader before skeletal animation. The grip solver runs only on the one active grapple, using at most two attackers. The melee animation preserves the original AI position, reach and damage timing. The pose targets the uniform around the chest bone and the feet on the local ground plane. Hands, knees and equipment may still intersect on uneven ground.
+
+Run `MAUL=1 node tools/swarm-phase4.cjs` with the same Chromium and Playwright setup as the retreat check. The desktop run uses the machine gun to rescue the soldier. The touch run stops for inspection frames using a close test camera and measures the mouth landmark against the chest. The normal player camera remains under player control.
+
+### Animation checks
+
+The jaw study holds the pose and lighting fixed. Both frames use the helmeted soldier from the game.
+
+| Closed | Open |
+| --- | --- |
+| ![Jaw closed](shots/swarm-jaw-closed.png) | ![Jaw open](shots/swarm-jaw-open.png) |
+
+These captures show the uninterrupted touch run from a close test camera.
+
+| Grab | Windup |
+| --- | --- |
+| ![Rifleman trying to push away the attacker](shots/maul-grab.png) | ![Attacker lunges toward the shoulder](shots/maul-windup.png) |
+| **Bite** | **Pullback** |
+| ![Kneeling attacker at the collar](shots/maul-bite.png) | ![Attacker lifts its head](shots/maul-lift.png) |

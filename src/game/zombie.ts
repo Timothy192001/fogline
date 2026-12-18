@@ -9,11 +9,12 @@ import { updateDetail, isUnseen, type Character } from '../engine/character.ts'
 import { loadZombieBody } from './wwroster.ts'
 import { crawlRate } from './rules/wwzombies.ts'
 import { applyRim } from '../engine/rim.ts'
-import { applyFlesh, setEyeGlint } from './look-flesh.ts'
+import { applyFlesh, setEyeGlint, setJaw } from './look-flesh.ts'
 import { Body } from '../engine/body.ts'
 import { walkGait, plantFeet, settleCorpse } from '../engine/gait.ts'
 import { dress } from './gear.ts'
-import { shamble, crawl, zombieLife, howlPose } from './poses.ts'
+import { stumble, ease } from './rules/maul.ts'
+import { surgePose, shamble, crawl, zombieLife, howlPose } from './poses.ts'
 import { addSacks } from './gas.ts'
 import { STALKER } from './rules/stalker.ts'
 import { BRUTE, ARMOUR_IDS, coverOf, hitArmour, type ArmourId } from './rules/brute.ts'
@@ -119,6 +120,11 @@ export class Zombie {
   heardZ = 0
   /** The horde moves it itself (climbing over the parapet). */
   grabbing = false
+  endGrab():void {
+    this.manual=this.grabbing=false
+    this.c.model.position.set(0,0,0)
+    if(this.alive && this.stun<=0)this.loco()
+  }
   manual = false
   /** tear: outside a barricade, pulling the sandbags off (Step 21). */
   /** path: finding its way through the trenches behind (Step 23). */
@@ -270,6 +276,8 @@ export class Zombie {
     // Keep the settled pose without solving hands, feet and bones on every frame.
     if (swarm && !this.alive && this.deadT>3 && !this.rag?.used) { this.deadT+=dt; return }
     this.time += dt
+    const ww=swarm && this.c.meta.id.startsWith('zombie_ww_')
+    if(this.grabbing)this.c.model.position.set(0,0,0)
     this.camDist = this.pos.distanceTo(cam.position)
     if (!swarm || FEET.tier() === 'high') updateDetail(this.c, cam, 7, 24)
     else updateDetail(this.c, cam, 4, 13)
@@ -279,12 +287,17 @@ export class Zombie {
       this.swing -= dt
       if (this.swing <= 0 && this.alive) this.loco()
     }
+    const uprightSwarm=ww && this.alive && !this.manual && !this.crawling && this.stun<=0
+    const trip=uprightSwarm && this.swing<=0 && (this.steerX||this.steerZ) ? stumble(this.time,this.seed) : 0
+    const thrust=uprightSwarm && this.swing>0 ? ease((.72-this.swing)/.28)*ease(this.swing/.38) : 0
+    if(ww && this.alive && this.camDist<14)
+      setJaw(this.c,Math.min(1,.42+.21*Math.sin(this.time*5+this.seed*18)+.32*trip+.61*thrust))
     if (this.alive && !this.manual) {
       // walk (or crawl) where the horde steers it (model faces +z; heading turns it)
       const legs = (L.has('thigh_l') || L.has('shin_l') ? 0 : 1) + (L.has('thigh_r') || L.has('shin_r') ? 0 : 1)
       let sp = this.crawling ? (this.kind === 'crawler' ? ZOMBIES.crawl.crawler : ZOMBIES.crawl.other) * (legs === 0 ? 0.8 : 1) : this.speed
       if (this.swing > 0) sp *= 0.15
-      sp *= this.slow * this.react.slow
+      sp *= this.slow * this.react.slow * (1-.57*trip)
       if (this.burn > 0) sp *= FLAME.panic
       if (this.stun > 0) sp = 0
       // crawlers pull in surges
@@ -305,7 +318,7 @@ export class Zombie {
     // far away or (phones) off screen: animate every third frame (with the time saved up) to save phone CPU
     this.frameNo++
     this.skipDt += dt
-    if ((this.camDist > 45 || isUnseen(this.c)) && this.frameNo % 3 !== 0) return
+    if (!this.grabbing && (this.camDist > 45 || isUnseen(this.c)) && this.frameNo % 3 !== 0) return
     dt = this.skipDt
     this.skipDt = 0
     if (!this.alive && this.rag?.used) {
@@ -330,12 +343,13 @@ export class Zombie {
     holdSevered(this.c, this.limbs)
     const arms = { l: L.has('upperarm_l') || L.has('forearm_l'), r: L.has('upperarm_r') || L.has('forearm_r') }
     if (this.alive && this.crawling && this.swing <= 0 && !this.crawlClip) crawl(this.body, this.time, this.seed, arms)
-    else if (this.alive && this.swing <= 0 && !this.gettingUp) {
+    else if (this.alive && !this.grabbing && this.swing <= 0 && !this.gettingUp) {
       if (this.lurch) shamble(this.body, this.time, this.seed, 0, arms, 0) // Realism Stage 10: head loll and sway only
       else shamble(this.body, this.time, this.seed, this.kind === 'runner' ? 0.45 : this.kind === 'stalker' ? 0.3 : 1, arms)
     }
     if (this.howl > 0) { this.howl = Math.max(0, this.howl - dt); if (this.alive && !this.crawling) howlPose(this.body, this.time, Math.min(1, this.howl / 0.3, (HOWLER.scream - this.howl) / 0.25 + 0.2)) }
-    if (this.alive) zombieLife(this.body, dt, cam.position, { camDist: this.camDist, crawling: this.crawling, swinging: this.swing > 0, walking: !this.manual && Math.hypot(this.steerX, this.steerZ) * this.slow > 0.05, runner: this.kind === 'runner', armsGone: arms }) // Characters: each zombie's own way of moving
+    if (this.alive && !this.grabbing) zombieLife(this.body, dt, cam.position, { camDist: this.camDist, crawling: this.crawling, swinging: this.swing > 0, walking: !this.manual && Math.hypot(this.steerX, this.steerZ) * this.slow > 0.05, runner: this.kind === 'runner', armsGone: arms }) // Characters: each zombie's own way of moving
+    if(uprightSwarm && this.camDist<16)surgePose(this.body,this.seed,trip,thrust)
     if (this.flinch > 0) {
       // a quick jolt of the upper body away from the shot
       this.flinch = Math.max(0, this.flinch - dt * 5)
@@ -362,10 +376,14 @@ export class Zombie {
       this.c.model.position.y += e * 0.1
       if (this.stun <= 0 || !this.alive) { this.stun = 0; if (this.alive) { this.c.model.rotation.x = 0; this.c.model.position.z = 0; if (this.gettingUp) this.loco() } this.gettingUp = false }
     }
+    if(uprightSwarm) {
+      this.c.model.position.y-=.085*trip+.055*thrust
+      this.c.model.position.z=.24*thrust
+    }
     // feet on the uneven mud (gait.ts); close ones only, where you can see the feet
-    if (!this.crawling && this.camDist < FEET.range[FEET.tier()]) plantFeet(this.body, groundAt, this.pos.y, this.react.baseY, this.alive && !this.manual && !this.gettingUp ? 1 : 0, dt)
+    if (!this.crawling && this.camDist < FEET.range[FEET.tier()]) plantFeet(this.body, groundAt, this.pos.y, this.react.baseY-.085*trip-.055*thrust, this.alive && !this.manual && !this.gettingUp ? 1 : 0, dt)
     if (!this.alive && !this.crawling) settleCorpse(this.body, groundAt, dt) // Characters: dead over a drop tip down onto the ground
-    poseHands(this.body, dt, this.camDist, !this.alive ? 'limp' : this.swing > 0 ? 'grab' : 'claw') // Characters: clawing hands
+    poseHands(this.body, dt, this.camDist, !this.alive ? 'limp' : this.swing > 0 || this.grabbing ? 'grab' : 'claw') // Characters: clawing hands
     // Realism Stage 5: the clip starts the fall, a moment later the body goes limp (from this frame's pose)
     if (!this.alive && !this.crawling && RAGDOLL.on && this.stun <= 0 && this.camDist < RAGDOLL.range && this.deadT < RAGDOLL.delay + 0.3) {
       const r = (this.rag ??= new Ragdoll(this.c, groundAt))
@@ -466,6 +484,8 @@ export class Zombie {
 
   die(): void {
     setEyeGlint(this.c, false)
+    setJaw(this.c,.36)
+    if(!this.crawling)this.c.model.position.z=0
     this.alive = false
     this.deadT = 0
     this.pinning = false

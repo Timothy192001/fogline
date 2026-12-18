@@ -1,5 +1,7 @@
 # Massive Swarm · Holding and retaking the line
 
+Phase 4 · [Jaw and contact checks](SWARM_ART_PLAN.md#animation-checks). MAUL=1 node tools/swarm-phase4.cjs verified the MG rescue on desktop and an uninterrupted grab, bite and pullback in touch emulation. Both runs reached the second surge and cleared the jump, with 13,324,306 transfer bytes and no browser errors. No real-device frame rate measured.
+
 Phase 3 · [Character sculpt and inspection frames](SWARM_ART_PLAN.md#phase-3--close-encounters). All nine WW models updated without adding draws or triangles. Phone-sized Chromium reached the second surge with 13,322,298 bytes transferred and no browser errors. The close-up camera is a test fixture. No physical mobile timing data.
 
 [Visual roadmap and phone comparisons](SWARM_ART_PLAN.md) · Medium and High now batch three existing WW2 meshes within the same total actor budget. Low keeps one. Phone-sized Chromium test reached surge two with 13,320,781 transfer bytes and no browser errors. Physical frame time remains unmeasured.

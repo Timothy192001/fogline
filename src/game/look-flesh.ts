@@ -33,6 +33,7 @@ export function setFold(k: number): void { shared.uFold.value = k }
 export type FleshKind = 'living' | 'dead'
 interface Figure {
   uGlint: { value: number }; uTone: { value: THREE.Vector3 }; uPallor: { value: number }; uDirt: { value: number }
+  uJaw: { value: THREE.Vector2 }
   uFade: { value: number }; uBlood: { value: number }; uSeed: { value: number }
   // Realism Stage 11: hair clipped short under a helmet or cap, and folds in the uniform
   uHead: { value: THREE.Vector3 }; uHeadH: { value: number }; uHairOn: { value: number }; uHairCol: { value: THREE.Color }
@@ -78,6 +79,7 @@ function figureOf(c: Character, kind: FleshKind): Figure {
     : new THREE.Vector3(0.56 + r(1) * 0.12, 0.6 + r(2) * 0.1, 0.48 + r(3) * 0.1) // dull grey-yellow-green, not chalk
   const f: Figure = {
     uGlint: { value: 0 }, uTone: { value: tone },
+    uJaw: { value: new THREE.Vector2(1, 0) }, // cos, sin at the sculpted rest pose (open = .65)
     uPallor: { value: kind === 'living' ? r(4) * 0.15 : 0.45 + r(4) * 0.35 },
     uDirt: { value: kind === 'living' ? 0.3 + r(5) * 0.6 : 0.6 + r(5) * 0.4 },
     uFade: { value: r(6) * (kind === 'living' ? 0.35 : 0.55) },
@@ -319,6 +321,23 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure, ww: boolean): vo
     if (part === 'skin') f = f.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.8, lfHairK);' +
       (kind === 'dead' ? '\nroughnessFactor = max(roughnessFactor, 0.78); // Realism Stage 11: dead skin is dull, not wet plastic' : ''))
     if (wwFace) {
+      // Rotate the chin, lower lip and teeth around the ear line before
+      // skeletal animation. The upper incisors start at 1.595 m. Blend the
+      // corners out into the cheek and neck; the hands share this material.
+      sh.vertexShader = 'uniform vec2 uJaw;\n' + sh.vertexShader
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+          float jawWeight = smoothstep(1.501, 1.537, position.y)
+            * (1. - smoothstep(1.589, 1.595, position.y))
+            * (1. - smoothstep(.018, .067, abs(position.x)))
+            * smoothstep(.066, .131, position.z);
+          mat2 jawRotation = mat2(uJaw.x, uJaw.y, -uJaw.y, uJaw.x);
+          objectNormal.yz = mix(objectNormal.yz, jawRotation * objectNormal.yz, jawWeight);
+          #ifdef USE_TANGENT
+            objectTangent.yz = mix(objectTangent.yz, jawRotation * objectTangent.yz, jawWeight);
+          #endif`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vec2 hinge = vec2(1.614, .056);
+          transformed.yz = mix(position.yz, hinge + jawRotation * (position.yz - hinge), jawWeight);`)
       f = f.replace(NOISE, NOISE + BUMP)
       f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfloat throat=0.;\n' + WW_FACE)
       // Sky and rim highlights cannot reach the back of the jaw.
@@ -339,11 +358,22 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure, ww: boolean): vo
   m.needsUpdate = true
 }
 
-/** Give a character its own flesh and wear (safe to call again: new .lod/.far meshes get patched, others skipped). */
+/** WW bind-space incisor gaps are 12, 18 and 6 mm at rest. The lower
+ * incisors sit 88 mm ahead of the pivot. Keep a millimetre of clearance. */
+export function setJaw(c: Character, open: number): void {
+  const id = c.meta.id
+  if (!id.startsWith('zombie_ww_')) return
+  const close = id === 'zombie_ww_b' ? .19 : id === 'zombie_ww_c' ? .055 : .12
+  const delta = THREE.MathUtils.clamp(open, 0, 1) - .65
+  const angle = delta * (delta < 0 ? close / .65 : .15 / .35)
+  figureOf(c, 'dead').uJaw.value.set(Math.cos(angle), Math.sin(angle))
+}
+
 export function setEyeGlint(c: Character, alive: boolean): void {
   if (c.meta.id.startsWith('zombie_ww_')) figureOf(c, 'dead').uGlint.value = alive ? 1 : 0
 }
 
+/** Give a character its own flesh and wear (safe to call again: new .lod/.far meshes get patched, others skipped). */
 export function applyFlesh(c: Character, kind: FleshKind): void {
   const fig = figureOf(c, kind)
   const ww = c.meta.id.startsWith('zombie_ww_')

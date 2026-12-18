@@ -696,7 +696,7 @@ export class MassBattle {
       select(d,(d.x-eye.x)**2+(d.z-eye.z)**2)
     }
     candidates.sort((a,b)=>a.distance!-b.distance!)
-    this.infantry!.begin(this.flashStrength)
+    this.infantry!.begin(this.flashStrength,this.elapsed)
     for(const d of candidates) {
       if(!this.infantry!.add(d,d.variant===this.runnerRow))break
       d.near=true
