@@ -88,7 +88,7 @@ export function nightProbe(){
 }
 
 export function patrolKit(m:GunModel){
-  const steel=finish('steel',0x626366,.4,.83), leather=finish('hide',0x684a36,.54)
+  const steel=finish('steel',0x626366,.4,.83), leather=finish('hide',0x705947,.55)
   const wool=finish('wool',0x534e40,.9), wood=finish('wood',0x613118,.48)
   const trim=new T.MeshStandardMaterial({color:0x696762,metalness:.85,roughness:.32})
   const black=new T.MeshStandardMaterial({color:0x100f0e})
@@ -119,9 +119,6 @@ export function patrolKit(m:GunModel){
   }
   function ring(mat:T.Material,p:V,r:number,d:number){
     add(mat,new T.TorusGeometry(r,d,6,20),...p)
-  }
-  function pad(mat:T.Material,p:V,d:V,a=0){
-    add(mat,new T.SphereGeometry(1,14,10).scale(...d).rotateX(a),...p)
   }
   const {pan,carry}=m.parts
   for(const child of [...m.root.children]) if(child instanceof T.Mesh && child.visible) m.root.remove(child)
@@ -212,7 +209,7 @@ export function patrolKit(m:GunModel){
       const p=wrist.clone().addScaledVector(axis,y)
       add(mat,g.applyQuaternion(q),p.x,p.y,p.z)
     }
-    const gauntlet=new T.CylinderGeometry(46,34,86,36,16)
+    const gauntlet=new T.CylinderGeometry(46,34,86,28,12)
     const gp=gauntlet.attributes.position
     for(let i=0;i<gp.count;i++){
       const h=gp.getY(i),a=Math.atan2(gp.getX(i),gp.getZ(i))
@@ -221,8 +218,8 @@ export function patrolKit(m:GunModel){
     }
     gauntlet.computeVertexNormals()
     sleeve(leather,gauntlet,18)
-    for(const d of [7,12])sleeve(leather,new T.TorusGeometry(39,1.4,5,32).rotateX(1.571),d)
-    const cloth=new T.CylinderGeometry(91,56,345,36,48)
+    for(const d of [7,12])sleeve(leather,new T.TorusGeometry(39,1.4,4,24).rotateX(1.571),d)
+    const cloth=new T.CylinderGeometry(91,56,345,28,36)
     const pos=cloth.attributes.position
     for(let i=0;i<pos.count;i++){
       const y=pos.getY(i),a=Math.atan2(pos.getX(i),pos.getZ(i))
@@ -240,15 +237,6 @@ export function patrolKit(m:GunModel){
     for(const y of [65,97])sleeve(trim,new T.BoxGeometry(37,4,5).translate(0,0,68).rotateY(left?1.22:-1.8),y)
     for(const x of [-16,16])sleeve(trim,new T.BoxGeometry(4,34,5).translate(x,0,68).rotateY(left?1.22:-1.8),81)
     sleeve(trim,new T.BoxGeometry(4,28,5).translate(0,0,69).rotateY(left?1.22:-1.8),81)
-    if(left){
-      pad(leather,[-17,-71,-332],[49,23,52])
-      pad(leather,[-40,-58,-320],[20,24,41],-.36)
-    }else{
-      pad(leather,[28,-93,133],[28,46,36],.28)
-      pad(leather,[5,-91,148],[33,42,25],.42)
-      pad(leather,[-14,-82,143],[19,31,21],.54)
-      pad(leather,[33,-92,110],[15,43,24])
-    }
     const hand=m.parts[left?'support':'triggerHand']=new T.Group()
     flush(hand)
     fingers(hand,left,leather)
