@@ -1,3 +1,24 @@
+# Phase 4 · The withdrawal to Trench 2
+
+Local branch `astra-cod-overhaul`. No push or deployment.
+
+- `cecbfea` starts the player between firing riflemen, with a 280-strong opening rank and accelerating reinforcements. Net breaches trigger a whistle, flare, smoke, order and squad withdrawal. Hold S or pull the left stick down to follow the zigzag while looking and firing independently. Steer manually to leave the guide. Reach the second firing step to restore reserve ammo and receive first aid. Wire, sandbags, mounted guns and arriving allies defend the cut. The second line gets 38 seconds to regroup before it can fall. Getting cut off loses the battle. Later reserve lines retain their previous timed relocation.
+- `8d6fc2c` returns the men to their idle stance and prevents holding back through arrival from carrying the player off the step. The browser check deliberately holds the input for another 22 ticks. Signal quest pickups are available during breaks to keep withdrawal prompts clear.
+- `5032a42` saves the [front](shots/astra-phase4-desktop.png), [order](shots/astra-phase4-order-desktop.png), [rear](shots/astra-phase4-retreat-desktop.png), [phone](shots/astra-phase4-phone.png), [phone order](shots/astra-phase4-order-phone.png), [phone rear](shots/astra-phase4-retreat-phone.png) and both JSON traces. Three requested copies are in /workspace/fogline-cod/.
+
+## Verification
+
+`npm run check`, `npm test` (140/140 test files), `npm run build:swarm` and `npm run test:swarm -- --packed` passed. The standalone directory is 14,767,644 bytes including music. Both cold Chrome contexts transferred 13,251,018 bytes each (13,209,318 encoded body bytes). Zero HTTP, page or console errors.
+
+| Chrome | Front cards + full zombies | Fast cards | Breach time | Rear cards | Squad at rear checkpoint | Draw calls front / order / rear |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Desktop 1280×720 | 341 + 22 | 36 | 15.1 s | 689 | 9 of 12 alive arrived | 415 / 217 / 310 |
+| Touch 844×390 | 354 + 12 | 36 | 14.4 s | 691 | 6 of 7 alive arrived | 272 / 203 / 266 |
+
+Run `node tools/swarm-phase4.cjs` with Playwright on NODE_PATH and CHROME pointing to the executable. Both tests fire 27 rounds, wait for the pressure-driven order, then use S or canvas touch events to move from z=0.59 to z=39.86. No position, damage or phase overrides. The harness forces live input and runs the real frame loop at fixed 1/30 s steps, rendering checkpoints in SwiftShader. Counts include simulated field members outside the camera and fading casualties. Draw calls are checkpoint samples. Physical phone FPS, desktop GPU FPS and long-session memory stability remain unmeasured.
+
+In early captures a downed player needed rescue, nearby cards filled the rear camera and returning soldiers doubled back. The revised hit window, wire crossing rules and arrival checks addressed these. The front now shows tracer fire and distinct walkers and runners. Rear ranks still read as repeated silhouettes, soldiers can overlap while spreading out, and the muzzle flash briefly washes out nearby cloth. The wire counts attackers reaching the support perimeter as breaches. Rear defense uses crowd cards and line pressure rather than individually skinned melee attackers.
+
 # Phase 3 follow-up · Both sides of the grip
 
 Local work on `astra-cod-overhaul`. The screenshot paths shared with earlier sections now show this revision.
