@@ -138,3 +138,18 @@ updateSettings({rain:false})
 assert.equal(settings.view,'first')
 assert.equal(saved.view,'shoulder')
 console.log('Shared soldier and view preference passed')
+
+// Constant mixer tracks must not accumulate the previous frame's breathing.
+const {Body}=await import('../src/engine/body.ts')
+const {breathe,GAIT}=await import('../src/engine/gait.ts')
+const idle=new Body(soldier)
+idle.play('Idle_Loop')
+idle.update(1/30)
+const chest=soldier.bones.get('spine_03')
+const neutral=chest.quaternion.clone()
+for(let i=0;i<300;i++){
+  idle.update(0)
+  breathe(idle,0)
+  assert.ok(chest.quaternion.angleTo(neutral)<GAIT.breathAmp+.001)
+}
+console.log('Stationary soldier pose stable for 300 frames')

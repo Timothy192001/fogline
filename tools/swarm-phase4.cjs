@@ -35,7 +35,7 @@ async function sample(browser, phone, url) {
   const stages = await page.evaluate(()=>window.loadStages)
   assert.ok(stages.length >= 4 && stages.every(s=>!s.playing && s.shots===0))
   assert.equal(await page.locator('.front-film').count(),0)
-  await page.evaluate(()=>{fogline.input.forceLive=true})
+  assert.ok(await page.evaluate(()=>fogline.input.locked && !fogline.input.forceLive),'Launch must activate browser controls')
   // Run actual gameplay at fixed steps, drawing only the checkpoints.
   const front=await page.evaluate(testMaul=>{
     const g=window.fogline,r=g.stage.renderer

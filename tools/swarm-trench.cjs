@@ -21,7 +21,8 @@ async function sample(browser, phone, url) {
   }).observe(document.body,{childList:true,subtree:true})})
   await page.getByRole('button',{name:'Hold the line',exact:true}).click({timeout:90000})
   await page.waitForFunction(()=>window.fogline?.mass?.ready && fogline.combat.vm.arms && fogline.started,null,{timeout:240000})
-  const stages=await page.evaluate(()=>{fogline.input.forceLive=true;return historyLog})
+  const stages=await page.evaluate(()=>historyLog)
+  assert.ok(await page.evaluate(()=>fogline.input.locked && !fogline.input.forceLive),'Launch must activate browser controls')
   console.log(stages)
   assert.ok(stages.length>=4 && stages.every(s=>!s.playing && s.shots===0))
   // Run actual gameplay at fixed steps, drawing only the checkpoints.

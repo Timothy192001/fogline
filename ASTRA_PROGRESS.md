@@ -1,5 +1,9 @@
 # Massive Swarm · Holding and retaking the line
 
+Desktop launch fix · On 607ade4, Hold the line left desktop play paused without mouse capture. In 300 frames all 280 tracked crowd members stayed still and the repeated idle pose rotated several defenders through a full turn. Launch now requests pointer lock in the button gesture and accepts keyboard and canvas input if denied. Paused Swarm preserves the staged pose and the mixer restores temporary breathing offsets.
+
+Run `node tools/swarm-desktop.cjs` and repeat with `BLOCK_LOCK=1` after building Swarm. Both Chromium runs advanced over 250 crowd members, strafed 1.38 m and fired four shots through browser controls. Releasing the mouse paused 12 soldiers for 300 frames with less than .001 radian measured pose drift and clicking resumed the battle. Earlier runs that forced input active did not test launch.
+
 Phase 6 · [Impact and frame checks](SWARM_ART_PLAN.md#phase-6-impact-and-frame-checks). Desktop and touch-emulated runs passed through the second surge and trench jump with 13,328,101 bytes transferred and zero browser errors. The optional `?swarm&bench` overlay reports rolling frame time. Physical phone performance remains unverified.
 
 Phase 5 · [Lighting and MG comparison frames](SWARM_ART_PLAN.md#phase-5-lighting). Both desktop and touch-emulated runs reached the second surge and passed the trench jump with 13,326,889 bytes transferred and zero browser errors. The gun and world light up on the same frame and both go dark after the burst. No physical phone frame rate measured.

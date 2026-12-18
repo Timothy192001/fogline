@@ -72,13 +72,19 @@ function state(b: Body): GaitState {
   return s
 }
 
+const breathPose = new THREE.Quaternion()
+const chestAxis = new THREE.Vector3(1, 0, 0)
+
 /** Chest breathing on top of whatever the mixer posed (call after `body.update`). `k` 0..1 scales it. */
 export function breathe(b: Body, dt: number, k = 1): void {
   const s = state(b)
   s.clock += dt
   const spine = b.bone('spine_03')
   if (!spine || k <= 0) return
-  spine.rotation.x -= Math.sin(((s.clock + s.phase) * Math.PI * 2) / GAIT.breath) * GAIT.breathAmp * k
+  // Constant clip tracks and paused mixers do not rewrite the spine.
+  // Register breathing as a temporary bend so Body restores it next frame.
+  const angle = -Math.sin(((s.clock + s.phase) * Math.PI * 2) / GAIT.breath) * GAIT.breathAmp * k
+  b.setLocal(spine, breathPose.setFromAxisAngle(chestAxis, angle).premultiply(spine.quaternion))
   spine.updateMatrixWorld(true)
 }
 

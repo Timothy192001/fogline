@@ -69,6 +69,9 @@ export class Input {
   private table = codeTable(resolveKeys(settings.keys))
   /** Last device used: keyboard and mouse, touch, or a controller. */
   device: Device = 'kb'
+  private allowFreeMouse = false
+  private freeMouse = false
+  private requesting = false
   private mouseFire = false
   private mouseAim = false
   private lx = 0
@@ -135,13 +138,21 @@ export class Input {
       }
     })
     addEventListener('keyup', (e) => this.keys.delete(e.code))
-    addEventListener('blur', () => { this.keys.clear(); this.mouseFire = false; this.mouseAim = false })
+    addEventListener('blur', () => {
+      this.keys.clear()
+      this.clearMouse()
+    })
+    document.addEventListener?.('pointerlockerror', () => this.captureFailed())
+    document.addEventListener?.('pointerlockchange', () => {
+      if (document.pointerLockElement === this.el) this.requesting = this.freeMouse = false
+      else this.clearMouse()
+    })
     el.addEventListener('contextmenu', (e) => e.preventDefault())
     el.addEventListener('mousedown', (e) => {
       if (this.touch) return
-      if (document.pointerLockElement !== el) {
+      if (!this.freeMouse && document.pointerLockElement !== el) {
         // inside a game site's frame the lock can be refused; don't let that show as an error
-        try { void (el.requestPointerLock?.() as unknown as Promise<void> | undefined)?.catch?.(() => {}) } catch { /* refused */ }
+        this.captureMouse()
         return
       }
       this.device = 'kb'
@@ -154,7 +165,7 @@ export class Input {
       if (e.button === 2) this.mouseAim = false
     })
     addEventListener('mousemove', (e) => {
-      if (document.pointerLockElement !== el) return
+      if (document.pointerLockElement !== el && !(this.freeMouse && e.target === el)) return
       this.lx += e.movementX * MOUSE_RAD
       this.ly += e.movementY * MOUSE_RAD
     })
@@ -175,10 +186,35 @@ export class Input {
 
   /** Is the mouse captured (desktop)? Phones are always "captured", and so is a computer played with a controller. */
   get locked(): boolean {
-    return this.touch || this.forceLive || document.pointerLockElement === this.el || this.padOn
+    return this.touch || this.freeMouse || this.forceLive || document.pointerLockElement === this.el || this.padOn
+  }
+
+  // Swarm can still use keyboard and canvas mouse events in embedded
+  // browsers that decline pointer lock. An intentional unlock always pauses.
+  captureMouse(allowFreeMouse = this.allowFreeMouse): void {
+    if (this.touch || this.locked || this.requesting) return
+    this.allowFreeMouse = allowFreeMouse
+    this.requesting = true
+    try {
+      if (!this.el.requestPointerLock) return this.captureFailed()
+      void this.el.requestPointerLock()?.catch?.(() => this.captureFailed())
+    } catch { this.captureFailed() }
+  }
+
+  private captureFailed(): void {
+    if (!this.requesting) return
+    this.requesting = false
+    this.freeMouse = this.allowFreeMouse
+  }
+
+  private clearMouse(): void {
+    this.requesting = this.freeMouse = this.mouseFire = this.mouseAim = false
+    this.lx = this.ly = 0
+    this.edge.fire = false
   }
 
   releaseMouse(): void {
+    this.clearMouse()
     if (document.pointerLockElement) document.exitPointerLock()
   }
 

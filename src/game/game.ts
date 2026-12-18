@@ -477,7 +477,7 @@ export class Game {
     ui.append(this.hint)
     this.tutorial = new Tutorial(ui, this.input)
     this.tutorial.enabled = !new URLSearchParams(location.search).has('test') // automated tests: no tips
-    this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume() }, () => location.reload(), () => this.openInv(), () => this.openMap())
+    this.pause = makePauseMenu(ui, () => { this.input.enabled = true; this.state.resume(); if (this.massSwarm) this.input.captureMouse(true) }, () => location.reload(), () => this.openInv(), () => this.openMap())
     this.fieldMap = new FieldMapScreen(ui) // Step 82
     this.fieldMap.onClose = () => this.closeMap()
     this.invScreen = new InvScreen(ui)
@@ -1735,6 +1735,8 @@ export class Game {
         const de = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void }
         try { void (de.requestFullscreen?.() ?? de.webkitRequestFullscreen?.())?.catch?.(() => {}) } catch { /* not allowed */ }
       }
+      // Request inside the launch gesture, before loading consumes user activation.
+      if (swarm) this.input.captureMouse(true)
       this.horde.mass = swarm
       if (!swarm) this.map.dressRear()
       if (!swarm) this.audio.useFiles({ music: RECORDED.music }, LOOPS)
@@ -1980,6 +1982,13 @@ export class Game {
       this.hint.style.opacity = this.input.touch ? '0.7' : '0'
     }
     const live = this.state.inGame && this.input.locked
+    if (this.massSwarm && !this.input.touch) {
+      const waiting = this.state.inGame && !this.over && !this.input.locked
+      this.hint.style.display = waiting ? 'block' : 'none'
+      if (waiting && !this.hint.textContent?.startsWith('Battle paused')) {
+        this.hint.textContent = 'Battle paused · Click the battlefield to take control'
+      }
+    }
     if (!this.started) {
       // title screen: look slowly along the line and out into the fog (Step 86: or the scene a medal unlocked)
       const scene = this.medalKeeper.kit.title
@@ -2174,8 +2183,9 @@ export class Game {
       this.squad.update(dt, this.stage.camera, this.horde.all)
       this.squad.checkLosses()
       if (this.boss.up) this.updateBoss(dt)
-    } else if (!this.over) {
-      // paused or not yet clicked in: still pose the men (rifle ready), or they keep the bind pose, arms out
+    } else if (this.started && !this.over && !this.massSwarm) {
+      // Swarm already posed its defenders during staging. Preserve that pose
+      // when paused, including any grapple or reload that was in progress.
       this.squad.update(0, this.stage.camera, [])
     }
     this.time += dt

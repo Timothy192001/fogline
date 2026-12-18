@@ -23,7 +23,7 @@ async function sample(browser, phone, url) {
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000})
   await page.getByRole('button',{name:'Hold the line',exact:true}).click({timeout:90000})
   await page.waitForFunction(()=>window.fogline?.mass?.ready && fogline.combat.vm.arms && fogline.started,null,{timeout:120000})
-  await page.evaluate(()=>{fogline.input.forceLive=true})
+  assert.ok(await page.evaluate(()=>fogline.input.locked && !fogline.input.forceLive),'Launch must activate browser controls')
   await page.waitForFunction(()=>fogline.horde.aliveCount>0,null,{timeout:120000})
   await page.waitForFunction(()=>fogline.combat.vm.state==='ready' && fogline.combat.vm.gun.id==='mg',null,{timeout:90000})
   await page.screenshot({path:'shots/astra-'+tag+'.png',timeout:90000})
