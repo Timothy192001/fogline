@@ -1,0 +1,1328 @@
+{
+  "stats": {
+    "front": {
+      "volleys": 1,
+      "line": 0,
+      "seconds": 2.666666666666667,
+      "breaches": 1.5833333333333335,
+      "field": 354,
+      "runners": 36,
+      "full": 12,
+      "allies": 8,
+      "shots": 27,
+      "arrived": 0,
+      "hp": 100,
+      "over": false,
+      "retreat": false,
+      "pos": [
+        0,
+        -0.68,
+        0.59
+      ],
+      "calls": 272,
+      "triangles": 569029
+    },
+    "breach": {
+      "volleys": 16,
+      "line": 1,
+      "seconds": 14.39999999999996,
+      "breaches": 0,
+      "field": 652,
+      "runners": 0,
+      "full": 0,
+      "allies": 7,
+      "shots": 27,
+      "arrived": 0,
+      "hp": 52,
+      "over": false,
+      "retreat": true,
+      "pos": [
+        0,
+        -0.68,
+        0.59
+      ],
+      "calls": 203,
+      "triangles": 431978
+    },
+    "rear": {
+      "volleys": 16,
+      "line": 1,
+      "seconds": 29.966666666667315,
+      "breaches": 67.66666666666653,
+      "field": 691,
+      "runners": 67,
+      "full": 0,
+      "allies": 7,
+      "shots": 27,
+      "arrived": 6,
+      "hp": 71.666666666667,
+      "over": false,
+      "retreat": false,
+      "pos": [
+        2.001919580289111,
+        -0.68,
+        39.85746443746489
+      ],
+      "calls": 266,
+      "triangles": 514561
+    },
+    "transfer": 13251018
+  },
+  "bytes": 13209318,
+  "requests": [
+    {
+      "file": "",
+      "bytes": 0
+    },
+    {
+      "file": "assets/index--3mbRySh.css",
+      "bytes": 0
+    },
+    {
+      "file": "assets/index-CSJ8brsa.js",
+      "bytes": 0
+    },
+    {
+      "file": "textures/ph_planks_nor.jpg",
+      "bytes": 25841
+    },
+    {
+      "file": "textures/ph_planks_col.jpg",
+      "bytes": 111035
+    },
+    {
+      "file": "textures/burlap_col.jpg",
+      "bytes": 81304
+    },
+    {
+      "file": "textures/burlap_nor.jpg",
+      "bytes": 173677
+    },
+    {
+      "file": "textures/ph_mud_col.jpg",
+      "bytes": 204299
+    },
+    {
+      "file": "textures/ph_mud_nor.jpg",
+      "bytes": 118208
+    },
+    {
+      "file": "textures/ph_bark_col.jpg",
+      "bytes": 255267
+    },
+    {
+      "file": "textures/planks_col.jpg",
+      "bytes": 123102
+    },
+    {
+      "file": "textures/ph_bark_nor.jpg",
+      "bytes": 99267
+    },
+    {
+      "file": "audio/rifle_1.mp3",
+      "bytes": 22772
+    },
+    {
+      "file": "audio/rifle_2.mp3",
+      "bytes": 22772
+    },
+    {
+      "file": "audio/rifle_far_1.mp3",
+      "bytes": 16553
+    },
+    {
+      "file": "audio/rifle_far_2.mp3",
+      "bytes": 16553
+    },
+    {
+      "file": "audio/pistol_1.mp3",
+      "bytes": 14674
+    },
+    {
+      "file": "audio/pistol_2.mp3",
+      "bytes": 14674
+    },
+    {
+      "file": "audio/mg_1.mp3",
+      "bytes": 6576
+    },
+    {
+      "file": "audio/mg_2.mp3",
+      "bytes": 6576
+    },
+    {
+      "file": "audio/mg_far_1.mp3",
+      "bytes": 3285
+    },
+    {
+      "file": "audio/mg_far_2.mp3",
+      "bytes": 3285
+    },
+    {
+      "file": "audio/bolt_up_1.mp3",
+      "bytes": 2133
+    },
+    {
+      "file": "audio/bolt_up_2.mp3",
+      "bytes": 1924
+    },
+    {
+      "file": "audio/bolt_back_1.mp3",
+      "bytes": 1924
+    },
+    {
+      "file": "audio/bolt_back_2.mp3",
+      "bytes": 2133
+    },
+    {
+      "file": "audio/bolt_fwd_1.mp3",
+      "bytes": 2133
+    },
+    {
+      "file": "audio/bolt_fwd_2.mp3",
+      "bytes": 2969
+    },
+    {
+      "file": "audio/bolt_down_1.mp3",
+      "bytes": 1924
+    },
+    {
+      "file": "audio/bolt_down_2.mp3",
+      "bytes": 2342
+    },
+    {
+      "file": "audio/clip_1.mp3",
+      "bytes": 4223
+    },
+    {
+      "file": "audio/clip_2.mp3",
+      "bytes": 5059
+    },
+    {
+      "file": "audio/hammer_1.mp3",
+      "bytes": 1297
+    },
+    {
+      "file": "audio/hammer_2.mp3",
+      "bytes": 1297
+    },
+    {
+      "file": "audio/dry_1.mp3",
+      "bytes": 1506
+    },
+    {
+      "file": "audio/revolver_open_1.mp3",
+      "bytes": 3387
+    },
+    {
+      "file": "audio/revolver_close_1.mp3",
+      "bytes": 2969
+    },
+    {
+      "file": "audio/shotgun_1.mp3",
+      "bytes": 24600
+    },
+    {
+      "file": "audio/pump_back_1.mp3",
+      "bytes": 2133
+    },
+    {
+      "file": "audio/shotgun_2.mp3",
+      "bytes": 24600
+    },
+    {
+      "file": "audio/pump_back_2.mp3",
+      "bytes": 2133
+    },
+    {
+      "file": "audio/pump_fwd_1.mp3",
+      "bytes": 2969
+    },
+    {
+      "file": "audio/pump_fwd_2.mp3",
+      "bytes": 2969
+    },
+    {
+      "file": "audio/shell_in_1.mp3",
+      "bytes": 3387
+    },
+    {
+      "file": "audio/shell_in_2.mp3",
+      "bytes": 3387
+    },
+    {
+      "file": "audio/drag_1.mp3",
+      "bytes": 4615
+    },
+    {
+      "file": "audio/drag_2.mp3",
+      "bytes": 4615
+    },
+    {
+      "file": "audio/scrape_1.mp3",
+      "bytes": 3832
+    },
+    {
+      "file": "audio/scrape_2.mp3",
+      "bytes": 3832
+    },
+    {
+      "file": "audio/groan_1.mp3",
+      "bytes": 8901
+    },
+    {
+      "file": "audio/groan_2.mp3",
+      "bytes": 9765
+    },
+    {
+      "file": "audio/screech_1.mp3",
+      "bytes": 12573
+    },
+    {
+      "file": "audio/screech_2.mp3",
+      "bytes": 9981
+    },
+    {
+      "file": "audio/roar_1.mp3",
+      "bytes": 17757
+    },
+    {
+      "file": "audio/roar_2.mp3",
+      "bytes": 18621
+    },
+    {
+      "file": "audio/gurgle_1.mp3",
+      "bytes": 12573
+    },
+    {
+      "file": "audio/gurgle_2.mp3",
+      "bytes": 5445
+    },
+    {
+      "file": "audio/zpain_1.mp3",
+      "bytes": 4581
+    },
+    {
+      "file": "audio/zpain_2.mp3",
+      "bytes": 3933
+    },
+    {
+      "file": "audio/zattack_1.mp3",
+      "bytes": 2853
+    },
+    {
+      "file": "audio/zattack_2.mp3",
+      "bytes": 3069
+    },
+    {
+      "file": "audio/zdie_1.mp3",
+      "bytes": 4365
+    },
+    {
+      "file": "audio/zdie_2.mp3",
+      "bytes": 5445
+    },
+    {
+      "file": "audio/boom_1.mp3",
+      "bytes": 30501
+    },
+    {
+      "file": "audio/boom_2.mp3",
+      "bytes": 18189
+    },
+    {
+      "file": "audio/rain_1.mp3",
+      "bytes": 123597
+    },
+    {
+      "file": "audio/wind_1.mp3",
+      "bytes": 122985
+    },
+    {
+      "file": "audio/flesh_1.mp3",
+      "bytes": 3285
+    },
+    {
+      "file": "audio/flesh_2.mp3",
+      "bytes": 3285
+    },
+    {
+      "file": "audio/thud_1.mp3",
+      "bytes": 2421
+    },
+    {
+      "file": "audio/thud_2.mp3",
+      "bytes": 2205
+    },
+    {
+      "file": "audio/thud_wood_1.mp3",
+      "bytes": 1989
+    },
+    {
+      "file": "audio/thud_wood_2.mp3",
+      "bytes": 3069
+    },
+    {
+      "file": "audio/step_1.mp3",
+      "bytes": 3069
+    },
+    {
+      "file": "audio/step_2.mp3",
+      "bytes": 3069
+    },
+    {
+      "file": "audio/step_wood_1.mp3",
+      "bytes": 1989
+    },
+    {
+      "file": "audio/step_wood_2.mp3",
+      "bytes": 1773
+    },
+    {
+      "file": "audio/wire_1.mp3",
+      "bytes": 3933
+    },
+    {
+      "file": "audio/wire_2.mp3",
+      "bytes": 3933
+    },
+    {
+      "file": "audio/shell_1.mp3",
+      "bytes": 3805
+    },
+    {
+      "file": "audio/shell_2.mp3",
+      "bytes": 4641
+    },
+    {
+      "file": "audio/shout_1.mp3",
+      "bytes": 7821
+    },
+    {
+      "file": "audio/shout_2.mp3",
+      "bytes": 6093
+    },
+    {
+      "file": "audio/sdie_1.mp3",
+      "bytes": 6093
+    },
+    {
+      "file": "audio/sdie_2.mp3",
+      "bytes": 6741
+    },
+    {
+      "file": "audio/shurt_1.mp3",
+      "bytes": 3501
+    },
+    {
+      "file": "audio/shurt_2.mp3",
+      "bytes": 4797
+    },
+    {
+      "file": "audio/fire_1.mp3",
+      "bytes": 51669
+    },
+    {
+      "file": "audio/flare_up_1.mp3",
+      "bytes": 7605
+    },
+    {
+      "file": "audio/flare_up_2.mp3",
+      "bytes": 8685
+    },
+    {
+      "file": "audio/flare_burn_1.mp3",
+      "bytes": 22905
+    },
+    {
+      "file": "audio/bodyfall_1.mp3",
+      "bytes": 3933
+    },
+    {
+      "file": "audio/land_1.mp3",
+      "bytes": 3285
+    },
+    {
+      "file": "audio/bodyfall_2.mp3",
+      "bytes": 3285
+    },
+    {
+      "file": "audio/land_2.mp3",
+      "bytes": 3285
+    },
+    {
+      "file": "textures/hd_rev_col.jpg",
+      "bytes": 153338
+    },
+    {
+      "file": "textures/hd_rev_nor.jpg",
+      "bytes": 149272
+    },
+    {
+      "file": "textures/hd_rev_orm.jpg",
+      "bytes": 176350
+    },
+    {
+      "file": "textures/hd_sack_col.jpg",
+      "bytes": 282628
+    },
+    {
+      "file": "textures/hd_sack_nor.jpg",
+      "bytes": 317763
+    },
+    {
+      "file": "textures/hd_sack_orm.jpg",
+      "bytes": 303742
+    },
+    {
+      "file": "textures/hd_fmud_col.jpg",
+      "bytes": 219027
+    },
+    {
+      "file": "textures/hd_fmud_orm.jpg",
+      "bytes": 305598
+    },
+    {
+      "file": "textures/hd_fmud_nor.jpg",
+      "bytes": 444806
+    },
+    {
+      "file": "textures/tr_wet_col.jpg",
+      "bytes": 210075
+    },
+    {
+      "file": "textures/tr_wet_nor.jpg",
+      "bytes": 491066
+    },
+    {
+      "file": "textures/tr_grass_col.jpg",
+      "bytes": 328286
+    },
+    {
+      "file": "textures/tr_grass_nor.jpg",
+      "bytes": 480296
+    },
+    {
+      "file": "eras/modern/scans/fl_field.glb",
+      "bytes": 677144
+    },
+    {
+      "file": "models/soldier_1.json",
+      "bytes": 327
+    },
+    {
+      "file": "eras/modern/scans/fl_pass2.glb",
+      "bytes": 174640
+    },
+    {
+      "file": "models/soldier_1.glb",
+      "bytes": 967064
+    },
+    {
+      "file": "models/animations.glb",
+      "bytes": 431080
+    },
+    {
+      "file": "models/soldier_1.lod.glb",
+      "bytes": 266144
+    },
+    {
+      "file": "models/soldier_1.far.glb",
+      "bytes": 143824
+    },
+    {
+      "file": "models/soldier_2.json",
+      "bytes": 0
+    },
+    {
+      "file": "models/soldier_3.json",
+      "bytes": 0
+    },
+    {
+      "file": "models/soldier_4.json",
+      "bytes": 0
+    },
+    {
+      "file": "models/soldier_5.json",
+      "bytes": 0
+    },
+    {
+      "file": "models/soldier_6.json",
+      "bytes": 0
+    },
+    {
+      "file": "models/zombie_thin.json",
+      "bytes": 0
+    },
+    {
+      "file": "models/zombie_heavy.json",
+      "bytes": 0
+    },
+    {
+      "file": "assets/sfxworker-CwiGH2Lf.js",
+      "bytes": 0
+    },
+    {
+      "file": "models/zombie_ww_roster.json",
+      "bytes": 381
+    },
+    {
+      "file": "models/fp_arms.json",
+      "bytes": 302
+    },
+    {
+      "file": "models/zombie_ww_a.json",
+      "bytes": 632
+    },
+    {
+      "file": "models/zombie_ww_b.json",
+      "bytes": 627
+    },
+    {
+      "file": "models/zombie_ww_c.json",
+      "bytes": 627
+    },
+    {
+      "file": "models/fp_arms.glb",
+      "bytes": 744216
+    },
+    {
+      "file": "models/zombie_ww_a.glb",
+      "bytes": 825344
+    },
+    {
+      "file": "models/zombie_ww_b.glb",
+      "bytes": 821308
+    },
+    {
+      "file": "models/zombie_ww_c.glb",
+      "bytes": 813288
+    },
+    {
+      "file": "models/zombie_ww_a.lod.glb",
+      "bytes": 214252
+    },
+    {
+      "file": "models/zombie_ww_a.far.glb",
+      "bytes": 95552
+    },
+    {
+      "file": "models/zombie_ww_b.lod.glb",
+      "bytes": 211760
+    },
+    {
+      "file": "models/zombie_ww_b.far.glb",
+      "bytes": 94424
+    },
+    {
+      "file": "models/zombie_ww_c.lod.glb",
+      "bytes": 211528
+    },
+    {
+      "file": "models/zombie_ww_c.far.glb",
+      "bytes": 94552
+    },
+    {
+      "file": "assets/mass-Ctv_U8jr.js",
+      "bytes": 0
+    }
+  ],
+  "timing": [
+    {
+      "file": "/",
+      "bytes": 1016,
+      "transfer": 1316
+    },
+    {
+      "file": "/assets/index-CSJ8brsa.js",
+      "bytes": 489575,
+      "transfer": 489875
+    },
+    {
+      "file": "/assets/index--3mbRySh.css",
+      "bytes": 7902,
+      "transfer": 8202
+    },
+    {
+      "file": "/audio/rifle_1.mp3",
+      "bytes": 22772,
+      "transfer": 23072
+    },
+    {
+      "file": "/audio/rifle_2.mp3",
+      "bytes": 22772,
+      "transfer": 23072
+    },
+    {
+      "file": "/audio/rifle_far_1.mp3",
+      "bytes": 16553,
+      "transfer": 16853
+    },
+    {
+      "file": "/audio/rifle_far_2.mp3",
+      "bytes": 16553,
+      "transfer": 16853
+    },
+    {
+      "file": "/audio/pistol_1.mp3",
+      "bytes": 14674,
+      "transfer": 14974
+    },
+    {
+      "file": "/audio/pistol_2.mp3",
+      "bytes": 14674,
+      "transfer": 14974
+    },
+    {
+      "file": "/audio/mg_1.mp3",
+      "bytes": 6576,
+      "transfer": 6876
+    },
+    {
+      "file": "/audio/mg_2.mp3",
+      "bytes": 6576,
+      "transfer": 6876
+    },
+    {
+      "file": "/audio/mg_far_1.mp3",
+      "bytes": 3285,
+      "transfer": 3585
+    },
+    {
+      "file": "/audio/mg_far_2.mp3",
+      "bytes": 3285,
+      "transfer": 3585
+    },
+    {
+      "file": "/audio/bolt_up_1.mp3",
+      "bytes": 2133,
+      "transfer": 2433
+    },
+    {
+      "file": "/audio/bolt_up_2.mp3",
+      "bytes": 1924,
+      "transfer": 2224
+    },
+    {
+      "file": "/audio/bolt_back_1.mp3",
+      "bytes": 1924,
+      "transfer": 2224
+    },
+    {
+      "file": "/audio/bolt_back_2.mp3",
+      "bytes": 2133,
+      "transfer": 2433
+    },
+    {
+      "file": "/audio/bolt_fwd_1.mp3",
+      "bytes": 2133,
+      "transfer": 2433
+    },
+    {
+      "file": "/audio/bolt_fwd_2.mp3",
+      "bytes": 2969,
+      "transfer": 3269
+    },
+    {
+      "file": "/audio/bolt_down_1.mp3",
+      "bytes": 1924,
+      "transfer": 2224
+    },
+    {
+      "file": "/audio/bolt_down_2.mp3",
+      "bytes": 2342,
+      "transfer": 2642
+    },
+    {
+      "file": "/audio/clip_1.mp3",
+      "bytes": 4223,
+      "transfer": 4523
+    },
+    {
+      "file": "/audio/clip_2.mp3",
+      "bytes": 5059,
+      "transfer": 5359
+    },
+    {
+      "file": "/audio/hammer_1.mp3",
+      "bytes": 1297,
+      "transfer": 1597
+    },
+    {
+      "file": "/audio/hammer_2.mp3",
+      "bytes": 1297,
+      "transfer": 1597
+    },
+    {
+      "file": "/audio/dry_1.mp3",
+      "bytes": 1506,
+      "transfer": 1806
+    },
+    {
+      "file": "/audio/revolver_open_1.mp3",
+      "bytes": 3387,
+      "transfer": 3687
+    },
+    {
+      "file": "/audio/revolver_close_1.mp3",
+      "bytes": 2969,
+      "transfer": 3269
+    },
+    {
+      "file": "/audio/shotgun_1.mp3",
+      "bytes": 24600,
+      "transfer": 24900
+    },
+    {
+      "file": "/audio/shotgun_2.mp3",
+      "bytes": 24600,
+      "transfer": 24900
+    },
+    {
+      "file": "/audio/pump_back_1.mp3",
+      "bytes": 2133,
+      "transfer": 2433
+    },
+    {
+      "file": "/audio/pump_back_2.mp3",
+      "bytes": 2133,
+      "transfer": 2433
+    },
+    {
+      "file": "/audio/pump_fwd_1.mp3",
+      "bytes": 2969,
+      "transfer": 3269
+    },
+    {
+      "file": "/audio/pump_fwd_2.mp3",
+      "bytes": 2969,
+      "transfer": 3269
+    },
+    {
+      "file": "/audio/shell_in_1.mp3",
+      "bytes": 3387,
+      "transfer": 3687
+    },
+    {
+      "file": "/audio/shell_in_2.mp3",
+      "bytes": 3387,
+      "transfer": 3687
+    },
+    {
+      "file": "/audio/drag_1.mp3",
+      "bytes": 4615,
+      "transfer": 4915
+    },
+    {
+      "file": "/audio/drag_2.mp3",
+      "bytes": 4615,
+      "transfer": 4915
+    },
+    {
+      "file": "/audio/scrape_1.mp3",
+      "bytes": 3832,
+      "transfer": 4132
+    },
+    {
+      "file": "/audio/scrape_2.mp3",
+      "bytes": 3832,
+      "transfer": 4132
+    },
+    {
+      "file": "/audio/groan_1.mp3",
+      "bytes": 8901,
+      "transfer": 9201
+    },
+    {
+      "file": "/audio/groan_2.mp3",
+      "bytes": 9765,
+      "transfer": 10065
+    },
+    {
+      "file": "/audio/screech_1.mp3",
+      "bytes": 12573,
+      "transfer": 12873
+    },
+    {
+      "file": "/audio/screech_2.mp3",
+      "bytes": 9981,
+      "transfer": 10281
+    },
+    {
+      "file": "/audio/roar_1.mp3",
+      "bytes": 17757,
+      "transfer": 18057
+    },
+    {
+      "file": "/audio/roar_2.mp3",
+      "bytes": 18621,
+      "transfer": 18921
+    },
+    {
+      "file": "/audio/gurgle_1.mp3",
+      "bytes": 12573,
+      "transfer": 12873
+    },
+    {
+      "file": "/audio/gurgle_2.mp3",
+      "bytes": 5445,
+      "transfer": 5745
+    },
+    {
+      "file": "/audio/zpain_1.mp3",
+      "bytes": 4581,
+      "transfer": 4881
+    },
+    {
+      "file": "/audio/zpain_2.mp3",
+      "bytes": 3933,
+      "transfer": 4233
+    },
+    {
+      "file": "/audio/zattack_1.mp3",
+      "bytes": 2853,
+      "transfer": 3153
+    },
+    {
+      "file": "/audio/zattack_2.mp3",
+      "bytes": 3069,
+      "transfer": 3369
+    },
+    {
+      "file": "/audio/zdie_1.mp3",
+      "bytes": 4365,
+      "transfer": 4665
+    },
+    {
+      "file": "/audio/zdie_2.mp3",
+      "bytes": 5445,
+      "transfer": 5745
+    },
+    {
+      "file": "/audio/boom_1.mp3",
+      "bytes": 30501,
+      "transfer": 30801
+    },
+    {
+      "file": "/audio/boom_2.mp3",
+      "bytes": 18189,
+      "transfer": 18489
+    },
+    {
+      "file": "/audio/rain_1.mp3",
+      "bytes": 123597,
+      "transfer": 123897
+    },
+    {
+      "file": "/audio/wind_1.mp3",
+      "bytes": 122985,
+      "transfer": 123285
+    },
+    {
+      "file": "/audio/flesh_1.mp3",
+      "bytes": 3285,
+      "transfer": 3585
+    },
+    {
+      "file": "/audio/flesh_2.mp3",
+      "bytes": 3285,
+      "transfer": 3585
+    },
+    {
+      "file": "/audio/thud_1.mp3",
+      "bytes": 2421,
+      "transfer": 2721
+    },
+    {
+      "file": "/audio/thud_2.mp3",
+      "bytes": 2205,
+      "transfer": 2505
+    },
+    {
+      "file": "/audio/thud_wood_1.mp3",
+      "bytes": 1989,
+      "transfer": 2289
+    },
+    {
+      "file": "/audio/thud_wood_2.mp3",
+      "bytes": 3069,
+      "transfer": 3369
+    },
+    {
+      "file": "/audio/step_1.mp3",
+      "bytes": 3069,
+      "transfer": 3369
+    },
+    {
+      "file": "/audio/step_2.mp3",
+      "bytes": 3069,
+      "transfer": 3369
+    },
+    {
+      "file": "/audio/step_wood_1.mp3",
+      "bytes": 1989,
+      "transfer": 2289
+    },
+    {
+      "file": "/audio/step_wood_2.mp3",
+      "bytes": 1773,
+      "transfer": 2073
+    },
+    {
+      "file": "/audio/wire_1.mp3",
+      "bytes": 3933,
+      "transfer": 4233
+    },
+    {
+      "file": "/audio/wire_2.mp3",
+      "bytes": 3933,
+      "transfer": 4233
+    },
+    {
+      "file": "/audio/shell_1.mp3",
+      "bytes": 3805,
+      "transfer": 4105
+    },
+    {
+      "file": "/audio/shell_2.mp3",
+      "bytes": 4641,
+      "transfer": 4941
+    },
+    {
+      "file": "/audio/shout_1.mp3",
+      "bytes": 7821,
+      "transfer": 8121
+    },
+    {
+      "file": "/audio/shout_2.mp3",
+      "bytes": 6093,
+      "transfer": 6393
+    },
+    {
+      "file": "/audio/sdie_1.mp3",
+      "bytes": 6093,
+      "transfer": 6393
+    },
+    {
+      "file": "/audio/sdie_2.mp3",
+      "bytes": 6741,
+      "transfer": 7041
+    },
+    {
+      "file": "/audio/shurt_1.mp3",
+      "bytes": 3501,
+      "transfer": 3801
+    },
+    {
+      "file": "/audio/shurt_2.mp3",
+      "bytes": 4797,
+      "transfer": 5097
+    },
+    {
+      "file": "/audio/fire_1.mp3",
+      "bytes": 51669,
+      "transfer": 51969
+    },
+    {
+      "file": "/audio/flare_up_1.mp3",
+      "bytes": 7605,
+      "transfer": 7905
+    },
+    {
+      "file": "/audio/flare_up_2.mp3",
+      "bytes": 8685,
+      "transfer": 8985
+    },
+    {
+      "file": "/audio/flare_burn_1.mp3",
+      "bytes": 22905,
+      "transfer": 23205
+    },
+    {
+      "file": "/audio/bodyfall_1.mp3",
+      "bytes": 3933,
+      "transfer": 4233
+    },
+    {
+      "file": "/audio/land_1.mp3",
+      "bytes": 3285,
+      "transfer": 3585
+    },
+    {
+      "file": "/audio/bodyfall_2.mp3",
+      "bytes": 3285,
+      "transfer": 3585
+    },
+    {
+      "file": "/audio/land_2.mp3",
+      "bytes": 3285,
+      "transfer": 3585
+    },
+    {
+      "file": "/textures/ph_planks_nor.jpg",
+      "bytes": 25841,
+      "transfer": 26141
+    },
+    {
+      "file": "/textures/ph_planks_col.jpg",
+      "bytes": 111035,
+      "transfer": 111335
+    },
+    {
+      "file": "/textures/burlap_col.jpg",
+      "bytes": 81304,
+      "transfer": 81604
+    },
+    {
+      "file": "/textures/burlap_nor.jpg",
+      "bytes": 173677,
+      "transfer": 173977
+    },
+    {
+      "file": "/textures/ph_mud_col.jpg",
+      "bytes": 204299,
+      "transfer": 204599
+    },
+    {
+      "file": "/textures/ph_mud_nor.jpg",
+      "bytes": 118208,
+      "transfer": 118508
+    },
+    {
+      "file": "/textures/ph_bark_col.jpg",
+      "bytes": 255267,
+      "transfer": 255567
+    },
+    {
+      "file": "/textures/planks_col.jpg",
+      "bytes": 123102,
+      "transfer": 123402
+    },
+    {
+      "file": "/textures/ph_bark_nor.jpg",
+      "bytes": 99267,
+      "transfer": 99567
+    },
+    {
+      "file": "/textures/hd_rev_col.jpg",
+      "bytes": 153338,
+      "transfer": 153638
+    },
+    {
+      "file": "/textures/hd_rev_nor.jpg",
+      "bytes": 149272,
+      "transfer": 149572
+    },
+    {
+      "file": "/textures/hd_rev_orm.jpg",
+      "bytes": 176350,
+      "transfer": 176650
+    },
+    {
+      "file": "/textures/hd_sack_col.jpg",
+      "bytes": 282628,
+      "transfer": 282928
+    },
+    {
+      "file": "/textures/hd_sack_nor.jpg",
+      "bytes": 317763,
+      "transfer": 318063
+    },
+    {
+      "file": "/textures/hd_sack_orm.jpg",
+      "bytes": 303742,
+      "transfer": 304042
+    },
+    {
+      "file": "/textures/hd_fmud_col.jpg",
+      "bytes": 219027,
+      "transfer": 219327
+    },
+    {
+      "file": "/textures/hd_fmud_nor.jpg",
+      "bytes": 444806,
+      "transfer": 445106
+    },
+    {
+      "file": "/textures/hd_fmud_orm.jpg",
+      "bytes": 305598,
+      "transfer": 305898
+    },
+    {
+      "file": "/textures/tr_wet_col.jpg",
+      "bytes": 210075,
+      "transfer": 210375
+    },
+    {
+      "file": "/textures/tr_wet_nor.jpg",
+      "bytes": 491066,
+      "transfer": 491366
+    },
+    {
+      "file": "/textures/tr_grass_col.jpg",
+      "bytes": 328286,
+      "transfer": 328586
+    },
+    {
+      "file": "/textures/tr_grass_nor.jpg",
+      "bytes": 480296,
+      "transfer": 480596
+    },
+    {
+      "file": "/eras/modern/scans/fl_field.glb",
+      "bytes": 677144,
+      "transfer": 677444
+    },
+    {
+      "file": "/models/soldier_1.json",
+      "bytes": 327,
+      "transfer": 627
+    },
+    {
+      "file": "/eras/modern/scans/fl_pass2.glb",
+      "bytes": 174640,
+      "transfer": 174940
+    },
+    {
+      "file": "/models/soldier_1.glb",
+      "bytes": 967064,
+      "transfer": 967364
+    },
+    {
+      "file": "/models/animations.glb",
+      "bytes": 431080,
+      "transfer": 431380
+    },
+    {
+      "file": "/models/soldier_1.lod.glb",
+      "bytes": 266144,
+      "transfer": 266444
+    },
+    {
+      "file": "/models/soldier_1.far.glb",
+      "bytes": 143824,
+      "transfer": 144124
+    },
+    {
+      "file": "/models/soldier_2.json",
+      "bytes": 1016,
+      "transfer": 1316
+    },
+    {
+      "file": "/models/soldier_3.json",
+      "bytes": 1016,
+      "transfer": 1316
+    },
+    {
+      "file": "/models/soldier_4.json",
+      "bytes": 1016,
+      "transfer": 1316
+    },
+    {
+      "file": "/models/soldier_5.json",
+      "bytes": 1016,
+      "transfer": 1316
+    },
+    {
+      "file": "/models/soldier_6.json",
+      "bytes": 1016,
+      "transfer": 1316
+    },
+    {
+      "file": "/models/zombie_thin.json",
+      "bytes": 1016,
+      "transfer": 1316
+    },
+    {
+      "file": "/models/zombie_heavy.json",
+      "bytes": 1016,
+      "transfer": 1316
+    },
+    {
+      "file": "/models/zombie_ww_roster.json",
+      "bytes": 381,
+      "transfer": 681
+    },
+    {
+      "file": "/models/fp_arms.json",
+      "bytes": 302,
+      "transfer": 602
+    },
+    {
+      "file": "/assets/sfxworker-CwiGH2Lf.js",
+      "bytes": 6421,
+      "transfer": 6721
+    },
+    {
+      "file": "/models/zombie_ww_a.json",
+      "bytes": 632,
+      "transfer": 932
+    },
+    {
+      "file": "/models/zombie_ww_b.json",
+      "bytes": 627,
+      "transfer": 927
+    },
+    {
+      "file": "/models/zombie_ww_c.json",
+      "bytes": 627,
+      "transfer": 927
+    },
+    {
+      "file": "/models/fp_arms.glb",
+      "bytes": 744216,
+      "transfer": 744516
+    },
+    {
+      "file": "/models/zombie_ww_a.glb",
+      "bytes": 825344,
+      "transfer": 825644
+    },
+    {
+      "file": "/models/zombie_ww_b.glb",
+      "bytes": 821308,
+      "transfer": 821608
+    },
+    {
+      "file": "/models/zombie_ww_c.glb",
+      "bytes": 813288,
+      "transfer": 813588
+    },
+    {
+      "file": "/models/zombie_ww_a.lod.glb",
+      "bytes": 214252,
+      "transfer": 214552
+    },
+    {
+      "file": "/models/zombie_ww_a.far.glb",
+      "bytes": 95552,
+      "transfer": 95852
+    },
+    {
+      "file": "/models/zombie_ww_b.lod.glb",
+      "bytes": 211760,
+      "transfer": 212060
+    },
+    {
+      "file": "/models/zombie_ww_b.far.glb",
+      "bytes": 94424,
+      "transfer": 94724
+    },
+    {
+      "file": "/models/zombie_ww_c.lod.glb",
+      "bytes": 211528,
+      "transfer": 211828
+    },
+    {
+      "file": "/models/zombie_ww_c.far.glb",
+      "bytes": 94552,
+      "transfer": 94852
+    },
+    {
+      "file": "/assets/mass-Ctv_U8jr.js",
+      "bytes": 8719,
+      "transfer": 9019
+    }
+  ],
+  "errors": []
+}
