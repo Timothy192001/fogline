@@ -1,19 +1,19 @@
 {
   "stats": {
-    "fps": 1.9947537975131349,
-    "p95ms": 2402,
+    "fps": 2.244668911335578,
+    "p95ms": 1005.3999999910593,
     "carrySpeed": 1,
     "firstPerson": true,
-    "shots": 9,
-    "frames": 20,
+    "shots": 12,
+    "frames": 23,
     "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
-    "transfer": 13246887,
+    "transfer": 13248154,
     "breaches": [
       true,
       true
     ]
   },
-  "bytes": 13205187,
+  "bytes": 13206454,
   "requests": [
     {
       "file": "",
@@ -24,7 +24,7 @@
       "bytes": 0
     },
     {
-      "file": "assets/index-3wsyZ2ej.js",
+      "file": "assets/index-Ck2JiC5q.js",
       "bytes": 0
     },
     {
@@ -36,24 +36,24 @@
       "bytes": 25841
     },
     {
-      "file": "textures/burlap_col.jpg",
-      "bytes": 81304
-    },
-    {
       "file": "textures/burlap_nor.jpg",
       "bytes": 173677
-    },
-    {
-      "file": "textures/ph_bark_col.jpg",
-      "bytes": 255267
     },
     {
       "file": "textures/ph_mud_col.jpg",
       "bytes": 204299
     },
     {
+      "file": "textures/burlap_col.jpg",
+      "bytes": 81304
+    },
+    {
       "file": "textures/ph_mud_nor.jpg",
       "bytes": 118208
+    },
+    {
+      "file": "textures/ph_bark_col.jpg",
+      "bytes": 255267
     },
     {
       "file": "textures/ph_bark_nor.jpg",
@@ -168,12 +168,12 @@
       "bytes": 24600
     },
     {
-      "file": "audio/shotgun_2.mp3",
-      "bytes": 24600
-    },
-    {
       "file": "audio/pump_back_1.mp3",
       "bytes": 2133
+    },
+    {
+      "file": "audio/shotgun_2.mp3",
+      "bytes": 24600
     },
     {
       "file": "audio/pump_back_2.mp3",
@@ -276,14 +276,6 @@
       "bytes": 18189
     },
     {
-      "file": "audio/rain_1.mp3",
-      "bytes": 123597
-    },
-    {
-      "file": "audio/wind_1.mp3",
-      "bytes": 122985
-    },
-    {
       "file": "audio/flesh_1.mp3",
       "bytes": 3285
     },
@@ -292,8 +284,16 @@
       "bytes": 3285
     },
     {
+      "file": "audio/wind_1.mp3",
+      "bytes": 122985
+    },
+    {
       "file": "audio/thud_1.mp3",
       "bytes": 2421
+    },
+    {
+      "file": "audio/rain_1.mp3",
+      "bytes": 123597
     },
     {
       "file": "audio/thud_2.mp3",
@@ -404,12 +404,12 @@
       "bytes": 149272
     },
     {
-      "file": "textures/hd_rev_orm.jpg",
-      "bytes": 176350
-    },
-    {
       "file": "textures/hd_sack_col.jpg",
       "bytes": 282628
+    },
+    {
+      "file": "textures/hd_rev_orm.jpg",
+      "bytes": 176350
     },
     {
       "file": "textures/hd_sack_nor.jpg",
@@ -544,12 +544,12 @@
       "bytes": 813288
     },
     {
-      "file": "models/zombie_ww_a.lod.glb",
-      "bytes": 214252
+      "file": "models/zombie_ww_c.lod.glb",
+      "bytes": 211528
     },
     {
-      "file": "models/zombie_ww_a.far.glb",
-      "bytes": 95552
+      "file": "models/zombie_ww_c.far.glb",
+      "bytes": 94552
     },
     {
       "file": "models/zombie_ww_b.lod.glb",
@@ -560,15 +560,15 @@
       "bytes": 94424
     },
     {
-      "file": "models/zombie_ww_c.lod.glb",
-      "bytes": 211528
+      "file": "models/zombie_ww_a.lod.glb",
+      "bytes": 214252
     },
     {
-      "file": "models/zombie_ww_c.far.glb",
-      "bytes": 94552
+      "file": "models/zombie_ww_a.far.glb",
+      "bytes": 95552
     },
     {
-      "file": "assets/mass-BDQG4bPI.js",
+      "file": "assets/mass-BWE_TTzw.js",
       "bytes": 0
     }
   ],
@@ -579,9 +579,9 @@
       "transfer": 1316
     },
     {
-      "file": "/assets/index-3wsyZ2ej.js",
-      "bytes": 485926,
-      "transfer": 486226
+      "file": "/assets/index-Ck2JiC5q.js",
+      "bytes": 487193,
+      "transfer": 487493
     },
     {
       "file": "/assets/index--3mbRySh.css",
@@ -1004,14 +1004,14 @@
       "transfer": 3585
     },
     {
-      "file": "/textures/ph_planks_nor.jpg",
-      "bytes": 25841,
-      "transfer": 26141
-    },
-    {
       "file": "/textures/ph_planks_col.jpg",
       "bytes": 111035,
       "transfer": 111335
+    },
+    {
+      "file": "/textures/ph_planks_nor.jpg",
+      "bytes": 25841,
+      "transfer": 26141
     },
     {
       "file": "/textures/burlap_col.jpg",
@@ -1234,14 +1234,14 @@
       "transfer": 813588
     },
     {
-      "file": "/models/zombie_ww_a.lod.glb",
-      "bytes": 214252,
-      "transfer": 214552
+      "file": "/models/zombie_ww_c.lod.glb",
+      "bytes": 211528,
+      "transfer": 211828
     },
     {
-      "file": "/models/zombie_ww_a.far.glb",
-      "bytes": 95552,
-      "transfer": 95852
+      "file": "/models/zombie_ww_c.far.glb",
+      "bytes": 94552,
+      "transfer": 94852
     },
     {
       "file": "/models/zombie_ww_b.lod.glb",
@@ -1254,17 +1254,17 @@
       "transfer": 94724
     },
     {
-      "file": "/models/zombie_ww_c.lod.glb",
-      "bytes": 211528,
-      "transfer": 211828
+      "file": "/models/zombie_ww_a.lod.glb",
+      "bytes": 214252,
+      "transfer": 214552
     },
     {
-      "file": "/models/zombie_ww_c.far.glb",
-      "bytes": 94552,
-      "transfer": 94852
+      "file": "/models/zombie_ww_a.far.glb",
+      "bytes": 95552,
+      "transfer": 95852
     },
     {
-      "file": "/assets/mass-BDQG4bPI.js",
+      "file": "/assets/mass-BWE_TTzw.js",
       "bytes": 8237,
       "transfer": 8537
     }

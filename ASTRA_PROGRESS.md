@@ -1,3 +1,22 @@
+# Phase 3 follow-up · Both sides of the grip
+
+Local work on `astra-cod-overhaul`. The screenshot paths shared with earlier sections now show this revision.
+
+- `45635d2` replaces overlapping palm pads with continuous lofted palms and reshapes the ten existing swept finger meshes. Both poses now have smooth normals across the UV seam. The leather shader places stitches toward the sides and varies crease relief, reinforcement, occlusion and roughness across the knuckles. This is the procedural option. Each digit is continuous, with separate palm and digit surfaces. The existing hand targets, trigger and release morphs drive the grips.
+- `dcfe896` adds profiled brass cases, rims, extractor grooves, curved copper tips, darker connecting links and a grooved receiver plate. The hip pose shows more of the pistol grip.
+- `a9d65b7` captures the [support fingers and trigger hand](shots/astra-phase3-hands-closeup.png) and the [feed side](shots/astra-phase3-feed.png) with two temporary cameras using live game materials. Set VIEWPORT to desktop or phone to run either check separately.
+- Reviewed the original reverse view and two rounds of close studies. Initial finger roots looked disconnected and the center stripes read as cuts. The first revision brought fingers together, but the back of the trigger hand was too thick and the belt links left a gap at the bend. The next revision narrowed the palm, curled the fingers further and connected each link. In gameplay the fore-end hides most support fingers. The reverse capture shows all four and the trigger finger. The steel picks up a strong amber reflection on that side. The fingertips and thumb transition are still more regular and less compressed than the real gameplay references.
+- `npm run check`, `npm test` (139/139 files), `npm run build:swarm` and `npm run test:swarm -- --packed` passed. The packed viewmodel uses 38,488 visible triangles. The standalone build totals 14,760,965 bytes including delayed music. The Vite entry chunk warning remains.
+
+| Chrome viewport | Transfer bytes | Encoded body bytes | Shots | Frames | FPS | p95 ms | Errors |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Desktop 1280×720](shots/astra-desktop.png) · [data](shots/astra-desktop.json) | 13,248,154 | 13,206,454 | 4 | 7 | 0.69 | 2881.2 | 0 |
+| [Landscape 844×390](shots/astra-phone.png) · [data](shots/astra-phone.json) | 13,248,154 | 13,206,454 | 12 | 23 | 2.24 | 1005.4 | 0 |
+
+Separate fresh Chrome contexts on Vite preview through first contact and ten seconds of held fire. The interrupted phone process was rerun. Both breach checks passed on both viewports. SwiftShader CPU rendering does not establish physical GPU performance. The phone capture still has a crouch control over part of the wrist. All three requested PNG copies were compared byte-for-byte.
+
+---
+
 # Phase 3 · Hand and weapon study
 
 Local to `astra-cod-overhaul`. Gameplay revision `ec9eec8`, verification tools `3659b30`. Phase 1 and 2 measurements below are historical. The shared screenshot paths now show Phase 3.
