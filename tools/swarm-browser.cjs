@@ -48,30 +48,37 @@ async function sample(browser, phone, url) {
   const bytes=timing.reduce((sum,r)=>sum+r.bytes,0)
   stats.transfer=timing.reduce((sum,r)=>sum+r.transfer,0)
   if (!phone) {
-    // Render the live scene from a temporary camera beside the left cheek of the gun.
+    // Render the live scene from a temporary camera on each side of the gun.
     // No HUD or changes to the gameplay camera. Keep the same materials and lights.
     const closeup=await page.evaluate(()=>{
       const {stage,combat:{vm}}=window.fogline
       const gun=vm.held.model.root, camera=vm.camera.clone(), r=stage.renderer
       const point=(x,y,z)=>gun.localToWorld(camera.position.clone().set(x,y,z))
-      camera.position.copy(point(-.596,-.115,.047))
+
       camera.fov=35
       camera.aspect=16/9
       camera.up.set(0,1,0).transformDirection(gun.matrixWorld)
-      camera.lookAt(point(0,-.056,-.11))
+
       camera.updateProjectionMatrix()
       const target=r.getRenderTarget()
       r.setRenderTarget(null)
-      r.render(stage.scene,stage.camera)
-      r.autoClear=false
-      r.clearDepth()
-      r.render(vm.scene,camera)
-      const png=r.domElement.toDataURL()
+      const capture=(x,y,z)=>{
+        camera.position.copy(point(x,y,z))
+        camera.lookAt(point(0,-.055,-.109))
+        r.autoClear=true
+        r.render(stage.scene,stage.camera)
+        r.autoClear=false
+        r.clearDepth()
+        r.render(vm.scene,camera)
+        return r.domElement.toDataURL().split(',')[1]
+      }
+      const images=[capture(.595,-.167,-.224),capture(-.596,-.115,.047)]
       r.autoClear=true
       r.setRenderTarget(target)
-      return png.split(',')[1]
+      return images
     })
-    fs.writeFileSync('shots/astra-phase3-hands-closeup.png',Buffer.from(closeup,'base64'))
+    fs.writeFileSync('shots/astra-phase3-hands-closeup.png',Buffer.from(closeup[0],'base64'))
+    fs.writeFileSync('shots/astra-phase3-feed.png',Buffer.from(closeup[1],'base64'))
   }
   // Exercise the actual raycast, collision array and mesh removal after measuring combat.
   stats.breaches=await page.evaluate(()=>{
@@ -98,7 +105,7 @@ async function main() {
   try {
     const server=await preview({build:{outDir:'dist-swarm'},preview:{host:'127.0.0.1',port:47822}})
     try {
-      for(const phone of [true,false]) await sample(browser,phone,server.resolvedUrls.local[0])
+      for(const phone of (process.env.VIEWPORT==='desktop'?[false]:process.env.VIEWPORT==='phone'?[true]:[true,false])) await sample(browser,phone,server.resolvedUrls.local[0])
     } finally { server.httpServer.close() }
   } finally { await browser.close() }
 }
