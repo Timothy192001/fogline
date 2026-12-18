@@ -27,7 +27,7 @@ import { rifleReady } from './poses.ts'
 import { buildGun } from './guns.ts'
 import type { MountedGun } from './emplacement.ts'
 import { T, groundAt, sandbagFarGeometry } from './map.ts'
-import { PUSH, rank, MASS, crowdSize, menHit, rayBody, nextLine, manX, type MassLine } from './rules/mass.ts'
+import { PUSH, rank, MASS, crowdSize, menHit, rayBody, crowdHead, nextLine, manX, type MassLine } from './rules/mass.ts'
 
 /** Tim: the card bodies, the cards' brightness by day and at night, the most tracers and flashes at once, the share of
  *  riflemen's shots drawn as tracers, and the breastworks (bag rows deep, layers, bag scale). */
@@ -244,17 +244,23 @@ export class MassBattle {
   }
 
   /** Your shot through the crowd: kills up to pen + 1 along it (combat.ts). */
-  shoot(o: THREE.Vector3, dir: THREE.Vector3, range: number, pen: number): number {
+  shoot(o: THREE.Vector3, dir: THREE.Vector3, range: number, pen: number) {
     const hits: { t: number; d: Dead }[] = []
     const n = pen + 1
     for (const d of this.field) {
       if (d.dying >= 0) continue
-      const t = rayBody(o.x, o.y, o.z, dir.x, dir.y, dir.z, d.x, d.y, d.z, range)
+      const t = rayBody(o.x, o.y, o.z, dir.x, dir.y, dir.z, d.x, d.y, d.z, range, d.scale)
       if (t < 0) continue
       if (hits.length < n) { hits.push({ t, d }); hits.sort((a, b) => a.t - b.t) } else if (t < hits[n - 1].t) { hits[n - 1] = { t, d }; hits.sort((a, b) => a.t - b.t) }
     }
-    for (const h of hits) { this.kill(h.d, true); if (h.t < 60) this.h.puff(v1.set(h.d.x, h.d.y + 1.2, h.d.z)) }
-    return hits.length
+    let heads = 0
+    for (const { d, t } of hits) {
+      const x = o.x + dir.x * t, y = o.y + dir.y * t, z = o.z + dir.z * t
+      if (crowdHead(y - d.y, (x - d.x) ** 2 + (z - d.z) ** 2, d.scale)) heads++
+      this.kill(d, true)
+      if (t < 60) this.h.puff(v1.set(x, y, z))
+    }
+    return { kills: hits.length, heads }
   }
 
   private kill(d: Dead, you: boolean): void {

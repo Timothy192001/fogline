@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { MASS, crowdSize, menHit, rayBody, nextLine, manX } from './mass.ts'
+import { MASS, crowdSize, menHit, rayBody, crowdHead, nextLine, manX } from './mass.ts'
 
 assert.equal(crowdSize(1), 3200)
 assert.ok(crowdSize(5) >= 6000 && crowdSize(100) === MASS.wave.max)
@@ -62,3 +62,12 @@ console.log('lines lost by wave', JSON.stringify(table))
 assert.ok(lost(1) < 0.5, 'wave 1 holds the fire trench')
 assert.ok(lost(12) >= 1, 'by wave 12 the fire trench falls')
 console.log('mass ok')
+
+for (const scale of [0.9, 1, 1.1]) {
+  assert.ok(crowdHead(1.6 * scale, 0, scale))
+  assert.ok(!crowdHead(1.2 * scale, 0, scale))
+  assert.ok(!crowdHead(1.6 * scale, (0.3 * scale) ** 2, scale))
+  assert.equal(rayBody(0, 1.79 * scale, 0, 0, 0, -1, 0, 0, -20, 18, scale), -1)
+  assert.equal(rayBody(0, 1.79 * scale, 0, 0, 0, -1, 0, 0, -20, 22, scale), 20)
+  assert.equal(rayBody(0, 1.81 * scale, 0, 0, 0, -1, 0, 0, -20, 22, scale), -1)
+}

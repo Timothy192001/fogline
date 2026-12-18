@@ -467,3 +467,21 @@ body.pad-live #view { cursor: none; }
 #ui.swarm.touch-on .tb { border: 1px solid #e5dfc66b; background: #0c121944; }
 #ui.swarm.touch-on .tb.fire { border: 2px solid #e5dfc68a; background: #271c1466; }
 #ui.swarm.touch-on .tb.down, #ui.swarm.touch-on .tb.on { background:#be96587a; }
+
+.swarm-burst { position: fixed; top: calc(50% - 46px); left: 50%; pointer-events: none;
+  color: #ffe0a1; font: 800 12px system-ui, sans-serif; letter-spacing: .09em;
+  text-shadow: 0 1px 3px #000, 0 0 6px #000; white-space: nowrap;
+  opacity: 0; transform: translate(-50%, 4px); transition: opacity .15s, transform .15s; }
+#ui.swarm .swarm-burst.on { opacity: 1; transform: translate(-50%, 0); }
+
+#ui.swarm .cross {
+  margin: 0; width: var(--spread, 22px); height: var(--spread, 22px);
+  background: radial-gradient(circle, #fff 1px, transparent 1.6px);
+  filter: drop-shadow(0 1px 1px #101010);
+}
+#ui.swarm .cross::before, #ui.swarm .cross::after {
+  inset: 0; width: 100%; height: 100%; clip-path: none;
+  background: linear-gradient(#fffD, #fffD) center top / 2px 4px no-repeat,
+              linear-gradient(#fffD, #fffD) center bottom / 2px 4px no-repeat;
+}
+#ui.swarm .cross::after { transform: rotate(90deg); }

@@ -81,7 +81,6 @@ export class Input {
   private stick: { id: number; x0: number; y0: number; x: number; y: number } | null = null
   private look: { id: number; x: number; y: number } | null = null
   private touchFire = false
-  private touchFireId = -1
   private touchAim = false
   private touchUse = false
   private touchSwap = false
@@ -341,22 +340,11 @@ export class Input {
           this.ly += (t.clientY - this.look.y) * TOUCH_RAD * settings.touchSensitivity
           this.look.x = t.clientX; this.look.y = t.clientY
         }
-        if (this.touchFireId === t.identifier) this.dragLook(t)
       } else {
         if (this.stick?.id === t.identifier) { this.stick = null; this.drawStick() }
         if (this.look?.id === t.identifier) this.look = null
       }
     }
-  }
-
-  // The fire button also lets you drag to aim while holding it (like most phone shooters).
-  private fireLast: { x: number; y: number } | null = null
-  private dragLook(t: Touch): void {
-    if (this.fireLast) {
-      this.lx += (t.clientX - this.fireLast.x) * TOUCH_RAD * settings.touchSensitivity
-      this.ly += (t.clientY - this.fireLast.y) * TOUCH_RAD * settings.touchSensitivity
-    }
-    this.fireLast = { x: t.clientX, y: t.clientY }
   }
 
   private drawStick(): void {
@@ -402,14 +390,46 @@ export class Input {
     this.layoutTouch()
     const on = (name: string, down: (t: Touch) => void, up?: (t: Touch) => void) => {
       const b = wrap.querySelector<HTMLElement>(`[data-btn=${name}]`)!
-      b.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); down(e.changedTouches[0]) }, { passive: false })
-      b.addEventListener('touchmove', (e) => { e.preventDefault(); e.stopPropagation(); if (name === 'fire') this.dragLook(e.changedTouches[0]); else if (name === 'swap' && this.swapStart) { const t = e.changedTouches[0]; this.swapDrag = [t.clientX - this.swapStart.x, t.clientY - this.swapStart.y] } else if (name === 'use' && this.useStart) { const t = e.changedTouches[0]; this.useDrag = [t.clientX - this.useStart.x, t.clientY - this.useStart.y] } }, { passive: false })
-      const end = (e: TouchEvent) => { e.preventDefault(); e.stopPropagation(); b.classList.remove('down'); up?.(e.changedTouches[0]) }
+      // Track the owning finger per button so simultaneous AIM and FIRE never share a drag origin.
+      let owner: number | null = null, x = 0, y = 0
+      const changed = (e: TouchEvent) => {
+        e.preventDefault()
+        e.stopPropagation()
+        for (const t of e.changedTouches) if (t.identifier === owner) return t
+      }
+      b.addEventListener('touchstart', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        if (owner !== null) return
+        const t = e.changedTouches[0]
+        owner = t.identifier
+        x = t.clientX
+        y = t.clientY
+        b.classList.add('down')
+        down(t)
+      }, { passive: false })
+      b.addEventListener('touchmove', (e) => {
+        const t = changed(e)
+        if (!t) return
+        if (name === 'fire' || (name === 'aim' && this.ui.classList.contains('swarm'))) {
+          this.lx += (t.clientX - x) * TOUCH_RAD * settings.touchSensitivity
+          this.ly += (t.clientY - y) * TOUCH_RAD * settings.touchSensitivity
+          x = t.clientX
+          y = t.clientY
+        } else if (name === 'swap' && this.swapStart) this.swapDrag = [t.clientX - this.swapStart.x, t.clientY - this.swapStart.y]
+        else if (name === 'use' && this.useStart) this.useDrag = [t.clientX - this.useStart.x, t.clientY - this.useStart.y]
+      }, { passive: false })
+      const end = (e: TouchEvent) => {
+        const t = changed(e)
+        if (!t) return
+        owner = null
+        b.classList.remove('down')
+        up?.(t)
+      }
       b.addEventListener('touchend', end, { passive: false })
       b.addEventListener('touchcancel', end, { passive: false })
     }
-    on('fire', (t) => { this.touchFire = true; this.touchFireId = t.identifier; this.edge.fire = true; this.fireLast = { x: t.clientX, y: t.clientY } },
-      () => { this.touchFire = false; this.touchFireId = -1; this.fireLast = null })
+    on('fire', () => { this.touchFire = true; this.edge.fire = true }, () => { this.touchFire = false })
     on('aim', () => this.setAim(!this.touchAim))
     on('reload', () => { this.edge.reload = true })
     on('jump', () => { this.edge.jump = true })

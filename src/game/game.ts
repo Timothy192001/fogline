@@ -276,6 +276,8 @@ export class Game {
   private usingPad = false
   private pause!: PauseMenu
   private clock = new THREE.Clock()
+  private readonly cross = document.createElement('div')
+  private crossSize = -1
   private hint: HTMLElement
   /** Test hooks (screenshots / automated checks). */
   frameMs = 0
@@ -464,7 +466,7 @@ export class Game {
       if (this.mgs?.manned) this.viewLater = s.view === 'shoulder' // on a mounted gun: switch when leaving it
       else this.third?.setOn(s.view === 'shoulder')
     })
-    const cross = document.createElement('div')
+    const cross = this.cross
     cross.className = 'cross'
     ui.append(cross)
     this.hint = document.createElement('div')
@@ -544,7 +546,11 @@ export class Game {
     const w = this.map.walk.boxes
     for (const b of this.massBoxes) { const i = w.indexOf(b as never); if (i >= 0) w.splice(i, 1) }
     if (on) w.push(...(this.massBoxes as never[]))
-    this.combat.crowd = on ? (o, dir, range, pen) => m.shoot(o, dir, range, pen) : null
+    this.combat.crowd = on ? (o, dir, range, pen) => {
+      const hit = m.shoot(o, dir, range, pen)
+      if (hit.heads) this.wallet.earn(hit.heads * PAY.hit, 'crowd headshot')
+      return hit
+    } : null
     this.horde.more = on ? () => m.remaining() : null
     if (on) m.retake()
     if (on && !this.horde.inBreak) { this.massWave = this.horde.wave; m.startWave(this.horde.wave) } // loaded mid-wave: its crowd comes now
@@ -554,6 +560,14 @@ export class Game {
   private massUpdate(dt: number): void {
     const m = this.mass
     if (!m?.ready || !this.massSwarm) return
+    // Open the reticle during movement and recoil. Tighten it as the sights come up.
+    const kick = Math.max(0, 1 - (this.time - this.lastShot) / 0.19)
+    const ads = this.combat.vm.ads
+    const size = Math.round(12 + (1 - ads) * (10 + 12 * Math.min(1, this.player.speed / 3) + 10 * kick))
+    if (this.crossSize !== size) {
+      this.crossSize = size
+      this.cross.style.setProperty('--spread', size + 'px')
+    }
     const h = this.horde
     if (!h.inBreak && h.wave !== this.massWave) { this.massWave = h.wave; m.startWave(h.wave) }
     if (h.inBreak && m.active > 0) { // between waves: the line is retaken, and you go back up to it
@@ -1630,7 +1644,7 @@ export class Game {
     const best = gameSave().data.best
     const qMode = modeFromQuery(location.search)
     const savedCampaign = this.campaignStore.load()
-    if (import.meta.env.MODE === 'swarm') {
+    if (import.meta.env.MODE === 'swarm' || (compact && !qMode && !new URLSearchParams(location.search).has('test'))) {
       const panel = document.createElement('div')
       panel.className = 'overlay title'
       panel.innerHTML = '<section class="panel menu"><h1>Fogline</h1><p class="sub">Massive Swarm</p><div class="main"><button class="big">Hold the line</button></div></section>'

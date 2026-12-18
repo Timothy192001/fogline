@@ -33,7 +33,8 @@ export class Hud {
     this.gunName = box.querySelector('small')!
     this.tip = document.createElement('div')
     this.tip.className = 'tip'
-    ui.append(this.mark, box, this.tip)
+    this.burst.className = 'swarm-burst'
+    ui.append(this.mark, box, this.tip, this.burst)
     ;(box.querySelector('span') as HTMLElement).textContent = ''
     this.spare = box.querySelector('span')!
   }
@@ -299,7 +300,22 @@ export class Hud {
     this.hurtK = Math.min(1, this.hurtK + k)
   }
 
+  private burst = document.createElement('div')
+  private chain = 0
+  private chainTime = 0
+
+  burstKills(count: number, head: boolean): void {
+    this.chain += count
+    this.chainTime = 1.5
+    this.burst.textContent = head ? 'HEADSHOT' + (this.chain > 1 ? ' · ×' + this.chain : '') : this.chain + (this.chain === 1 ? ' KILL' : ' KILLS')
+    this.burst.classList.add('on')
+  }
+
   tick(dt: number, hp: number): void {
+    if (this.chain && ((this.chainTime -= dt) <= 0 || hp <= 0)) {
+      this.chain = 0
+      this.burst.classList.remove('on')
+    }
     if (this.reportWait > 0) {
       this.reportWait -= dt
       if (this.reportWait <= 0) this.reportEl.classList.add('on')
@@ -425,14 +441,15 @@ export class Hud {
     if (btn) { btn.querySelector('b')!.textContent = String(n); btn.classList.toggle('none', n === 0) }
   }
 
-  setAmmo(name: string, ammo: number, spare: number, reloading: boolean, touch: boolean): void {
-    const key = `${name}|${ammo}|${spare}|${reloading}`
+  setAmmo(name: string, ammo: number, spare: number, reloading: boolean, touch: boolean, capacity = 0): void {
+    const key = `${name}|${ammo}|${spare}|${reloading}|${capacity}`
     if (key === this.last) return
     this.last = key
     this.ammo.textContent = String(ammo)
     this.spare.textContent = ` / ${spare}`
     this.gunName.textContent = name
-    this.ammo.classList.toggle('low', ammo === 0)
-    this.tip.textContent = reloading ? 'Reloading…' : ammo === 0 ? (spare > 0 ? (touch ? 'Tap R to reload' : 'Press R to reload') : 'Out of ammo') : ''
+    const low = capacity > 0 && ammo <= Math.ceil(capacity * 0.15)
+    this.ammo.classList.toggle('low', ammo === 0 || low)
+    this.tip.textContent = reloading ? 'Reloading…' : ammo === 0 ? (spare > 0 ? (touch ? 'Tap R to reload' : 'Press R to reload') : 'Out of ammo') : low ? 'Low ammo' : ''
   }
 }

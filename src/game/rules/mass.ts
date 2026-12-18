@@ -79,15 +79,15 @@ export function menHit(d: number): number {
 
 /** Where along the ray (o + dir t) it passes closest to a standing body at (x, g, z), if it passes through it:
  *  the t, or -1. dir need not be unit length; t is in its units. */
-export function rayBody(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, x: number, g: number, z: number, range: number): number {
+export function rayBody(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, x: number, g: number, z: number, range: number, scale = 1): number {
   const hh = dx * dx + dz * dz
   if (hh < 1e-9) return -1
   const t = ((x - ox) * dx + (z - oz) * dz) / hh
   if (t <= 0 || t > range) return -1
   const px = ox + dx * t - x, pz = oz + dz * t - z
-  if (px * px + pz * pz > MASS.body.r * MASS.body.r) return -1
+  if (px * px + pz * pz > MASS.body.r * MASS.body.r * scale * scale) return -1
   const y = oy + dy * t
-  return y > g + 0.05 && y < g + MASS.body.h ? t : -1
+  return y > g + 0.05 && y < g + MASS.body.h * scale ? t : -1
 }
 
 /** The next line still standing after line i (or -1: none left). */
@@ -118,4 +118,10 @@ export function rank(line:number,opening:boolean,age:number,random:()=>number){
   const x=(random()*2-1)*width
   const z=opening?-10-random()*21:line===0?-29-random()*28:MASS.lines[line].z-23-random()*16
   return {x,z,speed:runner?3.65+random()*1.12:1.15+random()*.83,runner}
+}
+
+
+// Use the same scale as the rendered crowd. Upper shoulder grazes are body hits.
+export function crowdHead(height: number, lateralSq: number, scale: number): boolean {
+  return height >= 1.48 * scale && height < MASS.body.h * scale && lateralSq <= (0.19 * scale) ** 2
 }

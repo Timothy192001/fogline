@@ -51,7 +51,7 @@ export class Combat {
   onShot: ((r: ShotResult, dir: THREE.Vector3, def: GunDef) => void) | null = null
   /** Massive Swarm's crowd (game/mass.ts): kill those along the shot (from o along dir, up to range, through `pen`);
    *  returns how many fell. */
-  crowd: ((o: THREE.Vector3, dir: THREE.Vector3, range: number, pen: number) => number) | null = null
+  crowd: ((o: THREE.Vector3, dir: THREE.Vector3, range: number, pen: number) => { kills: number; heads: number }) | null = null
   /** The flamethrower's fire (Step 41): from the nozzle (world), along `dir`, for `dt` s. */
   onFlame: ((from: THREE.Vector3, dir: THREE.Vector3, dt: number) => void) | null = null
   /** The Storm Coil (Step 43): game.ts throws the arcs. */
@@ -143,6 +143,7 @@ export class Combat {
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion)
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion)
     const o = cam.getWorldPosition(new THREE.Vector3())
+    const killsBefore = this.stats.kills
     let best: ShotResult['result'] = 'none'
     let hitAny = false, puffsLeft = 4, goreLeft = 5, thudDone = false
     const rank = { none: 0, world: 1, hit: 2, kill: 3, head: 4 }
@@ -152,10 +153,20 @@ export class Combat {
         const r = Math.sqrt(Math.random()) * spread, a = Math.random() * Math.PI * 2
         dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize()
       }
-      if (this.crowd) { const k = this.crowd(o, dir, def.range, def.pen); if (k) { hitAny = true; this.stats.kills += k; if (rank.kill > rank[best]) best = 'kill' } }
       const skip = new Set<Zombie>()
       for (let pass = 0; ; pass++) {
         const res = this.trace(o, dir, def.range, skip)
+        // Reuse the scenery trace once per pellet so the crowd cannot be hit through cover.
+        if (pass === 0 && this.crowd) {
+          const { kills, heads } = this.crowd(o, dir, res.coverRange, def.pen)
+          if (kills) {
+            hitAny = true
+            this.stats.kills += kills
+            this.stats.headshots += heads
+            const result = heads ? 'head' : 'kill'
+            if (rank[result] > rank[best]) best = result
+          }
+        }
         res.breakBoard?.(1)
         const r: ShotResult = { zombie: null, part: null, point: res.point, result: 'none' }
         if (res.boss && this.boss) { // the Mudborn: the glowing spots or the mud; Sharp Steel cuts deeper, it doesn't kill outright
@@ -232,6 +243,7 @@ export class Combat {
       }
     }
     if (hitAny) {
+      if (this.crowd && this.stats.kills > killsBefore) this.hud.burstKills(this.stats.kills - killsBefore, best === 'head')
       this.stats.hits++
       this.hud.hit(best as 'kill' | 'head' | 'hit')
       this.audio.play(best === 'head' ? 'headshot' : best === 'kill' ? 'kill' : 'hit', { volume: 0.55, group: 'effects' })
@@ -282,7 +294,7 @@ export class Combat {
   }
 
   /** Follow a bullet: nearest of zombies, walls/props, ground. */
-  trace(o: THREE.Vector3, dir: THREE.Vector3, range: number, skip?: ReadonlySet<Zombie>): { t: number; point: THREE.Vector3; zombie?: Zombie; part?: PartId; normal?: THREE.Vector3; what?: string; breakBoard?: (damage:number)=>void; boss?: { weak: boolean } } {
+  trace(o: THREE.Vector3, dir: THREE.Vector3, range: number, skip?: ReadonlySet<Zombie>): { t: number; coverRange: number; point: THREE.Vector3; zombie?: Zombie; part?: PartId; normal?: THREE.Vector3; what?: string; breakBoard?: (damage:number)=>void; boss?: { weak: boolean } } {
     let best = Infinity
     let hitZ: Zombie | undefined, part: PartId | undefined
     let normal: THREE.Vector3 | undefined, what = ''
@@ -316,6 +328,7 @@ export class Combat {
       if (normal && normal.dot(dir) > 0) normal.negate()
       what = hits[0].object.name
     }
+    const coverRange = Math.min(best, range)
     // zombies
     for (const zb of this.zombies) {
       if ((!zb.alive && zb.deadT > 0.4) || skip?.has(zb)) continue
@@ -327,7 +340,7 @@ export class Combat {
     const bh = this.boss?.hitTest(o, dir, Math.min(best, range))
     if (bh && bh.t < best) { best = bh.t; boss = { weak: bh.weak }; hitZ = undefined; part = undefined }
     const point = o.clone().addScaledVector(dir, Math.min(best, range))
-    return { t: best, point, zombie: hitZ, part, normal, what, boss, breakBoard: hits[0]?.distance === best ? hits[0].object.userData.breakBoard : undefined }
+    return { t: best, coverRange, point, zombie: hitZ, part, normal, what, boss, breakBoard: hits[0]?.distance === best ? hits[0].object.userData.breakBoard : undefined }
   }
 
   /**
@@ -385,6 +398,6 @@ export class Combat {
     this.impacts.update(dt)
     this.blood.update(dt)
     const vm = this.vm
-    this.hud.setAmmo(vm.gun.name, vm.ammo, vm.spare, vm.state === 'reload', this.touch)
+    this.hud.setAmmo(vm.gun.name, vm.ammo, vm.spare, vm.state === 'reload', this.touch, this.crowd ? vm.gun.mag : 0)
   }
 }
