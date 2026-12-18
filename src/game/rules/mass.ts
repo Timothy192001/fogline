@@ -34,7 +34,7 @@ export const MASS = {
   from: { x: [-115, 115] as [number, number], z: [-175, -120] as [number, number] },
   lines: [
     { name: 'the fire trench', z: -1.2, stand: 0.36, x0: -100, x1: 100, men: 170, guns: [], heavy: [-4.4, 4.4, -46.2, 46.2], berm: false },
-    { name: 'the support line', z: 34, stand: 35.4, x0: -48, x1: 48, men: 90, guns: [-24, 24], heavy: [-6, 6], berm: true },
+    { name: 'the support line', z: 39.1, stand: 39.62, x0: -28, x1: 32, men: 64, guns: [-24, 24], heavy: [-6, 6], berm: false },
     { name: 'the first reserve line', z: 60, stand: 61.4, x0: -56, x1: 56, men: 80, guns: [-22, 22], heavy: [-5, 5], berm: true },
     { name: 'the second reserve line', z: 78, stand: 79.4, x0: -52, x1: 52, men: 70, guns: [-20, 20], heavy: [-5, 5], berm: true },
     { name: 'the third reserve line', z: 96, stand: 97.4, x0: -48, x1: 48, men: 70, guns: [-19, 19], heavy: [-5, 5], berm: true },
@@ -107,4 +107,15 @@ export function manX(line: MassLine, k: number, n: number, keep: number[], gap =
     x = s + dir * gap
   }
   return x
+}
+
+// First contact is already inside artillery range. Accelerating releases are
+// charged to the same finite wave as later ranks.
+export const PUSH = { first: 280, breach: 84, regroup: 38, step: -.68 }
+export function rank(line:number,opening:boolean,age:number,random:()=>number){
+  const runner=random()<Math.min(.38,.12+age*.008)
+  const width=opening?19:line===0?54:28
+  const x=(random()*2-1)*width
+  const z=opening?-10-random()*21:line===0?-29-random()*28:MASS.lines[line].z-23-random()*16
+  return {x,z,speed:runner?3.65+random()*1.12:1.15+random()*.83,runner}
 }

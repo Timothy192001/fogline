@@ -7,7 +7,7 @@ import {finish} from "./patrol-kit.ts"
 import type {Yard} from "./yard.ts"
 import { smokeTexture } from './fires.ts'
 
-export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D[],yard:Yard) {
+export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D[],yard:Yard, eye:THREE.Vector3) {
   const stone=finish('concrete',0x625f57,.81)
   const sacks=finish('wool',0x99805d,.9)
   const planks=finish('wood',0x63422d,.72)
@@ -132,10 +132,16 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
   const bulb=new THREE.MeshBasicMaterial({color:new THREE.Color(5,3,1.3)})
   add(bulb,new THREE.SphereGeometry(0.085,8,6).translate(...lamp.toArray()))
   map.lanterns.push(lamp)
-  const x=2.66,z=-6.85,y=outsideHeight(x,z)
-  add(iron,new THREE.CylinderGeometry(0.31,0.3,0.9,20).translate(x,y+0.42,z))
-  for(const h of [0,0.27,0.61,0.86]) add(iron,new THREE.CylinderGeometry(0.327,0.327,0.03,20).translate(x,y+h,z))
-  add(bulb,new THREE.CylinderGeometry(0.28,0.28,0.012,20).translate(x,y+0.88,z))
+  const front = new THREE.Vector3(2.66,outsideHeight(2.66,-6.85),-6.85)
+  const rear = new THREE.Vector3(-1.7,outsideHeight(-1.7,33),33)
+  // Share the fire and smoke pool between two drums. The zigzag hides the switch.
+  for(const {x,y,z} of [front,rear]){
+    yard.wall(x,z,.6,.6,y+.88)
+    add(iron,new THREE.CylinderGeometry(0.31,0.3,0.9,20).translate(x,y+0.42,z))
+    for(const h of [0,0.27,0.61,0.86]) add(iron,new THREE.CylinderGeometry(0.327,0.327,0.03,20).translate(x,y+h,z))
+    add(bulb,new THREE.CylinderGeometry(0.28,0.28,0.012,20).translate(x,y+0.88,z))
+  }
+  const {x,y,z}=front
   for(const [mat,list] of groups){
     const mesh=new THREE.Mesh(mergeGeometries(list),mat)
     mesh.name='blockhouse'
@@ -144,7 +150,6 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     hit.push(mesh)
     list.forEach(g=>g.dispose())
   }
-  yard.wall(x,z,.6,.6,y+.88)
   const practical=new THREE.PointLight(0xffb875,10,7)
   practical.position.copy(lamp).x-=.29
   scene.add(practical)
@@ -187,10 +192,13 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     return sprite
   })
   return (t:number)=>{
+    const behind=eye.z>16
+    const {x,y,z}=behind?rear:front
+    light.position.set(x,y+1.22,z)
     haze.forEach((s,i)=>{
       const v=(t*.36+i*.25)%1
       if(i<4){
-        s.position.set(Math.sin(t*.18+i)*4,.75,-9-i*4)
+        s.position.set(Math.sin(t*.18+i)*4,.75,z-2-i*4)
         s.scale.set(18,3.8,1)
       }else{
         s.position.set(x+v*.62+.12*Math.sin(t*3+i),y+1.32+v*2,z)
@@ -208,6 +216,7 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     tongues.forEach((s,i)=>{
       const h=0.53+0.21*Math.sin(t*13+i*2)+0.15*Math.sin(t*23+i)
       s.scale.set(0.085+i%3*.031,h,1)
+      s.position.z=z+.13*Math.cos(i*4)
       s.position.y=y+0.88+h*.42
       s.position.x=x+.18*Math.sin(i*4)+.048*Math.sin(9*t+i)
       s.material.opacity=.69+.23*Math.sin(19*t+i)

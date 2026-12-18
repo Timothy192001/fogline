@@ -74,7 +74,7 @@ import { STAMINA } from './stamina.ts'
 import { DOWN, PLAYER } from './rules/player.ts'
 import { WAVES } from './rules/waves.ts'
 import { MASS_SWARM, SWARM_HMG } from './rules/swarm.ts'
-import { MASS } from './rules/mass.ts'
+import { MASS, PUSH } from './rules/mass.ts'
 import type { MassBattle, MassHooks } from './mass.ts'
 
 export { DOWN } from './rules/player.ts'
@@ -132,7 +132,8 @@ import { GUNS as GUN_DEFS, type GunId } from './rules/guns.ts'
 import { InvScreen, itemActs, type InvView } from './invscreen.ts'
 import { craft, craftList, pooled, RECIPES, type Facilities, type RecipeId } from './crafting.ts'
 import { DUMP, dropOff } from './rules/dump.ts'
-import { NET } from './rules/trenchnet.ts'
+import {firingSteps} from './fallback.ts'
+import { NET, returnTarget } from './rules/trenchnet.ts'
 import { buildDump } from './dump.ts'
 import { BASE, order, finishWork, upkeep, levels, jobs, beds, slotAt, slotSize, type FacilityId } from './base.ts'
 import { FacilityModels } from './facilities.ts'
@@ -509,6 +510,8 @@ export class Game {
   /** The great push (mass.ts): the crowd of thousands, the men on six lines, the reserve lines' guns. */
   private mass: MassBattle | null = null
   private massBoxes: { minX: number; maxX: number; minZ: number; maxZ: number; top: number }[] = []
+  private withdrawing=false
+  private nextSwarmHit = 0
   private massWave = 0
   /** Each line's guns (MASS.lines), built hidden at load so they're in the emplacements; line 0 has the fire trench's. */
   private massGuns: MountedGun[][] = []
@@ -549,11 +552,13 @@ export class Game {
   /** Each frame of the great push: a new wave's crowd, the battle, new zombies held back while the reserve lines fight. */
   private massUpdate(dt: number): void {
     const m = this.mass
-    if (!m || !this.massSwarm) return
+    if (!m?.ready || !this.massSwarm) return
     const h = this.horde
     if (!h.inBreak && h.wave !== this.massWave) { this.massWave = h.wave; m.startWave(h.wave) }
     if (h.inBreak && m.active > 0) { // between waves: the line is retaken, and you go back up to it
       m.retake()
+      this.withdrawing=false
+      for(const s of this.squad.men){s.post=null;s.pos.copy(s.home)}
       if (this.mgs.manned) this.dismount()
       this.player.pos.set(1.1, T.step, T.front + 0.36); this.player.yaw = 0; this.player.pitch = 0
       this.combat.hud.banner('The line is retaken', 'Fresh men have come up into every line. Back to the fire trench', 4)
@@ -562,16 +567,58 @@ export class Game {
     h.hold = m.active > 0
     // a fallen line's guns and men are gone (and not drawn)
     this.massGuns.forEach((gs, i) => { for (const g of gs) g.root.visible = i >= m.active || g === this.mgs.manned })
-    for (const s of this.squad.men) s.c.root.visible = m.active === 0 && s.alive
+    for (const [i,s] of this.squad.men.entries()) {
+      s.c.root.visible=m.active<2 && s.alive && (m.active===0 || s.pos.distanceToSquared(this.player.pos)>1)
+      if(!s.alive || m.active!==1)continue
+      if(s.pos.z<39){
+        const [x,z]=returnTarget(s.pos.x,s.pos.z)
+        s.post??={at:new THREE.Vector3(),order:'hold',pace:1.09,retiring:true}
+        s.post.at.set(x,0,z)
+      }else{
+        s.pos.y=PUSH.step
+        s.post=null
+        const x=2+(i%2?1:-1)*(1.04+Math.floor(i/2)*1.8)
+        s.pos.x+=THREE.MathUtils.clamp(x-s.pos.x,-dt*3,dt*3)
+        s.pos.z=39.08
+        if(s.nextShot<=0){
+          m.cover(s.muzzle(new THREE.Vector3()))
+          s.nextShot=1.6+Math.random()*1.3
+        }
+      }
+    }
+    if(this.withdrawing && this.player.pos.z>=39.32){
+      this.withdrawing=false
+      this.combat.vm.resupply()
+      if(!this.downed)this.hp=Math.max(this.hp,65)
+      this.combat.hud.banner('Trench 2 secured','Ammo replenished · Face north and hold the step',3)
+    }
     m.update(dt)
   }
 
   /** The great push: a line has fallen. Back to the next (you're moved there), or the battle's lost. */
   private massFell(from: number, to: number): void {
     const hud = this.combat.hud, L = MASS.lines
+    if (this.withdrawing && from===1) {
+      this.withdrawing=false
+      hud.banner('Cut off', 'The support trench fell before you reached it', 3)
+      setTimeout(() => { if (!this.over) this.gameOver() }, 3000)
+      return
+    }
     if (to < 0) {
       hud.banner('The last line is overrun', 'There is nowhere left to fall back to', 4)
       setTimeout(() => { if (!this.over) this.gameOver() }, 3000)
+      return
+    }
+    this.withdrawing=false
+    if(to===1 && this.mass){
+      this.withdrawing=true
+      this.mass.waiting+=this.horde.transferQueue()
+      if(this.mgs.manned)this.dismount()
+      this.audio.play('whistle',{volume:1})
+      this.atmo.launchFlare(6)
+      this.combat.puffs.burst(new THREE.Vector3(2,.4,-2),new THREE.Vector3(0,1,0),{count:16,speed:2,spread:1.4,size:[.6,2],life:4,alpha:.35,color:0x675850,drag:1,grav:0})
+      hud.banner('FALL BACK TO TRENCH 2!',this.input.touch?'Pull stick down to follow the squad':'Hold S to follow the duckboards · Cover the squad',4)
+      for(const s of this.squad.men){s.target=null;s.post=null}
       return
     }
     hud.banner(`${L[from].name[0].toUpperCase()}${L[from].name.slice(1)} is overrun!`, `Fall back to ${L[to].name}. The men who got out are with you`, 4)
@@ -595,7 +642,15 @@ export class Game {
     const n = this.startWave, kit = Math.max(n, MASS_SWARM.kitWave)
     this.horde.wave = n - 1
     this.ui.classList.add('swarm')
-    this.tickPost = buildPost(this.stage.scene, this.map, this.combat.walls, this.horde.yard = new Yard(this.map.walk.boxes))
+    firingSteps(this.stage.scene,this.map)
+    this.squad.onVolley=(m,t)=>this.mass?.volley(m,t)
+    for(const [i,s] of this.squad.men.entries()){
+      const x=(i%2?1:-1)*(i<2?1.09:3.7+Math.floor(i/2)*2.9)
+      s.home.set(x,i<2?PUSH.step:T.step,-.71)
+      s.pos.copy(s.home)
+      s.nextShot=3.7+i*.16
+    }
+    this.tickPost = buildPost(this.stage.scene, this.map, this.combat.walls, this.horde.yard = new Yard(this.map.walk.boxes),this.player.pos)
     const probe = nightProbe()
     this.stage.scene.environment = this.combat.vm.scene.environment = probe
     this.combat.vm.scene.environmentIntensity = .72
@@ -606,8 +661,9 @@ export class Game {
     this.tickPost = t => { tick(t); amber.intensity = .84 + .23*Math.sin(t*14) }
     if (n === 1) {
       this.horde.breakT = 1.1
-      this.player.spawn(-0.88, -3.4, 0)
-      this.player.pitch = -0.135
+      this.player.spawn(0,.59,0)
+      this.player.pos.y=PUSH.step
+      this.player.pitch = -.055
     }
     if (!settings.daylight) {
       const u = (this.stage.sky.material as THREE.ShaderMaterial).uniforms
@@ -646,11 +702,12 @@ export class Game {
     this.horde.mass = this.massSwarm
     this.combat.vm.issue('mg', this.massSwarm ? SWARM_HMG : null)
     { const t = this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high'
-      this.horde.maxAlive = this.massSwarm ? MASS_SWARM.maxAlive[t] : WAVES.maxAlive[t] }
+      this.horde.maxAlive = this.massSwarm ? Math.min(this.input.touch ? 14 : 26, MASS_SWARM.maxAlive[t]) : WAVES.maxAlive[t] }
     for (const g of this.swarmGuns) g.root.visible = this.massSwarm
     this.startWave = mode === 'hold' ? Math.max(1, Math.floor(startWave)) : 1
     if (mode === 'hold') this.state.go(this.horde.inBreak ? 'break' : 'playing')
     this.time = 0
+    this.nextSwarmHit = 0
     this.lastHurt = -99
     this.ui.classList.remove('menu-on')
     this.input.showTouch(true)
@@ -1385,9 +1442,9 @@ export class Game {
       tier: this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high',
       player: () => this.player.pos,
       squad: () => this.squad.men.filter((m) => m.alive).map((m) => m.pos),
-      hurt: (dmg) => { if (!this.over && !this.downed) this.hurt(dmg) },
+      hurt: (dmg) => { if (!this.over && !this.downed) this.swarmHit(dmg) },
       yard: () => this.horde.yard,
-      admit: (x, z) => this.horde.admit(x, z),
+      admit: (x, z, runner) => this.horde.admit(x, z, undefined, runner),
       absorb: () => this.horde.absorb(),
       shell: (at) => { const d = at.distanceTo(this.stage.camera.position); this.sound.strike(at, Math.max(0.3, 1 - d / 70), d, (k) => { this.player.shake(k); this.squad.blast(k) }) },
       shot: (at, mg) => this.audio.play(mg ? 'mg' : 'rifle', { at, ref: 25, volume: 0.4, group: 'ambience', reverb: 0.4 }),
@@ -1396,7 +1453,7 @@ export class Game {
     }
     this.massGuns = MASS.lines.map(() => [])
     MASS.lines.forEach((L, i) => {
-      const put = (x: number, heavy: boolean) => { const g = L.berm ? new MountedGun(st.scene, x, { z: L.z + 1, y: groundAt(x, L.stand), heavy }) : new MountedGun(st.scene, x, { z: T.front, y: T.step, heavy }); g.root.visible = false; g.root.traverse((o) => { o.castShadow = false }); this.mgs.guns.push(g); this.massGuns[i].push(g) }
+      const put = (x: number, heavy: boolean) => { const g = i===1 ? new MountedGun(st.scene,x,{z:39.26,y:PUSH.step,heavy}) : L.berm ? new MountedGun(st.scene, x, { z: L.z + 1, y: groundAt(x, L.stand), heavy }) : new MountedGun(st.scene, x, { z: T.front, y: T.step, heavy }); g.root.visible = false; g.root.traverse((o) => { o.castShadow = false }); this.mgs.guns.push(g); this.massGuns[i].push(g) }
       for (const x of L.guns) put(x, false)
       for (const x of L.heavy) put(x, true)
     })
@@ -1486,7 +1543,7 @@ export class Game {
       get alive() { return !game.over },
       lure: 1.3,
       player: true,
-      hurt: (dmg, from) => { this.player.hit(dmg, from); this.hurt(dmg); this.wound() }, // Characters chat: hit reaction; Step 68: a wound
+      hurt: (dmg, from) => { this.player.hit(dmg, from); this.swarmHit(dmg); this.wound() }, // Characters chat: hit reaction; Step 68: a wound
     }
     const game = this
     this.horde.defenders = [this.me]
@@ -1530,7 +1587,7 @@ export class Game {
     this.squad.lanterns = this.map.lanterns
     this.squad.onTurn = (at, name) => { this.horde.rise('shambler', at.x, at.z); bus.emit('manTurned', { name }) } // Step 78
     this.sound.fires = this.fires.spots; this.sound.flare = this.atmo.flareLight; this.atmo.onFlare = (x, z, y) => this.sound.flareUp(x, z, y)
-    const loadSquad = (lean: boolean) => this.squad.load(undefined, lean).then(() => {
+    const loadSquad = (lean: boolean) => this.squad.load(lean ? (this.input.touch ? 8 : 12) : undefined, lean).then(() => {
       this.horde.defenders.push(...this.squad.men)
       // Step 52: a fallen man's gas mask
       this.squad.men.forEach((m, i) => this.interact.add({
@@ -1799,6 +1856,14 @@ export class Game {
       if (!this.stamina.canSprint || (this.massSwarm && c.fire)) c.sprint = false
       const w = this.stamina.winded
       if (w > 0) { c.lookYaw += Math.sin(this.time * 2.3) * 0.0009 * w * (c.aim ? 1 : 0.5); c.lookPitch += Math.sin(this.time * 4.6) * 0.0011 * w * (c.aim ? 1 : 0.5) }
+      if(this.withdrawing && c.moveY<-.45 && Math.abs(c.moveX)<.45){
+        const p=this.player.pos,[x,z]=returnTarget(p.x,p.z)
+        const dx=x-p.x,dz=z-p.z,len=Math.max(.55,Math.hypot(dx,dz))
+        const a=this.player.yaw
+        c.moveX=(dx*Math.cos(a)-dz*Math.sin(a))/len
+        c.moveY=(-dx*Math.sin(a)-dz*Math.cos(a))/len
+        c.sprint=!c.fire && this.stamina.canSprint
+      }
       this.tryVault(c)
       this.player.update(dt, c)
       this.feet.update(dt)
@@ -1825,7 +1890,7 @@ export class Game {
     this.melee.update(dt)
     this.mgPrompt(live)
     this.combat.hud.updatePay(dt)
-    if (this.state.inGame && this.state.mode === 'hold' && !this.over && !this.downed) this.tutorial.update(dt, live && !mg ? c : null, this.tipCtx())
+    if (this.state.inGame && this.state.mode === 'hold' && !this.over && !this.downed && !this.massSwarm) this.tutorial.update(dt, live && !mg ? c : null, this.tipCtx())
     this.mgs.update(dt)
     this.pickups.update(dt)
     this.barricades.update(dt)
@@ -1854,7 +1919,11 @@ export class Game {
     this.combat.hud.setBuffs(this.buffs.list().map(([k, f]) => ({ short: DROPS.kinds[k].short, color: DROPS.kinds[k].color, name: DROPS.kinds[k].name, f })))
     this.tonics.update(this.generator.power.on)
     this.bench.update(dt, this.generator.power.on, (id) => this.combat.hud.banner('', `Nobody came for the ${GUNS[id].name.toLowerCase()}: it's gone`, 3))
-    this.combat.hud.setObjective(!this.state.inGame || this.over ? null : this.state.mode === 'hold' ? (this.signal.state.phase === 'calling' ? 'Hold out while the operator raises the guns' : this.generator.power.objective())
+    this.combat.hud.setObjective(!this.state.inGame || this.over ? null : this.massSwarm ?
+      this.withdrawing ? (this.input.touch?'Pull stick down':'Hold S')+' · Trench 2 · '+Math.max(1,Math.ceil(40-this.player.pos.z))+' m south'
+      : !this.mass?.active ? 'Hold Trench 1 · '+Math.floor((this.mass?.inside??0)*100/PUSH.breach)+'% breached'
+      : 'Hold Trench '+(1+this.mass.active)+' · Cover the north approach'
+      : this.state.mode === 'hold' ? (this.signal.state.phase === 'calling' ? 'Hold out while the operator raises the guns' : this.generator.power.objective())
       : this.state.state === 'campaignNight' ? this.hqObjective() : null) // Step 84: HQ's orders
     this.updateSignal(dt)
     this.horde.ruinHot = this.ruin.open && inRuin(this.player.pos.x, this.player.pos.z, 1)
@@ -1921,7 +1990,7 @@ export class Game {
     cb.hud.tick(dt, this.hp)
     if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left + (this.massSwarm && this.mass ? this.mass.remaining() : 0), this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
-    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : this.massSwarm ? 0.076 : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
+    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : this.massSwarm ? .044 : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     this.look.update(dt) // graphics pass: sky clock, far guns, wet
     { const k = (1 - RUIN.dark.sky * this.ruin.darkness) * (1 + this.look.fieldFlash); this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
     this.dawn(dt)
@@ -2912,6 +2981,7 @@ export class Game {
 
   /** The Signal Quest each frame: glints, and the men's hints in the breaks. */
   private updateSignal(dt: number): void {
+    if(this.massSwarm)this.signal.active=this.horde.inBreak
     this.signal.update(dt, this.player.pos, this.stage.camera)
     if (!this.state.inGame || this.state.mode !== 'hold' || this.over || !this.horde.inBreak || this.horde.wave < 1) return
     this.hintT -= dt
@@ -3254,7 +3324,17 @@ export class Game {
     this.combat.hud.banner('', w ? `${w.kind === 'cut' ? 'Cut' : w.kind === 'bite' ? 'Bite' : 'Scratch'} on your ${PART_NAME[w.part]} bandaged` : 'Patched up', 1.8)
   }
 
-  /** A zombie hit the player. */
+  private swarmHit(dmg:number): void {
+    // One hit window across skinned attackers and the overlapping crowd.
+    // Covering fire reduces exposure while the squad withdraws.
+    if (this.massSwarm && this.mass && this.mass.active < 2) {
+      if (this.time < this.nextSwarmHit) return
+      this.nextSwarmHit = this.time + .7
+      dmg = this.withdrawing ? 2 : this.mass.active === 0 ? 4 : 8
+    }
+    this.hurt(dmg)
+  }
+
   hurt(dmg: number, quiet = false): void {
     if (this.over) return
     dmg *= this.tonics.set.effects().hurtMul // Iron Ration

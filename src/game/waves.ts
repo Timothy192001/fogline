@@ -280,9 +280,9 @@ export class Horde {
   }
 
   /** Massive Swarm: one of the crowd close to you becomes a full zombie at (x, z), walking in (false: none free). */
-  admit(x: number, z: number, preferred?: string): boolean {
+  admit(x: number, z: number, preferred?: string, runner=false): boolean {
     if (this.aliveCount >= this.maxAlive) return false
-    const zb = this.take('shambler', preferred)
+    const zb = this.take(runner?'runner':'shambler', preferred)
     if (!zb) return false
     zb.pack = null
     this.goals.delete(zb); this.behind.delete(zb); this.inside.delete(zb); hops.delete(zb)
@@ -294,6 +294,13 @@ export class Horde {
 
   /** Massive Swarm: the fire trench has fallen; every zombie standing goes back into the crowd (mass.ts draws them as
    *  cards from here): where they were, and they're gone from here. */
+  transferQueue():number {
+    const n=this.queue.length
+    this.queue.length=0
+    this.left-=n
+    return n
+  }
+
   absorb(): { x: number; z: number; heading: number }[] {
     const out: { x: number; z: number; heading: number }[] = []
     for (const z of this.all) if (z.alive) {

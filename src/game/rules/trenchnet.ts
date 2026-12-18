@@ -136,3 +136,18 @@ export function route(g: NavNode[], a: number, b: number): number[] {
   while (out[0] !== a) out.unshift(prev[out[0]])
   return out
 }
+
+// Project a retreating defender onto the closest leg. This also works after
+// leaving the guide to fight or taking a different path into the zigzag.
+export function returnTarget(x:number,z:number){
+  if(z<.93 && Math.abs(x-6)>.3)return [6,.18]
+  let best=Infinity,index=1
+  for(let i=1;i<NET.comm.length;i++){
+    const [a,b]=NET.comm[i-1],[c,d]=NET.comm[i]
+    const k=Math.max(0,Math.min(1,((x-a)*(c-a)+(z-b)*(d-b))/((c-a)**2+(d-b)**2)))
+    const dist=(a+k*(c-a)-x)**2+(b+k*(d-b)-z)**2
+    if(dist<=best){best=dist;index=i}
+  }
+  const to=NET.comm[index]
+  return Math.hypot(x-to[0],z-to[1])<.29 ? NET.comm[index+1]??to : to
+}

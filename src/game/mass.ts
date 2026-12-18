@@ -27,7 +27,7 @@ import { rifleReady } from './poses.ts'
 import { buildGun } from './guns.ts'
 import type { MountedGun } from './emplacement.ts'
 import { T, groundAt, sandbagFarGeometry } from './map.ts'
-import { MASS, crowdSize, menHit, rayBody, nextLine, manX, type MassLine } from './rules/mass.ts'
+import { PUSH, rank, MASS, crowdSize, menHit, rayBody, nextLine, manX, type MassLine } from './rules/mass.ts'
 
 /** Tim: the card bodies, the cards' brightness by day and at night, the most tracers and flashes at once, the share of
  *  riflemen's shots drawn as tracers, and the breastworks (bag rows deep, layers, bag scale). */
@@ -62,7 +62,7 @@ export interface MassHooks {
   squad?: () => THREE.Vector3[]
   hurt: (dmg: number) => void
   /** Make one a full zombie at (x, z) (Horde.admit); and take every full zombie back into the crowd (Horde.absorb). */
-  admit: (x: number, z: number) => boolean
+  admit: (x: number, z: number, runner:boolean) => boolean
   absorb: () => { x: number; z: number; heading: number }[]
   /** A shell landing (sound, light, earth), a distant shot (sound), dust and blood where one falls close by. */
   shell: (at: THREE.Vector3) => void
@@ -97,6 +97,9 @@ export class MassBattle {
   private t = new Tracker()
   private deadCards: FarCrowd | null = null
   private menCards: FarCrowd | null = null
+  elapsed = 0
+  private lineAge = 0
+  private runnerRow = 0
   private release = 0
   private menShots = 0
   private gunShots = new Map<MountedGun, number>()
@@ -152,7 +155,8 @@ export class MassBattle {
     const deadIds = rosterFor(MASS_LOOK.dead, await wwAvailable())
     const [dead, men] = await Promise.all([Promise.all(deadIds.map(loadZombieBody)), Promise.all(MASS_LOOK.men.map(load))])
     const r = this.h.renderer
-    this.deadCards = new FarCrowd(this.t, bakeCrowd(this.t, r, dead), MASS.field[this.h.tier])
+    this.runnerRow = dead.length-1
+    this.deadCards = new FarCrowd(this.t, bakeCrowd(this.t, r, dead, 8, {sprintVariant:this.runnerRow}), MASS.field[this.h.tier]+64)
     const rifles = new Map<number, THREE.Object3D>()
     const aim = new THREE.Vector3(0, 0.04, 1)
     this.menCards = new FarCrowd(this.t, bakeCrowd(this.t, r, men, 8, {
@@ -209,7 +213,7 @@ export class MassBattle {
         const z = L.stand + (rnd() - 0.5) * 0.15
         const m = makeMember(x, z, x, z - 1, 0, rnd) as Man
         m.heading = Math.PI + (rnd() - 0.5) * 0.25
-        m.y = i === 0 ? T.step : groundAt(x, z)
+        m.y = i === 0 ? T.step : i === 1 ? PUSH.step : groundAt(x, z)
         m.line = i; m.alive = true; m.dying = -1
         this.men.push(m)
       }
@@ -221,6 +225,8 @@ export class MassBattle {
   /** A new wave: n's crowd waits in the fog. */
   startWave(n: number): void {
     this.waiting = crowdSize(n)
+    this.elapsed = this.lineAge = 0
+    this.release = PUSH.first
     this.kills = { you: 0, line: 0 }
   }
 
@@ -234,7 +240,7 @@ export class MassBattle {
   /** The cards' brightness follows day and night. */
   private tint(): void {
     const k = this.h.day ? MASS_LOOK.light.day : MASS_LOOK.light.night
-    for (const [fc, b] of [[this.deadCards, 1.15], [this.menCards, 1.6]] as const) if (fc) ((fc.mesh.material as THREE.MeshBasicMaterial).color.setHex(0x8a8c94).multiplyScalar(k * b))
+    for (const [fc, b] of [[this.deadCards, 1.65], [this.menCards, 1.6]] as const) if (fc) ((fc.mesh.material as THREE.MeshBasicMaterial).color.setHex(0x8a8c94).multiplyScalar(k * b))
   }
 
   /** Your shot through the crowd: kills up to pen + 1 along it (combat.ts). */
@@ -281,8 +287,27 @@ export class MassBattle {
     tr.push({ ax, ay, az, dx: dx / len, dy: dy / len, dz: dz / len, len, s: 0 })
   }
 
+  // The returning squad covers the cut while the line guns engage the flanks.
+  cover(origin:THREE.Vector3){
+    let nearest:Dead|undefined, best=24*24
+    for(const d of this.field){
+      if(d.dying>=0 || d.z>=origin.z)continue
+      const dist=(d.x-origin.x)**2+(d.z-origin.z)**2
+      if(dist<best){nearest=d;best=dist}
+    }
+    if(!nearest)return
+    this.volley(origin,v2.set(nearest.x,nearest.y,nearest.z))
+    this.h.shot(origin,false)
+    if(rnd()<.62)this.kill(nearest,false)
+  }
+
+  volley(origin:THREE.Vector3,target:THREE.Vector3){
+    this.addFlash(origin.x,origin.y,origin.z)
+    this.addTracer(origin.x,origin.y,origin.z,target.x,target.y+1,target.z)
+  }
+
   private addFlash(x: number, y: number, z: number): void {
-    if (this.flash.live.length < MASS_LOOK.flashes) this.flash.live.push({ x, y, z, t: 0.05 })
+    if (this.flash.live.length < MASS_LOOK.flashes) this.flash.live.push({ x, y, z, t: 0.12 })
   }
 
   update(dt: number): void {
@@ -290,18 +315,24 @@ export class MassBattle {
     this.frame++
     const L = this.line(), P = this.h.player(), cap = MASS.field[this.h.tier]
     // ---- out of the fog
-    this.release += MASS.releasePerSec * dt
+    this.elapsed+=dt
+    this.lineAge+=dt
+    const rate=this.active===0?Math.min(104,53+this.elapsed*2):this.active===1?33:MASS.releasePerSec
+    this.release=Math.min(cap,this.release+rate*dt)
     while (this.release >= 1 && this.waiting > 0 && this.field.length < cap) {
       this.release--
       this.waiting--
-      const x = MASS.from.x[0] + rnd() * (MASS.from.x[1] - MASS.from.x[0])
-      const z = Math.max(L.z, 0) + MASS.from.z[0] + rnd() * (MASS.from.z[1] - MASS.from.z[0])
-      const d = makeMember(x, z, x, L.z, MASS.speed[0] + rnd() * (MASS.speed[1] - MASS.speed[0]), rnd) as Dead
+      const {x,z,speed,runner}=rank(this.active,this.elapsed<=dt+.0001,this.elapsed,rnd)
+      const d = makeMember(x, z, x, L.z, speed, rnd) as Dead
+      d.variant=runner?this.runnerRow:Math.floor(rnd()*Math.max(1,this.runnerRow))
       d.y = groundAt(x, z); d.yAt = 0; d.dying = -1
       this.field.push(d)
     }
     if (this.waiting <= 0) this.release = 0
     // ---- walk in; into the line; on to you
+    // The support line fights from behind wire. A crossing costs line
+    // strength, so attackers cannot crowd the player through the parapet.
+    const covered = this.active===1 && P.z>=37
     let admitted = 0
     const near2 = MASS.near * MASS.near
     for (let i = this.field.length - 1; i >= 0; i--) {
@@ -314,9 +345,9 @@ export class MassBattle {
       }
       const px = P.x - d.x, pz = P.z - d.z, pd2 = px * px + pz * pz
       let tx = Math.min(Math.max(d.x, L.x0 + 1), L.x1 - 1), tz = L.z
-      if (pd2 < 64) { tx = P.x; tz = P.z } // close: they come for you
+      if (!covered && pd2 < 64 && (this.active>0 || Math.abs(d.x-P.x)<3)) { tx = P.x; tz = P.z } // close: they come for you
       const dx = tx - d.x, dz = tz - d.z, dl = Math.hypot(dx, dz)
-      if (pd2 < MASS.bite * MASS.bite) this.biteK += dt
+      if (!covered && pd2 < MASS.bite * MASS.bite) this.biteK += dt
       else if (dl > 0.05) {
         const s = Math.min(dl, d.speed * dt)
         const oldX=d.x, oldZ=d.z
@@ -327,19 +358,19 @@ export class MassBattle {
       }
       if ((d.yAt += dt) > 0.25) { d.yAt = rnd() * 0.05; d.y = groundAt(d.x, d.z) }
       // the fire trench holding: close to you they become full zombies
-      if (this.active === 0 && admitted < 2 && pd2 < near2 && d.z < T.front - 4 && this.h.admit(d.x, d.z)) {
+      if (this.active === 0 && admitted < 2 && pd2 < Math.min(near2,196) && d.z < T.front - 4 && this.h.admit(d.x, d.z,d.speed>3)) {
         admitted++
         this.field[i] = this.field[this.field.length - 1]; this.field.pop()
         continue
       }
       // into the line
-      if (d.z >= L.z - 0.4 && pd2 >= 64) {
+      if (covered ? d.z>=35 : d.z >= L.z - 0.4 && pd2 >= 9) {
         this.inside++
-        if (rnd() < MASS.killsMan) this.loseMan(this.active)
+        if ((this.active!==1 || this.lineAge>PUSH.regroup) && rnd() < MASS.killsMan) this.loseMan(this.active)
         this.field[i] = this.field[this.field.length - 1]; this.field.pop()
       }
     }
-    if (this.biteK > 0) { this.h.hurt(MASS.dps * this.biteK); this.biteK = 0 }
+    if (this.biteK > 0) { this.h.hurt(MASS.dps * Math.min(dt*1.6,this.biteK)); this.biteK = 0 }
     // ---- the line fires
     const menNow = this.menOn(this.active)
     this.menShots += menNow * dt / ((MASS.men.every[0] + MASS.men.every[1]) / 2)
@@ -396,7 +427,8 @@ export class MassBattle {
     }
     // ---- the line holds, or falls
     if (menNow > 0) this.inside = Math.max(0, this.inside - MASS.clear * dt)
-    if (this.inside >= MASS.overrun || menNow === 0) this.fall()
+    if (this.active===1 && this.lineAge<PUSH.regroup) this.inside=Math.min(this.inside,MASS.overrun*.55)
+    else if (this.inside >= (this.active===0?PUSH.breach:MASS.overrun) || menNow === 0) this.fall()
     // ---- dying men; the ones right by the camera not drawn (a card that close looks flat)
     const cp = this.h.camera.position
     for (const m of this.men) {
@@ -437,11 +469,13 @@ export class MassBattle {
     for (let k = 0; k < add && k < 40; k++) {
       const x = L.x0 + 2 + rnd() * (L.x1 - L.x0 - 4), z = L.stand + 0.3
       const m = makeMember(x, z, x, z - 1, 0, rnd) as Man
-      m.heading = Math.PI; m.y = groundAt(x, z); m.line = to; m.alive = true; m.dying = -1
+      m.heading = Math.PI; m.y = to===1?PUSH.step:groundAt(x, z); m.line = to; m.alive = true; m.dying = -1
       this.men.push(m)
     }
     add = 0
     this.active = to
+    this.lineAge=0
+    if(to===1) for(const d of this.field) d.speed=Math.min(d.speed,2.65)
     // the full zombies in the fallen line walk on with the crowd
     for (const a of this.h.absorb()) {
       const d = makeMember(a.x, a.z, a.x, MASS.lines[to].z, MASS.speed[0] + rnd() * (MASS.speed[1] - MASS.speed[0]), rnd) as Dead
@@ -530,10 +564,14 @@ export class MassBattle {
 
   private draw(dt: number): void {
     this.deadCards!.update(dt)
+    // Keep distance culling separate from the simulation and hit tests.
+    const eye=this.h.camera.position
+    for(const d of this.field) if(d.dying<0) d.card=(d.x-eye.x)**2+(d.z-eye.z)**2<3600?1:0
+    for(const m of this.men) if((m.x-eye.x)**2+(m.z-eye.z)**2>3600)m.card=0
     this.deadCards!.sync(this.field, (_x, _z, m) => (m as Dead).y)
     this.menCards!.sync(this.men, (_x, _z, m) => (m as Man).y)
     // tracers: a short streak running along each path
-    const tr = this.tracer, sp = MASS_LOOK.tracerSpeed * dt, ln = MASS_LOOK.tracerLen
+    const tr = this.tracer, sp = Math.min(6,MASS_LOOK.tracerSpeed * dt), ln = MASS_LOOK.tracerLen
     let n = 0
     for (let i = tr.live.length - 1; i >= 0; i--) {
       const t = tr.live[i]

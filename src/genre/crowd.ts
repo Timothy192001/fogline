@@ -19,7 +19,7 @@ export interface CrowdAtlas { texture: THREE.Texture; size: THREE.Vector2; views
 
 /** How a body is posed for its cards (default: the zombie walk). `pose` runs after the clip at each walk phase p
  *  (0..CROWD.phases-1) for variant vi; it may hang things (a rifle) on c.root, taken off after the bake. */
-export interface BakeOpts { clip?: string; pose?: (body: Body, p: number, vi: number, c: Character) => void; light?: number }
+export interface BakeOpts { clip?: string; sprintVariant?: number; pose?: (body: Body, p: number, vi: number, c: Character) => void; light?: number }
 
 /** Bake every variant (posed in its walk at CROWD.phases points) from `views` angles into one atlas. */
 export function bakeCrowd(t: Tracker, r: THREE.WebGLRenderer, bodies: Character[], views = 8, o: BakeOpts = {}): CrowdAtlas {
@@ -46,7 +46,7 @@ export function bakeCrowd(t: Tracker, r: THREE.WebGLRenderer, bodies: Character[
     setDetail(c, 'high')
     scene.add(c.root)
     const body = new Body(c)
-    const clip = o.clip ?? 'Walk_Loop'
+    const clip = vi === o.sprintVariant && c.clips.has('Sprint_Loop') ? 'Sprint_Loop' : o.clip ?? 'Walk_Loop'
     body.play(clip, 0)
     const a = body.action(clip)!
     const extras = c.root.children.slice()

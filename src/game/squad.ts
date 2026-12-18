@@ -89,9 +89,9 @@ class Soldier implements Defender {
   biteOdds = 0
   bitNow = false
   /** Step 76: an order: where he stands (a follower's spot is moved by the squad each frame) and which order. */
-  post: { at: THREE.Vector3; order: OrderId; pace: number } | null = null
+  post: { at: THREE.Vector3; order: OrderId; pace: number; retiring?: boolean } | null = null
   /** On his post (not walking to it). */
-  get posted(): boolean { return !!this.post && Math.hypot(this.post.at.x - this.pos.x, this.post.at.z - this.pos.z) < 0.7 }
+  get posted(): boolean { return !!this.post && Math.hypot(this.post.at.x - this.pos.x, this.post.at.z - this.pos.z) < (this.post.retiring ? .12 : .7) }
   private fleshN = -1
   constructor(readonly c: Character, public name: string, readonly home: THREE.Vector3) {
     dress(c, c.meta.gear ?? {})
@@ -313,6 +313,8 @@ export class Squad {
     this.makeRifles(this.men.length)
   }
 
+  onVolley?: (origin:THREE.Vector3,target:THREE.Vector3)=>void
+
   say(kind: keyof typeof LINES, who?: Soldier, n?: string): void {
     if (this.time - this.lastCall < 3.5) return
     const alive = this.men.filter((m) => m.alive)
@@ -354,7 +356,7 @@ export class Squad {
     // rifles follow the hands (hidden for the dead)
     const zero = new THREE.Matrix4().makeScale(0, 0, 0)
     for (const im of this.rifles) {
-      this.men.forEach((s, i) => im.setMatrixAt(i, s.alive ? s.rifle.matrixWorld : zero))
+      this.men.forEach((s, i) => im.setMatrixAt(i, s.alive && s.c.root.visible ? s.rifle.matrixWorld : zero))
       im.instanceMatrix.needsUpdate = true
     }
     // shout when they reach the wire or get in
@@ -398,6 +400,7 @@ export class Squad {
       if (Math.random() < 0.25) this.say('reload', s)
     }
     const m = s.muzzle(this.v)
+    this.onVolley?.(m,z.pos)
     // sound (3D) and a puff of smoke; a flash of light when near the camera
     this.audio.play(s.post?.order === 'gun' ? 'mg' : 'rifle', { at: m, volume: 0.75, ref: 6, reverb: 0.25 })
     const fwd = this.v2.set(0, 0, -1).applyQuaternion(s.rifle.quaternion)
