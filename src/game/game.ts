@@ -1,4 +1,5 @@
 import { Yard } from "./yard.ts"
+import { MOON, stormLight } from './swarm-light.ts'
 import {nightProbe} from './patrol-kit.ts'
 // Fogline: the game loop. Hold the trench against waves of the dead coming out of the fog.
 import { FLAME, Burns, inCone } from './rules/flame.ts'
@@ -750,7 +751,7 @@ export class Game {
     const n = this.startWave, kit = Math.max(n, MASS_SWARM.kitWave)
     this.horde.wave = n - 1
     this.ui.classList.add('swarm')
-    this.post.tune = {...this.post.tune, aoMedium:false, grain:.017, grade:.43, contrast:.3, bloom:.62, vignette:.24}
+    this.post.tune = {...this.post.tune, aoMedium:false, grain:.012, grade:.48, contrast:.35, bloom:.69, vignette:.27}
     firingSteps(this.stage.scene,this.map)
     this.squad.onVolley=(m,t)=>this.mass?.volley(m,t)
     for(const [i,s] of this.squad.men.entries()){
@@ -773,7 +774,16 @@ export class Game {
     amber.position.set(3,1,0)
     this.combat.vm.scene.add(amber)
     const tick = this.tickPost
-    this.tickPost = t => { tick(t); amber.intensity = .93 + .18*Math.sin(t*14) + .09*Math.sin(t*23.6) }
+    this.tickPost = t => {
+      tick(t)
+      // Firelight stays on the side of the gun facing the nearest drum.
+      const p=this.player.pos
+      const rear=p.z>16
+      amber.position.set((rear?-1.7:2.66)-p.x,1.1-p.y,(rear?33:-6.85)-p.z)
+      const distance=amber.position.length()
+      amber.position.transformDirection(this.stage.camera.matrixWorldInverse)
+      amber.intensity=(1.55+.22*Math.sin(t*14)+.14*Math.sin(t*31))*(1-THREE.MathUtils.smoothstep(distance,3,13))
+    }
     if (n === 1) {
       this.horde.breakT = 1.1
       this.player.spawn(0,.59,0)
@@ -781,14 +791,9 @@ export class Game {
       this.player.pitch = -.055
     }
     if (!settings.daylight) {
-      const u = (this.stage.sky.material as THREE.ShaderMaterial).uniforms
-      u.uHorizon.value.setHex(0x7692a3)
-      u.uMid.value.setHex(0x283e59)
-      u.uCloudLit.value.setHex(0x607986)
-      u.uCloudShade.value.setHex(0x122032)
-      u.uFog.value.copy(this.fogBase)
-      u.uBurn.value.y = 0.064
-      this.stage.hemi.color.setHex(0x9bbadc)
+      this.skyBase=stormLight(this.stage,this.fogBase)
+      const {sun,hemi}=this.stage
+      this.combat.vm.setEnv(probe,MOON,sun.color,this.skyBase.sun,hemi.color,hemi.groundColor,this.skyBase.hemi,.72)
       this.look.patrolMud(this.map.mats.mud)
     }
     this.gates.openAll()
@@ -809,7 +814,7 @@ export class Game {
     this.massSwarm = mode === 'hold' && swarm
     this.player.swarm = this.massSwarm
     if (this.massSwarm) {
-      if (!settings.daylight) this.fogBase.setHex(0x42586d)
+      if (!settings.daylight) this.fogBase.setHex(0x3b5065)
       startFirstPersonSession()
       this.third.setOn(false)
     }
@@ -2153,7 +2158,7 @@ export class Game {
       this.player.applyCamera(this.stage.camera, fitFov(fov, this.stage.camera.aspect))
     }
     if (this.third.on || this.mgs.manned) { vm.scoped = false; cb.hud.setScope(false); this.player.aimOffset.yaw = this.player.aimOffset.pitch = 0 }
-    this.stage.follow(this.player.pos)
+    this.stage.follow(this.player.pos,this.massSwarm && !settings.daylight ? MOON : undefined)
     this.areas.update(dt, this.player.pos)
     this.atmo.update(dt, this.stage.camera)
     this.tickPost?.(this.time)

@@ -22,6 +22,7 @@ export class SwarmInfantry {
   private elapsed=0
   private count=0
   private light={value:0}
+  private drum={value:new THREE.Vector3()}
   constructor(t:Tracker,root:THREE.Group,roster:Character[],private capacity:number) {
     const shade=t.track(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,color:0x090605}))
     shade.onBeforeCompile=s=>{
@@ -79,6 +80,7 @@ export class SwarmInfantry {
       mat.onBeforeCompile=s=>{
         s.uniforms.poses={value:tex}
         s.uniforms.flash=this.light
+        s.uniforms.drum=this.drum
         s.vertexShader='uniform highp sampler2D poses; attribute vec4 motion; varying vec2 look; varying vec3 fieldPoint;\n'+s.vertexShader
           .replace('#include <begin_vertex>',`
             int row=int(motion.x);
@@ -90,15 +92,18 @@ export class SwarmInfantry {
             transformed.xyz+=vec3((motion.z-.5)*.24,-.19,.22)*pitch;
             look=motion.yz;
             fieldPoint=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;`)
-        s.fragmentShader='uniform float flash; varying vec2 look; varying vec3 fieldPoint;\n'+s.fragmentShader
+        s.fragmentShader='uniform float flash; uniform vec3 drum; varying vec2 look; varying vec3 fieldPoint;\n'+s.fragmentShader
           .replace('#include <color_fragment>',`
             #include <color_fragment>
             // Keep the sky and warm side light fixed as the player turns.
             vec3 n=normalize(cross(dFdx(fieldPoint),dFdy(fieldPoint)));
             vec3 eye=cameraPosition-fieldPoint;
-            float sky=max(0.,dot(n,vec3(-.53,.82,-.2)));
+            float sky=max(0.,dot(n,vec3(-.585,.278,-.76)));
             float rim=1.-clamp(dot(n,normalize(eye)),0.,1.);
-            float warm=max(0.,dot(n,vec3(.93,.26,.25)));
+            vec3 toFire=drum-fieldPoint;
+            float dist2=dot(toFire,toFire);
+            float warm=max(0.,dot(n,normalize(toFire)))*(1.-smoothstep(1.,55.,dist2));
+            float bounce=max(0.,dot(n,vec3(.79,.38,.49)));
             float fire=flash*(1.-smoothstep(2.,19.,length(eye)));
             vec3 base=diffuseColor.rgb;
             float grey=dot(base,vec3(.25,.65,.1));
@@ -111,8 +116,8 @@ export class SwarmInfantry {
               vec3 dye=mix(vec3(.62,.83,1.04),vec3(1.22,.87,.55),look.y);
               base=mix(base,grey*dye,.85*wool);
             `}
-            vec3 light=vec3(.37,.45,.58)+sky*vec3(.94,1.1,1.32)
-              +warm*vec3(.8,.37,.13)+fire*vec3(2.,1.,.36);
+            vec3 light=vec3(.34,.43,.58)+sky*vec3(1.18,1.63,2.04)
+              +bounce*vec3(.51,.27,.14)+warm*vec3(1.73,.63,.15)+fire*vec3(1.82,.83,.26);
             diffuseColor.rgb=base*light+rim*rim*sky*vec3(.045,.075,.11);
             if(look.x<.999 && fract(dot(floor(gl_FragCoord.xy),vec2(.43,.71)))>look.x) discard;`)
       }
@@ -125,7 +130,13 @@ export class SwarmInfantry {
     }
   }
 
-  begin(flash:number,elapsed:number){this.elapsed=elapsed;this.count=0;this.counts.fill(0);this.light.value=flash}
+  begin(flash:number,elapsed:number,rear:boolean){
+    this.elapsed=elapsed
+    this.count=0
+    this.counts.fill(0)
+    this.light.value=flash
+    this.drum.value.set(rear?-1.7:2.66,1.22,rear?33:-6.85)
+  }
   add(d:Figure,runner:boolean):boolean {
     if(!this.batches.length || this.count>=this.capacity)return false
     const row=(d.dying>=0?2:runner?1:0)*(frames+1)+d.phase*frames

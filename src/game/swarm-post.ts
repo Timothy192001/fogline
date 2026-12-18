@@ -43,6 +43,7 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
       const boards=new THREE.Mesh(mergeGeometries(Array.from({length:6},(_,j)=>
         new THREE.BoxGeometry(.12,.26,1.78).rotateX(.14*Math.sin(j*8)).translate(3.96,.15+j*.43,mid))),planks)
       boards.name='wood'
+      boards.castShadow=boards.receiveShadow=true
       scene.add(boards)
       hit.push(boards)
       boards.userData.breakBoard=yard.board(mid,i===1?'south':'north',()=>{
@@ -127,6 +128,49 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
       add(stone,g.translate(xx,outsideHeight(xx,zz)+.1*(1-f),zz))
     }
   }
+  // Broken roof ribs, short timber lintels and exposed bars. Keep these
+  // above the playable openings and merge into the existing surface batches.
+  for(const [x,z,w,h] of [[-6,-9,3,1.3],[-7,-16,6,3.4],[5,-21,4,2.1]]){
+    for(let i=0;i<5;i++){
+      const xx=x-w*.44+w*.21*i
+      block(planks,xx,h-.13,z+.55,.12,h*.69,.12,.05*Math.sin(i))
+      block(iron,xx,h+.52,z-.31,.036,.67+rand()*.84,.04,.69*rand()-.3)
+    }
+    block(planks,x,h-.4,z+.61,w,.15,.12,.035)
+    block(planks,x-w*.28,h+.47,z-.25,w*.61,.22,.24,.17)
+  }
+  // A shell-torn telephone line silhouettes against the western sky. These
+  // poles sit beyond the side walls, clear of the path through the wire.
+  for(const [x,z,h,lean] of [[-12.3,-13,6.3,-.13],[-13,-24,5.7,.18],[-12.7,-33,4.8,-.3]]){
+    block(planks,x,h/2,z,.19,h,.19,lean)
+    const top=x-Math.sin(lean)*h*.46
+    for(const y of [h-.48,h-.99]){
+      block(planks,top,y,z,2,.105,.11,lean)
+      for(const side of [-1,1])block(iron,top+side*.84,y+.11+side*lean*.84,z,.084,.22,.09)
+    }
+  }
+  for(const offset of [-.84,.84]){
+    const path=new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-11.92+offset,5.95-offset*.13,-13),
+      new THREE.Vector3(-12.82+offset,4.18,-18),
+      new THREE.Vector3(-13.46+offset,5.38+offset*.18,-24),
+      new THREE.Vector3(-12.92+offset,3.59,-28),
+      new THREE.Vector3(-12.05+offset,4.5-offset*.3,-33)])
+    add(iron,new THREE.TubeGeometry(path,24,.019,3,false))
+  }
+  // Rain streaks and dirt wick up from the rubble. Use the existing wall
+  // texture and a world-space varying, with no second material pass.
+  stone.onBeforeCompile=sh=>{
+    sh.vertexShader='varying vec3 masonry;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nmasonry=position;')
+    sh.fragmentShader='varying vec3 masonry;\n'+sh.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float wetBase=1.-smoothstep(.08,1.08,masonry.y+diffuseColor.r*.8);
+      float streak=texture2D(map,vec2((masonry.x+masonry.z)*.33,masonry.y*.044)).g;
+      float stain=.46*wetBase+.36*(1.-smoothstep(.08,.43,streak));
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.34,.29,.25),stain);
+    `)
+  }
   const lamp = new THREE.Vector3(3.34,2.54,-8.97)
   block(iron,3.55,2.72,lamp.z,0.65,0.055,0.43)
   const bulb=new THREE.MeshBasicMaterial({color:new THREE.Color(5,3,1.3)})
@@ -146,11 +190,14 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     const mesh=new THREE.Mesh(mergeGeometries(list),mat)
     mesh.name='blockhouse'
     mesh.receiveShadow=true
+    // The opaque structural batches project onto the lane. Fine wire,
+    // sandbags and emissive surfaces are only drawn in the colour pass.
+    mesh.castShadow=mat===stone || mat===planks
     scene.add(mesh)
     hit.push(mesh)
     list.forEach(g=>g.dispose())
   }
-  const practical=new THREE.PointLight(0xffb875,10,7)
+  const practical=new THREE.PointLight(0xffc481,14,8)
   practical.position.copy(lamp).x-=.29
   scene.add(practical)
   const smoke=smokeTexture()
@@ -161,9 +208,12 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
   })
   const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:smoke,color:0xffab58,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.55}))
   glow.position.copy(lamp).x-=.1
-  glow.scale.set(1.5,2.4,1)
+  glow.scale.set(1.15,1.35,1)
   scene.add(glow)
-  const shaft=new THREE.Sprite(new THREE.SpriteMaterial({map:smoke,color:0xffb578,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.19,rotation:-.27}))
+  const fireGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:smoke,color:0xff781c,blending:THREE.AdditiveBlending,depthWrite:false}))
+  fireGlow.scale.set(2.2,2.55,1)
+  scene.add(fireGlow)
+  const shaft=new THREE.Sprite(new THREE.SpriteMaterial({map:smoke,color:0xffb578,blending:THREE.AdditiveBlending,depthWrite:false,opacity:.26,rotation:-.27}))
   shaft.position.copy(lamp).add(new THREE.Vector3(-.48,-1,0))
   shaft.scale.set(1.22,3,1)
   scene.add(shaft)
@@ -198,7 +248,8 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     haze.forEach((s,i)=>{
       const v=(t*.36+i*.25)%1
       if(i<4){
-        s.position.set(Math.sin(t*.18+i)*4,.75,z-2-i*4)
+        s.position.set(Math.sin(t*.18+i)*4,.53+.2*Math.sin(i*3+t*.4),z-2-i*4)
+        s.material.opacity=.135+.03*Math.sin(i+t*.52)
         s.scale.set(18,3.8,1)
       }else{
         s.position.set(x+v*.62+.12*Math.sin(t*3+i),y+1.32+v*2,z)
@@ -212,7 +263,10 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
       p.setXYZ(i,x+.22*Math.sin(i*3+t)+v*v*.34,y+.89+v*(.41+i%7*.19),z+.21*Math.cos(i))
     }
     p.needsUpdate=true
-    light.intensity=11+1.6*Math.sin(t*14)+Math.sin(t*31)
+    const pulse=1+.16*Math.sin(t*14)+.09*Math.sin(t*31)
+    light.intensity=18*pulse
+    fireGlow.position.set(x,y+1.24,z+.04)
+    fireGlow.material.opacity=.47*pulse
     tongues.forEach((s,i)=>{
       const h=0.53+0.21*Math.sin(t*13+i*2)+0.15*Math.sin(t*23+i)
       s.scale.set(0.085+i%3*.031,h,1)

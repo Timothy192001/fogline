@@ -14,7 +14,7 @@ export interface Stage {
   sky: THREE.Mesh
   look: SkyLook
   /** Keep the sun's shadow box centred on this point (call each frame with the player's position). */
-  follow(p: THREE.Vector3): void
+  follow(p: THREE.Vector3, key?: THREE.Vector3): void
   resize(): void
 }
 
@@ -77,11 +77,11 @@ export function createStage(canvas: HTMLCanvasElement, time: TimeOfDay = 'foglin
     pm.dispose()
   }
 
-  const follow = (p: THREE.Vector3) => {
+  const follow = (p: THREE.Vector3, key = dir) => {
     // snap to a 1 m grid so the shadow edges don't crawl as you walk
     const x = Math.round(p.x), z = Math.round(p.z)
     sun.target.position.set(x, 0, z)
-    sun.position.set(x + dir.x * 80, dir.y * 80, z + dir.z * 80)
+    sun.position.set(x + key.x * 80, key.y * 80, z + key.z * 80)
     sky.position.set(p.x, 0, p.z)
   }
   follow(new THREE.Vector3())
@@ -178,7 +178,15 @@ function makeSkyDome(look: SkyLook): THREE.Mesh {
         col += vec3(0.75, 0.8, 0.9) * star * uStars * (1.0 - smoothstep(0.05, 0.4, dens)) * smoothstep(0.08, 0.3, d.y);
         col += uGlow * halo * (1.0 - cov * 0.55);
         col = mix(col, cloud, cov);
-        col += vec3(1.0, 0.96, 0.86) * disc * (1.0 - smoothstep(0.35, 0.9, dens)) * 3.0;
+        #ifdef SWARM_STORM
+          float veil = smoothstep(.24,.89,dens);
+          col *= .66 + .42 * c2;
+          col += vec3(.77,.9,1.) * (disc * mix(3.1,.64,veil) + pow(m,560.)*.34*(1.-.8*veil));
+          float embers = max(0.,dot(d,vec3(.45,.085,-.889)));
+          col += vec3(.88,.22,.044) * pow(embers,48.) * (.13+.46*c2) * (.65+cov);
+        #else
+          col += vec3(1.0, 0.96, 0.86) * disc * (1.0 - smoothstep(0.35, 0.9, dens)) * 3.0;
+        #endif
         // the burning line far off: warm light low on the horizon and on the underside of the clouds above it
         float burnDir = pow(max(dot(normalize(vec3(d.x, 0.0, d.z) + 1e-4), normalize(vec3(uBurn.x, 0.0, uBurn.z))), 0.0), 3.0);
         float low = 1.0 - smoothstep(0.0, 0.18, d.y);

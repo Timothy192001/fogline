@@ -85,3 +85,17 @@ These captures show the uninterrupted touch run from a close test camera.
 | ![Rifleman trying to push away the attacker](shots/maul-grab.png) | ![Attacker lunges toward the shoulder](shots/maul-windup.png) |
 | **Bite** | **Pullback** |
 | ![Kneeling attacker at the collar](shots/maul-bite.png) | ![Attacker lifts its head](shots/maul-lift.png) |
+
+## Phase 5 lighting
+
+Moonlight now crosses the firing step from the left. The sky, weapon and instanced uniforms share that direction. The bunker and boards cast shadows across wet ground. Firelight catches the lower clouds, broken poles and sagging wire frame the approach, and the burning drums light nearby fighters.
+
+The MG flash lights the gun and trench together, even when a frame takes longer than the flash. The smoke outlasts the flame. Allied rifles use the existing point batch. The tighter shadow area uses the same map resolution and the new effects need no extra texture downloads.
+
+| MG ignition | After the shot |
+| --- | --- |
+| ![MG lighting the sandbags and adjacent soldiers](shots/storm-ignition-phone.png) | ![Same firing step after the smoke clears](shots/storm-rest-phone.png) |
+| **Forward line overrun** | **Rear firing step** |
+| ![Squad withdrawing under moonlight](shots/storm-order-phone.png) | ![Fire and wet ground at trench two](shots/storm-retreat-phone.png) |
+
+Run `LIGHT=1 node tools/swarm-phase4.cjs` after `npm run build:swarm` with Playwright and Chromium available. The test checks the flash, both light intensities, shadow casters and sky alignment, then advances through the retreat and counterattack. It renders checkpoints at fixed simulation steps and does not measure device frame rate.

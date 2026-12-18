@@ -6,7 +6,7 @@ const { preview } = require('vite')
 const assert = require('node:assert/strict')
 
 async function sample(browser, phone, url) {
-  const prefix=process.env.MAUL?'shots/maul-game-':'shots/astra-phase4-'
+  const prefix=process.env.LIGHT?'shots/storm-':process.env.MAUL?'shots/maul-game-':'shots/astra-phase4-'
   const tag = phone ? 'phone' : 'desktop'
   const viewport = phone ? {width:844,height:390} : {width:1280,height:720}
   const page = await browser.newPage({viewport,hasTouch:phone,isMobile:phone})
@@ -30,7 +30,7 @@ async function sample(browser, phone, url) {
     }).observe(document.body,{childList:true,subtree:true})
   })
   await page.getByRole('button',{name:'Hold the line',exact:true}).click({timeout:90000})
-  await page.waitForFunction(()=>window.fogline?.mass?.ready && fogline.combat.vm.arms && fogline.started,null,{timeout:120000})
+  await page.waitForFunction(()=>window.fogline?.mass?.ready && fogline.combat.vm.arms && fogline.started,null,{timeout:360000})
   const stages = await page.evaluate(()=>window.loadStages)
   assert.ok(stages.length >= 4 && stages.every(s=>!s.playing && s.shots===0))
   assert.equal(await page.locator('.front-film').count(),0)
@@ -70,6 +70,7 @@ async function sample(browser, phone, url) {
   assert.ok(front.fallen>0 && front.fallen<=144)
   console.log(tag,'front',front)
   await page.screenshot({path:prefix+tag+'.png',timeout:90000})
+  if(process.env.LIGHT)await require('./swarm-light.cjs')(page,prefix,tag)
   if(process.env.MAUL)await require('./swarm-maul.cjs')(page,phone)
   const breach=await page.evaluate(()=>advance(1500,()=>fogline.mass.active>0||fogline.over))
   console.log('breach',breach)

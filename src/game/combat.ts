@@ -60,6 +60,7 @@ export class Combat {
   readonly walls: THREE.Object3D[]
   private snap: { yaw: number; pitch: number; t: number } | null = null
   private wasAiming = false
+  private beltPulse = -1
   readonly muzzleLight = new THREE.PointLight(0xffb060, 0, 14, 1.6)
   /** Third person: the muzzle of the gun in the soldier's hands (world), instead of the view model's. */
   muzzleAt: ((out: THREE.Vector3) => THREE.Vector3 | null) | null = null // null back: first person (Characters)
@@ -130,7 +131,8 @@ export class Combat {
     nz.radius *= def.noiseMul ?? 1 // the muzzle cap (Step 44): heard from less far
     bus.emit('noise', nz)
     this.muzzleLight.position.copy(muzzle)
-    this.muzzleLight.intensity = def.fx.flash * (belt ? .65 : 1)
+    this.beltPulse = belt ? 0 : -1
+    this.muzzleLight.intensity = def.fx.flash * (belt ? .51 : 1)
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
     // gun smoke (Characters chat): a fast grey jet out of the muzzle, then a slow cloud that grows and
     // hangs in the air, drifting up; the machine gun's builds up a little each round
@@ -404,7 +406,13 @@ export class Combat {
   }
 
   update(dt: number): void {
-    this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 900)
+    if(this.beltPulse>=0){
+      // Same leading edge as the viewmodel. At 20 Hz a linear dt decay
+      // used to extinguish the light before any world frame could show it.
+      this.beltPulse+=this.beltPulse===0 ? Math.min(.004,dt) : dt
+      this.muzzleLight.intensity=31*Math.max(0,1-this.beltPulse/.07)**2
+      if(this.beltPulse>=.07)this.beltPulse=-1
+    }else this.muzzleLight.intensity = Math.max(0, this.muzzleLight.intensity - dt * 900)
     this.puffs.update(dt, this.scene.fog as THREE.FogExp2)
     this.gore.update(dt)
     this.impacts.update(dt)

@@ -221,7 +221,19 @@ export class Look {
       shader.fragmentShader = shader.fragmentShader.replace('roughnessFactor = mix(roughnessFactor, 0.07, lookP)', 'roughnessFactor = mix(0.88, 0.15, smoothstep(0.16,0.56,lookP))').replace('#include <opaque_fragment>', `
         float skyEdge = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         float pools = smoothstep(0.24, 0.67, lookP) * smoothstep(0.75, 0.99, vLookN.y);
-        outgoingLight += vec3(0.14, 0.21, 0.29) * skyEdge * (0.045 + pools * 1.12);
+        // Cooler, less mirror-like mud. Keep a broad sky streak broken up
+        // by the surface normal, and ground the wall and both burning drums.
+        vec2 foot=vLookW.xz;
+        vec2 base=max(abs(foot-vec2(4.,-11.2))-vec2(.38,4.85),vec2(0.));
+        vec2 drum=foot-(foot.y<16.?vec2(2.66,-6.85):vec2(-1.7,33.));
+        float contact=(1.-smoothstep(.01,.98,dot(base,base)))*.51
+                    +(1.-smoothstep(.07,.62,dot(drum,drum)))*.68;
+        vec3 reflected=reflect(-normalize(vViewPosition),normal);
+        float silver=max(0.,dot(reflected,mat3(viewMatrix)*normalize(vec3(-.77,.365,-1.))));
+        outgoingLight += skyEdge * (vec3(.09,.155,.22) * (.04+pools*.89)
+                       +vec3(.33,.46,.59)*pow(silver,44.)*(.08+pools));
+        outgoingLight *= 1.-min(.76,contact);
+
         #include <opaque_fragment>`)
     }
     m.needsUpdate = true

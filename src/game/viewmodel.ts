@@ -351,6 +351,48 @@ export function flashTexture(): THREE.Texture {
   return t
 }
 
+/** The .50's incandescent gas and cooler rolling edge. Generated once on issue.
+ * A local seed keeps loading independent of the simulation's random sequence. */
+function beltPlume(smoke: boolean): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 192
+  const g = c.getContext('2d')!
+  let seed = 419
+  const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647
+  g.translate(96, 96)
+  g.globalCompositeOperation = smoke ? 'source-over' : 'lighter'
+  function puff(x: number, y: number, radius: number, rgb: string, alpha: number) {
+    const glow = g.createRadialGradient(x, y, 0, x, y, radius)
+    glow.addColorStop(0, `rgba(${rgb},${alpha})`)
+    glow.addColorStop(1, `rgba(${rgb},0)`)
+    g.fillStyle = glow
+    g.fillRect(x-radius,y-radius,2*radius,2*radius)
+  }
+  if (smoke) {
+    for (let i=0; i<85; i++) {
+      const t = rand(), angle = t*6.7
+      const x = Math.sin(angle)*(13+25*t) + (rand()-.5)*35
+      const y = 48 - 102*t + (rand()-.5)*20
+      puff(x,y,9+rand()*23,'255,255,255',.12+rand()*.27)
+    }
+  } else {
+    puff(0,0,94,'255,96,18',.28)
+    for (let i=0; i<11; i++) {
+      const len = 22 + rand()*52, twist = rand()-.5
+      g.rotate(.31+rand()*.65)
+      for (let j=1; j<=10; j++) {
+        const t = j/10
+        puff(t*len, twist*t*t*32+(rand()-.5)*8, (1-t)*15+rand()*7,
+          t < .5 ? '255,211,105' : '255,104,16', .52-.3*t)
+      }
+    }
+    puff(0,0,31,'255,246,195',1)
+  }
+  const texture = new THREE.CanvasTexture(c)
+  texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
 /** The flame seen from the side: a jagged tongue, hot at the muzzle end (u 0) and ragged at the tip. */
 export function flameTexture(): THREE.Texture {
   const c = document.createElement('canvas')
@@ -457,6 +499,10 @@ export class ViewModel {
   get phase(): number { return this.t }
   private sway = new THREE.Vector2()
   private flashT = 1
+  private flashRoll = 0
+  private beltFlash?: THREE.Texture
+  private stockFlash?: THREE.Texture | null
+  private vapor?: THREE.Sprite
   private time = 0
   /** Set by the game each frame. */
   aiming = false
@@ -551,6 +597,17 @@ export class ViewModel {
     if (id === 'mg' && def && !this.belt) {
       this.belt = true
       fitBelt(h.model)
+      this.stockFlash = (this.flash.material as THREE.MeshBasicMaterial).map
+      this.beltFlash = beltPlume(false)
+      this.vapor = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: beltPlume(true), transparent: true, depthWrite: false, toneMapped: false,
+      }))
+      this.vapor.visible = false
+      h.model.root.add(this.vapor)
+      // The view camera is rendered separately and is not a scene child. Keep
+      // the pulse in the scene's light list even between rounds for shader reuse.
+      this.scene.add(this.flashLight)
+      this.flashLight.color.setHex(0xffa255)
       const rim = new THREE.DirectionalLight(0xc6ddff, 2.1)
       rim.position.set(-2, 3, -1)
       this.scene.add(rim)
@@ -758,6 +815,11 @@ export class ViewModel {
     this.held.model.root.visible = true
     this.held.model.root.add(this.armR.hand, this.armL.hand)
     this.held.model.root.add(this.flash, this.flame)
+    if (this.beltFlash) {
+      const mat = this.flash.material as THREE.MeshBasicMaterial
+      mat.map = id === 'mg' ? this.beltFlash : this.stockFlash ?? null
+      mat.toneMapped = id !== 'mg'
+    }
     this.flash.position.copy(this.held.model.muzzle)
     this.flame.position.copy(this.held.model.muzzle)
   }
@@ -870,12 +932,13 @@ export class ViewModel {
     // flash: a star facing you and a flame along the barrel, a different shape every shot
     this.flashT = 0
     this.flash.visible = K.flash > 0
-    this.flash.rotation.z = Math.random() * 6.28
-    this.flash.scale.setScalar(K.flash * (h.def.flashMul ?? 1) * (0.8 + Math.random() * 0.5)) // the muzzle cap (Step 44) hides most of it
+    this.flashRoll = Math.random() * 6.28
+    const diameter = heavy ? .46 - .18*this.adsK : K.flash
+    this.flash.scale.setScalar(diameter * (h.def.flashMul ?? 1) * (0.8 + Math.random() * 0.5)) // the muzzle cap (Step 44) hides most of it
     this.flame.visible = K.flame > 0
     this.flame.rotation.z = Math.random() * 6.28
     const fl = K.flame * (h.def.flashMul ?? 1) * (0.75 + Math.random() * 0.5)
-    this.flame.scale.set(fl * 0.45, fl * 0.45, fl)
+    this.flame.scale.set(fl * 0.45, fl * 0.45, heavy ? fl*1.65 : fl)
     this.flashLight.intensity = (heavy ? 2.4 : 6) * (h.def.flashMul ?? 1)
     // muzzle position in camera space for smoke / tracer
     this.flash.getWorldPosition(this.v)
@@ -1162,14 +1225,38 @@ export class ViewModel {
     this.gunHandR.copy(handR)
     this.gunHandL.copy(handL)
     this.gunHandLOn = showL
-    // flash fades in two frames
-    this.flashT += dt
+    // trigger() precedes update(). Preserve the leading pulse even on a slow
+    // frame so the .50 doesn't lose its entire flash below 20 fps.
+    this.flashT += heavy && this.flashT === 0 ? Math.min(.004, dt) : dt
     this.flash.visible = this.flashT < 0.05
     ;(this.flash.material as THREE.MeshBasicMaterial).opacity = 1 - this.flashT / 0.05
     this.flame.visible = this.flashT < 0.04
     ;(this.flame.material as THREE.MeshBasicMaterial).opacity = 1 - this.flashT / 0.04
-    this.flashLight.intensity = Math.max(0, (heavy ? 2.4 : 6) * (h.def.flashMul ?? 1) * (1 - this.flashT / 0.07))
+    const pulse = Math.max(0, 1-this.flashT/.07)
+    this.flashLight.intensity = (heavy ? 2.25*pulse*pulse : this.belt ? 0 : 6*pulse) * (h.def.flashMul ?? 1)
     this.flash.lookAt(this.camera.position)
+    if (heavy && this.vapor) {
+      this.flash.rotateZ(this.flashRoll)
+      if (pulse > 0) {
+        this.flash.getWorldPosition(this.flashLight.position)
+        this.flashLight.position.y += .065
+      }
+      // A little hot gas curls off the crown before the world-space smoke
+      // takes over. One reused sprite regardless of the length of a burst.
+      const s = this.vapor
+      const t = Math.min(1, this.flashT / .32)
+      s.visible = t < 1
+      if (s.visible) {
+        s.position.copy(model.muzzle)
+        s.position.y += .025 + t*.18
+        s.position.x -= t*.09
+        s.position.z -= .035 + t*.14
+        s.scale.set(.14+.23*t, .18+.27*t, 1)
+        s.material.rotation = .24 + t*.87 + .28*Math.sin(this.flashRoll)
+        s.material.color.setRGB(.56+.44*pulse, .62-.14*pulse, .67-.46*pulse)
+        s.material.opacity = (.46+.26*pulse)*(1-t)*(1-.57*this.adsK)
+      }
+    }
     // sleeves: from each wrist to a shoulder behind and below the camera
     this.scene.updateMatrixWorld()
     if (this.arms && this.drawArms) {

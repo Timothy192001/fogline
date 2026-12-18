@@ -146,10 +146,16 @@ export class MassBattle {
       const c = document.createElement('canvas'); c.width = c.height = 32
       const x = c.getContext('2d')!
       const gr = x.createRadialGradient(16, 16, 0, 16, 16, 16)
-      gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.35, 'rgba(255,170,70,0.8)'); gr.addColorStop(1, 'rgba(255,120,30,0)')
+      gr.addColorStop(0, '#fffbe3'); gr.addColorStop(.14,'#ffe7ad'); gr.addColorStop(.32,'#ff9f4268'); gr.addColorStop(1,'#ff741500')
       x.fillStyle = gr; x.fillRect(0, 0, 32, 32)
       const tex = this.t.track(new THREE.CanvasTexture(c))
-      const m = this.t.track(new THREE.PointsMaterial({ size: 0.55, map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }))
+      const m = this.t.track(new THREE.PointsMaterial({ size: 0.78, map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true }))
+      // Hot core shrinks into an orange afterglow in the existing single draw.
+      g.setAttribute('pulse',new THREE.BufferAttribute(new Float32Array(n),1).setUsage(THREE.DynamicDrawUsage))
+      m.onBeforeCompile=s=>{
+        s.vertexShader='attribute float pulse; varying float heat;\n'+s.vertexShader.replace('gl_PointSize = size;', 'heat=pulse; gl_PointSize = size * (.56+.55*heat);')
+        s.fragmentShader='varying float heat;\n'+s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= heat; diffuseColor.rgb *= vec3(1.,.4+.6*heat,.15+.85*heat);')
+      }
       const pts = new THREE.Points(g, m)
       pts.frustumCulled = false
       this.root.add(pts)
@@ -696,7 +702,7 @@ export class MassBattle {
       select(d,(d.x-eye.x)**2+(d.z-eye.z)**2)
     }
     candidates.sort((a,b)=>a.distance!-b.distance!)
-    this.infantry!.begin(this.flashStrength,this.elapsed)
+    this.infantry!.begin(this.flashStrength,this.elapsed,eye.z>16)
     for(const d of candidates) {
       if(!this.infantry!.add(d,d.variant===this.runnerRow))break
       d.near=true
@@ -721,13 +727,16 @@ export class MassBattle {
     tr.mesh.geometry.setDrawRange(0, n * 2)
     ;(tr.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
     const fl = this.flash
+    const heat=fl.pts.geometry.getAttribute('pulse') as THREE.BufferAttribute
     let k = 0
     for (let i = fl.live.length - 1; i >= 0; i--) {
       const f = fl.live[i]
       if ((f.t -= dt) <= 0) { fl.live[i] = fl.live[fl.live.length - 1]; fl.live.pop(); continue }
+      heat.setX(k,Math.min(1,f.t*11))
       fl.a[k * 3] = f.x; fl.a[k * 3 + 1] = f.y; fl.a[k * 3 + 2] = f.z
       k++
     }
+    heat.needsUpdate=k>0
     fl.pts.geometry.setDrawRange(0, k)
     ;(fl.pts.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
   }
