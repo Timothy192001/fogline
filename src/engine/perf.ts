@@ -6,6 +6,7 @@ export type ConcreteTier = 'low' | 'medium' | 'high'
 export interface PerfGovernorOpts {
   light?: THREE.DirectionalLight
   scene?: THREE.Scene
+  swarm?: boolean
   onTier?: (tier: ConcreteTier) => void
 }
 
@@ -67,12 +68,15 @@ export class PerfGovernor {
   private lastHudUpdateMs = -Infinity
   private lastDisplayedFps = -1
 
+  private readonly swarm: boolean
+
   constructor(renderer: THREE.WebGLRenderer, opts: PerfGovernorOpts = {}) {
     this.renderer = renderer
     this.light = opts.light
     this.scene = opts.scene
     this.onTier = opts.onTier
-    this.currentTier = detectInitialTier()
+    this.swarm = !!opts.swarm
+    this.currentTier = this.swarm ? 'medium' : detectInitialTier()
     // a phone's Auto never climbs to High (ambient occlusion, MSAA, twice the pixels): too heavy for a phone, and
     // stepping up built ~75 new shaders in the middle of a fight (speed pass); High can still be picked by hand
     this.autoTop = this.currentTier
@@ -228,15 +232,19 @@ export class PerfGovernor {
     const prev = this.currentTier
     this.currentTier = tier
     const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1
+    // Bound total shaded pixels on Retina phones and large monitors in automatic mode.
+    const budget = this.swarm && this.mode === 'auto'
+      ? Math.min(1.25, Math.sqrt((tier === 'low' ? 720000 : 1450000) / Math.max(1,window.innerWidth*window.innerHeight)))
+      : Infinity
     const wantShadows = tier !== 'low'
     if (tier === 'high') {
       this.renderer.setPixelRatio(Math.min(dpr, 2))
       if (this.light) this.configureShadowMap(2048)
     } else if (tier === 'medium') {
-      this.renderer.setPixelRatio(Math.min(dpr, 1.5))
+      this.renderer.setPixelRatio(Math.min(dpr, 1.5, budget))
       if (this.light) this.configureShadowMap(1024)
     } else {
-      this.renderer.setPixelRatio(1)
+      this.renderer.setPixelRatio(Math.min(1,budget))
     }
     this.applyCanvasSize()
     // In Auto, once shadows are built into the shaders they stay built in: a tier without shadows draws nothing

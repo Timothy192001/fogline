@@ -50,7 +50,7 @@ async function sample(browser, phone, url) {
       g.post.render=render
       g.frame()
       const m=g.mass
-      return {volleys,line:m.active,seconds:m.elapsed,breaches:m.inside,field:m.field.length,
+      return {fallen:m.fallen.length,volleys,line:m.active,seconds:m.elapsed,breaches:m.inside,field:m.field.length,
         runners:m.field.filter(d=>d.speed>3&&d.dying<0).length,full:g.horde.aliveCount,
         allies:g.squad.men.filter(s=>s.alive).length,shots:g.combat.vm.shots,
         arrived:g.squad.men.filter(s=>s.alive&&s.pos.z>39).length,hp:g.hp,over:g.over,retreat:g.withdrawing,pos:g.player.pos.toArray(),
@@ -64,6 +64,7 @@ async function sample(browser, phone, url) {
     g.input.holdKey('Mouse0',false)
     return state
   })
+  assert.ok(front.fallen>0 && front.fallen<=144)
   console.log(tag,'front',front)
   await page.screenshot({path:'shots/astra-phase4-'+tag+'.png',timeout:90000})
   const breach=await page.evaluate(()=>advance(1500,()=>fogline.mass.active>0||fogline.over))

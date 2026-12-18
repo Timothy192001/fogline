@@ -78,7 +78,7 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
   }
   // Settled fill with pinched, upturned ends and a broken stack line.
   function bag(seed:number){
-    const g=new THREE.SphereGeometry(1,12,8)
+    const g=new THREE.SphereGeometry(1,8,6)
     const p=g.attributes.position
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
@@ -121,7 +121,7 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     for(let i=0;i<n;i++){
       const f=rand(), r=.04+.21*(1-f)*rand()
       const xx=cx+(cx<0?(rand()-.5)*3:-f*.84), zz=cz+(cx<0?f:(rand()-.5)*3)
-      const g=new THREE.DodecahedronGeometry(r).scale(1.45,.88,1).rotateY(rand()*4)
+      const g=new THREE.IcosahedronGeometry(r).scale(1.45,.88,1).rotateY(rand()*4)
       // Keep the shared stone batch indexed like the wall boxes.
       g.setIndex(Array.from({length:g.attributes.position.count},(_,k)=>k))
       add(stone,g.translate(xx,outsideHeight(xx,zz)+.1*(1-f),zz))

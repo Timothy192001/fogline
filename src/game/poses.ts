@@ -20,6 +20,29 @@ function frame(body: Body): void {
   R.crossVectors(F, U).normalize() // character's right... (F x up = right-hand side for +z forward)
 }
 
+/** Sink at the knees and fold over the fallen soldier. Keep both feet under the hips. */
+export function feeding(body: Body, time: number): void {
+  const k=Math.min(1,Math.max(0,(time-.45)/.85))
+  if (!k) return
+  frame(body)
+  const bite=Math.sin(time*10)
+  body.c.model.position.y=-.43*k
+  body.twist('spine_01', R, -.58*k)
+  body.twist('spine_02', R, -(.55+.12*bite)*k)
+  body.twist('spine_03', R, -.39*k)
+  body.twist('neck_01', R, -(.3+.16*bite)*k)
+  for (const side of ['l','r']) {
+    const sign=side==='l'?-1:1
+    D.copy(F).multiplyScalar(.8).addScaledVector(U,-.54).addScaledVector(R,sign*.22)
+    body.aim('thigh_'+side,'calf_'+side,D,k)
+    D.copy(F).multiplyScalar(-.8).addScaledVector(U,-.54)
+    body.aim('calf_'+side,'foot_'+side,D,k)
+    D.copy(U).negate().addScaledVector(R,sign*.28)
+    body.aim('upperarm_'+side,'lowerarm_'+side,D,k)
+    body.aim('lowerarm_'+side,'hand_'+side,D,k)
+  }
+}
+
 /** Zombie walking: reaching arms, hunch, lolling head. `seed` (0..1) varies each zombie, `t` = time. */
 export function shamble(body: Body, t: number, seed: number, reach = 1, armsGone = { l: false, r: false }, lean = 1): void {
   frame(body)

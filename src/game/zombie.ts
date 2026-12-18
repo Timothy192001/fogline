@@ -264,10 +264,13 @@ export class Zombie {
     this.fallT = 0
   }
 
-  update(dt: number, cam: THREE.Camera): void {
+  update(dt: number, cam: THREE.Camera, swarm = false): void {
+    // Keep the settled pose without solving hands, feet and bones on every frame.
+    if (swarm && !this.alive && this.deadT>3 && !this.rag?.used) { this.deadT+=dt; return }
     this.time += dt
     this.camDist = this.pos.distanceTo(cam.position)
-    updateDetail(this.c, cam, 7, 24)
+    if (!swarm || FEET.tier() === 'high') updateDetail(this.c, cam, 7, 24)
+    else updateDetail(this.c, cam, 4, 13)
     const L = this.limbs.lost
     this.hitCooldown = Math.max(0, this.hitCooldown - dt)
     if (this.swing > 0) {

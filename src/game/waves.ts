@@ -8,6 +8,7 @@ import * as THREE from 'three'
 import type { Yard } from "./yard.ts"
 import { PACKS, packSize, slotAt, followPace } from './rules/packs.ts'
 import { SIGHT, HEARING, canSee, heardStrength, fadedStrength, louder, heardRadius } from './rules/perception.ts'
+import { feeding } from './poses.ts'
 import { Zombie, type ZombieKind } from './zombie.ts'
 import { rosterFor, pickVariant } from './rules/wwzombies.ts'
 import { wwAvailable } from './wwroster.ts'
@@ -298,8 +299,7 @@ export class Horde {
     return true
   }
 
-  /** Massive Swarm: the fire trench has fallen; every zombie standing goes back into the crowd (mass.ts draws them as
-   *  cards from here): where they were, and they're gone from here. */
+  /** Transfer the unspawned portion of the wave to the crowd. */
   transferQueue():number {
     const n=this.queue.length
     this.queue.length=0
@@ -307,7 +307,54 @@ export class Horde {
     return n
   }
 
+  // At most one close grapple at a time. The attacker remains a shootable wave actor.
+  private grapple: {z:Zombie; victim:Defender; time:number; reach:number} | null = null
+  grab(x:number, z:number, victim:Defender): boolean {
+    if (this.grapple || !victim.alive) return false
+    const actor = this.rise('shambler',x,z)
+    if (!actor) return false
+    actor.manual = true
+    this.grapple = {z:actor,victim,time:0,reach:0}
+    return true
+  }
+
+  held(victim:Defender): boolean { return this.grapple?.victim === victim }
+
+  private releaseGrab(): void {
+    if (!this.grapple) return
+    const z=this.grapple.z
+    z.manual=false
+    z.c.model.position.y=0
+    this.grapple=null
+  }
+
+  private biteDefender(z:Zombie, dt:number): void {
+    const g=this.grapple!
+    const p=g.victim.pos
+    const dx=p.x-z.pos.x, dz=p.z-z.pos.z, d=Math.hypot(dx,dz)
+    g.time+=dt
+    z.heading=Math.atan2(dx,dz)
+    if (d>.66 && g.time<2) {
+      const step=Math.min(d-.62,dt*4.7)/d
+      z.pos.x+=dx*step
+      z.pos.z+=dz*step
+      z.pos.y=groundAt(z.pos.x,z.pos.z)
+      z.body.play('Sprint_Loop',.15)
+      return
+    }
+    if (d>1.2 || g.reach>3.6) { this.releaseGrab(); return }
+    const before=g.reach
+    g.reach+=dt
+    if (z.swing<=0) z.attack()
+    if (before<.48 && g.reach>=.48 && g.victim.alive) {
+      g.victim.hurt(1000,z.pos)
+      this.gore.hit(p.clone().add(new THREE.Vector3(0,1.25,0)),new THREE.Vector3(dx,.2,dz).normalize(),false)
+    }
+    if (before<1.6 && g.reach>=1.6) this.gore.bloodPool(p.x,p.z)
+  }
+
   absorb(): { x: number; z: number; heading: number }[] {
+    this.releaseGrab()
     const out: { x: number; z: number; heading: number }[] = []
     for (const z of this.all) if (z.alive) {
       out.push({ x: z.pos.x, z: z.pos.z, heading: z.heading })
@@ -330,6 +377,7 @@ export class Horde {
 
   /** Every zombie gone from the field (dawn in Last Stand, Step 56), nothing waiting to come. */
   clearField(): void {
+    this.releaseGrab()
     for (const z of this.all) {
       z.alive = false; z.deadT = 999; z.c.root.visible = false; z.pack = null
       hops.delete(z); climbs.delete(z)
@@ -536,10 +584,16 @@ export class Horde {
     let si = 0
     for (const z of this.all) {
       if (!z.c.root.visible) continue
-      if (z.alive) this.think(z, dt, sep[si++], sep)
+      if (this.grapple?.z===z && (!z.alive || z.stun>0 || z.crawling)) this.releaseGrab()
+      if (z.alive) {
+        const self=sep[si++]
+        if (this.grapple?.z===z) this.biteDefender(z,dt)
+        else this.think(z, dt, self, sep)
+      }
       if (z.kind === 'gasbag' && !this.burst.has(z)) this.gasbag(z)
       const px=z.pos.x, pz=z.pos.z
-      z.update(dt, cam)
+      z.update(dt, cam, this.mass)
+      if (this.grapple?.z===z) feeding(z.body,this.grapple.reach)
       if(this.mass && z.alive) this.yard?.slide(z.pos,px,pz)
       if (!z.alive) {
         if (this.tracked.delete(z)) { this.left--; this.killed++; this.onEvent?.({ type: 'kill', z }) }

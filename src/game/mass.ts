@@ -96,6 +96,8 @@ export class MassBattle {
   manned: MountedGun | null = null
 
   private t = new Tracker()
+  private fallenCards: FarCrowd | null = null
+  private fallen: (Dead & {lifetime:number})[] = []
   private deadCards: FarCrowd | null = null
   private menCards: FarCrowd | null = null
   elapsed = 0
@@ -164,6 +166,10 @@ export class MassBattle {
     const phases = r.capabilities.maxTextureSize >= 128 * 6 * dead.length ? 6 : 4
     this.deadCards = new FarCrowd(this.t, bakeCrowd(this.t, r, dead, 6, { phases, sprintVariant:this.runnerRow }), MASS.field[this.h.tier]+64)
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    // One extra draw, sharing the actual infantry death animation across the battlefield.
+    this.fallenCards = new FarCrowd(this.t, bakeCrowd(this.t,r,[dead[0]],6,
+      {phases:10,clip:'Death01',falling:true}), 144)
+    this.root.add(this.fallenCards.mesh)
     const rifles = new Map<number, THREE.Object3D>()
     const aim = new THREE.Vector3(0, 0.04, 1)
     this.menCards = new FarCrowd(this.t, bakeCrowd(this.t, r, men, 8, {
@@ -251,6 +257,7 @@ export class MassBattle {
   private tint(): void {
     const k = this.h.day ? MASS_LOOK.light.day : MASS_LOOK.light.night
     if (this.menCards) (this.menCards.mesh.material as THREE.MeshBasicMaterial).color.setHex(0x8a8c94).multiplyScalar(k * 1.6)
+    if (this.fallenCards) (this.fallenCards.mesh.material as THREE.MeshBasicMaterial).color.setHex(this.h.day ? 0xeeeeea : 0x9eb1c9)
     if (this.deadCards) (this.deadCards.mesh.material as THREE.MeshBasicMaterial).color.setHex(this.h.day ? 0xf1f1ec : 0xbacde3)
   }
 
@@ -274,9 +281,30 @@ export class MassBattle {
     return { kills: hits.length, heads }
   }
 
+  // Transfer an existing attacker into the close fight without spawning an extra kill.
+  breakThrough(at:THREE.Vector3, grab:(x:number,z:number)=>boolean): boolean {
+    let nearest=-1, best=7*7
+    for (let i=0;i<this.field.length;i++) {
+      const d=this.field[i]
+      const dist=(d.x-at.x)**2+(d.z-at.z)**2
+      if (d.dying<0 && dist<best) { nearest=i; best=dist }
+    }
+    if (nearest<0) return false
+    const d=this.field[nearest]
+    if (!grab(d.x,d.z)) return false
+    this.field.splice(nearest,1)
+    return true
+  }
+
   private kill(d: Dead, you: boolean): void {
     if (d.dying >= 0) return
     d.dying = 0
+    // Retire the actor from targeting immediately. Prefer player kills over distant line fire.
+    if (d.card > .1 && (you || this.fallen.length < 100)) {
+      if (this.fallen.length >= 144) this.fallen.shift()
+      this.fallen.push({...d, speed:-1, phase:0, lifetime:you ? 12 : 6})
+    }
+    d.card = 0
     if (you) this.kills.you++; else this.kills.line++
   }
 
@@ -366,9 +394,7 @@ export class MassBattle {
     for (let i = this.field.length - 1; i >= 0; i--) {
       const d = this.field[i]
       if (d.dying >= 0) {
-        d.dying += dt
-        d.card = Math.max(0, 1 - d.dying * 3)
-        if (d.card <= 0) { this.field[i] = this.field[this.field.length - 1]; this.field.pop() }
+        this.field[i] = this.field[this.field.length - 1]; this.field.pop()
         continue
       }
       const px = P.x - d.x, pz = P.z - d.z, pd2 = px * px + pz * pz
@@ -614,6 +640,15 @@ export class MassBattle {
       d.card = Math.max(0, Math.min(1, (3600-distanceSq)/1300, fade))
     }
     for(const m of this.men) if((m.x-eye.x)**2+(m.z-eye.z)**2>3600)m.card=0
+    for (let i=this.fallen.length-1;i>=0;i--) {
+      const d=this.fallen[i]
+      d.dying += dt
+      const left = d.lifetime - d.dying
+      if (left<=0) { this.fallen.splice(i,1); continue }
+      d.phase = Math.min(.999, d.dying / 1.12)
+      d.card = Math.min(d.card, left / 1.5)
+    }
+    this.fallenCards!.sync(this.fallen, (_x,_z,m)=>(m as Dead).y+.035)
     this.deadCards!.flash.value = this.flashStrength
     this.deadCards!.sync(this.field, (_x, _z, m) => (m as Dead).y)
     this.menCards!.sync(this.men, (_x, _z, m) => (m as Man).y)
@@ -666,6 +701,7 @@ export class MassBattle {
   /** Set up a new battle. */
   retake(): void {
     for (const b of this.bodies) this.freeBody(b)
+    this.fallen.length = 0
     this.field.length = 0
     this.waiting = 0
     this.placeMen()

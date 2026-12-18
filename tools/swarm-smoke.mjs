@@ -84,7 +84,7 @@ for(const variant of ['a','b','c']){
 }
 console.log('Swarm smoke passed')
 const { Horde } = await import('../src/game/waves.ts')
-const horde = new Horde(new THREE.Scene(), {})
+const horde = new Horde(new THREE.Scene(), {hit(){},bloodPool(){}})
 horde.mass = true
 await horde.preload()
 await horde.warm(24)
@@ -92,6 +92,15 @@ assert.ok(horde.all.every(z => z.c.meta.id.startsWith('zombie_ww_')))
 horde.startWave()
 assert.equal(horde.aliveCount, 4)
 assert.equal(horde.left, horde.queue.length + 4)
+assert.ok(horde.all.filter(z=>z.alive).every(z=>z.pos.z<=-30))
+const victim={pos:new THREE.Vector3(1,0,0),alive:true,hurt(){this.alive=false}}
+assert.ok(horde.grab(1,-.6,victim))
+assert.ok(!horde.grab(1,-.6,victim))
+const attacker=horde.grapple.z
+for(let i=0;i<10;i++)horde.biteDefender(attacker,1/30)
+assert.ok(victim.alive)
+for(let i=0;i<110 && horde.held(victim);i++)horde.biteDefender(attacker,1/30)
+assert.ok(!victim.alive && !horde.held(victim) && !attacker.manual)
 console.log('WW roster and opening count passed')
 
 const { Input } = await import('../src/engine/input.ts')

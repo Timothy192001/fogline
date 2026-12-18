@@ -452,7 +452,7 @@ export class Game {
   constructor(canvas: HTMLCanvasElement, private ui: HTMLElement) {
     this.stage = createStage(canvas)
     this.input = new Input(canvas, ui)
-    this.perf = new PerfGovernor(this.stage.renderer, { light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high'); setFleshTier(t); RAGDOLL.on = t === 'high'; SQUAD_DETAIL.near = t === 'high' ? 3.5 : 2.5; SQUAD_DETAIL.far = t === 'high' ? 14 : 9 } })
+    this.perf = new PerfGovernor(this.stage.renderer, { swarm: import.meta.env.MODE === 'swarm' || new URLSearchParams(location.search).has('swarm'), light: this.stage.sun, scene: this.stage.scene, onTier: (t) => { this.atmo?.setTier(t); this.fires?.setTier(t); setCheapShadows(this.stage.renderer, t !== 'high'); setFleshTier(t); RAGDOLL.on = t === 'high'; SQUAD_DETAIL.near = t === 'high' ? 3.5 : 2.5; SQUAD_DETAIL.far = t === 'high' ? 14 : 9 } })
     setFleshTier(this.perf.tier) // Realism Stage 4: skin light per tier
     RAGDOLL.on = this.perf.tier === 'high' // Realism Stage 5: limp bodies on High only
     setCheapShadows(this.stage.renderer, this.perf.tier !== 'high') // Realism: near figures' shadows from their .lod meshes below High
@@ -523,8 +523,8 @@ export class Game {
   private orderAt = -10
   private bulletAt = 0
   private order(name: 'hold'|'back'|'advance'|'secure'|'push'): void {
-    if (this.time - this.orderAt < 1.8) return
-    if (this.audio.play('order_'+name,{volume:1.05,group:'voice',reverb:.13})) this.orderAt = this.time
+    if (name !== 'back' && this.time - this.orderAt < 1.8) return
+    if (this.audio.play('order_'+name,{volume:name==='back'?1.65:1.05,group:'voice',reverb:.06})) this.orderAt = this.time
   }
   /** Each line's guns (MASS.lines), built hidden at load so they're in the emplacements; line 0 has the fire trench's. */
   private massGuns: MountedGun[][] = []
@@ -605,8 +605,8 @@ export class Game {
     // a fallen line's guns and men are gone (and not drawn)
     this.massGuns.forEach((gs, i) => { for (const g of gs) g.root.visible = i >= m.active || g === this.mgs.manned })
     for (const [i,s] of this.squad.men.entries()) {
-      s.c.root.visible = s.alive && s.pos.distanceToSquared(p) > .64
-      if (!s.alive || s.errand) continue
+      s.c.root.visible = (s.alive || s.deadT < 16) && s.pos.distanceToSquared(p) > .36
+      if (!s.alive || s.errand || h.held(s)) continue
       const slot = 2 + (i%2 ? 1 : -1)*(1.04+Math.floor(i/2)*1.8)
       const advancing = s.advanceLine >= 0 && this.time >= s.departAt
       if (advancing || m.active > 0) {
@@ -673,7 +673,16 @@ export class Game {
   private massFell(from: number, to: number): void {
     this.advancing = this.stopAtFront = false
     for (const s of this.squad.men) { s.advanceLine=-1; s.post=null; s.target=null }
-    if (to>=0) this.order('back')
+    if (to>=0) {
+      this.order('back')
+      const exposed = this.squad.men.filter(s=>s.alive && !s.errand)
+      const p=this.player.pos
+      exposed.sort((a,b)=>a.pos.distanceToSquared(p)-b.pos.distanceToSquared(p))
+      if (exposed.length>1) for (const s of exposed) {
+        if (s.pos.distanceToSquared(p)>144) break
+        if (this.mass?.breakThrough(s.pos,(x,z)=>this.horde.grab(x,z,s))) break
+      }
+    }
     const hud = this.combat.hud, L = MASS.lines
     if (this.withdrawing && from===1) {
       this.withdrawing=false
@@ -691,7 +700,7 @@ export class Game {
       this.withdrawing=true
       this.mass.waiting+=this.horde.transferQueue()
       if(this.mgs.manned)this.dismount()
-      this.audio.play('whistle',{volume:1})
+      this.audio.play('whistle',{volume:.42})
       this.atmo.launchFlare(6)
       this.combat.puffs.burst(new THREE.Vector3(2,.4,-2),new THREE.Vector3(0,1,0),{count:16,speed:2,spread:1.4,size:[.6,2],life:4,alpha:.35,color:0x675850,drag:1,grav:0})
       hud.banner('FALL BACK TO TRENCH 2!',this.input.touch?'Pull stick down to follow the squad':'Hold S to follow the duckboards · Cover the squad',4)
@@ -719,6 +728,7 @@ export class Game {
     const n = this.startWave, kit = Math.max(n, MASS_SWARM.kitWave)
     this.horde.wave = n - 1
     this.ui.classList.add('swarm')
+    this.post.tune = {...this.post.tune, aoMedium:false, grain:.017, grade:.43, contrast:.3, bloom:.62, vignette:.24}
     firingSteps(this.stage.scene,this.map)
     this.squad.onVolley=(m,t)=>this.mass?.volley(m,t)
     for(const [i,s] of this.squad.men.entries()){
@@ -731,7 +741,7 @@ export class Game {
     const probe = nightProbe()
     this.stage.scene.environment = this.combat.vm.scene.environment = probe
     this.combat.vm.scene.environmentIntensity = .72
-    const amber = new THREE.DirectionalLight(0xff9a52, 1.6)
+    const amber = new THREE.DirectionalLight(0xffaf6d, 1.6)
     amber.position.set(3,1,0)
     this.combat.vm.scene.add(amber)
     const tick = this.tickPost
@@ -750,7 +760,7 @@ export class Game {
       u.uCloudShade.value.setHex(0x122032)
       u.uFog.value.copy(this.fogBase)
       u.uBurn.value.y = 0.064
-      this.stage.hemi.color.setHex(0x90acca)
+      this.stage.hemi.color.setHex(0x9bbadc)
       this.look.patrolMud(this.map.mats.mud)
     }
     this.gates.openAll()
@@ -778,7 +788,7 @@ export class Game {
     this.horde.mass = this.massSwarm
     this.combat.vm.issue('mg', this.massSwarm ? SWARM_HMG : null)
     { const t = this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high'
-      this.horde.maxAlive = this.massSwarm ? Math.min(this.input.touch ? 14 : 26, MASS_SWARM.maxAlive[t]) : WAVES.maxAlive[t] }
+      this.horde.maxAlive = this.massSwarm ? Math.min(this.input.touch ? 12 : t === 'high' ? 26 : 16, MASS_SWARM.maxAlive[t]) : WAVES.maxAlive[t] }
     for (const g of this.swarmGuns) g.root.visible = this.massSwarm
     this.startWave = mode === 'hold' ? Math.max(1, Math.floor(startWave)) : 1
     if (mode === 'hold') this.state.go(this.horde.inBreak ? 'break' : 'playing')
@@ -1525,6 +1535,7 @@ export class Game {
       shell: (at) => { const d = at.distanceTo(this.stage.camera.position); this.sound.strike(at, Math.max(0.3, 1 - d / 70), d, (k) => { this.player.shake(k); this.squad.blast(k) }) },
       moan: (at,runner) => this.audio.play(runner?'screech':'groan',{at,ref:12,volume:.84,group:'voice',rate:.82+Math.random()*.23,reverb:.12}),
       shot: (at, mg) => {
+        if (this.withdrawing && this.time-this.orderAt<1.7) return
         const close = at.distanceToSquared(this.player.pos) < 100
         this.audio.play(mg ? 'mg' : 'rifle', {at,ref:close?7:21,volume:close?.73:.36,group:close?'effects':'ambience',reverb:.32})
         if (close && this.time > this.bulletAt) {
@@ -1728,7 +1739,7 @@ export class Game {
         this.start(mode, resume, wave, true)
         const vm = this.combat.vm
         await Promise.all([
-          this.horde.warm(Math.round(this.horde.maxAlive * .8)),
+          this.horde.warm(this.horde.maxAlive),
           warmShaders(st.renderer, battle.root, st.camera, st.scene),
           warmShaders(st.renderer, vm.scene, vm.camera, vm.scene),
         ])
@@ -2153,7 +2164,7 @@ export class Game {
     cb.hud.tick(dt, this.hp)
     if (this.state.mode === 'hold') cb.hud.setWave(this.horde.wave, this.horde.left + (this.massSwarm && this.mass ? this.mass.remaining() : 0), this.horde.inBreak ? this.horde.breakT : null)
     // the fog creeps in as the waves go on
-    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : this.massSwarm ? .044 : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
+    ;(this.stage.scene.fog as THREE.FogExp2).density = this.fogOff ? 0.0008 : (settings.daylight ? DAY_FOG : this.massSwarm ? .038 : 0.011) + this.horde.gloom * 0.01 + RUIN.dark.fog * this.ruin.darkness // a little thinner than before: the field is bigger; very dark in the ruin (Step 25)
     this.look.update(dt) // graphics pass: sky clock, far guns, wet
     { const k = (1 - RUIN.dark.sky * this.ruin.darkness) * (1 + this.look.fieldFlash); this.stage.hemi.intensity = this.skyBase.hemi * k; this.stage.sun.intensity = this.skyBase.sun * k; this.stage.scene.environmentIntensity = this.skyBase.env * k }
     this.dawn(dt)

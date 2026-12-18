@@ -19,19 +19,21 @@ export interface CrowdAtlas { texture: THREE.Texture; size: THREE.Vector2; views
 
 /** How a body is posed for its cards (default: the zombie walk). `pose` runs after the clip at each walk phase p
  *  (0..CROWD.phases-1) for variant vi; it may hang things (a rifle) on c.root, taken off after the bake. */
-export interface BakeOpts { phases?: number; clip?: string; sprintVariant?: number; pose?: (body: Body, p: number, vi: number, c: Character) => void; light?: number }
+export interface BakeOpts { phases?: number; clip?: string; falling?: boolean; sprintVariant?: number; pose?: (body: Body, p: number, vi: number, c: Character) => void; light?: number }
 
 /** Bake every variant (posed in its walk at CROWD.phases points) from `views` angles into one atlas. */
 export function bakeCrowd(t: Tracker, r: THREE.WebGLRenderer, bodies: Character[], views = 8, o: BakeOpts = {}): CrowdAtlas {
-  const [cw, ch] = CROWD_LOOK.cell
+  const [cw, ch] = o.falling ? [192, 96] : CROWD_LOOK.cell
   const phases = o.phases ?? CROWD.phases, rows = bodies.length * phases
-  const target = t.track(new THREE.WebGLRenderTarget(cw * views, ch * rows, { samples: 4 }))
+  const target = t.track(new THREE.WebGLRenderTarget(cw * views, ch * rows, { samples: o.falling ? 0 : 4 }))
   target.texture.colorSpace = THREE.SRGBColorSpace
   target.texture.generateMipmaps = false
   target.texture.minFilter = target.texture.magFilter = THREE.LinearFilter
   const h = 2.05, w = h * cw / ch
   const cam = new THREE.OrthographicCamera(-w / 2, w / 2, h, 0, -10, 10)
   cam.position.set(0, 0, 5)
+  // A slightly elevated view keeps a prone body readable behind the parapet.
+  if (o.falling) { cam.position.y = .7; cam.lookAt(0, 0, 0) }
   const scene = new THREE.Scene()
   scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x3a3530, 1.6 * (o.light ?? 1)))
   const key = new THREE.DirectionalLight(0xffffff, 2.4)
@@ -59,14 +61,14 @@ export function bakeCrowd(t: Tracker, r: THREE.WebGLRenderer, bodies: Character[
     const extras = c.root.children.slice()
     const dur = a.getClip().duration
     for (let p = 0; p < phases; p++) {
-      a.time = (p / phases) * dur
+      a.time = (o.falling ? .999 * p / (phases - 1) : p / phases) * dur
       body.update(0)
       if (o.pose) o.pose(body, p, vi, c)
       else if (o.sprintVariant !== undefined) {
         const runner = vi === o.sprintVariant
         const stride = Math.sin(2 * Math.PI * p / phases)
         shamble(body, stride + vi, .24 + vi * .17, runner ? .24 : .77 + stride * .17)
-      } else shamble(body, p * 0.4, 0.3 + vi * 0.08)
+      } else if (!o.falling) shamble(body, p * 0.4, 0.3 + vi * 0.08)
       for (let k = 0; k < views; k++) {
         c.root.rotation.y = k * 2 * Math.PI / views
         c.root.updateMatrixWorld(true)
@@ -128,7 +130,7 @@ export class FarCrowd {
           gcF.y = 0.0; gcF = normalize(gcF);
           vec3 gcR = vec3(gcT.z, 0.0, -gcT.x);
           float gcPh = fract(gcTime * ${CROWD_LOOK.stepRate.toFixed(3)} * aCrowd.w + aCrowd.y);
-          float gcBob = abs(sin(gcPh * 6.2831853)) * ${CROWD_LOOK.bob.toFixed(3)};
+          float gcBob = step(0.0, aCrowd.w) * abs(sin(gcPh * 6.2831853)) * ${CROWD_LOOK.bob.toFixed(3)};
           vec3 gcW = gcC + (gcR * position.x * gcSize.x + vec3(0.0, position.y * gcSize.y + gcBob, 0.0)) * gcScale;
           float gcA = atan(gcF.x * gcT.z - gcF.z * gcT.x, dot(gcF, gcT));
           float gcK = mod(floor(gcA / 6.2831853 * gcViews + 0.5) + gcViews, gcViews);

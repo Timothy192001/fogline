@@ -170,4 +170,4 @@ Holdfast (`?mode=holdfast`) adds no downloaded art or sound files:
 
 ## Massive Swarm squad orders
 
-The six original squad orders in `public/audio/order_*.mp3` use synthetic speech generated offline with Piper (en_US-ryan-medium) and processed with FFmpeg. Only the rendered audio is bundled.
+The six original squad orders in `public/audio/order_*.mp3` use synthetic speech generated offline with Piper (en_US-ryan-medium) with pitch and timing shaped in Praat via Parselmouth, then processed with FFmpeg. Only the rendered audio is bundled.
