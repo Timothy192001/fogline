@@ -28,7 +28,7 @@ function digit(points:Point[],up:Point,radius:number,move:Point,thumb:boolean){
         positions.push(p.x,p.y,p.z)
         if(amount)continue
         uv.push(u,t)
-        const ao=(.67+.40*crown)*(1-.25*fold-.34*bulge(.04,.2)+.19*ridge)
+        const ao=(.72+.35*crown)*(1-.25*fold-.34*bulge(.04,.2)+.19*ridge)
         shade.push(ao,ao,ao)
         const n=j*(sides+1)+k
         if(j<rings && k<sides) indices.push(n,n+1,n+sides+1,n+1,n+sides+2,n+sides+1)
@@ -106,7 +106,7 @@ export function fingers(hand:T.Group,left:boolean,hide:T.MeshStandardMaterial){
     finger('index',[[34,-62,119],[30,-51,80],[7,-54,55],[-19,-57,69]],[0,1,0],10.6,[0,0,6])
     for(let i=0;i<3;i++){
       const y=-81-i*18
-      finger('grip'+i,[[33,y+1,125+i*3],[24-i*2,y-3,86+i*2],[-14-i,y-1,79+i*3],[-29,y+7,122-i*7]],[0,1,0],12.6-i*.65,[0,0,0])
+      finger('grip'+i,[[34,y+3,126+i*2],[28-i*2,y-2,88+i*3],[-9-i*3,y-3,76+i*4],[-30,y+6,122-i*7]],[0,1,0],12.6-i*.65,[0,0,0])
     }
     finger('thumb',[[19,-93,154],[-11,-74,149],[-31,-61,132],[-32,-55,97]],[0,1,0],17,[-4,1,0])
   }

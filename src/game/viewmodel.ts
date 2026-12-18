@@ -971,7 +971,7 @@ export class ViewModel {
     const hip = this.v.fromArray(HOLD[id].hip)
     const sights = this.v2.set(0, -model.sightY, HOLD[id].sightZ)
     if (this.belt && id === 'mg') {
-      hip.set(0.112, -0.078, -0.504)
+      hip.set(0.096, -0.067, -0.528)
       sights.z = -0.235
     }
     const a = this.adsK

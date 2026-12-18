@@ -185,20 +185,45 @@ export function patrolKit(m:GunModel){
   for(const x of [-21,21])tube(steel,x,0,184,7,6,7,6)
   tube(black,0,0,184,14,3)
   ring(steel,[0,0,186],14,2)
-  flush(m.root)
-  for(let i=0;i<16;i++){
-    const x=-48-39*(1-Math.exp(-i*.73))+6*Math.sin(i*.42),y=-36-i*17
-    tube(brass,x,y,-19,7,64,8)
-    tube(brass,x,y,16,8,3)
-    tube(brass,x,y,18,3,1)
-    tube(black,x,y,11,7.6,2)
-    tube(brass,x,y,-49,5,7,7)
-    tube(steel,x,y,-38,8.2,3)
-    tube(copper,x,y,-63,1,24,6)
-    tube(steel,x,y,-23,8.5,22)
-    tube(steel,x,y,2,8.5,7)
-    if(i>1)box(steel,[x,y+8,-22],[8,8,10])
+  // Ejection-side inspection plate, recessed channel and fasteners.
+  box(steel,[36,2,10],[6,46,266],3)
+  box(black,[39,6,24],[1,12,193])
+  for(const sign of [-1,1]){
+    box(trim,[sign*37,33,10],[.8,1.1,279])
+    for(const y of [-14,17])box(trim,[sign*39.4,y,12],[.9,.85,251])
+    for(const z of [-110,132]){
+      add(trim,new T.CylinderGeometry(5,5,2,10).rotateZ(1.571),sign*40,0,z)
+      add(black,new T.BoxGeometry(1,1.4,8).rotateX(z),sign*41,0,z)
+    }
   }
+  flush(m.root)
+  // Profiles go from the projectile nose toward the head. Keep the extractor
+  // groove, rim and case shoulder in silhouette even without the detail maps.
+  const tarnished=brass.clone(), links=steel.clone()
+  tarnished.color.setHex(0x8b7142)
+  tarnished.roughness=.89
+  brass.color.setHex(0xc09d5e)
+  copper.color.setHex(0xa96549)
+  links.color.setHex(0x373736)
+  const beltX=(i:number)=>-48-39*(1-Math.exp(-i*.73))+6*Math.sin(i*.42)
+  for(let i=0;i<16;i++){
+    const x=beltX(i),y=-36-i*17
+    const shift=Math.sin(i*13.25)*1.45
+    function turn(mat:T.Material,profile:[number,number][]){
+      const g=new T.LatheGeometry(profile.map(([r,z])=>new T.Vector2(r,z)),10)
+      add(mat,g.rotateX(Math.PI/2).rotateY(.032*Math.sin(i*.73)),x,y,shift)
+    }
+    turn(i%3===1?tarnished:brass,[[5,-53],[5.3,-48],[7.1,-43],[7.85,10],[6.8,12],[6.8,13],[8,13],[8,16],[7.6,16.5],[0,16.5]])
+    turn(copper,[[0,-71],[1.1,-70],[3.55,-64],[4.8,-58],[4.85,-52]])
+    turn(links,[[7.15,-35],[8.05,-34],[8.2,-17],[7.6,-16]])
+    turn(links,[[7.75,-5],[8.5,-4],[8.5,3],[7.9,4]])
+    turn(tarnished,[[2.8,16.55],[2.45,17],[0,17]])
+    if(i){
+      const dx=beltX(i-1)-x
+      add(links,new T.BoxGeometry(11,Math.hypot(17,dx),11).rotateZ(-Math.atan2(dx,17)),x+dx*.5,y+8.5,-23)
+    }
+  }
+  box(links,[-51,-37,-23],[13,9,36])
   flush(pan)
   // Each grip follows its animation target, including the belt change.
   for(const left of [true,false]){
