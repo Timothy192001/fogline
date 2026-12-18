@@ -19,6 +19,12 @@ assert.ok(rank(0,true,0,()=>.07).speed>3)
 assert.ok(rank(0,true,0,()=>.76).speed<2)
 assert.ok(rank(0,false,18,()=>.25).runner)
 assert.ok(!rank(0,false,0,()=>.25).runner)
+for (const [index,line] of MASS.lines.entries()) {
+  for (const r of [0,.5,.999]) {
+    assert.ok(rank(index,false,0,()=>r).z <= line.z-39)
+    assert.ok(rank(index,true,0,()=>r).z <= line.z-26)
+  }
+}
 console.log('Fallback lane and escalating rank mix passed')
 
 for (const fps of [20,30,60]) {

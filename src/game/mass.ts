@@ -44,7 +44,7 @@ export const MASS_LOOK = {
 /** One of the real bodies, given to whichever man is near the camera. */
 interface NearBody { c: Character; body: Body; rifle: THREE.Object3D; man: Man | null; kick: number; aim: THREE.Vector3; sway: number; dead: boolean; flesh: number }
 
-type Dead = Member & { y: number; dying: number; yAt: number; spottedAt?: number }
+type Dead = Member & { y: number; dying: number; yAt: number; spottedAt?: number; entered?: number }
 type Man = Member & { y: number; line: number; alive: boolean; dying: number }
 
 export interface MassHooks {
@@ -65,6 +65,7 @@ export interface MassHooks {
   absorb: () => { x: number; z: number; heading: number }[]
   /** A shell landing (sound, light, earth), a distant shot (sound), dust and blood where one falls close by. */
   shell: (at: THREE.Vector3) => void
+  moan: (at: THREE.Vector3, runner: boolean) => void
   shot: (at: THREE.Vector3, mg: boolean) => void
   puff: (at: THREE.Vector3) => void
   /** The line `from` fell; `to` is the line to fall back to (-1: none left, the battle's lost). */
@@ -104,6 +105,9 @@ export class MassBattle {
   private menShots = 0
   private gunShots = new Map<MountedGun, number>()
   private shellT = 5
+  private moanT = 1.3
+  coverShots = 0
+  coverKills = 0
   private frame = 0
   private biteK = 0
   private bodies: NearBody[] = []
@@ -301,17 +305,20 @@ export class MassBattle {
   }
 
   // The returning squad covers the cut while the line guns engage the flanks.
-  cover(origin:THREE.Vector3){
-    let nearest:Dead|undefined, best=24*24
+  readonly cover = (origin:THREE.Vector3, aim:THREE.Vector3, pushing=false): boolean => {
+    let nearest:Dead|undefined, best=36*36
     for(const d of this.field){
-      if(d.dying>=0 || d.z>=origin.z || (d.spottedAt ?? 0)>this.elapsed)continue
+      if(d.dying>=0 || d.z>=origin.z || (d.spottedAt ?? 0)>this.elapsed + (pushing ? 2 : 0))continue
       const dist=(d.x-origin.x)**2+(d.z-origin.z)**2
       if(dist<best){nearest=d;best=dist}
     }
-    if(!nearest)return
+    if(!nearest)return false
+    aim.set(nearest.x,nearest.y+1,nearest.z).sub(origin).normalize()
+    this.coverShots++
     this.volley(origin,v2.set(nearest.x,nearest.y,nearest.z))
     this.h.shot(origin,false)
-    if(rnd()<.62)this.kill(nearest,false)
+    if(rnd()<(pushing ? .48 : .62)){this.kill(nearest,false);this.coverKills++}
+    return true
   }
 
   volley(origin:THREE.Vector3,target:THREE.Vector3){
@@ -340,10 +347,11 @@ export class MassBattle {
       // Keep them ahead of the player and to either side of the communication trench.
       const quiet = this.pressure.lull > 0
       const {x,z,speed,runner} = quiet
-        ? {x: rnd() < .5 ? -3-rnd()*5 : 9+rnd()*2, z: Math.min(P.z,L.z)-17-rnd()*6, speed: 1.2+rnd()*.65, runner:false}
+        ? {x: rnd() < .5 ? -3-rnd()*5 : 9+rnd()*2, z: Math.min(P.z,L.z)-32-rnd()*7, speed: 1.6+rnd()*.65, runner:false}
         : rank(this.active,opening && this.active===0,this.elapsed,rnd)
       const d = makeMember(x, z, x, L.z, speed, rnd) as Dead
-      if (quiet) d.spottedAt = this.elapsed + 3.5
+      if (this.elapsed > 0) d.entered = this.elapsed
+      if (quiet) d.spottedAt = this.elapsed + 6
       d.variant=runner?this.runnerRow:Math.floor(rnd()*Math.max(1,this.runnerRow))
       d.y = groundAt(x, z); d.yAt = 0; d.dying = -1
       this.field.push(d)
@@ -369,7 +377,9 @@ export class MassBattle {
       const dx = tx - d.x, dz = tz - d.z, dl = Math.hypot(dx, dz)
       if (!covered && pd2 < MASS.bite * MASS.bite) this.biteK += dt
       else if (dl > 0.05) {
-        const s = Math.min(dl, d.speed * dt)
+        // Longer strides in open ground, easing into the wire. Animation follows actual travel.
+        const stride = 1 + Math.min(1, Math.max(0,(dl-10)/14)) * (d.speed>3 ? .16 : .48)
+        const s = Math.min(dl, d.speed * stride * dt)
         const oldX=d.x, oldZ=d.z
         d.x += dx / dl * s; d.z += dz / dl * s
         if (d.z < 0) this.h.yard?.()?.slide(d,oldX,oldZ)
@@ -392,6 +402,18 @@ export class MassBattle {
       }
     }
     if (this.biteK > 0) { this.h.hurt(MASS.dps * Math.min(dt*1.6,this.biteK)); this.biteK = 0 }
+    // Sample a nearby voice from the actual formation, including on the reserve lines.
+    if ((this.moanT -= dt) <= 0) {
+      this.moanT = 1.45 + rnd()*1.3
+      const start = Math.floor(rnd()*this.field.length)
+      for (let i=0; i<Math.min(24,this.field.length); i++) {
+        const d = this.field[(start+i)%this.field.length]
+        if (d.dying < 0 && (d.x-P.x)**2 + (d.z-P.z)**2 < 42**2) {
+          this.h.moan(v1.set(d.x,d.y+1.45,d.z),d.speed>3)
+          break
+        }
+      }
+    }
     // ---- the line fires
     const menNow = this.menOn(this.active)
     this.menShots += menNow * dt / ((MASS.men.every[0] + MASS.men.every[1]) / 2)
@@ -586,7 +608,11 @@ export class MassBattle {
     // Dead cards take their phase directly from the distance moved after collision.
     // Keep distance culling separate from the simulation and hit tests.
     const eye=this.h.camera.position
-    for(const d of this.field) if(d.dying<0) d.card=(d.x-eye.x)**2+(d.z-eye.z)**2<3600?1:0
+    for (const d of this.field) if (d.dying < 0) {
+      const distanceSq = (d.x-eye.x)**2+(d.z-eye.z)**2
+      const fade = d.entered === undefined ? 1 : Math.min(1,(this.elapsed-d.entered)/1.6)
+      d.card = Math.max(0, Math.min(1, (3600-distanceSq)/1300, fade))
+    }
     for(const m of this.men) if((m.x-eye.x)**2+(m.z-eye.z)**2>3600)m.card=0
     this.deadCards!.flash.value = this.flashStrength
     this.deadCards!.sync(this.field, (_x, _z, m) => (m as Dead).y)

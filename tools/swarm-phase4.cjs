@@ -90,19 +90,25 @@ async function sample(browser, phone, url) {
   const counter = await page.evaluate(phone => {
     const g=fogline, m=g.mass
     const lull=advance(2100,()=>m.pressure.lull>0 || g.over)
-    const waiting=m.waiting
+    const waiting=m.waiting, shots=m.coverShots
     const target=g.stage.renderer.domElement
     const send=(type,y)=>target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,changedTouches:[new Touch({identifier:44,target,clientX:118,clientY:y})]}))
     if (phone) { send('touchstart',300); send('touchmove',225) }
     else g.input.holdKey('KeyW',true)
+    // The squad should pass through the cut before returning to their firing positions.
+    const moving=advance(180,()=>g.squad.men.some(s=>s.alive && s.pos.z>10 && s.pos.z<30))
+    const inCut=g.squad.men.some(s=>s.alive && s.pos.z>10 && s.pos.z<30)
     const front=advance(660,()=>m.active===0 || g.over)
+    const covering=m.coverShots-shots
     const held=advance(22,()=>false)
     if (phone) send('touchend',225)
     else g.input.holdKey('KeyW',false)
     const trickle=waiting-m.waiting
     const next=advance(1050,()=>m.pressure.surge>=2 || g.over)
-    return {lull,front,held,trickle,next,surge:m.pressure.surge}
+    const back=g.squad.men.filter(s=>s.alive && s.pos.z<1).length
+    return {lull,moving,inCut,covering,back,front,held,trickle,next,surge:m.pressure.surge}
   },phone)
+  assert.ok(counter.inCut && counter.moving.line===1 && counter.covering>0 && counter.back>0)
   assert.ok(counter.front.line===0 && counter.held.pos[2]<1 && counter.held.pos[1]>-.8)
   assert.ok(counter.trickle>0 && counter.trickle<35 && counter.surge===2 && counter.next.field>150 && !counter.next.over)
   const stats={front,breach,rear,counter}

@@ -167,3 +167,7 @@ Holdfast (`?mode=holdfast`) adds no downloaded art or sound files:
 
 ## Map pass 2 (Dec 15)
 `public/eras/modern/scans/fl_pass2.glb` (tools/terrain/kit2.py): barbed-wire coils, screw pickets, stakes, sandbag slumps and trench braces modelled in Blender. Textures are downscaled (256 px) copies of existing Poly Haven CC0 sets (hessian_230, dark_wooden_planks, bark_brown_02). No new downloads.
+
+## Massive Swarm squad orders
+
+The six original squad orders in `public/audio/order_*.mp3` use synthetic speech generated offline with Piper (en_US-ryan-medium) and processed with FFmpeg. Only the rendered audio is bundled.

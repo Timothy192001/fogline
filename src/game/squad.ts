@@ -60,6 +60,11 @@ class Soldier implements Defender {
   hp = SQUAD.hp
   alive = true
   target: Zombie | null = null
+  // A counterattack continues until this man reaches his own firing position.
+  advanceLine = -1
+  departAt = 0
+  covering = 0
+  readonly coverAim = new THREE.Vector3(0,0,-1)
   private aimDir = new THREE.Vector3(0, 0, -1)
   private wantDir = new THREE.Vector3(0, 0, -1)
   ammo = SQUAD.mag
@@ -133,6 +138,8 @@ class Soldier implements Defender {
       return
     }
     if (this.errand) { this.runErrand(dt); return }
+    this.covering = Math.max(0, this.covering - dt)
+    if (this.covering > 0) this.wantDir.copy(this.coverAim)
     if (this.post && !this.posted) { this.walkTo(this.post.at, dt, this.post.pace); return } // Step 76: going to his post
     // aim swings toward the wanted direction (not instantly)
     this.aimDir.lerp(this.wantDir, Math.min(1, dt * 3 * this.skill)).normalize()
@@ -171,9 +178,15 @@ class Soldier implements Defender {
     const step = Math.min(d, REVIVE.speed * pace * dt)
     if (d > 1e-4) { this.pos.x += (dx / d) * step; this.pos.z += (dz / d) * step; this.turnTo(Math.atan2(dx, dz), dt) }
     this.pos.y = groundAt(this.pos.x, this.pos.z)
-    this.body.play('Jog_Fwd_Loop', 0.2)
+    this.body.play('Jog_Fwd_Loop', 0.2, Math.min(1.4, pace))
     this.body.update(dt)
-    poseHands(this.body, dt, this.camDist, 'loose')
+    if (this.advanceLine >= 0 || this.post?.retiring) {
+      const firing = this.covering > 0
+      if (firing) this.aimDir.lerp(this.coverAim, Math.min(1, dt*18)).normalize()
+      else this.aimDir.set(Math.sin(this.c.root.rotation.y), -.32, Math.cos(this.c.root.rotation.y)).normalize()
+      rifleReady(this.body, this.aimDir, firing ? 1 : .67)
+      poseHands(this.body, dt, this.camDist, 'grip', 'trigger')
+    } else poseHands(this.body, dt, this.camDist, 'loose')
     this.placeRifle()
   }
 
@@ -336,7 +349,9 @@ export class Squad {
       s.update(dt, cam)
       if (s.alive) this.bite(s, dt)
       if (s.person && !s.alive && !s.mourned) { s.mourned = true; this.mourn(s) }
-      if (!s.alive || s.errand || (s.post && !s.posted)) continue
+      if (!s.alive || s.errand) continue
+      const moving = s.post && !s.posted
+      if (moving && s.advanceLine < 0) continue
       if (s.person && (s.nerveT -= dt) <= 0) { s.nerveT = 0.5; this.steady(s, zombies) }
       // thinking: far soldiers less often
       s.thinkT -= dt
@@ -351,7 +366,11 @@ export class Squad {
         continue
       }
       s.nextShot -= dt * this.fireMul * (this.ceased ? 0 : 1) * (s.post?.order === 'gun' ? ORDERS.gunRate : 1) // Step 76: cease fire; a man on a machine gun
-      if (s.target && s.target.alive && s.nextShot <= 0) this.fire(s)
+      if (s.target && s.target.alive && s.nextShot <= 0) {
+        s.coverAim.copy(s.target.pos).sub(s.pos).normalize()
+        s.covering = .38
+        this.fire(s)
+      }
     }
     // rifles follow the hands (hidden for the dead)
     const zero = new THREE.Matrix4().makeScale(0, 0, 0)
@@ -364,6 +383,24 @@ export class Squad {
       if (!z.alive) continue
       if (z.state === 'advance' && Math.abs(z.pos.z - T.wire[2]) < 0.6 && this.time - this.wireCalled > 25) { this.wireCalled = this.time; this.say('wire') }
       if (z.state === 'trench' && Math.random() < dt * 0.05) this.say('close')
+    }
+  }
+
+  // Share the soldier's ammunition, reload clock and muzzle effects with distant targets.
+  cover(s: Soldier, shoot: (origin:THREE.Vector3, dir:THREE.Vector3, pushing:boolean)=>boolean): void {
+    if (s.reloading>0 || s.nextShot>0 || s.errand || this.ceased || s.target?.alive) return
+    const muzzle = s.muzzle(this.v)
+    const pushing = s.advanceLine >= 0
+    s.nextShot = .25 + Math.random()*.15
+    if (!shoot(muzzle, s.coverAim, pushing)) return
+    s.setWant(s.coverAim)
+    s.covering = .42
+    s.nextShot = 1.6 + Math.random()*1.3
+    if (--s.ammo <= 0) s.reloading = SQUAD.reload
+    if (s.camDist < 14) {
+      this.light.position.copy(muzzle)
+      this.light.intensity = 19
+      this.puffs.burst(muzzle, s.coverAim, {count:2, speed:1.5, spread:.35, size:[.1,.55], life:.65, alpha:.15, color:0x81776b, drag:2, grav:0})
     }
   }
 

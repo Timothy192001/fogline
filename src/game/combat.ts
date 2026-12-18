@@ -113,7 +113,10 @@ export class Combat {
     }
     this.stats.shots++
     // gun sound with a long tail
-    if (def.sound) this.audio.play(def.sound, { volume: def.fx.volume, reverb: 0.35, group: 'effects', rate: def.pitch ?? 1 }) // mounted guns: soundscape.hmg()
+    if (def.sound) {
+      const heavy = this.crowd && def.id === 'mg' && !worldMuzzle
+      this.audio.play(heavy ? 'hmg' : def.sound, { volume: def.fx.volume, reverb: 0.35, group: 'effects', rate: heavy ? .97 + Math.random()*.06 : def.pitch ?? 1 })
+    } // mounted guns: soundscape.hmg()
     // camera kick
     const belt = this.crowd && !worldMuzzle && def.id === 'mg'
     const kick = def.kick * (this.player.aiming ? (belt ? .55 : .75) : 1) * this.vm.kickMul // Steady Hand (Step 29) kicks less

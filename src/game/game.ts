@@ -520,6 +520,12 @@ export class Game {
   private advancing=false
   private nextSwarmHit = 0
   private massWave = 0
+  private orderAt = -10
+  private bulletAt = 0
+  private order(name: 'hold'|'back'|'advance'|'secure'|'push'): void {
+    if (this.time - this.orderAt < 1.8) return
+    if (this.audio.play('order_'+name,{volume:1.05,group:'voice',reverb:.13})) this.orderAt = this.time
+  }
   /** Each line's guns (MASS.lines), built hidden at load so they're in the emplacements; line 0 has the fire trench's. */
   private massGuns: MountedGun[][] = []
   private massHooks: MassHooks | null = null
@@ -590,12 +596,7 @@ export class Game {
         this.advancing = false
         this.stopAtFront = true
         this.combat.vm.resupply()
-        if (target === 0) {
-          for (const s of this.squad.men) {
-            s.post = null
-            s.pos.copy(s.home)
-          }
-        }
+        this.order('secure')
         this.combat.hud.banner('Trench ' + (target + 1) + ' retaken', 'Guns back in action · Ammunition replenished', 2.4)
       }
     }
@@ -604,22 +605,31 @@ export class Game {
     // a fallen line's guns and men are gone (and not drawn)
     this.massGuns.forEach((gs, i) => { for (const g of gs) g.root.visible = i >= m.active || g === this.mgs.manned })
     for (const [i,s] of this.squad.men.entries()) {
-      s.c.root.visible=m.active<2 && s.alive && (m.active===0 || s.pos.distanceToSquared(this.player.pos)>1)
-      if(!s.alive || m.active!==1)continue
-      if(s.pos.z<39){
-        const [x,z]=returnTarget(s.pos.x,s.pos.z)
-        s.post??={at:new THREE.Vector3(),order:'hold',pace:1.09,retiring:true}
-        s.post.at.set(x,0,z)
-      }else{
-        s.pos.y=PUSH.step
-        if(s.post?.retiring)s.body.play('Idle_Loop',.2)
-        s.post=null
-        const x=2+(i%2?1:-1)*(1.04+Math.floor(i/2)*1.8)
-        s.pos.x+=THREE.MathUtils.clamp(x-s.pos.x,-dt*3,dt*3)
-        s.pos.z=39.08
-        if(s.nextShot<=0){
-          m.cover(s.muzzle(new THREE.Vector3()))
-          s.nextShot=1.6+Math.random()*1.3
+      s.c.root.visible = s.alive && s.pos.distanceToSquared(p) > .64
+      if (!s.alive || s.errand) continue
+      const slot = 2 + (i%2 ? 1 : -1)*(1.04+Math.floor(i/2)*1.8)
+      const advancing = s.advanceLine >= 0 && this.time >= s.departAt
+      if (advancing || m.active > 0) {
+        const goal = advancing ? s.advanceLine : m.active
+        const line = MASS.lines[goal]
+        const x = goal === 0 ? s.home.x : slot
+        const z = goal === 0 ? s.home.z : goal === 1 ? 39.39 : line.stand
+        if (Math.hypot(x-s.pos.x, z-s.pos.z) > .13) {
+          let tx=x, tz=z
+          if (goal === 0 && s.pos.z >= .72) [tx,tz] = advanceTarget(s.pos.x,s.pos.z)
+          else if (goal > 0 && s.pos.z < 39) [tx,tz] = returnTarget(s.pos.x,s.pos.z)
+          s.post ??= {at:new THREE.Vector3(),order:'hold',pace:1,retiring:true}
+          s.post.at.set(tx,0,tz)
+          s.post.retiring = true
+          s.post.pace = advancing ? 1.39 - (i%3)*.045 : 1.09
+          // Cover the mouth of the cut. Its timber walls block fire around the turns.
+          if (advancing && (s.pos.z>38.8 || s.pos.z<1.2)) this.squad.cover(s,m.cover)
+        } else {
+          if (s.post?.retiring) s.body.play('Idle_Loop',.2)
+          s.post=null
+          s.pos.y=goal===0?s.home.y:goal===1?PUSH.step:groundAt(x,z)
+          if (advancing && m.active===goal) s.advanceLine=-1
+          this.squad.cover(s,m.cover)
         }
       }
     }
@@ -630,11 +640,13 @@ export class Game {
       if(!this.downed)this.hp=Math.max(this.hp,65)
       this.combat.hud.banner('Trench 2 secured','Ammo replenished · Face north and hold the step',3)
     }
+    if (h.inBreak) return
     const before = m.pressure.lull
     m.update(dt)
     if (!before && m.pressure.lull && !this.withdrawing) {
       this.combat.hud.banner('The swarm is thinning', m.active ? 'Hold here or push north to reclaim ground' : 'Reload and cover the wire', 2.6)
-    } else if (before && !m.pressure.lull) {
+    } else if (before && !m.pressure.lull && m.waiting > 0) {
+      this.order('push')
       this.audio.play('whistle', {volume:.7})
       this.combat.hud.banner('Incoming swarm', 'Push ' + m.pressure.surge + ' · Defend the line', 2.2)
     }
@@ -660,6 +672,8 @@ export class Game {
   /** The great push: a line has fallen. Back to the next (you're moved there), or the battle's lost. */
   private massFell(from: number, to: number): void {
     this.advancing = this.stopAtFront = false
+    for (const s of this.squad.men) { s.advanceLine=-1; s.post=null; s.target=null }
+    if (to>=0) this.order('back')
     const hud = this.combat.hud, L = MASS.lines
     if (this.withdrawing && from===1) {
       this.withdrawing=false
@@ -1509,7 +1523,15 @@ export class Game {
       admit: (x, z, runner) => this.horde.admit(x, z, undefined, runner),
       absorb: () => this.horde.absorb(),
       shell: (at) => { const d = at.distanceTo(this.stage.camera.position); this.sound.strike(at, Math.max(0.3, 1 - d / 70), d, (k) => { this.player.shake(k); this.squad.blast(k) }) },
-      shot: (at, mg) => this.audio.play(mg ? 'mg' : 'rifle', { at, ref: 25, volume: 0.4, group: 'ambience', reverb: 0.4 }),
+      moan: (at,runner) => this.audio.play(runner?'screech':'groan',{at,ref:12,volume:.84,group:'voice',rate:.82+Math.random()*.23,reverb:.12}),
+      shot: (at, mg) => {
+        const close = at.distanceToSquared(this.player.pos) < 100
+        this.audio.play(mg ? 'mg' : 'rifle', {at,ref:close?7:21,volume:close?.73:.36,group:close?'effects':'ambience',reverb:.32})
+        if (close && this.time > this.bulletAt) {
+          this.bulletAt = this.time + 2.5 + Math.random()*3
+          this.audio.play('ricochet',{at,ref:5,volume:.28,rate:.93+Math.random()*.25})
+        }
+      },
       puff: (at) => this.combat.puffs.burst(at, new THREE.Vector3(0, 1, 0), { count: 3, speed: 1.5, spread: 0.8, size: [0.08, 0.5], life: 0.9, alpha: 0.4, color: 0x5a1c14, drag: 3, grav: -2 }),
       fell: (from, to) => this.massFell(from, to),
     }
@@ -1644,7 +1666,7 @@ export class Game {
 
     this.sound = new Soundscape(this.audio, this.stage.scene) // Sound chat: the scene, for the shell flashes
     this.squad = new Squad(st.scene, this.audio, this.combat.puffs, this.combat.gore)
-    this.squad.onCallout = (c) => { this.combat.hud.callout(c.who, c.text); this.sound.shout(c.who) }
+    this.squad.onCallout = (c) => { this.combat.hud.callout(c.who, c.text); if (!this.massSwarm || this.time-this.orderAt>2.2) this.sound.shout(c.who) }
     this.sound.men = this.squad.men
     this.squad.lanterns = this.map.lanterns
     this.squad.onTurn = (at, name) => { this.horde.rise('shambler', at.x, at.z); bus.emit('manTurned', { name }) } // Step 78
@@ -1692,12 +1714,13 @@ export class Game {
         panel.style.setProperty('--loaded', String(progress))
         await paint()
       }
-      const minimum = new Promise(resolve => setTimeout(resolve, 2800))
+      const minimum = new Promise(resolve => setTimeout(resolve, 5600))
       try {
         await paint()
         await step('Assembling the squad', .15)
         const [{ MassBattle }] = await Promise.all([import('./mass.ts'), ...actors()])
         await step('Movement in the fog', .46)
+        this.audio.play('order_contact',{group:'voice',volume:.94})
         const battle = new MassBattle(this.massHooks!, this.massGuns)
         this.mass = battle
         await battle.load()
@@ -1709,6 +1732,14 @@ export class Game {
           warmShaders(st.renderer, battle.root, st.camera, st.scene),
           warmShaders(st.renderer, vm.scene, vm.camera, vm.scene),
         ])
+        await step('Deploying the first rank', .87)
+        // Fill and upload the opening formation at zero simulation time. The wave clock
+        // starts later, so the opening cannot spend the same quota twice.
+        this.massWave = wave
+        battle.startWave(wave)
+        this.player.applyCamera(st.camera, st.camera.fov)
+        battle.update(0)
+        this.squad.update(0,st.camera,[])
         await step('Stand by', .94)
         // Populate GPU buffers and the night environment before the first playable frame.
         this.player.applyCamera(st.camera, st.camera.fov)
@@ -1719,6 +1750,7 @@ export class Game {
         this.clock.getDelta()
         this.staging = false
         panel.remove()
+        this.order('hold')
       } catch (error) {
         console.error('Swarm preparation failed', error)
         panel.querySelector('section')!.innerHTML = '<p>Could not prepare the battlefield.</p><button>Retry</button>'
@@ -1967,6 +1999,15 @@ export class Game {
       if (this.stopAtStep || this.stopAtFront) { c.moveY = 0; c.sprint = false }
       else if (battle && battle.active > 0 && !this.withdrawing && forward && !this.downed &&
           (this.advancing || battle.pressure.lull > 0 || this.horde.inBreak)) {
+        if (!this.advancing) {
+          this.order('advance')
+          let rank = 0
+          for (const s of this.squad.men) if (s.alive) {
+            s.advanceLine = battle.active - 1
+            s.departAt = this.time + rank++ * .32
+            s.nextShot = Math.min(s.nextShot,.12 + Math.random()*.28)
+          }
+        }
         this.advancing = true
         const p = this.player.pos, line = MASS.lines[battle.active]
         const [x,z] = battle.active === 1 ? advanceTarget(p.x,p.z) : [2,MASS.lines[battle.active-1].stand]

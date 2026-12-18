@@ -116,7 +116,7 @@ export function rank(line:number,opening:boolean,age:number,random:()=>number){
   const runner=random()<Math.min(.38,.12+age*.008)
   const width=opening?19:line===0?54:28
   const x=(random()*2-1)*width
-  const z=opening?-10-random()*21:line===0?-29-random()*28:MASS.lines[line].z-23-random()*16
+  const z=MASS.lines[line].z-(opening?26:39)-random()*(opening?14:19)
   return {x,z,speed:runner?3.65+random()*1.12:1.15+random()*.83,runner}
 }
 

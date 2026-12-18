@@ -870,6 +870,8 @@ export const SFX: Record<string, Maker> = {
  * All mono MP3 (plays on every phone, old iPhones included). Sources: CREDITS.md, "Real sound recordings".
  */
 export const RECORDED: Record<string, { n: number; gain?: number; wait?: number }> = {
+  order_hold: { n: 1 }, order_back: { n: 1 }, order_advance: { n: 1 },
+  order_contact: { n: 1 }, order_secure: { n: 1 }, order_push: { n: 1 },
   rifle: { n: 5 },
   rifle_far: { n: 5 },
   pistol: { n: 3 },

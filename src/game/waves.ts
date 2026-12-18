@@ -366,11 +366,11 @@ export class Horde {
     this.queue = q
     this.called.length = 0
     this.left = q.length
-    // Start four of the scheduled dead between the wire runs. No extra kills or pay.
+    // First four silhouettes enter down the two open lanes from the fog.
     if (this.mass && n === 1) {
-      for (const [x, z] of [[-3.1, -6.6], [-2.9, -10.4], [-1.35, -9.4], [-4.4, -13.8]]) {
+      for (const [x, z] of [[-3.1, -33], [-2.9, -36], [1.35, -38], [2.2, -40]]) {
         const i = q.indexOf('shambler')
-        if (i < 0 || !this.admit(x, z, z === -6.6 ? 'zombie_ww_a' : undefined)) break
+        if (i < 0 || !this.admit(x, z, z === -33 ? 'zombie_ww_a' : undefined)) break
         q.splice(i, 1)
         this.left--
       }
@@ -415,7 +415,7 @@ export class Horde {
       const from = massFrom(Math.random(), !!this.limits?.isOpen('support'))
       if (from === 'flank') {
         // enter opposite the two gaps in the yard perimeter
-        const side = Math.random() < 0.5 ? -1 : 1, fx = side * (15 + Math.random() * 6)
+        const side = Math.random() < 0.5 ? -1 : 1, fx = side * (39 + Math.random() * 10)
         this.put(z, fx, -14.65 + Math.random() * 3, -side * Math.PI / 2)
         return
       }
@@ -426,7 +426,7 @@ export class Horde {
       }
     }
     // someone's holed up in the ruined farm: most come out of the fog all round it instead
-    if (this.ruinHot && Math.random() < RUIN.aroundShare) {
+    if (!this.mass && this.ruinHot && Math.random() < RUIN.aroundShare) {
       const [rx, rz] = aroundRuin(Math.random(), Math.random())
       this.put(z, rx, rz, Math.atan2((RUIN.x0 + RUIN.x1) / 2 - rx, (RUIN.z0 + RUIN.z1) / 2 - rz))
       return
@@ -440,7 +440,7 @@ export class Horde {
     // packs (Step 48): join the pack coming out of the fog, in its place behind the leader, while there's room
     const pk = this.spawning
     const lead = pk && pk.left > 0 ? this.leaderOf(pk) : null
-    if (pk && lead && lead.state === 'advance' && lead.pos.z < T.front - 20) {
+    if (pk && lead && lead.state === 'advance' && lead.pos.z < T.front - (this.mass ? 38 : 20)) {
       const [sx, sz] = slotAt(pk.members.length, lead.pos.x, lead.pos.z, lead.heading)
       this.put(z, THREE.MathUtils.clamp(sx, T.x0 + 2, T.x1 - 2), sz, lead.heading)
       pk.members.push(z); pk.left--; z.pack = pk
