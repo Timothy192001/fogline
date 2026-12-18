@@ -1,0 +1,39 @@
+# Fogline · The firing step after rain
+
+The target image is the instant a rifleman is grabbed three metres beyond the sandbags. In landscape on a phone you should see which arm has him, where to aim, and the fire reflected in the wet receiver below. Keep the storm sky cold, the living in warm khaki, the dead in faded slate and earth. Give the brightest small highlights to faces and moving metal.
+
+## Production order
+
+1. **Establish a repeatable comparison.** Use the 844 × 390 trench test and a live grapple, both with the HUD. Capture the front rank, first hit, settled bodies and fallback order. Save a daylight check too. Compare at actual phone size before zooming in.
+2. **Break up the repeating ranks.** Use the existing helmet, torn chest and missing sleeve variants in the middle distance. Share the actor budget, vary wool dye, and anchor the sky and warm side light in world space. Keep one mesh set on Low. Check that the same variant survives a hit, turn and fall. Keep the fallback order above the sightline.
+3. **Finish one face and one ally first.** Work on the close mesh at 2–5 m. Sculpt brow, cheek planes, lip and jaw, bake detail into existing normal maps, then paint thin, irregular colour layers around sockets, lips and ears. Use roughness to separate wet eyes, dry skin and rain-soaked cloth. Recheck at 8 m, then carry the distinguishing shapes and values through the lower-detail meshes and distant sprites. Check for sudden colour changes when the full actor takes over.
+4. **Give bodies weight.** Author a knee-first fall and a lateral collapse alongside the current backwards fall. Vary which shoulder leads. Match the hand to the victim's upper arm, follow the chest as the victim drops and release immediately on a rescue. Test from both sides of the barricade. Make the silhouette of a fallen body match when the game switches to a cheaper representation.
+5. **Light the whole trench together.** Match the close models, ranks, gun, gloves and sandbags to the same sky direction. Localize orange spill to the actual barrel and bunker positions. Keep cloth matte, expose rubbed steel on receiver corners and let brass catch short glints. Check that a muzzle flash reveals the attacker without hiding the sights. Keep the flare readable in daylight.
+6. **Verify on hardware before release.** Repeat cold start, one dense push, rescue, retreat and recapture on desktop and a physical phone. Compare frame times and memory over a second push. Target a 33 ms frame budget on the test phone. Record the device and sustained results. Keep cold transfer below 20 MB. Reduce distant shading and variant batches first if frame times regress.
+
+## Technique references
+
+- [FlippedNormals · How to Paint Realistic Skin in Substance Painter](https://www.youtube.com/watch?v=jrDHqY96beY&t=244s) covers building subtle colour variation with thin layers and masks. Start with broad facial colour regions that survive a phone-sized image.
+- [Ryan King Art · Texture Bake High Poly Details to a Low Poly Mesh](https://www.youtube.com/watch?v=Zxl38NpPWdo&t=114s) demonstrates transferring sculpted detail to a UV-mapped low-poly model. Reserve actual geometry for features that change the silhouette.
+
+These are art production references. Fogline runs Three.js in the browser. Keep source sculpts offline and ship only optimized meshes and maps.
+
+## Phone-size comparison
+
+Same camera and terrain in a controlled two-rank test. The old fixture forced one model and one height. The new fixture cycles through the available models and heights to expose any missing animation batches. The live game chooses its own mix. Individual strides and lighting may differ between runs.
+
+**Earlier build**
+
+![Earlier controlled lineup](shots/astra-art-before.png)
+
+**First pass**
+
+![Three variant batches in the same scene](shots/astra-art-ranks.png)
+
+The shapes and uniforms now differ. The shoulder poses and final falls still repeat. The next close-up should also show the ally gripping a rifle. The isolated test freezes the squad before the weapons are posed, so use live gameplay to evaluate that grip.
+
+**Live retreat order in the browser test**
+
+![The withdrawal cue above the sightline](shots/astra-art-order.png)
+
+The order now leaves the sight clear. On the left two attackers overlap and a body intersects the bags. Add local spacing near the wire and test body contact with the parapet before spending more on small surface details.

@@ -510,3 +510,16 @@ body.pad-live #view { cursor: none; }
 @keyframes linePush { from { transform:scale(1.38) translate(-11%, -5%) } to { transform:scale(1.03) } }
 @keyframes flareGlow { 0%,33% { opacity:.45 } 37% { opacity:1 } 44% { opacity:.68 } 100% { opacity:.95 } }
 @keyframes liftSparks { 0% { opacity:0 } 25%,70% { opacity:1 } 100% { transform:translate(76px,-146px); opacity:0 } }
+
+/* Keep the retreat order above the sightline and temporarily use the compass slot. */
+#ui.swarm .banner.withdrawal {
+  top: max(48px, calc(env(safe-area-inset-top) + 40px));
+  width: min(72vw, 540px);
+  padding: 5px 0 7px;
+  background: linear-gradient(90deg, transparent, #100e0cce 24%, #100e0cce 76%, transparent);
+  color: #ffdb9b;
+}
+#ui.swarm .banner.withdrawal b { font: 800 clamp(15px, 2.5vw, 24px)/1.1 system-ui, sans-serif; letter-spacing: .06em; }
+#ui.swarm .banner.withdrawal span { margin-top: 2px; color: #fff5df; font-size: clamp(11px, 1.6vw, 14px); opacity: 1; }
+#ui.swarm:has(.withdrawal.on) .compass,
+#ui.swarm:has(.withdrawal.on) .objective { visibility: hidden; }

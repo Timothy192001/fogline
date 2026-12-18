@@ -55,9 +55,11 @@ async function sample(browser, phone, url) {
     const g=fogline,m=g.mass,st=g.stage,cam=st.camera,r=st.renderer
     g.player.pos.set(0,.25,-2.5);g.player.pitch=-.31;g.player.applyCamera(cam,68)
     m.field.length=10
-    m.field.forEach((d,i)=>Object.assign(d,{x:(i%5-2)*1.25,y:g.world.ground((i%5-2)*1.25,-6-Math.floor(i/5)*3),z:-6-Math.floor(i/5)*3,heading:0,scale:1,variant:0,dying:-1,entered:undefined}))
+    m.field.forEach((d,i)=>Object.assign(d,{x:(i%5-2)*1.25,y:g.world.ground((i%5-2)*1.25,-6-Math.floor(i/5)*3),z:-6-Math.floor(i/5)*3,heading:0,scale:.95+(i%5)*.025,variant:i%3,dying:-1,entered:undefined}))
     window.picture=dt=>{
       m.draw(dt)
+      const sizes=m.infantry.batches.map(parts=>parts[0].mesh.count)
+      if(sizes.join()!=='4,3,3')throw Error('Unexpected rank sizes '+sizes)
       g.post.render(()=>r.render(st.scene,cam),0,()=>g.combat.vm.render(r,cam.aspect))
       return [m.infantry.count,m.fallen.length,m.fallenCards.mesh.count,m.deadCards.mesh.count]
     }

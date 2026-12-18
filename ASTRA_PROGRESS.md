@@ -1,5 +1,7 @@
 # Massive Swarm · Holding and retaking the line
 
+[Visual roadmap and phone comparisons](SWARM_ART_PLAN.md) · Medium and High now batch three existing WW2 meshes within the same total actor budget. Low keeps one. Phone-sized Chromium test reached surge two with 13,320,781 transfer bytes and no browser errors. Physical frame time remains unmeasured.
+
 Direct launch at [Fogline Massive Swarm](https://timothy192001.github.io/fogline/?swarm). The main menu for the other modes remains at the site root.
 
 - The animated loading scene uses original SVG artwork and CSS. It respects reduced motion, has a minimum duration of about six seconds, and waits for character pools, crowd atlases, shaders and a render of the opening formation before the first live frame. The illustrated title skips rendering the hidden 3D battlefield.

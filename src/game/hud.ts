@@ -234,6 +234,7 @@ export class Hud {
 
   banner(title: string, sub = '', secs = 3): void {
     this.bannerEl.innerHTML = `<b>${title}</b>${sub ? `<span>${sub}</span>` : ''}`
+    this.bannerEl.classList.toggle('withdrawal', title.startsWith('FALL BACK'))
     this.bannerEl.classList.add('on')
     this.bannerT = secs
   }

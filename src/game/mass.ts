@@ -169,8 +169,10 @@ export class MassBattle {
     const phases = r.capabilities.maxTextureSize >= 128 * 6 * dead.length ? 6 : 4
     this.deadCards = new FarCrowd(this.t, bakeCrowd(this.t, r, dead, 6, { phases, sprintVariant:this.runnerRow }), MASS.field[this.h.tier]+64)
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
-    await dead[0].detail.loaded
-    this.infantry = new SwarmInfantry(this.t,this.root,dead[0],{low:32,medium:54,high:108}[this.h.tier])
+    // Share one actor budget and one shadow draw across the available uniforms.
+    const ranks=dead.slice(0,this.h.tier==='low'?1:3)
+    await Promise.all(ranks.map(c=>c.detail.loaded))
+    this.infantry = new SwarmInfantry(this.t,this.root,ranks,{low:32,medium:54,high:108}[this.h.tier])
     // One extra draw, sharing the actual infantry death animation across the battlefield.
     this.fallenCards = new FarCrowd(this.t, bakeCrowd(this.t,r,[dead[0]],6,
       {phases:10,clip:'Death01',falling:true}), 144)
