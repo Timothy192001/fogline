@@ -1171,6 +1171,10 @@ export class ViewModel {
       P.support.visible = showL
       P.support.position.copy(handL).sub(model.gripL)
       P.triggerHand.position.copy(handR).sub(model.gripR)
+      const release = Math.min(1, P.support.position.length() * 9)
+      for(const f of P.support.children) if(f instanceof THREE.Mesh && f.morphTargetInfluences) f.morphTargetInfluences[0] = release
+      const index = P.triggerHand.getObjectByName("index") as THREE.Mesh
+      index.morphTargetInfluences![0] = Math.max(0,1-this.flashT*11)
     }
     const wr = this.armR.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))
     const wl = this.armL.hand.localToWorld(new THREE.Vector3(0, -0.012, 0.05))

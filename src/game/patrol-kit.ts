@@ -1,3 +1,4 @@
+import {fingers} from './glove.ts'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -87,9 +88,9 @@ export function nightProbe(){
 }
 
 export function patrolKit(m:GunModel){
-  const steel=finish('steel',0x505156,.4,.83), leather=finish('hide',0x482f20,.59)
+  const steel=finish('steel',0x626366,.4,.83), leather=finish('hide',0x684a36,.54)
   const wool=finish('wool',0x534e40,.9), wood=finish('wood',0x613118,.48)
-  const trim=new T.MeshStandardMaterial({color:0x77736e,metalness:.85,roughness:.32})
+  const trim=new T.MeshStandardMaterial({color:0x696762,metalness:.85,roughness:.32})
   const black=new T.MeshStandardMaterial({color:0x100f0e})
   const brass=steel.clone(), copper=steel.clone()
   brass.color.setHex(0x886132)
@@ -131,7 +132,12 @@ export function patrolKit(m:GunModel){
   m.gripL.set(-.018,-.055,-.336)
   box(steel,[0,0,21],[72,82,326],8)
   box(steel,[0,38,18],[74,17,298],6)
-  box(steel,[0,-68,112],[39,106,46],7)
+  box(steel,[0,-87,112],[39,111,46],7)
+  box(wood,[-19,-92,113],[6,94,39],3)
+  for(const h of [-66,-127]){
+    add(trim,new T.CylinderGeometry(4,4,1.5,12).rotateZ(1.571),-22,h,116)
+    box(black,[-23,h,116],[1,1,6])
+  }
   box(steel,[0,-73,66],[11,7,61],2)
   box(steel,[0,-54,39],[10,38,7],2)
   box(black,[0,-51,72],[6,22,6],2)
@@ -143,6 +149,9 @@ export function patrolKit(m:GunModel){
     const z=-492+j*39
     box(black,[-33,6,z],[4,14,26],2)
     box(trim,[-34,-1,z],[1,1,23])
+  }
+  for(const z of [-488,-449,-410,-371,-332,-293,-254,-215]){
+    add(black,new RoundedBoxGeometry(18,5,27,1,2).rotateZ(.62),-20,26,z)
   }
   for(const z of [-604,135]){
     box(steel,[0,z<0?28:45,z],[16,z<0?54:12,16],2)
@@ -166,6 +175,11 @@ export function patrolKit(m:GunModel){
     add(trim,new T.BoxGeometry(.34,.28,2+i%11).rotateX(i*.42),-43,yy,z)
   }
   for(const y of [-26,10]) box(trim,[-42,y,18],[1,.7,265])
+  for(const z of [-95,-73,53,116]){
+    add(trim,new T.CylinderGeometry(5,5,2,14).rotateZ(1.571),-38,37,z)
+    add(black,new T.BoxGeometry(1.2,1.2,8).rotateX(z),-39,37,z)
+  }
+  for(let i=0;i<16;i++)box(trim,[-43.1,-19,43+i*4],[.5,i%4===0?6:3,.7])
   for(const x of [-21,21])tube(steel,x,0,184,7,6,7,6)
   tube(black,0,0,184,14,3)
   ring(steel,[0,0,186],14,2)
@@ -174,7 +188,10 @@ export function patrolKit(m:GunModel){
     const x=-48-39*(1-Math.exp(-i*.73))+6*Math.sin(i*.42),y=-36-i*17
     tube(brass,x,y,-19,7,64,8)
     tube(brass,x,y,16,8,3)
-    tube(trim,x,y,18,3,1)
+    tube(brass,x,y,18,3,1)
+    tube(black,x,y,11,7.6,2)
+    tube(brass,x,y,-49,5,7,7)
+    tube(steel,x,y,-38,8.2,3)
     tube(copper,x,y,-63,1,24,6)
     tube(steel,x,y,-23,8.5,22)
     tube(steel,x,y,2,8.5,7)
@@ -210,29 +227,17 @@ export function patrolKit(m:GunModel){
     for(const x of [-16,16])sleeve(trim,new T.BoxGeometry(4,34,5).translate(x,0,68).rotateY(left?1.22:-1.8),81)
     sleeve(trim,new T.BoxGeometry(4,28,5).translate(0,0,69).rotateY(left?1.22:-1.8),81)
     if(left){
-      pad(leather,[-14,-67,-329],[50,30,62])
-      pad(leather,[-38,-41,-332],[19,29,58],-.33)
-      pad(leather,[-40,-24,-363],[16,19,34],-.38)
-      for(let i=0;i<4;i++)pad(leather,[33,-43,-366+i*23],[16,38,13],.18)
-      for(let i=0;i<15;i++){
-        const a=i*.106-.76
-        box(wool,[-38-19*Math.cos(a),-41+18*Math.sin(a),-332+55*Math.sin(a)],[1.2,1.4,3])
-      }
+      pad(leather,[-17,-71,-332],[49,23,52])
+      pad(leather,[-40,-58,-320],[20,24,41],-.36)
     }else{
-      pad(leather,[26,-83,136],[41,44,40])
-      for(let i=0;i<4;i++)pad(leather,[-6,-55-i*19,106],[34,15,24],-.16)
-      pad(leather,[-24,-63,135],[21,22,46],.22)
-      for(let f=0;f<4;f++)for(let j=0;j<12;j++){
-        const a=j*.18-.98
-        box(wool,[-6-34*Math.cos(a),-57-f*19,106+24*Math.sin(a)],[1.2,1,2.6])
-      }
-      for(let j=0;j<12;j++){
-        const a=j*.16-.8
-        box(wool,[-24+20*Math.sin(a),-71,135+42*Math.cos(a)],[2,1,2])
-      }
+      pad(leather,[28,-93,133],[28,46,36],.28)
+      pad(leather,[5,-91,148],[33,42,25],.42)
+      pad(leather,[-14,-82,143],[19,31,21],.54)
+      pad(leather,[33,-92,110],[15,43,24])
     }
     const hand=m.parts[left?'support':'triggerHand']=new T.Group()
     flush(hand)
+    fingers(hand,left,leather)
     m.root.add(hand)
   }
 }
