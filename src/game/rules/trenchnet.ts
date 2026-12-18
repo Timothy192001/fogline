@@ -151,3 +151,18 @@ export function returnTarget(x:number,z:number){
   const to=NET.comm[index]
   return Math.hypot(x-to[0],z-to[1])<.29 ? NET.comm[index+1]??to : to
 }
+
+// Reverse the same centreline. Turn west inside the fire trench to reach its raised deck.
+export function advanceTarget(x:number,z:number) {
+  if (z > 38.8 && Math.abs(x-2) > .32) return [2,39.6]
+  if (z < .72) return [0,.35]
+  let best = Infinity, index = 0
+  for (let i=0; i<NET.comm.length-1; i++) {
+    const [a,b]=NET.comm[i], [c,d]=NET.comm[i+1]
+    const k=Math.max(0,Math.min(1,((x-a)*(c-a)+(z-b)*(d-b))/((c-a)**2+(d-b)**2)))
+    const dist=(a+k*(c-a)-x)**2+(b+k*(d-b)-z)**2
+    if (dist<best) {best=dist;index=i}
+  }
+  const to=NET.comm[index]
+  return Math.hypot(x-to[0],z-to[1])<.29 ? NET.comm[index-1]??to : to
+}

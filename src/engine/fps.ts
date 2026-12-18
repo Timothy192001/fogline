@@ -114,7 +114,7 @@ export class FpsPlayer {
     this.move.vx = this.move.vz = this.move.vy = 0
   }
 
-  update(dt: number, c: Controls): void {
+  update(dt: number, c: Controls, guided = false): void {
     this.yaw -= c.lookYaw
     this.pitch = THREE.MathUtils.clamp(this.pitch - c.lookPitch, FPS.pitchMin, FPS.pitchMax)
     if (this.vaultT >= 0) {
@@ -177,7 +177,7 @@ export class FpsPlayer {
     }
 
     // ladders: pushing forward at a ladder climbs it
-    const lad = ladderAt(this.world, this.pos.x, this.pos.z, this.pos.y)
+    const lad = !guided && ladderAt(this.world, this.pos.x, this.pos.z, this.pos.y)
     if (lad && my > 0.3 && !this.proning) {
       this.climbing = true
       this.pos.y += FPS.climb * dt

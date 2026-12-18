@@ -69,3 +69,14 @@ for (const hz of [30, 60]) {
   hold({})
   assert.ok(p.speed < 0.001)
 }
+
+// Following the trench guide must pass a ladder without climbing it.
+{
+  const world = { ...flat, ladders: [{x:0,z:0,r:.44,bottom:-1,top:2,exitX:-1,exitZ:0}] }
+  const p = new FpsPlayer(world)
+  p.spawn(0,0,0)
+  p.update(dt, pad({moveY:1}), true)
+  assert.ok(!p.climbing)
+  p.update(dt, pad({moveY:1}))
+  assert.ok(p.climbing)
+}

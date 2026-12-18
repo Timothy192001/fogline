@@ -130,3 +130,38 @@ export function crowdHead(height: number, lateralSq: number, scale: number): boo
 export function stridePhase(phase: number, metres: number, scale: number, runner: boolean): number {
   return (phase + metres / (scale * (runner ? 2.64 : 1.38))) % 1
 }
+
+// A numbered wave has a finite budget. Both surges and stragglers spend it.
+export const PRESSURE = { first: 1220, surge: 980, lull: 26, trickle: 1.25, thin: 24 }
+export class SwarmPressure {
+  lull = 0
+  surge = 1
+  quota = PRESSURE.first
+  private credit = PUSH.first
+  private clearing = 0
+  get thinning() { return this.quota === 0 && this.lull === 0 }
+
+  take(dt: number, rate: number, waiting: number, alive: number, room: number): number {
+    if (!waiting) { this.lull = 0; return 0 }
+    if (this.lull > 0) {
+      this.lull = Math.max(0, this.lull - dt)
+      if (!this.lull) {
+        this.surge++
+        this.quota = PRESSURE.surge
+        this.credit = PUSH.first
+        this.clearing = 0
+      }
+    } else if (this.thinning) {
+      this.clearing += dt
+      // Isolated walkers caught on wire shouldn't stall a counterattack forever.
+      if (alive > PRESSURE.thin && this.clearing < 32) return 0
+      this.lull = PRESSURE.lull
+      this.credit = 0
+    }
+    this.credit += dt * (this.lull ? PRESSURE.trickle : rate)
+    const count = Math.min(waiting, Math.max(0, room), Math.floor(this.credit), this.lull ? waiting : this.quota)
+    if (!this.lull) this.quota -= count
+    this.credit = Math.min(this.credit - count, 8)
+    return count
+  }
+}

@@ -87,7 +87,25 @@ async function sample(browser, phone, url) {
   },phone)
   console.log('rear',rear)
   await page.screenshot({path:'shots/astra-phase4-retreat-'+tag+'.png',timeout:90000})
-  const stats={front,breach,rear}
+  const counter = await page.evaluate(phone => {
+    const g=fogline, m=g.mass
+    const lull=advance(2100,()=>m.pressure.lull>0 || g.over)
+    const waiting=m.waiting
+    const target=g.stage.renderer.domElement
+    const send=(type,y)=>target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,changedTouches:[new Touch({identifier:44,target,clientX:118,clientY:y})]}))
+    if (phone) { send('touchstart',300); send('touchmove',225) }
+    else g.input.holdKey('KeyW',true)
+    const front=advance(660,()=>m.active===0 || g.over)
+    const held=advance(22,()=>false)
+    if (phone) send('touchend',225)
+    else g.input.holdKey('KeyW',false)
+    const trickle=waiting-m.waiting
+    const next=advance(1050,()=>m.pressure.surge>=2 || g.over)
+    return {lull,front,held,trickle,next,surge:m.pressure.surge}
+  },phone)
+  assert.ok(counter.front.line===0 && counter.held.pos[2]<1 && counter.held.pos[1]>-.8)
+  assert.ok(counter.trickle>0 && counter.trickle<35 && counter.surge===2 && counter.next.field>150 && !counter.next.over)
+  const stats={front,breach,rear,counter}
   const timing=await page.evaluate(()=>[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource')]
     .filter(e=>e.name.startsWith(location.origin)).map(e=>({file:e.name.slice(location.origin.length),bytes:e.encodedBodySize,transfer:e.transferSize})))
   const bytes=timing.reduce((sum,r)=>sum+r.bytes,0)

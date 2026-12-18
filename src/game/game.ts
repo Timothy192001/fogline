@@ -134,7 +134,7 @@ import { InvScreen, itemActs, type InvView } from './invscreen.ts'
 import { craft, craftList, pooled, RECIPES, type Facilities, type RecipeId } from './crafting.ts'
 import { DUMP, dropOff } from './rules/dump.ts'
 import {firingSteps} from './fallback.ts'
-import { NET, returnTarget } from './rules/trenchnet.ts'
+import { NET, returnTarget, advanceTarget } from './rules/trenchnet.ts'
 import { buildDump } from './dump.ts'
 import { BASE, order, finishWork, upkeep, levels, jobs, beds, slotAt, slotSize, type FacilityId } from './base.ts'
 import { FacilityModels } from './facilities.ts'
@@ -516,6 +516,8 @@ export class Game {
   private massBoxes: { minX: number; maxX: number; minZ: number; maxZ: number; top: number }[] = []
   private withdrawing=false
   private stopAtStep=false
+  private stopAtFront=false
+  private advancing=false
   private nextSwarmHit = 0
   private massWave = 0
   /** Each line's guns (MASS.lines), built hidden at load so they're in the emplacements; line 0 has the fire trench's. */
@@ -571,17 +573,34 @@ export class Game {
       this.cross.style.setProperty('--spread', size + 'px')
     }
     const h = this.horde
-    if (!h.inBreak && h.wave !== this.massWave) { this.massWave = h.wave; m.startWave(h.wave) }
-    if (h.inBreak && m.active > 0) { // between waves: the line is retaken, and you go back up to it
-      m.retake()
-      this.withdrawing=false
-      for(const s of this.squad.men){s.post=null;s.pos.copy(s.home)}
-      if (this.mgs.manned) this.dismount()
-      this.player.pos.set(1.1, T.step, T.front + 0.36); this.player.yaw = 0; this.player.pitch = 0
-      this.combat.hud.banner('The line is retaken', 'Fresh men have come up into every line. Back to the fire trench', 4)
+    if (!h.inBreak && h.wave !== this.massWave) {
+      this.massWave = h.wave
+      m.startWave(h.wave)
+      if (m.active > 0) m.waiting += h.transferQueue()
+    }
+    // The player earns each line by reaching its firing step. Holding position
+    // preserves the current line even across numbered waves.
+    const p = this.player.pos
+    if (this.advancing && !this.player.vaulting && !this.downed && m.active > 0) {
+      const target = m.active - 1
+      const reached = target === 0 ? p.z < .88 && Math.abs(p.x) < 1.35
+        : p.z <= MASS.lines[target].stand + .3
+      if (reached) {
+        m.advance()
+        this.advancing = false
+        this.stopAtFront = true
+        this.combat.vm.resupply()
+        if (target === 0) {
+          for (const s of this.squad.men) {
+            s.post = null
+            s.pos.copy(s.home)
+          }
+        }
+        this.combat.hud.banner('Trench ' + (target + 1) + ' retaken', 'Guns back in action · Ammunition replenished', 2.4)
+      }
     }
     m.manned = this.mgs.manned
-    h.hold = m.active > 0
+    h.hold = m.active > 0 || (m.waiting > 0 && (m.pressure.thinning || m.pressure.lull > 0))
     // a fallen line's guns and men are gone (and not drawn)
     this.massGuns.forEach((gs, i) => { for (const g of gs) g.root.visible = i >= m.active || g === this.mgs.manned })
     for (const [i,s] of this.squad.men.entries()) {
@@ -611,11 +630,36 @@ export class Game {
       if(!this.downed)this.hp=Math.max(this.hp,65)
       this.combat.hud.banner('Trench 2 secured','Ammo replenished · Face north and hold the step',3)
     }
+    const before = m.pressure.lull
     m.update(dt)
+    if (!before && m.pressure.lull && !this.withdrawing) {
+      this.combat.hud.banner('The swarm is thinning', m.active ? 'Hold here or push north to reclaim ground' : 'Reload and cover the wire', 2.6)
+    } else if (before && !m.pressure.lull) {
+      this.audio.play('whistle', {volume:.7})
+      this.combat.hud.banner('Incoming swarm', 'Push ' + m.pressure.surge + ' · Defend the line', 2.2)
+    }
+  }
+
+  private swarmObjective(): string {
+    const m = this.mass
+    const touch = this.input.touch
+    if (this.withdrawing) return (touch ? 'Pull stick down' : 'Hold S') + ' · Trench 2 · ' + Math.max(1, Math.ceil(40-this.player.pos.z)) + ' m south'
+    if (!m) return 'Hold Trench 1'
+    const time = this.horde.inBreak ? this.horde.breakT : m.pressure.lull
+    const move = touch ? 'Push stick up' : 'Hold W'
+    if (this.advancing) return move + ' · Retake Trench ' + m.active + ' · ' + Math.max(1, Math.ceil(this.player.pos.z - MASS.lines[m.active-1].stand)) + ' m north'
+    if (time > 0 && this.horde.wave > 0) {
+      const action = m.active ? move + ' to retake Trench ' + m.active : 'Hold Trench 1'
+      return action + ' · Next push in ' + Math.ceil(time) + 's'
+    }
+    const pressure = Math.min(100,Math.floor(m.inside * 100 / (m.active ? MASS.overrun : PUSH.breach)))
+    const task = m.pressure.thinning || (!m.waiting && this.horde.wave) ? 'Clear stragglers' : 'Push ' + m.pressure.surge
+    return 'Trench ' + (m.active+1) + ' · ' + task + ' · ' + pressure + '% breached'
   }
 
   /** The great push: a line has fallen. Back to the next (you're moved there), or the battle's lost. */
   private massFell(from: number, to: number): void {
+    this.advancing = this.stopAtFront = false
     const hud = this.combat.hud, L = MASS.lines
     if (this.withdrawing && from===1) {
       this.withdrawing=false
@@ -1916,8 +1960,25 @@ export class Game {
       // Holding the retreat input through arrival must not carry the player
       // straight off the narrow step. Releasing or steering restores movement.
       const retreatInput = c.moveY < -.45 && Math.abs(c.moveX) < .45
-      if(!retreatInput)this.stopAtStep=false
-      if(this.stopAtStep){ c.moveY=0; c.sprint=false }
+      const forward = c.moveY > .45 && Math.abs(c.moveX) < .45
+      if (!retreatInput) this.stopAtStep = false
+      if (!forward) this.stopAtFront = false
+      const battle = this.massSwarm ? this.mass : null
+      if (this.stopAtStep || this.stopAtFront) { c.moveY = 0; c.sprint = false }
+      else if (battle && battle.active > 0 && !this.withdrawing && forward && !this.downed &&
+          (this.advancing || battle.pressure.lull > 0 || this.horde.inBreak)) {
+        this.advancing = true
+        const p = this.player.pos, line = MASS.lines[battle.active]
+        const [x,z] = battle.active === 1 ? advanceTarget(p.x,p.z) : [2,MASS.lines[battle.active-1].stand]
+        // The later reserve positions are sandbag berms. Vault the current one on the way north.
+        if (line.berm && !this.player.vaulting && p.z >= line.z && p.z < line.z + 1.85) {
+          this.player.startVault(p.x,groundAt(p.x,line.z-1),line.z-1,p.y+1.1,.58,vaultArc)
+        }
+        const dx=x-p.x,dz=z-p.z,len=Math.max(.55,Math.hypot(dx,dz)),a=this.player.yaw
+        c.moveX=(dx*Math.cos(a)-dz*Math.sin(a))/len
+        c.moveY=(-dx*Math.sin(a)-dz*Math.cos(a))/len
+        c.sprint=!c.fire && this.stamina.canSprint
+      }
       else if(this.withdrawing && retreatInput){
         const p=this.player.pos,[x,z]=returnTarget(p.x,p.z)
         const dx=x-p.x,dz=z-p.z,len=Math.max(.55,Math.hypot(dx,dz))
@@ -1927,7 +1988,8 @@ export class Game {
         c.sprint=!c.fire && this.stamina.canSprint
       }
       this.tryVault(c)
-      this.player.update(dt, c)
+      // A guided run passes the side ladder at z=14. Only manual walking should climb it.
+      this.player.update(dt, c, (this.advancing && forward) || (this.withdrawing && retreatInput))
       this.feet.update(dt)
       this.stamina.update(dt, { sprinting: this.player.sprinting && this.player.speed > 1, climbing: this.player.climbing })
       if (this.player.sprinting && this.player.speed > 1) this.learnMe('fitness', SKILL.xp.sprintSec * dt) // Step 75
@@ -1982,9 +2044,7 @@ export class Game {
     this.tonics.update(this.generator.power.on)
     this.bench.update(dt, this.generator.power.on, (id) => this.combat.hud.banner('', `Nobody came for the ${GUNS[id].name.toLowerCase()}: it's gone`, 3))
     this.combat.hud.setObjective(!this.state.inGame || this.over ? null : this.massSwarm ?
-      this.withdrawing ? (this.input.touch?'Pull stick down':'Hold S')+' · Trench 2 · '+Math.max(1,Math.ceil(40-this.player.pos.z))+' m south'
-      : !this.mass?.active ? 'Hold Trench 1 · '+Math.floor((this.mass?.inside??0)*100/PUSH.breach)+'% breached'
-      : 'Hold Trench '+(1+this.mass.active)+' · Cover the north approach'
+      this.swarmObjective()
       : this.state.mode === 'hold' ? (this.signal.state.phase === 'calling' ? 'Hold out while the operator raises the guns' : this.generator.power.objective())
       : this.state.state === 'campaignNight' ? this.hqObjective() : null) // Step 84: HQ's orders
     this.updateSignal(dt)

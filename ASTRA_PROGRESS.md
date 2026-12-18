@@ -1,3 +1,15 @@
+# Massive Swarm · Holding and retaking the line
+
+Direct launch at [Fogline Massive Swarm](https://timothy192001.github.io/fogline/?swarm). The main menu for the other modes remains at the site root.
+
+- The animated loading scene uses original SVG artwork and CSS. It respects reduced motion, has a minimum duration of about three seconds, and waits for character pools, crowd atlases, shaders and a render before the first live frame. The illustrated title skips rendering the hidden 3D battlefield.
+- Distant walkers and runners advance their stride by distance traveled. The atlas uses six angles with up to six phases. Nearby zombies counter-rotate the head and shoulders. The belt-fed gun has a stronger rearward impulse with steadier aimed fire. The night palette, muzzle light and firelight on the crowd have changed.
+- Each wave spends its existing crowd budget in pushes of up to 1,220 and then 980. After the ranks thin to 24 cards or the 32-second cleanup limit expires, there are 26 seconds of stragglers at 1.25 per second. The HUD counts down to the next push.
+- Hold S or pull down to withdraw. During a lull or wave break, hold W or push up to counterattack. The guide runs the communication trench in reverse without climbing the side ladder. Reaching a firing step restores ammunition and defenders there. Release and press forward again for another line. Staying put keeps the current position across waves. Later reserve withdrawals still use timed relocation.
+- Run npm run check, npm test, npm run build:swarm, npm run test:swarm -- --packed and the full Pages build. The browser harness in tools/swarm-phase4.cjs checks staging, retreat, recapture and the following surge. Browser checks use simulated touch and a fixed simulation step. They cannot establish physical phone frame rate or sustained GPU memory use.
+
+---
+
 # Phase 4 · The withdrawal to Trench 2
 
 Local branch `astra-cod-overhaul`. No push or deployment.

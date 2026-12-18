@@ -26,7 +26,7 @@ import { rifleReady } from './poses.ts'
 import { buildGun } from './guns.ts'
 import type { MountedGun } from './emplacement.ts'
 import { T, groundAt, sandbagFarGeometry } from './map.ts'
-import { PUSH, rank, MASS, crowdSize, menHit, rayBody, crowdHead, stridePhase, nextLine, manX, type MassLine } from './rules/mass.ts'
+import { PUSH, SwarmPressure, rank, MASS, crowdSize, menHit, rayBody, crowdHead, stridePhase, nextLine, manX, type MassLine } from './rules/mass.ts'
 
 /** Tim: the card bodies, the cards' brightness by day and at night, the most tracers and flashes at once, the share of
  *  riflemen's shots drawn as tracers, and the breastworks (bag rows deep, layers, bag scale). */
@@ -44,7 +44,7 @@ export const MASS_LOOK = {
 /** One of the real bodies, given to whichever man is near the camera. */
 interface NearBody { c: Character; body: Body; rifle: THREE.Object3D; man: Man | null; kick: number; aim: THREE.Vector3; sway: number; dead: boolean; flesh: number }
 
-type Dead = Member & { y: number; dying: number; yAt: number }
+type Dead = Member & { y: number; dying: number; yAt: number; spottedAt?: number }
 type Man = Member & { y: number; line: number; alive: boolean; dying: number }
 
 export interface MassHooks {
@@ -100,7 +100,7 @@ export class MassBattle {
   elapsed = 0
   private lineAge = 0
   private runnerRow = 0
-  private release = 0
+  pressure = new SwarmPressure()
   private menShots = 0
   private gunShots = new Map<MountedGun, number>()
   private shellT = 5
@@ -232,7 +232,7 @@ export class MassBattle {
   startWave(n: number): void {
     this.waiting = crowdSize(n)
     this.elapsed = this.lineAge = 0
-    this.release = PUSH.first
+    this.pressure = new SwarmPressure()
     this.kills = { you: 0, line: 0 }
   }
 
@@ -288,7 +288,7 @@ export class MassBattle {
     const f = this.field
     for (let k = 0; k < 6 && f.length; k++) {
       const d = f[(rnd() * f.length) | 0]
-      if (d.dying < 0 && fromZ - d.z < maxD && fromZ - d.z > 2) return d
+      if (d.dying < 0 && (d.spottedAt ?? 0) <= this.elapsed && fromZ - d.z < maxD && fromZ - d.z > 2) return d
     }
     return null
   }
@@ -304,7 +304,7 @@ export class MassBattle {
   cover(origin:THREE.Vector3){
     let nearest:Dead|undefined, best=24*24
     for(const d of this.field){
-      if(d.dying>=0 || d.z>=origin.z)continue
+      if(d.dying>=0 || d.z>=origin.z || (d.spottedAt ?? 0)>this.elapsed)continue
       const dist=(d.x-origin.x)**2+(d.z-origin.z)**2
       if(dist<best){nearest=d;best=dist}
     }
@@ -331,17 +331,24 @@ export class MassBattle {
     this.elapsed+=dt
     this.lineAge+=dt
     const rate=this.active===0?Math.min(104,53+this.elapsed*2):this.active===1?33:MASS.releasePerSec
-    this.release=Math.min(cap,this.release+rate*dt)
-    while (this.release >= 1 && this.waiting > 0 && this.field.length < cap) {
-      this.release--
+    const previous = this.pressure.surge
+    let incoming = this.pressure.take(dt, rate, this.waiting, this.field.length, cap - this.field.length)
+    const opening = this.elapsed<=dt+.0001 || previous !== this.pressure.surge
+    while (incoming-- > 0) {
       this.waiting--
-      const {x,z,speed,runner}=rank(this.active,this.elapsed<=dt+.0001,this.elapsed,rnd)
+      // Let the player engage isolated walkers before the line guns spot them.
+      // Keep them ahead of the player and to either side of the communication trench.
+      const quiet = this.pressure.lull > 0
+      const {x,z,speed,runner} = quiet
+        ? {x: rnd() < .5 ? -3-rnd()*5 : 9+rnd()*2, z: Math.min(P.z,L.z)-17-rnd()*6, speed: 1.2+rnd()*.65, runner:false}
+        : rank(this.active,opening && this.active===0,this.elapsed,rnd)
       const d = makeMember(x, z, x, L.z, speed, rnd) as Dead
+      if (quiet) d.spottedAt = this.elapsed + 3.5
       d.variant=runner?this.runnerRow:Math.floor(rnd()*Math.max(1,this.runnerRow))
       d.y = groundAt(x, z); d.yAt = 0; d.dying = -1
       this.field.push(d)
     }
-    if (this.waiting <= 0) this.release = 0
+
     // ---- walk in; into the line; on to you
     // The support line fights from behind wire. A crossing costs line
     // strength, so attackers cannot crowd the player through the parapet.
@@ -478,15 +485,14 @@ export class MassBattle {
     this.inside = 0
     if (to < 0) { this.h.fell(from, -1); return }
     // the ones who made it back fill the next line's empty places, and stand in the gaps beside its men
-    let add = back
     const L = MASS.lines[to]
-    for (let k = 0; k < add && k < 40; k++) {
+    const add = Math.min(back, 40, L.men + 18 - this.menOn(to))
+    for (let k = 0; k < add; k++) {
       const x = L.x0 + 2 + rnd() * (L.x1 - L.x0 - 4), z = L.stand + 0.3
       const m = makeMember(x, z, x, z - 1, 0, rnd) as Man
       m.heading = Math.PI; m.y = to===1?PUSH.step:groundAt(x, z); m.line = to; m.alive = true; m.dying = -1
       this.men.push(m)
     }
-    add = 0
     this.active = to
     this.lineAge=0
     if(to===1) for(const d of this.field) d.speed=Math.min(d.speed,2.65)
@@ -611,7 +617,27 @@ export class MassBattle {
     ;(fl.pts.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
   }
 
-  /** Between waves: the line is retaken, every place filled again. */
+  /** Reoccupy just the next position. Never erase the wave or credit free kills. */
+  advance(): void {
+    if (!this.active) return
+    for (const b of this.bodies) this.freeBody(b)
+    this.active--
+    this.inside = this.lineAge = 0
+    let filled = 0
+    const keep = MASS.lines[this.active].men
+    for (let i = 0; i < this.men.length;) {
+      const m = this.men[i]
+      if (m.line === this.active) {
+        if (++filled > keep) { this.men.splice(i, 1); continue }
+        m.alive = true
+        m.dying = -1
+        m.card = 1
+      }
+      i++
+    }
+  }
+
+  /** Set up a new battle. */
   retake(): void {
     for (const b of this.bodies) this.freeBody(b)
     this.field.length = 0
