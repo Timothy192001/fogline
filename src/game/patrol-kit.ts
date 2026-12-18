@@ -93,8 +93,8 @@ export function patrolKit(m:GunModel){
   const trim=new T.MeshStandardMaterial({color:0x696762,metalness:.85,roughness:.32})
   const black=new T.MeshStandardMaterial({color:0x100f0e})
   const brass=steel.clone(), copper=steel.clone()
-  brass.color.setHex(0x886132)
-  copper.color.setHex(0x89452b)
+  brass.color.setHex(0x987244)
+  copper.color.setHex(0xa75e39)
   const parts=new Map<T.Material,T.BufferGeometry[]>()
   type V=[number,number,number]
   function add(mat:T.Material,g:T.BufferGeometry,x:number,y:number,z:number){
@@ -133,6 +133,7 @@ export function patrolKit(m:GunModel){
   box(steel,[0,0,21],[72,82,326],8)
   box(steel,[0,38,18],[74,17,298],6)
   box(steel,[0,-87,112],[39,111,46],7)
+  for(let i=0;i<11;i++)box(black,[-22,-81-i*4,113],[.7,.76,28])
   box(wood,[-19,-92,113],[6,94,39],3)
   for(const h of [-66,-127]){
     add(trim,new T.CylinderGeometry(4,4,1.5,12).rotateZ(1.571),-22,h,116)
@@ -142,17 +143,21 @@ export function patrolKit(m:GunModel){
   box(steel,[0,-54,39],[10,38,7],2)
   box(black,[0,-51,72],[6,22,6],2)
   box(wood,[0,-34,-263],[62,53,238],12)
-  tube(steel,0,0,-356,34,441)
+  const jacket=steel.clone()
+  jacket.side=T.DoubleSide
+  jacket.onBeforeCompile=sh=>{
+    sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      vec2 slot=vec2((fract(vMapUv.x*8.0+.5)-.5)*26.7,(fract(vMapUv.y*11.0)-.5)*40.1);
+      float edge=length(vec2(slot.x,max(0.,abs(slot.y)-7.0)))-6.3;
+      if(edge<0.) discard;
+      diffuseColor.rgb*=1.+1.5*(1.-smoothstep(.0,1.0,edge));
+    `)
+  }
+  add(jacket,new T.CylinderGeometry(34,34,441,40,1,true).rotateX(Math.PI/2),0,0,-356)
+  tube(black,0,0,-356,26,441)
+  for(const z of [-575,-136]) tube(steel,0,0,z,34,6,34,40)
   tube(steel,0,0,-660,12,180)
   for(const z of [-561,-521,-380,-152,-132]) tube(steel,0,0,z,37,12,37,24)
-  for(let j=0;j<9;j++){
-    const z=-492+j*39
-    box(black,[-33,6,z],[4,14,26],2)
-    box(trim,[-34,-1,z],[1,1,23])
-  }
-  for(const z of [-488,-449,-410,-371,-332,-293,-254,-215]){
-    add(black,new RoundedBoxGeometry(18,5,27,1,2).rotateZ(.62),-20,26,z)
-  }
   for(const z of [-604,135]){
     box(steel,[0,z<0?28:45,z],[16,z<0?54:12,16],2)
     ring(steel,[0,64,z],13,3)
@@ -207,7 +212,16 @@ export function patrolKit(m:GunModel){
       const p=wrist.clone().addScaledVector(axis,y)
       add(mat,g.applyQuaternion(q),p.x,p.y,p.z)
     }
-    sleeve(leather,new T.CylinderGeometry(48,38,89,24),16)
+    const gauntlet=new T.CylinderGeometry(46,34,86,36,16)
+    const gp=gauntlet.attributes.position
+    for(let i=0;i<gp.count;i++){
+      const h=gp.getY(i),a=Math.atan2(gp.getX(i),gp.getZ(i))
+      const s=1+.036*Math.sin(h*.46+2*Math.cos(a*3))+.025*Math.cos(h*.17+a*4)
+      gp.setXYZ(i,gp.getX(i)*s,h,gp.getZ(i)*s)
+    }
+    gauntlet.computeVertexNormals()
+    sleeve(leather,gauntlet,18)
+    for(const d of [7,12])sleeve(leather,new T.TorusGeometry(39,1.4,5,32).rotateX(1.571),d)
     const cloth=new T.CylinderGeometry(91,56,345,36,48)
     const pos=cloth.attributes.position
     for(let i=0;i<pos.count;i++){

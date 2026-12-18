@@ -185,7 +185,12 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
           // pallor: toward a grey-green (dead) or simply paler (cold, living)
           vec3 lfPale = ${kind === 'dead' ? 'lfG * uDeadTint' : 'vec3(lfG * 1.04, lfG, lfG * 0.98)'};
           diffuseColor.rgb = mix(diffuseColor.rgb, lfPale, uPallor);
-          ${kind === 'dead' ? 'diffuseColor.rgb *= 1.0 - 0.62 * smoothstep(0.42, 0.78, lfN); // mottling, livid blotches' : ''}
+          ${kind === 'dead' ? `vec3 decay = (vLfBind-uHead)/max(.06,uHeadH);
+          float crust = lf_n(vLfBind*86.0+uSeed);
+          float sockets = length((vec2(abs(decay.x),decay.y)-vec2(.16,.28))*vec2(5.,9.));
+          diffuseColor.rgb *= (1.0 - .62*smoothstep(.42,.78,lfN))*(.67+.61*crust);
+          diffuseColor.rgb *= mix(.38,1.,smoothstep(.35,1.1,sockets));
+          diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.066,.013,.009),smoothstep(.72,.89,.52*lfN+.48*crust));` : ''}
           diffuseColor.rgb *= 1.0 - 0.3 * uDirt * smoothstep(0.5, 0.8, lf_n(vLfBind * 7.0 + uSeed + 4.0)); // grime
           // Realism Stage 11: short back and sides under the helmet (the hair mesh is hidden there): head-relative
           // position in head heights; the hairline runs from the nape up behind the ears to the temples
@@ -208,7 +213,7 @@ function patch(m: THREE.Material, kind: FleshKind, fig: Figure): void {
           // faded cloth: less colour, a touch lighter, in patches
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lfG) * 1.12, uFade * (0.55 + 0.45 * lfN));
           diffuseColor.rgb *= 1.0 - 0.25 * uDirt * smoothstep(0.45, 0.8, lf_n(vLfBind * 5.0 + uSeed + 9.0));
-          ${kind === 'dead' ? `diffuseColor.rgb *= vec3(0.85,0.73,0.68) * (0.58+0.56*lf_n(vLfBind*58.0)); // rags (Holdfast): filthier, and torn through in small ragged holes (the garment's dark inside shows)
+          ${kind === 'dead' ? `diffuseColor.rgb *= vec3(0.85,0.73,0.68) * (0.49+0.76*lf_n(vLfBind*58.0)); // rags (Holdfast): filthier, and torn through in small ragged holes (the garment's dark inside shows)
           diffuseColor.rgb *= 1.0 - 0.35 * uDeadRags * smoothstep(0.3, 0.75, lf_n(vLfBind * 3.0 + uSeed + 13.0));
           if (uDeadRags > 0.5 && lf_n(vLfBind * 19.0 + uSeed + 21.0) * 0.7 + lf_n(vLfBind * 57.0 + uSeed) * 0.3 > 0.76) discard;` : ''}
           // old blood soaked in from the collar down the chest, plus a few splashes anywhere (uBlood is 0 on the living)

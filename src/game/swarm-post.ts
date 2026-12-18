@@ -8,8 +8,8 @@ import type {Yard} from "./yard.ts"
 import { smokeTexture } from './fires.ts'
 
 export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D[],yard:Yard) {
-  const stone=finish('concrete',0x6d675d,.86)
-  const sacks=finish('wool',0x80735b,.9)
+  const stone=finish('concrete',0x625f57,.81)
+  const sacks=finish('wool',0x99805d,.9)
   const planks=finish('wood',0x63422d,.72)
   const groups = new Map<THREE.Material,THREE.BufferGeometry[]>()
   function add(m: THREE.Material, g: THREE.BufferGeometry) {
@@ -76,6 +76,18 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     wall(side*7.6,-4.55,4.7,.42,1.3,planks)
     for(let i=0;i<6;i++)block(iron,side*(5.5+i*.82),.74,-4.33,.12,1.6,.12)
   }
+  // Settled fill with pinched, upturned ends and a broken stack line.
+  function bag(seed:number){
+    const g=new THREE.SphereGeometry(1,12,8)
+    const p=g.attributes.position
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+      const puff=(v:number)=>Math.sign(v)*Math.abs(v)**.64
+      p.setXYZ(i,puff(x),puff(y)*(1-.29*x*x)+.19*x*x+.055*Math.sin(x*9+seed),puff(z))
+    }
+    g.computeVertexNormals()
+    return g.rotateY(.19*Math.sin(seed*17)).rotateZ(.06*Math.sin(seed))
+  }
   for(const [x,z,w,h] of [[-6,-9,3,1.3],[-7,-16,6,3.4],[5,-21,4,2.1],[-4,-25,3,1.6],[8,-27,4,3.4]]){
     wall(x,z,w,1,h)
     for(let i=0;i<w*4;i++){
@@ -84,10 +96,10 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
       block(iron,xx,h+.21,z,.034,.9,.034,.42*Math.sin(i))
     }
     for(let j=0;j<3;j++)for(let i=0;i<w*2-1;i++)
-      add(sacks,new THREE.SphereGeometry(1,9,6).scale(.34,.15,.26).translate(x-w/2+i*.5+.36+(j%2)*.16,h+.05+j*.23,z+.28))
+      add(sacks,bag(i+j*23).scale(.34,.15,.26).translate(x-w/2+i*.5+.36+(j%2)*.16,h+.05+j*.23,z+.28+.065*Math.cos(i*4+j)))
   }
   for(let i=0;i<44;i++){
-    const g=new THREE.SphereGeometry(1,8,5).scale(0.32,0.15,0.41)
+    const g=bag(i).scale(0.32,0.15,0.41)
     add(sacks,g.rotateX(Math.sin(i)*0.12).translate(4+(i%2)*0.28,3.58+(i%2)*0.19,-6.7-Math.floor(i/2)*0.42))
   }
   // Keep the roof and foot of the wall irregular, even at phone resolution.
@@ -181,9 +193,9 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
         s.position.set(Math.sin(t*.18+i)*4,.75,-9-i*4)
         s.scale.set(18,3.8,1)
       }else{
-        s.position.set(x+v*.53,y+1.32+v*2,z)
-        s.scale.setScalar(.63+v)
-        s.material.opacity=.45*Math.sin(v*Math.PI)
+        s.position.set(x+v*.62+.12*Math.sin(t*3+i),y+1.32+v*2,z)
+        s.scale.setScalar(.76+v*1.45)
+        s.material.opacity=.57*Math.sin(v*Math.PI)
       }
     })
     const p=sparks.geometry.attributes.position
@@ -195,8 +207,10 @@ export function buildPost(scene: THREE.Scene, map: MapBuild, hit: THREE.Object3D
     light.intensity=11+1.6*Math.sin(t*14)+Math.sin(t*31)
     tongues.forEach((s,i)=>{
       const h=0.53+0.21*Math.sin(t*13+i*2)+0.15*Math.sin(t*23+i)
-      s.scale.set(0.105+i%3*.026,h,1)
+      s.scale.set(0.085+i%3*.031,h,1)
       s.position.y=y+0.88+h*.42
+      s.position.x=x+.18*Math.sin(i*4)+.048*Math.sin(9*t+i)
+      s.material.opacity=.69+.23*Math.sin(19*t+i)
       s.material.rotation=Math.sin(t*7+i)*0.26
     })
   }
