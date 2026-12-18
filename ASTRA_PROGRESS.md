@@ -1,5 +1,7 @@
 # Massive Swarm · Holding and retaking the line
 
+Phase 6 · [Impact and frame checks](SWARM_ART_PLAN.md#phase-6-impact-and-frame-checks). Desktop and touch-emulated runs passed through the second surge and trench jump with 13,328,101 bytes transferred and zero browser errors. The optional `?swarm&bench` overlay reports rolling frame time. Physical phone performance remains unverified.
+
 Phase 5 · [Lighting and MG comparison frames](SWARM_ART_PLAN.md#phase-5-lighting). Both desktop and touch-emulated runs reached the second surge and passed the trench jump with 13,326,889 bytes transferred and zero browser errors. The gun and world light up on the same frame and both go dark after the burst. No physical phone frame rate measured.
 
 Phase 4 · [Jaw and contact checks](SWARM_ART_PLAN.md#animation-checks). MAUL=1 node tools/swarm-phase4.cjs verified the MG rescue on desktop and an uninterrupted grab, bite and pullback in touch emulation. Both runs reached the second surge and cleared the jump, with 13,324,306 transfer bytes and no browser errors. No real-device frame rate measured.

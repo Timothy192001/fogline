@@ -152,11 +152,18 @@ export class FarCrowd {
       mat.onBeforeCompile = (s, renderer) => {
         base.call(mat, s, renderer)
         s.uniforms.gcFlash = this.flash
-        s.vertexShader = 'uniform float gcFlash; varying float gcNear;\n' + s.vertexShader.replace(
+        s.vertexShader = 'uniform float gcFlash; varying float gcNear; varying vec3 gcCloth;\n' + s.vertexShader.replace(
           'gl_Position = projectionMatrix * mvPosition;',
-          'gcNear = (1.0 - smoothstep(2.0, 16.0, -mvPosition.z)) * (0.24 + gcFlash); gl_Position = projectionMatrix * mvPosition;')
-        s.fragmentShader = 'varying float gcNear;\n' + s.fragmentShader.replace('#include <color_fragment>', `
+          `// Match the near infantry dye seed across the transition. Keep the
+           // boots in shadow and catch the sky on shoulders above the crowd.
+           float dye = fract(gcScale * 73.13 + (aCrowd.x / ${atlas.phases.toFixed(1)}) * .31);
+           gcCloth = mix(vec3(.82,.94,1.09), vec3(1.12,.94,.79), dye)
+             * mix(.64,1.16,position.y);
+           gcNear = (1.0 - smoothstep(2.0, 16.0, -mvPosition.z)) * (0.24 + gcFlash);
+           gl_Position = projectionMatrix * mvPosition;`)
+        s.fragmentShader = 'varying float gcNear; varying vec3 gcCloth;\n' + s.fragmentShader.replace('#include <color_fragment>', `
           #include <color_fragment>
+          diffuseColor.rgb *= gcCloth;
           diffuseColor.rgb += gcNear * (vec3(.024,.014,.008) + diffuseColor.rgb * vec3(1.4,.76,.32));`)
       }
     }

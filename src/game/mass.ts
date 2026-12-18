@@ -54,6 +54,7 @@ export interface MassHooks {
   renderer: THREE.WebGLRenderer
   camera: THREE.Camera
   tier: 'low' | 'medium' | 'high'
+  rankLimit?: () => number
   day: boolean
   burlap: THREE.Material
   /** Where you are, and whether you're on a gun (the crowd bites you when it gets to you). */
@@ -703,7 +704,10 @@ export class MassBattle {
     }
     candidates.sort((a,b)=>a.distance!-b.distance!)
     this.infantry!.begin(this.flashStrength,this.elapsed,eye.z>16)
+    const limit=this.h.rankLimit?.() ?? Infinity
+    let shown=0
     for(const d of candidates) {
+      if(shown++>=limit)break
       if(!this.infantry!.add(d,d.variant===this.runnerRow))break
       d.near=true
     }

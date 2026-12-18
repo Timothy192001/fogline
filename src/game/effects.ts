@@ -63,9 +63,21 @@ export class Puffs {
           vec3 c = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
           float s = length(instanceMatrix[0].xyz);
           vec4 mv = modelViewMatrix * vec4(c, 1.0);
-          vec2 p = position.xy;
-          p = vec2(p.x * cos(aSpin) - p.y * sin(aSpin), p.x * sin(aSpin) + p.y * cos(aSpin));
-          mv.xy += p * s;
+          // A tight, directional jet becomes a round eddy as drag takes over.
+          // Use view-space transverse speed so a jet aimed at the camera
+          // foreshortens correctly. The original puff still needs one sample.
+          vec2 wind = (mat3(modelViewMatrix) * instanceMatrix[1].xyz).xy;
+          float speed = length(wind);
+          float age = instanceMatrix[2].x;
+          float jet = smoothstep(.32, 2.6, speed) * (1. - smoothstep(.06, .38, age));
+          float angle = aSpin + age * (aSpin-3.14) * .38;
+          vec2 axis = vec2(cos(angle),sin(angle));
+          vec2 along = wind / max(.001, speed);
+          // Keep the nearer of the two equivalent streak orientations.
+          if (dot(axis,along) < 0.) along = -along;
+          axis = normalize(mix(axis, along, jet));
+          vec2 p = position.xy * vec2(s + jet * min(.17, speed*.064), s*(1.-.55*jet));
+          mv.xy += axis*p.x + vec2(-axis.y,axis.x)*p.y;
           vDist = -mv.z;
           // light falling on the puff: ambient and sky all round, the moon (half) and point lights (less: puffs
           // sit right by the flash that lights them), all through the Lambert 1/pi like the lit surfaces
@@ -84,7 +96,7 @@ export class Puffs {
           #endif
           vec3 lit = aCol.rgb * L * RECIPROCAL_PI;
           // fade when very close to the camera so smoke doesn't fill the screen
-          vCol = vec4(lit, aCol.a * smoothstep(0.15, 0.9, vDist));
+          vCol = vec4(lit, aCol.a * (1. + .35*jet) * smoothstep(0.15, 0.9, vDist));
           vUv = uv;
           gl_Position = projectionMatrix * mv;
         }`,
@@ -164,9 +176,15 @@ export class Puffs {
       p.pos.addScaledVector(p.vel, dt)
       const u = p.age / p.life
       const s = p.s0 + (p.s1 - p.s0) * (1 - (1 - u) * (1 - u))
+      // Pack velocity and elapsed seconds into the billboard's unused axes.
       this.m4.makeScale(s, s, s).setPosition(p.pos)
+      const m = this.m4.elements
+      m[4] = p.vel.x; m[5] = p.vel.y; m[6] = p.vel.z; m[8] = p.age
       this.mesh.setMatrixAt(i, this.m4)
-      c.setXYZW(i, p.col.r, p.col.g, p.col.b, p.a0 * (1 - u) * Math.min(1, p.age * 12))
+      // Fast impacts must register on the frame of contact; drifting smoke
+      // still builds gradually and stays translucent over the sights.
+      const attack = p.grav < 0 ? 1 : Math.min(1, p.age * 12)
+      c.setXYZW(i, p.col.r, p.col.g, p.col.b, p.a0 * (1 - u) * attack)
       top = i + 1
     }
     // only draw up to the last live puff (idle ones cost nothing; none at all when the air is clear)

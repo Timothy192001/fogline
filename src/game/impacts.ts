@@ -88,7 +88,8 @@ export class Impacts {
   private si = 0
   private m4 = new THREE.Matrix4()
   private q = new THREE.Quaternion()
-  private e = new THREE.Euler()
+  private roll = new THREE.Quaternion()
+  private reflected = new THREE.Vector3()
   private v = new THREE.Vector3()
   private s = new THREE.Vector3()
   private col = new THREE.Color()
@@ -105,10 +106,28 @@ export class Impacts {
     })
     this.holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), holeMat, IMPACTS.holes)
     this.holes.receiveShadow = true
-    this.debris = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.9 }), IMPACTS.debris)
+    // Shave the corners of the shared block into an uneven wedge. The same
+    // eight corners read as split fibres when stretched and clods when squat.
+    const chip = new THREE.BoxGeometry(1, 1, 1)
+    const corners = chip.getAttribute('position')
+    for (let i = 0; i < corners.count; i++) {
+      const x = corners.getX(i), y = corners.getY(i), z = corners.getZ(i)
+      corners.setXYZ(i, x * (.78 - .44*z) + .28*z, y * (.71 - .52*z) - .19*x, z + .3*x*y)
+    }
+    chip.computeVertexNormals()
+    this.debris = new THREE.InstancedMesh(chip, new THREE.MeshStandardMaterial({ roughness: 0.9 }), IMPACTS.debris)
     const sparkGeo = new THREE.BoxGeometry(1, 1, 1)
     sparkGeo.translate(0, 0, -0.5) // a streak trailing behind its head
-    this.sparks = new THREE.InstancedMesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0xffc27a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }), IMPACTS.sparks)
+    const points = sparkGeo.getAttribute('position')
+    const heat = new THREE.Float32BufferAttribute(new Float32Array(points.count*3), 3)
+    for (let i = 0; i < points.count; i++) {
+      if (points.getZ(i) < 0) {
+        points.setXY(i, points.getX(i)*.15, points.getY(i)*.15)
+        heat.setXYZ(i, .065, .006, .001)
+      } else heat.setXYZ(i, 1.5, 1, .67)
+    }
+    sparkGeo.setAttribute('color', heat)
+    this.sparks = new THREE.InstancedMesh(sparkGeo, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }), IMPACTS.sparks)
     for (const m of [this.holes, this.debris, this.sparks]) {
       m.frustumCulled = false
       m.castShadow = false
@@ -120,7 +139,10 @@ export class Impacts {
       this.debris.setColorAt(k, this.col.set(0xffffff))
       this.bits.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), rot: new THREE.Euler(), w: new THREE.Vector3(), s: new THREE.Vector3(), t: 0, rest: true, live: false })
     }
-    for (let k = 0; k < IMPACTS.sparks; k++) this.sp.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 1, life: 0 })
+    for (let k = 0; k < IMPACTS.sparks; k++) {
+      this.sparks.setColorAt(k, this.col.set(0xffffff))
+      this.sp.push({ p: new THREE.Vector3(), v: new THREE.Vector3(), t: 1, life: 0 })
+    }
     // idle instances still cost triangles: draw only up to the highest one in use
     this.holes.count = this.debris.count = this.sparks.count = 0
   }
@@ -132,10 +154,14 @@ export class Impacts {
     // ---- the hole
     const size = IMPACTS.holeSize[kind] * (0.8 + Math.random() * 0.45)
     this.q.setFromUnitVectors(this.z, normal)
-    this.e.set(0, 0, Math.random() * Math.PI * 2)
-    this.q.multiply(new THREE.Quaternion().setFromEuler(this.e))
+    // A grazing hit gouges along the bullet's projection onto the surface.
+    // Rotate the shot vector into decal space to keep the slash on its plane.
+    this.v.copy(dir).applyQuaternion(this.roll.copy(this.q).invert())
+    const grazing = 1 - Math.min(1, Math.abs(this.v.z))
+    const turn = grazing > .1 ? Math.atan2(this.v.y, this.v.x) : Math.random()*Math.PI*2
+    this.q.multiply(this.roll.setFromAxisAngle(this.z, turn))
     this.v.copy(point).addScaledVector(normal, 0.003)
-    this.m4.compose(this.v, this.q, this.s.set(size, size, 1))
+    this.m4.compose(this.v, this.q, this.s.set(size*(1+1.45*grazing*grazing), size, 1))
     this.holes.setMatrixAt(this.hi, this.m4)
     this.holes.count = Math.max(this.holes.count, this.hi + 1)
     // freshly torn timber shows pale; earth shows dark and wet; iron a bright scrape
@@ -180,11 +206,15 @@ export class Impacts {
     {
       const k = Math.max(1, Math.round((4 + Math.floor(Math.random() * 5)) * (low ? IMPACTS.lowK : 1) * Math.min(1, this.left / 8 + 0.3)))
       // the bullet glances off: reflect it about the surface
-      const out = dir.clone().addScaledVector(normal, -2 * dir.dot(normal)).normalize()
+      const out = this.reflected.copy(dir).reflect(normal).normalize()
       for (let c = 0; c < k; c++) {
         const s = this.sp[this.si]
         s.p.copy(point).addScaledVector(normal, 0.01)
-        s.v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(1.2).add(out).add(normal).normalize().multiplyScalar(4 + Math.random() * 6)
+        // One fast shaving follows the reflected round. Smaller fragments fan out.
+        s.v.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
+          .multiplyScalar(c === 0 ? .22 : 1.85).add(out).addScaledVector(normal, c === 0 ? .14 : .72)
+          .normalize().multiplyScalar(c === 0 ? 12 : 3 + Math.random() * 6)
+        if (s.v.dot(normal) < 0) s.v.reflect(normal)
         s.t = 0; s.life = 0.12 + Math.random() * 0.25
         this.si = (this.si + 1) % IMPACTS.sparks
       }
@@ -231,14 +261,27 @@ export class Impacts {
       lit = true
       if (s.t >= s.life) { this.sparks.setMatrixAt(k, this.zero); continue }
       stop = k
+      const oldY = s.p.y
+      s.v.multiplyScalar(Math.exp(-3.2*dt))
       s.v.y -= 9.8 * dt
       s.p.addScaledVector(s.v, dt)
+      const floor = groundAt(s.p.x, s.p.z)
+      if (oldY >= floor && s.p.y < floor) {
+        s.p.y = floor + .003
+        s.v.y *= -.38
+        s.v.x *= .65; s.v.z *= .65
+      }
       const sp = s.v.length()
       this.q.setFromUnitVectors(this.z, this.v.copy(s.v).divideScalar(sp || 1))
       const fade = 1 - s.t / s.life
-      this.sparks.setMatrixAt(k, this.m4.compose(s.p, this.q, this.s.set(0.004 * fade + 0.0015, 0.004 * fade + 0.0015, sp * 0.012)))
+      const width = .003 + .009*fade
+      this.sparks.setMatrixAt(k, this.m4.compose(s.p, this.q, this.s.set(width, width, sp * .021)))
+      this.sparks.setColorAt(k, this.col.setRGB(fade, fade*fade*.85, fade*fade*fade*.73))
     }
     this.sparks.count = stop + 1
-    if (lit) this.sparks.instanceMatrix.needsUpdate = true
+    if (lit) {
+      this.sparks.instanceMatrix.needsUpdate = true
+      if (this.sparks.instanceColor) this.sparks.instanceColor.needsUpdate = true
+    }
   }
 }

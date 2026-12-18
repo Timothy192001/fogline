@@ -46,7 +46,7 @@ module.exports=async function checkMaul(page,phone){
       return [a.reach,a.victim.name,a.victim.alive,c.root.userData.flesh.uJaw.value.y,mouth.distanceTo(chest),mouth.toArray(),chest.toArray(),c.model.position.toArray()]
     },reach)
     console.log('ACTION',n,JSON.stringify(state))
-    fs.writeFileSync('shots/maul-'+n+'.png',Buffer.from(await page.evaluate(()=>picture.split(',')[1]),'base64'))
+    fs.writeFileSync((process.env.BENCH?'shots/surge-':'shots/maul-')+n+'.png',Buffer.from(await page.evaluate(()=>picture.split(',')[1]),'base64'))
     assert.equal(state[2],reach<2.1)
     if(n==='bite'){
       contact=state[4]

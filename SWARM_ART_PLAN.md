@@ -99,3 +99,24 @@ The MG flash lights the gun and trench together, even when a frame takes longer 
 | ![Squad withdrawing under moonlight](shots/storm-order-phone.png) | ![Fire and wet ground at trench two](shots/storm-retreat-phone.png) |
 
 Run `LIGHT=1 node tools/swarm-phase4.cjs` after `npm run build:swarm` with Playwright and Chromium available. The test checks the flash, both light intensities, shadow casters and sky alignment, then advances through the retreat and counterattack. It renders checkpoints at fixed simulation steps and does not measure device frame rate.
+
+## Phase 6 impact and frame checks
+
+Impact dust starts as a directional spray and spreads into rotating mist. Glancing shots leave elongated marks. Timber and dirt break into irregular fragments. Hot metal fragments travel along the reflected shot, bounce and fade toward red. These effects use the existing instanced pools. Distant uniforms pick up cool light at shoulder height and darker shading around the boots.
+
+On Swarm Auto, sustained rates below 36 FPS first reduce the number of animated rank models from 54 to 40. The other figures still advance and take hits using the existing crowd sprites. At a steady 30 FPS moon shadows stay enabled. Sustained rates below 29 FPS allow Low quality. Recovery requires sustained headroom to avoid flickering between levels.
+
+For a device check, open `?swarm&bench` in landscape. The overlay shows rolling FPS, mean frame interval and quality. Compare the opening push and the second surge against the 33 ms target. Use `?swarm` for the normal HUD. The reading uses elapsed frame time before the simulation step is capped. It stays on the device.
+
+For the repeatable browser run use `BENCH=1 MAUL=1 node tools/swarm-phase4.cjs` after building Swarm, with Playwright and Chromium available. The test renders checkpoints with the simulation set to 30 Hz. Values on these screenshots are simulated. Actual sustained phone frame time, memory use and thermal behaviour still need a hardware run.
+
+Both cold Chromium runs completed the breach, retreat, recapture and second surge. The desktop rescue succeeded. On touch the bite reached the uniform but the head partially intersected the torso at maximum contact. Check the shoulder offset and the victim's pose together in the next animation pass.
+
+| Chromium checkpoint | Field count | Instanced rank models | Textures | Geometries | JS heap (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Touch opening | 358 | 40 | 212 | 274 | 181 |
+| Touch second push | 288 | 40 | 236 | 322 | 160 |
+| Desktop opening | 354 | 40 | 219 | 264 | 151 |
+| Desktop second push | 294 | 40 | 260 | 332 | 163 |
+
+These are snapshots. Renderer resource counts rose across the two pushes. Check longer sessions for a plateau before drawing conclusions about long-term memory use. JS heap excludes GPU memory.

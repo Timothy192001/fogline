@@ -1525,6 +1525,7 @@ export class Game {
 
   private fpsEl(on: boolean): void {
     const el = this.perf.fpsElement()
+    if (this.massHooks && new URLSearchParams(location.search).has('bench')) on = true
     if (on && !el.isConnected) this.ui.append(el)
     if (!on) el.remove()
   }
@@ -1559,6 +1560,7 @@ export class Game {
     this.massHooks = { // Massive Swarm's great push (mass.ts, loaded when it first starts)
       scene: st.scene, renderer: st.renderer, camera: st.camera, day: settings.daylight, burlap: this.map.mats.burlap, boxes: this.massBoxes,
       tier: this.perf.tier === 'low' ? 'low' : this.perf.tier === 'medium' ? 'medium' : 'high',
+      rankLimit: () => this.perf.rankLimit,
       player: () => this.player.pos,
       squad: () => this.squad.men.filter((m) => m.alive).map((m) => m.pos),
       hurt: (dmg) => { if (!this.over && !this.downed) this.swarmHit(dmg) },
@@ -1929,7 +1931,8 @@ export class Game {
 
   private frame(): void {
     if (this.staging) return
-    const dt = Math.min(this.clock.getDelta(), 1 / 20)
+    const frameDelta = this.clock.getDelta()
+    const dt = Math.min(frameDelta, 1 / 20)
     const t0 = performance.now()
     this.stage.renderer.info.reset()
     const c = this.input.read(dt)
@@ -2242,7 +2245,7 @@ export class Game {
     this.audio.setListener(this.stage.camera)
     // graphics pass 2: the gun is drawn as an overlay, after the ambient occlusion
     this.post.render(() => this.stage.renderer.render(this.stage.scene, this.stage.camera), dt, () => { if (this.started && !this.third.on && !this.mgs.manned) vm.render(this.stage.renderer, this.stage.camera.aspect) })
-    this.perf.frame(dt)
+    this.perf.frame(frameDelta)
     this.frameMs = performance.now() - t0
     this.debug?.update(dt, this.frameMs)
     if (this.dirWatch && this.state.mode === 'hold' && !this.over) this.dirWatch.update(dt) // lane: Genre B5

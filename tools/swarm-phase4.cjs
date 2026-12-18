@@ -6,7 +6,7 @@ const { preview } = require('vite')
 const assert = require('node:assert/strict')
 
 async function sample(browser, phone, url) {
-  const prefix=process.env.LIGHT?'shots/storm-':process.env.MAUL?'shots/maul-game-':'shots/astra-phase4-'
+  const prefix=process.env.BENCH?'shots/surge-':process.env.LIGHT?'shots/storm-':process.env.MAUL?'shots/maul-game-':'shots/astra-phase4-'
   const tag = phone ? 'phone' : 'desktop'
   const viewport = phone ? {width:844,height:390} : {width:1280,height:720}
   const page = await browser.newPage({viewport,hasTouch:phone,isMobile:phone})
@@ -21,7 +21,7 @@ async function sample(browser, phone, url) {
     requests.push({file, bytes:Number(response.headers()['content-length']||0)})
   })
   await page.addInitScript(()=>performance.setResourceTimingBufferSize(2000))
-  await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000})
+  await page.goto(process.env.BENCH?url+'?swarm&bench':url,{waitUntil:'domcontentloaded',timeout:90000})
   await page.evaluate(() => {
     window.loadStages = []
     new MutationObserver(() => {
@@ -31,6 +31,7 @@ async function sample(browser, phone, url) {
   })
   await page.getByRole('button',{name:'Hold the line',exact:true}).click({timeout:90000})
   await page.waitForFunction(()=>window.fogline?.mass?.ready && fogline.combat.vm.arms && fogline.started,null,{timeout:360000})
+  if(process.env.BENCH)await page.waitForFunction(()=>document.querySelector('.eb-fps')?.textContent.includes('ms'),null,{timeout:90000})
   const stages = await page.evaluate(()=>window.loadStages)
   assert.ok(stages.length >= 4 && stages.every(s=>!s.playing && s.shots===0))
   assert.equal(await page.locator('.front-film').count(),0)
@@ -55,7 +56,9 @@ async function sample(browser, phone, url) {
         runners:m.field.filter(d=>d.speed>3&&d.dying<0).length,full:g.horde.aliveCount,
         allies:g.squad.men.filter(s=>s.alive).length,shots:g.combat.vm.shots,
         arrived:g.squad.men.filter(s=>s.alive&&s.pos.z>39).length,hp:g.hp,over:g.over,retreat:g.withdrawing,pos:g.player.pos.toArray(),
-        calls:r.info.render.calls,triangles:r.info.render.triangles}
+        calls:r.info.render.calls,triangles:r.info.render.triangles,
+        models:m.infantry.count,tier:g.perf.tier,textures:r.info.memory.textures,geometries:r.info.memory.geometries,
+        heap:performance.memory?.usedJSHeapSize}
     }
     g.post.render=()=>{}
     for(let i=0;i<120 && (!g.mass.field.length || g.combat.vm.state!=="ready" || g.combat.vm.gun.id!=="mg");i++)g.frame()
@@ -145,6 +148,22 @@ async function sample(browser, phone, url) {
     return {start,peak,at,end:p.pos.toArray()}
   },phone)
   assert.ok(jump.peak>jump.start+.2 && jump.at[1]<-.6 && jump.end[0]-jump.at[0]>1,JSON.stringify(jump))
+  if(process.env.BENCH) {
+    const iron=await page.evaluate(()=>{
+      const {combat,stage}=fogline, imp=combat.impacts
+      const at=stage.camera.position.clone(), n=at.clone().set(0,0,1)
+      at.z-=2
+      imp.strikeIron(at,n,n.clone().set(.7,0,-.7).normalize())
+      imp.update(1/30)
+      const count=imp.sparks.count
+      stage.renderer.render(stage.scene,stage.camera)
+      for(let i=0;i<15;i++)imp.update(1/30)
+      return [count,imp.sparks.count]
+    })
+    assert.ok(iron[0]>0 && iron[1]===0)
+    console.log('second surge',counter.next)
+    assert.ok(counter.next.models<=40 && counter.next.tier==='medium')
+  }
   const stats={front,breach,rear,counter,jump}
   const timing=await page.evaluate(()=>[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource')]
     .filter(e=>e.name.startsWith(location.origin)).map(e=>({file:e.name.slice(location.origin.length),bytes:e.encodedBodySize,transfer:e.transferSize})))

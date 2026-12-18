@@ -1,4 +1,4 @@
-import * as THREE from 'three'
+import type * as THREE from 'three'
 import type { Quality } from './settings.ts'
 
 export type ConcreteTier = 'low' | 'medium' | 'high'
@@ -69,6 +69,16 @@ export class PerfGovernor {
   private lastDisplayedFps = -1
 
   private readonly swarm: boolean
+  private reducedRanks = false
+  private slowRanks = 0
+  private fastRanks = 0
+
+  // Only the more distant animated models switch to the existing sprite atlas.
+  // All soldiers, attacks and collision tests stay active.
+  get rankLimit(): number {
+    if (this.currentTier === 'low') return 32
+    return this.reducedRanks && this.mode === 'auto' ? 40 : Infinity
+  }
 
   constructor(renderer: THREE.WebGLRenderer, opts: PerfGovernorOpts = {}) {
     this.renderer = renderer
@@ -94,6 +104,8 @@ export class PerfGovernor {
 
   setMode(mode: Quality): void {
     this.mode = mode
+    this.reducedRanks = false
+    this.slowRanks = this.fastRanks = 0
     this.belowThresholdSec = 0
     this.aboveThresholdSec = 0
     if (mode === 'auto') {
@@ -176,10 +188,18 @@ export class PerfGovernor {
   private evaluateAuto(dt: number): void {
     const avgFps = this.fps
     // Going all the way down to low (no shadows, no effects) needs a much worse frame rate.
-    const dropAt = this.currentTier === 'medium' ? LOW_FPS_THRESHOLD : DROP_FPS_THRESHOLD
+    const dropAt = this.currentTier === 'medium' ? (this.swarm ? 29 : LOW_FPS_THRESHOLD) : DROP_FPS_THRESHOLD
     // A hidden or background tab is throttled by the browser: its frame rate says nothing about
     // the game, so never lower quality because of it.
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+    // A stable 30 Hz phone can keep moon shadows. Trim distant geometry
+    // first, then wait for sustained headroom before bringing it back.
+    if (this.swarm) {
+      this.slowRanks = avgFps < 36 ? this.slowRanks + dt : 0
+      this.fastRanks = avgFps > 46 ? this.fastRanks + dt : 0
+      if (this.slowRanks >= 1.5) this.reducedRanks = true
+      if (this.fastRanks >= 6) this.reducedRanks = false
+    }
     if (avgFps < dropAt) {
       this.belowThresholdSec += dt
       this.aboveThresholdSec = 0
@@ -357,6 +377,11 @@ export class PerfGovernor {
     if (now - this.lastHudUpdateMs < HUD_UPDATE_INTERVAL_MS) return
     this.lastHudUpdateMs = now
     const rounded = Math.round(this.fps)
+    if (this.swarm) {
+      this.hudEl.style.maxWidth = 'none'
+      this.hudEl.textContent = rounded + ' fps · ' + (1000 / this.fps).toFixed(1) + ' ms · ' + this.tier
+      return
+    }
     if (rounded !== this.lastDisplayedFps) {
       this.lastDisplayedFps = rounded
       this.hudEl.textContent = String(rounded)
