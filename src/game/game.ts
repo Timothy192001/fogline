@@ -37,6 +37,7 @@ import { buildMap, T, outsideHeight, groundAt, type MapBuild } from './map.ts'
 import { Atmosphere } from './atmosphere.ts'
 import { Fires } from './fires.ts'
 import { defineAll, RECORDED, LOOPS } from '../engine/sfx.ts'
+import { swarmPanel } from './swarm-intro.ts'
 import { warmShaders } from '../engine/warm.ts'
 import { Combat } from './combat.ts'
 import { Horde, type Defender } from './waves.ts'
@@ -271,7 +272,7 @@ export class Game {
   readonly state = new StateMachine()
   get over(): boolean { return this.state.over }
   /** Off while the title screen shows. */
-  get started(): boolean { return this.state.started }
+  get started(): boolean { return !this.staging && this.state.started }
   get zombies() { return this.horde ? this.horde.all : [] }
   private usingPad = false
   private pause!: PauseMenu
@@ -510,6 +511,7 @@ export class Game {
   private massSwarm = false
   private swarmGuns: MountedGun[] = []
   /** The great push (mass.ts): the crowd of thousands, the men on six lines, the reserve lines' guns. */
+  private staging = false
   private mass: MassBattle | null = null
   private massBoxes: { minX: number; maxX: number; minZ: number; maxZ: number; top: number }[] = []
   private withdrawing=false
@@ -538,7 +540,6 @@ export class Game {
     this.massWave = 0
     const m = this.mass
     if (!m) {
-      if (on && this.massHooks) { const hooks = this.massHooks; this.massHooks = null; void import('./mass.ts').then(async ({ MassBattle }) => { this.mass = new MassBattle(hooks, this.massGuns); await this.mass.load(); this.massOn(this.massSwarm) }).catch((e) => console.warn('mass', e)) }
       this.combat.crowd = null; this.horde.more = null
       return
     }
@@ -560,6 +561,7 @@ export class Game {
   private massUpdate(dt: number): void {
     const m = this.mass
     if (!m?.ready || !this.massSwarm) return
+    m.flashStrength = Math.max(0, 1 - (this.time - this.lastShot) / .095)
     // Open the reticle during movement and recoil. Tighten it as the sights come up.
     const kick = Math.max(0, 1 - (this.time - this.lastShot) / 0.19)
     const ads = this.combat.vm.ads
@@ -675,7 +677,7 @@ export class Game {
     amber.position.set(3,1,0)
     this.combat.vm.scene.add(amber)
     const tick = this.tickPost
-    this.tickPost = t => { tick(t); amber.intensity = .84 + .23*Math.sin(t*14) }
+    this.tickPost = t => { tick(t); amber.intensity = .93 + .18*Math.sin(t*14) + .09*Math.sin(t*23.6) }
     if (n === 1) {
       this.horde.breakT = 1.1
       this.player.spawn(0,.59,0)
@@ -684,13 +686,13 @@ export class Game {
     }
     if (!settings.daylight) {
       const u = (this.stage.sky.material as THREE.ShaderMaterial).uniforms
-      u.uHorizon.value.setHex(0x607889)
-      u.uMid.value.setHex(0x30425a)
-      u.uCloudLit.value.setHex(0x516777)
-      u.uCloudShade.value.setHex(0x192936)
+      u.uHorizon.value.setHex(0x7692a3)
+      u.uMid.value.setHex(0x283e59)
+      u.uCloudLit.value.setHex(0x607986)
+      u.uCloudShade.value.setHex(0x122032)
       u.uFog.value.copy(this.fogBase)
-      u.uBurn.value.y = 0.035
-      this.stage.hemi.color.setHex(0x8299b0)
+      u.uBurn.value.y = 0.064
+      this.stage.hemi.color.setHex(0x90acca)
       this.look.patrolMud(this.map.mats.mud)
     }
     this.gates.openAll()
@@ -702,7 +704,6 @@ export class Game {
     this.combat.vm.switchTo('mg') // up comes the belt-fed .50 (SWARM_HMG, issued in start)
     this.wallet.earn(HOLD_START.payPerWave * (kit - 1), 'start')
     this.combat.hud.setPay(this.wallet.pay)
-    void this.horde.warm(Math.round(this.horde.maxAlive * 0.8))
     if (n > 1) this.combat.hud.banner('Massive Swarm', `Wave ${n} · Hold the line`, 2)
   }
 
@@ -712,7 +713,7 @@ export class Game {
     this.massSwarm = mode === 'hold' && swarm
     this.player.swarm = this.massSwarm
     if (this.massSwarm) {
-      if (!settings.daylight) this.fogBase.setHex(0x516574)
+      if (!settings.daylight) this.fogBase.setHex(0x42586d)
       startFirstPersonSession()
       this.third.setOn(false)
     }
@@ -1520,7 +1521,7 @@ export class Game {
     this.medalKeeper.onMedal = (m, u) => { this.combat.hud.callout('Medal', `${m.name}. Unlocked: ${u} (Records on the title screen)`); this.audio.play('paper', { volume: 0.8, group: 'effects' }) }
     this.combat.muzzleAt = (o) => this.third.muzzle(o); this.third.gunState = this.combat.vm // Characters: always loaded, so third.setOn() can switch views live
     this.horde = new Horde(st.scene, this.combat.gore)
-    this.horde.warmLook = (root) => void warmShaders(st.renderer, root, st.camera, st.scene)
+    this.horde.warmLook = (root) => warmShaders(st.renderer, root, st.camera, st.scene)
     this.horde.defences = (x, z) => (this.defences.length ? defSteer(this.defences, x, z) : [0, 1]) // Step 80
     this.gas = new GasFx(st.scene)
     // Step 54: the Brute's armour falls off with a clang
@@ -1625,17 +1626,60 @@ export class Game {
       if (!swarm) this.map.dressRear()
       if (!swarm) this.audio.useFiles({ music: RECORDED.music }, LOOPS)
       this.audio.start()
-      const panel = document.createElement('div')
-      panel.className = 'overlay title'
-      panel.textContent = 'Manning the line…'
+      const panel = swarm ? swarmPanel(this.input.touch) : document.createElement('div')
+      if (!swarm) {
+        panel.className = 'overlay title'
+        panel.textContent = 'Manning the line…'
+      }
       this.ui.append(panel)
-      const ready = await Promise.allSettled([
-        this.third.load(swarm ? 'models/soldier_1.json' : undefined, swarm),
-        this.horde.preload(), loadSquad(swarm),
-      ])
-      for (const result of ready) if (result.status === 'rejected') console.warn('Character load', result.reason)
-      panel.remove()
-      this.start(mode, resume, wave, swarm)
+      const actors = () => [this.third.load(swarm ? 'models/soldier_1.json' : undefined, swarm),
+        this.horde.preload(), loadSquad(swarm)]
+      if (!swarm) {
+        const ready = await Promise.allSettled(actors())
+        for (const result of ready) if (result.status === 'rejected') console.warn('Character load', result.reason)
+        panel.remove()
+        this.start(mode, resume, wave)
+        return
+      }
+      this.staging = true
+      const paint = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      const step = async (label: string, progress: number) => {
+        panel.querySelector('span')!.textContent = label
+        panel.style.setProperty('--loaded', String(progress))
+        await paint()
+      }
+      const minimum = new Promise(resolve => setTimeout(resolve, 2800))
+      try {
+        await paint()
+        await step('Assembling the squad', .15)
+        const [{ MassBattle }] = await Promise.all([import('./mass.ts'), ...actors()])
+        await step('Movement in the fog', .46)
+        const battle = new MassBattle(this.massHooks!, this.massGuns)
+        this.mass = battle
+        await battle.load()
+        await step('Preparing the firing step', .73)
+        this.start(mode, resume, wave, true)
+        const vm = this.combat.vm
+        await Promise.all([
+          this.horde.warm(Math.round(this.horde.maxAlive * .8)),
+          warmShaders(st.renderer, battle.root, st.camera, st.scene),
+          warmShaders(st.renderer, vm.scene, vm.camera, vm.scene),
+        ])
+        await step('Stand by', .94)
+        // Populate GPU buffers and the night environment before the first playable frame.
+        this.player.applyCamera(st.camera, st.camera.fov)
+        this.post.render(() => st.renderer.render(st.scene, st.camera), 0, () => vm.render(st.renderer, st.camera.aspect))
+        await minimum
+        await step('Hold the line', 1)
+        await new Promise(resolve => setTimeout(resolve, 320))
+        this.clock.getDelta()
+        this.staging = false
+        panel.remove()
+      } catch (error) {
+        console.error('Swarm preparation failed', error)
+        panel.querySelector('section')!.innerHTML = '<p>Could not prepare the battlefield.</p><button>Retry</button>'
+        panel.querySelector('button')!.onclick = () => location.reload()
+      }
     }
     setTimeout(() => { this.hint.style.display = 'none' }, 12000)
     this.fpsEl(settings.showFps)
@@ -1645,14 +1689,9 @@ export class Game {
     const qMode = modeFromQuery(location.search)
     const savedCampaign = this.campaignStore.load()
     if (import.meta.env.MODE === 'swarm' || (compact && !qMode && !new URLSearchParams(location.search).has('test'))) {
-      const panel = document.createElement('div')
-      panel.className = 'overlay title'
-      panel.innerHTML = '<section class="panel menu"><h1>Fogline</h1><p class="sub">Massive Swarm</p><div class="main"><button class="big">Hold the line</button></div></section>'
-      panel.querySelector('button')!.onclick = () => {
-        panel.remove()
-        void prepare('hold', false, 1, true)
-      }
-      this.ui.append(panel)
+      // The illustrated menu is opaque. Don't render the entire trench behind it.
+      this.staging = true
+      this.ui.append(swarmPanel(this.input.touch, () => void prepare('hold', false, 1, true)))
     } else if (qMode === 'stand') void prepare('stand', true) // ?mode=stand: the saved campaign, or a new one (once the squad is in)
     else if (new URLSearchParams(location.search).has('test') || qMode) void prepare('hold', false, Number(new URLSearchParams(location.search).get('wave')) || 1, new URLSearchParams(location.search).has('swarm')) // &wave=14: a late start; &swarm: Massive Swarm
     else {
@@ -1768,6 +1807,7 @@ export class Game {
   }
 
   private frame(): void {
+    if (this.staging) return
     const dt = Math.min(this.clock.getDelta(), 1 / 20)
     const t0 = performance.now()
     this.stage.renderer.info.reset()

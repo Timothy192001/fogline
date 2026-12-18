@@ -15,16 +15,16 @@ import type { Tracker } from './track.ts'
  *  zombies' detail distances by tier (full model inside [0], simpler model to [1], simplest beyond). */
 export const CROWD_LOOK = { detail: { low: [3, 9], medium: [4, 10], high: [7, 24] } as Record<'low' | 'medium' | 'high', [number, number]>, cell: [64, 128] as [number, number], tint: 0x8a8c94, bob: 0.03, stepRate: 1.7 }
 
-export interface CrowdAtlas { texture: THREE.Texture; size: THREE.Vector2; views: number; rows: number }
+export interface CrowdAtlas { texture: THREE.Texture; size: THREE.Vector2; views: number; rows: number; phases: number; undead: boolean }
 
 /** How a body is posed for its cards (default: the zombie walk). `pose` runs after the clip at each walk phase p
  *  (0..CROWD.phases-1) for variant vi; it may hang things (a rifle) on c.root, taken off after the bake. */
-export interface BakeOpts { clip?: string; sprintVariant?: number; pose?: (body: Body, p: number, vi: number, c: Character) => void; light?: number }
+export interface BakeOpts { phases?: number; clip?: string; sprintVariant?: number; pose?: (body: Body, p: number, vi: number, c: Character) => void; light?: number }
 
 /** Bake every variant (posed in its walk at CROWD.phases points) from `views` angles into one atlas. */
 export function bakeCrowd(t: Tracker, r: THREE.WebGLRenderer, bodies: Character[], views = 8, o: BakeOpts = {}): CrowdAtlas {
   const [cw, ch] = CROWD_LOOK.cell
-  const phases = CROWD.phases, rows = bodies.length * phases
+  const phases = o.phases ?? CROWD.phases, rows = bodies.length * phases
   const target = t.track(new THREE.WebGLRenderTarget(cw * views, ch * rows, { samples: 4 }))
   target.texture.colorSpace = THREE.SRGBColorSpace
   target.texture.generateMipmaps = false
@@ -37,6 +37,13 @@ export function bakeCrowd(t: Tracker, r: THREE.WebGLRenderer, bodies: Character[
   const key = new THREE.DirectionalLight(0xffffff, 2.4)
   key.position.set(0.6, 1.2, 1)
   scene.add(key)
+  // Bake a cold edge into the silhouettes. No extra lights at runtime.
+  if (o.sprintVariant !== undefined) {
+    const rim = new THREE.DirectionalLight(0x9dcaff, 3.8)
+    rim.position.set(-1, .8, -1.4)
+    scene.add(rim)
+    key.color.setHex(0xffdfbd)
+  }
   const prev = { target: r.getRenderTarget(), color: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha(), auto: r.autoClear, tm: r.toneMapping }
   r.setRenderTarget(target); r.setClearColor(0x000000, 0); r.clear(); r.autoClear = false
   bodies.forEach((c, vi) => {
@@ -54,7 +61,12 @@ export function bakeCrowd(t: Tracker, r: THREE.WebGLRenderer, bodies: Character[
     for (let p = 0; p < phases; p++) {
       a.time = (p / phases) * dur
       body.update(0)
-      if (o.pose) o.pose(body, p, vi, c); else shamble(body, p * 0.4, 0.3 + vi * 0.08)
+      if (o.pose) o.pose(body, p, vi, c)
+      else if (o.sprintVariant !== undefined) {
+        const runner = vi === o.sprintVariant
+        const stride = Math.sin(2 * Math.PI * p / phases)
+        shamble(body, stride + vi, .24 + vi * .17, runner ? .24 : .77 + stride * .17)
+      } else shamble(body, p * 0.4, 0.3 + vi * 0.08)
       for (let k = 0; k < views; k++) {
         c.root.rotation.y = k * 2 * Math.PI / views
         c.root.updateMatrixWorld(true)
@@ -76,12 +88,13 @@ export function bakeCrowd(t: Tracker, r: THREE.WebGLRenderer, bodies: Character[
   target.scissorTest = false
   target.viewport.set(0, 0, cw * views, ch * rows)
   r.setRenderTarget(prev.target); r.setClearColor(prev.color, prev.alpha); r.autoClear = prev.auto
-  return { texture: target.texture, size: new THREE.Vector2(w, h), views, rows }
+  return { texture: target.texture, size: new THREE.Vector2(w, h), views, rows, phases, undead: o.sprintVariant !== undefined }
 }
 
 /** Many far members, one draw call. */
 export class FarCrowd {
   readonly mesh: THREE.InstancedMesh
+  readonly flash = { value: 0 }
   private readonly time = { value: 0 }
   private readonly info: THREE.InstancedBufferAttribute
   private readonly m = new THREE.Matrix4()
@@ -89,10 +102,12 @@ export class FarCrowd {
   private readonly v = new THREE.Vector3()
   private readonly s = new THREE.Vector3()
   private readonly up = new THREE.Vector3(0, 1, 0)
+  private readonly phases: number
   private readonly variants: number
 
   constructor(t: Tracker, atlas: CrowdAtlas, max: number) {
-    this.variants = Math.max(1, Math.round(atlas.rows / CROWD.phases))
+    this.phases = atlas.phases
+    this.variants = Math.max(1, Math.round(atlas.rows / atlas.phases))
     const geo = t.track(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0))
     this.info = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4) // variant row base, phase, fade, speed
     this.info.setUsage(THREE.DynamicDrawUsage)
@@ -117,7 +132,7 @@ export class FarCrowd {
           vec3 gcW = gcC + (gcR * position.x * gcSize.x + vec3(0.0, position.y * gcSize.y + gcBob, 0.0)) * gcScale;
           float gcA = atan(gcF.x * gcT.z - gcF.z * gcT.x, dot(gcF, gcT));
           float gcK = mod(floor(gcA / 6.2831853 * gcViews + 0.5) + gcViews, gcViews);
-          float gcRow = aCrowd.x + floor(gcPh * ${CROWD.phases.toFixed(1)});
+          float gcRow = aCrowd.x + floor(gcPh * ${atlas.phases.toFixed(1)});
           #ifdef USE_MAP
             vMapUv = vec2((gcK + uv.x) / gcViews, (gcRow + uv.y) / gcRows);
           #endif
@@ -129,7 +144,21 @@ export class FarCrowd {
         .replace('void main() {', `void main() {
           if (vFade < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > vFade) discard;`)
     }
-    mat.customProgramCacheKey = () => 'genre-crowd'
+    if (atlas.undead) {
+      // Simulate nearby firelight at the vertices, with no additional scene lights or draws.
+      const base = mat.onBeforeCompile
+      mat.onBeforeCompile = (s, renderer) => {
+        base.call(mat, s, renderer)
+        s.uniforms.gcFlash = this.flash
+        s.vertexShader = 'uniform float gcFlash; varying float gcNear;\n' + s.vertexShader.replace(
+          'gl_Position = projectionMatrix * mvPosition;',
+          'gcNear = (1.0 - smoothstep(2.0, 16.0, -mvPosition.z)) * (0.24 + gcFlash); gl_Position = projectionMatrix * mvPosition;')
+        s.fragmentShader = 'varying float gcNear;\n' + s.fragmentShader.replace('#include <color_fragment>', `
+          #include <color_fragment>
+          diffuseColor.rgb += gcNear * (vec3(.024,.014,.008) + diffuseColor.rgb * vec3(1.4,.76,.32));`)
+      }
+    }
+    mat.customProgramCacheKey = () => 'genre-crowd-' + atlas.phases + '-' + atlas.undead
     this.mesh = new THREE.InstancedMesh(geo, mat, max)
     this.mesh.count = 0
     this.mesh.frustumCulled = false
@@ -146,7 +175,7 @@ export class FarCrowd {
       this.q.setFromAxisAngle(this.up, m.heading)
       this.m.compose(this.v.set(m.x, ground(m.x, m.z, m), m.z), this.q, this.s.setScalar(m.scale))
       this.mesh.setMatrixAt(n, this.m)
-      a[n * 4] = (m.variant % this.variants) * CROWD.phases; a[n * 4 + 1] = m.phase; a[n * 4 + 2] = m.card; a[n * 4 + 3] = m.speed
+      a[n * 4] = (m.variant % this.variants) * this.phases; a[n * 4 + 1] = m.phase; a[n * 4 + 2] = m.card; a[n * 4 + 3] = m.speed
       n++
     }
     this.mesh.count = n

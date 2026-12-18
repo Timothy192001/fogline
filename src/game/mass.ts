@@ -22,12 +22,11 @@ import { poseHands } from '../engine/hands.ts'
 import { standGait } from '../engine/gait.ts'
 import { dress } from './gear.ts'
 import { applyFlesh } from './look-flesh.ts'
-import { warmShaders } from '../engine/warm.ts'
 import { rifleReady } from './poses.ts'
 import { buildGun } from './guns.ts'
 import type { MountedGun } from './emplacement.ts'
 import { T, groundAt, sandbagFarGeometry } from './map.ts'
-import { PUSH, rank, MASS, crowdSize, menHit, rayBody, crowdHead, nextLine, manX, type MassLine } from './rules/mass.ts'
+import { PUSH, rank, MASS, crowdSize, menHit, rayBody, crowdHead, stridePhase, nextLine, manX, type MassLine } from './rules/mass.ts'
 
 /** Tim: the card bodies, the cards' brightness by day and at night, the most tracers and flashes at once, the share of
  *  riflemen's shots drawn as tracers, and the breastworks (bag rows deep, layers, bag scale). */
@@ -90,6 +89,7 @@ export class MassBattle {
   readonly field: Dead[] = []
   readonly men: Man[] = []
   ready = false
+  flashStrength = 0
   /** Killed this wave: by you, by the line. */
   kills = { you: 0, line: 0 }
   manned: MountedGun | null = null
@@ -156,7 +156,10 @@ export class MassBattle {
     const [dead, men] = await Promise.all([Promise.all(deadIds.map(loadZombieBody)), Promise.all(MASS_LOOK.men.map(load))])
     const r = this.h.renderer
     this.runnerRow = dead.length-1
-    this.deadCards = new FarCrowd(this.t, bakeCrowd(this.t, r, dead, 8, {sprintVariant:this.runnerRow}), MASS.field[this.h.tier]+64)
+    // Trade two view angles for two extra poses, staying within the phone texture limit.
+    const phases = r.capabilities.maxTextureSize >= 128 * 6 * dead.length ? 6 : 4
+    this.deadCards = new FarCrowd(this.t, bakeCrowd(this.t, r, dead, 6, { phases, sprintVariant:this.runnerRow }), MASS.field[this.h.tier]+64)
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
     const rifles = new Map<number, THREE.Object3D>()
     const aim = new THREE.Vector3(0, 0.04, 1)
     this.menCards = new FarCrowd(this.t, bakeCrowd(this.t, r, men, 8, {
@@ -192,8 +195,11 @@ export class MassBattle {
       this.root.add(c.root, rifle)
       this.bodies.push({ c, body, rifle, man: null, kick: 0, aim: new THREE.Vector3(0, 0, -1), sway: rnd() * 10, dead: false, flesh: -1 })
     }
-    // their shaders built now, in the background, not when the first one is shown (engine/warm.ts)
-    for (const b of this.bodies) void (b.c.detail.loaded ?? Promise.resolve()).then(() => { applyFlesh(b.c, 'living'); return warmShaders(this.h.renderer, b.c.root, this.h.camera, this.h.scene) })
+    // Finalize materials before the loading screen compiles the whole unit.
+    await Promise.all(this.bodies.map(async b => {
+      await b.c.detail.loaded
+      applyFlesh(b.c, 'living')
+    }))
     this.placeMen()
     this.tint()
     this.ready = true
@@ -240,7 +246,8 @@ export class MassBattle {
   /** The cards' brightness follows day and night. */
   private tint(): void {
     const k = this.h.day ? MASS_LOOK.light.day : MASS_LOOK.light.night
-    for (const [fc, b] of [[this.deadCards, 1.65], [this.menCards, 1.6]] as const) if (fc) ((fc.mesh.material as THREE.MeshBasicMaterial).color.setHex(0x8a8c94).multiplyScalar(k * b))
+    if (this.menCards) (this.menCards.mesh.material as THREE.MeshBasicMaterial).color.setHex(0x8a8c94).multiplyScalar(k * 1.6)
+    if (this.deadCards) (this.deadCards.mesh.material as THREE.MeshBasicMaterial).color.setHex(this.h.day ? 0xf1f1ec : 0xbacde3)
   }
 
   /** Your shot through the crowd: kills up to pen + 1 along it (combat.ts). */
@@ -359,6 +366,7 @@ export class MassBattle {
         const oldX=d.x, oldZ=d.z
         d.x += dx / dl * s; d.z += dz / dl * s
         if (d.z < 0) this.h.yard?.()?.slide(d,oldX,oldZ)
+        d.phase = stridePhase(d.phase, Math.hypot(d.x - oldX, d.z - oldZ), d.scale, d.variant === this.runnerRow)
         const want = Math.atan2(dx, dz)
         d.heading += Math.atan2(Math.sin(want - d.heading), Math.cos(want - d.heading)) * Math.min(1, dt * 4)
       }
@@ -569,11 +577,12 @@ export class MassBattle {
   }
 
   private draw(dt: number): void {
-    this.deadCards!.update(dt)
+    // Dead cards take their phase directly from the distance moved after collision.
     // Keep distance culling separate from the simulation and hit tests.
     const eye=this.h.camera.position
     for(const d of this.field) if(d.dying<0) d.card=(d.x-eye.x)**2+(d.z-eye.z)**2<3600?1:0
     for(const m of this.men) if((m.x-eye.x)**2+(m.z-eye.z)**2>3600)m.card=0
+    this.deadCards!.flash.value = this.flashStrength
     this.deadCards!.sync(this.field, (_x, _z, m) => (m as Dead).y)
     this.menCards!.sync(this.men, (_x, _z, m) => (m as Man).y)
     // tracers: a short streak running along each path

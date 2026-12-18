@@ -485,3 +485,28 @@ body.pad-live #view { cursor: none; }
               linear-gradient(#fffD, #fffD) center bottom / 2px 4px no-repeat;
 }
 #ui.swarm .cross::after { transform: rotate(90deg); }
+
+/* Swarm title and loading sequence */
+#ui .front-film { position:fixed; inset:0; display:grid; place-items:center; overflow:hidden; background:#060b10; z-index:100; color:#fff3d6; text-align:center; padding:0; }
+.front-art, .front-film::after { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.front-film::after { content:""; background:radial-gradient(ellipse, #070e1677, transparent 52%, #03080ec9),linear-gradient(#050b10 0 5%, transparent 5% 67%, #050a10 95%); }
+.front-film section, .front-film footer { position:relative; z-index:1; text-shadow:0 2px 10px #10131b; }
+.front-film h1 { font:1000 clamp(44px,min(15vw,23vh),155px)/1 Impact,"Arial Black",system-ui,sans-serif; letter-spacing:.045em; margin:.08em 0 .19em; transform:scaleX(.84); text-shadow:0 4px 1px #573824,0 5px 28px #080d16; }
+.front-film small,.front-film strong,.front-film span,.front-film footer { display:block; font:700 clamp(10px,1.55vmin,16px)/1.5 system-ui; letter-spacing:.28em; text-transform:uppercase; }
+.front-film small { color:#ffd79a; }
+.front-film button { cursor:pointer; background:#121b21ed; border:1px solid #f4c994; padding:13px 34px; font:800 14px system-ui; letter-spacing:.16em; text-transform:uppercase; color:#fff3db; }
+.front-film button:is(:hover,:focus-visible,:active) { background:#ffcf86;color:#121820; }
+.front-film footer { position:absolute; bottom:7%; max-width:90%; font-size:clamp(10px,1.6vmin,14px); letter-spacing:.08em; color:#e8dfcc; }
+.front-film span { letter-spacing:.12em; font-size:11px; }
+.film-track { margin:14px auto 9px; width:min(260px,65vw); height:3px; background:#090e16b5; }
+.film-track i { display:block; height:100%; background:#ffbf72; transform-origin:left; transform:scaleX(var(--loaded,.08)); transition:transform .32s; }
+@media (prefers-reduced-motion:no-preference) {
+  .front-film .burn { animation:flareGlow 3.4s ease-in-out infinite alternate; }
+  .front-film .cinders { animation:liftSparks 4s linear infinite; }
+  .front-film:not(:has(button)) .front-art { animation:linePush 6s ease-out both; }
+  .front-film strong { animation:lineTitle 2.6s ease-out both; }
+}
+@keyframes lineTitle { from { opacity:0; letter-spacing:.05em } 35% { opacity:1 } to { letter-spacing:.36em } }
+@keyframes linePush { from { transform:scale(1.38) translate(-11%, -5%) } to { transform:scale(1.03) } }
+@keyframes flareGlow { 0%,33% { opacity:.45 } 37% { opacity:1 } 44% { opacity:.68 } 100% { opacity:.95 } }
+@keyframes liftSparks { 0% { opacity:0 } 25%,70% { opacity:1 } 100% { transform:translate(76px,-146px); opacity:0 } }

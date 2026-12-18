@@ -115,7 +115,8 @@ export class Combat {
     // gun sound with a long tail
     if (def.sound) this.audio.play(def.sound, { volume: def.fx.volume, reverb: 0.35, group: 'effects', rate: def.pitch ?? 1 }) // mounted guns: soundscape.hmg()
     // camera kick
-    const kick = def.kick * (this.player.aiming ? 0.75 : 1) * this.vm.kickMul // Steady Hand (Step 29) kicks less
+    const belt = this.crowd && !worldMuzzle && def.id === 'mg'
+    const kick = def.kick * (this.player.aiming ? (belt ? .55 : .75) : 1) * this.vm.kickMul // Steady Hand (Step 29) kicks less
     this.player.kick(kick, (Math.random() - 0.5) * kick * 0.5)
     this.player.shake(def.fx.shake)
     // world-space muzzle: smoke and a flash of light
@@ -126,7 +127,7 @@ export class Combat {
     nz.radius *= def.noiseMul ?? 1 // the muzzle cap (Step 44): heard from less far
     bus.emit('noise', nz)
     this.muzzleLight.position.copy(muzzle)
-    this.muzzleLight.intensity = def.fx.flash
+    this.muzzleLight.intensity = def.fx.flash * (belt ? .65 : 1)
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
     // gun smoke (Characters chat): a fast grey jet out of the muzzle, then a slow cloud that grows and
     // hangs in the air, drifting up; the machine gun's builds up a little each round

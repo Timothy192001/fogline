@@ -125,3 +125,8 @@ export function rank(line:number,opening:boolean,age:number,random:()=>number){
 export function crowdHead(height: number, lateralSq: number, scale: number): boolean {
   return height >= 1.48 * scale && height < MASS.body.h * scale && lateralSq <= (0.19 * scale) ** 2
 }
+
+/** Advance one walk or sprint cycle per pair of steps, even through changes of speed. */
+export function stridePhase(phase: number, metres: number, scale: number, runner: boolean): number {
+  return (phase + metres / (scale * (runner ? 2.64 : 1.38))) % 1
+}

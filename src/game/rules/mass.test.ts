@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { MASS, crowdSize, menHit, rayBody, crowdHead, nextLine, manX } from './mass.ts'
+import { MASS, crowdSize, menHit, rayBody, crowdHead, stridePhase, nextLine, manX } from './mass.ts'
 
 assert.equal(crowdSize(1), 3200)
 assert.ok(crowdSize(5) >= 6000 && crowdSize(100) === MASS.wave.max)
@@ -70,4 +70,14 @@ for (const scale of [0.9, 1, 1.1]) {
   assert.equal(rayBody(0, 1.79 * scale, 0, 0, 0, -1, 0, 0, -20, 18, scale), -1)
   assert.equal(rayBody(0, 1.79 * scale, 0, 0, 0, -1, 0, 0, -20, 22, scale), 20)
   assert.equal(rayBody(0, 1.81 * scale, 0, 0, 0, -1, 0, 0, -20, 22, scale), -1)
+}
+
+for (const runner of [false, true]) {
+  const stride = runner ? 2.64 : 1.38
+  for (const fps of [20, 30, 60, 120]) {
+    let phase = .23
+    for (let i = 0; i < fps; i++) phase = stridePhase(phase, stride * .95 / fps, .95, runner)
+    assert.ok(Math.abs(phase - .23) < 1e-8)
+    assert.equal(stridePhase(phase, 0, 1, runner), phase)
+  }
 }

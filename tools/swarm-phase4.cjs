@@ -21,8 +21,18 @@ async function sample(browser, phone, url) {
   })
   await page.addInitScript(()=>performance.setResourceTimingBufferSize(2000))
   await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000})
+  await page.evaluate(() => {
+    window.loadStages = []
+    new MutationObserver(() => {
+      const stage = document.querySelector('.front-film [role=status]')?.textContent
+      if (stage && stage !== loadStages.at(-1)?.stage) loadStages.push({stage, playing:fogline.started, shots:fogline.combat.vm.shots})
+    }).observe(document.body,{childList:true,subtree:true})
+  })
   await page.getByRole('button',{name:'Hold the line',exact:true}).click({timeout:90000})
   await page.waitForFunction(()=>window.fogline?.mass?.ready && fogline.combat.vm.arms && fogline.started,null,{timeout:120000})
+  const stages = await page.evaluate(()=>window.loadStages)
+  assert.ok(stages.length >= 4 && stages.every(s=>!s.playing && s.shots===0))
+  assert.equal(await page.locator('.front-film').count(),0)
   await page.evaluate(()=>{fogline.input.forceLive=true})
   // Run actual gameplay at fixed steps, drawing only the checkpoints.
   const front=await page.evaluate(()=>{

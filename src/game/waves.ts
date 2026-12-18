@@ -173,12 +173,18 @@ export class Horde {
     this.all.push(z)
     // its shaders built now, in the background, with its simpler detail levels once they're in (the first of each
     // kind used to stop the game for a moment on a phone when it walked out of the fog)
-    if (this.warmLook) void (z.c.detail.loaded ?? Promise.resolve()).then(() => { z.prepareLook(); this.warmLook?.(z.c.root) })
+    if (this.warmLook) {
+      const ready = (z.c.detail.loaded ?? Promise.resolve()).then(() => {
+        z.prepareLook()
+        return this.warmLook?.(z.c.root)
+      })
+      if (this.mass) await ready
+    }
     return z
   }
 
   /** Builds a pooled body's shaders ahead of time (game.ts: engine/warm.ts). */
-  warmLook: ((root: THREE.Object3D) => void) | null = null
+  warmLook: ((root: THREE.Object3D) => Promise<void>) | null = null
 
   /** A free pooled zombie of this kind (one lying dead is recycled if none is free). */
   private take(kind: ZombieKind, preferred?: string): Zombie | null {

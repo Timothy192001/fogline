@@ -860,10 +860,13 @@ export class ViewModel {
     // overshoot) instead of sliding back at a constant rate; a little random roll and sideways jump
     const K = KICK[id]
     const v = (0.85 + Math.random() * 0.3) * this.kickMul
-    this.kzv += K.back * v
-    this.kpv += K.rise * v
-    this.kr += (Math.random() - 0.5) * K.roll * 2
-    this.ky += (Math.random() - 0.5) * K.roll
+    const heavy = this.belt && id === 'mg'
+    const brace = heavy ? 1 - .46 * this.adsK : 1
+    this.kzv += K.back * v * (heavy ? 1.7 : 1)
+    this.kpv += K.rise * v * (heavy ? 1.35 * brace : 1)
+    const roll = K.roll * (heavy ? .67 * brace : 1)
+    this.kr += (Math.random() - .5) * roll * 2
+    this.ky += (Math.random() - .5) * roll
     // flash: a star facing you and a flame along the barrel, a different shape every shot
     this.flashT = 0
     this.flash.visible = K.flash > 0
@@ -873,7 +876,7 @@ export class ViewModel {
     this.flame.rotation.z = Math.random() * 6.28
     const fl = K.flame * (h.def.flashMul ?? 1) * (0.75 + Math.random() * 0.5)
     this.flame.scale.set(fl * 0.45, fl * 0.45, fl)
-    this.flashLight.intensity = 6 * (h.def.flashMul ?? 1)
+    this.flashLight.intensity = (heavy ? 2.4 : 6) * (h.def.flashMul ?? 1)
     // muzzle position in camera space for smoke / tracer
     this.flash.getWorldPosition(this.v)
     this.ev.shot(h.def, this.v.clone())
@@ -949,13 +952,18 @@ export class ViewModel {
     // sway lags behind the look direction
     this.sway.x += (THREE.MathUtils.clamp(-lookYaw * 1.5, -0.06, 0.06) * this.swayMul - this.sway.x) * Math.min(1, dt * 10)
     this.sway.y += (THREE.MathUtils.clamp(-lookPitch * 1.5, -0.05, 0.05) * this.swayMul - this.sway.y) * Math.min(1, dt * 10)
-    // recoil springs (two half-steps keep them steady on a slow frame)
-    const c = 2 * SPRING.zeta * Math.sqrt(SPRING.k)
-    for (let i = 0; i < 2; i++) {
-      const hdt = dt / 2
-      this.kzv += (-SPRING.k * this.kz - c * this.kzv) * hdt; this.kz += this.kzv * hdt
-      this.kpv += (-SPRING.k * this.kp - c * this.kpv) * hdt; this.kp += this.kpv * hdt
-    }
+    // Exact damped spring response keeps the same kick and return on slow frames.
+    const heavy = this.belt && id === 'mg'
+    const k = heavy ? 370 : SPRING.k
+    const damping = Math.sqrt(k) * (heavy ? .68 : SPRING.zeta)
+    const w = Math.sqrt(k - damping * damping)
+    const decay = Math.exp(-damping * dt)
+    const co = decay * Math.cos(w * dt), si = decay * Math.sin(w * dt) / w
+    const back = this.kz, rise = this.kp
+    this.kz = (co + damping * si) * back + si * this.kzv
+    this.kp = (co + damping * si) * rise + si * this.kpv
+    this.kzv = (co - damping * si) * this.kzv - k * si * back
+    this.kpv = (co - damping * si) * this.kpv - k * si * rise
     const fade = Math.exp(-dt * 9)
     this.kr *= fade; this.ky *= fade
     // the revolver's cylinder turns a sixth and the hammer falls; the pan turns a step
@@ -1034,7 +1042,11 @@ export class ViewModel {
     rot.x += this.kp
     rot.z += this.kr
     rot.y += this.ky
-    if (h.def.auto) { const j = Math.min(1, this.kz * 30); pos.x += (Math.random() - 0.5) * 0.004 * j; pos.y += (Math.random() - 0.5) * 0.004 * j }
+    if (heavy) {
+      // Offset the receiver along the stock instead of vibrating the whole sight picture.
+      pos.x += this.kz * .23 * (1 - a)
+      rot.z -= this.kz * .31 * (1 - a)
+    } else if (h.def.auto) { const j = Math.min(1, this.kz * 30); pos.x += (Math.random() - 0.5) * 0.004 * j; pos.y += (Math.random() - 0.5) * 0.004 * j }
 
     // ---- default hand places (in gun space)
     const handR = this.v2.copy(model.gripR)
@@ -1156,7 +1168,7 @@ export class ViewModel {
     ;(this.flash.material as THREE.MeshBasicMaterial).opacity = 1 - this.flashT / 0.05
     this.flame.visible = this.flashT < 0.04
     ;(this.flame.material as THREE.MeshBasicMaterial).opacity = 1 - this.flashT / 0.04
-    this.flashLight.intensity = Math.max(0, 6 * (1 - this.flashT / 0.07))
+    this.flashLight.intensity = Math.max(0, (heavy ? 2.4 : 6) * (h.def.flashMul ?? 1) * (1 - this.flashT / 0.07))
     this.flash.lookAt(this.camera.position)
     // sleeves: from each wrist to a shoulder behind and below the camera
     this.scene.updateMatrixWorld()

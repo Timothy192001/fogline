@@ -190,6 +190,18 @@ export function zombieLife(body: Body, dt: number, look: THREE.Vector3, o: { cam
   if (upright && body.c.meta.id.startsWith('zombie_ww_')) {
     body.twist('spine_03', R, o.runner ? 0.09 : 0.23)
     body.twist('neck_01', R, 0.29)
+    // Counter-rotate the head against the shoulders, then reach on the planted step.
+    if (o.walking && o.camDist < 14 && body.current) {
+      const action = body.action(body.current)
+      if (action) {
+        const phase = action.time / action.getClip().duration * Math.PI * 2
+        const swing = Math.sin(phase) * (o.runner ? .16 : .095)
+        body.twist('spine_03', U, swing)
+        body.twist('neck_01', U, -swing * .72)
+        const side = swing > 0 ? 'l' : 'r'
+        if (!o.armsGone[side]) body.twist('upperarm_' + side, R, -Math.abs(swing) * 1.3)
+      }
+    }
   }
   // ---- limp: lean over the bad leg while it bears weight, drag its foot through the swing
   if (upright && o.walking && u.limp) {
