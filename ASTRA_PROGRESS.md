@@ -1,3 +1,27 @@
+# Phase 3 · Hand and weapon study
+
+Local to `astra-cod-overhaul`. Gameplay revision `ec9eec8`, verification tools `3659b30`. Phase 1 and 2 measurements below are historical. The shared screenshot paths now show Phase 3.
+
+- `7b5e6af` adds ten swept glove meshes shaped through knuckle, joint and fingertip positions. The support fingers release the fore-end with the belt change. The index flexes on firing. The other gripping fingers stay curled around the walnut grip. These are procedural joint poses with morph targets, without a new skeletal rig. The existing overlay and hand target animations still drive the gun and wrists.
+- `ec9eec8` adds a cutout cooling jacket over a recessed barrel, wrist folds, shaped sacks, smoke variation, facial mottling, cloth wear and puddle contrast.
+- `3659b30` checks finite vertices for both poses of each digit, trigger pull and recovery, hand release and regrip. It adds a [close-up](shots/astra-phase3-hands-closeup.png) from a temporary side camera in the live game. This is a diagnostic angle, outside the usual gameplay camera. No reference pixels or external assets were used.
+- `npm run check`, `npm test` (139/139 files), `npm run build:swarm` and `npm run test:swarm -- --packed` passed. Vite still warns about the large entry chunk. The packed .50 and arms are 41,112 visible triangles, up from 28,192. The standalone build is 14,757,836 bytes including the deferred music.
+
+## Visual review and measurements
+
+Chrome detail studies isolated the grips before the full runs. The first pass exposed a hard split down the thumb and weak contact at its base. Averaging the wrap normals, adding webbing, tightening the grip and concentrating profile rings near the tip improved that silhouette. The next pass showed raised rectangular barrel vents and overly bright stitches. Replaced those vents with shader cutouts and toned down the thread. The camera on the pistol-grip side mostly shows the support thumb because the remaining fingers curl around the opposite face of the fore-end.
+
+| Capture | Transfer B | Body B | FPS | Frames | p95 ms | Shots | Errors |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Desktop](shots/astra-desktop.png) · [log](shots/astra-desktop.json) | 13,246,887 | 13,205,187 | 0.47 | 6 | 3784.2 | 3 | 0 |
+| [Landscape](shots/astra-phone.png) · [log](shots/astra-phone.json) | 13,246,887 | 13,205,187 | 1.99 | 20 | 2402 | 9 | 0 |
+
+Fresh Chrome contexts at 1280×720 and 844×390, Vite preview, measured through first contact and at least ten seconds holding fire. Both gates cleared in both tests. The combined process stopped after the phone test, so desktop ran separately on the same build. These small CPU SwiftShader samples cannot establish hardware frame rates. Physical multitouch and sustained combat still need hardware validation.
+
+The side view shows the trigger contact, finger seams and individual links. The fingers are still more uniform than in the photographic references, with simplified thumb webbing and joint compression. The normal hip view hides part of the grip and the phone controls overlap it. The game remains more stylized than the references, particularly the undead faces, geometric walls and sprite fire. All three PNGs were copied and compared byte-for-byte with their requested astra_phase3 destinations.
+
+---
+
 # Phase 2 · Ruined compound and first-person .50
 
 Local branch `astra-cod-overhaul`, gameplay revision `abd7915`. Nothing pushed or deployed. The Phase 1 notes below are historical. The files under `shots/astra-*` now show Phase 2.
