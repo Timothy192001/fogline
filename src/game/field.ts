@@ -651,7 +651,10 @@ export function placeField(f: FieldBuild, scene: THREE.Scene, add: (geos: THREE.
   }
   // the real men, baked from the soldier and zombie models, replace the stand-ins once they've loaded
   // a few seconds after loading (the bake loads the far models and takes a second or two), not during it
-  if (FIELD.realDead) setTimeout(() => void bakeCorpses().then((cs) => {
+  // The direct Swarm launch already has this soldier in memory. Reuse all five poses
+  // without fetching seven more character rigs and their LODs for scenery.
+  const compact = import.meta.env.MODE === 'swarm' || new URLSearchParams(location.search).has('swarm')
+  if (FIELD.realDead) setTimeout(() => void bakeCorpses(compact ? { models: ['soldier_1'], perModel: 5 } : {}).then((cs) => {
     if (!cs.length) return
     placeCorpses(cs, f, scene)
     for (const m of standIns) { scene.remove(m); m.geometry.dispose() }
