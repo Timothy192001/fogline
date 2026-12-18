@@ -511,6 +511,7 @@ export class Game {
   private mass: MassBattle | null = null
   private massBoxes: { minX: number; maxX: number; minZ: number; maxZ: number; top: number }[] = []
   private withdrawing=false
+  private stopAtStep=false
   private nextSwarmHit = 0
   private massWave = 0
   /** Each line's guns (MASS.lines), built hidden at load so they're in the emplacements; line 0 has the fire trench's. */
@@ -576,6 +577,7 @@ export class Game {
         s.post.at.set(x,0,z)
       }else{
         s.pos.y=PUSH.step
+        if(s.post?.retiring)s.body.play('Idle_Loop',.2)
         s.post=null
         const x=2+(i%2?1:-1)*(1.04+Math.floor(i/2)*1.8)
         s.pos.x+=THREE.MathUtils.clamp(x-s.pos.x,-dt*3,dt*3)
@@ -588,6 +590,7 @@ export class Game {
     }
     if(this.withdrawing && this.player.pos.z>=39.32){
       this.withdrawing=false
+      this.stopAtStep=true
       this.combat.vm.resupply()
       if(!this.downed)this.hp=Math.max(this.hp,65)
       this.combat.hud.banner('Trench 2 secured','Ammo replenished · Face north and hold the step',3)
@@ -1856,7 +1859,12 @@ export class Game {
       if (!this.stamina.canSprint || (this.massSwarm && c.fire)) c.sprint = false
       const w = this.stamina.winded
       if (w > 0) { c.lookYaw += Math.sin(this.time * 2.3) * 0.0009 * w * (c.aim ? 1 : 0.5); c.lookPitch += Math.sin(this.time * 4.6) * 0.0011 * w * (c.aim ? 1 : 0.5) }
-      if(this.withdrawing && c.moveY<-.45 && Math.abs(c.moveX)<.45){
+      // Holding the retreat input through arrival must not carry the player
+      // straight off the narrow step. Releasing or steering restores movement.
+      const retreatInput = c.moveY < -.45 && Math.abs(c.moveX) < .45
+      if(!retreatInput)this.stopAtStep=false
+      if(this.stopAtStep){ c.moveY=0; c.sprint=false }
+      else if(this.withdrawing && retreatInput){
         const p=this.player.pos,[x,z]=returnTarget(p.x,p.z)
         const dx=x-p.x,dz=z-p.z,len=Math.max(.55,Math.hypot(dx,dz))
         const a=this.player.yaw

@@ -1,0 +1,102 @@
+// Run after build:swarm using the same Playwright install as tools/perf-check.cjs.
+// Cold HTTP contexts against Vite preview. Resource Timing reports body and transfer bytes.
+const { chromium } = require('playwright')
+const fs = require('node:fs')
+const { preview } = require('vite')
+const assert = require('node:assert/strict')
+
+async function sample(browser, phone, url) {
+  const tag = phone ? 'phone' : 'desktop'
+  const viewport = phone ? {width:844,height:390} : {width:1280,height:720}
+  const page = await browser.newPage({viewport,hasTouch:phone,isMobile:phone})
+  const errors = [], requests = []
+  page.on('pageerror',console.error)
+  page.on('pageerror', e => errors.push(e.message))
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()) })
+  page.on('response', response => {
+    if (!response.url().startsWith(url)) return
+    const file = response.url().slice(url.length)
+    if (!response.ok()) errors.push(file+' '+response.status())
+    requests.push({file, bytes:Number(response.headers()['content-length']||0)})
+  })
+  await page.addInitScript(()=>performance.setResourceTimingBufferSize(2000))
+  await page.goto(url,{waitUntil:'domcontentloaded',timeout:90000})
+  await page.getByRole('button',{name:'Hold the line',exact:true}).click({timeout:90000})
+  await page.waitForFunction(()=>window.fogline?.mass?.ready && fogline.combat.vm.arms && fogline.started,null,{timeout:120000})
+  await page.evaluate(()=>{fogline.input.forceLive=true})
+  // Run actual gameplay at fixed steps, drawing only the checkpoints.
+  const front=await page.evaluate(()=>{
+    const g=window.fogline,r=g.stage.renderer
+    r.setAnimationLoop(null)
+    r.info.autoReset=false
+    const render=g.post.render.bind(g.post)
+    g.clock.getDelta=()=>1/30
+    let volleys=0
+    const fire=g.squad.onVolley
+    g.squad.onVolley=(o,t)=>{volleys++;fire(o,t)}
+    window.advance=(count,stop)=>{
+      g.post.render=()=>{}
+      for(let i=0;i<count&&!stop();i++)g.frame()
+      g.post.render=render
+      g.frame()
+      const m=g.mass
+      return {volleys,line:m.active,seconds:m.elapsed,breaches:m.inside,field:m.field.length,
+        runners:m.field.filter(d=>d.speed>3&&d.dying<0).length,full:g.horde.aliveCount,
+        allies:g.squad.men.filter(s=>s.alive).length,shots:g.combat.vm.shots,
+        arrived:g.squad.men.filter(s=>s.alive&&s.pos.z>39).length,hp:g.hp,over:g.over,retreat:g.withdrawing,pos:g.player.pos.toArray(),
+        calls:r.info.render.calls,triangles:r.info.render.triangles}
+    }
+    g.post.render=()=>{}
+    for(let i=0;i<120 && (!g.mass.field.length || g.combat.vm.state!=="ready" || g.combat.vm.gun.id!=="mg");i++)g.frame()
+    g.post.render=render
+    g.input.holdKey('Mouse0',true)
+    const state=advance(157,()=>volleys>0 && g.mass.flash.live.some(f=>Math.abs(f.x)<1.9 && f.z<0))
+    g.input.holdKey('Mouse0',false)
+    return state
+  })
+  console.log(tag,'front',front)
+  await page.screenshot({path:'shots/astra-phase4-'+tag+'.png',timeout:90000})
+  const breach=await page.evaluate(()=>advance(1500,()=>fogline.mass.active>0||fogline.over))
+  console.log('breach',breach)
+  await page.screenshot({path:'shots/astra-phase4-order-'+tag+'.png',timeout:90000})
+  const rear=await page.evaluate(phone=>{
+    const g=fogline
+    let release=()=>{}
+    if(phone) {
+      const target=g.stage.renderer.domElement
+      const send=(type,y)=>target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,changedTouches:[new Touch({identifier:33,target,clientX:118,clientY:y})]}))
+      send('touchstart',260);send('touchmove',327);release=()=>send('touchend',327)
+    }else g.input.holdKey('KeyS',true)
+    const state=advance(780,()=>!g.withdrawing||g.over)
+    const held=advance(22,()=>false)
+    if(held.pos[2]>40 || held.pos[1]<-.8)throw Error('Overshot the firing step')
+    g.input.holdKey('KeyS',false)
+    release()
+    if(state.retreat || state.over)return state
+    return advance(126,()=>false)
+  },phone)
+  console.log('rear',rear)
+  await page.screenshot({path:'shots/astra-phase4-retreat-'+tag+'.png',timeout:90000})
+  const stats={front,breach,rear}
+  const timing=await page.evaluate(()=>[...performance.getEntriesByType('navigation'),...performance.getEntriesByType('resource')]
+    .filter(e=>e.name.startsWith(location.origin)).map(e=>({file:e.name.slice(location.origin.length),bytes:e.encodedBodySize,transfer:e.transferSize})))
+  const bytes=timing.reduce((sum,r)=>sum+r.bytes,0)
+  stats.transfer=timing.reduce((sum,r)=>sum+r.transfer,0)
+  console.log(tag,stats,bytes,errors)
+  fs.writeFileSync('shots/astra-phase4-'+tag+'.json',JSON.stringify({stats,bytes,requests,timing,errors},null,2))
+  await page.close()
+  assert.deepEqual(errors,[])
+  assert.ok(front.volleys>0 && front.field>100 && front.runners>0 && front.shots && breach.hp>0 && rear.hp>0 && rear.arrived && breach.retreat && rear.line===1 && rear.pos[2]>39 && !rear.retreat && !rear.over)
+  assert.ok(stats.transfer<15e6)
+}
+async function main() {
+  fs.mkdirSync('shots',{recursive:true})
+  const browser=await chromium.launch({executablePath:process.env.CHROME,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+  try {
+    const server=await preview({build:{outDir:'dist-swarm'},preview:{host:'127.0.0.1',port:process.env.VIEWPORT==='desktop'?47824:47825}})
+    try {
+      for(const phone of (process.env.VIEWPORT==='desktop'?[false]:process.env.VIEWPORT==='phone'?[true]:[true,false])) await sample(browser,phone,server.resolvedUrls.local[0])
+    } finally { server.httpServer.close() }
+  } finally { await browser.close() }
+}
+main().catch(e=>{console.error(e);process.exitCode=1})
