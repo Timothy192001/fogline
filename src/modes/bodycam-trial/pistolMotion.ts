@@ -25,6 +25,9 @@ export function pistolAction(weapon: Magazine, shotAge: number) {
   const lock = weapon.ammo === 0 ? 1 - ease(t, 0.76, 0.81) : 0
   return {
     lift, seat,
+    // Hold through a quick follow-up, then relax into the running carry.
+    point: 1 - ease(shotAge, 0.34, 0.66),
+    flip: kick * ease(shotAge, 0, 0.024),
     separate: reach * (1 - ease(t, 0.36, 0.43)),
     magazine: 375 * extension,
     support: 375 * (reach - feed) + 72 * (ease(t, 0.05, 0.23) - ease(t, 0.72, 0.85)),
@@ -43,13 +46,26 @@ export function pistolPose(action: ReturnType<typeof pistolAction>, player: { sp
   const sprint = ease(player.speed, 2, 3.6) * (1 - action.lift)
   const lift = action.lift * (reducedMotion ? 0.65 : 1)
   const kick = action.kick * motion
+  const x = (83 + (123 * width - 84) * lift + 18 * sprint) * width + 12 * walk * Math.sin(phase - 0.6)
+  const y = -198 * half + 95 * half * lift + 15 * kick + 5 * action.seat
+    - 45 * sprint + 7 * walk * Math.sin(2 * phase - 0.9)
+  const z = -365 + 45 * lift * width + 21 * kick + 31 * sprint
+  const roll = -0.11 - 0.64 * lift - 0.15 * sprint + 0.038 * walk * Math.sin(phase)
+  const pitch = 0.032 + 0.19 * kick + 0.18 * lift + 0.019 * walk * Math.cos(2 * phase)
+  const yaw = (0.09 + 0.63 * lift) * width
+
+  // Keep the grip low. Rotate the bore, 19 mm above the canted grip, onto
+  // the centre ray at three metres in uncompressed model space. The slide
+  // moves on the flash frame and the muzzle climbs just after it.
+  if (!sprint) return { x, y, z, pitch, yaw, roll }
+  const point = sprint * action.point
+  const carry = (sprint - point) * motion
+  const depth = 3000 + z
+  const aimYaw = Math.atan2(x - 19 * Math.sin(roll), depth)
+  const aimPitch = Math.atan2(-y - 19 * Math.cos(roll), Math.hypot(x, depth)) + 0.19 * action.flip * motion
   return {
-    x: (83 + (123 * width - 84) * lift + 18 * sprint) * width + 12 * walk * Math.sin(phase - 0.6),
-    y: -198 * half + 95 * half * lift + 15 * kick + 5 * action.seat
-      - 45 * sprint + 7 * walk * Math.sin(2 * phase - 0.9),
-    z: -365 + 45 * lift * width + 21 * kick + 31 * sprint,
-    pitch: 0.032 + 0.19 * kick + 0.18 * lift - 0.26 * sprint + 0.019 * walk * Math.cos(2 * phase),
-    yaw: (0.09 + 0.63 * lift + 0.27 * sprint) * width,
-    roll: -0.11 - 0.64 * lift - 0.15 * sprint + 0.038 * walk * Math.sin(phase),
+    x, y, z, roll,
+    pitch: pitch + (aimPitch - pitch) * point - 0.26 * carry,
+    yaw: yaw + (aimYaw - yaw) * point + 0.27 * width * carry,
   }
 }
