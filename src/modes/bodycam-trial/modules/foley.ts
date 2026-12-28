@@ -1,0 +1,341 @@
+import * as THREE from 'three'
+import type { MixVolumes } from '../../../engine/mix.ts'
+import { LOOPS, SFX } from '../../../engine/sfx.ts'
+import {
+  bootStep, drip, footfalls, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
+  type ReloadCue, type Throat, type ThroatCue, type Vec,
+} from '../foley.ts'
+import { makeMic } from '../foleyMic.ts'
+
+// Structural subset of the trial registry, so this file builds without it.
+interface FoleyState {
+  player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
+  weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
+  zombies: { root: THREE.Object3D; alive: boolean }[]
+}
+
+interface FoleyHost {
+  camera: THREE.PerspectiveCamera
+  settings: MixVolumes & { quality: string }
+  state: FoleyState
+  register(hooks: {
+    order: number
+    onInit(): void
+    onShot(state: FoleyState): void
+    onReload(state: FoleyState): void
+    onUpdate(dt: number, state: FoleyState): void
+    dispose(): void
+  }): void
+}
+
+/** Recordings already in public/audio (CREDITS.md), soonest needed first. */
+const RECORDINGS: Record<string, number> = {
+  pistol: 3, shell: 3, clip: 2, flesh: 5, screech: 7, zattack: 6, zpain: 6, zdie: 5,
+  bodyfall: 4, drag: 3, groan: 9, gurgle: 6, wind: 1,
+}
+
+/** What each zombie cue plays, how loud, and how fast. */
+const THROAT: Record<ThroatCue, [sound: string, volume: number, rate: number]> = {
+  idle: ['gurgle', 0.45, 0.85], groan: ['groan', 0.8, 0.92], screech: ['screech', 1, 1], attack: ['zattack', 1, 0.95],
+  pain: ['zpain', 0.9, 0.95], die: ['zdie', 0.9, 0.92], drag: ['drag', 0.5, 1.05], step: ['boot', 0.4, 0.82],
+  run: ['boot', 0.75, 0.95], fall: ['bodyfall', 1, 0.95],
+}
+
+/** Bones at the ends of each part a bullet can strike, as the zombies' own. */
+const BODY: [from: string, to: string, radius: number, part: 'head' | 'body'][] = [
+  ['neck_01', 'Head', 0.13, 'head'], ['pelvis', 'spine_03', 0.165, 'body'],
+  ...['l', 'r'].flatMap((s): [string, string, number, 'body'][] => [
+    [`upperarm_${s}`, `lowerarm_${s}`, 0.06, 'body'], [`lowerarm_${s}`, `hand_${s}`, 0.055, 'body'],
+    [`thigh_${s}`, `calf_${s}`, 0.095, 'body'], [`calf_${s}`, `foot_${s}`, 0.07, 'body'],
+  ]),
+]
+
+const MAX_SOUNDS = 28
+const SHOT = 3.2
+const DRAUGHT = 0.07
+/** Turning this far (radians) drags the harness across the microphone. */
+const TWIST = 0.7
+
+type Group = 'effects' | 'ambience'
+interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
+interface Playing { stop(): void }
+interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
+
+const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
+const vary = (n: number) => 1 - n + 2 * n * Math.random()
+
+export function registerBodycamModule(api: FoleyHost): void {
+  const { camera, state, settings } = api
+  const off = new AbortController()
+  const bank = new Map<string, AudioBuffer[]>()
+  const mouths = new Map<FoleyState['zombies'][number], Mouth>()
+  let ctx: AudioContext | undefined
+  let mic: ReturnType<typeof makeMic>
+  let awake = false, sounding = 0
+  let stride = 0, yaw = 0, twist = 0
+  let reload = 0, dry = false
+  let drop = 3
+
+  /** Sounds only leave the page after a tap or key, and not from a hidden tab.
+   * Resuming takes a moment, so a first shot is queued rather than lost. */
+  function wake() {
+    if (!ctx || document.hidden) return
+    awake = true
+    if (ctx.state !== 'running') void ctx.resume().catch(() => {})
+  }
+
+  function define(name: string, count: number, make: (sr: number, seed: number) => Float32Array) {
+    bank.set(name, Array.from({ length: count }, (_, i) => {
+      const data = make(ctx!.sampleRate, 31 + 17 * i)
+      const buffer = ctx!.createBuffer(1, data.length, ctx!.sampleRate)
+      buffer.getChannelData(0).set(data)
+      return buffer
+    }))
+  }
+
+  async function load(name: string, count: number) {
+    const got = await Promise.allSettled(Array.from({ length: count }, async (_, i) => {
+      const reply = await fetch(`${import.meta.env.BASE_URL}audio/${name}_${i + 1}.mp3`, { signal: off.signal })
+      if (!reply.ok) throw new Error(`${reply.status} ${name}_${i + 1}`)
+      return ctx!.decodeAudioData(await reply.arrayBuffer())
+    }))
+    if (off.signal.aborted) return
+    const buffers = got.flatMap(r => r.status === 'fulfilled' ? [r.value] : [])
+    if (buffers.length) bank.set(name, buffers)
+    if (buffers.length < count) console.warn('Bodycam Trial sound did not load', name, `${buffers.length}/${count}`)
+    if (name === 'wind' && buffers.length) draught()
+  }
+
+  /** A point in the hall. The further off it is, the more of it is echo. */
+  function place(at?: THREE.Vector3, group: Group = 'effects'): Out & { panner: PannerNode } {
+    const panner = new PannerNode(ctx!, {
+      panningModel: settings.quality === 'low' ? 'equalpower' : 'HRTF', distanceModel: 'inverse',
+      refDistance: 1.3, rolloffFactor: 1.15,
+    })
+    // The echo fills the hall, so it falls away far more slowly than the sound itself.
+    const wet = new GainNode(ctx!, { gain: 0.3 })
+    panner.connect(mic[group].dry)
+    wet.connect(mic[group].wet)
+    if (at) move(panner, at)
+    return { dry: panner, wet, panner }
+  }
+
+  function move(panner: PannerNode, at: THREE.Vector3) {
+    panner.positionX.value = at.x
+    panner.positionY.value = at.y
+    panner.positionZ.value = at.z
+  }
+
+  /** `echo` is how much goes down the hall. Sounds on the body have no place. */
+  function play(name: string, o: { volume?: number; rate?: number; echo?: number; delay?: number; out?: Out } = {}): Playing | undefined {
+    const list = bank.get(name)
+    if (!ctx || !awake || !list || sounding >= MAX_SOUNDS) return
+    const { volume = 1, rate = 1, echo = 0.25, delay = 0, out = mic.effects } = o
+    const source = new AudioBufferSourceNode(ctx, { buffer: list[Math.floor(Math.random() * list.length)], playbackRate: rate * vary(0.04) })
+    const gain = new GainNode(ctx, { gain: volume * vary(0.08) })
+    const send = new GainNode(ctx, { gain: echo })
+    source.connect(gain)
+    gain.connect(out.dry)
+    gain.connect(send).connect(out.wet)
+    sounding++
+    source.onended = () => {
+      sounding--
+      gain.disconnect()
+      send.disconnect()
+    }
+    source.start(ctx.currentTime + delay)
+    return {
+      stop() {
+        const t = ctx!.currentTime
+        gain.gain.setTargetAtTime(0, t, 0.018)
+        source.stop(t + 0.12)
+      },
+    }
+  }
+
+  /** One-off sound at a point, whose place in the hall is dropped with it. */
+  function playAt(at: THREE.Vector3, name: string, o: Parameters<typeof play>[1] = {}, group: Group = 'effects') {
+    if (!ctx || !awake || !bank.has(name) || sounding >= MAX_SOUNDS) return
+    const out = place(at, group)
+    play(name, { ...o, out })
+    setTimeout(() => {
+      out.panner.disconnect()
+      out.wet.disconnect()
+    }, 4000)
+  }
+
+  /** Cold air moving through the wing, under everything else. */
+  function draught() {
+    const [start, end] = LOOPS.wind_1
+    const source = new AudioBufferSourceNode(ctx!, { buffer: bank.get('wind')![0], loop: true, loopStart: start, loopEnd: end, playbackRate: 0.62 })
+    const dull = new BiquadFilterNode(ctx!, { type: 'lowpass', frequency: 520 })
+    const gain = new GainNode(ctx!, { gain: 0 })
+    gain.gain.setTargetAtTime(DRAUGHT, ctx!.currentTime, 1.5)
+    source.connect(dull).connect(gain).connect(mic.ambience.dry)
+    source.start(0, start)
+  }
+
+  function handle(cue: ReloadCue) {
+    const { position } = state.player
+    if (cue === 'reach') play('rustle', { volume: 0.5, echo: 0.05 })
+    else if (cue === 'release') play('mag_out', { volume: 0.5 })
+    else if (cue === 'clatter') playAt(v.set(position.x, position.y + 0.02, position.z), 'clip', { volume: 0.7, rate: 0.8, echo: 0.8 })
+    else if (cue === 'seat') play('mag_in', { volume: 0.7, rate: 0.85 })
+    else {
+      play('slide_back', { volume: 0.4, rate: 0.9 })
+      play('slide_fwd', { volume: 0.75, rate: 0.85, delay: 0.035 })
+    }
+  }
+
+  function mouth(entry: FoleyState['zombies'][number]) {
+    let found = mouths.get(entry)
+    if (!found) {
+      const bones = new Map<string, THREE.Object3D>()
+      entry.root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(o.name, o) })
+      found = { mind: makeThroat(), out: place(), bones }
+      mouths.set(entry, found)
+    }
+    return found
+  }
+
+  /** Nearest living body part under the centre of the lens. */
+  function struck() {
+    camera.updateWorldMatrix(true, false)
+    const from = camera.getWorldPosition(v).toArray() as unknown as Vec
+    const way = camera.getWorldDirection(v).toArray() as unknown as Vec
+    let best: { mouth: Mouth; part: 'head' | 'body'; distance: number } | undefined
+    for (const m of mouths.values()) {
+      if (!m.mind.alive) continue // still true for one this shot has just killed
+      for (const [a, b, radius, part] of BODY) {
+        const start = m.bones.get(a), end = m.bones.get(b)
+        if (!start || !end) continue
+        start.getWorldPosition(v)
+        end.getWorldPosition(w)
+        if (part === 'head') w.addScaledVector(up.subVectors(w, v).normalize(), 0.09)
+        const distance = rayNear(from, way, v.toArray(), w.toArray(), radius)
+        if (distance !== null && (!best || distance < best.distance)) best = { mouth: m, part, distance }
+      }
+    }
+    return best
+  }
+
+  function listen() {
+    const l = ctx!.listener
+    camera.getWorldPosition(v)
+    camera.getWorldDirection(w)
+    up.set(0, 1, 0).transformDirection(camera.matrixWorld)
+    if (l.positionX) {
+      l.positionX.value = v.x; l.positionY.value = v.y; l.positionZ.value = v.z
+      l.forwardX.value = w.x; l.forwardY.value = w.y; l.forwardZ.value = w.z
+      l.upX.value = up.x; l.upY.value = up.y; l.upZ.value = up.z
+    } else {
+      l.setPosition(v.x, v.y, v.z)
+      l.setOrientation(w.x, w.y, w.z, up.x, up.y, up.z)
+    }
+  }
+
+  api.register({
+    order: 30, // after the camera has settled and the zombies have moved
+    onInit() {
+      const { signal } = off
+      ctx = new AudioContext({ latencyHint: 'interactive' })
+      mic = makeMic(ctx, settings)
+      // load() replaces this bank only when at least one MP3 decodes.
+      define('pistol', 2, pistolBurst)
+      define('boot', 8, bootStep)
+      define('rustle', 5, rustle)
+      define('drip', 4, drip)
+      for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
+      for (const [name, count] of Object.entries(RECORDINGS)) {
+        load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })
+      }
+      for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
+        window.addEventListener(type, wake, { signal, capture: true, passive: true })
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) return wake()
+        awake = false
+        void ctx?.suspend().catch(() => {})
+      }, { signal })
+      stride = state.player.stride
+      yaw = state.player.yaw
+    },
+    onShot() {
+      play('pistol', { volume: SHOT, echo: 0.6, out: mic.pistol })
+      // The case leaves to the right and rings on the tiles a moment later.
+      camera.getWorldDirection(w)
+      const { x, y, z } = state.player.position
+      playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.55, rate: 1.1, echo: 0.7, delay: 0.38 + 0.16 * Math.random() })
+      const hit = struck()
+      if (!hit) return
+      hit.mouth.mind.hit = hit.part
+      play('flesh', { volume: hit.part === 'head' ? 1.1 : 0.8, rate: hit.part === 'head' ? 1.1 : 0.9, delay: 0.03, out: hit.mouth.out })
+    },
+    onReload({ weapon }) {
+      dry = weapon.ammo === 0
+      reload = 0
+    },
+    onUpdate(dt, { player, weapon, zombies }) {
+      if (!ctx) return
+      listen()
+
+      const pace = Math.min(1, player.speed / 3.6)
+      for (const foot of footfalls(stride, player.stride)) {
+        play('boot', { volume: 0.34 + 0.5 * pace, rate: foot ? 1 : 0.94, echo: 0.35 })
+        play('rustle', { volume: 0.12 + 0.3 * pace, echo: 0.03, delay: 0.03 })
+      }
+      stride = player.stride
+
+      // Quick turns count, a slow pan never adds up to one.
+      const turned = Math.abs(Math.atan2(Math.sin(player.yaw - yaw), Math.cos(player.yaw - yaw)))
+      yaw = player.yaw
+      twist = Math.max(0, twist + turned - 0.9 * dt)
+      if (twist > TWIST) {
+        twist = 0
+        play('rustle', { volume: 0.4, rate: 0.85, echo: 0.04 })
+      }
+
+      const done = weapon.reloadRemaining > 0 ? 1 - weapon.reloadRemaining / weapon.reloadTime : reload > 0 ? 1 : 0
+      reloadCues(reload, done, dry).forEach(handle)
+      reload = weapon.reloadRemaining > 0 ? done : 0
+
+      for (const entry of zombies) {
+        const m = mouth(entry), { root } = entry
+        const at = root.position
+        const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
+        if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+        for (const cue of cues) {
+          const [name, volume, rate] = THROAT[cue]
+          const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
+          // One throat: a new cry cuts off the last, and a head shot ends it mid-cry.
+          if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
+          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, delay: cue === 'fall' ? 0.42 : 0, out: m.out })
+          if (vocal) m.cry = sound
+        }
+      }
+      for (const [entry, m] of mouths) {
+        if (zombies.includes(entry)) continue
+        m.cry?.stop()
+        m.out.dry.disconnect()
+        m.out.wet.disconnect()
+        mouths.delete(entry)
+      }
+
+      drop -= dt
+      if (drop <= 0) {
+        drop = 3.5 + 8 * Math.random()
+        const { x, y, z } = player.position
+        playAt(v.set(x + 3 * (Math.random() - 0.5), y, z + (3 + 5 * Math.random()) * (Math.random() < 0.5 ? -1 : 1)),
+          'drip', { volume: 0.5, echo: 1.2 }, 'ambience')
+      }
+    },
+    dispose() {
+      off.abort()
+      awake = false
+      mouths.clear()
+      bank.clear()
+      void ctx?.close().catch(() => {})
+      ctx = undefined
+    },
+  })
+}
