@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Body } from '../../../engine/body.ts'
+import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import {
@@ -49,6 +50,7 @@ class Actor {
   readonly entry: { root: THREE.Object3D; alive: boolean }
   private readonly body: Body
   private readonly ragdoll: Ragdoll
+  private readonly charge: Charge
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
   private spun = 0
@@ -61,6 +63,7 @@ class Actor {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
+    this.charge = new Charge(mind.pace)
     character.root.visible = false
     // Grimy enough to keep its detail when the chest lamp is an arm's length away.
     character.root.traverse(o => {
@@ -154,6 +157,7 @@ class Actor {
     }
     this.stand()
     this.animate(dt)
+    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
     this.ragdoll.track(dt)
   }
 
