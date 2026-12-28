@@ -8,6 +8,7 @@ export function registerBodycamModule({ camera, state, register }: BodycamAPI): 
   register({
     order: 20, // after the zombies have moved, before the HUD
     onUpdate(dt) {
+      if (state.player.down) return // nobody tells a body to reload
       const { player: { position }, weapon, zombies, time } = state
       camera.getWorldDirection(ahead)
       const flat = Math.hypot(ahead.x, ahead.z) || 1
