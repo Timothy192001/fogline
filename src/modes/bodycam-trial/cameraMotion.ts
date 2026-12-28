@@ -1,0 +1,151 @@
+// Metres, seconds and radians, except for Three's vertical field of view.
+export const CHEST_CAMERA = {
+  fov: 83,
+  barrel: 0.24,
+  strideLength: 1.8, // one left + right cycle
+  walkSpeed: 1.85,
+  yawFrequency: 23, // angular frequencies of critically damped springs
+  pitchFrequency: 31,
+  maxYawLag: 0.20,
+  maxPitchLag: 0.115,
+  maxBank: 0.18,
+  kick: 0.078,
+  attack: 0.018,
+  shakeTime: 0.105,
+  recovery: 0.32,
+} as const
+
+const C = CHEST_CAMERA
+const tau = 2 * Math.PI
+
+/** Local X is right. The shoulders change sides once per stride, with a
+ * sharper dip on each footfall and a slight delay as the harness rolls. */
+export function walkBob(distance: number, speed: number) {
+  const p = tau * (distance / C.strideLength)
+  const a = Math.min(1.45, Math.max(0, speed / C.walkSpeed) ** 0.8)
+  const step = Math.sin(2 * p)
+  return {
+    side: a * 0.061 * Math.sin(p),
+    up: a * 0.043 * (step + 0.18 * Math.cos(4 * p)),
+    forward: a * 0.016 * Math.cos(2 * p),
+    roll: -a * 0.041 * Math.sin(p - 0.34),
+    pitch: a * 0.021 * Math.sin(2 * p - 0.53),
+    yaw: a * 0.015 * Math.cos(p + 0.45),
+  }
+}
+
+export interface Spring {
+  target: number
+  /** Position relative to target, and absolute velocity. */
+  offset: number
+  velocity: number
+}
+
+/** Exact solution of x'' + 2w x' + w²(x - target) = 0. Interpolate look
+ * input over the frame so a steady pan has the same lag at 30 and 144 Hz.
+ * Work relative to the shortest arc, including on crossing +/- pi. */
+export function turnSpring(s: Spring, target: number, dt: number, w: number): Spring {
+  if (dt <= 0) return s
+  const delta = target - s.target
+  const rate = Math.atan2(Math.sin(delta), Math.cos(delta)) / dt
+  const decay = Math.exp(-w * dt)
+  const b = s.velocity + rate + w * s.offset
+  return {
+    target,
+    offset: (s.offset + b * dt) * decay + 2 * rate / w * Math.expm1(-w * dt),
+    velocity: (s.velocity - w * b * dt) * decay + rate * (1 - decay),
+  }
+}
+
+/** Normalised kick and high-frequency impact. Fast attack, slower spring
+ * return. End both with zero slope so retiring a shot cannot pop the view. */
+export function recoilEnvelope(age: number) {
+  if (age < 0 || age >= C.recovery) return { kick: 0, shake: 0 }
+  const attack = Math.min(1, age / C.attack)
+  const t = Math.max(0, (age - C.attack) / (C.recovery - C.attack))
+  const kick = attack * (2 - attack) * (1 + 5 * t) * (1 - t) ** 5
+  const shake = Math.max(0, 1 - age / C.shakeTime) ** 2
+  return { kick, shake }
+}
+
+export interface CameraInput {
+  yaw: number
+  pitch: number
+  speed: number
+  stride: number
+}
+
+export interface CameraMotion {
+  yaw: Spring
+  pitch: Spring
+  speed: number
+  shots: { age: number; phase: number }[]
+}
+
+export function startCamera(input: CameraInput): CameraMotion {
+  return {
+    yaw: { target: input.yaw, offset: 0, velocity: 0 },
+    pitch: { target: input.pitch, offset: 0, velocity: 0 },
+    speed: input.speed,
+    shots: [],
+  }
+}
+
+/** Accepted shots only. Keep overlapping returns during rapid fire. */
+export function fireCamera(motion: CameraMotion, shotNumber: number): CameraMotion {
+  const shot = { age: 0, phase: shotNumber * 2.39996 }
+  return { ...motion, shots: [...motion.shots.slice(-2), shot] }
+}
+
+export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number): CameraMotion {
+  if (dt <= 0) return m
+  return {
+    yaw: turnSpring(m.yaw, player.yaw, dt, C.yawFrequency),
+    pitch: turnSpring(m.pitch, player.pitch, dt, C.pitchFrequency),
+    speed: m.speed + (player.speed - m.speed) * (1 - Math.exp(-18 * dt)),
+    // A long frame must still show the first impact.
+    shots: m.shots.length ? m.shots.map(({ age, phase }) => ({
+      age: age === 0 ? Math.min(dt, C.attack) : age + dt, phase,
+    })).filter(shot => shot.age < C.recovery) : m.shots,
+  }
+}
+
+/** Offsets relative to the host's chest anchor, angles absolute (YXZ).
+ * Keep simulation input free of feedback from the spring, steps and recoil. */
+export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boolean) {
+  const bob = walkBob(stride, m.speed)
+  const amount = reducedMotion ? 0.16 : 1
+  // Feed through some input directly and bound the separation on flicks.
+  const yaw = m.yaw.target + amount * C.maxYawLag * Math.tanh(0.78 * m.yaw.offset / C.maxYawLag)
+  const pitch = m.pitch.target + amount * C.maxPitchLag * Math.tanh(0.68 * m.pitch.offset / C.maxPitchLag)
+  const bank = Math.tanh(m.yaw.velocity * 0.42)
+  let kick = 0, shakeYaw = 0, shakePitch = 0, shakeRoll = 0
+  for (const { age, phase } of m.shots) {
+    const e = recoilEnvelope(age)
+    kick += e.kick
+    const shock = e.shake * (reducedMotion ? 0.06 : 1)
+    shakeYaw += 0.036 * shock * Math.sin(149 * age + phase)
+    shakePitch += 0.031 * shock * Math.sin(185 * age)
+    shakeRoll += 0.064 * shock * Math.cos(117 * age + phase)
+  }
+  const side = amount * (bob.side - 0.052 * bank)
+  const forward = amount * (bob.forward - 0.027 * kick)
+  const cos = Math.cos(yaw), sin = Math.sin(yaw)
+  return {
+    x: side * cos - forward * sin,
+    y: amount * (bob.up + 0.012 * kick),
+    z: -side * sin - forward * cos,
+    yaw: yaw + amount * bob.yaw + shakeYaw,
+    pitch: Math.max(-1.54, Math.min(1.54, pitch + amount * (bob.pitch + C.kick * kick) + shakePitch)),
+    roll: amount * (bob.roll + C.maxBank * bank) + shakeRoll,
+  }
+}
+
+/** Forward counterpart to the shader's inverse sampling warp. Apply to
+ * projected NDC before placing screen-space trackers (x and y in -1..1). */
+export function barrelNdc(x: number, y: number, aspect: number) {
+  const r2 = ((x * aspect) ** 2 + y * y) / (aspect ** 2 + 1)
+  const k = C.barrel
+  const scale = 2 / (1 - k + Math.sqrt((1 - k) ** 2 + 4 * k * r2))
+  return { x: x * scale, y: y * scale }
+}
