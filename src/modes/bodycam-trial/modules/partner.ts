@@ -1,0 +1,125 @@
+import * as THREE from 'three'
+import { Body } from '../../../engine/body.ts'
+import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
+import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
+import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
+import { Partner } from '../partner.ts'
+import type { BodycamAPI } from '../registry.ts'
+
+// The loader shares geometry and texture maps. Only the skeleton and cloned
+// materials belong to this instance, including the lower-detail variants.
+function release(c: Character) {
+  c.root.removeFromParent()
+  const skeletons = new Set<THREE.Skeleton>()
+  for (const mesh of [...c.detail.high, ...c.detail.low, ...c.detail.far]) {
+    skeletons.add(mesh.skeleton)
+    ;(mesh.material as THREE.Material).dispose()
+  }
+  for (const skeleton of skeletons) skeleton.dispose()
+}
+
+function join(api: BodycamAPI, c: Character) {
+  const { scene, state, settings } = api
+  const mind = new Partner(state.player)
+  const body = new Body(c)
+  const shoulder = c.bones.get('upperarm_r')!, hand = c.bones.get('hand_r')!
+  c.root.name = 'Flashlight partner'
+  body.play('Idle_Loop', 0)
+
+  const torch = new THREE.Group()
+  const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.018, 0.19, 12),
+    new THREE.MeshStandardMaterial({ color: 0x22252a, metalness: 0.5, roughness: 0.39 }))
+  casing.rotation.x = Math.PI / 2
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.023, 12),
+    new THREE.MeshBasicMaterial({ color: 0xfff5d7 }))
+  lens.position.z = 0.096
+  torch.add(casing, lens)
+  // Narrower and slightly warmer than the player's blue-white chest light.
+  // Avoid another full-scene shadow pass on auto and low quality.
+  const beam = new THREE.SpotLight(0xfff0d4, 42, 11, 0.31, 0.84, 1.5)
+  beam.name = 'Partner flashlight'
+  beam.castShadow = settings.quality === 'high' || settings.quality === 'medium'
+  beam.shadow.mapSize.setScalar(256)
+  beam.shadow.camera.near = 0.08
+  beam.shadow.bias = -0.0001
+  beam.position.set(0, 0, 0.1)
+  beam.target.position.set(0, 0, 1)
+  torch.add(beam, beam.target)
+  const up = new THREE.Vector3(0, 1, 0)
+  const forward = new THREE.Vector3(), right = new THREE.Vector3()
+  const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
+  scene.add(c.root, torch)
+  state.lights.push(beam)
+
+  return {
+    update(dt: number) {
+      if (mind.update(dt, state.player, state.zombies, state.time)) {
+        window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: 'Behind you!' }))
+      }
+      const { x, z, speed, heading } = mind
+      c.root.position.set(x, state.player.position.y, z)
+      c.root.rotation.y = heading
+      c.root.updateMatrixWorld(true)
+      const stride = strideFor(speed)
+      if (stride) playStride(body, stride.clip, 0.17, stride.ts)
+      body.update(dt)
+      if (!stride) standGait(body, heading, dt)
+
+      // The torso leads the reaching arm. The wrist carries the lamp through
+      // each stride, even when the target moves across the partner's path.
+      const twist = Math.atan2(Math.sin(mind.aim - heading), Math.cos(mind.aim - heading))
+      body.twist('spine_02', up, 0.42 * twist)
+      body.twist('neck_01', up, 0.43 * twist)
+      forward.set(Math.sin(mind.aim), 0, Math.cos(mind.aim))
+      right.crossVectors(forward, up)
+      shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38).addScaledVector(up, -0.1)
+      reach(body, 'r', wrist, pole.copy(right).multiplyScalar(0.4).sub(up))
+      turnHand(body, 'r', forward, pole.copy(up).negate())
+      poseHands(body, dt, c.root.position.distanceTo(state.player.position), 'loose', 'grip')
+      hand.getWorldPosition(torch.position).addScaledVector(forward, 0.082).addScaledVector(up, -0.032)
+
+      const target = mind.target?.root.position
+      if (target) aim.copy(target).addScaledVector(up, 1.16).sub(torch.position)
+      else aim.copy(forward).multiplyScalar(5).addScaledVector(up, -0.52 + 0.35 * Math.sin(state.time * 1.2))
+      // Account for the off-centre hand without snapping the beam behind the elbow.
+      const yaw = Math.atan2(aim.dot(right), aim.dot(forward))
+      const pitch = THREE.MathUtils.clamp(Math.atan2(aim.y, Math.hypot(aim.x, aim.z)), -0.45, 0.22)
+      torch.rotation.set(-pitch, mind.aim - THREE.MathUtils.clamp(yaw, -0.22, 0.22), 0, 'YXZ')
+    },
+    dispose() {
+      body.mixer.stopAllAction()
+      release(c)
+      torch.removeFromParent()
+      const i = state.lights.indexOf(beam)
+      if (i >= 0) state.lights.splice(i, 1)
+      beam.dispose()
+      casing.geometry.dispose()
+      casing.material.dispose()
+      lens.geometry.dispose()
+      lens.material.dispose()
+    },
+  }
+}
+
+export function registerBodycamModule(api: BodycamAPI) {
+  let gone = false
+  let partner: ReturnType<typeof join> | undefined
+  async function load() {
+    const low = api.settings.quality === 'low'
+    const c = await loadCharacter(import.meta.env.BASE_URL + 'eras/modern/models/mod_rb_surv_man.json', { lod: low })
+    await c.detail.loaded
+    if (gone || !c.bones.has('hand_r') || !c.bones.has('upperarm_r')) return release(c)
+    if (low) setDetail(c, 'low')
+    partner = join(api, c)
+  }
+  api.register({
+    order: 15, // after the zombies publish this frame's poses
+    onInit() { void load().catch(error => { if (!gone) console.warn('Partner unavailable', error) }) },
+    onUpdate(dt) { partner?.update(dt) },
+    dispose() {
+      gone = true
+      partner?.dispose()
+      partner = undefined
+    },
+  })
+}
