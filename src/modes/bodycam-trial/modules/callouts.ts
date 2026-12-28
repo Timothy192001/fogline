@@ -18,7 +18,7 @@ export function registerBodycamModule({ camera, state, register }: BodycamAPI): 
       }, dt)
       cues.forEach(voice.say)
       const text = voice.step(dt, calm)
-      if (text) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text } }))
+      if (text) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text, live: true } }))
     },
   })
 }

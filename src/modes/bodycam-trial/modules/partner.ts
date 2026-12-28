@@ -54,7 +54,7 @@ function join(api: BodycamAPI, c: Character) {
   return {
     update(dt: number) {
       if (mind.update(dt, state.player, state.zombies, state.time)) {
-        window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: 'Behind you!' }))
+        window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text: 'Behind you!', live: true } }))
       }
       const { x, z, speed, heading } = mind
       c.root.position.set(x, state.player.position.y, z)
