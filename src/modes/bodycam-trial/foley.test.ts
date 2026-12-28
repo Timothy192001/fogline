@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  FOLEY, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle, seeded,
+  FOLEY, bodyLanding, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle, seeded,
 } from './foley.ts'
 
 // Feet land at the bottom of the camera's bob, left then right.
@@ -55,6 +55,37 @@ for (const [part, expected] of [['head', ['fall']], ['body', ['die', 'fall']], [
   assert.deepEqual(hearZombie(o, { x: 1, z: -7, alive: true }, 5, 0.016, seeded(1)), [])
   assert.equal(o.running, false)
 }
+// A fall can outlast the old fixed delay. Listen once at whichever part
+// of the torso touches first, even if the body slides or bounces later.
+const root = { x: 0, y: 2, z: -4 }
+function falling() {
+  const o = makeThroat()
+  hearZombie(o, { ...root, alive: true }, 4, 0.02, seeded(1))
+  hearZombie(o, { ...root, alive: false }, 4, 0.02, seeded(1))
+  return o
+}
+for (const dt of [1 / 120, 1 / 30, 0.075]) {
+  const o = falling()
+  const hip = { x: 0.3, y: 2.6, z: -4.5 }, chest = { x: 0.4, y: 2.7, z: -4.9 }
+  for (let t = 0; t < 0.7; t += dt) assert.equal(bodyLanding(o, dt, root, hip, chest), undefined)
+  chest.y = 2.13
+  assert.equal(bodyLanding(o, 0, root, hip, chest), undefined)
+  assert.deepEqual(bodyLanding(o, dt, root, hip, chest), { x: 0.4, y: 2.02, z: -4.9 })
+  hip.y = 2.11
+  assert.equal(bodyLanding(o, dt, root, hip, chest), undefined)
+  assert.deepEqual(bodyLanding(falling(), dt, root, hip, chest), { x: 0.3, y: 2.02, z: -4.5 })
+}
+const missing = falling()
+assert.equal(bodyLanding(missing, 0.4, root), undefined)
+assert.deepEqual(bodyLanding(missing, 0.03, root), { x: 0, y: 2.02, z: -4 })
+const caught = falling(), chest = { x: 0.5, y: 2.5, z: -4.5 }
+assert.equal(bodyLanding(caught, 0.6, root, undefined, chest), undefined)
+assert.deepEqual(bodyLanding(caught, 1, root, undefined, chest), { x: 0.5, y: 2.02, z: -4.5 })
+assert.equal(bodyLanding(caught, 1, root, undefined, chest), undefined)
+const reused = falling()
+hearZombie(reused, { ...root, alive: true }, 4, 0.02, seeded(1))
+assert.equal(bodyLanding(reused, 2, root), undefined)
+
 const hurt = follow(1, 1, 5).o
 hurt.hit = 'body'
 assert.ok(hearZombie(hurt, { x: hurt.x, z: hurt.z, alive: true }, 5, 0.016, seeded(1)).includes('pain'))
