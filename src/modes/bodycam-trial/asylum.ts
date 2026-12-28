@@ -372,17 +372,6 @@ export function buildAsylum(seed = 1897): Map<Surface, Sheet> {
     b.tube('iron', [side * 2.2, 1.95, z], [side * 1.93, 1.95, z], 0.013, 0.013, 8, 1.4)
     b.tube('iron', [side * 1.93, 1.93, z], [side * 1.93, 2.06, z], 0.022, 0.03, 8, 1.4)
   }
-  // Dead ceiling lights, one hanging by its flex.
-  for (const [z, lean] of [[-0.3, 0], [-4.9, 0.5], [-12, 0.12]]) {
-    const drop = lean ? 0.62 : 0.45, x = Math.sin(lean) * 0.1
-    b.tube('iron', [0, height, z], [x, height - drop, z], 0.006, 0.006, 5)
-    b.place([x, height - drop, z], 0.4, () => {
-      b.tube('iron', [0, 0.02, 0], [0, -0.07, 0], 0.03, 0.045)
-      b.tube('iron', [0, -0.05, 0], [0, -0.17, 0], 0.05, 0.19, 14, 1.5)
-      b.tube('iron', [0, -0.168, 0], [0, -0.052, 0], 0.187, 0.047, 14, 0.8) // inside
-    }, lean)
-  }
-
   // Plaster off the walls, and the paperwork nobody came back for.
   for (let i = 0; i < 110; i++) {
     const side = random() < 0.5 ? -1 : 1, size = 0.015 + 0.075 * random() ** 3
