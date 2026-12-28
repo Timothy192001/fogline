@@ -6,6 +6,7 @@ import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
+import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
@@ -42,6 +43,8 @@ const BODY: [from: string, to: string, radius: number, part: Part][] = [
     ['thigh', 'calf', 0.095, 'limb'], ['calf', 'foot', 0.07, 'limb'],
   ].map(([a, b, r, p]) => [`${a}_${s}`, `${b}_${s}`, r, p] as [string, string, number, Part])),
 ]
+
+const SOLIDS = hallSolids()
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3()
 
@@ -149,12 +152,21 @@ class Actor {
     if (mind.mode === 'waiting') return
     advance(mind, viewer, others, dt)
     if (mind.mode === 'dead') {
-      this.ragdoll.update(dt)
+      this.fall(dt)
       return
     }
     this.stand()
     this.animate(dt)
     this.ragdoll.track(dt)
+  }
+
+  /** One ragdoll step at a time, so a slow frame cannot carry it through a wall. */
+  private fall(dt: number) {
+    const { ragdoll } = this
+    for (let left = dt; left > 0 && ragdoll.running; left -= 1 / 60) {
+      ragdoll.update(Math.min(left, 1 / 60))
+      settle(ragdoll['p'], ragdoll['o'], SOLIDS)
+    }
   }
 
   dispose() {
