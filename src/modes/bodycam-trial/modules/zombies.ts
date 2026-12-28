@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
@@ -53,6 +54,7 @@ class Actor {
   private readonly recoil = new THREE.Vector3()
   private spun = 0
   private twitch = 0
+  private readonly stumble = new StumbleRig()
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
@@ -133,6 +135,7 @@ class Actor {
     body.twist('spine_02', axis, this.crook + (mind.mode === 'shamble' ? 0.09 * Math.sin(mind.limp) : 0))
     body.twist('neck_01', axis, this.twitch - this.crook)
     if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
+    this.stumble.update(body, mind, this.state.zombies, this.state.player.position.y, dt)
 
     if (this.flinch > 0) {
       const jolt = this.flinch ** 2
