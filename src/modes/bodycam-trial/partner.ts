@@ -1,0 +1,130 @@
+import { FOOTPRINT } from './asylum.ts'
+
+interface Point { x: number; z: number }
+interface Player { position: Point; velocity: Point; yaw: number }
+interface Contact { root: { visible: boolean; position: Point & { y: number } }; alive: boolean }
+
+const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+
+// Feet stay inside the same lane as the player, inset for the reaching arm.
+const side = FOOTPRINT.x - 0.22
+const far = FOOTPRINT.far + 0.22, near = FOOTPRINT.near - 0.22
+
+/** Player yaw zero looks down -Z. The character clips face +Z. */
+export class Partner {
+  x = 0
+  z = 0
+  heading = 0
+  aim = 0
+  speed = 0
+  target: Contact | null = null
+  private flank = -1
+  private warning = 0
+  private goalX = 0
+  private goalZ = 0
+
+  constructor(player: Player) {
+    this.formation(player, [])
+    this.x = this.goalX
+    this.z = this.goalZ
+    this.heading = this.aim = Math.PI + player.yaw
+  }
+
+  // Score both shoulders and a trailing position. Prefer the current side
+  // until a wall, a closing zombie or the player's firing line displaces us.
+  private formation({ position: p, yaw }: Player, contacts: readonly Contact[]) {
+    const c = Math.cos(yaw), s = Math.sin(yaw)
+    let best = Infinity, chosen = this.flank
+    for (const lead of [1.6, -1.15]) {
+      for (const sign of [-1, 1]) {
+        const x = clamp(p.x + sign * 1.23 * c - lead * s, -side, side)
+        const z = clamp(p.z - sign * 1.23 * s - lead * c, far, near)
+        const dx = x - p.x, dz = z - p.z
+        const across = Math.abs(c * dx - s * dz)
+        let cost = (lead < 0 ? 0.9 : 0) + (sign === this.flank ? 0 : 0.6)
+        cost += 4 * Math.max(0, 1.1 - Math.hypot(dx, dz))
+        if (dx * s + dz * c < 0) cost += 4 * Math.max(0, 0.95 - across)
+        for (const { alive, root } of contacts) {
+          if (!alive || !root.visible) continue
+          cost += 2 * Math.max(0, 1.3 - Math.hypot(x - root.position.x, z - root.position.z))
+        }
+        if (cost < best) {
+          best = cost
+          this.goalX = x
+          this.goalZ = z
+          chosen = sign
+        }
+      }
+    }
+    this.flank = chosen
+  }
+
+  /** Follow the player without pushing their camera. Returns true once on
+   * acquiring a rear threat, with a radio cooldown across rapid retargets. */
+  update(dt: number, player: Player, contacts: readonly Contact[], time: number) {
+    const p = player.position, sx = Math.sin(player.yaw), cz = Math.cos(player.yaw)
+    const previous = this.target
+    let best = Infinity, behind = false
+    this.target = null
+    for (const contact of contacts) {
+      const { alive, root } = contact
+      if (!alive || !root.visible) continue
+      const dx = root.position.x - p.x, dz = root.position.z - p.z
+      const range = Math.hypot(dx, dz)
+      const rear = dx * sx + dz * cz > range * 0.35
+      // Distant arrivals behind us stay unnoticed until they close in.
+      if (range > (rear ? 3.4 : 8.5)) continue
+      const score = range - (contact === previous ? 0.75 : 0) - (rear ? 0.5 : 0)
+      if (score < best) {
+        best = score
+        this.target = contact
+        behind = rear
+      }
+    }
+
+    this.formation(player, contacts)
+    const dx = this.goalX - this.x, dz = this.goalZ - this.z
+    const distance = Math.hypot(dx, dz)
+    const step = Math.min(4.15 * dt, distance * (1 - Math.exp(-4.5 * dt)))
+    let x = this.x + dx * step / (distance || 1)
+    let z = this.z + dz * step / (distance || 1)
+    // When the straight path crosses the player's next step, choose a
+    // short detour with room to pass. Constrain the detour to the same
+    // speed as a catch-up jog, even if the player lunges into a corner.
+    const px = p.x + player.velocity.x * 0.2, pz = p.z + player.velocity.z * 0.2
+    if (Math.hypot(x - px, z - pz) < 1.02 || Math.hypot(x - p.x, z - p.z) < 0.82) {
+      let cost = Infinity
+      for (let i = 0; i < 16; i++) {
+        const angle = i * Math.PI / 8
+        const ax = clamp(this.x + 0.68 * Math.cos(angle), -side, side) - this.x
+        const az = clamp(this.z + 0.68 * Math.sin(angle), far, near) - this.z
+        const gap = Math.hypot(this.x + ax - px, this.z + az - pz)
+        const rank = Math.hypot(dx - ax, dz - az) + 5 * Math.max(0, 1.14 - gap)
+        if (rank < cost) {
+          cost = rank
+          const scale = Math.min(1, dt * 4.15 / 0.68)
+          x = this.x + ax * scale
+          z = this.z + az * scale
+        }
+      }
+    }
+    x = clamp(x, -side, side)
+    z = clamp(z, far, near)
+    const moved = Math.hypot(x - this.x, z - this.z)
+    this.speed = dt > 0 ? moved / dt : 0
+    const threat = this.target?.root.position
+    const look = threat ? Math.atan2(threat.x - x, threat.z - z)
+      : player.yaw + Math.PI + 0.48 * Math.sin(time * 0.94) + 0.19 * Math.sin(time * 1.57)
+    const face = this.speed > 0.55 ? Math.atan2(x - this.x, z - this.z) : look
+    this.heading += clamp(wrap(face - this.heading), -4.6 * dt, 4.6 * dt)
+    const reach = this.heading + clamp(wrap(look - this.heading), -1.05, 1.05)
+    this.aim += clamp(wrap(reach - this.aim), -6.2 * dt, 6.2 * dt)
+    this.x = x
+    this.z = z
+
+    if (!behind || previous === this.target || time < this.warning) return false
+    this.warning = time + 6
+    return true
+  }
+}
