@@ -55,7 +55,10 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
     // Chrome can consume Escape to release pointer lock before keydown.
     if (back.hidden && !locked && document.hasFocus()) ctx.quit()
     back.hidden = locked
-    clear()
+    // Lock takes over the drag, not the keyboard. Clearing held keys here
+    // stops a moving player until they release and press those keys again.
+    if (locked) aim = undefined
+    else clear()
   }, { signal })
   document.addEventListener('mousemove', e => {
     if (document.pointerLockElement === canvas) look(e.movementX, e.movementY, false)
@@ -66,16 +69,22 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
     if (mouse) {
       shot()
       if (document.pointerLockElement === canvas) return
-      canvas.requestPointerLock?.()?.catch(() => {}) // drag fallback
     } else {
       mag.hidden = false
     }
+    // Capture first: Chromium can already reject capture as soon as lock
+    // is requested, before pointerlockchange reports it.
     canvas.setPointerCapture(e.pointerId)
     const point = { id: e.pointerId, x: e.clientX, y: e.clientY }
     if (!mouse && (point.x < canvas.clientWidth / 2) !== settings.stickRight) {
       stick ??= point
     } else {
       aim ??= { ...point, travel: 0, start: e.timeStamp }
+    }
+    if (mouse) {
+      // Embedded browsers may decline synchronously or via the promise.
+      // In either case the captured drag above remains usable.
+      try { void canvas.requestPointerLock?.()?.catch(() => {}) } catch { /* drag fallback */ }
     }
   }, { signal })
   canvas.addEventListener('pointermove', e => {
