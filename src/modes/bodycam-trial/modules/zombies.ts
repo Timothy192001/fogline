@@ -1,3 +1,4 @@
+import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
@@ -48,6 +49,7 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3
 class Actor {
   readonly entry: { root: THREE.Object3D; alive: boolean }
   private readonly body: Body
+  private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
@@ -62,6 +64,8 @@ class Actor {
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
     character.root.visible = false
+    const { detail } = character
+    this.soles = detail[detail.level].map(mesh => ({ mesh, samples: soleSamples(mesh.geometry.attributes.position) }))
     // Grimy enough to keep its detail when the chest lamp is an arm's length away.
     character.root.traverse(o => {
       const material = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
@@ -119,6 +123,17 @@ class Actor {
     else if (mind.mode === 'shamble') body.play('Zombie_Walk_Fwd_Loop', 0.22, Math.max(0.25, mind.speed * 1.05))
     else body.play('Zombie_Idle_Loop', mind.mode === 'stagger' ? 0.08 : 0.25, mind.mode === 'lurk' ? 0.5 : 1.3)
     body.update(dt)
+
+    // Body.update refreshed the skeleton and the inverse bind transform.
+    // Mesh-local Y excludes last frame's lift. Keep the floor origin on
+    // the root for AI, footsteps and ragdolls, moving only the posed model.
+    let low = Infinity
+    for (const { mesh, samples } of this.soles) {
+      for (const index of samples) low = Math.min(low, mesh.getVertexPosition(index, v).y)
+    }
+    const { model } = this.character
+    const sprint = body.action('Sprint_Loop')
+    model.position.y = soleLift(low * model.scale.y, sprint?.isRunning() ? sprint.getEffectiveWeight() : 0)
 
     const calm = mind.mode === 'lurk'
     // The neck jerks to a new angle and holds it.
