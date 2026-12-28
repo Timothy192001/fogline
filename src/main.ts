@@ -24,6 +24,20 @@ if (mode === 'blight') {
     bar.textContent = 'Blighthold could not load. Tap Back.'
     throw err
   })
+} else if (mode === 'bodycam-trial') {
+  boot.hidden = true
+  const quit = () => location.replace('?')
+  const panel = document.createElement('div')
+  panel.className = 'overlay title'
+  panel.innerHTML = `<section class="panel menu"><h1>Bodycam Trial</h1><p class="sub">Entering the asylum…</p><div class="main"><button class="big" disabled style="--p:0">Loading… 0%</button><button data-a="back">Back</button></div></section>`
+  const bar = panel.querySelector<HTMLButtonElement>('.big')!
+  const progress = (f: number) => { bar.textContent = `Loading… ${Math.round(f * 100)}%`; bar.style.setProperty('--p', String(f)) }
+  panel.querySelector('[data-a=back]')!.addEventListener('click', quit)
+  ui.append(panel)
+  void import('./modes/bodycam-trial/index.ts').then((m) => m.enterBodycamTrial({ canvas, ui, settings, progress, quit })).then(() => panel.remove(), (err) => {
+    bar.textContent = 'Bodycam Trial could not load. Tap Back.'
+    console.error(err)
+  })
 } else if (mode === 'holdfast' || mode === 'chronicle' || mode === 'endure') {
   // Genre plan Step A1 (lane: routes): each new mode is its own chunk, loaded only once picked
   boot.hidden = true
