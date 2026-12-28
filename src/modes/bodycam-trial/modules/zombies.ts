@@ -6,6 +6,7 @@ import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
+import { strideSample } from '../ragdollStride.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
@@ -55,6 +56,7 @@ class Actor {
   private twitch = 0
   private twitchTo = 0
   private twitchIn = 0
+  private posed = false
   private readonly crook: number
 
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState) {
@@ -72,6 +74,7 @@ class Actor {
 
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
+    this.posed = false
     this.ragdoll.reset()
     this.flinch = 0
     this.stand()
@@ -152,9 +155,16 @@ class Actor {
       this.ragdoll.update(dt)
       return
     }
+    // A shot arrives between frames. Keep the previous pose so start() can
+    // measure each joint's velocity against the pose the player actually saw.
+    const sample = strideSample(mind, this.character.root.position, dt, this.posed, this.flinch)
+    if (sample === 'hold') return
+    if (sample === 'before') this.ragdoll.track(dt)
     this.stand()
     this.animate(dt)
-    this.ragdoll.track(dt)
+    // On spawn, flinch or a position correction, seed with zero velocity.
+    if (sample === 'after') this.ragdoll.track(dt)
+    this.posed = true
   }
 
   dispose() {
