@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { clearLine, concealed, entrance } from '../zombieDoors.ts'
 import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
@@ -30,6 +31,8 @@ interface ZombieHost {
 const CAST = ['rb_zombie_2', 'rb_zombie', 'rb_zombie_3']
 /** Seconds before each first appears. The first is already in the hall. */
 const ENTRANCE = [0, 6, 14]
+/** How many come in through a doorway, when one is out of sight, and not from behind. */
+const BY_DOOR = 0.75
 
 const GRIME = new THREE.Color(0.5, 0.48, 0.44)
 
@@ -46,7 +49,7 @@ const BODY: [from: string, to: string, radius: number, part: Part][] = [
 const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3()
 
 class Actor {
-  readonly entry: { root: THREE.Object3D; alive: boolean }
+  readonly entry: { root: THREE.Object3D; alive: boolean; hidden?: boolean }
   private readonly body: Body
   private readonly ragdoll: Ragdoll
   private flinch = 0
@@ -70,12 +73,15 @@ class Actor {
     this.entry = { root: character.root, alive: false }
   }
 
-  appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
-    place(this.mind, x, z, heading, mode)
+  appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble', route?: Zombie['route']) {
+    place(this.mind, x, z, heading, mode, route)
     this.ragdoll.reset()
     this.flinch = 0
     this.stand()
-    this.entry.alive = this.character.root.visible = true
+    // Behind a wall it can be heard, but nobody can call it out or shoot it yet.
+    this.entry.hidden = !!route
+    this.entry.alive = !route
+    this.character.root.visible = true
   }
 
   private stand() {
@@ -152,6 +158,10 @@ class Actor {
       this.ragdoll.update(dt)
       return
     }
+    if (this.entry.hidden && !(mind.route && concealed(mind, viewer))) {
+      this.entry.hidden = false
+      this.entry.alive = true
+    }
     this.stand()
     this.animate(dt)
     this.ragdoll.track(dt)
@@ -214,7 +224,8 @@ export function registerBodycamModule(api: ZombieHost): void {
       for (const actor of actors) {
         if (!actor.entry.alive) continue
         const hit = firstHit(from.toArray() as unknown as Vec, way.toArray() as unknown as Vec, actor.capsules())
-        if (hit && hit.distance < best.distance) {
+        // Walls stop a round. An arm round the door frame does not hide behind it.
+        if (hit && hit.distance < best.distance && clearLine(from, v.copy(from).addScaledVector(way, hit.distance))) {
           best = hit
           target = actor
         }
@@ -230,7 +241,11 @@ export function registerBodycamModule(api: ZombieHost): void {
         const ready = mind.mode === 'waiting' ? mind.timer >= 0 : mind.mode === 'dead' && mind.timer > ZOMBIE.corpse
         // Bodies are only cleared, and new ones only arrive, out of sight.
         const seen = mind.mode === 'dead' && sighting(mind, from).facing > 0.1
-        const spot = ready && !seen ? spawnPoint(from, random) : null
+        // The plain corridor has no doorways to come through.
+        const route = ready && !seen && random() < BY_DOOR && scene.getObjectByName('Asylum corridor')
+          ? entrance(from, minds, random) : null
+        const spot = ready && !seen && !route ? spawnPoint(from, random) : null
+        if (route) actor.appear(route[0].x, route[0].z, Math.atan2(route[1].x - route[0].x, route[1].z - route[0].z), 'shamble', route)
         if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
         actor.update(dt, from, minds)
       }
