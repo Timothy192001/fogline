@@ -1,4 +1,5 @@
 import { createRegistry } from './lifecycle.ts'
+import type { Part } from './zombieBrain.ts'
 import type * as THREE from 'three'
 import type { Settings } from '../../engine/settings.ts'
 
@@ -37,6 +38,16 @@ export interface BodycamState {
   lights: THREE.Light[]
 }
 
+/** Shared only by hooks for one accepted shot. The zombie module records
+ * the hit before later hooks play effects, including on a killing shot. */
+export interface BodycamShot {
+  hit?: {
+    zombie: BodycamState['zombies'][number]
+    part: Part
+    point: THREE.Vector3
+  }
+}
+
 export interface BodycamContext extends BodycamCtx {
   renderer: THREE.WebGLRenderer
   scene: THREE.Scene
@@ -71,7 +82,7 @@ export interface BodycamModule {
   onBeforeRender?(state: BodycamState): void
   onRender?(state: BodycamState): void
   onAfterRender?(state: BodycamState): void
-  onShot?(state: BodycamState): void
+  onShot?(state: BodycamState, shot: BodycamShot): void
   onReload?(state: BodycamState): void
   onResize?(width: number, height: number, pixelRatio: number): void
   dispose?(): void

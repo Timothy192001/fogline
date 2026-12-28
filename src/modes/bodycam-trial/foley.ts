@@ -63,6 +63,13 @@ export interface Throat {
 export const makeThroat = (): Throat =>
   ({ alive: false, x: 0, z: 0, speed: 0, running: false, ground: 0, foot: 0, wait: 1, hit: null })
 
+/** A model can finish loading between the last update and the shot.
+ * A confirmed hit means it was alive, even if damage just killed it. */
+export function recordHit(o: Throat, at: { x: number; z: number }, head: boolean) {
+  if (!o.alive) Object.assign(o, { alive: true, x: at.x, z: at.z, speed: 0, running: false, ground: 0 })
+  o.hit = head ? 'head' : 'body'
+}
+
 export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolean }, distance: number,
   dt: number, random: Random): ThroatCue[] {
   if (dt <= 0) return []
@@ -104,20 +111,6 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
     o.wait = close ? 0.7 + 0.7 * random() : (still ? 4.5 : 2.6) + 3 * random()
   }
   return cues
-}
-
-export type Vec = readonly [number, number, number]
-
-/** Distance along a unit ray to its closest approach to a segment, or null if
- * that is outside the radius or behind the start. */
-export function rayNear(from: Vec, way: Vec, a: Vec, b: Vec, radius: number): number | null {
-  const u = b.map((v, i) => v - a[i]), w = a.map((v, i) => v - from[i])
-  const dot = (p: ArrayLike<number>, q: ArrayLike<number>) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
-  const uu = dot(u, u), ud = dot(u, way), uw = dot(u, w), dw = dot(way, w)
-  const det = uu - ud * ud
-  const s = det > 1e-9 ? Math.min(1, Math.max(0, (ud * dw - uw) / det)) : 0
-  const t = dw + s * ud
-  return t > 0 && Math.hypot(...w.map((v, i) => v + s * u[i] - t * way[i])) <= radius ? t : null
 }
 
 const seconds = (sr: number, t: number) => new Float32Array(Math.ceil(sr * t))
