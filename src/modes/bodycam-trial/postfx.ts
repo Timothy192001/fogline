@@ -9,6 +9,8 @@ export const BODYCAM_POSTFX = {
   // Peak amplitude in display space. Triangular noise has ~41% of this RMS.
   grain: 0.024,
   exposure: 1.04,
+  // Maximum fractional gain reduction. Never lift the blacks in a dark hall.
+  autoExposure: 0.44,
   // Additional response to bright practicals without raising unlit surfaces.
   highlightGain: 2.8,
   saturation: 0.56,
