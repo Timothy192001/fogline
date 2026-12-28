@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { HALL, LAMPS, buildAsylum, confine, decayNoise, flicker, type Surface } from '../asylum.ts'
-import { asylumMaterials } from '../asylumMaterials.ts'
+import { fallbackScans, upgradeScan } from '../asylumFallback.ts'
+import { asylumMaterials, type AsylumMaps } from '../asylumMaterials.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface AsylumState {
@@ -29,29 +30,38 @@ interface AsylumHost {
 
 const WARM = new THREE.Color(0xffd9a0)
 
-async function loadMaps(quality: string, anisotropy: number) {
-  const base = `${import.meta.env.BASE_URL}blight/textures/${quality === 'low' ? 'low' : 'medium'}/`
-  const loader = new THREE.TextureLoader()
-  const files = ['plaster_col', 'plaster_nrm', 'timber_col', 'timber_nrm'] as const
-  const results = await Promise.allSettled(files.map(file => loader.loadAsync(`${base}${file}.webp`)))
-  const maps = results.flatMap(r => r.status === 'fulfilled' ? [r.value] : [])
-  const failed = results.find(r => r.status === 'rejected')
-  if (failed) {
-    maps.forEach(map => map.dispose())
-    throw failed.reason
-  }
-  maps.forEach((map, i) => {
-    map.wrapS = map.wrapT = THREE.RepeatWrapping
-    map.colorSpace = files[i].endsWith('_col') ? THREE.SRGBColorSpace : THREE.NoColorSpace
-    map.anisotropy = anisotropy
-    // UVs are in metres: plaster repeats every 2.4, the timber grain every 1.1.
-    map.repeat.setScalar(i < 2 ? 1 / 2.4 : 1 / 1.1)
-  })
-  const [plaster, plasterNormal, timber, timberNormal] = maps
-  return { plaster, plasterNormal, timber, timberNormal }
+const files = {
+  plaster: 'plaster_col', plasterNormal: 'plaster_nrm',
+  timber: 'timber_col', timberNormal: 'timber_nrm',
+} as const
+type Slot = keyof AsylumMaps
+
+function configure(map: THREE.Texture, slot: Slot, anisotropy: number) {
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.colorSpace = files[slot].endsWith('_col') ? THREE.SRGBColorSpace : THREE.NoColorSpace
+  map.anisotropy = anisotropy
+  map.repeat.setScalar(slot.startsWith('plaster') ? 1 / 2.4 : 1 / 1.1)
+  map.needsUpdate = true
+  return map
 }
 
-function build(maps: Awaited<ReturnType<typeof loadMaps>>) {
+function initialMaps(anisotropy: number): AsylumMaps {
+  const side = 64
+  const pixels = fallbackScans(side)
+  function make(slot: Slot) {
+    const map = new THREE.DataTexture(pixels[slot], side, side)
+    map.magFilter = THREE.LinearFilter
+    map.minFilter = THREE.LinearMipmapLinearFilter
+    map.generateMipmaps = true
+    return configure(map, slot, anisotropy)
+  }
+  return {
+    plaster: make('plaster'), plasterNormal: make('plasterNormal'),
+    timber: make('timber'), timberNormal: make('timberNormal'),
+  }
+}
+
+function build(maps: AsylumMaps) {
   const side = 256
   const noise = new THREE.DataTexture(decayNoise(side), side, side)
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping
@@ -89,6 +99,15 @@ function build(maps: Awaited<ReturnType<typeof loadMaps>>) {
   })
   return {
     root, lamps,
+    replace(slot: Slot, map: THREE.Texture) {
+      const previous = maps[slot]
+      for (const material of Object.values(materials)) {
+        if (material.map === previous) material.map = map
+        if (material.normalMap === previous) material.normalMap = map
+      }
+      maps[slot] = map
+      previous.dispose()
+    },
     dispose() {
       root.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() })
       for (const m of Object.values(materials)) m.dispose()
@@ -104,11 +123,26 @@ export function registerBodycamModule(api: AsylumHost): void {
   let asylum: ReturnType<typeof build> | undefined
   let disposed = false
 
+  const low = settings.quality === 'low'
+  const anisotropy = Math.min(low ? 2 : 8, renderer.capabilities.getMaxAnisotropy())
+  const loader = new THREE.TextureLoader()
+
   async function load() {
-    const maps = await loadMaps(settings.quality, Math.min(settings.quality === 'low' ? 2 : 8, renderer.capabilities.getMaxAnisotropy()))
-    if (disposed) return Object.values(maps).forEach(map => map.dispose())
-    const next = build(maps)
+    const next = build(initialMaps(anisotropy))
     asylum = next
+    // Do not gate the corridor or the other scans on a slow download.
+    for (const slot of Object.keys(files) as Slot[]) {
+      upgradeScan(low,
+        tier => loader.loadAsync(`${import.meta.env.BASE_URL}blight/textures/${tier}/${files[slot]}.webp`),
+        () => disposed,
+        map => next.replace(slot, configure(map, slot, anisotropy)),
+      ).catch(error => {
+        if (!disposed) console.warn('Bodycam Trial kept procedural texture', slot, error)
+      })
+    }
+    // Let the other modules install their lights before compiling.
+    await Promise.resolve()
+    if (disposed) return
     // The scaffold also has three wall lamps, so these programs, and everyone
     // else's, still match once the two sets change places.
     const lights = next.lamps.map(l => l.light)
