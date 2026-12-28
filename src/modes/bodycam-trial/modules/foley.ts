@@ -1,9 +1,10 @@
+import type { BodycamShot } from '../registry.ts'
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import {
-  bootStep, drip, footfalls, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
-  type ReloadCue, type Throat, type ThroatCue, type Vec,
+  bootStep, drip, footfalls, hearZombie, makeThroat, pistolBurst, recordHit, reloadCues, rustle,
+  type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
 import { makeMic } from '../foleyMic.ts'
 
@@ -21,7 +22,7 @@ interface FoleyHost {
   register(hooks: {
     order: number
     onInit(): void
-    onShot(state: FoleyState): void
+    onShot(state: FoleyState, shot: BodycamShot): void
     onReload(state: FoleyState): void
     onUpdate(dt: number, state: FoleyState): void
     dispose(): void
@@ -41,15 +42,6 @@ const THROAT: Record<ThroatCue, [sound: string, volume: number, rate: number]> =
   run: ['boot', 0.75, 0.95], fall: ['bodyfall', 1, 0.95],
 }
 
-/** Bones at the ends of each part a bullet can strike, as the zombies' own. */
-const BODY: [from: string, to: string, radius: number, part: 'head' | 'body'][] = [
-  ['neck_01', 'Head', 0.13, 'head'], ['pelvis', 'spine_03', 0.165, 'body'],
-  ...['l', 'r'].flatMap((s): [string, string, number, 'body'][] => [
-    [`upperarm_${s}`, `lowerarm_${s}`, 0.06, 'body'], [`lowerarm_${s}`, `hand_${s}`, 0.055, 'body'],
-    [`thigh_${s}`, `calf_${s}`, 0.095, 'body'], [`calf_${s}`, `foot_${s}`, 0.07, 'body'],
-  ]),
-]
-
 const MAX_SOUNDS = 28
 const SHOT = 3.2
 const DRAUGHT = 0.07
@@ -59,7 +51,7 @@ const TWIST = 0.7
 type Group = 'effects' | 'ambience'
 interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
+interface Mouth { mind: Throat; out: Out; cry?: Playing }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
 const vary = (n: number) => 1 - n + 2 * n * Math.random()
@@ -190,33 +182,10 @@ export function registerBodycamModule(api: FoleyHost): void {
   function mouth(entry: FoleyState['zombies'][number]) {
     let found = mouths.get(entry)
     if (!found) {
-      const bones = new Map<string, THREE.Object3D>()
-      entry.root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(o.name, o) })
-      found = { mind: makeThroat(), out: place(), bones }
+      found = { mind: makeThroat(), out: place() }
       mouths.set(entry, found)
     }
     return found
-  }
-
-  /** Nearest living body part under the centre of the lens. */
-  function struck() {
-    camera.updateWorldMatrix(true, false)
-    const from = camera.getWorldPosition(v).toArray() as unknown as Vec
-    const way = camera.getWorldDirection(v).toArray() as unknown as Vec
-    let best: { mouth: Mouth; part: 'head' | 'body'; distance: number } | undefined
-    for (const m of mouths.values()) {
-      if (!m.mind.alive) continue // still true for one this shot has just killed
-      for (const [a, b, radius, part] of BODY) {
-        const start = m.bones.get(a), end = m.bones.get(b)
-        if (!start || !end) continue
-        start.getWorldPosition(v)
-        end.getWorldPosition(w)
-        if (part === 'head') w.addScaledVector(up.subVectors(w, v).normalize(), 0.09)
-        const distance = rayNear(from, way, v.toArray(), w.toArray(), radius)
-        if (distance !== null && (!best || distance < best.distance)) best = { mouth: m, part, distance }
-      }
-    }
-    return best
   }
 
   function listen() {
@@ -260,16 +229,18 @@ export function registerBodycamModule(api: FoleyHost): void {
       stride = state.player.stride
       yaw = state.player.yaw
     },
-    onShot() {
+    onShot(_state, { hit }) {
       play('pistol', { volume: SHOT, echo: 0.6, out: mic.pistol })
       // The case leaves to the right and rings on the tiles a moment later.
       camera.getWorldDirection(w)
       const { x, y, z } = state.player.position
       playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.55, rate: 1.1, echo: 0.7, delay: 0.38 + 0.16 * Math.random() })
-      const hit = struck()
       if (!hit) return
-      hit.mouth.mind.hit = hit.part
-      play('flesh', { volume: hit.part === 'head' ? 1.1 : 0.8, rate: hit.part === 'head' ? 1.1 : 0.9, delay: 0.03, out: hit.mouth.out })
+      const head = hit.part === 'head'
+      recordHit(mouth(hit.zombie).mind, hit.zombie.root.position, head)
+      // The body can flinch or collapse during the impact's short delay.
+      // Leave the sound at the contact instead of moving it with the voice.
+      playAt(hit.point, 'flesh', { volume: head ? 1.1 : 0.8, rate: head ? 1.1 : 0.9, delay: 0.03 })
     },
     onReload({ weapon }) {
       dry = weapon.ammo === 0

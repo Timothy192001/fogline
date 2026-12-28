@@ -1,4 +1,4 @@
-import type { BodycamContext, BodycamExports, BodycamModule } from './registry.ts'
+import type { BodycamContext, BodycamExports, BodycamModule, BodycamShot } from './registry.ts'
 
 /** For comparing independent passes, e.g. &skip=postfx,camera. File stems only. */
 export function modulePaths(files: Record<string, BodycamExports>, search: string): string[] {
@@ -52,7 +52,10 @@ export function createRegistry(ctx: BodycamContext, files: Record<string, Bodyca
   return {
     init: () => run(m => m.onInit?.(ctx)),
     resize: (w: number, h: number, ratio: number) => run(m => m.onResize?.(w, h, ratio)),
-    shot: () => run(m => m.onShot?.(ctx.state)),
+    shot() {
+      const shot: BodycamShot = {}
+      run(m => m.onShot?.(ctx.state, shot))
+    },
     reload: () => run(m => m.onReload?.(ctx.state)),
     update: (dt: number) => run(m => m.onUpdate?.(dt, ctx.state)),
     render(draw: () => void) {

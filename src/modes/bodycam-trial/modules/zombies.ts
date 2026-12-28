@@ -1,3 +1,4 @@
+import type { BodycamShot } from '../registry.ts'
 import * as THREE from 'three'
 import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
@@ -22,7 +23,7 @@ interface ZombieHost {
     order: number
     onInit(): void
     onUpdate(dt: number, state: ZombieState): void
-    onShot(): void
+    onShot(state: ZombieState, shot: BodycamShot): void
     dispose(): void
   }): void
 }
@@ -205,7 +206,7 @@ export function registerBodycamModule(api: ZombieHost): void {
       RAGDOLL.on = true
       CAST.forEach((id, i) => load(id, i).catch(error => console.warn('Bodycam Trial zombie did not load', id, error)))
     },
-    onShot() {
+    onShot(_state, shot) {
       for (const { mind } of actors) hearShot(mind)
       // Where the player saw the lens pointing when they pulled the trigger.
       camera.updateWorldMatrix(true, false)
@@ -219,7 +220,10 @@ export function registerBodycamModule(api: ZombieHost): void {
           target = actor
         }
       }
-      target?.hit(best.part, from.addScaledVector(way, best.distance), way)
+      if (!target) return
+      const point = from.addScaledVector(way, best.distance)
+      target.hit(best.part, point, way)
+      shot.hit = { zombie: target.entry, part: best.part, point }
     },
     onUpdate(dt) {
       clock += dt

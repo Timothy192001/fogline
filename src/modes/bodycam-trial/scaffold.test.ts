@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import type { BodycamContext, BodycamExports } from './registry.ts'
+import type { BodycamContext, BodycamExports, BodycamShot } from './registry.ts'
 import { registerModules } from './registry.ts'
 import { modulePaths } from './lifecycle.ts'
 
@@ -75,4 +75,28 @@ partial.dispose()
 assert.equal(ctx.state.time, 0.516)
 assert.deepEqual(events, ['rollback', 'weapon', 'fallback', 'fallback', 'free weapon'])
 assert.deepEqual(errors, ['broken', 'init', 'init', 'lamp', 'shader'].map(s => `./modules/${s}.ts`))
+// The later listener gets this trigger's hit, even after the target dies.
+// A subsequent miss or a trial without zombies must never replay it.
+const impact = {
+  zombie: { alive: false }, part: 'head', point: { x: 1, y: 1.5, z: -4 },
+} as NonNullable<BodycamShot['hit']>
+const received: BodycamShot['hit'][] = []
+let first = true
+const shots: Record<string, BodycamExports> = {
+  './modules/foley.ts': { registerBodycamModule: () => ({
+    order: 30, onShot: (_, shot) => { received.push(shot.hit) },
+  }) },
+  './modules/zombies.ts': { registerBodycamModule: () => ({
+    order: 10, onShot: (_, shot) => {
+      if (first) shot.hit = impact
+      first = false
+    },
+  }) },
+}
+const shooting = registerModules(ctx, '', shots, report)
+shooting.shot()
+shooting.shot()
+registerModules(ctx, '?skip=zombies', shots, report).shot()
+assert.deepEqual(received, [impact, undefined, undefined])
+
 console.log('bodycam trial scaffold tests passed')
