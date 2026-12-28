@@ -13,6 +13,11 @@ export const CHEST_CAMERA = {
   attack: 0.018,
   shakeTime: 0.105,
   recovery: 0.32,
+  // A blow to the chest: heavier and slower than the pistol.
+  blowAttack: 0.055,
+  blowRecovery: 0.62,
+  blowShake: 0.2,
+  shove: 0.085,
 } as const
 
 const C = CHEST_CAMERA
@@ -58,15 +63,17 @@ export function turnSpring(s: Spring, target: number, dt: number, w: number): Sp
 }
 
 /** Normalised kick and high-frequency impact. Fast attack, slower spring
- * return. End both with zero slope so retiring a shot cannot pop the view. */
-export function recoilEnvelope(age: number) {
-  if (age < 0 || age >= C.recovery) return { kick: 0, shake: 0 }
-  const attack = Math.min(1, age / C.attack)
-  const t = Math.max(0, (age - C.attack) / (C.recovery - C.attack))
+ * return. End both with zero slope so retiring one cannot pop the view. */
+function impact(age: number, rise: number, recovery: number, shakeTime: number) {
+  if (age < 0 || age >= recovery) return { kick: 0, shake: 0 }
+  const attack = Math.min(1, age / rise)
+  const t = Math.max(0, (age - rise) / (recovery - rise))
   const kick = attack * (2 - attack) * (1 + 5 * t) * (1 - t) ** 5
-  const shake = Math.max(0, 1 - age / C.shakeTime) ** 2
+  const shake = Math.max(0, 1 - age / shakeTime) ** 2
   return { kick, shake }
 }
+export const recoilEnvelope = (age: number) => impact(age, C.attack, C.recovery, C.shakeTime)
+export const blowEnvelope = (age: number) => impact(age, C.blowAttack, C.blowRecovery, C.blowShake)
 
 export interface CameraInput {
   yaw: number
@@ -80,7 +87,12 @@ export interface CameraMotion {
   pitch: Spring
   speed: number
   shots: { age: number; phase: number }[]
+  blows: Blow[]
 }
+
+/** (x, z) is the unit way along the floor that a blow drives the wearer.
+ * `across` is 1 when the hand travels to its owner's left, -1 to the right. */
+export interface Blow { age: number; x: number; z: number; across: number }
 
 export function startCamera(input: CameraInput): CameraMotion {
   return {
@@ -88,6 +100,7 @@ export function startCamera(input: CameraInput): CameraMotion {
     pitch: { target: input.pitch, offset: 0, velocity: 0 },
     speed: input.speed,
     shots: [],
+    blows: [],
   }
 }
 
@@ -95,6 +108,11 @@ export function startCamera(input: CameraInput): CameraMotion {
 export function fireCamera(motion: CameraMotion, shotNumber: number): CameraMotion {
   const shot = { age: 0, phase: shotNumber * 2.39996 }
   return { ...motion, shots: [...motion.shots.slice(-2), shot] }
+}
+
+/** Two zombies can land together, so the last few blows overlap too. */
+export function strikeCamera(motion: CameraMotion, x: number, z: number, across: number): CameraMotion {
+  return { ...motion, blows: [...motion.blows.slice(-2), { age: 0, x, z, across }] }
 }
 
 export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number): CameraMotion {
@@ -107,6 +125,9 @@ export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number):
     shots: m.shots.length ? m.shots.map(({ age, phase }) => ({
       age: age === 0 ? Math.min(dt, C.attack) : age + dt, phase,
     })).filter(shot => shot.age < C.recovery) : m.shots,
+    blows: m.blows.length ? m.blows.map(blow => ({
+      ...blow, age: blow.age === 0 ? Math.min(dt, C.blowAttack) : blow.age + dt,
+    })).filter(blow => blow.age < C.blowRecovery) : m.blows,
   }
 }
 
@@ -128,16 +149,31 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
     shakePitch += 0.031 * shock * Math.sin(185 * age)
     shakeRoll += 0.064 * shock * Math.cos(117 * age + phase)
   }
+  // Shoved off the blow, chin down if it came from in front, and wrenched
+  // round after the hand. Aim goes with the view until the feet are set.
+  let shoveX = 0, shoveZ = 0, duck = 0, wrench = 0
+  for (const { age, x, z, across } of m.blows) {
+    const e = blowEnvelope(age)
+    const back = x * Math.sin(yaw) + z * Math.cos(yaw) // 1 is straight back
+    shoveX += x * e.kick
+    shoveZ += z * e.kick
+    duck -= back * e.kick
+    wrench -= across * back * e.kick
+    const shock = e.shake * (reducedMotion ? 0.06 : 1)
+    shakeYaw += 0.03 * shock * Math.sin(83 * age)
+    shakePitch += 0.034 * shock * Math.sin(97 * age)
+    shakeRoll += 0.05 * shock * Math.sin(71 * age)
+  }
   const side = amount * (bob.side - 0.052 * bank)
   const forward = amount * (bob.forward - 0.027 * kick)
   const cos = Math.cos(yaw), sin = Math.sin(yaw)
   return {
-    x: side * cos - forward * sin,
-    y: amount * (bob.up + 0.012 * kick),
-    z: -side * sin - forward * cos,
-    yaw: yaw + amount * bob.yaw + shakeYaw,
-    pitch: Math.max(-1.54, Math.min(1.54, pitch + amount * (bob.pitch + C.kick * kick) + shakePitch)),
-    roll: amount * (bob.roll + C.maxBank * bank) + shakeRoll,
+    x: side * cos - forward * sin + amount * C.shove * shoveX,
+    y: amount * (bob.up + 0.012 * kick - 0.02 * Math.abs(duck)),
+    z: -side * sin - forward * cos + amount * C.shove * shoveZ,
+    yaw: yaw + amount * (bob.yaw + 0.15 * wrench) + shakeYaw,
+    pitch: Math.max(-1.54, Math.min(1.54, pitch + amount * (bob.pitch + C.kick * kick + 0.08 * duck) + shakePitch)),
+    roll: amount * (bob.roll + C.maxBank * bank + 0.17 * wrench) + shakeRoll,
   }
 }
 
