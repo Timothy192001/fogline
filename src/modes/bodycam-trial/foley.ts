@@ -32,9 +32,10 @@ export function footfalls(from: number, to: number): number[] {
 export type ReloadCue = 'reach' | 'release' | 'clatter' | 'seat' | 'slide'
 
 /** Fractions of the reload, matched to the pistol's hands: the magazine
- * starts to move at 0.16, seats by 0.72, and the slide runs home at 0.76. */
+ * starts to move at 0.16, reaches the floor by 0.5, the next seats by 0.72,
+ * and the slide runs home at 0.76. */
 const RELOAD: [at: number, cue: ReloadCue][] = [
-  [0.03, 'reach'], [0.16, 'release'], [0.45, 'clatter'], [0.7, 'seat'], [0.77, 'slide'],
+  [0.03, 'reach'], [0.16, 'release'], [0.5, 'clatter'], [0.7, 'seat'], [0.77, 'slide'],
 ]
 
 /** Cues in (from, to]. The slide only runs if the pistol was shot dry. */
