@@ -11,7 +11,7 @@ import { makeMic } from '../foleyMic.ts'
 interface FoleyState {
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
-  zombies: { root: THREE.Object3D; alive: boolean }[]
+  zombies: { root: THREE.Object3D; alive: boolean; hidden?: boolean }[]
 }
 
 interface FoleyHost {
@@ -204,8 +204,8 @@ export function registerBodycamModule(api: FoleyHost): void {
     const from = camera.getWorldPosition(v).toArray() as unknown as Vec
     const way = camera.getWorldDirection(v).toArray() as unknown as Vec
     let best: { mouth: Mouth; part: 'head' | 'body'; distance: number } | undefined
-    for (const m of mouths.values()) {
-      if (!m.mind.alive) continue // still true for one this shot has just killed
+    for (const [entry, m] of mouths) {
+      if (!m.mind.alive || entry.hidden) continue // still true for one this shot has just killed
       for (const [a, b, radius, part] of BODY) {
         const start = m.bones.get(a), end = m.bones.get(b)
         if (!start || !end) continue
@@ -302,8 +302,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const entry of zombies) {
         const m = mouth(entry), { root } = entry
         const at = root.position
-        const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
-        if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+        const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive || !!entry.hidden }, at.distanceTo(player.position), dt, Math.random)
+        if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive || entry.hidden ? 1.45 : 0.3), at.z))
         for (const cue of cues) {
           const [name, volume, rate] = THROAT[cue]
           const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)

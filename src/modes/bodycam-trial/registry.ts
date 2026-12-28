@@ -33,7 +33,8 @@ export interface BodycamState {
     reloadTime: number
     reloadRemaining: number
   }
-  zombies: { root: THREE.Object3D; alive: boolean }[]
+  /** `hidden` is one on its way in behind a wall. It is not `alive` until it can be seen. */
+  zombies: { root: THREE.Object3D; alive: boolean; hidden?: boolean }[]
   lights: THREE.Light[]
 }
 

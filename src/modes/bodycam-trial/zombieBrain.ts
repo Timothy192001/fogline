@@ -24,6 +24,8 @@ export interface Zombie {
   x: number
   z: number
   heading: number
+  /** Still on its way in through a doorway: the points it has yet to pass, and the last it did. */
+  route?: { x: number; z: number }[]
   speed: number
   /** Seconds left in this mode, or since death. */
   timer: number
@@ -63,8 +65,8 @@ export function makeZombie(seed: number): Zombie {
   }
 }
 
-export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
-  Object.assign(o, { x, z, heading, mode, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
+export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble', route?: Zombie['route']) {
+  Object.assign(o, { route, x, z, heading, mode, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
   o.timer = 1.5 + 3 * o.random()
 }
 
@@ -72,6 +74,26 @@ export function place(o: Zombie, x: number, z: number, heading: number, mode: 'l
 export function sighting(o: { x: number; z: number }, v: Viewer) {
   const dx = o.x - v.x, dz = o.z - v.z, distance = Math.hypot(dx, dz)
   return { distance, facing: distance < 1e-4 ? 1 : (dx * v.fx + dz * v.fz) / distance }
+}
+
+/** Half the width of the path through a doorway. */
+export const LANE = 0.12
+
+/** Unit vector along the leg it is on, its length, and how far along and to the side it has got. */
+function leg(o: Zombie, [a, b]: { x: number; z: number }[]) {
+  const length = Math.hypot(b.x - a.x, b.z - a.z), x = (b.x - a.x) / length, z = (b.z - a.z) / length
+  return { x, z, length, along: (o.x - a.x) * x + (o.z - a.z) * z, aside: (o.x - a.x) * z - (o.z - a.z) * x }
+}
+
+/** Keep to the path, clear of the jambs and the door leaves. */
+function follow(o: Zombie, route: { x: number; z: number }[]) {
+  const { x, z, length, along, aside } = leg(o, route)
+  // The lane is as wide round a corner, so the turn on to the next leg is no jump.
+  const t = clamp(along, -LANE, length), s = clamp(aside, -LANE, LANE)
+  o.x = route[0].x + t * x + s * z
+  o.z = route[0].z + t * z - s * x
+  if (along >= length) route.shift()
+  if (route.length < 2) o.route = undefined
 }
 
 /** An end of the hall that is behind the player and not on top of them. Null
@@ -150,8 +172,14 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   const running = o.mode === 'sprint'
   if (o.mode !== 'lurk' && o.mode !== 'stagger') {
     // Off the straight line at range, on it for the last stride.
-    const stray = clamp((distance - 1) / 3, 0, 1) * (running ? 0.3 : 0.55) * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
-    const turn = wrap(Math.atan2(v.x - o.x, v.z - o.z) + stray - o.heading)
+    const stray = o.route ? 0 : clamp((distance - 1) / 3, 0, 1) * (running ? 0.3 : 0.55) * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
+    let dx = v.x - o.x, dz = v.z - o.z
+    if (o.route) {
+      const { x, z, aside } = leg(o, o.route)
+      dx = x - aside * z
+      dz = z + aside * x
+    }
+    const turn = wrap(Math.atan2(dx, dz) + stray - o.heading)
     const most = (running ? ZOMBIE.sprintTurn : ZOMBIE.walkTurn) * dt
     o.heading = wrap(o.heading + clamp(turn, -most, most))
   }
@@ -175,8 +203,9 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     if (other !== o && other.mode !== 'dead' && other.mode !== 'waiting') clear(other.x, other.z, ZOMBIE.space)
   }
   clear(v.x, v.z, 0.6)
-  o.x = clamp(o.x, -HALL.x, HALL.x)
-  o.z = clamp(o.z, HALL.far, HALL.near)
+  if (o.route) follow(o, o.route)
+  else o.x = clamp(o.x, -HALL.x, HALL.x)
+  if (!o.route) o.z = clamp(o.z, HALL.far, HALL.near)
 }
 
 export type Vec = readonly [number, number, number]
