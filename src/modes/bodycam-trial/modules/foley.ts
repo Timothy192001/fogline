@@ -6,6 +6,7 @@ import {
   type ReloadCue, type Throat, type ThroatCue, type Vec,
 } from '../foley.ts'
 import { makeMic } from '../foleyMic.ts'
+import { BRASS } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -265,7 +266,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       // The case leaves to the right and rings on the tiles a moment later.
       camera.getWorldDirection(w)
       const { x, y, z } = state.player.position
-      playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.55, rate: 1.1, echo: 0.7, delay: 0.38 + 0.16 * Math.random() })
+      playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.55, rate: 1.1, echo: 0.7, delay: THREE.MathUtils.lerp(...BRASS.lands, Math.random()) })
       const hit = struck()
       if (!hit) return
       hit.mouth.mind.hit = hit.part
