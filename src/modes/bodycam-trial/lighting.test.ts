@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, reflector } from './lighting.ts'
+
+const pulse = new MuzzlePulse()
+assert.equal(pulse.advance(0), 0)
+pulse.fire()
+assert.equal(pulse.advance(0.075), FLASHLIGHT.muzzleIntensity)
+const tail = pulse.advance(1 / 60)
+assert.ok(tail > 0 && tail < FLASHLIGHT.muzzleIntensity * 0.5)
+assert.ok(pulse.advance(1 / 60) < tail)
+pulse.fire()
+assert.equal(pulse.advance(1 / 30), FLASHLIGHT.muzzleIntensity)
+assert.equal(pulse.advance(FLASHLIGHT.flashDuration), 0)
+assert.equal(pulse.advance(1), 0)
+
+// Shot length in seconds is independent of frame rate after the first draw.
+function flashFrames(hz: number) {
+  pulse.fire()
+  let n = 0
+  while (n < hz && pulse.advance(1 / hz) > 0) n++
+  return n
+}
+assert.equal(flashFrames(30), 2)
+assert.equal(flashFrames(60), 4)
+assert.equal(flashFrames(120), 8)
+
+assert.equal(aimBlend(0, 1), 0)
+assert.equal(aimBlend(0, -1), 1)
+const step = aimBlend(1 / 60, 0.99)
+assert.ok(step > 0 && step < 1)
+assert.ok(Math.abs(1 - (1 - step) ** 2 - aimBlend(1 / 30, 0.99)) < 1e-10)
+
+assert.equal(reflector(0, 0), 1)
+assert.equal(reflector(1, 0), 0)
+assert.equal(reflector(-1, 1), 0)
+for (let a = 0; a < 2 * Math.PI; a += Math.PI / 16) {
+  const at = (r: number) => reflector(r * Math.cos(a), r * Math.sin(a))
+  assert.ok(at(0.1) > 0.9)
+  assert.ok(at(0.5) > 0.35 && at(0.5) < 0.55)
+  assert.ok(at(0.9) < 0.02)
+  for (let r = 0; r < 1; r += 0.01) {
+    assert.ok(at(r) >= at(r + 0.01) && at(r) <= 1)
+  }
+}
+
+for (const quality of ['low', 'auto', 'medium', 'high']) {
+  const { shadow, layers, motes } = lightingBudget(quality)
+  assert.ok(shadow <= 512 && Number.isInteger(Math.log2(shadow)))
+  assert.ok(layers <= 12 && motes <= 1536)
+  let previous = 0
+  for (let i = 0; i < layers; i++) {
+    const depth = layerDepth(i, layers)
+    assert.ok(depth > previous && depth < FLASHLIGHT.range)
+    previous = depth
+  }
+  assert.ok(layerDepth(0, layers) < 0.7 && previous > 8)
+}
+const small = lightingBudget('low')
+const normal = lightingBudget('auto')
+assert.ok(small.shadow < normal.shadow && small.motes < normal.motes)
+const pool = dustPool(normal.motes)
+assert.equal(pool.length, normal.motes * 4)
+assert.deepEqual(pool.slice(0, small.motes * 4), dustPool(small.motes))
+const octants = new Array<number>(8).fill(0)
+for (let i = 0; i < pool.length; i += 4) {
+  let cell = 0
+  for (let axis = 0; axis < 3; axis++) {
+    const value = pool[i + axis] / FLASHLIGHT.dustWidth
+    assert.ok(value >= 0 && value < 1)
+    if (value > 0.5) cell |= 1 << axis
+  }
+  octants[cell]++
+  assert.ok(pool[i + 3] >= 0 && pool[i + 3] < 1)
+}
+assert.ok(octants.every(n => n > normal.motes / 12))
