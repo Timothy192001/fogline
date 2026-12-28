@@ -5,6 +5,7 @@ import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { Partner } from '../partner.ts'
 import type { BodycamAPI } from '../registry.ts'
+import { TorchWrist } from '../partnerTorch.ts'
 
 // The loader shares geometry and texture maps. Only the skeleton and cloned
 // materials belong to this instance, including the lower-detail variants.
@@ -48,6 +49,8 @@ function join(api: BodycamAPI, c: Character) {
   const up = new THREE.Vector3(0, 1, 0)
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
+  const turn = new TorchWrist()
+  let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
   state.lights.push(beam)
 
@@ -74,17 +77,28 @@ function join(api: BodycamAPI, c: Character) {
       right.crossVectors(forward, up)
       shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38).addScaledVector(up, -0.1)
       reach(body, 'r', wrist, pole.copy(right).multiplyScalar(0.4).sub(up))
+      hand.getWorldPosition(torch.position).addScaledVector(up, -0.032)
+
+      // Sample the current pose after the zombie update. Unrigged contacts
+      // retain the standing aim point, and an empty hall gets a slow sweep.
+      const target = mind.target?.root
+      if (target !== tracked) {
+        tracked = target instanceof THREE.Object3D ? target : undefined
+        chest = tracked?.getObjectByName('spine_03')
+      }
+      if (target) {
+        if (chest) chest.getWorldPosition(aim)
+        else aim.copy(target.position).addScaledVector(up, 1.16)
+        aim.sub(torch.position)
+      } else {
+        aim.copy(forward).multiplyScalar(5).addScaledVector(up, -0.52 + 0.35 * Math.sin(state.time * 1.2))
+      }
+      turn.update(dt, aim.dot(right), aim.y, aim.dot(forward))
+      torch.rotation.set(-turn.pitch, mind.aim - turn.yaw, 0, 'YXZ')
+      forward.set(0, 0, 1).applyQuaternion(torch.quaternion)
+      torch.position.addScaledVector(forward, 0.082)
       turnHand(body, 'r', forward, pole.copy(up).negate())
       poseHands(body, dt, c.root.position.distanceTo(state.player.position), 'loose', 'grip')
-      hand.getWorldPosition(torch.position).addScaledVector(forward, 0.082).addScaledVector(up, -0.032)
-
-      const target = mind.target?.root.position
-      if (target) aim.copy(target).addScaledVector(up, 1.16).sub(torch.position)
-      else aim.copy(forward).multiplyScalar(5).addScaledVector(up, -0.52 + 0.35 * Math.sin(state.time * 1.2))
-      // Account for the off-centre hand without snapping the beam behind the elbow.
-      const yaw = Math.atan2(aim.dot(right), aim.dot(forward))
-      const pitch = THREE.MathUtils.clamp(Math.atan2(aim.y, Math.hypot(aim.x, aim.z)), -0.45, 0.22)
-      torch.rotation.set(-pitch, mind.aim - THREE.MathUtils.clamp(yaw, -0.22, 0.22), 0, 'YXZ')
     },
     dispose() {
       body.mixer.stopAllAction()
