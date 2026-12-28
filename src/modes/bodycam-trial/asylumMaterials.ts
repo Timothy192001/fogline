@@ -119,7 +119,7 @@ const woodSurface = /* glsl */ `
 // the beam unchanged down the hall. The ratio preserves hue, and applying it
 // before the cookie and shadow map keeps their full contrast. Point lights
 // (including muzzle flash) and the renderer's exposure are untouched.
-function meterBeam(source: string) {
+export function meterBeam(source: string) {
   return source
     .replace('#include <lights_pars_begin>', /* glsl */ `
       #include <lights_pars_begin>

@@ -34,7 +34,7 @@ const ENTRANCE = [0, 6, 14]
 const GRIME = new THREE.Color(0.5, 0.48, 0.44)
 
 /** Bones at the ends of each capsule. The head's runs on past its bone. */
-const BODY: [from: string, to: string, radius: number, part: Part][] = [
+export const BODY: [from: string, to: string, radius: number, part: Part][] = [
   ['neck_01', 'Head', 0.13, 'head'],
   ['pelvis', 'spine_03', 0.165, 'torso'],
   ...(['l', 'r'] as const).flatMap((s): [string, string, number, Part][] => [
