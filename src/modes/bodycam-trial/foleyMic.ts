@@ -1,5 +1,6 @@
 import { groupLevel, softClip, type MixVolumes } from '../../engine/mix.ts'
 import { hallEcho } from './foley.ts'
+import { shotReflections } from './shotReflections.ts'
 
 /** Loudness of the hall's echo against a sound sent to it at full. */
 const ECHO = 0.55
@@ -62,5 +63,35 @@ export function makeMic(ctx: BaseAudioContext, volumes: MixVolumes) {
   clip.gain.value = groupLevel(volumes, 'effects', false) * BLAST
   blast.connect(effects.dry)
   blast.connect(clip).connect(overload)
-  return { effects, ambience: group('ambience'), pistol: { dry: blast, wet: effects.wet } }
+  const reflect = makeReflections(ctx, effects.dry)
+  return { effects, ambience: group('ambience'), pistol: { dry: blast, wet: effects.wet }, reflect }
+}
+
+// One shared set of early returns into the effects bus. The latest return
+// clears in 55 + 72 ms, before the pistol can fire again at 150 ms.
+function makeReflections(ctx: BaseAudioContext, output: AudioNode) {
+  const plaster = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 5100, Q: -3 })
+  const taps = Array.from({ length: 4 }, () => {
+    const delay = new DelayNode(ctx, { maxDelayTime: 0.08 })
+    const level = ctx.createGain()
+    const pan = ctx.createStereoPanner()
+    plaster.connect(delay).connect(level).connect(pan).connect(output)
+    return { delay, level, pan }
+  })
+
+  return (source: AudioNode, start: number, ...pose: Parameters<typeof shotReflections>) => {
+    // Tap this shot alone. Leave the recording's own tail and older shots
+    // out of the delay lines, even when firing as fast as possible.
+    const attack = ctx.createGain()
+    attack.gain.setValueAtTime(1, start + 0.018)
+    attack.gain.linearRampToValueAtTime(0, start + 0.055)
+    source.connect(attack).connect(plaster)
+    shotReflections(...pose).forEach(({ delay, gain, pan }, i) => {
+      const tap = taps[i]
+      tap.delay.delayTime.setValueAtTime(delay, start)
+      tap.level.gain.setValueAtTime(gain, start)
+      tap.pan.pan.setValueAtTime(pan, start)
+    })
+    return attack
+  }
 }

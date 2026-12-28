@@ -15,6 +15,7 @@ interface FoleyState {
 }
 
 interface FoleyHost {
+  scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   settings: MixVolumes & { quality: string }
   state: FoleyState
@@ -137,13 +138,21 @@ export function registerBodycamModule(api: FoleyHost): void {
     source.connect(gain)
     gain.connect(out.dry)
     gain.connect(send).connect(out.wet)
+    const start = ctx.currentTime + delay
+    let attack: GainNode | undefined
+    if (out === mic.pistol) {
+      camera.getWorldPosition(v)
+      w.setFromMatrixColumn(camera.matrixWorld, 0)
+      attack = mic.reflect(gain, start, v, w, api.scene.children.some(o => o.name === 'Asylum corridor'))
+    }
     sounding++
     source.onended = () => {
       sounding--
       gain.disconnect()
       send.disconnect()
+      attack?.disconnect()
     }
-    source.start(ctx.currentTime + delay)
+    source.start(start)
     return {
       stop() {
         const t = ctx!.currentTime
