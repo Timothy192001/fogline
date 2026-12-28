@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import { makeHarness } from './harness.ts'
+
+const rest = { x: 0, z: 0 }, sprint = { x: 0, z: -3.6 }
+function close(a: number, b: number, tolerance = 1e-9) {
+  assert.ok(Math.abs(a - b) < tolerance, `${a} should be within ${tolerance} of ${b}`)
+}
+
+// Starting, holding and braking. A pan alone cannot excite the straps.
+const step = makeHarness(rest)
+const start = step(sprint, 0.05, 0, false)
+assert.ok(start.z > 0 && start.pitch > 0)
+close(start.roll, 0)
+assert.deepEqual(step(rest, 0, 0, false), start)
+close(step(sprint, 1, Math.PI, false).z, 0, 1e-6)
+const stop = step(rest, 0.05, 0, false)
+close(stop.z, -start.z, 1e-6)
+close(stop.pitch, -start.pitch, 1e-6)
+close(step(rest, 1, 0, false).z, 0, 1e-6)
+close(makeHarness(sprint)(sprint, 0.05, 2, false).roll, 0)
+
+// The same acceleration viewed sideways becomes a bank. A rotation of
+// the whole scene changes the world offset but preserves the local tilt.
+const sideways = makeHarness(rest)(sprint, 0.05, Math.PI / 2, false)
+close(sideways.z, start.z)
+close(sideways.pitch, 0)
+assert.ok(sideways.roll > 0)
+const turned = makeHarness(rest)({ x: -3.6, z: 0 }, 0.05, Math.PI / 2, false)
+close(turned.x, start.z)
+close(turned.pitch, start.pitch)
+close(turned.roll, 0)
+
+// Splitting the same velocity ramp into shorter frames must not change
+// the result. The host reuses a mutable velocity vector.
+function ramp(frames: number, reduced = false) {
+  const v = { ...rest }, advance = makeHarness(v)
+  let pose = advance(v, 0, 0, reduced)
+  for (let i = 1; i <= frames; i++) {
+    v.x = 2 * i / frames
+    v.z = -3 * i / frames
+    pose = advance(v, 0.15 / frames, 0, reduced)
+  }
+  return pose
+}
+const full = ramp(2), fast = ramp(24), reduced = ramp(2, true)
+for (const key of ['x', 'z', 'pitch', 'roll'] as const) {
+  close(fast[key], full[key])
+  close(reduced[key], 0.16 * full[key])
+}
+const reverse = makeHarness({ x: 2.5, z: 2.5 })({ x: -2.5, z: -2.5 }, 0.075, 0, false)
+assert.ok(Math.hypot(reverse.x, reverse.z) < 0.04)

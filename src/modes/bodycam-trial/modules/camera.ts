@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { fitFov } from '../../../engine/orient.ts'
+import { makeHarness } from '../harness.ts'
 import {
   CHEST_CAMERA, advanceCamera, cameraPose, fireCamera, startCamera, type CameraInput,
 } from '../cameraMotion.ts'
@@ -8,7 +9,7 @@ import {
 // Structural subset of BodycamAPI. No runtime dependency on the registry or
 // on a particular world renderer. The host supplies the chest height in metres.
 interface CameraState {
-  player: CameraInput & { position: THREE.Vector3; height: number }
+  player: CameraInput & { position: THREE.Vector3; velocity: THREE.Vector3; height: number }
   weapon: { shots: number }
 }
 
@@ -100,6 +101,7 @@ class ChestLens {
 export function registerBodycamModule(api: CameraHost): void {
   const { camera } = api
   const originalFov = camera.fov
+  const harness = makeHarness(api.state.player.velocity)
   const lens = new ChestLens()
   let motion = startCamera(api.state.player)
 
@@ -121,8 +123,11 @@ export function registerBodycamModule(api: CameraHost): void {
     onUpdate(dt, { player }) {
       motion = advanceCamera(motion, player, dt)
       const pose = cameraPose(motion, player.stride, api.reducedMotion)
-      camera.position.set(player.position.x + pose.x, player.position.y + player.height + pose.y, player.position.z + pose.z)
-      camera.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ')
+      const lag = harness(player.velocity, dt, pose.yaw, api.reducedMotion)
+      camera.position.set(player.position.x + pose.x + lag.x, player.position.y + player.height + pose.y,
+        player.position.z + pose.z + lag.z)
+      const pitch = THREE.MathUtils.clamp(pose.pitch + lag.pitch, -1.54, 1.54)
+      camera.rotation.set(pitch, pose.yaw, pose.roll + lag.roll, 'YXZ')
       camera.updateMatrixWorld()
     },
     onAfterRender: () => lens.draw(api.renderer),
