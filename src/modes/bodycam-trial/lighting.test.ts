@@ -33,11 +33,18 @@ assert.ok(Math.abs(1 - (1 - step) ** 2 - aimBlend(1 / 30, 0.99)) < 1e-10)
 assert.equal(reflector(0, 0), 1)
 assert.equal(reflector(1, 0), 0)
 assert.equal(reflector(-1, 1), 0)
+// Sample fixed angles so widening the projector alone can't pass by
+// stretching the old bright shoulder. The spill must survive RGB8 rounding
+// beyond the denser haze, then reach black before the texture repeats.
+assert.ok(FLASHLIGHT.hazeAngle < FLASHLIGHT.angle)
 for (let a = 0; a < 2 * Math.PI; a += Math.PI / 16) {
   const at = (r: number) => reflector(r * Math.cos(a), r * Math.sin(a))
-  assert.ok(at(0.1) > 0.9)
-  assert.ok(at(0.5) > 0.35 && at(0.5) < 0.55)
-  assert.ok(at(0.9) < 0.02)
+  const atDegrees = (d: number) => at(Math.tan(d * Math.PI / 180) / Math.tan(FLASHLIGHT.angle))
+  assert.ok(atDegrees(4) > 0.8)
+  assert.ok(atDegrees(12) > 0.25 && atDegrees(12) < 0.35)
+  assert.ok(atDegrees(20) > 0.06 && atDegrees(20) < 0.11)
+  assert.ok(Math.round(255 * atDegrees(25)) >= 4)
+  assert.equal(Math.round(255 * at(0.99)), 0)
   for (let r = 0; r < 1; r += 0.01) {
     assert.ok(at(r) >= at(r + 0.01) && at(r) <= 1)
   }

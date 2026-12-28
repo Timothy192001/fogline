@@ -1,7 +1,8 @@
 // Metres, radians, candela and seconds. Keep the useful throw longer than the
 // scattering volume so distant bars still catch the hot centre of the beam.
 export const FLASHLIGHT = {
-  angle: 0.41,
+  angle: 0.53,
+  hazeAngle: 0.41,
   range: 19,
   intensity: 148,
   muzzleIntensity: 115,
@@ -17,17 +18,18 @@ export function lightingBudget(quality: string) {
     : { shadow: 512, layers: 12, motes: 1536 }
 }
 
-/** Bright core, soft reflector shoulder and a faint scallop in the spill.
- * Coordinates are fractions of the projected cone radius. The spotlight's
- * own penumbra further feathers the outer edge. */
+/** Two overlapping lobes: a focused hotspot and the reflector's broad
+ * spill. Only the spill picks up the scalloped edge of the reflector.
+ * Coordinates are fractions of the projected cone radius. */
 export function reflector(x: number, y: number): number {
   const r = Math.hypot(x, y)
   if (r >= 1) return 0
   const a = Math.atan2(y, x)
   const edge = r * (1 + 0.018 * Math.sin(7 * a) + 0.012 * Math.cos(13 * a))
-  const core = Math.exp(-5.6 * edge * edge)
-  const shoulder = 0.21 * Math.exp(-((edge - 0.54) ** 2) * 22)
-  return Math.min(1, (core + shoulder) * (1 - r ** 4))
+  const core = 0.75 * Math.exp(-14 * r * r)
+  const spill = 0.25 * Math.exp(-2.6 * edge * edge)
+  // Ease to black before the projected texture wraps at the cone boundary.
+  return (core + spill) * (1 - r ** 6) ** 2
 }
 
 /** Pin the peak to the first draw after a shot, including on a slow frame.

@@ -48,17 +48,22 @@ function beamTexture() {
 const scattering = /* glsl */ `
   #include <packing>
   uniform sampler2D depthMap;
+  uniform float airScale;
   varying vec4 lightCoord;
   float visibility() {
     vec3 p = lightCoord.xyz / lightCoord.w;
     float depth = unpackRGBAToDepth(texture2D(depthMap, p.xy));
-    float r = length(p.xy * 2.0 - 1.0);
+    float r = length(p.xy * 2.0 - 1.0) * airScale;
     return step(p.z, depth) * (1.0 - smoothstep(0.10, 1.0, r));
   }
 `
 
 function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget>) {
+  // Keep the expensive haze slices inside the bright cone. Remap just
+  // their radial fade and the dust, leaving shadow UVs in light space.
+  const hazeSlope = Math.tan(FLASHLIGHT.hazeAngle)
   const uniforms = {
+    airScale: { value: Math.tan(beam.angle) / hazeSlope },
     lightMatrix: { value: beam.shadow.matrix },
     depthMap: { value: null as THREE.Texture | null },
     pattern: { value: beam.map },
@@ -103,7 +108,7 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
   const matrix = new THREE.Matrix4()
   for (let i = 0; i < budget.layers; i++) {
     const z = layerDepth(i, budget.layers)
-    const diameter = 2 * z * Math.tan(beam.angle)
+    const diameter = 2 * z * hazeSlope
     haze.setMatrixAt(i, matrix.makeScale(diameter, diameter, 1).setPosition(0, 0, -z))
   }
 
