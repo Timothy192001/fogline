@@ -1,0 +1,497 @@
+// Bodycam Trial, pillar 5: the low-held pistol. Gloved hands and a compact
+// pistol in a compressed point-shooting hold in the lower middle of the chest
+// camera's frame (no sights-up aiming: the body light does the aiming),
+// breathing and walking sway, inertia against turns, a snappy kick with a
+// slide cycle, flash, smoke and brass, and a quick tactical reload: the old
+// magazine drops, the support hand fetches a fresh one from off-screen, seats
+// it and racks the slide overhand.
+//
+// The host owns the trigger and the reload timer (state.weapon); this module
+// only reads it, so hands always finish exactly when the ammunition refills.
+// Input added here: right mouse holds the arms punched out; on touch, a fire
+// button (hold to keep the arms up, drag down off it to reload). Fire,
+// reload (R / the touch Reload button) and look stay the host's.
+//
+// Beats are broadcast as `bodycam-weapon` window events ({ detail: { beat } })
+// so a sound or haptics module can follow without importing this one.
+import * as THREE from 'three'
+import {
+  WeaponAnimator, gripAxis, magDrop, pressTrigger, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
+} from '../weaponAnim.ts'
+import {
+  buildCase, buildHand, buildMagazine, buildPistol, buildSleeve, createKit, createLook, flameTexture, flashTextures,
+  haloTexture, smokeTexture, SLIDE_TRAVEL, type Hand, type Kit,
+} from '../weaponModel.ts'
+
+// Structural subset of the trial registry (registry.ts), so the module also
+// builds and runs on its own.
+export interface WeaponContext {
+  scene: THREE.Scene
+  camera: THREE.PerspectiveCamera
+  canvas?: HTMLCanvasElement
+  ui?: HTMLElement
+  settings?: { stickRight?: boolean }
+  reducedMotion?: boolean
+  state: WeaponHostState
+}
+export interface WeaponHostState {
+  player: { yaw: number; pitch: number; speed: number; stride: number }
+  weapon: WeaponState
+}
+export interface WeaponHooks {
+  order: number
+  onInit(ctx: WeaponContext): void
+  onUpdate(dt: number, state: WeaponHostState): void
+  onShot(state: WeaponHostState): void
+  onReload(state: WeaponHostState): void
+  dispose(): void
+}
+
+/** How the firing hand sits on the grip, the support hand's carry of a fresh
+ * magazine (magazine space), and where the forearms run to (camera space,
+ * relative to the grip). Positions in metres, rotations XYZ radians. */
+export const VIEWMODEL = {
+  right: { pos: [0.029, -0.007, 0.06], rot: [-0.32, 0.12, -1.5], curl: 0.92, thumb: 0.6, index: 0.32 },
+  hold: { pos: [-0.032, -0.068, 0.045], rot: [0, -0.25, 1.5708], curl: 0.82, thumb: 0.6 },
+  rightElbow: [0.2, -0.32, 0.1],
+  leftElbow: [-0.22, -0.32, 0.09],
+  sleeveStart: 0.035,
+  muzzleLight: 26,
+  flashSize: 0.105,
+} as const
+
+type HostWindow = { bodycamTrial?: { shot?: () => void; reload?: () => void } }
+const hostWindow = () => (typeof window === 'undefined' ? undefined : (window as unknown as HostWindow))
+
+interface Brass { o: THREE.Group; v: THREE.Vector3; w: THREE.Vector3; age: number }
+interface Puff { s: THREE.Sprite; age: number; v: THREE.Vector3 }
+
+export interface WeaponOptions {
+  /** Run the weapon timers here (no trial host). */
+  standalone?: boolean
+  seed?: number
+}
+
+export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & { animator: WeaponAnimator; rig: THREE.Group } {
+  const animator = new WeaponAnimator(options.seed ?? 1)
+  const rig = new THREE.Group()
+  rig.name = 'Bodycam viewmodel'
+  const listeners = new AbortController()
+  const look = createLook()
+  let ctx: WeaponContext | undefined
+  let kit: Kit | undefined
+  const disposables: { dispose(): void }[] = []
+  const removeLater: HTMLElement[] = []
+  let extendHeld = false
+  let lightChecked = false
+  let muzzleLight: THREE.PointLight | undefined
+
+  // Built in onInit.
+  let gunPivot: THREE.Group, pistol: ReturnType<typeof buildPistol>, right: Hand, left: Hand
+  let sleeves: THREE.Group[] = [], falling: THREE.Group, fallingRound: THREE.Object3D, seatedRound: THREE.Object3D
+  let star: THREE.Mesh, flames: THREE.Mesh[] = [], halo: THREE.Mesh, starTex: THREE.Texture[] = []
+  const brass: Brass[] = [], puffs: Puff[] = []
+  let brassIndex = 0, puffIndex = 0, lastShotId = 0, dropping = false
+  const dropOrigin = new THREE.Matrix4(), dropAxis = new THREE.Vector3()
+  const random = (() => { let s = 99; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296) })()
+
+  // Scratch.
+  const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3()
+  const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(), s1 = new THREE.Vector3(1, 1, 1)
+  const UP = new THREE.Vector3(0, 1, 0)
+  const handPos = new THREE.Vector3(), magMatrix = new THREE.Matrix4()
+  const holdMatrix = new THREE.Matrix4().compose(
+    new THREE.Vector3(...VIEWMODEL.hold.pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...VIEWMODEL.hold.rot)), s1)
+
+  function fire() {
+    const host = hostWindow()?.bodycamTrial
+    if (host?.shot) return host.shot()
+    if (ctx) pressTrigger(ctx.state.weapon)
+  }
+  function reload() {
+    const host = hostWindow()?.bodycamTrial
+    if (host?.reload) return host.reload()
+    if (ctx) startReload(ctx.state.weapon)
+  }
+
+  function bindInput(c: WeaponContext) {
+    const { signal } = listeners
+    const canvas = c.canvas
+    if (canvas) {
+      // Right mouse: punch the arms out. Not an aim-down-sights; the gun stays low.
+      canvas.addEventListener('mousedown', e => { if (e.button === 2) extendHeld = true }, { signal })
+      window.addEventListener('mouseup', e => { if (e.button === 2) extendHeld = false }, { signal })
+      canvas.addEventListener('contextmenu', e => e.preventDefault(), { signal })
+      window.addEventListener('blur', () => { extendHeld = false }, { signal })
+    }
+    if (options.standalone) {
+      // Without the trial host nothing else listens for the trigger and reload keys.
+      canvas?.addEventListener('mousedown', e => { if (e.button === 0) fire() }, { signal })
+      window.addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat) reload() }, { signal })
+    }
+    if (!c.ui || typeof document === 'undefined') return
+    const edge = c.settings?.stickRight ? 'left' : 'right'
+    const b = document.createElement('button')
+    b.textContent = 'Fire'
+    b.setAttribute('aria-label', 'Fire')
+    b.style.cssText = `position:absolute;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px);
+      ${edge}:max(14px,env(safe-area-inset-${edge}));width:78px;height:78px;border-radius:50%;
+      color:#fffa;font:600 14px system-ui;letter-spacing:.04em;background:#1116;border:1px solid #fff3;
+      touch-action:none;user-select:none;-webkit-user-select:none`
+    b.hidden = typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches
+    // Tap to fire (hold keeps the arms up); drag down off the button to reload.
+    let pressY = NaN
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault()
+      e.stopPropagation()
+      b.setPointerCapture?.(e.pointerId)
+      extendHeld = true
+      pressY = e.clientY
+      fire()
+    }, { signal })
+    b.addEventListener('pointermove', e => {
+      if (e.clientY - pressY > 48) {
+        pressY = NaN
+        extendHeld = false
+        reload()
+      }
+    }, { signal })
+    const up = () => { extendHeld = false; pressY = NaN }
+    b.addEventListener('pointerup', up, { signal })
+    b.addEventListener('pointercancel', up, { signal })
+    b.addEventListener('lostpointercapture', up, { signal })
+    b.addEventListener('contextmenu', e => e.preventDefault(), { signal })
+    canvas?.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') b.hidden = false }, { signal })
+    c.ui.append(b)
+    removeLater.push(b)
+  }
+
+  function additive(map: THREE.Texture, color = 0xffffff, boost = 1) {
+    const m = new THREE.MeshBasicMaterial({
+      map, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      color: new THREE.Color(color).multiplyScalar(boost),
+    })
+    disposables.push(m)
+    return m
+  }
+
+  function build(c: WeaponContext) {
+    kit = createKit(look)
+    const k = kit
+    disposables.push(k.glove, k.armour, k.sleeve, k.steel, k.polymer, k.dark, k.brass, k.copper, k.tritium, k.lens, ...k.textures)
+
+    gunPivot = new THREE.Group()
+    gunPivot.name = 'Grip'
+    gunPivot.rotation.order = 'YXZ'
+    rig.add(gunPivot)
+    pistol = buildPistol(k)
+    gunPivot.add(pistol.root)
+    pistol.seated.matrixAutoUpdate = false
+    seatedRound = pistol.seated.getObjectByName('round')!
+
+    const R = VIEWMODEL.right
+    right = buildHand(k, -1, false, R.curl, R.thumb)
+    right.root.position.set(R.pos[0], R.pos[1], R.pos[2])
+    right.root.rotation.set(R.rot[0], R.rot[1], R.rot[2])
+    right.pose(R.curl, R.thumb, R.index)
+    gunPivot.add(right.root)
+
+    left = buildHand(k, 1, true)
+    gunPivot.add(left.root)
+
+    sleeves = [buildSleeve(k), buildSleeve(k)]
+    rig.add(...sleeves)
+
+    falling = buildMagazine(k, true)
+    falling.matrixAutoUpdate = false
+    falling.visible = false
+    fallingRound = falling.getObjectByName('round')!
+    rig.add(falling)
+
+    // Flash: a star facing the lens, two crossed flame tongues along the bore, a soft halo.
+    starTex = flashTextures()
+    const flameTex = flameTexture(), haloTex = haloTexture(), smokeTex = smokeTexture()
+    disposables.push(...starTex, flameTex, haloTex, smokeTex)
+    const plane = new THREE.PlaneGeometry(1, 1)
+    const tongue = new THREE.PlaneGeometry(0.45, 1).translate(0, 0.5, 0).rotateX(-Math.PI / 2)
+    disposables.push(plane, tongue)
+    const flashGroup = new THREE.Group()
+    flashGroup.position.copy(pistol.muzzle)
+    pistol.root.add(flashGroup)
+    star = new THREE.Mesh(plane, additive(starTex[0], 0xffffff, 2.2))
+    halo = new THREE.Mesh(plane, additive(haloTex, 0xffd8a0, 1))
+    halo.position.z = 0.01
+    flashGroup.add(star, halo)
+    const flameMat = additive(flameTex, 0xffe2b0, 1.6)
+    for (let i = 0; i < 2; i++) {
+      const f = new THREE.Mesh(tongue, flameMat)
+      f.rotation.z = i * Math.PI / 2
+      flames.push(f)
+      flashGroup.add(f)
+    }
+    for (const o of [star, halo, ...flames]) { o.visible = false; o.renderOrder = 10; o.frustumCulled = false }
+
+    for (let i = 0; i < 5; i++) {
+      const o = buildCase(k, false)
+      o.visible = false
+      rig.add(o)
+      brass.push({ o, v: new THREE.Vector3(), w: new THREE.Vector3(), age: 9 })
+    }
+    // One live round for the tactical rack.
+    const live = buildCase(k, true)
+    live.visible = false
+    rig.add(live)
+    brass.push({ o: live, v: new THREE.Vector3(), w: new THREE.Vector3(), age: 9 })
+
+    const smokeMat = new THREE.SpriteMaterial({ map: smokeTex, color: 0x8f8c84, transparent: true, depthWrite: false, opacity: 0, fog: true })
+    disposables.push(smokeMat)
+    for (let i = 0; i < 3; i++) {
+      const s = new THREE.Sprite(smokeMat.clone())
+      disposables.push(s.material)
+      s.visible = false
+      c.scene.add(s)
+      puffs.push({ s, age: 9, v: new THREE.Vector3() })
+    }
+
+    rig.traverse(o => {
+      o.castShadow = false
+      o.receiveShadow = false
+    })
+    c.camera.add(rig)
+  }
+
+  function checkLight(c: WeaponContext) {
+    lightChecked = true
+    // A lighting module brings its own flash light; only add one when none is there.
+    if (c.scene.getObjectByName('Muzzle flash')) return
+    muzzleLight = new THREE.PointLight(0xffd29a, 0, 8, 2)
+    muzzleLight.name = 'Viewmodel muzzle light'
+    muzzleLight.position.copy(pistol.muzzle).add(v3.set(0, 0.02, -0.06))
+    pistol.root.add(muzzleLight)
+  }
+
+  function ejectFrom(b: Brass, live: boolean) {
+    // Port position and a throw up and to the right, in camera space.
+    v3.copy(pistol.port).applyMatrix4(gunPivot.matrix)
+    b.o.position.copy(v3)
+    b.o.rotation.set(random() * 6, random() * 6, random() * 6)
+    const kick = live ? 0.55 : 1
+    b.v.set((1.5 + random() * 0.6) * kick, (1.25 + random() * 0.5) * kick, 0.35 + random() * 0.3)
+    b.w.set((random() - 0.5) * 50, (random() - 0.5) * 40, (random() - 0.5) * 50)
+    b.age = 0
+    b.o.visible = true
+  }
+
+  function broadcast(beat: string) {
+    if (typeof window === 'undefined' || typeof CustomEvent !== 'function') return
+    window.dispatchEvent(new CustomEvent('bodycam-weapon', { detail: { beat } }))
+  }
+
+  function applyPose(o: THREE.Object3D, p: Pose) {
+    o.position.set(p.x, p.y, p.z)
+    o.rotation.set(p.pitch, p.yaw, p.roll)
+  }
+
+  function sleeveTo(sleeve: THREE.Group, hand: THREE.Object3D, elbow: readonly number[], gun: Pose) {
+    // Wrist in camera space: a little back inside the glove cuff.
+    hand.updateMatrix()
+    v3.set(0, 0, VIEWMODEL.sleeveStart).applyMatrix4(hand.matrix).applyMatrix4(gunPivot.matrix)
+    // Elbows ride half the gun's motion: the forearms swing with the hands.
+    v4.set(elbow[0] + gun.x * 0.5, elbow[1] + gun.y * 0.5, elbow[2] + gun.z * 0.5)
+    sleeve.position.copy(v3)
+    v4.sub(v3)
+    const len = v4.length()
+    sleeve.quaternion.setFromUnitVectors(UP, v4.divideScalar(len || 1))
+    sleeve.children[0].scale.y = len
+  }
+
+  const hooks: WeaponHooks = {
+    order: 30,
+    onInit(c) {
+      ctx = c
+      build(c)
+      bindInput(c)
+    },
+    // Shots and reloads are read from the weapon counters on the next update,
+    // so a missed or doubled hook call can't desync the hands.
+    onShot() {},
+    onReload() {},
+    onUpdate(dt, state) {
+      if (!ctx || !kit) return
+      if (options.standalone) tickWeapon(state.weapon, dt)
+      if (!lightChecked) checkLight(ctx)
+      const f = animator.update(dt, inputFrom(state))
+      for (const beat of f.events) broadcast(beat)
+
+      applyPose(gunPivot, f.gun)
+      gunPivot.updateMatrix()
+      pistol.slide.position.z = f.slide * SLIDE_TRAVEL
+      pistol.trigger.rotation.x = -0.32 * f.trigger
+      pistol.release.position.x = -0.0118 + 0.0022 * f.release
+      right.pose(VIEWMODEL.right.curl, VIEWMODEL.right.thumb, VIEWMODEL.right.index + 0.22 * f.trigger)
+
+      // Magazines.
+      const seated = !f.reloading || (f.mag === null && f.drop < 0)
+      pistol.seated.visible = seated || f.mag !== null
+      if (f.mag) {
+        q1.setFromEuler(e1.set(f.mag.pitch, f.mag.yaw, f.mag.roll))
+        m4.compose(v3.set(f.mag.x, f.mag.y, f.mag.z), q1, s1)
+        pistol.seated.matrix.multiplyMatrices(pistol.magSeat, m4)
+      } else pistol.seated.matrix.copy(pistol.magSeat)
+      seatedRound.visible = f.mag !== null || state.weapon.ammo > 0 || f.reloading
+      updateDrop(f.drop, f.oldMagLoaded)
+
+      // Support hand: its own track, or carried by the fresh magazine.
+      const L = f.left as HandPose
+      handPos.set(L[0], L[1], L[2])
+      q1.setFromEuler(e1.set(L[3], L[4], L[5]))
+      let curl = L[6], thumb = L[7]
+      if (f.holdMag > 0 && f.mag) {
+        magMatrix.copy(pistol.seated.matrix).multiply(holdMatrix)
+        magMatrix.decompose(v4, q2, v3)
+        handPos.lerp(v4, f.holdMag)
+        q1.slerp(q2, f.holdMag)
+        curl += (VIEWMODEL.hold.curl - curl) * f.holdMag
+        thumb += (VIEWMODEL.hold.thumb - thumb) * f.holdMag
+      }
+      left.root.position.copy(handPos)
+      left.root.quaternion.copy(q1)
+      left.pose(curl, thumb)
+
+      sleeveTo(sleeves[0], right.root, VIEWMODEL.rightElbow, f.gun)
+      sleeveTo(sleeves[1], left.root, VIEWMODEL.leftElbow, f.gun)
+
+      updateFlash(f.flash, f.glow, f.shotId)
+      if (f.events.includes('rack') && f.oldMagLoaded) ejectFrom(brass[brass.length - 1], true)
+      updateBrass(dt)
+      updatePuffs(dt)
+    },
+    dispose() {
+      listeners.abort()
+      removeLater.forEach(el => el.remove())
+      rig.parent?.remove(rig)
+      for (const p of puffs) p.s.parent?.remove(p.s)
+      const geometries = new Set<THREE.BufferGeometry>()
+      rig.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) geometries.add(m.geometry) })
+      geometries.forEach(g => g.dispose())
+      disposables.forEach(d => d.dispose())
+      muzzleLight?.dispose()
+      ctx = undefined
+    },
+  }
+
+  function inputFrom(state: WeaponHostState) {
+    const cam = ctx!.camera
+    return {
+      speed: state.player.speed,
+      stride: state.player.stride,
+      yaw: state.player.yaw,
+      pitch: state.player.pitch,
+      extend: extendHeld,
+      weapon: state.weapon,
+      fov: cam.fov,
+      aspect: cam.aspect,
+      reducedMotion: ctx!.reducedMotion,
+    }
+  }
+
+  function updateDrop(t: number, loaded: boolean) {
+    if (t < 0) {
+      falling.visible = dropping = false
+      return
+    }
+    if (!dropping) {
+      // Freeze where the magazine left the well, in camera space.
+      dropping = true
+      dropOrigin.multiplyMatrices(gunPivot.matrix, pistol.magSeat)
+      const a = gripAxis()
+      dropAxis.set(a.x, a.y, a.z).transformDirection(gunPivot.matrix)
+      fallingRound.visible = loaded
+    }
+    const d = magDrop(t)
+    // Slides out along the well for the first few centimetres, then falls straight down.
+    const slide = Math.min(d.along, 0.05)
+    v3.copy(dropAxis).multiplyScalar(slide)
+    v3.y -= Math.max(0, d.along - 0.05)
+    v3.x += d.side
+    v3.z += d.back
+    m4.copy(dropOrigin)
+    m4.setPosition(v4.setFromMatrixPosition(dropOrigin).add(v3))
+    m5.makeRotationFromEuler(e1.set(d.tumble * 0.6, 0, -d.tumble))
+    falling.matrix.copy(m4).multiply(m5)
+    falling.visible = t < 0.8
+  }
+
+  function updateFlash(flash: number, glow: number, shotId: number) {
+    if (shotId !== lastShotId) {
+      lastShotId = shotId
+      const mat = star.material as THREE.MeshBasicMaterial
+      mat.map = starTex[Math.floor(random() * starTex.length)]
+      const size = VIEWMODEL.flashSize * (0.8 + random() * 0.45)
+      star.scale.setScalar(size)
+      star.rotation.z = random() * Math.PI * 2
+      halo.scale.setScalar(size * 4.2)
+      const l = 0.06 + random() * 0.05
+      for (const f of flames) f.scale.set(size * 0.55, l, 1)
+      ejectFrom(brass[brassIndex], false)
+      brassIndex = (brassIndex + 1) % (brass.length - 1)
+      puff()
+    }
+    const on = flash > 0.01
+    for (const o of [star, halo, ...flames]) o.visible = on
+    if (on) {
+      ;(star.material as THREE.MeshBasicMaterial).opacity = flash
+      ;(halo.material as THREE.MeshBasicMaterial).opacity = flash * 0.45
+      ;(flames[0].material as THREE.MeshBasicMaterial).opacity = flash * 0.9
+    }
+    look.glow.value = glow * 9
+    v3.copy(pistol.muzzle).applyMatrix4(gunPivot.matrix)
+    look.glowPos.value.copy(v3)
+    if (muzzleLight) muzzleLight.intensity = glow * VIEWMODEL.muzzleLight
+  }
+
+  function updateBrass(dt: number) {
+    for (const b of brass) {
+      if (b.age > 0.55) { b.o.visible = false; continue }
+      b.age += dt
+      b.v.y -= 9.8 * dt
+      b.o.position.addScaledVector(b.v, dt)
+      b.o.rotation.x += b.w.x * dt
+      b.o.rotation.y += b.w.y * dt
+      b.o.rotation.z += b.w.z * dt
+    }
+  }
+
+  function puff() {
+    if (!ctx) return
+    const p = puffs[puffIndex]
+    puffIndex = (puffIndex + 1) % puffs.length
+    pistol.root.updateWorldMatrix(true, false)
+    p.s.position.copy(pistol.muzzle).applyMatrix4(pistol.root.matrixWorld)
+    // Drift along the bore and up.
+    v3.set(0, 0, -1).transformDirection(pistol.root.matrixWorld)
+    p.v.copy(v3).multiplyScalar(0.35).add(v4.set(0, 0.12, 0))
+    p.age = 0
+    p.s.visible = true
+  }
+
+  function updatePuffs(dt: number) {
+    for (const p of puffs) {
+      if (!p.s.visible) continue
+      p.age += dt
+      const t = p.age / 0.95
+      if (t >= 1) { p.s.visible = false; continue }
+      p.s.position.addScaledVector(p.v, dt)
+      p.v.multiplyScalar(Math.exp(-2.5 * dt))
+      p.s.scale.setScalar(0.05 + 0.24 * Math.sqrt(t))
+      ;(p.s.material as THREE.SpriteMaterial).opacity = 0.2 * (1 - t) ** 1.6 * Math.min(1, t * 12)
+    }
+  }
+
+  return Object.assign(hooks, { animator, rig })
+}
+
+/** Registry entry point (src/modes/bodycam-trial/registry.ts). */
+export function registerBodycamModule(api: { register(module: WeaponHooks): void }): void {
+  api.register(createBodycamWeapon())
+}
