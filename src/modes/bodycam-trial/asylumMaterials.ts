@@ -136,9 +136,15 @@ function meterBeam(source: string) {
       #endif
     `)
     .replace('#include <lights_fragment_begin>', /* glsl */ `
-      #define getSpotLightInfo wardSpot
+      // A half-sphere cone is the flashlight's bounce (modules/bounce.ts). It
+      // stands for a patch as wide as the beam, so spread its reflection by
+      // half that angle, or wet tiles mirror a hard white dot.
+      float ownRoughness = material.roughness;
+      #define getSpotLightInfo(lamp, p, light) wardSpot(lamp, p, light); \\
+        material.roughness = lamp.coneCos < 0.01 ? min(1.0, sqrt(ownRoughness * ownRoughness + 0.2)) : ownRoughness
       #include <lights_fragment_begin>
       #undef getSpotLightInfo
+      material.roughness = ownRoughness;
     `)
 }
 
