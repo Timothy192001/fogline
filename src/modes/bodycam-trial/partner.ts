@@ -60,21 +60,54 @@ export class Partner {
     this.flank = chosen
   }
 
+  // A clear destination on the opposite shoulder still puts the straight
+  // path through the sights. Drop back on this side, cross behind the player
+  // and only then move up. Re-evaluate in the player's frame on every step.
+  private passBehind(p: Point, s: number, c: number) {
+    const across = (this.x - p.x) * c - (this.z - p.z) * s
+    const back = (this.x - p.x) * s + (this.z - p.z) * c
+    const goal = (this.goalX - p.x) * c - (this.goalZ - p.z) * s
+    const toward = Math.sign(goal)
+    const clearance = 1.04 // just outside the 1.02 m player detour
+    if (Math.abs(goal) < 0.5 || across * toward >= clearance) return
+    if (across * toward >= 0 && back <= 0) return
+
+    // Follow a short arc around the player's back. A waypoint 34 degrees
+    // ahead keeps the chord outside the normal player avoidance radius.
+    const angle = Math.min(Math.PI / 2, Math.atan2(across * toward, back) + 0.59)
+    const lateral = toward * 1.3 * Math.sin(angle), depth = 1.3 * Math.cos(angle)
+    const x = clamp(p.x + lateral * c + depth * s, -side, side)
+    const z = clamp(p.z - lateral * s + depth * c, far, near)
+    // Project the clamped waypoint onto the current radius. If the wall
+    // cuts the path inside the clearance circle, hold on this side.
+    const radius = Math.hypot(across, back)
+    const projection = (x - p.x) * (this.x - p.x) + (z - p.z) * (this.z - p.z)
+    if (projection > clearance * radius) {
+      this.goalX = x
+      this.goalZ = z
+    } else if (radius <= 2.1) {
+      this.goalX = this.x
+      this.goalZ = this.z
+    }
+  }
+
   /** Follow the player without pushing their camera. Returns true once on
    * acquiring a rear threat, with a radio cooldown across rapid retargets. */
   update(dt: number, player: Player, contacts: readonly Contact[], time: number) {
     const p = player.position, sx = Math.sin(player.yaw), cz = Math.cos(player.yaw)
     const previous = this.target
-    let best = Infinity, behind = false
+    let best = Infinity, behind = false, downrange = false
     this.target = null
     for (const contact of contacts) {
       const { alive, root } = contact
       if (!alive || !root.visible) continue
       const dx = root.position.x - p.x, dz = root.position.z - p.z
       const range = Math.hypot(dx, dz)
-      const rear = dx * sx + dz * cz > range * 0.35
+      const back = dx * sx + dz * cz
+      const rear = back > range * 0.35
       // Distant arrivals behind us stay unnoticed until they close in.
       if (range > (rear ? 3.4 : 8.5)) continue
+      if (back < -0.9 * range) downrange = true
       const score = range - (contact === previous ? 0.75 : 0) - (rear ? 0.5 : 0)
       if (score < best) {
         best = score
@@ -84,6 +117,7 @@ export class Partner {
     }
 
     this.formation(player, contacts)
+    if (downrange) this.passBehind(p, sx, cz)
     const dx = this.goalX - this.x, dz = this.goalZ - this.z
     const distance = Math.hypot(dx, dz)
     const step = Math.min(4.15 * dt, distance * (1 - Math.exp(-4.5 * dt)))
