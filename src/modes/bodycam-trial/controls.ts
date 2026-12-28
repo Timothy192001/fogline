@@ -1,6 +1,25 @@
 import { codeTable, resolveKeys, type KeyAction } from '../../engine/keymap.ts'
 import type { BodycamContext } from './registry.ts'
 
+const stickRadius = 56 // CSS pixels to a full walk
+const walk = 1.85, sprint = 3.6
+
+function ease(t: number) {
+  const x = Math.max(0, Math.min(1, t))
+  return x * x * (3 - 2 * x)
+}
+
+/** Drag beyond the walking radius to run. Feather the transition both
+ * along the radius and around the sides so steering never toggles the
+ * pistol between walking and sprinting at a single angle. */
+export function touchSpeedLimit(side: number, forward: number) {
+  if (forward <= 0) return walk
+  const distance = Math.hypot(side, forward)
+  const reach = ease((distance - 1) / 0.5)
+  const heading = ease((forward / distance - 0.3) / 0.3)
+  return walk + (sprint - walk) * reach * heading
+}
+
 /** Mouse lock is optional. Captured drags also work in embedded browsers.
  * A touch on the stick half moves, a drag on the other half looks, a tap fires. */
 export function bindControls(ctx: BodycamContext, shot: () => void, reload: () => void) {
@@ -80,8 +99,8 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   }, { signal })
   canvas.addEventListener('pointermove', e => {
     if (stick?.id === e.pointerId) {
-      side = (e.clientX - stick.x) / 56
-      forward = (stick.y - e.clientY) / 56
+      side = (e.clientX - stick.x) / stickRadius
+      forward = (stick.y - e.clientY) / stickRadius
     } else if (aim?.id === e.pointerId && document.pointerLockElement !== canvas) {
       const x = e.clientX - aim.x, y = e.clientY - aim.y
       aim.travel += Math.hypot(x, y)
@@ -108,7 +127,8 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
     move(dt: number) {
       const x = side + down('right') - down('left')
       const z = down('back') - down('forward') - forward
-      const speed = (down('sprint') ? 3.6 : 1.85) / Math.max(1, Math.hypot(x, z))
+      const limit = down('sprint') ? sprint : touchSpeedLimit(side, forward)
+      const speed = limit / Math.max(1, Math.hypot(x, z))
       const c = Math.cos(player.yaw), s = Math.sin(player.yaw)
       const v = player.velocity, k = 1 - Math.exp(-13 * dt)
       v.x += ((x * c + z * s) * speed - v.x) * k
