@@ -39,6 +39,7 @@ const THROAT: Record<ThroatCue, [sound: string, volume: number, rate: number]> =
   idle: ['gurgle', 0.45, 0.85], groan: ['groan', 0.8, 0.92], screech: ['screech', 1, 1], attack: ['zattack', 1, 0.95],
   pain: ['zpain', 0.9, 0.95], die: ['zdie', 0.9, 0.92], drag: ['drag', 0.5, 1.05], step: ['boot', 0.4, 0.82],
   run: ['boot', 0.75, 0.95], fall: ['bodyfall', 1, 0.95],
+  drop: ['bodyfall', 0.8, 1.08],
 }
 
 /** Bones at the ends of each part a bullet can strike, as the zombies' own. */
@@ -300,16 +301,16 @@ export function registerBodycamModule(api: FoleyHost): void {
       reload = weapon.reloadRemaining > 0 ? done : 0
 
       for (const entry of zombies) {
-        const m = mouth(entry), { root } = entry
+        const m = mouth(entry), { root } = entry, down = !!root.userData.bodycamZombie?.down
         const at = root.position
-        const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
-        if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+        const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive, down }, at.distanceTo(player.position), dt, Math.random)
+        if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive && !down ? 1.45 : 0.3), at.z))
         for (const cue of cues) {
           const [name, volume, rate] = THROAT[cue]
-          const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
+          const vocal = !['drag', 'step', 'run', 'fall', 'drop'].includes(cue)
           // One throat: a new cry cuts off the last, and a head shot ends it mid-cry.
           if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
-          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, delay: cue === 'fall' ? 0.42 : 0, out: m.out })
+          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, delay: cue === 'fall' || cue === 'drop' ? 0.42 : 0, out: m.out })
           if (vocal) m.cry = sound
         }
       }
