@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { BODYCAM_POSTFX, bloomHeight } from '../postfx.ts'
+import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
 const vertexShader = /* glsl */ `
@@ -8,6 +8,47 @@ const vertexShader = /* glsl */ `
   void main() {
     vUv = uv;
     gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`
+
+// The camera moves while the shutter is open. Reproject each pixel to where it
+// was last frame and average along that path, still in linear light so lamps
+// and lit plaster leave bright streaks. Only the camera's own movement counts.
+const smearShader = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D tSharp, tDepth;
+  uniform mat4 toPrevious;
+  uniform vec2 size, clip, held;
+  uniform float exposed, limit, frame;
+
+  float loose(vec2 p) {
+    float metres = clip.x * clip.y / (clip.y - (clip.y - clip.x) * texture2D(tDepth, p).r);
+    return smoothstep(held.x, held.y, metres);
+  }
+
+  void main() {
+    vec4 sharp = texture2D(tSharp, vUv);
+    float amount = loose(vUv);
+    vec4 was = toPrevious * vec4(2.0 * vec3(vUv, texture2D(tDepth, vUv).r) - 1.0, 1.0);
+    // Two texture coordinates make up the -1..1 picture. Measure in heights.
+    vec2 path = (vUv - 0.5 - 0.5 * was.xy / max(was.w, 0.0001)) * exposed;
+    float aspect = size.x / size.y;
+    float reach = length(path * vec2(aspect, 1.0));
+    path *= min(1.0, limit / max(reach, 0.0001));
+    if (amount <= 0.0 || reach * size.y < 0.5) {
+      gl_FragColor = sharp;
+      return;
+    }
+    // Stagger the samples from pixel to pixel. The grain hides what is left.
+    vec2 dither = gl_FragCoord.xy + 5.588238 * mod(frame, 64.0);
+    float start = fract(52.9829189 * fract(dot(dither, vec2(0.06711056, 0.00583715))));
+    // Never pull the sharp pistol out into the hall behind it.
+    vec4 sum = vec4(sharp.rgb, 1.0) * 0.001;
+    for (int i = 0; i < TAPS; i++) {
+      vec2 p = vUv + path * ((float(i) + start) / float(TAPS) - 0.5);
+      sum += vec4(texture2D(tSharp, p).rgb, 1.0) * loose(p);
+    }
+    gl_FragColor = vec4(mix(sharp.rgb, sum.rgb / sum.a, amount), 1.0);
   }
 `
 
@@ -120,26 +161,43 @@ export class BodycamPostFX {
   private readonly lights: THREE.WebGLRenderTarget
   private readonly scratch: THREE.WebGLRenderTarget
   private readonly glow: THREE.WebGLRenderTarget
+  private readonly smeared: THREE.WebGLRenderTarget
+  private readonly smear: THREE.ShaderMaterial
   private readonly extract: THREE.ShaderMaterial
   private readonly blur: THREE.ShaderMaterial
   private readonly finish: THREE.ShaderMaterial
   private readonly quad = new FullScreenQuad()
+  /** What the bloom and lens read: the sharp picture, or the smeared one. */
+  private readonly picture: { value: THREE.Texture }
+  private readonly lastView = new THREE.Matrix4()
+  private readonly lastPosition = new THREE.Vector3()
+  private readonly lastRotation = new THREE.Quaternion()
+  private readonly position = new THREE.Vector3()
+  private readonly rotation = new THREE.Quaternion()
   private frame = 0
 
-  constructor(renderer: THREE.WebGLRenderer) {
+  constructor(renderer: THREE.WebGLRenderer, quality = 'auto') {
     this.renderer = renderer
     // sRGB8 fallback keeps codes available for the very low end on devices
     // without renderable half floats. Texture reads still return linear light.
     const hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')
     const format = hdr ? { type: THREE.HalfFloatType } : { colorSpace: THREE.SRGBColorSpace }
-    this.sceneTarget = new THREE.WebGLRenderTarget(1, 1, format)
+    this.sceneTarget = new THREE.WebGLRenderTarget(1, 1, { ...format, depthTexture: new THREE.DepthTexture(1, 1) })
     const options = { ...format, depthBuffer: false }
+    this.smeared = new THREE.WebGLRenderTarget(1, 1, options)
     this.lights = new THREE.WebGLRenderTarget(1, 1, {
       ...options, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
     })
     this.scratch = new THREE.WebGLRenderTarget(1, 1, options)
     this.glow = new THREE.WebGLRenderTarget(1, 1, options)
-    const tScene = { value: this.sceneTarget.texture }
+    const tScene = this.picture = { value: this.sceneTarget.texture }
+    this.smear = material(smearShader, {
+      tSharp: { value: this.sceneTarget.texture }, tDepth: { value: this.sceneTarget.depthTexture },
+      toPrevious: { value: new THREE.Matrix4() }, size: { value: this.size },
+      clip: { value: new THREE.Vector2() }, held: { value: new THREE.Vector2() },
+      exposed: { value: 0 }, limit: { value: 0 }, frame: { value: 0 },
+    })
+    this.smear.defines = { TAPS: smearTaps(quality) }
     this.extract = material(extractShader, {
       tScene, texel: { value: new THREE.Vector2() },
       threshold: { value: 0 }, knee: { value: 0 }, neutral: { value: 0 }, limit: { value: 0 },
@@ -161,6 +219,38 @@ export class BodycamPostFX {
     this.quad.material = shader
     this.renderer.setRenderTarget(target)
     this.quad.render(this.renderer)
+  }
+
+  /** Call right after the scene is drawn, while its camera matrices are current.
+   * A still camera costs nothing. */
+  private expose(camera: THREE.PerspectiveCamera, dt: number, width: number, height: number) {
+    const { lastView, lastPosition, lastRotation, position, rotation } = this
+    position.setFromMatrixPosition(camera.matrixWorld)
+    rotation.setFromRotationMatrix(camera.matrixWorld)
+    const first = this.frame === 0
+    const pixels = first ? 0 : smearPixels(rotation.angleTo(lastRotation), position.distanceTo(lastPosition), dt, height, camera.fov)
+    const u = this.smear.uniforms
+    // Today's lens on yesterday's view, so a resize never smears.
+    if (first) u.toPrevious.value.identity()
+    else {
+      u.toPrevious.value.copy(camera.projectionMatrix).multiply(lastView)
+        .multiply(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
+    }
+    lastView.copy(camera.matrixWorldInverse)
+    lastPosition.copy(position)
+    lastRotation.copy(rotation)
+    this.picture.value = this.sceneTarget.texture
+    // Draw once at the start, so the first step does not wait for a shader.
+    if (pixels < 0.5 && !first) return
+    const c = BODYCAM_POSTFX.smear
+    u.clip.value.set(camera.near, camera.far)
+    u.held.value.fromArray(c.held)
+    u.exposed.value = shutterScale(dt)
+    u.limit.value = c.limit
+    u.frame.value = this.frame
+    this.smeared.setSize(width, height)
+    this.pass(this.smear, this.smeared)
+    this.picture.value = this.smeared.texture
   }
 
   private bloom(width: number, height: number) {
@@ -190,7 +280,8 @@ export class BodycamPostFX {
     this.pass(this.blur, this.glow)
   }
 
-  draw(scene: THREE.Scene, camera: THREE.Camera): void {
+  /** `dt` is the simulated time since the last draw. Leave it out for no smear. */
+  draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt?: number): void {
     const r = this.renderer
     const { x: width, y: height } = r.getDrawingBufferSize(this.size)
     if (width < 1 || height < 1) return
@@ -204,6 +295,7 @@ export class BodycamPostFX {
       r.render(scene, camera)
       r.autoClear = false
       const c = BODYCAM_POSTFX
+      if (dt !== undefined) this.expose(camera, dt, width, height)
       if (c.bloom.strength > 0) this.bloom(width, height)
       const u = this.finish.uniforms
       u.vignetteStart.value = c.vignetteStart
@@ -227,8 +319,8 @@ export class BodycamPostFX {
   }
 
   dispose(): void {
-    for (const target of [this.sceneTarget, this.lights, this.scratch, this.glow]) target.dispose()
-    for (const shader of [this.extract, this.blur, this.finish]) shader.dispose()
+    for (const target of [this.sceneTarget, this.smeared, this.lights, this.scratch, this.glow]) target.dispose()
+    for (const shader of [this.smear, this.extract, this.blur, this.finish]) shader.dispose()
     this.quad.dispose()
   }
 }
@@ -237,14 +329,18 @@ export class BodycamPostFX {
 interface PostFXHost {
   renderer: THREE.WebGLRenderer
   scene: THREE.Scene
-  camera: THREE.Camera
-  register(hooks: { onRender(): void; dispose(): void }): void
+  camera: THREE.PerspectiveCamera
+  settings: { quality: string }
+  reducedMotion: boolean
+  register(hooks: { onUpdate(dt: number): void; onRender(): void; dispose(): void }): void
 }
 
 export function registerBodycamModule(api: PostFXHost): void {
-  const fx = new BodycamPostFX(api.renderer)
+  const fx = new BodycamPostFX(api.renderer, api.settings.quality)
+  let elapsed = 0
   api.register({
-    onRender: () => fx.draw(api.scene, api.camera),
+    onUpdate(dt) { elapsed = dt },
+    onRender: () => fx.draw(api.scene, api.camera, api.reducedMotion ? undefined : elapsed),
     dispose: () => fx.dispose(),
   })
 }

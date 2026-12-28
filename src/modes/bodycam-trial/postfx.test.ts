@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, vignette } from './postfx.ts'
+import {
+  aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, shutterScale, smearPixels, smearTaps, vignette,
+} from './postfx.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`)
 const config = BODYCAM_POSTFX
@@ -43,4 +45,22 @@ assert.equal(bloomHeight(560), bloomHeight(2160))
 assert.ok(Math.abs(2.2 / bloomHeight(560) - config.bloom.radius) < 0.001)
 assert.equal(bloomHeight(560, 0), 140)
 assert.ok(bloomHeight(560, config.bloom.radius * 2) < bloomHeight(560))
-console.log('Bodycam lens and bloom tests passed')
+
+// The same pan leaves the same streak at any frame rate.
+const pan = (rate: number, fps: number) => smearPixels(rate / fps, 0, 1 / fps, 560, 83)
+for (const fps of [20, 30, 60, 144]) near(pan(2, fps), pan(2, 60))
+near(pan(4, 60), 2 * pan(2, 60))
+near(smearPixels(0.03, 0, 1 / 60, 1120, 83), 2 * smearPixels(0.03, 0, 1 / 60, 560, 83))
+// Standing still costs nothing, and neither does a frame with no time in it.
+near(smearPixels(0, 0, 1 / 60, 560, 83), 0)
+near(shutterScale(0), 0)
+near(smearPixels(0.1, 0.1, 0, 560, 83), 0)
+// A walk is visible, a brisk turn more so, and a flick hits the limit.
+const { smear } = config
+assert.ok(smearPixels(0, 1.85 / 60, 1 / 60, 560, 83) > 5)
+assert.ok(pan(2, 60) > 12 && pan(2, 60) < smear.limit * 560)
+assert.ok(pan(8, 60) > smear.limit * 560)
+// The pistol and sleeves end 0.2 m out. Zombies stop 0.6 m away.
+assert.ok(smear.held[0] > 0.2 && smear.held[0] < smear.held[1] && smear.held[1] < 0.6)
+assert.ok(smearTaps('low') < smearTaps('auto'))
+console.log('Bodycam lens, bloom and shutter tests passed')

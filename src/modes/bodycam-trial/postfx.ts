@@ -25,6 +25,15 @@ export const BODYCAM_POSTFX = {
     // Gaussian sigma as a fraction of picture height.
     radius: 0.028,
   },
+  smear: {
+    // Seconds the shutter stays open. A night exposure, whatever the frame rate.
+    shutter: 1 / 48,
+    // Longest streak, as a fraction of picture height. Flicks stay readable.
+    limit: 0.085,
+    // Metres from the lens. The pistol and sleeves ride on the same chest, so
+    // everything inside the first distance stays sharp.
+    held: [0.3, 0.5],
+  },
 }
 
 export function lensRadius(u: number, v: number): number {
@@ -48,4 +57,21 @@ export function bloomHeight(height: number, radius = BODYCAM_POSTFX.bloom.radius
   const maxHeight = Math.ceil(height / 4)
   const desired = radius > 0 ? Math.round(2.2 / radius) : maxHeight
   return Math.max(1, Math.min(maxHeight, desired))
+}
+
+/** How far the last frame's camera movement carries over one exposure. A long
+ * frame moved further than the shutter saw, a short one not far enough. */
+export function shutterScale(dt: number, shutter = BODYCAM_POSTFX.smear.shutter): number {
+  return dt > 0 ? shutter / dt : 0
+}
+
+/** Rough streak in pixels, for something a metre away in the middle of the
+ * picture. Turn in radians and travel in metres since the last frame. */
+export function smearPixels(turn: number, travel: number, dt: number, height: number, fov: number): number {
+  return shutterScale(dt) * (turn + travel) * height / (2 * Math.tan(fov * Math.PI / 360))
+}
+
+/** Enough samples to hide the steps at the longest streak. Auto includes phones. */
+export function smearTaps(quality: string): number {
+  return quality === 'low' ? 5 : 9
 }
