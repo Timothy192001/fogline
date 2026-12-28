@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import {
-  bootStep, drip, footfalls, hearZombie, makeThroat, rayNear, reloadCues, rustle,
+  bootStep, drip, footfalls, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
 } from '../foley.ts'
 import { makeMic } from '../foleyMic.ts'
@@ -240,6 +240,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       const { signal } = off
       ctx = new AudioContext({ latencyHint: 'interactive' })
       mic = makeMic(ctx, settings)
+      // load() replaces this bank only when at least one MP3 decodes.
+      define('pistol', 2, pistolBurst)
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
