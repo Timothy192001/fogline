@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, reflector } from '../lighting.ts'
+import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
 
 // Structural subset of the trial registry so this module can run in isolation.
 interface LightingContext {
@@ -170,8 +170,16 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
   const { haze, dust, uniforms } = makeAir(beam, budget)
   // Keep the light count constant. Switching visibility on shots would change
   // every lit material's program, potentially compiling on the first trigger.
-  const flash = new THREE.PointLight(0xffbd76, 0, 10, 2)
+  const flash = new THREE.PointLight(0xffbd76, 0, FLASHLIGHT.muzzleRange, FLASHLIGHT.muzzleDecay)
   flash.name = 'Muzzle flash'
+  flash.castShadow = budget.flash > 0
+  // One exposure per shot. Unlit fragments never read the map in between.
+  flash.shadow.autoUpdate = false
+  flash.shadow.mapSize.setScalar(budget.flash || 1)
+  // Something pressed against the muzzle must not black out the whole hall.
+  flash.shadow.camera.near = 0.25
+  flash.shadow.bias = -0.0015
+  flash.shadow.normalBias = 0.02
   const fill = new THREE.HemisphereLight(0xb4bdc7, 0x705642, 0.075)
   fill.name = 'Dark room bounce'
   const lights = [beam, flash, fill]
@@ -190,9 +198,13 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
   const pulse = new MuzzlePulse()
   const direction = new THREE.Vector3()
   const desired = new THREE.Vector3()
+  const eye = new THREE.Vector3()
   const rotation = new THREE.Quaternion()
   const forward = new THREE.Vector3(0, 0, -1)
   let dt = 0
+  let fired = false
+  let casters = 0
+  let warm = 0
   return {
     onUpdate(seconds: number) {
       dt = seconds
@@ -202,7 +214,26 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
       camera.getWorldQuaternion(rotation)
       // Low, off-axis mount reveals long silhouettes behind nearby occluders.
       beam.position.set(0.145, -0.21, -0.24).applyMatrix4(camera.matrixWorld)
-      flash.position.set(0.065, -0.14, -0.52).applyMatrix4(camera.matrixWorld)
+      if (fired) {
+        // Burnt in where the shot went off, so the shadows stay put on the
+        // walls while the recoil throws the camera about.
+        fired = false
+        flash.position.set(0.085, -0.24, -0.58).applyMatrix4(camera.matrixWorld)
+        eye.setFromMatrixPosition(camera.matrixWorld)
+        flash.position.lerpVectors(eye, flash.position, muzzleReach(eye, flash.position))
+        flash.shadow.needsUpdate = true
+      }
+      // Draw newcomers while dark, or the first shot would stall compiling
+      // their shadow programs. Twice, because Three builds those for the
+      // previous frame's light count, and the partner brings a lamp.
+      if (casters !== scene.children.length) {
+        casters = scene.children.length
+        warm = 2
+      }
+      if (warm > 0) {
+        warm--
+        flash.shadow.needsUpdate = true
+      }
       desired.set(-0.145, 0.09, -5).normalize().applyQuaternion(rotation)
       const blend = reducedMotion ? 1 : aimBlend(dt, direction.dot(desired))
       direction.lerp(desired, blend).normalize()
@@ -213,6 +244,7 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
     },
     onShot() {
       pulse.fire()
+      fired = true
       flash.intensity = FLASHLIGHT.muzzleIntensity
     },
     onResize(_width: number, height: number, pixelRatio: number) {
