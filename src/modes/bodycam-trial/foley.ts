@@ -143,6 +143,22 @@ function band(random: Random, sr: number, low: number, high: number) {
   }
 }
 
+/** Short dry report for shots fired before the recordings arrive. The mic
+ * already supplies clipping and the room tail. Prepare this at startup so
+ * pulling the trigger never waits for a download or synthesizes a buffer. */
+export function pistolBurst(sr: number, seed: number): Float32Array {
+  const random = seeded(seed), d = seconds(sr, 0.32)
+  const crack = band(random, sr, 1500, 8000), body = band(random, sr, 95, 580)
+  const fast = Math.exp(-1 / (0.008 * sr)), slow = Math.exp(-1 / (0.059 * sr))
+  let attack = 1, weight = 1.6
+  for (let i = 0; i < d.length; i++) {
+    d[i] = crack() * attack + body() * weight
+    attack *= fast
+    weight *= slow
+  }
+  return level(d, 0.95)
+}
+
 /** A boot on wet, gritty tile: heel, then the sole slapping down, then grit. */
 export function bootStep(sr: number, seed: number): Float32Array {
   const random = seeded(seed), d = seconds(sr, 0.24)
