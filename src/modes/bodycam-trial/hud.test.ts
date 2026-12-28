@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
+
+function near(actual: number, expected: number) {
+  assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`)
+}
+
+function view(width: number, height: number): View {
+  return { width, height, near: 0.04, far: 80, focalX: height / width, focalY: 1 }
+}
+
+const landscape = view(844, 390)
+const portrait = view(390, 844)
+const figure = (screen: View, x = 0, z = -3, scale = 1) => recognitionBox(screen,
+  { x, y: 0.22, z }, { x, y: -0.12, z }, { x, y: -1.46, z }, scale)
+
+for (const v of [landscape, portrait]) {
+  const { box, seeHead, seeChest } = figure(v)!
+  assert.ok(seeHead && seeChest)
+  near(box.left + box.width / 2, v.width / 2)
+  near(box.width, v.height * 0.72 / 6)
+  near(box.top, v.height * (1 - 0.4 / 3) / 2)
+  near(figure(v, 0, -6)!.box.width, box.width / 2)
+  near(figure(v, 0, -3, 0.8)!.box.width, box.width * 0.8)
+  const close = figure(v, 0, -1)!.box
+  assert.ok(close.top + close.height > v.height, 'legs leave the shot naturally')
+  for (const z of [0, 2, -0.02, -90, -60, NaN]) assert.equal(figure(v, 0, z), null)
+  assert.equal(figure(v, -30), null)
+  assert.equal(figure(v, 30), null)
+  assert.equal(figure(v, NaN), null)
+}
+assert.equal(figure(view(0, 0)), null)
+assert.ok(figure(landscape, 2))
+assert.equal(figure(portrait, 2), null)
+const tipped = recognitionBox(landscape, { x: 0, y: 2.1, z: -2 }, { x: 0, y: 1.7, z: -2 },
+  { x: -0.35, y: 0.3, z: -2 }, 1)!
+assert.ok(!tipped.seeHead && tipped.seeChest && tipped.box.top < 0)
+const warped = { ...landscape, warp: (x: number, y: number) => ({ x: x * 1.2, y: y * 1.2 }) }
+near(figure(warped)!.box.width, figure(landscape)!.box.width * 1.2)
+assert.equal(figure(warped, 6), null)
+
+assert.ok(priority(3, 0.2, true) < priority(3, 0.1, false), 'hold through small aim changes')
+assert.ok(priority(3, 0.8, true) > priority(3, 0, false), 'turn toward a different threat')
+assert.ok(priority(2, 0, false) < priority(6, 0, true), 'near threat takes precedence')
+const box = { left: 60, top: 50, width: 45, height: 100 }
+const moved = { left: 63, top: 47, width: 48, height: 104 }
+assert.deepEqual(trackBox(null, box, 0), box)
+assert.deepEqual(trackBox(box, moved, 0), box)
+assert.deepEqual(trackBox(box, moved, 0.3), moved)
+assert.deepEqual(trackBox(moved, { ...box, left: 360 }, 1 / 60), { ...box, left: 360 })
+const step = trackBox(box, moved, 1 / 60)
+assert.ok(step.left > box.left && step.left < moved.left && step.top < box.top && step.top > moved.top)
+assert.ok(step.width > box.width && step.width < moved.width && step.height < moved.height)
+assert.ok(trackBox(box, moved, 1 / 30).left > step.left)
+for (const fps of [30, 60, 120]) {
+  let current = box
+  for (let i = 0; i < fps; i++) current = trackBox(current, moved, 1 / fps)
+  near(current.left, moved.left)
+}
+
+const exchange = transmit([], 4, '  >> Check in.  \n \n >> >>   All clear.\nAll clear.')
+assert.deepEqual(exchange.map(line => line.text), ['>> Check in.', '>> All clear.'])
+const [first, second] = exchange
+assert.ok(first.start < second.start && second.start < first.end)
+assert.equal(radioOpacity(first, 3), 0)
+assert.equal(radioOpacity(first, 4), 0)
+near(radioOpacity(first, 4.045), 0.5)
+assert.equal(radioOpacity(first, 4.2), 1)
+near(radioOpacity(first, first.end - 0.26), 0.5)
+assert.equal(radioOpacity(first, first.end + 1), 0)
+assert.equal(radioOpacity(second, 4.2), 0)
+assert.deepEqual(transmit(exchange, 12, '>>  '), [])
+assert.equal(transmit([], 3, 'Short.', 3.5)[0].end, 6.5)
+assert.ok(transmit([], 0, 'Checking the landing upstairs.')[0].end > transmit([], 0, 'Copy.')[0].end)
+const burst = transmit([], 0, 'One\nTwo\nThree\nFour\nFive\nSix', 7)
+assert.ok(burst.length <= 4)
+for (let i = 2; i < burst.length; i++) assert.ok(burst[i - 2].end <= burst[i].start)
