@@ -3,6 +3,7 @@ import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
+import { meterBeam } from '../asylumMaterials.ts'
 import { Partner } from '../partner.ts'
 import type { BodycamAPI } from '../registry.ts'
 
@@ -20,6 +21,20 @@ function release(c: Character) {
 
 function join(api: BodycamAPI, c: Character) {
   const { scene, state, settings } = api
+  // The partner can cross the beam at arm's length. Meter the cloned
+  // materials while preserving the loader's inner cloth shading.
+  for (const mesh of [...c.detail.high, ...c.detail.low, ...c.detail.far]) {
+    const material = mesh.material as THREE.MeshStandardMaterial
+    material.defines = { ...material.defines, BODYCAM_PARTNER: 1 }
+    const before = material.onBeforeCompile
+    const key = material.customProgramCacheKey()
+    material.onBeforeCompile = (shader, renderer) => {
+      before.call(material, shader, renderer)
+      shader.fragmentShader = meterBeam(shader.fragmentShader)
+    }
+    material.customProgramCacheKey = () => key + '|bodycam-partner'
+  }
+
   const mind = new Partner(state.player)
   const body = new Body(c)
   const shoulder = c.bones.get('upperarm_r')!, hand = c.bones.get('hand_r')!

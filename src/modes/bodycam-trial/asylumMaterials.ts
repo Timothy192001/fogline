@@ -119,19 +119,27 @@ const woodSurface = /* glsl */ `
 // the beam unchanged down the hall. The ratio preserves hue, and applying it
 // before the cookie and shadow map keeps their full contrast. Point lights
 // (including muzzle flash) and the renderer's exposure are untouched.
-function meterBeam(source: string) {
+export function meterBeam(source: string) {
   return source
     .replace('#include <lights_pars_begin>', /* glsl */ `
       #include <lights_pars_begin>
       #if NUM_SPOT_LIGHTS > 0
         void wardSpot(const in SpotLight lamp, const in vec3 p, out IncidentLight light) {
           getSpotLightInfo(lamp, p, light);
+          #ifdef BODYCAM_PARTNER
+            // Pale cloth can clip even down the hall. Limit the on-axis
+            // intensity at this distance, preserving the beam's falloff.
+            float d = distance(lamp.position, p);
+            float peak = max3(lamp.color) * getDistanceAttenuation(d, lamp.distance, lamp.decay);
+            light.color *= 5.0 / (5.0 + peak);
+          #else
           vec3 delta = lamp.position - p;
           float knee = 3.0 + 0.7 * dot(delta, delta);
           float peak = max3(light.color);
           // Unit slope at the knee, smoothly approaching knee + 3.
           float excess = max(peak - knee, 0.0);
           light.color *= (knee + 3.0 * excess / (3.0 + excess)) / max(knee, peak);
+          #endif
         }
       #endif
     `)
