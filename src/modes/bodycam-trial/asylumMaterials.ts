@@ -128,7 +128,9 @@ function meterBeam(source: string) {
           getSpotLightInfo(lamp, p, light);
           vec3 delta = lamp.position - p;
           float knee = 3.0 + 0.7 * dot(delta, delta);
-          float peak = max3(light.color);
+          // On the lamp's axis. Metering each pixel would lift the cone's soft
+          // edge into a hard disc.
+          float peak = max3(lamp.color) * getDistanceAttenuation(length(delta), lamp.distance, lamp.decay);
           // Unit slope at the knee, smoothly approaching knee + 3.
           float excess = max(peak - knee, 0.0);
           light.color *= (knee + 3.0 * excess / (3.0 + excess)) / max(knee, peak);

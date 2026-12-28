@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, reflector } from '../lighting.ts'
+import { FLASHLIGHT, MuzzlePulse, THROW, aimBlend, beamProfile, dustPool, layerDepth, lightingBudget } from '../lighting.ts'
 
 // Structural subset of the trial registry so this module can run in isolation.
 interface LightingContext {
@@ -27,15 +27,20 @@ interface LightingHooks {
 function beamTexture() {
   const side = 128
   const pixels = new Uint8Array(side * side * 4)
+  const encoded = new THREE.Color()
   let seed = 7181
   for (let i = 0; i < side * side; i++) {
     const x = ((i % side + 0.5) / side) * 2 - 1
     const y = ((Math.floor(i / side) + 0.5) / side) * 2 - 1
-    pixels.fill(Math.round(255 * reflector(x, y)), i * 4, i * 4 + 3)
+    encoded.setScalar(beamProfile(x, y)).convertLinearToSRGB()
+    pixels.fill(Math.round(255 * encoded.r), i * 4, i * 4 + 3)
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     pixels[i * 4 + 3] = seed >>> 24
   }
   const texture = new THREE.DataTexture(pixels, side, side)
+  // Linear bytes would leave only a handful of steps for the whole spill.
+  // Alpha is never decoded, so the turbulence is unaffected.
+  texture.colorSpace = THREE.SRGBColorSpace
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping
   texture.magFilter = texture.minFilter = THREE.LinearFilter
   texture.needsUpdate = true
@@ -52,7 +57,8 @@ const scattering = /* glsl */ `
   float visibility() {
     vec3 p = lightCoord.xyz / lightCoord.w;
     float depth = unpackRGBAToDepth(texture2D(depthMap, p.xy));
-    float r = length(p.xy * 2.0 - 1.0);
+    // Only the hot cone is bright enough to pick out the air.
+    float r = length(p.xy * 2.0 - 1.0) / ${THROW.toFixed(4)};
     return step(p.z, depth) * (1.0 - smoothstep(0.10, 1.0, r));
   }
 `
@@ -103,7 +109,7 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
   const matrix = new THREE.Matrix4()
   for (let i = 0; i < budget.layers; i++) {
     const z = layerDepth(i, budget.layers)
-    const diameter = 2 * z * Math.tan(beam.angle)
+    const diameter = 2 * z * Math.tan(FLASHLIGHT.angle)
     haze.setMatrixAt(i, matrix.makeScale(diameter, diameter, 1).setPosition(0, 0, -z))
   }
 
@@ -159,7 +165,7 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
 
 function createLighting({ scene, camera, renderer, settings, state, reducedMotion }: LightingContext) {
   const budget = lightingBudget(settings.quality)
-  const beam = new THREE.SpotLight(0xe4efff, FLASHLIGHT.intensity, FLASHLIGHT.range, FLASHLIGHT.angle, 0.78, 1.3)
+  const beam = new THREE.SpotLight(0xe4efff, FLASHLIGHT.intensity, FLASHLIGHT.range, FLASHLIGHT.spillAngle, 0.3, 1.3)
   beam.name = 'Body flashlight'
   beam.map = beamTexture()
   beam.castShadow = true
