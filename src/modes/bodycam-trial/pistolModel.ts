@@ -2,23 +2,32 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { pistolAction, pistolPose } from './pistolMotion.ts'
+import { finishIndex, pistolFragment, pistolVertex, type FinishName } from './pistolSurface.ts'
+
+interface Stuff { tint: number; finish: FinishName }
 
 // Batch by moving part. Local dimensions are millimetres, muzzle along -Z.
-function batch(material: THREE.Material) {
+// `length` is for parts modelled one unit long and stretched into place.
+function batch(material: THREE.Material, length = 1) {
   const parts: THREE.BufferGeometry[] = []
-  function add(shape: THREE.BufferGeometry, color: number, x: number, y: number, z: number, tilt = 0) {
+  function add(shape: THREE.BufferGeometry, { tint, finish }: Stuff, x: number, y: number, z: number, tilt = 0) {
     const g = shape.index ? shape.toNonIndexed() : shape
     g.rotateX(tilt).translate(x, y, z)
-    const rgb = new THREE.Color(color)
-    const data = new Float32Array(g.attributes.position.count * 3)
-    for (let i = 0; i < data.length; i += 3) rgb.toArray(data, i)
-    g.setAttribute('color', new THREE.BufferAttribute(data, 3))
+    const rgb = new THREE.Color(tint), at = g.attributes.position
+    const colors = new Float32Array(at.count * 3), grain = new Float32Array(at.count * 4)
+    for (let i = 0; i < at.count; i++) {
+      rgb.toArray(colors, i * 3)
+      grain.set([at.getX(i), at.getY(i) * length, at.getZ(i), finishIndex(finish)], i * 4)
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+    // Where the material's texture sits, and which material it is.
+    g.setAttribute('grain', new THREE.BufferAttribute(grain, 4))
     parts.push(g)
   }
   return {
     add,
-    box(color: number, x: number, y: number, z: number, w: number, h: number, d: number, r = 0, tilt = 0) {
-      add(r ? new RoundedBoxGeometry(w, h, d, 1, r) : new THREE.BoxGeometry(w, h, d), color, x, y, z, tilt)
+    box(stuff: Stuff, x: number, y: number, z: number, w: number, h: number, d: number, r = 0, tilt = 0) {
+      add(r ? new RoundedBoxGeometry(w, h, d, r < 8 ? 1 : 2, r) : new THREE.BoxGeometry(w, h, d), stuff, x, y, z, tilt)
     },
     mesh(name: string) {
       const mesh = new THREE.Mesh(mergeGeometries(parts), material)
@@ -29,8 +38,16 @@ function batch(material: THREE.Material) {
   }
 }
 
-const black = 0x17191a, steel = 0x363e44, edge = 0x63676b, hide = 0x2a2a27, pad = 0x1a1b1c
+const black: Stuff = { tint: 0x17191a, finish: 'polymer' }
+const steel: Stuff = { tint: 0x24272a, finish: 'steel' }
+const edge: Stuff = { tint: 0x55585a, finish: 'steel' }
+const hide: Stuff = { tint: 0x201f1d, finish: 'knit' }
+const pad: Stuff = { tint: 0x141516, finish: 'rubber' }
+const jacket: Stuff = { tint: 0x2b2d27, finish: 'cloth' }
+const dot = (tint: number): Stuff => ({ tint, finish: 'paint' })
 const rake = -0.19
+/** World metres per model millimetre. */
+const SCALE = 0.00034
 
 function upper(material: THREE.Material) {
   const b = batch(material)
@@ -41,10 +58,10 @@ function upper(material: THREE.Material) {
   b.box(edge, 1, 33, -66, 19, 1, 40)
   b.box(black, 0, 33, 18, 26, 3, 12)
   b.box(black, 0, 36, -146, 4, 7, 10, 1)
-  b.box(0xb3c78b, 0, 37, -140, 2.6, 3, 1)
+  b.box(dot(0xb3c78b), 0, 37, -140, 2.6, 3, 1)
   for (const side of [-1, 1]) {
     b.box(black, side * 7.6, 37, 18, 9, 7, 10, 1)
-    b.box(0xe1e2cd, side * 7, 37, 23.2, 2.4, 2.4, 1)
+    b.box(dot(0xe1e2cd), side * 7, 37, 23.2, 2.4, 2.4, 1)
     for (let i = 0; i < 10; i++) {
       b.box(black, side * 14.5, 18, 25 - 3.9 * i, 1, 20, 1.9, 0, 0.22)
     }
@@ -105,9 +122,9 @@ function glove(material: THREE.Material, side: number) {
 }
 
 function sleeve(material: THREE.Material) {
-  const b = batch(material)
+  const b = batch(material, 400)
   // Unit length down local Y. The cuffs stay attached to the moving wrists.
-  b.add(new THREE.CylinderGeometry(68, 39, 1, 16), 0x373932, 0, 0.5, 0)
+  b.add(new THREE.CylinderGeometry(68, 39, 1, 16), jacket, 0, 0.5, 0)
   b.add(new THREE.CylinderGeometry(44, 40, 0.11, 16), black, 0, 0.055, 0)
   for (const y of [0.018, 0.09, 0.17, 0.31, 0.39, 0.6]) {
     const r = 43 + y * 29
@@ -121,39 +138,19 @@ export function makePistol() {
   root.name = 'Bodycam pistol'
   // Compress all camera-space distances equally for clearance near walls.
   // Still in the scene depth buffer, inside both lens and sensor passes.
-  root.scale.setScalar(0.00034)
+  root.scale.setScalar(SCALE)
   const gun = new THREE.Group()
   root.add(gun)
 
-  // Camera-space bounce and grazing highlights keep the silhouette readable
-  // outside the flashlight cone without adding lights to the hallway.
+  const muzzle = new THREE.Vector3()
+  // Lit in camera space by what the torch throws back, plus the wall lamps
+  // and the muzzle. The torch itself is worn behind the hands.
   const material = new THREE.ShaderMaterial({
-    vertexColors: true,
-    uniforms: { pulse: { value: 0 } },
-    vertexShader: `
-      varying vec3 tint, n, eye;
-      void main() {
-        vec4 p = modelViewMatrix * vec4(position, 1.);
-        tint = color;
-        n = normalize(normalMatrix * normal);
-        eye = -p.xyz;
-        gl_Position = projectionMatrix * p;
-      }`,
-    fragmentShader: `
-      uniform float pulse;
-      varying vec3 tint, n, eye;
-      void main() {
-        vec3 N = normalize(n), V = normalize(eye);
-        vec3 light = normalize(vec3(-.65, .8, -.45));
-        float diffuse = max(dot(N, light), 0.);
-        float glint = pow(max(dot(N, normalize(light + V)), 0.), 26.);
-        float rim = pow(1. - clamp(dot(N, V), 0., 1.), 3.);
-        vec3 c = vec3(.84, .93, 1.) * (tint * (.46 + 1.65 * diffuse + 2. * glint) + .026 * rim);
-        c += vec3(1., .52, .18) * pulse * (tint * (2. + 9. * diffuse) + .24 * rim);
-        gl_FragColor = vec4(c, 1.);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }`,
+    name: 'Bodycam pistol', vertexColors: true, lights: true,
+    uniforms: {
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), pulse: { value: 0 }, muzzle: { value: muzzle },
+    },
+    vertexShader: pistolVertex, fragmentShader: pistolFragment,
   })
 
   const slide = upper(material)
@@ -178,6 +175,8 @@ export function makePistol() {
       gun.position.set(p.x, p.y, p.z)
       gun.rotation.set(p.pitch, p.yaw, p.roll, 'YXZ')
       material.uniforms.pulse.value = a.flash
+      // The root hangs on the camera unturned, so this is already view space.
+      muzzle.set(0, 19, -188).applyQuaternion(gun.quaternion).add(gun.position).multiplyScalar(SCALE)
       slide.position.z = a.slide
       magazine.position.set(0, -a.magazine * Math.cos(rake), -a.magazine * Math.sin(rake))
       support.position.set(-85 * a.separate, -a.support * Math.cos(rake), -a.support * Math.sin(rake))
