@@ -3,6 +3,7 @@ import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
+import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
 import { Partner } from '../partner.ts'
 import type { BodycamAPI } from '../registry.ts'
 
@@ -22,6 +23,9 @@ function join(api: BodycamAPI, c: Character) {
   const { scene, state, settings } = api
   const mind = new Partner(state.player)
   const body = new Body(c)
+  const boots = [c.bones.get('foot_l'), c.bones.get('foot_r')]
+  const landed = makePartnerSteps()
+  const ankle = new THREE.Vector3()
   const shoulder = c.bones.get('upperarm_r')!, hand = c.bones.get('hand_r')!
   c.root.name = 'Flashlight partner'
   body.play('Idle_Loop', 0)
@@ -64,6 +68,16 @@ function join(api: BodycamAPI, c: Character) {
       if (stride) playStride(body, stride.clip, 0.17, stride.ts)
       body.update(dt)
       if (!stride) standGait(body, heading, dt)
+
+      for (let foot = 0; foot < boots.length; foot++) {
+        const bone = boots[foot]
+        if (!bone) continue
+        bone.getWorldPosition(ankle)
+        if (landed(foot, ankle.y - c.root.position.y, !!stride, state.time)) {
+          const at = new THREE.Vector3(ankle.x, c.root.position.y, ankle.z)
+          window.dispatchEvent(new CustomEvent<PartnerStep>('bodycam:partner-step', { detail: { at, speed } }))
+        }
+      }
 
       // The torso leads the reaching arm. The wrist carries the lamp through
       // each stride, even when the target moves across the partner's path.

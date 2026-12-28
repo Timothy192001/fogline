@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
+import type { PartnerStep } from '../partnerSteps.ts'
 import {
   bootStep, drip, footfalls, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
@@ -164,6 +165,14 @@ export function registerBodycamModule(api: FoleyHost): void {
     }, 4000)
   }
 
+  // A lighter heel than the wearer's. Leave the sound on the tile as the
+  // partner moves on, so a passing step stays on the correct side.
+  function partnerStep(event: Event) {
+    const { at, speed } = (event as CustomEvent<PartnerStep>).detail
+    const pace = Math.min(1, speed / 4.15)
+    playAt(at, 'boot', { volume: 0.32 + 0.43 * pace, rate: 1.1, echo: 0.55 })
+  }
+
   /** Cold air moving through the wing, under everything else. */
   function draught() {
     const [start, end] = LOOPS.wind_1
@@ -257,6 +266,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         awake = false
         void ctx?.suspend().catch(() => {})
       }, { signal })
+      window.addEventListener('bodycam:partner-step', partnerStep, { signal })
       stride = state.player.stride
       yaw = state.player.yaw
     },
