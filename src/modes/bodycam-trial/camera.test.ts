@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { fitFov } from '../../engine/orient.ts'
 import {
   CHEST_CAMERA as C, advanceCamera, barrelNdc, cameraPose, fireCamera,
   recoilEnvelope, startCamera, turnSpring, walkBob,
@@ -101,11 +102,12 @@ const rest = startCamera(idle)
 
 // The forward projection used by a tracker must undo the sampling warp,
 // including on a portrait display. No black border or stretched edge texels.
-for (const aspect of [0.45, 1, 16 / 9, 2.4]) {
+for (const aspect of [0.45, 0.8, 1, 4 / 3, 16 / 9, 2.4, 32 / 9]) {
+  const k = C.barrel(aspect)
   for (const x of [-1, -0.75, 0, 0.4, 1]) {
     for (const y of [-1, 0, 0.6, 1]) {
       const r2 = ((x * aspect) ** 2 + y * y) / (1 + aspect ** 2)
-      const scale = (1 - C.barrel) / (1 - C.barrel * r2)
+      const scale = (1 - k) / (1 - k * r2)
       assert.ok(scale <= 1 && scale > 0)
       const point = barrelNdc(x * scale, y * scale, aspect)
       close(point.x, x)
@@ -113,4 +115,29 @@ for (const aspect of [0.45, 1, 16 / 9, 2.4]) {
     }
   }
   assert.ok(barrelNdc(0.7, 0, aspect).x > barrelNdc(0.7, 0.7, aspect).x)
+}
+
+// On uncapped frames a diagonal ray must follow the stereographic
+// half-angle law, independently of the shader's inverse formula.
+for (const aspect of [0.45, 1, 4 / 3]) {
+  const diagonal = Math.tan(fitFov(C.fov, aspect) * Math.PI / 360) * Math.hypot(aspect, 1)
+  for (const fraction of [0.1, 0.5, 0.9]) {
+    const angle = Math.atan(fraction * diagonal)
+    const expected = Math.tan(angle / 2) / Math.tan(Math.atan(diagonal) / 2)
+    const point = barrelNdc(fraction, fraction, aspect)
+    close(point.x, expected)
+    close(point.y, expected)
+  }
+}
+
+// A 59° target is now visible at 16:9. Keep the travel of a one-degree
+// aim adjustment within 1% of the previous 83° source and 0.24 barrel.
+{
+  const aspect = 16 / 9
+  const ray = (degrees: number, fov: number) =>
+    Math.tan(degrees * Math.PI / 180) / (aspect * Math.tan(fov * Math.PI / 360))
+  const screenX = (degrees: number) => barrelNdc(ray(degrees, C.fov), 0, aspect).x
+  close(screenX(0), 0)
+  close(screenX(1) / (ray(1, 83) / 0.76), 1, 0.01)
+  assert.ok(screenX(59) < 1 && screenX(61) > 1)
 }

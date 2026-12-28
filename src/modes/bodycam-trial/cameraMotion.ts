@@ -1,7 +1,17 @@
+import { fitFov } from '../../engine/orient.ts'
+
 // Metres, seconds and radians, except for Three's vertical field of view.
 export const CHEST_CAMERA = {
-  fov: 83,
-  barrel: 0.24,
+  fov: 95,
+  // For a stereographic lens the division coefficient is tan²(θ/2),
+  // where θ is the ray angle from centre to corner of the source frame.
+  // Cap it on wide screens so the wider source keeps the same central aim scale.
+  barrel(aspect: number): number {
+    const halfFov = fitFov(CHEST_CAMERA.fov, aspect) * Math.PI / 360
+    const diagonal = Math.tan(halfFov) * Math.hypot(aspect, 1)
+    const secant = Math.hypot(1, diagonal)
+    return Math.min(0.38, (secant - 1) / (secant + 1))
+  },
   strideLength: 1.8, // one left + right cycle
   walkSpeed: 1.85,
   yawFrequency: 23, // angular frequencies of critically damped springs
@@ -145,7 +155,7 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
  * projected NDC before placing screen-space trackers (x and y in -1..1). */
 export function barrelNdc(x: number, y: number, aspect: number) {
   const r2 = ((x * aspect) ** 2 + y * y) / (aspect ** 2 + 1)
-  const k = C.barrel
+  const k = C.barrel(aspect)
   const scale = 2 / (1 - k + Math.sqrt((1 - k) ** 2 + 4 * k * r2))
   return { x: x * scale, y: y * scale }
 }
