@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
+import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
 
 function near(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`)
@@ -13,6 +13,29 @@ const landscape = view(844, 390)
 const portrait = view(390, 844)
 const figure = (screen: View, x = 0, z = -3, scale = 1) => recognitionBox(screen,
   { x, y: 0.22, z }, { x, y: -0.12, z }, { x, y: -1.46, z }, scale)
+
+// Keep the root fixed while the upper body dips and lunges. Even if the
+// mesh bounds are unchanged, both the lock and the depth test must follow.
+const lookup = makeRigLookup<{ x: number; y: number; z: number }>()
+const joints = new Map([
+  ['Head', { x: 0, y: 0.2, z: -3 }],
+  ['spine_03', { x: 0, y: -0.12, z: -3 }],
+])
+let searches = 0
+const root = { getObjectByName(name: string) { searches++; return joints.get(name) } }
+const pose = () => {
+  const rig = lookup(root)!
+  return recognitionBox(landscape, rig.head, rig.chest, { x: 0, y: -1.46, z: -3 }, 1)!
+}
+const standing = pose()
+Object.assign(joints.get('Head')!, { x: 0.48, y: -0.1, z: -2.45 })
+Object.assign(joints.get('spine_03')!, { x: 0.25, y: -0.32, z: -2.7 })
+const lunging = pose()
+assert.ok(lunging.box.top > standing.box.top && lunging.box.left > standing.box.left)
+near(lunging.depth, 2.7)
+assert.equal(searches, 2, 'resolve each joint once per actor')
+assert.equal(lookup({ getObjectByName: name => name === 'Head' ? joints.get(name) : undefined }), null)
+assert.equal(lookup({ getObjectByName: () => undefined }), null)
 
 for (const v of [landscape, portrait]) {
   const { box, seeHead, seeChest } = figure(v)!
