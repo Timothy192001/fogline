@@ -1,3 +1,4 @@
+import type { ZombieStep } from '../zombieSteps.ts'
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
@@ -198,6 +199,21 @@ export function registerBodycamModule(api: FoleyHost): void {
     return found
   }
 
+  // A rig publishes null between contacts. Keep distance-based cues
+  // for unrigged actors and for bodies dragging themselves along the floor.
+  function playFootfall(m: Mouth, root: THREE.Object3D, dt: number) {
+    const step: ZombieStep | null | undefined = root.userData.bodycamStep
+    if (step === undefined || root.userData.bodycamZombie?.down ||
+      !m.bones.has('foot_l') || !m.bones.has('foot_r')) return false
+    if (step && m.mind.alive && dt > 0) {
+      const [name, volume, rate] = THROAT[step.cue]
+      m.bones.get(step.foot)!.getWorldPosition(v)
+      v.y = root.position.y + 0.02
+      playAt(v, name, { volume, rate, echo: 0.5 })
+    }
+    return true
+  }
+
   /** Nearest living body part under the centre of the lens. */
   function struck() {
     camera.updateWorldMatrix(true, false)
@@ -304,7 +320,9 @@ export function registerBodycamModule(api: FoleyHost): void {
         const at = root.position
         const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
         if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+        const tracked = playFootfall(m, root, dt)
         for (const cue of cues) {
+          if (tracked && (cue === 'step' || cue === 'drag' || cue === 'run')) continue
           const [name, volume, rate] = THROAT[cue]
           const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
           // One throat: a new cry cuts off the last, and a head shot ends it mid-cry.
