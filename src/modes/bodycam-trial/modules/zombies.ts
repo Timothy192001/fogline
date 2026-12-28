@@ -6,6 +6,7 @@ import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
+import { zombieStep } from '../zombieSteps.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
@@ -118,7 +119,13 @@ class Actor {
     else if (mind.mode === 'claw') body.play('Zombie_Scratch', 0.14, 1.7)
     else if (mind.mode === 'shamble') body.play('Zombie_Walk_Fwd_Loop', 0.22, Math.max(0.25, mind.speed * 1.05))
     else body.play('Zombie_Idle_Loop', mind.mode === 'stagger' ? 0.08 : 0.25, mind.mode === 'lurk' ? 0.5 : 1.3)
+    const action = body.action(body.current)
+    const before = action?.time ?? 0
     body.update(dt)
+    // Publish a single-frame contact for the optional foley module.
+    this.character.root.userData.bodycamStep = action
+      ? zombieStep(body.current, before, action.time, action.getClip().duration, action.getEffectiveWeight())
+      : undefined
 
     const calm = mind.mode === 'lurk'
     // The neck jerks to a new angle and holds it.
