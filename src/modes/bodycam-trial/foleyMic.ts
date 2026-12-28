@@ -1,0 +1,66 @@
+import { groupLevel, softClip, type MixVolumes } from '../../engine/mix.ts'
+import { hallEcho } from './foley.ts'
+
+/** Loudness of the hall's echo against a sound sent to it at full. */
+const ECHO = 0.55
+const TRIM = 0.6
+/** How hard the muzzle blast hits the clipping stage. */
+const BLAST = 0.55
+
+/** What is worn on the chest is not a studio microphone: a small capsule
+ * behind a grille, with automatic gain that a gunshot slams shut. The room
+ * drops away after each shot, then swells back. */
+export function makeMic(ctx: BaseAudioContext, volumes: MixVolumes) {
+  const chain: AudioNode[] = []
+  const filter = (type: BiquadFilterType, frequency: number, q: number, gain = 0) => {
+    const f = ctx.createBiquadFilter()
+    f.type = type
+    f.frequency.value = frequency
+    f.Q.value = q
+    f.gain.value = gain
+    chain.push(f)
+  }
+  filter('highpass', 95, 0.6)
+  filter('peaking', 2700, 0.8, 4)
+  filter('lowpass', 8200, 0.6)
+  const agc = ctx.createDynamicsCompressor()
+  agc.threshold.value = -26
+  agc.knee.value = 10
+  agc.ratio.value = 5
+  agc.attack.value = 0.004
+  agc.release.value = 0.55
+  const overload = ctx.createWaveShaper()
+  overload.curve = Float32Array.from({ length: 2049 }, (_, i) => softClip(i / 1024 - 1))
+  // Browsers add make-up gain to a compressor. Take most of it back, or the
+  // draught comes up as loud as the footsteps.
+  const trim = ctx.createGain()
+  trim.gain.value = TRIM
+  chain.push(agc, trim, overload)
+  chain.reduce((from, to) => from.connect(to))
+  overload.connect(ctx.destination)
+
+  const echo = ctx.createConvolver()
+  const response = ctx.createBuffer(2, Math.ceil(ctx.sampleRate * 1.7), ctx.sampleRate)
+  for (const side of [0, 1]) response.getChannelData(side).set(hallEcho(ctx.sampleRate, 11 + side))
+  echo.buffer = response
+  const back = ctx.createGain()
+  back.gain.value = ECHO
+  echo.connect(back).connect(chain[0])
+
+  // Each group follows its own slider, both direct and through the echo.
+  const group = (name: 'effects' | 'ambience') => {
+    const dry = ctx.createGain(), wet = ctx.createGain()
+    dry.gain.value = wet.gain.value = groupLevel(volumes, name, false)
+    dry.connect(chain[0])
+    wet.connect(echo)
+    return { dry, wet }
+  }
+  const effects = group('effects')
+  // The gain cannot turn a gunshot down before it has already overloaded the
+  // capsule, so the pistol also goes straight to the clipping stage.
+  const blast = ctx.createGain(), clip = ctx.createGain()
+  clip.gain.value = groupLevel(volumes, 'effects', false) * BLAST
+  blast.connect(effects.dry)
+  blast.connect(clip).connect(overload)
+  return { effects, ambience: group('ambience'), pistol: { dry: blast, wet: effects.wet } }
+}
