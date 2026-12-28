@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, reflector } from './lighting.ts'
+import {
+  FLASHLIGHT, MuzzlePulse, THROW, aimBlend, beamProfile, dustPool, layerDepth, lightingBudget, reflector,
+} from './lighting.ts'
 
 const pulse = new MuzzlePulse()
 assert.equal(pulse.advance(0), 0)
@@ -40,6 +42,22 @@ for (let a = 0; a < 2 * Math.PI; a += Math.PI / 16) {
   assert.ok(at(0.9) < 0.02)
   for (let r = 0; r < 1; r += 0.01) {
     assert.ok(at(r) >= at(r + 0.01) && at(r) <= 1)
+  }
+}
+
+// The hot cone keeps its shape inside a wider, dim skirt with no hard edge.
+assert.ok(THROW > 0.4 && THROW < 0.7)
+assert.equal(beamProfile(0, 0), 1)
+assert.equal(beamProfile(1, 0), 0)
+assert.equal(beamProfile(-1, 1), 0)
+for (let a = 0; a < 2 * Math.PI; a += Math.PI / 16) {
+  const at = (r: number) => beamProfile(r * Math.cos(a), r * Math.sin(a))
+  // Past the reflector: enough to read a doorway by, never a second beam.
+  assert.ok(at(THROW) > 0.015 && at(THROW) < 0.05)
+  assert.ok(at(0.95) < 0.002)
+  for (let r = 0; r < 1; r += 0.01) {
+    assert.ok(at(r) >= at(r + 0.01) && at(r) <= 1)
+    assert.ok(at(r) - at(r + 0.01) < 0.06)
   }
 }
 
