@@ -1,10 +1,10 @@
 import * as THREE from 'three'
 import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
+import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { Partner } from '../partner.ts'
-import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 // The loader shares geometry and texture maps. Only the skeleton and cloned
