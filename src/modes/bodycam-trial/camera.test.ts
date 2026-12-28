@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict'
+import {
+  CHEST_CAMERA as C, advanceCamera, barrelNdc, cameraPose, fireCamera,
+  recoilEnvelope, startCamera, turnSpring, walkBob,
+} from './cameraMotion.ts'
+
+function close(actual: number, expected: number, tolerance = 1e-9) {
+  assert.ok(Math.abs(actual - expected) < tolerance, `${actual} should be within ${tolerance} of ${expected}`)
+}
+
+const idle = { yaw: 0, pitch: 0, stride: 0, speed: 0 }
+const rest = startCamera(idle)
+
+// Two footfalls per left/right cycle. Same vertical arc on opposite sides,
+// passing through the middle twice with opposing vertical slopes vs lateral.
+{
+  const d = C.strideLength, v = C.walkSpeed
+  const at = (fraction: number) => walkBob(fraction * d, v)
+  close(at(0).side, at(0.5).side)
+  close(at(0).up, at(0.5).up)
+  close(at(0.125).side, -at(0.625).side)
+  close(at(0.125).up, at(0.625).up)
+  close(at(0.25).roll, -at(0.75).roll)
+  assert.ok(at(0.25).side > 0.05 && at(0.125).up - at(0.375).up > 0.08)
+  for (const x of Object.values(walkBob(0.4, 0))) close(x, 0)
+  assert.ok(walkBob(d / 4, 0.5).side < at(0.25).side)
+  assert.ok(walkBob(d / 4, 3.6).side > at(0.25).side)
+  assert.ok(walkBob(d / 4, 30).side < 0.09)
+  // Quarter-turn takes the sideways sway onto the world Z axis.
+  const pose = cameraPose(startCamera({ ...idle, speed: v, yaw: Math.PI / 2 }), d / 4, false)
+  close(pose.z, -at(0.25).side)
+  const stopped = advanceCamera(startCamera({ ...idle, speed: v }), idle, 1)
+  close(cameraPose(stopped, d / 4, false).x, 0, 1e-6)
+}
+
+// Exact critical damping for both constant and linearly changing targets.
+{
+  const spring = { target: 0, offset: -1, velocity: 0 }
+  const halfway = turnSpring(spring, 0, 0.05, 20)
+  close(halfway.offset, -2 / Math.E)
+  close(halfway.velocity, 20 / Math.E)
+  assert.deepEqual(turnSpring(spring, 1, 0, 20), spring)
+  const pan = (hz: number) => {
+    let m = rest
+    for (let i = 1; i <= hz; i++) {
+      m = advanceCamera(m, { ...idle, yaw: 2 * i / hz, pitch: -0.5 * i / hz }, 1 / hz)
+    }
+    return m
+  }
+  const slow = pan(30), fast = pan(144)
+  close(slow.yaw.offset, fast.yaw.offset)
+  close(slow.pitch.velocity, fast.pitch.velocity)
+  const pose = cameraPose(slow, 0, false)
+  assert.ok(pose.yaw < 1.94 && pose.yaw > 1.8 && pose.pitch > -0.5)
+  assert.ok(pose.roll > 0.1 && pose.roll < C.maxBank)
+  const turned = { ...idle, yaw: 2, pitch: -0.5 }
+  const settled = cameraPose(advanceCamera(slow, turned, 0.5), 0, false)
+  close(settled.yaw, turned.yaw, 0.0001)
+  close(settled.roll, 0, 0.0001)
+  const flick = cameraPose(advanceCamera(rest, { ...idle, yaw: -3 }, 0.01), 0, false)
+  assert.ok(flick.roll < 0 && flick.yaw <= -3 + C.maxYawLag)
+  const seam = turnSpring({ ...rest.yaw, target: Math.PI - 0.01 }, 0.01 - Math.PI, 0.01, 23)
+  assert.ok(seam.velocity > 0 && seam.offset > -0.02 && seam.offset < 0)
+}
+
+// The first impact punches up, rattles, then leaves only the slower return.
+{
+  close(recoilEnvelope(0).kick, 0)
+  close(recoilEnvelope(C.attack).kick, 1)
+  assert.ok(recoilEnvelope(C.attack).shake > 0.5)
+  assert.ok(recoilEnvelope(C.shakeTime).kick > 0)
+  close(recoilEnvelope(C.shakeTime).shake, 0)
+  assert.deepEqual(recoilEnvelope(C.recovery), { kick: 0, shake: 0 })
+  const shot = fireCamera(rest, 1)
+  const peak = advanceCamera(shot, idle, C.attack)
+  const first = cameraPose(peak, 0, false)
+  assert.ok(first.pitch > 0.065 && first.z > 0)
+  assert.ok(Math.abs(first.roll) > 0.005)
+  assert.ok(first.yaw * cameraPose(advanceCamera(peak, idle, 0.02), 0, false).yaw < 0)
+  close(cameraPose(advanceCamera(shot, idle, 0.075), 0, false).pitch, first.pitch)
+  const second = fireCamera(advanceCamera(peak, idle, 0.15 - C.attack), 2)
+  const burst = advanceCamera(second, idle, C.attack)
+  assert.ok(cameraPose(burst, 0, false).pitch > first.pitch)
+  assert.deepEqual(advanceCamera(burst, idle, 0.4), rest)
+  assert.equal(rest.shots.length, 0)
+}
+
+// Dampen the spring separation, banking, walk and shot without scaling the aim.
+{
+  const input = { yaw: 0.8, pitch: 0.3, speed: 1.85, stride: 0.3 }
+  const m = advanceCamera(rest, input, 0.05)
+  const full = cameraPose(m, input.stride, false), reduced = cameraPose(m, input.stride, true)
+  close(reduced.yaw - input.yaw, (full.yaw - input.yaw) * 0.16)
+  close(reduced.pitch - input.pitch, (full.pitch - input.pitch) * 0.16)
+  close(reduced.roll, full.roll * 0.16)
+  close(reduced.y, full.y * 0.16)
+  const peak = advanceCamera(fireCamera(rest, 1), idle, C.attack)
+  const kick = cameraPose(peak, 0, true)
+  assert.ok(kick.pitch > 0 && kick.pitch < 0.02 && Math.abs(kick.roll) < 0.004)
+}
+
+// The forward projection used by a tracker must undo the sampling warp,
+// including on a portrait display. No black border or stretched edge texels.
+for (const aspect of [0.45, 1, 16 / 9, 2.4]) {
+  for (const x of [-1, -0.75, 0, 0.4, 1]) {
+    for (const y of [-1, 0, 0.6, 1]) {
+      const r2 = ((x * aspect) ** 2 + y * y) / (1 + aspect ** 2)
+      const scale = (1 - C.barrel) / (1 - C.barrel * r2)
+      assert.ok(scale <= 1 && scale > 0)
+      const point = barrelNdc(x * scale, y * scale, aspect)
+      close(point.x, x)
+      close(point.y, y)
+    }
+  }
+  assert.ok(barrelNdc(0.7, 0, aspect).x > barrelNdc(0.7, 0.7, aspect).x)
+}

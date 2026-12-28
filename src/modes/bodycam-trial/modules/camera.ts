@@ -1,0 +1,140 @@
+import * as THREE from 'three'
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
+import { fitFov } from '../../../engine/orient.ts'
+import {
+  CHEST_CAMERA, advanceCamera, cameraPose, fireCamera, startCamera, type CameraInput,
+} from '../cameraMotion.ts'
+
+// Structural subset of BodycamAPI. No runtime dependency on the registry or
+// on a particular world renderer. The host supplies the chest height in metres.
+interface CameraState {
+  player: CameraInput & { position: THREE.Vector3; height: number }
+  weapon: { shots: number }
+}
+
+interface CameraHost {
+  renderer: THREE.WebGLRenderer
+  camera: THREE.PerspectiveCamera
+  state: CameraState
+  reducedMotion: boolean
+  register(hooks: {
+    order: number
+    onInit(): void
+    onResize(): void
+    onUpdate(dt: number, state: CameraState): void
+    onShot(state: CameraState): void
+    onAfterRender(): void
+    dispose(): void
+  }): void
+}
+
+// Run after either the host's direct draw or the postfx module's final
+// composite. Copy on the GPU and sample display values verbatim, without
+// reapplying exposure, tone mapping or the sRGB transfer function.
+class ChestLens {
+  private readonly size = new THREE.Vector2()
+  private readonly source = { value: null as THREE.FramebufferTexture | null }
+  private readonly material = new THREE.ShaderMaterial({
+    name: 'ChestLens',
+    depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
+    uniforms: {
+      frame: this.source, size: { value: this.size }, barrel: { value: CHEST_CAMERA.barrel },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform sampler2D frame;
+      uniform vec2 size;
+      uniform float barrel;
+      void main() {
+        vec2 p = 2.0 * vUv - 1.0;
+        // Measure radius in pixels. Normalising by the half-diagonal
+        // pins the corners and keeps every sample inside the source.
+        vec2 ray = p * size;
+        float r2 = dot(ray, ray) / dot(size, size);
+        float scale = (1.0 - barrel) / (1.0 - barrel * r2);
+        gl_FragColor = texture2D(frame, 0.5 + 0.5 * p * scale);
+      }
+    `,
+  })
+  private readonly quad = new FullScreenQuad(this.material)
+
+  draw(renderer: THREE.WebGLRenderer): void {
+    const { x: w, y: h } = renderer.getDrawingBufferSize(this.size)
+    if (w < 1 || h < 1) return
+    let texture = this.source.value
+    if (!texture || texture.image.width !== w || texture.image.height !== h) {
+      texture?.dispose()
+      texture = new THREE.FramebufferTexture(w, h)
+      texture.minFilter = texture.magFilter = THREE.LinearFilter
+      this.source.value = texture
+    }
+    const target = renderer.getRenderTarget()
+    const face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel()
+    const autoClear = renderer.autoClear
+    try {
+      if (target) renderer.setRenderTarget(null)
+      renderer.copyFramebufferToTexture(texture)
+      renderer.autoClear = false
+      this.quad.render(renderer)
+    } finally {
+      renderer.autoClear = autoClear
+      if (target) renderer.setRenderTarget(target, face, mip)
+    }
+  }
+
+  dispose(): void {
+    this.source.value?.dispose()
+    this.source.value = null
+    this.material.dispose()
+    this.quad.dispose()
+  }
+}
+
+export function registerBodycamModule(api: CameraHost): void {
+  const { camera } = api
+  const originalFov = camera.fov
+  const lens = new ChestLens()
+  let motion = startCamera(api.state.player)
+
+  function setFov() {
+    camera.fov = fitFov(CHEST_CAMERA.fov, camera.aspect)
+    camera.updateProjectionMatrix()
+  }
+
+  api.register({
+    order: -100, // followers (light, weapon and tracking) see the final pose
+    onInit() {
+      motion = startCamera(api.state.player)
+      setFov()
+    },
+    onResize: setFov,
+    onShot({ weapon }) {
+      motion = fireCamera(motion, weapon.shots)
+    },
+    onUpdate(dt, { player }) {
+      motion = advanceCamera(motion, player, dt)
+      const pose = cameraPose(motion, player.stride, api.reducedMotion)
+      camera.position.set(player.position.x + pose.x, player.position.y + player.height + pose.y, player.position.z + pose.z)
+      camera.rotation.set(pose.pitch, pose.yaw, pose.roll, 'YXZ')
+      camera.updateMatrixWorld()
+    },
+    onAfterRender: () => lens.draw(api.renderer),
+    dispose() {
+      lens.dispose()
+      const { player } = api.state
+      camera.position.copy(player.position)
+      camera.position.y += player.height
+      camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ')
+      camera.updateMatrixWorld()
+      camera.fov = originalFov
+      camera.updateProjectionMatrix()
+    },
+  })
+}
