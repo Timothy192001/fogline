@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { FOOTPRINT } from './asylum.ts'
-import { Partner } from './partner.ts'
+import { Partner, partnerHaze } from './partner.ts'
 
 const atRest = () => ({ position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, yaw: 0 })
 function contact(z: number) { return { alive: true, root: { visible: true, position: { x: 0, y: 0, z } } } }
@@ -66,5 +66,21 @@ for (const hz of [15, 30, 60, 120]) {
     assert.ok(Math.hypot(mate.x - x, mate.z - z) <= 4.151 / hz)
     assert.ok(Math.abs(mate.aim - aim) <= 6.201 / hz)
     assert.ok(Math.hypot(mate.x - before.x, mate.z - before.z) > 0.6)
+  }
+}
+
+// A cross-hall view must never see gaps between samples. Each centre sits
+// inside the preceding disc even at low quality, with the same total weight.
+for (const quality of ['low', 'auto', 'medium', 'high']) {
+  const { discs, step } = partnerHaze(0.31, 11, quality)
+  assert.ok(discs.length <= 28)
+  assert.ok(discs[0].z < 0.17 && discs.at(-1)!.z > 9)
+  assert.ok(Math.abs(step * discs.length - Math.log(11 / 0.14)) < 1e-10)
+  for (const [i, { z, radius }] of discs.entries()) {
+    assert.ok(z > 0 && z < 11 && Math.abs(Math.atan(radius / z) - 0.31) < 1e-10)
+    if (i) {
+      const prev = discs[i - 1]
+      assert.ok(z > prev.z && z < prev.z + prev.radius)
+    }
   }
 }

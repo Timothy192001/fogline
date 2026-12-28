@@ -128,3 +128,18 @@ export class Partner {
     return true
   }
 }
+
+/** Place overlapping discs down the torch's local +Z axis. Geometric spacing
+ * keeps the overlap constant as the cone widens. Weight by the log interval
+ * so changing the sample budget doesn't change the total scattered light. */
+export function partnerHaze(angle: number, range: number, quality: string) {
+  const count = quality === 'low' ? 20 : 28
+  const start = 0.14
+  const step = Math.log(range / start) / count
+  const slope = Math.tan(angle)
+  const discs = Array.from({ length: count }, (_, i) => {
+    const z = start * Math.exp(step * (i + 0.5))
+    return { z, radius: z * slope }
+  })
+  return { discs, step, slope }
+}
