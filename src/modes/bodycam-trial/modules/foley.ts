@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
+import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import {
   bootStep, drip, footfalls, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
@@ -15,6 +16,7 @@ interface FoleyState {
 }
 
 interface FoleyHost {
+  scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   settings: MixVolumes & { quality: string }
   state: FoleyState
@@ -219,6 +221,20 @@ export function registerBodycamModule(api: FoleyHost): void {
     return best
   }
 
+  // Trace only a missed shot, using the same pre-recoil aim as struck().
+  // Only the active corridor can answer, never a hand, actor or light cone.
+  function hitHall(firedAt: number) {
+    if (!ctx || !awake || sounding >= MAX_SOUNDS) return
+    const hall = api.scene.children.find(o => o.visible && o.name === 'Asylum corridor')
+      ?? api.scene.children.find(o => o.visible && o.name === 'Trial corridor')
+    if (!hall) return
+    const ray = new THREE.Raycaster(camera.getWorldPosition(v), camera.getWorldDirection(w))
+    const hit = ray.intersectObjects(hall.children, false)[0]
+    if (!hit) return
+    const { sound, volume, delay } = surfaceStrike(hit.object.name, hit.distance)
+    playAt(hit.point, sound, { delay: Math.max(0, firedAt + delay - ctx.currentTime), volume, echo: 0.65 })
+  }
+
   function listen() {
     const l = ctx!.listener
     camera.getWorldPosition(v)
@@ -242,6 +258,9 @@ export function registerBodycamModule(api: FoleyHost): void {
       mic = makeMic(ctx, settings)
       // load() replaces this bank only when at least one MP3 decodes.
       define('pistol', 2, pistolBurst)
+      for (const material of Object.keys(STRIKES) as (keyof typeof STRIKES)[]) {
+        define(material, 3, (sr, seed) => strikeSound(sr, seed, material))
+      }
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
@@ -261,13 +280,14 @@ export function registerBodycamModule(api: FoleyHost): void {
       yaw = state.player.yaw
     },
     onShot() {
+      const firedAt = ctx!.currentTime
       play('pistol', { volume: SHOT, echo: 0.6, out: mic.pistol })
       // The case leaves to the right and rings on the tiles a moment later.
       camera.getWorldDirection(w)
       const { x, y, z } = state.player.position
       playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.55, rate: 1.1, echo: 0.7, delay: 0.38 + 0.16 * Math.random() })
       const hit = struck()
-      if (!hit) return
+      if (!hit) return hitHall(firedAt)
       hit.mouth.mind.hit = hit.part
       play('flesh', { volume: hit.part === 'head' ? 1.1 : 0.8, rate: hit.part === 'head' ? 1.1 : 0.9, delay: 0.03, out: hit.mouth.out })
     },

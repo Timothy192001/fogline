@@ -122,7 +122,7 @@ export function rayNear(from: Vec, way: Vec, a: Vec, b: Vec, radius: number): nu
 
 const seconds = (sr: number, t: number) => new Float32Array(Math.ceil(sr * t))
 
-function level(d: Float32Array, peak: number) {
+export function level(d: Float32Array, peak: number) {
   let most = 0
   for (const v of d) most = Math.max(most, Math.abs(v))
   if (most > 0) for (let i = 0; i < d.length; i++) d[i] *= peak / most
@@ -133,7 +133,7 @@ function level(d: Float32Array, peak: number) {
 }
 
 /** Noise between two corner frequencies (one pole each side). */
-function band(random: Random, sr: number, low: number, high: number) {
+export function band(random: Random, sr: number, low: number, high: number) {
   const a = 1 - Math.exp(-2 * Math.PI * high / sr), b = 1 - Math.exp(-2 * Math.PI * low / sr)
   let y = 0, base = 0
   return () => {
