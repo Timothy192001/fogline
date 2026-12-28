@@ -72,7 +72,7 @@ export interface Scene<T> {
 /** Turns what can be seen into calls. Nothing behind the player is ever
  * mentioned: that warning is the partner's to give. */
 export function makeSpotter<T>() {
-  const known = new Map<T, { range: number; seen: boolean }>()
+  const known = new Map<T, { x: number; z: number; seen: boolean }>()
   let armed = true
   return (scene: Scene<T>, dt: number): { cues: Callout[]; calm: boolean } => {
     const { player: p, contacts, ammo, reloading } = scene
@@ -88,13 +88,15 @@ export function makeSpotter<T>() {
       const dx = x - p.x, dz = z - p.z, range = Math.hypot(dx, dz)
       const facing = (dx * p.fx + dz * p.fz) / Math.max(range, 1e-4)
       const seen = facing > 0.92 && range < 9
-      const closing = last && dt > 0 ? (last.range - range) / dt : 0
+      // Project only the zombie's movement toward the player. A change in
+      // range alone also counts the player's own sprint or retreat.
+      const approach = last && dt > 0 && range > 0
+        ? ((last.x - x) * dx + (last.z - z) * dz) / (range * dt) : 0
       nearest = Math.min(nearest, range)
       if (range < 1.3 && facing > 0) cues.push('close')
-      // Faster than any shamble, even with the player walking to meet it.
-      else if (seen && last?.seen && closing > 2.9 && range > 1.8) cues.push('running')
+      else if (seen && last?.seen && approach > 2.9 && range > 1.8) cues.push('running')
       else if (seen && !last?.seen && scene.time > PACE.opening) cues.push('ahead')
-      known.set(id, { range, seen: seen || !!last?.seen })
+      known.set(id, { x, z, seen: seen || !!last?.seen })
     }
     if (ammo > 0) armed = true
     if (reloading) {
