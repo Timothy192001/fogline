@@ -222,6 +222,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
         <button data-a="settings">Settings</button>
         <button data-a="credits">Credits</button>
         ${o.onMode ? `<button data-a="mode-blight" class="mode-card blight"><b>Blighthold</b><span>Hold Thornwick through the plague night</span></button>` : ''}
+        ${o.onMode ? `<button data-a="mode-bodycam-trial" class="mode-card bodycam-trial"><b>Bodycam Trial</b><span>Explore a dark asylum through a body camera</span></button>` : ''}
         ${o.onMode ? (o.genreCards ?? []).map((c) => `<button data-a="mode-genre" data-id="${c.id}" class="mode-card genre"><b>${c.title}</b><span>${c.blurb}${c.early ? ' (early)' : ''}</span></button>`).join('') : ''}
       </div>
       <div class="page mode" hidden>
@@ -278,6 +279,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
     if (a === 'how' || a === 'settings' || a === 'credits' || a === 'records') show(a)
     if (a === 'back') show(null)
     if (a === 'mode-blight') o.onMode?.('blight') // Blighthold: other game modes (one line)
+    if (a === 'mode-bodycam-trial') o.onMode?.('bodycam-trial')
     if (a === 'mode-genre') o.onMode?.((e.target as HTMLElement).closest<HTMLElement>('[data-id]')!.dataset.id!) // genre plan A1
     if (a === 'tips-again') { o.onTipsAgain?.(); const b = el.querySelector<HTMLButtonElement>('[data-a=tips-again]')!; b.textContent = 'Done: you will see them next game'; b.disabled = true }
   })
