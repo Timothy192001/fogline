@@ -115,6 +115,33 @@ const woodSurface = /* glsl */ `
   float rough = mix(0.44, 0.85, worn);
 `
 
+// Compress only the hotspot reflected by the ward. A rising threshold leaves
+// the beam unchanged down the hall. The ratio preserves hue, and applying it
+// before the cookie and shadow map keeps their full contrast. Point lights
+// (including muzzle flash) and the renderer's exposure are untouched.
+function meterBeam(source: string) {
+  return source
+    .replace('#include <lights_pars_begin>', /* glsl */ `
+      #include <lights_pars_begin>
+      #if NUM_SPOT_LIGHTS > 0
+        void wardSpot(const in SpotLight lamp, const in vec3 p, out IncidentLight light) {
+          getSpotLightInfo(lamp, p, light);
+          vec3 delta = lamp.position - p;
+          float knee = 3.0 + 0.7 * dot(delta, delta);
+          float peak = max3(light.color);
+          // Unit slope at the knee, smoothly approaching knee + 3.
+          float excess = max(peak - knee, 0.0);
+          light.color *= (knee + 3.0 * excess / (3.0 + excess)) / max(knee, peak);
+        }
+      #endif
+    `)
+    .replace('#include <lights_fragment_begin>', /* glsl */ `
+      #define getSpotLightInfo wardSpot
+      #include <lights_fragment_begin>
+      #undef getSpotLightInfo
+    `)
+}
+
 function surface(name: string, maps: { map: THREE.Texture; normalMap: THREE.Texture }, noise: THREE.Texture,
   functions: string, body: string, options: { normal: number; overhead?: boolean }) {
   const material = new THREE.MeshStandardMaterial({
@@ -127,7 +154,7 @@ function surface(name: string, maps: { map: THREE.Texture; normalMap: THREE.Text
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vMetres;')
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvMetres = uv;')
-    shader.fragmentShader = shader.fragmentShader
+    shader.fragmentShader = meterBeam(shader.fragmentShader)
       .replace('#include <common>', `#include <common>\n${helpers}${functions}`)
       .replace('#include <map_fragment>', body)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = rough;')
@@ -140,14 +167,17 @@ function surface(name: string, maps: { map: THREE.Texture; normalMap: THREE.Text
   return material
 }
 
-/** Colours are linear reflectance and deliberately dark: the body light is
- * strong enough to blow out anything paler at arm's length. */
+/** Colours are linear reflectance. */
 export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<Surface, THREE.Material> {
   const scan = { map: maps.plaster, normalMap: maps.plasterNormal }
   const timber = { map: maps.timber, normalMap: maps.timberNormal }
-  const plain = (r: number, g: number, b: number, roughness: number, metalness = 0) => new THREE.MeshStandardMaterial({
-    color: new THREE.Color().setRGB(r, g, b), roughness, metalness, vertexColors: true,
-  })
+  const plain = (r: number, g: number, b: number, roughness: number, metalness = 0) => {
+    const material = new THREE.MeshStandardMaterial({
+      color: new THREE.Color().setRGB(r, g, b), roughness, metalness, vertexColors: true,
+    })
+    material.onBeforeCompile = shader => { shader.fragmentShader = meterBeam(shader.fragmentShader) }
+    return material
+  }
   return {
     wall: surface('wall', scan, noise, plaster, plasterSurface, { normal: 0.9 }),
     ceiling: surface('ceiling', scan, noise, plaster, plasterSurface, { normal: 0.9, overhead: true }),
