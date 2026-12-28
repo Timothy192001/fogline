@@ -4,6 +4,7 @@ import { loadCharacter, setDetail, type Character } from '../../../engine/charac
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { Partner } from '../partner.ts'
+import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 // The loader shares geometry and texture maps. Only the skeleton and cloned
@@ -16,6 +17,15 @@ function release(c: Character) {
     ;(mesh.material as THREE.Material).dispose()
   }
   for (const skeleton of skeletons) skeleton.dispose()
+}
+
+/** The materials are this copy's own, so nobody else's soldiers change. */
+function dress(c: Character) {
+  for (const mesh of [...c.detail.high, ...c.detail.low, ...c.detail.far]) {
+    const material = mesh.material as THREE.MeshStandardMaterial
+    const tint = dutyTint(mesh.name, material.name)
+    if (tint) material.color.setRGB(...tint)
+  }
 }
 
 function join(api: BodycamAPI, c: Character) {
@@ -106,9 +116,10 @@ export function registerBodycamModule(api: BodycamAPI) {
   let partner: ReturnType<typeof join> | undefined
   async function load() {
     const low = api.settings.quality === 'low'
-    const c = await loadCharacter(import.meta.env.BASE_URL + 'eras/modern/models/mod_rb_surv_man.json', { lod: low })
+    const c = await loadCharacter(import.meta.env.BASE_URL + PARTNER_MODEL, { lod: low })
     await c.detail.loaded
     if (gone || !c.bones.has('hand_r') || !c.bones.has('upperarm_r')) return release(c)
+    dress(c)
     if (low) setDetail(c, 'low')
     partner = join(api, c)
   }
