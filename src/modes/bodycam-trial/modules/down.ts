@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { DOWN, FLOOR, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from '../down.ts'
+import { DOWN, FLOOR, collapse, createFallHands, dark, holdsVest, landing, makeWearer, maul, refuge } from '../down.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 const radio = (text: string) => window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text } }))
@@ -25,9 +25,7 @@ export function registerBodycamModule(api: BodycamAPI): void {
   }
 
   function touching() {
-    const p = player.position
-    return state.zombies.filter(({ alive, root }) => alive && root.visible &&
-      Math.hypot(root.position.x - p.x, root.position.z - p.z) < WEARER.touch)
+    return state.zombies.filter(z => holdsVest(player.position, z))
   }
 
   function fall(hands: ReturnType<typeof touching>) {

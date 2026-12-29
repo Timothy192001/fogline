@@ -1,11 +1,12 @@
 // What a mauling does to the wearer, and how the camera goes down with them.
 // Metres, seconds, radians. No three import, so node can test it.
+import type { Mode } from './zombieBrain.ts'
 import { FOOTPRINT } from './asylum.ts'
 import { PISTOL_ROOT, SINGLE_PISTOL_ORDER, VIEWMODEL_ROOT } from './modules/singlePistol.ts'
 
 export const WEARER = {
-  touch: 1.1, // a zombie nearer than this has its hands on the vest
-  grip: 0.5, // and needs this long to get hold
+  touch: 1.1, // maximum distance to keep a grip on the vest
+  grip: 0.5, // seconds to secure a grip
   lasts: 3.6, // seconds one zombie then takes to bring the wearer down
   crowd: 0.6, // what each extra one adds to the first
   shaken: 2.5, // seconds clear before the wearer starts to recover
@@ -34,6 +35,18 @@ const ease = (t: number, a: number, b: number) => {
 }
 
 interface Point { x: number; z: number }
+
+interface Attacker {
+  alive: boolean
+  readonly mode: Mode
+  root: { visible: boolean; position: Point }
+}
+
+/** A flinch breaks the hold even if the shot barely moves the attacker. */
+export function holdsVest(player: Point, { alive, mode, root }: Attacker) {
+  return alive && mode === 'claw' && root.visible &&
+    Math.hypot(root.position.x - player.x, root.position.z - player.z) < WEARER.touch
+}
 
 export interface Wearer {
   /** 0 is steady. At 1 they go down. */
