@@ -21,6 +21,25 @@ export const PACE = {
   opening: 5, // the HUD's own radio check, and its first contact call
 } as const
 
+interface Report {
+  cues: Callout[]
+  calm: boolean
+  front: boolean
+  empty: boolean
+}
+
+// Contact and empty-magazine calls are raised only once. A kill is a
+// completed event. Other warnings must still be coming from the spotter.
+function relevant(cue: Callout, report: Report) {
+  switch (cue) {
+    case 'ahead': return report.front
+    case 'dry': return report.empty
+    case 'down': return true
+    case 'quiet': return report.calm
+    default: return report.cues.includes(cue)
+  }
+}
+
 export function makeVoice(random: () => number = Math.random) {
   const said = new Map<Callout, { at: number; pick: number }>()
   let time = 0, spoke = 0, rank = -1
@@ -46,6 +65,12 @@ export function makeVoice(random: () => number = Math.random) {
 
   return {
     say,
+    // Retire an obsolete warning before comparing priorities, or it can
+    // still block the lower-ranked confirmation that the zombie is down.
+    listen(report: Report | null) {
+      if (next && (!report || !relevant(next.cue, report))) next = undefined
+      report?.cues.forEach(say)
+    },
     /** Returns a line on the frame it is spoken. `calm` if nothing is about. */
     step(dt: number, calm: boolean): string | undefined {
       time += dt
@@ -74,10 +99,10 @@ export interface Scene<T> {
 export function makeSpotter<T>() {
   const known = new Map<T, { x: number; z: number; seen: boolean }>()
   let armed = true
-  return (scene: Scene<T>, dt: number): { cues: Callout[]; calm: boolean } => {
+  return (scene: Scene<T>, dt: number): Report => {
     const { player: p, contacts, ammo, reloading } = scene
     const cues: Callout[] = []
-    let nearest = Infinity
+    let nearest = Infinity, front = false
     for (const { id, alive, x, z } of contacts) {
       const last = known.get(id)
       if (!alive) {
@@ -88,6 +113,7 @@ export function makeSpotter<T>() {
       const dx = x - p.x, dz = z - p.z, range = Math.hypot(dx, dz)
       const facing = (dx * p.fx + dz * p.fz) / Math.max(range, 1e-4)
       const seen = facing > 0.92 && range < 9
+      if (seen) front = true
       // Project only the zombie's movement toward the player. A change in
       // range alone also counts the player's own sprint or retreat.
       const approach = last && dt > 0 && range > 0
@@ -105,6 +131,24 @@ export function makeSpotter<T>() {
       armed = false
       cues.push('dry')
     }
-    return { cues, calm: nearest === Infinity && scene.time > PACE.opening }
+    return { cues, front, empty: ammo <= 0 && !reloading, calm: nearest === Infinity && scene.time > PACE.opening }
+  }
+}
+
+/** No observations during a knockdown. Keep spoken-line cooldowns, but
+ * don't infer kills or charges across the gap in observations. */
+export function makeRadio<T>(random: () => number = Math.random) {
+  const voice = makeVoice(random)
+  let spot: ReturnType<typeof makeSpotter<T>> | undefined
+  return (scene: Scene<T> | null, dt: number) => {
+    if (!scene) {
+      spot = undefined
+      voice.listen(null)
+      return
+    }
+    spot ??= makeSpotter<T>()
+    const report = spot(scene, dt)
+    voice.listen(report)
+    return voice.step(dt, report.calm)
   }
 }

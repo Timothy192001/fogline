@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { CALLS, PACE, makeSpotter, makeVoice, type Callout, type Contact, type Scene } from './callouts.ts'
+import { CALLS, PACE, makeRadio, makeSpotter, makeVoice, type Callout, type Contact, type Scene } from './callouts.ts'
 
 const words = (cue: Callout) => CALLS[cue].lines
 function talk(voice: ReturnType<typeof makeVoice>, seconds: number, calm = false, dt = 1 / 60) {
@@ -47,8 +47,8 @@ const scene = (contacts: Contact<string>[], o: Partial<Scene<string>> = {}): Sce
 const dt = 1 / 60
 {
   const spot = makeSpotter<string>()
-  assert.deepEqual(spot(scene([]), dt), { cues: [], calm: true })
-  assert.deepEqual(spot(scene([zombie(4)]), dt), { cues: [], calm: false }, 'nothing said about what is behind')
+  assert.deepEqual(spot(scene([]), dt), { cues: [], calm: true, front: false, empty: false })
+  assert.deepEqual(spot(scene([zombie(4)]), dt), { cues: [], calm: false, front: false, empty: false }, 'nothing said about what is behind')
   assert.deepEqual(spot(scene([zombie(1)]), dt).cues, [])
   assert.deepEqual(spot(scene([zombie(-20)]), dt).cues, [])
   assert.deepEqual(spot(scene([zombie(-6)]), dt).cues, ['ahead'])
@@ -57,7 +57,7 @@ const dt = 1 / 60
   assert.deepEqual(spot(scene([zombie(-6 + 2.6 * dt)]), dt).cues, [])
   assert.deepEqual(spot(scene([zombie(-6 + 6.2 * dt)]), dt).cues, ['running'])
   assert.deepEqual(spot(scene([zombie(-1)]), dt).cues, ['close'])
-  assert.deepEqual(spot(scene([zombie(-1, { alive: false })]), dt), { cues: ['down'], calm: true })
+  assert.deepEqual(spot(scene([zombie(-1, { alive: false })]), dt), { cues: ['down'], calm: true, front: false, empty: false })
   assert.deepEqual(spot(scene([zombie(-1, { alive: false })]), dt).cues, [], 'and once dead')
 }
 // Moving the player must neither invent nor hide a charge. Compare straight
@@ -100,5 +100,46 @@ for (const dt of [1 / 120, 1 / 30, 0.075]) {
   assert.deepEqual(spot(scene([zombie(3)], { ammo: 0, reloading: true }), dt).cues, ['hurry'])
   spot(scene([]), dt)
   assert.deepEqual(spot(scene([], { ammo: 0 }), dt).cues, ['dry'])
+}
+
+// A charge occupies the radio while the fight changes. Check what actually
+// airs once the gap elapses, including the trial's longest frame.
+for (const dt of [1 / 120, 1 / 30, 0.075]) {
+  function afterCharge(queued: Scene<string>, current: Scene<string>, knockedDown = false) {
+    const radio = makeRadio<string>(() => 0)
+    radio(scene([zombie(-3)], { time: 1 }), dt)
+    assert.equal(radio(scene([zombie(-3 + 3.6 * dt)]), dt), words('running')[0])
+    assert.equal(radio(queued, dt), undefined)
+    if (knockedDown) radio(null, dt)
+    const heard: string[] = []
+    for (let t = 0; t < PACE.stale; t += dt) {
+      const line = radio(current, dt)
+      if (line) heard.push(line)
+    }
+    return heard
+  }
+  const close = scene([zombie(-1)])
+  const dead = scene([zombie(-1, { alive: false })])
+  assert.deepEqual(afterCharge(close, dead), [words('down')[0]])
+  assert.deepEqual(afterCharge(close, close), [words('close')[0]])
+  const second = zombie(-1, { id: 'b' })
+  assert.deepEqual(afterCharge(close, scene([...dead.contacts, second])), [words('close')[0]])
+  assert.deepEqual(afterCharge(close, dead, true), [])
+  assert.deepEqual(afterCharge(dead, dead, true), [])
+  const radio = makeRadio<string>(() => 0)
+  assert.equal(radio(close, dt), words('close')[0])
+  radio(scene([zombie(-4)]), dt)
+  radio(scene([zombie(-4 + 3.6 * dt)]), dt)
+  for (let t = 0; t < PACE.stale; t += dt) {
+    assert.equal(radio(scene([zombie(-4)]), dt), undefined, 'the charge stopped')
+  }
+  const dry = scene([], { ammo: 0 })
+  const loading = scene([zombie(-4)], { ammo: 0, reloading: true })
+  assert.deepEqual(afterCharge(dry, dry), [words('dry')[0]])
+  assert.deepEqual(afterCharge(dry, scene([], { ammo: 0, reloading: true })), [])
+  assert.deepEqual(afterCharge(loading, scene([zombie(-4)])), [])
+  const front = scene([zombie(-6, { id: 'b' })])
+  assert.deepEqual(afterCharge(front, front), [words('ahead')[0]])
+  assert.deepEqual(afterCharge(front, scene([zombie(6, { id: 'b' })])), [])
 }
 console.log('bodycam trial callouts tests passed')
