@@ -127,7 +127,7 @@ export function registerBodycamModule({ camera, settings, state, register }: Bod
       let struck: Patient | undefined, nearest = Infinity
       for (const entry of state.zombies) {
         const patient = ward.get(entry)
-        if (!patient || !entry.alive) continue
+        if (!patient || !entry.root.visible) continue
         entry.root.updateWorldMatrix(true, true)
         const hit = firstHit(start, line, capsules(patient))
         if (!hit || hit.distance >= nearest) continue

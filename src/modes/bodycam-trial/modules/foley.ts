@@ -220,14 +220,14 @@ export function registerBodycamModule(api: FoleyHost): void {
     return found
   }
 
-  /** Nearest living body part under the centre of the lens. */
+  /** Nearest body part under the centre of the lens, standing or fallen. */
   function struck() {
     camera.updateWorldMatrix(true, false)
     const from = camera.getWorldPosition(v).toArray() as unknown as Vec
     const way = camera.getWorldDirection(v).toArray() as unknown as Vec
     let best: { mouth: Mouth; part: 'head' | 'body'; distance: number } | undefined
-    for (const m of mouths.values()) {
-      if (!m.mind.alive) continue // still true for one this shot has just killed
+    for (const [{ root }, m] of mouths) {
+      if (!root.visible) continue
       for (const [a, b, radius, part] of BODY) {
         const start = m.bones.get(a), end = m.bones.get(b)
         if (!start || !end) continue
@@ -330,7 +330,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.55, rate: 1.1, echo: 0.7, delay: THREE.MathUtils.lerp(...BRASS.lands, Math.random()) })
       const hit = struck()
       if (!hit) return hitHall(firedAt)
-      hit.mouth.mind.hit = hit.part
+      // Only the living cry out. `alive` is still true for one this shot has just killed.
+      if (hit.mouth.mind.alive) hit.mouth.mind.hit = hit.part
       play('flesh', { volume: hit.part === 'head' ? 1.1 : 0.8, rate: hit.part === 'head' ? 1.1 : 0.9, delay: 0.03, out: hit.mouth.out })
     },
     onReload({ weapon }) {
