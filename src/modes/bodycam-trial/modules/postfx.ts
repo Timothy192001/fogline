@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { BODYCAM_POSTFX, bloomHeight } from '../postfx.ts'
+import { BODYCAM_POSTFX, bloomHeight, edgeSamples } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
 const vertexShader = /* glsl */ `
@@ -123,10 +123,11 @@ export class BodycamPostFX {
   private readonly extract: THREE.ShaderMaterial
   private readonly blur: THREE.ShaderMaterial
   private readonly finish: THREE.ShaderMaterial
+  private readonly samples: (pixels: number) => number
   private readonly quad = new FullScreenQuad()
   private frame = 0
 
-  constructor(renderer: THREE.WebGLRenderer) {
+  constructor(renderer: THREE.WebGLRenderer, quality = 'auto') {
     this.renderer = renderer
     // sRGB8 fallback keeps codes available for the very low end on devices
     // without renderable half floats. Texture reads still return linear light.
@@ -155,6 +156,10 @@ export class BodycamPostFX {
       exposure: { value: 0 }, highlightGain: { value: 0 }, saturation: { value: 0 },
       bloom: { value: 0 }, grain: { value: 0 }, frame: { value: 0 },
     })
+    // Ask about the exact format. Float targets may offer fewer than MAX_SAMPLES.
+    const gl = renderer.getContext() as WebGL2RenderingContext
+    const counts: Int32Array | null = gl.getInternalformatParameter(gl.RENDERBUFFER, hdr ? gl.RGBA16F : gl.SRGB8_ALPHA8, gl.SAMPLES)
+    this.samples = pixels => edgeSamples(quality, Math.max(0, ...(counts ?? [])), pixels)
   }
 
   private pass(shader: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) {
@@ -194,6 +199,7 @@ export class BodycamPostFX {
     const r = this.renderer
     const { x: width, y: height } = r.getDrawingBufferSize(this.size)
     if (width < 1 || height < 1) return
+    this.sceneTarget.samples = this.samples(width * height) // taken up when the size changes
     this.sceneTarget.setSize(width, height)
     const previous = r.getRenderTarget()
     const face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel()
@@ -238,11 +244,12 @@ interface PostFXHost {
   renderer: THREE.WebGLRenderer
   scene: THREE.Scene
   camera: THREE.Camera
+  settings: { quality: string }
   register(hooks: { onRender(): void; dispose(): void }): void
 }
 
 export function registerBodycamModule(api: PostFXHost): void {
-  const fx = new BodycamPostFX(api.renderer)
+  const fx = new BodycamPostFX(api.renderer, api.settings.quality)
   api.register({
     onRender: () => fx.draw(api.scene, api.camera),
     dispose: () => fx.dispose(),
