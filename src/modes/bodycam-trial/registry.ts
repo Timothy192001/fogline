@@ -22,6 +22,8 @@ export interface BodycamState {
     speed: number
     stride: number
     height: number
+    /** Off their feet. The host holds movement, trigger and reload. */
+    down: boolean
   }
   camera: THREE.PerspectiveCamera
   /** The host handles trigger, magazine and reload timing. Durations are seconds. */
@@ -35,6 +37,8 @@ export interface BodycamState {
   }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
+  /** The recording has cut out. Nothing drawn from the picture should show. */
+  dark: boolean
 }
 
 export interface BodycamContext extends BodycamCtx {

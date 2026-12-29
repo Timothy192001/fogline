@@ -8,7 +8,7 @@ interface HudHost {
   ui: HTMLElement
   scene: Scene
   camera: PerspectiveCamera
-  state: { time: number; zombies: { root: Object3D; alive: boolean }[] }
+  state: { time: number; zombies: { root: Object3D; alive: boolean }[]; dark?: boolean }
   settings: { stickRight: boolean }
   register(hooks: {
     order: number
@@ -221,7 +221,7 @@ export function registerBodycamModule(host: HudHost): void {
     },
     onAfterRender() {
       const now = state.time
-      const box = tracker(width, height, now - lastTime)
+      const box = state.dark ? null : tracker(width, height, now - lastTime)
       lastTime = now
       frame.hidden = !box
       if (box) {

@@ -270,6 +270,11 @@ export function registerBodycamModule(api: FoleyHost): void {
       const { signal } = off
       ctx = new AudioContext({ latencyHint: 'interactive' })
       mic = makeMic(ctx, settings)
+      // The wearer hits the tiles with the microphone still clipped on.
+      window.addEventListener('bodycam:grounded', () => {
+        play('bodyfall', { volume: 1.2, rate: 0.85, echo: 0.3 })
+        play('rustle', { volume: 1, rate: 0.75, echo: 0.03 })
+      }, { signal })
       // load() replaces this bank only when at least one MP3 decodes.
       define('pistol', 2, pistolBurst)
       define('boot', 8, bootStep)
