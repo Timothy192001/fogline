@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { fitFov } from '../../../engine/orient.ts'
+import { chestLenses, lensProjection, lensWeights } from '../lensProjection.ts'
 import { makeHarness } from '../harness.ts'
 import {
   CHEST_CAMERA, advanceCamera, cameraPose, fireCamera, startCamera, strikeCamera, type CameraInput,
@@ -29,18 +30,17 @@ interface CameraHost {
   }): void
 }
 
-// Run after either the host's direct draw or the postfx module's final
-// composite. Copy on the GPU and sample display values verbatim, without
-// reapplying exposure, tone mapping or the sRGB transfer function.
+// Fallback for a direct draw when postfx is skipped or has failed.
 class ChestLens {
-  readonly barrel = { value: 0 }
+  barrel = 0
+  applied = false
   private readonly size = new THREE.Vector2()
   private readonly source = { value: null as THREE.FramebufferTexture | null }
   private readonly material = new THREE.ShaderMaterial({
     name: 'ChestLens',
     depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
     uniforms: {
-      frame: this.source, size: { value: this.size }, barrel: this.barrel,
+      frame: this.source, lens: { value: new Float32Array(3) },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -52,16 +52,9 @@ class ChestLens {
     fragmentShader: /* glsl */ `
       varying vec2 vUv;
       uniform sampler2D frame;
-      uniform vec2 size;
-      uniform float barrel;
+      ${lensProjection}
       void main() {
-        vec2 p = 2.0 * vUv - 1.0;
-        // Measure radius in pixels. Normalising by the half-diagonal
-        // pins the corners and keeps every sample inside the source.
-        vec2 ray = p * size;
-        float r2 = dot(ray, ray) / dot(size, size);
-        float scale = (1.0 - barrel) / (1.0 - barrel * r2);
-        gl_FragColor = texture2D(frame, 0.5 + 0.5 * p * scale);
+        gl_FragColor = texture2D(frame, sourceUV(vUv));
       }
     `,
   })
@@ -70,6 +63,7 @@ class ChestLens {
   draw(renderer: THREE.WebGLRenderer): void {
     const { x: w, y: h } = renderer.getDrawingBufferSize(this.size)
     if (w < 1 || h < 1) return
+    lensWeights(this.material.uniforms.lens.value, w, h, this.barrel)
     let texture = this.source.value
     if (!texture || texture.image.width !== w || texture.image.height !== h) {
       texture?.dispose()
@@ -117,7 +111,7 @@ export function registerBodycamModule(api: CameraHost): void {
 
   function setFov() {
     camera.fov = fitFov(CHEST_CAMERA.fov, camera.aspect)
-    lens.barrel.value = CHEST_CAMERA.barrel(camera.aspect)
+    lens.barrel = CHEST_CAMERA.barrel(camera.aspect)
     camera.updateProjectionMatrix()
   }
 
@@ -127,6 +121,7 @@ export function registerBodycamModule(api: CameraHost): void {
       motion = startCamera(api.state.player)
       window.addEventListener('bodycam:struck', struck)
       setFov()
+      chestLenses.set(camera, lens)
     },
     onResize: setFov,
     onShot({ weapon }) {
@@ -142,9 +137,13 @@ export function registerBodycamModule(api: CameraHost): void {
       camera.rotation.set(pitch, pose.yaw, pose.roll + lag.roll, 'YXZ')
       camera.updateMatrixWorld()
     },
-    onAfterRender: () => lens.draw(api.renderer),
+    onAfterRender() {
+      if (!lens.applied) lens.draw(api.renderer)
+      lens.applied = false
+    },
     dispose() {
       window.removeEventListener('bodycam:struck', struck)
+      chestLenses.delete(camera)
       lens.dispose()
       const { player } = api.state
       camera.position.copy(player.position)
