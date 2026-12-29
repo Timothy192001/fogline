@@ -81,6 +81,23 @@ for (const fps of [30, 60, 120]) {
   near(current.left, moved.left)
 }
 
+// The same approach mirrored across the frame must not lag on one side.
+// Keep the top left fixed on one path, the top right on its reflection.
+for (const fps of [30, 60, 120, 144]) {
+  const dt = 1 / fps
+  const wider = { ...box, width: box.width + 12 }
+  const right = trackBox(box, wider, dt)
+  const left = trackBox(box, { ...wider, left: box.left - 12 }, dt)
+  near(left.width, right.width)
+  near(left.left + left.width, box.left + box.width)
+  assert.ok(right.width > box.width && right.width < wider.width)
+
+  // A hard cut can move only the lower or right edge.
+  for (const next of [{ ...box, height: 150 }, { ...box, width: 85 }]) {
+    assert.deepEqual(trackBox(box, next, dt), next)
+  }
+}
+
 const exchange = transmit([], 4, '  >> Check in.  \n \n >> >>   All clear.\nAll clear.')
 assert.deepEqual(exchange.map(line => line.text), ['>> Check in.', '>> All clear.'])
 const [first, second] = exchange

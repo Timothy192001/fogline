@@ -73,13 +73,17 @@ export function priority(depth: number, offset: number, locked: boolean): number
  * than camera pans. A hard cut must never sweep a box across empty space. */
 export function trackBox(previous: Box | null, next: Box, dt: number): Box {
   if (!previous) return next
-  const delta = Math.hypot(next.left - previous.left, next.top - previous.top)
-  const motion = delta / Math.min(previous.width, next.width)
+  // A lunge can leave one corner nearly stationary. Use the fastest
+  // corner so approaching from either side gets the same response.
+  const dx = next.left - previous.left, dy = next.top - previous.top
+  const across = Math.max(Math.abs(dx), Math.abs(dx + (next.width - previous.width)))
+  const down = Math.max(Math.abs(dy), Math.abs(dy + (next.height - previous.height)))
+  const motion = Math.hypot(across, down) / Math.min(previous.width, next.width)
   if (motion > 0.55 || dt > 0.15) return next
   const t = 1 - Math.exp(-Math.max(0, dt) * (32 + 115 * motion))
   return {
-    left: previous.left + (next.left - previous.left) * t,
-    top: previous.top + (next.top - previous.top) * t,
+    left: previous.left + dx * t,
+    top: previous.top + dy * t,
     width: previous.width + (next.width - previous.width) * t,
     height: previous.height + (next.height - previous.height) * t,
   }
