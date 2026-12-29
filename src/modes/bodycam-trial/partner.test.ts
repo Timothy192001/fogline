@@ -47,6 +47,45 @@ function contact(z: number) { return { alive: true, root: { visible: true, posit
   assert.equal(mate.update(0.03, p, [rear], 7.1), true)
 }
 
+// A zombie crowds the preferred shoulder while a second is in the sights.
+// Cross behind the player in both directions, even facing up the hall.
+for (const hz of [15, 60, 120]) for (const yaw of [0, Math.PI]) {
+  const p = { ...atRest(), yaw }, mate = new Partner(p)
+  const facing = Math.cos(yaw)
+  const front = contact(-4 * facing), flank = contact(-2.2 * facing)
+  for (const sign of [-1, 1]) {
+    flank.root.position.x = sign * 1.2 * facing
+    let crossed = false
+    for (let i = 0; i < hz * 3; i++) {
+      const { x, z } = mate
+      mate.update(1 / hz, p, [front, flank], i / hz)
+      assert.ok(Math.hypot(mate.x - x, mate.z - z) <= 4.151 / hz)
+      if (Math.abs(mate.x) < 0.5) {
+        assert.ok(mate.z * facing > 0.85, 'keep the shot clear')
+        crossed = true
+      }
+    }
+    assert.ok(crossed && mate.x * sign * facing < -1 && mate.z * facing < -1.4)
+  }
+}
+
+// With a wall at our back there is no safe route. Hold clear, then
+// release the detour when the contact downrange is no longer visible.
+{
+  const p = atRest()
+  p.position.z = 3.8
+  const mate = new Partner(p), front = contact(-1), flank = contact(1.6)
+  flank.root.position.x = -1.2
+  for (let i = 0; i < 90; i++) {
+    mate.update(1 / 30, p, [front, flank], i / 30)
+    assert.ok(mate.x < -0.8)
+  }
+  assert.ok(mate.speed < 0.01)
+  front.root.visible = false
+  for (let i = 0; i < 60; i++) mate.update(1 / 30, p, [front, flank], 3 + i / 30)
+  assert.ok(mate.x > 1)
+}
+
 // Traverse the whole playable area while reversing view every two seconds.
 // No camera pushes, corner teleports, or turns that snap through 180 degrees.
 for (const hz of [15, 30, 60, 120]) {
