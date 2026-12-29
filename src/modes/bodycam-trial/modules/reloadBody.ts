@@ -1,4 +1,5 @@
 import type * as THREE from 'three'
+import { findRigs } from './singlePistol.ts'
 import type { Magazine } from '../pistolMotion.ts'
 import { reloadBody } from '../reloadBody.ts'
 
@@ -8,19 +9,24 @@ interface ReloadHost {
   reducedMotion: boolean
   register(hooks: {
     order: number
+    onReload(): void
     onUpdate(dt: number, state: { weapon: Magazine }): void
   }): void
 }
 
 export function registerBodycamModule({ camera, reducedMotion, register }: ReloadHost): void {
+  let viewmodel = false
   register({
     // After the chest camera, which sets the pose afresh each frame, and before
     // the pistol, light, tracker and microphone, which all follow it. The
     // player's own aim is never touched.
     order: -90,
+    onReload() {
+      viewmodel = !!findRigs(camera).viewmodel
+    },
     onUpdate(_dt, { weapon }) {
       if (!(weapon.reloadRemaining > 0)) return
-      const p = reloadBody(weapon, reducedMotion)
+      const p = reloadBody(weapon, reducedMotion, viewmodel)
       const { position, rotation } = camera
       const sin = Math.sin(rotation.y), cos = Math.cos(rotation.y)
       position.x += p.side * cos - p.forward * sin

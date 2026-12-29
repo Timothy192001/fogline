@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { reloadCues } from './foley.ts'
+import { RELOAD, reloadEvents } from './weaponAnim.ts'
 import { BEAT, reloadBody, type BodyPose } from './reloadBody.ts'
 
 const TIME = 1.25
-const at = (t: number, ammo = 5, reduced = false, reloadTime = TIME) =>
-  reloadBody({ ammo, reloadTime, reloadRemaining: (1 - t) * reloadTime }, reduced)
+const at = (t: number, ammo = 5, reduced = false, reloadTime = TIME, viewmodel = true) =>
+  reloadBody({ ammo, reloadTime, reloadRemaining: (1 - t) * reloadTime }, reduced, viewmodel)
 const parts = ['side', 'up', 'forward', 'pitch', 'yaw', 'roll'] as const
 const largest = (p: BodyPose) => Math.max(...parts.map(k => Math.abs(p[k])))
 
@@ -44,13 +45,35 @@ for (let t = 0; t < 1; t += 0.002) {
 const before = at(BEAT.seat), seated = at(BEAT.seat + 0.045 / TIME)
 assert.ok(seated.pitch - before.pitch > 0.02)
 
-// Only a dry pistol runs its slide, and only after the magazine is in.
-for (let t = 0; t <= BEAT.slide; t += 0.01) assert.deepEqual(at(t, 0), at(t, 5))
-assert.ok(Math.abs(at(BEAT.slide + 0.045 / TIME, 0).roll - at(BEAT.slide + 0.045 / TIME, 5).roll) > 0.01)
-
-// Each knock lands with its sound.
+// The fallback pistol still feeds the magazine at the same time whether
+// empty or partially loaded. Only an empty pistol runs the slide.
+const fallback = (t: number) => at(t, 0, false, TIME, false)
+for (let t = 0; t <= BEAT.slide; t += 0.01) assert.deepEqual(fallback(t), at(t, 5))
+assert.ok(Math.abs(fallback(BEAT.slide + 0.045 / TIME).roll - at(BEAT.slide + 0.045 / TIME).roll) > 0.01)
 for (const [beat, cue] of [[BEAT.catch, 'release'], [BEAT.seat, 'seat'], [BEAT.slide, 'slide']] as const) {
-  assert.deepEqual(reloadCues(beat - 0.005, beat + 0.005, true), [cue])
+  assert.deepEqual(reloadCues(beat - 0.005, beat + 0.005, true, false), [cue])
+}
+
+// Empty viewmodel: hear each action on the same frame as the hand event.
+// Crossing the old beats later must not trigger a second sound.
+for (const [beat, event, cue] of [
+  [RELOAD.release, 'release', 'release'], [RELOAD.seat, 'seat', 'seat'], [RELOAD.rack, 'rack', 'slide'],
+] as const) {
+  assert.deepEqual(reloadEvents(beat - 0.001, beat, true), [event])
+  assert.deepEqual(reloadCues(beat - 0.001, beat, true), [cue])
+  assert.deepEqual(reloadCues(beat, beat + 0.001, true), [])
+}
+assert.deepEqual(reloadCues(RELOAD.seat, 1, true), ['slide'])
+
+// Compare against the same underlying reach, without that beat's impulse.
+for (const duration of [TIME, 2]) {
+  const delta = (beat: number, part: keyof BodyPose) => {
+    const t = beat + 0.036 / duration
+    return at(t, 0, false, duration)[part] - at(t, 5, false, duration)[part]
+  }
+  assert.ok(delta(RELOAD.release, 'roll') > 0.007)
+  assert.ok(delta(RELOAD.seat, 'up') > 0.008)
+  assert.ok(delta(RELOAD.rack, 'forward') < -0.005)
 }
 
 // The body works at the reload's pace, but a knock lasts as long as it lasts.

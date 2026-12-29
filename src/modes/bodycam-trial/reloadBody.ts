@@ -3,6 +3,7 @@
 // housing as they work in front of it, and the magazine is slapped home.
 // Metres, seconds and radians. No three import, so node can test it.
 import type { Magazine } from './pistolMotion.ts'
+import { RELOAD, TACTICAL } from './weaponAnim.ts'
 
 export interface BodyPose {
   /** Metres, in the wearer's own right, up and forward. */
@@ -17,9 +18,14 @@ export interface BodyPose {
 
 const REST: Readonly<BodyPose> = { side: 0, up: 0, forward: 0, pitch: 0, yaw: 0, roll: 0 }
 
-/** Fractions of the reload, matched to the pistol's hands and their sounds:
- * the catch at 0.16, the magazine home by 0.72, the slide forward at 0.77. */
-export const BEAT = { catch: 0.16, seat: 0.7, slide: 0.77 } as const
+// The fallback pistol shares the tactical magazine exchange, even when
+// empty. The viewmodel seats earlier to leave time for the overhand rack.
+export const BEAT = { catch: TACTICAL.release, seat: TACTICAL.seat, slide: 0.77 } as const
+const DRY = { catch: RELOAD.release, seat: RELOAD.seat, slide: RELOAD.rack } as const
+
+export function reloadBeats(empty: boolean, viewmodel: boolean) {
+  return empty && viewmodel ? DRY : BEAT
+}
 
 function ease(t: number, a: number, b: number) {
   const x = Math.min(1, Math.max(0, (t - a) / (b - a)))
@@ -34,7 +40,7 @@ function knock(age: number) {
 
 /** Sampled from the weapon's own clock, so a skipped frame cannot leave the
  * camera off centre. Zero, with no slope, at both ends of the reload. */
-export function reloadBody(weapon: Magazine, reducedMotion: boolean): BodyPose {
+export function reloadBody(weapon: Magazine, reducedMotion: boolean, viewmodel = true): BodyPose {
   if (!(weapon.reloadRemaining > 0)) return { ...REST }
   const t = 1 - weapon.reloadRemaining / weapon.reloadTime
   const since = (beat: number) => (t - beat) * weapon.reloadTime
@@ -49,9 +55,10 @@ export function reloadBody(weapon: Magazine, reducedMotion: boolean): BodyPose {
   const time = t * weapon.reloadTime
   const scrape = brush * Math.sin(71 * time) * Math.sin(23 * time + 0.8)
 
-  const release = knock(since(BEAT.catch))
-  const seat = knock(since(BEAT.seat)) * settle
-  const slide = weapon.ammo === 0 ? knock(since(BEAT.slide)) * settle : 0
+  const beats = reloadBeats(weapon.ammo === 0, viewmodel)
+  const release = knock(since(beats.catch))
+  const seat = knock(since(beats.seat)) * settle
+  const slide = weapon.ammo === 0 ? knock(since(beats.slide)) * settle : 0
 
   const amount = reducedMotion ? 0.16 : 1
   return {
