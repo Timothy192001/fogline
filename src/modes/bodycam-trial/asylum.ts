@@ -110,7 +110,13 @@ export function wallPanels(from: number, to: number, height: number, openings: r
 export type Surface = 'wall' | 'ceiling' | 'floor' | 'wood' | 'iron' | 'glass' | 'paper'
 export type Vec = readonly [number, number, number]
 /** One mesh per surface. UVs are in metres. */
-export interface Sheet { position: number[]; normal: number[]; uv: number[]; color: number[]; index: number[] }
+export interface Sheet {
+  position: number[]; normal: number[]; uv: number[]; color: number[]; index: number[]
+  /** Which vertices belong to the leaves of side doors, for anything that moves them. */
+  leaves?: Leaves[]
+}
+/** `door` indexes DOORS. Vertices run up to but not including `to`. */
+export interface Leaves { door: number; from: number; to: number }
 type Move = (p: Vec, direction: boolean) => Vec
 
 /** Collects every solid of one surface into one draw call. */
@@ -302,8 +308,13 @@ export function buildAsylum(seed = 1897): Map<Surface, Sheet> {
       for (const e of [-1, 1]) b.box('wood', [x, d.height / 2, d.at + e * (d.width / 2 + 0.05)], [0.1, d.height, 0.12], 0.012)
       b.box('wood', [x, d.height + 0.07, d.at], [0.11, 0.15, d.width + 0.3], 0.014)
       // Hinged on the far jamb and opening away from the corridor.
+      const drawn = new Map([...b.sheets].map(([name, s]) => [name, s.position.length / 3]))
       b.place([side * (wall + 0.05), 0.01, d.at - d.width / 2], -Math.PI / 2 + side * d.ajar,
         () => leaf(b, d.width - 0.01, d.height - 0.02, d.boarded))
+      for (const [name, s] of b.sheets) {
+        const from = drawn.get(name) ?? 0, to = s.position.length / 3
+        if (to > from) (s.leaves ??= []).push({ door: DOORS.indexOf(d), from, to })
+      }
       if (d.boarded) {
         for (const [y, roll] of [[0.75, 0.09], [1.3, -0.13], [1.72, 0.05]]) {
           b.place([side * (wall - 0.085), y, d.at], Math.PI / 2, () => {

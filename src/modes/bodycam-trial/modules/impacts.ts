@@ -5,6 +5,7 @@ import {
   DAMAGE, KINDS, driftPuff, dropChip, impactBudget, kindOf, plough, puffLook, scarSheet, throwChip, throwPuff,
   type Chip, type Puff, type Vec,
 } from '../impacts.ts'
+import type { DoorBlow } from '../doorPound.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
 import { rayCapsule } from '../zombieBrain.ts'
 
@@ -214,6 +215,37 @@ export function registerBodycamModule({ scene, camera, settings, state, register
     moving = true
   }
 
+  /** Loose plaster along the head of a door, shaken down by a blow behind it. */
+  function shake(event: Event) {
+    if (!kit) return
+    const { head, inward, width, force } = (event as CustomEvent<DoorBlow>).detail
+    const { budget, puffs: dust, chips: debris } = kit
+    const drop = (): Vec => [head[0], head[1] - 0.03, head[2] + (random() - 0.5) * width]
+    const down: Vec = [0, -1, 0], { dust: powder, chip: broken } = DAMAGE.plaster
+    for (let n = Math.ceil((2 + 5 * force) * budget.share); n > 0; n--) {
+      const i = nextPuff++ % budget.puffs
+      const puff = puffs[i] = throwPuff(drop(), inward, down, 'plaster', random)
+      // It sifts off a ledge. Nothing has blown it out of the wall.
+      puff.vx *= 0.22
+      puff.vz *= 0.3
+      puff.vy = -0.4 - 2.2 * random()
+      dust.setColorAt(i, color.setRGB(...powder))
+    }
+    for (let n = Math.ceil(5 * force * budget.share); n > 0; n--) {
+      const i = nextChip++ % budget.chips
+      const chip = throwChip(drop(), inward, down, 'plaster', random)
+      chip.vx *= 0.3
+      chip.vz *= 0.3
+      chip.vy = -0.4 * random()
+      chips[i] = { chip, floor: state.player.position.y }
+      debris.setColorAt(i, color.setRGB(...broken).multiplyScalar(0.6 + 0.6 * random()))
+    }
+    dust.count = Math.min(nextPuff, budget.puffs)
+    debris.count = Math.min(nextChip, budget.chips)
+    dust.instanceColor!.needsUpdate = debris.instanceColor!.needsUpdate = true
+    moving = true
+  }
+
   function clear() {
     if (!kit) return
     kit.scars.count = kit.puffs.count = kit.chips.count = 0
@@ -228,6 +260,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
     onInit() {
       kit = build(settings.quality)
       scene.add(kit.group)
+      window.addEventListener('bodycam:door-blow', shake)
     },
     onShot(now) {
       camera.updateWorldMatrix(true, false)
@@ -276,6 +309,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
       dust.instanceMatrix.needsUpdate = debris.instanceMatrix.needsUpdate = fade.needsUpdate = true
     },
     dispose() {
+      window.removeEventListener('bodycam:door-blow', shake)
       clear()
       kit?.dispose()
       kit = undefined

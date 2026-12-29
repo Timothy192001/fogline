@@ -80,6 +80,7 @@ function build(maps: AsylumMaps) {
       geometry.setAttribute(name, new THREE.Float32BufferAttribute(sheet[name], size))
     }
     geometry.setIndex(sheet.index)
+    geometry.userData.leaves = sheet.leaves
     const mesh = new THREE.Mesh(geometry, materials[surface])
     mesh.name = `Asylum ${surface}`
     mesh.receiveShadow = true
