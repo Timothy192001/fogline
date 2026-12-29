@@ -17,8 +17,8 @@ function bind(root: THREE.Object3D) {
 
 export function registerBodycamModule(api: BodycamAPI) {
   const { scene } = api
-  // Three zombies and the partner share a single draw. No additional shadow maps.
-  const capacity = 3 * (FEET.length + FALLEN.length) + FEET.length
+  // Three zombies, the partner and the wearer share a single draw. No additional shadow maps.
+  const capacity = 3 * (FEET.length + FALLEN.length) + 2 * FEET.length
   const data = new Float32Array(capacity * CONTACT_STRIDE)
   const buffer = new THREE.InstancedInterleavedBuffer(data, CONTACT_STRIDE).setUsage(THREE.DynamicDrawUsage)
   const geometry = new THREE.InstancedBufferGeometry()
@@ -85,8 +85,9 @@ export function registerBodycamModule(api: BodycamAPI) {
     onBeforeRender(state) {
       mesh.position.y = state.player.position.y
       geometry.instanceCount = 0
-      const partner = scene.children.find(child => child.name === 'Flashlight partner')
-      if (partner) add(partner, false)
+      for (const child of scene.children) {
+        if (child.name === 'Flashlight partner' || child.name === 'Wearer body') add(child, false)
+      }
       for (const { root, alive } of state.zombies) add(root, !alive)
       mesh.visible = geometry.instanceCount > 0
       if (mesh.visible) buffer.needsUpdate = true
