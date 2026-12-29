@@ -35,15 +35,22 @@ const tau = 2 * Math.PI
 
 /** Local X is right. The shoulders change sides once per stride, with a
  * sharper dip on each footfall and a slight delay as the harness rolls. */
-export function walkBob(distance: number, speed: number) {
+export function walkBob(distance: number, speed: number, strafe = 0) {
   const p = tau * (distance / C.strideLength)
   const a = Math.min(1.45, Math.max(0, speed / C.walkSpeed) ** 0.8)
   const step = Math.sin(2 * p)
+  // The hips open partway into a sidestep while the shoulders keep
+  // facing the threat. Turn the horizontal stride arc under the lens.
+  const across = a * 0.061 * Math.sin(p), along = a * 0.016 * Math.cos(2 * p)
+  const open = 0.42 * strafe
+  const c = Math.cos(open), s = Math.sin(open)
+  // Roll into the leading foot about a pivot 65 cm below the mount.
+  const lean = a * 0.035 * strafe
   return {
-    side: a * 0.061 * Math.sin(p),
+    side: across * c + along * s + 0.65 * Math.sin(lean),
     up: a * 0.043 * (step + 0.18 * Math.cos(4 * p)),
-    forward: a * 0.016 * Math.cos(2 * p),
-    roll: -a * 0.041 * Math.sin(p - 0.34),
+    forward: along * c - across * s,
+    roll: -a * 0.041 * Math.sin(p - 0.34) - lean,
     pitch: a * 0.021 * Math.sin(2 * p - 0.53),
     yaw: a * 0.015 * Math.cos(p + 0.45),
   }
@@ -90,12 +97,21 @@ export interface CameraInput {
   pitch: number
   speed: number
   stride: number
+  velocity?: { x: number; z: number }
+}
+
+/** Signed share of travel to the right. Use actual movement after wall
+ * contact, fading out near rest so tiny reversals cannot flip the hips. */
+function sidestep({ velocity, yaw, speed }: CameraInput) {
+  if (!velocity) return 0
+  return (velocity.x * Math.cos(yaw) - velocity.z * Math.sin(yaw)) / Math.max(0.65, speed)
 }
 
 export interface CameraMotion {
   yaw: Spring
   pitch: Spring
   speed: number
+  strafe: number
   shots: { age: number; phase: number }[]
   blows: Blow[]
 }
@@ -109,6 +125,7 @@ export function startCamera(input: CameraInput): CameraMotion {
     yaw: { target: input.yaw, offset: 0, velocity: 0 },
     pitch: { target: input.pitch, offset: 0, velocity: 0 },
     speed: input.speed,
+    strafe: sidestep(input),
     shots: [],
     blows: [],
   }
@@ -131,6 +148,7 @@ export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number):
     yaw: turnSpring(m.yaw, player.yaw, dt, C.yawFrequency),
     pitch: turnSpring(m.pitch, player.pitch, dt, C.pitchFrequency),
     speed: m.speed + (player.speed - m.speed) * (1 - Math.exp(-18 * dt)),
+    strafe: m.strafe + (sidestep(player) - m.strafe) * (1 - Math.exp(-9 * dt)),
     // A long frame must still show the first impact.
     shots: m.shots.length ? m.shots.map(({ age, phase }) => ({
       age: age === 0 ? Math.min(dt, C.attack) : age + dt, phase,
@@ -144,7 +162,7 @@ export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number):
 /** Offsets relative to the host's chest anchor, angles absolute (YXZ).
  * Keep simulation input free of feedback from the spring, steps and recoil. */
 export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boolean) {
-  const bob = walkBob(stride, m.speed)
+  const bob = walkBob(stride, m.speed, reducedMotion ? 0 : m.strafe)
   const amount = reducedMotion ? 0.16 : 1
   // Feed through some input directly and bound the separation on flicks.
   const yaw = m.yaw.target + amount * C.maxYawLag * Math.tanh(0.78 * m.yaw.offset / C.maxYawLag)
