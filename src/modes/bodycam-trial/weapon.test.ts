@@ -1,7 +1,9 @@
 // Pure animation curves for the Bodycam Trial pistol (weaponAnim.ts). No three, no page.
 import assert from 'node:assert/strict'
+import { reloadCues } from './foley.ts'
+import { BEAT } from './reloadBody.ts'
 import {
-  GRIP, RELOAD, STANCES, SUPPORT, WEAPON, Recoil, Spring, WeaponAnimator, breathSway, flashCurve, framedDepth,
+  GRIP, RELOAD, STANCES, SUPPORT, TACTICAL, WEAPON, Recoil, Spring, WeaponAnimator, breathSway, flashCurve, framedDepth,
   glowCurve, gripAxis, magDrop, pose, pressTrigger, reloadEvents, reloadFrame, rng, sampleTrack, slideCycle,
   stancePose, startReload, tickWeapon, triggerPull, viewPoint, walkSway, type WeaponInput, type WeaponState,
 } from './weaponAnim.ts'
@@ -135,7 +137,7 @@ const ndcY = (y: number, z: number, fov: number) => y / (-z * Math.tan((fov * Ma
 // Reload choreography.
 {
   const D = 1.25
-  const at = (u: number, empty = false) => reloadFrame(u, empty, D)
+  const at = (u: number, empty = true) => reloadFrame(u, empty, D)
   // Starts and ends on the support grip with the gun in its stance.
   for (const u of [0, 1]) {
     const f = at(u)
@@ -167,17 +169,15 @@ const ndcY = (y: number, z: number, fov: number) => y / (-z * Math.tan((fov * Ma
   // Slide: empty reload stays locked until the rack, then slams home; both end in battery.
   assert.equal(at(0.3, true).slide, WEAPON.slideLock)
   assert.equal(at(0.3, false).slide, 0)
-  for (const empty of [true, false]) {
-    assert.ok(at(RELOAD.rack, empty).slide > 1, 'drawn fully to the rear')
-    assert.ok(at(RELOAD.rack + WEAPON.slideHome / D + 0.01, empty).slide < 1e-6, 'slammed home')
-    assert.equal(at(1, empty).slide, 0)
-  }
+  assert.ok(at(RELOAD.rack).slide > 1, 'drawn fully to the rear')
+  assert.ok(at(RELOAD.rack + WEAPON.slideHome / D + 0.01).slide < 1e-6, 'slammed home')
+  assert.equal(at(1).slide, 0)
   // Release button pressed just before the mag falls.
   assert.ok(at(0.09).release > 0.5)
   assert.equal(at(0.3).release, 0)
   // Beats in order.
-  assert.deepEqual(reloadEvents(0, 1), ['release', 'pouch', 'seat', 'grab', 'rack', 'ready'])
-  assert.deepEqual(reloadEvents(0.5, 0.6), ['seat'])
+  assert.deepEqual(reloadEvents(0, 1, true), ['release', 'pouch', 'seat', 'grab', 'rack', 'ready'])
+  assert.deepEqual(reloadEvents(0.5, 0.6, true), ['seat'])
   // Smooth: no frame-to-frame jump in the hand (excluding the off-screen pouch swap).
   let prev = at(0).left
   for (let u = 0.004; u <= 1; u += 0.004) {
@@ -193,6 +193,52 @@ const ndcY = (y: number, z: number, fov: number) => y / (-z * Math.tan((fov * Ma
   assert.ok(g.y < -0.9 && g.z > 0)
   near(Math.hypot(g.x, g.y, g.z), 1)
   assert.ok(GRIP.length > 0.09)
+}
+
+// With rounds left, the hand returns below the slide. The catch and seat
+// match the camera and foley even on a frame that crosses several beats.
+{
+  const at = (u: number) => reloadFrame(u, false, 1.25)
+  assert.equal(TACTICAL.release, BEAT.catch)
+  assert.equal(TACTICAL.seat, BEAT.seat)
+  for (const [u, cue] of [[TACTICAL.release, 'release'], [TACTICAL.seat, 'seat']] as const) {
+    assert.deepEqual(reloadCues(u - 0.001, u, false), [cue])
+    assert.deepEqual(reloadEvents(u - 0.001, u, false), [cue])
+  }
+  assert.ok(at(TACTICAL.release - 0.001).drop < 0)
+  assert.equal(at(TACTICAL.release).drop, 0)
+  assert.equal(at(TACTICAL.release).release, 1)
+  assert.ok(magDrop(at(TACTICAL.pouch).drop).along > GRIP.length)
+  assert.ok(at(TACTICAL.align).mag!.y < 0)
+  assert.deepEqual(at(TACTICAL.seat).mag, pose())
+  assert.equal(at(TACTICAL.seat).holdMag, 1)
+  assert.deepEqual(at(TACTICAL.regrip).left, SUPPORT)
+  assert.deepEqual(at(1).gun, pose())
+  assert.equal(at(1).stance, 0)
+  for (let i = 0; i <= 250; i++) {
+    const f = at(i / 250)
+    assert.equal(f.slide, 0)
+    assert.ok(f.left[1] < 0)
+  }
+  assert.deepEqual(reloadEvents(0, 1, false), ['release', 'pouch', 'seat', 'ready'])
+}
+
+for (const dt of [1 / 144, 1 / 30, 0.075]) {
+  const w = weapon({ ammo: 5 })
+  const animator = new WeaponAnimator(7)
+  const events: string[] = []
+  startReload(w)
+  while (w.reloadRemaining > 0) {
+    tickWeapon(w, dt)
+    const f = animator.update(dt, input(w))
+    events.push(...f.events)
+    assert.equal(f.slide, 0)
+    assert.equal(f.shotId, 0)
+    if (f.reloading) assert.equal(pressTrigger(w), 'none')
+  }
+  assert.deepEqual(events, ['release', 'pouch', 'seat', 'ready'])
+  assert.equal(w.ammo, w.capacity)
+  assert.equal(pressTrigger(w), 'shot')
 }
 
 // Standalone weapon rules mirror the host.
