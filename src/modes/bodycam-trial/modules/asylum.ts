@@ -1,6 +1,9 @@
 import * as THREE from 'three'
+import { walk, type Navigation } from '../arsenal/asylumConnect/navigation.ts'
+import { moveAsylum } from '../asylumLayout.ts'
+import { addGallery } from '../asylumGallery.ts'
 import { sconceGeometry } from '../sconce.ts'
-import { HALL, LAMPS, buildAsylum, confine, decayNoise, flicker, type Surface } from '../asylum.ts'
+import { HALL, LAMPS, buildAsylum, decayNoise, flicker, type Surface } from '../asylum.ts'
 import { fallbackScans, upgradeScan } from '../asylumFallback.ts'
 import { asylumMaterials, type AsylumMaps } from '../asylumMaterials.ts'
 
@@ -62,7 +65,7 @@ function initialMaps(anisotropy: number): AsylumMaps {
   }
 }
 
-function build(maps: AsylumMaps) {
+function build(maps: AsylumMaps, low: boolean) {
   const side = 256
   const noise = new THREE.DataTexture(decayNoise(side), side, side)
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping
@@ -74,8 +77,10 @@ function build(maps: AsylumMaps) {
   const root = new THREE.Group()
   root.name = 'Asylum corridor'
   const materials = asylumMaterials(maps, noise)
+  const corridor: THREE.BufferGeometry[] = []
   for (const [surface, sheet] of buildAsylum()) {
     const geometry = new THREE.BufferGeometry()
+    corridor.push(geometry)
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) {
       geometry.setAttribute(name, new THREE.Float32BufferAttribute(sheet[name], size))
     }
@@ -102,8 +107,9 @@ function build(maps: AsylumMaps) {
     root.add(mesh, light)
     return { glow, light, power, faulty }
   })
+  const gallery = addGallery(root, low)
   return {
-    root, lamps,
+    root, lamps, lights: [...lamps.map(l => l.light), ...gallery.lights],
     replace(slot: Slot, map: THREE.Texture) {
       const previous = maps[slot]
       for (const material of Object.values(materials)) {
@@ -114,7 +120,8 @@ function build(maps: AsylumMaps) {
       previous.dispose()
     },
     dispose() {
-      root.traverse(o => { if (o instanceof THREE.Mesh && o.geometry !== shade) o.geometry.dispose() })
+      gallery.dispose()
+      for (const geometry of corridor) geometry.dispose()
       shade.dispose()
       for (const m of Object.values(materials)) m.dispose()
       for (const l of lamps) { l.glow.dispose(); l.light.dispose() }
@@ -128,13 +135,14 @@ export function registerBodycamModule(api: AsylumHost): void {
   const { scene, camera, renderer, state, settings, reducedMotion } = api
   let asylum: ReturnType<typeof build> | undefined
   let disposed = false
+  const feet = { x: 0, y: 0, z: 0 }
 
   const low = settings.quality === 'low'
   const anisotropy = Math.min(low ? 2 : 8, renderer.capabilities.getMaxAnisotropy())
   const loader = new THREE.TextureLoader()
 
   async function load() {
-    const next = build(initialMaps(anisotropy))
+    const next = build(initialMaps(anisotropy), low)
     asylum = next
     // Do not gate the corridor or the other scans on a slow download.
     for (const slot of Object.keys(files) as Slot[]) {
@@ -149,15 +157,15 @@ export function registerBodycamModule(api: AsylumHost): void {
     // Let the other modules install their lights before compiling.
     await Promise.resolve()
     if (disposed) return
-    // The scaffold also has three wall lamps, so these programs, and everyone
-    // else's, still match once the two sets change places.
+    // The scaffold already supplies three lamps during compilation.
+    // Include the gallery lights now so the programs match after handover.
     const lights = next.lamps.map(l => l.light)
     lights.forEach(light => { light.visible = false })
     await renderer.compileAsync(next.root, camera, scene).catch(() => {}) // it will compile when drawn
     if (disposed) return
     lights.forEach(light => { light.visible = true })
     scene.add(next.root)
-    state.lights.push(...lights)
+    state.lights.push(...next.lights)
     hooks.replaces = 'corridor'
   }
 
@@ -169,13 +177,26 @@ export function registerBodycamModule(api: AsylumHost): void {
     },
     onUpdate(dt, { time, player }) {
       if (!asylum || !hooks.replaces) return
-      if (confine(player.position, player.velocity)) {
-        const speed = Math.hypot(player.velocity.x, player.velocity.z)
-        player.stride += (speed - player.speed) * dt
-        player.speed = speed
-        camera.position.x = player.position.x
-        camera.position.z = player.position.z
-      }
+      // Controls already integrated velocity. Reconstruct just this step
+      // so a rescue or the async handover never sweeps from a stale pose.
+      const { position: p, velocity: v } = player
+      const dx = v.x * dt, dz = v.z * dt
+      const nav: Navigation | undefined = scene.userData.foglineNavigation
+      feet.x = p.x - dx
+      feet.z = p.z - dz
+      // Rescue relocates X/Z to the initial hall while the screen is dark.
+      feet.y = feet.z > HALL.far && Math.abs(feet.x) < HALL.wall ? 0 : p.y
+      const next = nav ? walk(nav.map, feet, dx, dz, feet) : moveAsylum(feet, dx, dz)
+      if (Math.abs(next.x - p.x) > 1e-6) v.x = 0
+      if (Math.abs(next.z - p.z) > 1e-6) v.z = 0
+      const speed = Math.hypot(v.x, v.z)
+      player.stride += (speed - player.speed) * dt
+      player.speed = speed
+      camera.position.y += next.y - p.y
+      camera.position.x = next.x
+      camera.position.z = next.z
+      p.set(next.x, next.y, next.z)
+      camera.updateMatrixWorld()
       for (const { glow, light, power, faulty } of asylum.lamps) {
         const level = faulty && !reducedMotion ? flicker(time) : 1
         light.intensity = power * level
@@ -187,7 +208,7 @@ export function registerBodycamModule(api: AsylumHost): void {
       hooks.replaces = undefined
       if (!asylum) return
       scene.remove(asylum.root)
-      for (const { light } of asylum.lamps) {
+      for (const light of asylum.lights) {
         const index = state.lights.indexOf(light)
         if (index >= 0) state.lights.splice(index, 1)
       }

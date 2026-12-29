@@ -1,3 +1,5 @@
+import { follow } from '../arsenal/asylumConnect/followers.ts'
+import type { Navigation } from '../arsenal/asylumConnect/navigation.ts'
 import * as THREE from 'three'
 import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
@@ -35,6 +37,7 @@ function join(api: BodycamAPI, c: Character) {
   const { scene, state, settings } = api
   const mind = new Partner(state.player)
   const body = new Body(c)
+  c.root.position.set(mind.x, 0, mind.z)
   const boots = [c.bones.get('foot_l'), c.bones.get('foot_r')]
   const landed = makePartnerSteps()
   const ankle = new THREE.Vector3()
@@ -74,11 +77,16 @@ function join(api: BodycamAPI, c: Character) {
     update(dt: number) {
       // The asylum can finish compiling after the character has joined.
       const asylum = scene.children.some(child => child.name === 'Asylum corridor')
-      mind.update(dt, state.player, state.zombies, state.time, asylum)
+      const nav: Navigation | undefined = scene.userData.foglineNavigation
+      if (nav && (state.player.position.z < -6 || mind.z < -7)) {
+        follow(mind, c.root.position, state.player, state.zombies, state.time, dt, nav)
+      } else {
+        mind.update(dt, state.player, state.zombies, state.time, asylum)
+        c.root.position.set(mind.x, 0, mind.z)
+      }
       const { line, pitch } = mind.patrol
       if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))
-      const { x, z, speed, heading } = mind
-      c.root.position.set(x, state.player.position.y, z)
+      const { speed, heading } = mind
       c.root.rotation.y = heading
       c.root.updateMatrixWorld(true)
       const stride = strideFor(speed)

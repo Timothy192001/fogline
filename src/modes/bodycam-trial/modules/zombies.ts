@@ -1,3 +1,6 @@
+import { FOOTPRINT } from '../asylum.ts'
+import { pursue } from '../arsenal/asylumConnect/followers.ts'
+import type { Navigation } from '../arsenal/asylumConnect/navigation.ts'
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
@@ -74,12 +77,17 @@ class Actor {
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
+  private readonly local: Viewer = { x: 0, z: 0, fx: 0, fz: 0 }
+  private nav?: Navigation
 
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
     private readonly lens: THREE.Vector3) {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
-    this.ragdoll = new Ragdoll(character, () => state.player.position.y)
+    this.ragdoll = new Ragdoll(character, (x, z) => {
+      const y = character.root.position.y
+      return this.nav?.map.floor(x, y, z) ?? y
+    })
     this.charge = new Charge(mind.pace)
     character.root.visible = false
     const { detail } = character
@@ -103,6 +111,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
+    this.character.root.position.y = 0
     this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
@@ -110,7 +119,7 @@ class Actor {
 
   private stand() {
     const { mind, character: { root } } = this
-    root.position.set(mind.x, this.state.player.position.y, mind.z)
+    root.position.set(mind.x, root.position.y, mind.z)
     root.rotation.y = mind.heading
   }
 
@@ -176,7 +185,7 @@ class Actor {
     body.twist('spine_02', axis, this.crook + (mind.mode === 'shamble' ? 0.09 * Math.sin(mind.limp) : 0))
     body.twist('neck_01', axis, this.twitch - this.crook)
     if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
-    this.stumble.update(body, mind, this.state.zombies, this.state.player.position.y, dt)
+    this.stumble.update(body, mind, this.state.zombies, this.character.root.position.y, dt)
 
     // Turn the face first. The neck inherits the shoulders' share of the yaw.
     if (Math.abs(mind.turnLead) > 0.001) {
@@ -219,7 +228,7 @@ class Actor {
         .addScaledVector(side, arm * (swiping ? out : 0.2)).addScaledVector(up, swiping ? height : -0.1)
       hand.getWorldPosition(w)
       v.lerpVectors(w, v, this.grab)
-      // Bend the arm where it is already bent, then ease the elbow out and down.
+      // Keep the current elbow plane, then ease the elbow out and down.
       elbow.getWorldPosition(pole).sub(shoulder.getWorldPosition(w)).normalize().multiplyScalar(1 - this.grab)
         .addScaledVector(side, 0.7 * arm * this.grab).addScaledVector(up, -0.6 * this.grab)
       reach(body, s, v, pole)
@@ -227,10 +236,17 @@ class Actor {
     }
   }
 
-  update(dt: number, viewer: Viewer, others: Zombie[]) {
+  update(dt: number, viewer: Viewer, others: Zombie[], nav?: Navigation) {
+    this.nav = nav
     const { mind } = this
     if (mind.mode === 'waiting') return
-    if (advance(mind, viewer, others, dt)) {
+    const chasing = nav && mind.mode !== 'dead' && (viewer.z < -6 || mind.z < -7)
+    // The old near spawn is 15 cm beyond the walkable lane.
+    if (chasing && mind.z > FOOTPRINT.near) this.character.root.position.z = FOOTPRINT.near
+    const hit = chasing
+      ? pursue(mind, this.character.root.position, this.state.player.position, viewer, this.state.zombies, dt, nav, this.local)
+      : advance(mind, viewer, others, dt)
+    if (hit) {
       window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
     }
     if (mind.mode === 'dead') {
@@ -347,7 +363,7 @@ export function registerBodycamModule(api: ZombieHost): void {
         const seen = mind.mode === 'dead' && sighting(mind, from).facing > 0.1
         const spot = ready && !seen ? spawnPoint(from, random) : null
         if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
-        actor.update(dt, from, minds)
+        actor.update(dt, from, minds, scene.userData.foglineNavigation)
       }
       shine(dt, from)
     },

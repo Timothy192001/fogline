@@ -1,7 +1,7 @@
 // Asylum layout and mesh data. Metres and radians, Y up, the player starts
 // looking down -Z. No three import, so node can test it.
 
-/** Where the player may stand. Same as the scaffold corridor, which the
+/** Starting lane. Same as the scaffold corridor, which the
  * zombies' own walkable area was measured from. */
 export const FOOTPRINT = { x: 1.68, near: 4.2, far: -7.2 } as const
 
@@ -10,7 +10,7 @@ export const HALL = {
   height: 3.5,
   near: 5,
   far: -8, // the double doors
-  end: -19, // the wing beyond them, out of reach
+  end: -19, // the threshold into reception
   dado: 1.12,
 } as const
 
@@ -33,6 +33,8 @@ export const DOORS = [
   { side: 1, at: -14.2, width: 0.96, height: 2.15, ajar: 0, boarded: false },
 ] as const
 const ROOM = { x: -4.7, near: -2.7, far: -5.1 } as const
+export const BED = { x: 1.94, z: -10.55 } as const
+export const THRESHOLD = HALL.end - 0.12
 export const RIBS = [2.1, -2.35, -6.8, -9.6, -13, -17] as const
 
 /** Hold a body inside the footprint. Returns true if a wall took some speed. */
@@ -273,8 +275,8 @@ export function buildAsylum(seed = 1897): Map<Surface, Sheet> {
   const middle = (near + end) / 2, run = near - end
 
   // One slab each, wide enough to run on under the side room.
-  b.box('floor', [-1.1, -0.05, middle], [7.4, 0.1, run + 0.2])
-  b.box('ceiling', [-1.1, height + 0.05, middle], [7.4, 0.1, run + 0.2])
+  b.box('floor', [-1.1, -0.05, middle], [7.4, 0.1, run + 0.24])
+  b.box('ceiling', [-1.1, height + 0.05, middle], [7.4, 0.1, run + 0.24])
 
   for (const side of [-1, 1]) {
     const doors = DOORS.filter(d => d.side === side)
@@ -325,9 +327,9 @@ export function buildAsylum(seed = 1897): Map<Surface, Sheet> {
     b.box('wood', [0, 3.38, z], [4.3, 0.24, 0.2], 0.016, 0.8)
   }
 
-  // Double doors at both ends of the reachable hall.
+  // The two forward pairs swing clear of the route into reception.
   for (const [z, face] of [[near, 1], [far, -1], [end, -1]]) {
-    const open = z === far
+    const open = z !== near
     for (const p of wallPanels(-wall, wall, height, [{ at: 0, width: 1.72, height: 2.76 }])) {
       const x = (p.from + p.to) / 2, w = p.to - p.from
       b.box('wall', [x, (p.bottom + p.top) / 2, z + face * 0.06], [w, p.top - p.bottom, 0.12])
@@ -340,7 +342,7 @@ export function buildAsylum(seed = 1897): Map<Surface, Sheet> {
     for (const s of [-1, 1]) {
       b.box('wood', [s * 0.92, 1.38, z - face * 0.02], [0.13, 2.76, 0.16], 0.014)
       // Turning the right-hand leaf half round puts its hinge on that side.
-      const swing = open ? (s < 0 ? 1.72 : 0.85) : 0
+      const swing = open ? Math.PI / 2 : 0
       b.place([s * 0.855, 0.01, z + face * 0.05], (s < 0 ? 0 : Math.PI) - s * swing,
         () => leaf(b, 0.85, 2.73, true))
     }
@@ -355,9 +357,9 @@ export function buildAsylum(seed = 1897): Map<Surface, Sheet> {
   }
   b.place([-3.95, 0, -4.2], 1.35, () => bedstead(b))
 
-  // Another bed, on its side across the wing. Its bars throw the long shadows.
+  // Another bed, on its side along the wing. Its bars throw the long shadows.
   // Quarter turns either side of the roll tip it about its own length.
-  b.place([0.1, 0.44, -10.3], 0.16 + Math.PI / 2, () => {
+  b.place([BED.x, 0.44, BED.z], 0, () => {
     b.place([0, 0, 0], 0, () => b.place([0, 0, 0], -Math.PI / 2, () => bedstead(b)), Math.PI / 2)
   })
 
