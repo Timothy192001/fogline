@@ -100,7 +100,7 @@ export const STANCES = {
   /** Low ready while running: muzzle dropped, gun tucked toward the chest. */
   lowered: { ndcX: -0.06, ndcY: -0.95, depth: 0.9, pitch: -0.5, yaw: 0.3, roll: 0.42 },
   /** Turned up and toward the support hand so the magwell meets the fresh magazine. */
-  reload: { ndcX: -0.04, ndcY: -0.42, depth: 0.85, pitch: 0.34, yaw: -0.22, roll: -0.5 },
+  reload: { ndcX: 0.095, ndcY: -0.3, depth: 1.12, pitch: 0.5, yaw: -0.43, roll: -0.98 },
 } as const satisfies Record<string, Stance>
 
 /** Camera-space position of a point shown at (ndcX, ndcY), at `depth` metres
@@ -372,18 +372,22 @@ const reach = (pouch: number): Key[] => [
   { u: pouch, v: [-0.12, -0.36, 0.2, 0.9, 0, 0.6, 0.85, 0.5], stop: true },
 ]
 
+// The magazine carries the glove until it seats. Start both free-hand
+// tracks at that same wrist pose before peeling off toward the grip or slide.
+const SEATED_HAND: HandPose = [-0.032, -0.054, 0.067, -0.3, -0.25, 1.57, 0.82, 0.6]
+
 // Palm slips out around the base plate, then closes on the support grip.
 // Stay below the slide throughout the return.
 const REGRIP: Key[] = [
   ...reach(T.pouch),
-  { u: T.seat, v: [-0.032, -0.054, 0.067, -0.3, -0.25, 1.57, 0.82, 0.6], stop: true },
+  { u: T.seat, v: SEATED_HAND, stop: true },
   { u: 0.76, v: [-0.063, -0.057, 0.063, -0.14, -0.32, 1.34, 0.38, 0.28] },
   { u: T.regrip, v: SUPPORT, stop: true },
 ]
 
 const RACK: Key[] = [
   ...reach(R.pouch),
-  // (0.28-0.56 the hand is carried by the magazine, see holdMag)
+  { u: R.seat, v: SEATED_HAND, stop: true },
   { u: 0.575, v: [-0.05, -0.12, 0.075, 0.1, -0.3, 1.4, 0.4, 0.15] },
   // Round the left of the frame and up over the top of the slide: palm on
   // top, fingers draped down its right side, heel of the hand on the left.
@@ -398,12 +402,13 @@ const RACK: Key[] = [
   { u: 1, v: SUPPORT },
 ]
 
-/** The fresh magazine in gun space: x, y, z, pitch, yaw, roll. Offset from seated. */
+/** The seat matrix already applies the grip rake. Line up the feed lips
+ * just below the well, then slide along local Y with the glove attached. */
 const magazine = (beats: typeof R | typeof T, rise: number, insert: number): Key[] => [
-  { u: beats.pouch, v: [-0.1, -0.29, 0.15, 0.9, -0.2, -0.5] },
-  { u: rise, v: [-0.035, -0.17, 0.08, 0.35, -0.15, -0.3] },
-  { u: beats.align, v: [0, -0.06, 0.018, 0.06, 0, -0.05], stop: true },
-  { u: insert, v: [0, -0.038, 0.011, 0, 0, 0] },
+  { u: beats.pouch, v: [-0.1, -0.32, 0.06, 0.9, -0.2, -0.5] },
+  { u: rise, v: [-0.035, -0.185, 0.026, 0.35, -0.15, -0.3] },
+  { u: beats.align, v: [0, -GRIP.length - 0.014, 0, 0, 0, 0] },
+  { u: insert, v: [0, -0.058, 0, 0, 0, 0] },
   { u: beats.seat, v: [0, 0, 0, 0, 0, 0], stop: true },
 ]
 
