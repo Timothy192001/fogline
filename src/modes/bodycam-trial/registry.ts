@@ -35,7 +35,7 @@ export interface BodycamState {
     reloadTime: number
     reloadRemaining: number
   }
-  zombies: { root: THREE.Object3D; alive: boolean }[]
+  zombies: { root: THREE.Object3D; alive: boolean; readonly sprintSpeed?: number }[]
   lights: THREE.Light[]
   /** The recording has cut out. Nothing drawn from the picture should show. */
   dark: boolean

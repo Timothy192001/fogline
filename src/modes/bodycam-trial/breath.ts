@@ -1,3 +1,6 @@
+import { FOLEY } from './foley.ts'
+import { ZOMBIE } from './zombieBrain.ts'
+
 // The wearer's breathing. The camera is strapped to their ribs, so it is never
 // quite still. Metres, seconds and radians. No three import, so node can test it.
 export const BREATH = {
@@ -7,7 +10,7 @@ export const BREATH = {
   tire: 5, // time constants for getting winded and getting over it
   recover: 11,
   shot: 0.07, // each shot fired tightens the chest a little
-  nerves: 0.6, // as far as shooting alone can take it
+  nerves: 0.6, // upper limit for gunfire and a sudden charge
 } as const
 
 const B = BREATH
@@ -43,6 +46,31 @@ export function startle(o: Breath) {
   o.effort = Math.max(o.effort, Math.min(B.nerves, o.effort + B.shot))
 }
 
+interface Point { x: number; y: number; z: number }
+interface Contact {
+  alive: boolean
+  readonly sprintSpeed?: number
+  root: { visible: boolean; position: Point; rotation: { y: number } }
+}
+
+/** A runner bearing down on the lens. Use its own motion so sprinting
+ * toward a shambler or backing away from a charge cannot fool the wearer. */
+export function facingCharge(eye: Point, forward: Point, zombies: readonly Contact[]): boolean {
+  for (const { alive, root, sprintSpeed = 0 } of zombies) {
+    if (!alive || !root.visible || sprintSpeed <= FOLEY.sprintAt) continue
+    const x = root.position.x - eye.x, z = root.position.z - eye.z
+    const range = Math.hypot(x, z)
+    if (range > ZOMBIE.charge || range === 0) continue
+    const heading = root.rotation.y
+    const closing = -sprintSpeed * (Math.sin(heading) * x + Math.cos(heading) * z) / range
+    if (closing <= FOLEY.sprintAt) continue
+    // Aim at the hunched chest, including when the camera is tipped up or down.
+    const y = root.position.y + 1.25 - eye.y
+    if (x * forward.x + y * forward.y + z * forward.z > 0.88 * Math.hypot(range, y)) return true
+  }
+  return false
+}
+
 export interface Gasp {
   way: 'in' | 'out'
   effort: number
@@ -51,12 +79,15 @@ export interface Gasp {
 }
 
 /** Returns the half-breath that begins in this step, if one does. */
-export function breathe(o: Breath, speed: number, dt: number): Gasp | null {
+export function breathe(o: Breath, speed: number, dt: number, rush = false): Gasp | null {
   if (dt <= 0) return null
   o.time += dt
   // A walk costs a little. Only a run leaves the wearer panting.
   const want = 0.2 * smooth(speed / 1.85) + 0.8 * smooth((speed - 2) / 1.5)
   o.effort += (want - o.effort) * (1 - Math.exp(-dt / (want > o.effort ? B.tire : B.recover)))
+  // A charge lasts less than a second. Quicken the current breath without
+  // restarting it or layering extra gasps when several runners arrive.
+  if (rush && o.effort < B.nerves) o.effort += (B.nerves - o.effort) * (1 - Math.exp(-dt / 0.4))
   const settle = 1 - Math.exp(-4 * dt)
   o.ribs += (1 - 0.5 * smooth(speed / 3) - o.ribs) * settle
   o.stance += (1 - smooth(speed) - o.stance) * settle

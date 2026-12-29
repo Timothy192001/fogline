@@ -1,21 +1,8 @@
 import * as THREE from 'three'
-import { breathe, breathPose, startBreath, startle } from '../breath.ts'
+import { breathe, breathPose, facingCharge, startBreath, startle } from '../breath.ts'
+import type { BodycamAPI } from '../registry.ts'
 
-// Structural subset of the trial registry, so this file builds without it.
-interface BreathState { player: { speed: number } }
-
-interface BreathHost {
-  camera: THREE.PerspectiveCamera
-  reducedMotion: boolean
-  register(hooks: {
-    order: number
-    onShot(): void
-    onUpdate(dt: number, state: BreathState): void
-    dispose(): void
-  }): void
-}
-
-export function registerBodycamModule({ camera, reducedMotion, register }: BreathHost): void {
+export function registerBodycamModule({ camera, reducedMotion, register }: BodycamAPI): void {
   const breath = startBreath()
   const right = new THREE.Vector3(), forward = new THREE.Vector3()
   const pistol = () => camera.getObjectByName('Bodycam pistol')
@@ -23,8 +10,10 @@ export function registerBodycamModule({ camera, reducedMotion, register }: Breat
   register({
     order: -90, // on top of the chest camera's pose, before everything that follows the lens
     onShot: () => startle(breath),
-    onUpdate(dt, { player }) {
-      const gasp = breathe(breath, player.speed, dt)
+    onUpdate(dt, { player, zombies, dark }) {
+      // React to the last pose the wearer saw, before the zombies advance.
+      const rush = !player.down && !dark && facingCharge(camera.position, camera.getWorldDirection(forward), zombies)
+      const gasp = breathe(breath, player.speed, dt, rush)
       // The camera is posed afresh every frame, so none of this adds up.
       const pose = breathPose(breath, reducedMotion)
       const yaw = camera.rotation.y
