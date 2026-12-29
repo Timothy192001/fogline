@@ -76,7 +76,7 @@ function join(api: BodycamAPI, c: Character) {
         window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text: 'Behind you!', live: true } }))
       }
       const { x, z, speed, heading } = mind
-      c.root.position.set(x, state.player.position.y, z)
+      c.root.position.set(x, 0, z) // Partner stays in the ground-floor patrol lane.
       c.root.rotation.y = heading
       c.root.updateMatrixWorld(true)
       const stride = strideFor(speed)

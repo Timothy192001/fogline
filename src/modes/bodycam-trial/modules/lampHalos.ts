@@ -107,7 +107,7 @@ function fixture(hall: THREE.Object3D, light: THREE.PointLight, map: THREE.Textu
     node instanceof THREE.Mesh && node.geometry instanceof THREE.CylinderGeometry &&
     node.material instanceof THREE.MeshBasicMaterial && !node.material.transparent &&
     node.position.distanceToSquared(light.position) < 1e-6)
-  if (!shade && hall.name !== 'Asylum') return
+  if (!shade && rise === 0) return // Only the batched gallery fixtures have an offset.
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ ...additive, map, color: 0xffdf8c }))
   sprite.name = 'Shade halo'
   sprite.scale.setScalar(2 * haloRadius * width)
