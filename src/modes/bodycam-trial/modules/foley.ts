@@ -2,9 +2,10 @@ import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import {
-  bootStep, drip, footfalls, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
+  BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
 } from '../foley.ts'
+import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -234,6 +235,15 @@ export function registerBodycamModule(api: FoleyHost): void {
     }
   }
 
+  /** Barely there at rest, close and ragged after a run. */
+  function pant(event: Event) {
+    const { way, effort, seconds } = (event as CustomEvent<Gasp>).detail
+    play(`breath_${way}`, {
+      volume: (0.07 + 0.5 * effort) * (way === 'in' ? 0.75 : 1), echo: 0.04 + 0.1 * effort,
+      rate: Math.min(1.35, Math.max(0.65, BREATH_LENGTH / seconds)),
+    })
+  }
+
   api.register({
     order: 30, // after the camera has settled and the zombies have moved
     onInit() {
@@ -245,6 +255,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
+      for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
       for (const [name, count] of Object.entries(RECORDINGS)) {
         load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })
@@ -257,6 +268,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
       }
+      window.addEventListener('bodycam:breath', pant, { signal })
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) return wake()
         awake = false

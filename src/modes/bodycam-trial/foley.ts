@@ -120,6 +120,9 @@ export function rayNear(from: Vec, way: Vec, a: Vec, b: Vec, radius: number): nu
   return t > 0 && Math.hypot(...w.map((v, i) => v + s * u[i] - t * way[i])) <= radius ? t : null
 }
 
+/** Seconds. Played faster or slower to fit the breath. */
+export const BREATH_LENGTH = 0.9
+
 const seconds = (sr: number, t: number) => new Float32Array(Math.ceil(sr * t))
 
 function level(d: Float32Array, peak: number) {
@@ -187,6 +190,20 @@ export function rustle(sr: number, seed: number): Float32Array {
   for (let i = 0; i < d.length; i++) {
     const t = i / d.length
     d[i] = cloth() * Math.sin(Math.PI * t) ** 1.6 * (0.55 + 0.45 * Math.sin(2 * Math.PI * folds * t + phase))
+  }
+  return level(d, 0.5)
+}
+
+/** Breath close under the wearer's chin. In is thin and hissing and stops
+ * short. Out is lower, starts at once and trails away. */
+export function gasp(sr: number, seed: number, way: 'in' | 'out'): Float32Array {
+  const random = seeded(seed), d = seconds(sr, BREATH_LENGTH), out = way === 'out'
+  const throat = out ? band(random, sr, 260, 1500) : band(random, sr, 900, 3400)
+  const teeth = band(random, sr, 2600, 7000), flutter = 5 + 4 * random(), phase = 6 * random()
+  for (let i = 0; i < d.length; i++) {
+    const t = i / d.length
+    const swell = out ? Math.min(1, t / 0.09) * (1 - t) ** 1.7 : Math.min(1, t / 0.5) ** 1.4 * Math.min(1, (1 - t) / 0.16)
+    d[i] = (throat() + (out ? 0.22 : 0.4) * teeth()) * swell * (1 + 0.16 * Math.sin(2 * Math.PI * flutter * t + phase))
   }
   return level(d, 0.5)
 }
