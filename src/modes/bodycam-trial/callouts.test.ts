@@ -53,12 +53,34 @@ const dt = 1 / 60
   assert.deepEqual(spot(scene([zombie(-20)]), dt).cues, [])
   assert.deepEqual(spot(scene([zombie(-6)]), dt).cues, ['ahead'])
   assert.deepEqual(spot(scene([zombie(-6)]), dt).cues, [], 'called once')
-  // Closing at a shamble while the player walks up to it, then at a run.
+  // The zombie accelerates through the charge threshold.
   assert.deepEqual(spot(scene([zombie(-6 + 2.6 * dt)]), dt).cues, [])
   assert.deepEqual(spot(scene([zombie(-6 + 6.2 * dt)]), dt).cues, ['running'])
   assert.deepEqual(spot(scene([zombie(-1)]), dt).cues, ['close'])
   assert.deepEqual(spot(scene([zombie(-1, { alive: false })]), dt), { cues: ['down'], calm: true })
   assert.deepEqual(spot(scene([zombie(-1, { alive: false })]), dt).cues, [], 'and once dead')
+}
+// Moving the player must neither invent nor hide a charge. Compare straight
+// down the hall and at an angle, including the trial's longest frame.
+for (const dt of [1 / 120, 1 / 30, 0.075]) {
+  for (const [fx, fz] of [[0, -1], [0.6, -0.8]]) {
+    function approach(playerSpeed: number, zombieSpeed: number, across = 0) {
+      const spot = makeSpotter<string>()
+      function frame(t: number) {
+        const range = 5 - zombieSpeed * t
+        const target = zombie(fz * range + fx * across * t, { x: fx * range - fz * across * t })
+        const player = { fx, fz, x: fx * playerSpeed * t, z: fz * playerSpeed * t }
+        return spot(scene([target], { player }), dt).cues
+      }
+      frame(0)
+      return frame(dt)
+    }
+    assert.deepEqual(approach(3.6, 0), [], 'sprinting toward a lurker')
+    assert.deepEqual(approach(3.6, 0.72), [], 'sprinting toward a shambler')
+    assert.deepEqual(approach(-3.6, 3.7), ['running'], 'backing away from a charge')
+    assert.deepEqual(approach(0, 0, 3.7), [], 'running across the beam')
+    assert.deepEqual(approach(0, -3.7), [], 'running away')
+  }
 }
 {
   // One that dies unseen is not remarked on. The HUD handles the first contact.
