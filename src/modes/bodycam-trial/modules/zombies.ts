@@ -1,3 +1,4 @@
+import { volleys } from '../arsenal/realGunSwitch/impacts.ts'
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
@@ -321,6 +322,8 @@ export function registerBodycamModule(api: ZombieHost): void {
     },
     onShot() {
       for (const { mind } of actors) hearShot(mind)
+      const volley = volleys.get(scene)
+      if (volley) return volley(actors)
       // Where the player saw the lens pointing when they pulled the trigger.
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
