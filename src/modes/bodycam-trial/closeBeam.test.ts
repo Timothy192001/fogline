@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { REST_AIM, closeBeamAim, viewedDepth } from './closeBeam.ts'
+import { CONVERGENCE_RANGE, REST_AIM, bodyRange, closeBeamAim, followRange, lampTuck, viewedDepth } from './closeBeam.ts'
 
 const mount = { x: 0.145, y: -0.21, z: -0.24 }
 
@@ -65,3 +65,67 @@ assert.equal(viewedDepth({ ...eye, x: 2.875, z: -4.02 }, forward, latch), 0.875)
 assert.equal(viewedDepth(eye, { x: -0.8, y: 0, z: 0.6 }, latch), undefined)
 assert.equal(viewedDepth(eye, { x: 1, y: 0, z: 0 }, latch), undefined)
 assert.equal(viewedDepth(eye, forward, undefined), undefined)
+
+// The chest and head only set range. Opposite sides of the lens give the
+// same correction. A nearer door still takes precedence.
+{
+  const face = { x: 0.03, y: 0.02, z: -0.56 }
+  const close = bodyRange(face, 0.13)
+  almost(close, 0.56)
+  almost(bodyRange({ ...face, x: -face.x }, 0.13), close)
+  for (const z of [0.5, 0, -0.23, -2, -6]) {
+    almost(bodyRange({ ...face, z }, 0.13), CONVERGENCE_RANGE)
+  }
+  almost(bodyRange({ ...face, x: 0.24 }, 0.13), CONVERGENCE_RANGE)
+  const chest = bodyRange({ x: 0, y: -0.08, z: -0.9 }, 0.165)
+  almost(chest, 0.9)
+  const wall = 0.65
+  assert.deepEqual(closeBeamAim(mount, Math.min(wall, chest)), closeBeamAim(mount, wall))
+
+  // Walk a face off axis. Even a grazing contact releases the beam smoothly.
+  let previous = close
+  for (let i = 31; i <= 250; i++) {
+    const next = bodyRange({ ...face, x: i / 1000 }, 0.13)
+    assert.ok(next >= previous && next - previous < 0.018)
+    previous = next
+  }
+  almost(previous, CONVERGENCE_RANGE)
+}
+
+// Ease in and out over the same simulated time at different frame rates.
+// A single slow frame cannot take the lamp from rest to full convergence.
+{
+  const target = 0.56
+  const follow = (start: number, end: number, frames: number) => {
+    let range = start
+    for (let i = 0; i < frames; i++) range = followRange(range, end, 0.2 / frames, mount.z)
+    return range
+  }
+  const at = follow(CONVERGENCE_RANGE, target, 6)
+  assert.ok(at > target && at < 0.59)
+  almost(followRange(at, target, 0, mount.z), at)
+  assert.ok(followRange(CONVERGENCE_RANGE, target, 0.075, mount.z) > at)
+  for (const n of [3, 12, 24]) {
+    almost(follow(CONVERGENCE_RANGE, target, n), at)
+    almost(follow(at, CONVERGENCE_RANGE, n), follow(at, CONVERGENCE_RANGE, 6))
+  }
+  almost(followRange(at, CONVERGENCE_RANGE, 1, mount.z), CONVERGENCE_RANGE)
+}
+
+// Measured during a swipe. At this distance the original beam missed
+// the centre by 24 cm. Keep the new aim within 20 degrees of forward.
+{
+  const range = bodyRange({ x: -0.014, y: 0.031, z: -0.56 }, 0.13)
+  const tuck = lampTuck(range, undefined)
+  assert.ok(tuck > 0.4 && tuck <= 0.45)
+  const scale = 1 - tuck
+  const held = { x: mount.x * scale, y: mount.y * scale, z: mount.z * scale }
+  const aim = closeBeamAim(held, range)!
+  const point = onDoor(range, aim, held)
+  almost(point.x, 0)
+  almost(point.y, 0)
+  assert.ok(Math.atan(Math.hypot(aim.x, aim.y)) < 20 * Math.PI / 180)
+  assert.equal(lampTuck(range, 0.5), 0)
+  assert.equal(lampTuck(1.2, undefined), 0)
+  assert.ok(lampTuck(range, 0.65) < tuck)
+}
