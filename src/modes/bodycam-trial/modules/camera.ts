@@ -33,13 +33,14 @@ interface CameraHost {
 // composite. Copy on the GPU and sample display values verbatim, without
 // reapplying exposure, tone mapping or the sRGB transfer function.
 class ChestLens {
+  readonly barrel = { value: 0 }
   private readonly size = new THREE.Vector2()
   private readonly source = { value: null as THREE.FramebufferTexture | null }
   private readonly material = new THREE.ShaderMaterial({
     name: 'ChestLens',
     depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
     uniforms: {
-      frame: this.source, size: { value: this.size }, barrel: { value: CHEST_CAMERA.barrel },
+      frame: this.source, size: { value: this.size }, barrel: this.barrel,
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -116,6 +117,7 @@ export function registerBodycamModule(api: CameraHost): void {
 
   function setFov() {
     camera.fov = fitFov(CHEST_CAMERA.fov, camera.aspect)
+    lens.barrel.value = CHEST_CAMERA.barrel(camera.aspect)
     camera.updateProjectionMatrix()
   }
 
