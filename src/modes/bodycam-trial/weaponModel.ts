@@ -9,6 +9,10 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { layoutSleeve, sleeveGrain, sleeveIndex, SLEEVE_VERTICES, type Vec, type Wrist } from './armSleeve.ts'
+import {
+  CLOTH, clothColour, clothFragmentHead, clothNormal, clothVertexBody, clothVertexHead, type ClothName,
+} from './viewmodelCloth.ts'
 import { GRIP, WEAPON } from './weaponAnim.ts'
 
 // ---------------------------------------------------------------- shading
@@ -29,9 +33,9 @@ export interface ViewmodelLook {
 export function createLook(): ViewmodelLook {
   return {
     fill: { value: new THREE.Color(1.05, 1.0, 0.92) },
-    // View space: mostly from above and ahead (ceiling and walls the beam
-    // lights), so the backs of the gloves facing the lens read grey.
-    fillDir: { value: new THREE.Vector3(0.1, 0.75, -0.45).normalize() },
+    // View space: from above, ahead and a little to the left (ceiling and
+    // walls the beam lights), so one side of each arm falls into shade.
+    fillDir: { value: new THREE.Vector3(-0.5, 0.75, -0.42).normalize() },
     glow: { value: 0 },
     glowPos: { value: new THREE.Vector3(0, -0.1, -0.5) },
     glowColor: { value: new THREE.Color(1, 0.62, 0.3) },
@@ -39,7 +43,7 @@ export function createLook(): ViewmodelLook {
   }
 }
 
-function viewmodelMaterial(look: ViewmodelLook, params: THREE.MeshStandardMaterialParameters) {
+function viewmodelMaterial(look: ViewmodelLook, params: THREE.MeshStandardMaterialParameters, cloth?: ClothName) {
   const m = new THREE.MeshStandardMaterial({ fog: false, ...params })
   m.onBeforeCompile = shader => {
     shader.uniforms.vmFill = look.fill
@@ -66,7 +70,7 @@ function viewmodelMaterial(look: ViewmodelLook, params: THREE.MeshStandardMateri
         {
           // Wrapped bounce light so creases between fingers stay readable.
           float wrap = 0.5 + 0.5 * dot(normal, vmFillDir);
-          reflectedLight.indirectDiffuse += material.diffuseColor * vmFill * (0.12 + wrap * wrap);
+          reflectedLight.indirectDiffuse += material.diffuseColor * vmFill * ${cloth ? '(0.07 + 1.1 * wrap * wrap * wrap)' : '(0.12 + wrap * wrap)'};
           reflectedLight.indirectSpecular += material.specularColor * vmFill * 0.35 * wrap;
           // Muzzle flash: a hot point just ahead of the slide.
           vec3 toFlash = vmGlowPos + vViewPosition;
@@ -82,26 +86,33 @@ function viewmodelMaterial(look: ViewmodelLook, params: THREE.MeshStandardMateri
         float vmTop = vmCap + 0.9 * vmGlow / (1.0 + vmGlow);
         outgoingLight = vmTop * (vec3(1.0) - exp(-outgoingLight / vmTop));
         #include <opaque_fragment>`)
+    if (!cloth) return
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${clothVertexHead}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${clothVertexBody}`)
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${clothFragmentHead}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${clothColour(CLOTH[cloth])}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${clothNormal}`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        // Loose fibres have no glancing shine. Without this a flash down the hall
+        // draws a white line round the edge of the arms.
+        material.specularColor *= ${(CLOTH[cloth].sheen * 2).toFixed(3)};
+        material.specularF90 = ${CLOTH[cloth].sheen.toFixed(3)};`)
   }
-  m.customProgramCacheKey = () => 'bodycam-viewmodel-v1'
+  m.customProgramCacheKey = () => `bodycam-viewmodel-v2-${cloth ?? 'plain'}`
   return m
 }
 
-/** Tileable value noise, for glove weave and grip stipple bump maps. */
-function noiseTexture(size: number, seed: number, weave: boolean): THREE.DataTexture {
+/** Tileable value noise, for the grip stipple bump map. */
+function noiseTexture(size: number, seed: number): THREE.DataTexture {
   const data = new Uint8Array(size * size * 4)
   let s = seed >>> 0
   const rand = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296)
   const grid = new Float32Array(size * size).map(() => rand())
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      let v = grid[y * size + x] * 0.45 + grid[((y + 1) % size) * size + ((x + 1) % size)] * 0.25
-      if (weave) {
-        // Over-under twill: diagonal ribs with fibre noise.
-        const rib = ((x + y) % 4) < 2 ? 1 : 0
-        const cross = ((x - y + size) % 6) < 3 ? 0.15 : 0
-        v = 0.35 * v + 0.5 * rib + cross
-      }
+      const v = grid[y * size + x] * 0.45 + grid[((y + 1) % size) * size + ((x + 1) % size)] * 0.25
       const b = Math.max(0, Math.min(255, Math.round(v * 255)))
       data.set([b, b, b, 255], (y * size + x) * 4)
     }
@@ -131,16 +142,15 @@ export interface Kit {
 }
 
 export function createKit(look: ViewmodelLook): Kit {
-  const weave = noiseTexture(64, 41, true)
-  weave.repeat.set(9, 9)
-  const stipple = noiseTexture(64, 97, false)
+  const stipple = noiseTexture(64, 97)
   stipple.repeat.set(14, 14)
-  const vm = (p: THREE.MeshStandardMaterialParameters) => viewmodelMaterial(look, p)
+  const vm = (p: THREE.MeshStandardMaterialParameters, cloth?: ClothName) => viewmodelMaterial(look, p, cloth)
   return {
-    // Mid-grey synthetic glove, as in the reference: reads grey in the beam, near black outside it.
-    glove: vm({ color: 0x5a5b5c, roughness: 0.86, metalness: 0, bumpMap: weave, bumpScale: 0.7 }),
-    armour: vm({ color: 0x2c2d2f, roughness: 0.62, metalness: 0, bumpMap: stipple, bumpScale: 0.35 }),
-    sleeve: vm({ color: 0x24251f, roughness: 0.95, metalness: 0, bumpMap: weave, bumpScale: 0.9 }),
+    // Charcoal gloves over a darker jacket: one low silhouette, with the pads
+    // and creases still separable.
+    glove: vm({ color: 0x3f3d39, roughness: 0.88, metalness: 0 }, 'knit'),
+    armour: vm({ color: 0x1a1b1c, roughness: 0.55, metalness: 0 }, 'rubber'),
+    sleeve: vm({ color: 0x33342c, roughness: 0.95, metalness: 0, defines: { USE_CLOTH_GRAIN: '' } }, 'twill'),
     steel: vm({ color: 0x45484c, roughness: 0.42, metalness: 0.5 }),
     polymer: vm({ color: 0x1f2021, roughness: 0.72, metalness: 0, bumpMap: stipple, bumpScale: 0.5 }),
     dark: new THREE.MeshBasicMaterial({ color: 0x050505, fog: false }),
@@ -148,7 +158,7 @@ export function createKit(look: ViewmodelLook): Kit {
     copper: vm({ color: 0x9a5a35, roughness: 0.35, metalness: 0.85 }),
     tritium: new THREE.MeshBasicMaterial({ color: 0x5fe07a, fog: false }),
     lens: new THREE.MeshBasicMaterial({ color: 0xf1f4ff, fog: false }),
-    textures: [weave, stipple],
+    textures: [stipple],
     look,
   }
 }
@@ -252,10 +262,12 @@ export function buildHand(kit: Kit, side: 1 | -1, articulated: boolean, curl = 0
   for (let i = 0; i < 4; i++) {
     body.add(mesh(rbox(0.016, 0.006, 0.012, 0.0025), kit.armour, side * (0.027 - i * 0.0177), 0.0125, -0.103 - (i === 1 ? 0.003 : 0), -0.2, 0, 0))
   }
-  // Cuff with a hook-and-loop strap.
-  const cuff = new THREE.CylinderGeometry(0.034, 0.031, 0.06, 16, 1).rotateX(Math.PI / 2).scale(1.12, 0.78, 1)
-  body.add(mesh(cuff, kit.glove, 0, -0.002, 0.026))
-  body.add(mesh(rbox(0.05, 0.006, 0.026, 0.003), kit.armour, -side * 0.006, 0.026, 0.024, 0, 0, side * 0.08))
+  // Cuff with a hook-and-loop strap, short enough to end inside the sleeve.
+  const cuff = new THREE.CylinderGeometry(0.0335, 0.031, 0.034, 20, 1, true).rotateX(Math.PI / 2).scale(1.12, 0.78, 1)
+  body.add(mesh(cuff, kit.glove, 0, -0.002, 0.013))
+  // Rounded heel, closing the cuff against the palm.
+  body.add(mesh(new THREE.SphereGeometry(0.031, 18, 10).scale(1.12, 0.78, 0.6), kit.glove, 0, -0.002, -0.003))
+  body.add(mesh(rbox(0.05, 0.006, 0.02, 0.003), kit.armour, -side * 0.006, 0.0245, 0.006, 0, 0, side * 0.08))
 
   const chains: THREE.Group[][] = []
   FINGERS.forEach(f => {
@@ -347,24 +359,33 @@ function disposeTree(root: THREE.Object3D, except: THREE.Object3D) {
   })
 }
 
-/** Forearm in a dark jacket sleeve: a tapered tube from wrist (origin) along +Y,
- * scaled to length each frame. */
-export function buildSleeve(kit: Kit): THREE.Group {
-  const g = new THREE.Group()
-  const tube = new THREE.CylinderGeometry(0.066, 0.04, 1, 14, 6, true).translate(0, 0.5, 0)
-  // Fabric folds: wobble the radius along the length.
-  const p = tube.attributes.position
-  for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i))
-    const k = 1 + 0.06 * Math.sin(y * 21 + a * 2) * Math.min(1, y * 4) + 0.03 * Math.sin(a * 3 + y * 9)
-    p.setX(i, p.getX(i) * k * 1.1)
-    p.setZ(i, p.getZ(i) * k * 0.88)
+export interface Sleeve {
+  mesh: THREE.Mesh
+  /** Lay the cloth from the glove to the elbow, both in the mesh's parent space. */
+  lay(wrist: Wrist, elbow: Vec): void
+}
+
+/** Forearm in a dark jacket sleeve, reshaped as the wrist turns. */
+export function buildSleeve(kit: Kit): Sleeve {
+  const geometry = new THREE.BufferGeometry()
+  const moving = (size: number) =>
+    new THREE.BufferAttribute(new Float32Array(SLEEVE_VERTICES * size), size).setUsage(THREE.DynamicDrawUsage)
+  const position = moving(3), normal = moving(3), fold = moving(1)
+  geometry.setAttribute('position', position)
+  geometry.setAttribute('normal', normal)
+  geometry.setAttribute('fold', fold)
+  geometry.setAttribute('grain', new THREE.BufferAttribute(sleeveGrain(), 3))
+  geometry.setIndex(new THREE.BufferAttribute(sleeveIndex(), 1))
+  const mesh = new THREE.Mesh(geometry, kit.sleeve)
+  mesh.name = 'sleeve'
+  mesh.frustumCulled = false // the cloth moves, its bounds would not
+  return {
+    mesh,
+    lay(wrist, elbow) {
+      layoutSleeve(wrist, elbow, position.array as Float32Array, normal.array as Float32Array, fold.array as Float32Array)
+      position.needsUpdate = normal.needsUpdate = fold.needsUpdate = true
+    },
   }
-  tube.computeVertexNormals()
-  const sleeve = new THREE.Mesh(tube, kit.sleeve)
-  sleeve.name = 'sleeve'
-  g.add(sleeve)
-  return g
 }
 
 // ---------------------------------------------------------------- pistol
