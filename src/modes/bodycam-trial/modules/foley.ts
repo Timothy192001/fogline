@@ -290,6 +290,14 @@ export function registerBodycamModule(api: FoleyHost): void {
         play('bodyfall', { volume: 1.2, rate: 0.85, echo: 0.3 })
         play('rustle', { volume: 1, rate: 0.75, echo: 0.03 })
       }, { signal })
+      // A boot caught on a body, the breath it knocks out, and the step that saves it.
+      window.addEventListener('bodycam:tripped', event => {
+        const { force } = (event as CustomEvent<{ force: number }>).detail
+        play('bodyfall', { volume: 0.55 * force, rate: 1.5, echo: 0.1 })
+        play('rustle', { volume: 0.9 * force, rate: 0.8, echo: 0.03 })
+        play('breath_in', { volume: 0.4 * force, rate: 1.35, echo: 0.08, delay: 0.05 })
+        play('boot', { volume: 0.9 * force, rate: 0.9, echo: 0.4, delay: 0.2 })
+      }, { signal })
       // load() replaces this bank only when at least one MP3 decodes.
       define('pistol', 2, pistolBurst)
       for (const material of Object.keys(STRIKES) as (keyof typeof STRIKES)[]) {
