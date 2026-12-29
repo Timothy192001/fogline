@@ -9,6 +9,7 @@ import { Partner } from '../partner.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
 import { TorchWrist } from '../partnerTorch.ts'
+import { facingLens, underLens } from '../lensCourtesy.ts'
 
 // The loader shares geometry and texture maps. Only the skeleton and cloned
 // materials belong to this instance, including the lower-detail variants.
@@ -32,7 +33,7 @@ function dress(c: Character) {
 }
 
 function join(api: BodycamAPI, c: Character) {
-  const { scene, state, settings } = api
+  const { scene, camera, state, settings } = api
   const mind = new Partner(state.player)
   const body = new Body(c)
   const boots = [c.bones.get('foot_l'), c.bones.get('foot_r')]
@@ -66,6 +67,7 @@ function join(api: BodycamAPI, c: Character) {
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
   const turn = new TorchWrist()
+  const lensAt = new THREE.Vector3(), looking = new THREE.Vector3()
   let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
   state.lights.push(beam)
@@ -119,6 +121,10 @@ function join(api: BodycamAPI, c: Character) {
       } else {
         aim.copy(forward).multiplyScalar(5).addScaledVector(up, -0.52 + 0.35 * Math.sin(state.time * 1.2))
       }
+      // Keep it off the wearer's camera, or every close fight is lost in glare.
+      camera.getWorldPosition(lensAt).sub(torch.position)
+      const ahead = -camera.getWorldDirection(looking).dot(lensAt) / (lensAt.length() || 1)
+      aim.y = underLens(aim, lensAt, facingLens(ahead))
       turn.update(dt, aim.dot(right), aim.y, aim.dot(forward))
       torch.rotation.set(-turn.pitch, mind.aim - turn.yaw, 0, 'YXZ')
       forward.set(0, 0, 1).applyQuaternion(torch.quaternion)
