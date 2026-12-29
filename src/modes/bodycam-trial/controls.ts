@@ -20,6 +20,18 @@ export function touchSpeedLimit(side: number, forward: number) {
   return walk + (sprint - walk) * reach * heading
 }
 
+/** Only the first button produces pointerdown. With right held to aim,
+ * left presses and releases arrive as pointermove with button 0. The
+ * buttons mask distinguishes the press from the release. */
+export function mousePress(e: Pick<PointerEvent, 'pointerType' | 'type' | 'button' | 'buttons'>) {
+  if (e.pointerType !== 'mouse') return
+  if (e.type === 'pointerdown') {
+    if (e.button === 0) return 'fire'
+    if (e.button === 2) return 'aim'
+  }
+  if (e.type === 'pointermove' && e.button === 0 && (e.buttons & 3) === 3) return 'fire'
+}
+
 /** Mouse lock is optional. Captured drags also work in embedded browsers.
  * A touch on the stick half moves, a drag on the other half looks, a tap fires. */
 export function bindControls(ctx: BodycamContext, shot: () => void, reload: () => void) {
@@ -83,12 +95,14 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
     if (document.pointerLockElement === canvas) look(e.movementX, e.movementY, false)
   }, { signal })
   canvas.addEventListener('pointerdown', e => {
-    if (e.button !== 0) return
     const mouse = e.pointerType === 'mouse'
     if (mouse) {
-      shot()
+      const press = mousePress(e)
+      if (!press) return
+      if (press === 'fire') shot()
       if (document.pointerLockElement === canvas) return
     } else {
+      if (e.button !== 0) return
       mag.hidden = false
     }
     // Capture first: Chromium can already reject capture as soon as lock
@@ -107,6 +121,7 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
     }
   }, { signal })
   canvas.addEventListener('pointermove', e => {
+    if (mousePress(e) === 'fire') shot()
     if (stick?.id === e.pointerId) {
       side = (e.clientX - stick.x) / stickRadius
       forward = (stick.y - e.clientY) / stickRadius
