@@ -228,15 +228,23 @@ export function glowCurve(sinceShot: number): number {
 
 // ---------------------------------------------------------------- sway
 
-/** Breathing: a slow rise and settle with a little wander. */
-export function breathSway(t: number, out: Pose): Pose {
-  const b = Math.sin((t * Math.PI * 2) / 4.1)
+/** The lens rises and tips back on an inhale. The hands settle lower in
+ * frame as the shoulders follow. Keep the free-running cycle for standalone use. */
+export function breathSway(t: number, out: Pose, armBreath?: number): Pose {
   const w = Math.sin((t * Math.PI * 2) / 7.3 + 1.1)
   const tremor = Math.sin(t * 9.7) * Math.sin(t * 3.1 + 0.6)
   out.x = 0.0014 * w + 0.00025 * tremor
-  out.y = 0.0021 * b
-  out.z = 0.0008 * b
-  out.pitch = -0.0075 * b + 0.0008 * tremor
+  if (armBreath === undefined) {
+    const b = Math.sin((t * Math.PI * 2) / 4.1)
+    out.y = 0.0021 * b
+    out.z = 0.0008 * b
+    out.pitch = -0.0075 * b
+  } else {
+    out.y = -0.0062 * armBreath
+    out.z = 0.002 * armBreath
+    out.pitch = -0.013 * armBreath
+  }
+  out.pitch += 0.0008 * tremor
   out.yaw = 0.0055 * w
   out.roll = 0.004 * Math.sin((t * Math.PI * 2) / 5.6)
   return out
@@ -545,6 +553,7 @@ export interface WeaponInput {
   weapon: WeaponState
   fov: number
   aspect: number
+  armBreath?: number
   reducedMotion?: boolean
 }
 
@@ -662,7 +671,7 @@ export class WeaponAnimator {
     // Sway: steadier when punched out, looser at a low ready.
     const motion = input.reducedMotion ? 0.35 : 1
     const steadiness = 1 - 0.45 * w.extend + 0.4 * w.lowered
-    addPose(gun, breathSway(this.time, b), motion * steadiness)
+    addPose(gun, breathSway(this.time, b, input.armBreath), motion * steadiness)
     addPose(gun, walkSway(input.stride, w.move, b), motion * (1 - 0.35 * w.extend) * (rf ? 0.5 : 1))
     addPose(gun, this.look.step(dt, input.yaw, input.pitch, c), motion)
     const k = this.recoil.step(dt, b)

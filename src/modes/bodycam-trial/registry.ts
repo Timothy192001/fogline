@@ -26,6 +26,8 @@ export interface BodycamState {
     down: boolean
   }
   camera: THREE.PerspectiveCamera
+  /** Delayed breath at the shoulders (0..1), supplied by the breath module. */
+  armBreath?: number
   /** The host handles trigger, magazine and reload timing. Durations are seconds. */
   weapon: {
     ammo: number
