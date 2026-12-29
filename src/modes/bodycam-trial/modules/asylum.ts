@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { sconceGeometry } from '../sconce.ts'
 import { HALL, LAMPS, buildAsylum, confine, decayNoise, flicker, type Surface } from '../asylum.ts'
 import { fallbackScans, upgradeScan } from '../asylumFallback.ts'
 import { asylumMaterials, type AsylumMaps } from '../asylumMaterials.ts'
@@ -28,7 +29,7 @@ interface AsylumHost {
   register(hooks: AsylumHooks): void
 }
 
-const WARM = new THREE.Color(0xffd9a0)
+const LAMP_COLOR = 0xffbf78
 
 const files = {
   plaster: 'plaster_col', plasterNormal: 'plaster_nrm',
@@ -87,12 +88,16 @@ function build(maps: AsylumMaps) {
     root.add(mesh)
   }
 
-  const shade = new THREE.CylinderGeometry(0.085, 0.13, 0.2, 16, 1, true)
+  const data = sconceGeometry()
+  const shade = new THREE.BufferGeometry()
+  shade.setAttribute('position', new THREE.Float32BufferAttribute(data.position, 3))
+  shade.setAttribute('color', new THREE.Float32BufferAttribute(data.color, 3))
+  shade.setIndex(data.index)
   const lamps = LAMPS.map(({ side, z, power, faulty }) => {
-    const glow = new THREE.MeshBasicMaterial({ color: WARM, side: THREE.DoubleSide })
+    const glow = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })
     const mesh = new THREE.Mesh(shade, glow)
     mesh.position.set(side * (HALL.wall - 0.32), 2.13, z)
-    const light = new THREE.PointLight(0xffbf78, power, 4.2, 2)
+    const light = new THREE.PointLight(LAMP_COLOR, power, 4.2, 2)
     light.position.copy(mesh.position)
     root.add(mesh, light)
     return { glow, light, power, faulty }
@@ -109,7 +114,8 @@ function build(maps: AsylumMaps) {
       previous.dispose()
     },
     dispose() {
-      root.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() })
+      root.traverse(o => { if (o instanceof THREE.Mesh && o.geometry !== shade) o.geometry.dispose() })
+      shade.dispose()
       for (const m of Object.values(materials)) m.dispose()
       for (const l of lamps) { l.glow.dispose(); l.light.dispose() }
       for (const map of Object.values(maps)) map.dispose()
@@ -173,7 +179,7 @@ export function registerBodycamModule(api: AsylumHost): void {
       for (const { glow, light, power, faulty } of asylum.lamps) {
         const level = faulty && !reducedMotion ? flicker(time) : 1
         light.intensity = power * level
-        glow.color.copy(WARM).multiplyScalar(0.7 * level)
+        glow.color.setScalar(level)
       }
     },
     dispose() {
