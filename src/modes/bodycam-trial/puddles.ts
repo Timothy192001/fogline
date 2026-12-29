@@ -11,6 +11,33 @@ export const PUDDLES = {
   step: 0.7,
 } as const
 
+export const WATER_PATCH = { scale: 0.13, offset: 0.41, edge: 0.57, deep: 0.68 } as const
+
+const TORSO_RADIUS = 0.16
+export interface WaterMap { data: Uint8Array; width: number }
+
+/** Average the water displaced by a torso over a 32 cm disc. Sample at
+ * texel centres of the floor's repeating blue channel. The fine grain of
+ * the waterline averages out across the patch. Only run on first contact. */
+export function displacedWater({ data, width }: WaterMap, x: number, z: number) {
+  const { scale, offset, edge, deep } = WATER_PATCH
+  const u = (x * scale + offset) * width - 0.5
+  const v = (z * scale + offset) * width - 0.5
+  const radius = TORSO_RADIUS * scale * width
+  const wrap = (i: number) => (i % width + width) % width
+  let wet = 0, count = 0
+  for (let j = Math.ceil(v - radius); j <= v + radius; j++) {
+    for (let i = Math.ceil(u - radius); i <= u + radius; i++) {
+      if ((i - u) ** 2 + (j - v) ** 2 > radius ** 2) continue
+      const depth = data[4 * (wrap(j) * width + wrap(i)) + 2] / 255
+      const t = Math.min(1, Math.max(0, (depth - edge) / (deep - edge)))
+      wet += t * t * (3 - 2 * t)
+      count++
+    }
+  }
+  return count ? wet / count : 0
+}
+
 /** Height of the mirror image as a fraction of the picture. 0 turns it off.
  * Auto includes phones, so only an explicit high gets the sharper one. */
 export function mirrorScale(quality: string): number {
@@ -52,9 +79,15 @@ export class Rings {
   readonly data = new Float32Array(PUDDLES.rings * 4)
   private next = 0
 
-  add(x: number, z: number, strength: number) {
-    this.data.set([x, z, 0, strength], this.next * 4)
+  add(x: number, z: number, strength: number, radius = 0) {
+    this.data.set([x, z, radius / PUDDLES.spread, strength], this.next * 4)
     this.next = (this.next + 1) % PUDDLES.rings
+  }
+
+  /** The wave starts at the edge of the body, already clear of the torso. */
+  land(water: WaterMap, x: number, z: number) {
+    const wet = displacedWater(water, x, z)
+    if (wet > 0.05) this.add(x, z, 0.8 * wet, TORSO_RADIUS)
   }
 
   advance(dt: number) {

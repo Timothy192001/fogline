@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { PUDDLES, Pacer, Rings, clipAtFloor, mirrorPose, mirrorScale } from './puddles.ts'
+import { decayNoise } from './asylum.ts'
+import { torsoContact } from './foley.ts'
+import { PUDDLES, Pacer, Rings, clipAtFloor, displacedWater, mirrorPose, mirrorScale } from './puddles.ts'
 
 type V = [number, number, number, number]
 const times = (m: ArrayLike<number>, v: V) => [0, 1, 2, 3].map(r => m[r] * v[0] + m[r + 4] * v[1] + m[r + 8] * v[2] + m[r + 12] * v[3]) as V
@@ -58,6 +60,31 @@ rings.advance(PUDDLES.life)
 assert.equal(rings.data[3], 0)
 for (let i = 0; i <= PUDDLES.rings; i++) rings.add(i, 0, 1)
 assert.equal(rings.data.filter((_, i) => i % 4 === 3 && rings.data[i] > 0).length, PUDDLES.rings)
+
+// First contact follows the posed torso, not the dry spot where it was shot.
+const water = { data: decayNoise(), width: 256 }
+const floor = { x: 0, y: 0, z: -3 }
+const hip = { x: -1, y: 0.4, z: -1 }
+const chest = { x: -1, y: 0.5, z: -1.5 }
+assert.equal(torsoContact(floor).grounded, false)
+assert.equal(torsoContact(floor, hip, chest).grounded, false)
+chest.y = 0.14
+assert.deepEqual(torsoContact(floor, hip, chest), { point: chest, grounded: true })
+hip.y = 0.11
+assert.equal(torsoContact(floor, hip, chest).point, hip)
+
+const landing = new Rings()
+landing.land(water, floor.x, floor.z)
+assert.ok(landing.data.every(n => n === 0), 'a dry fall spends no ripple slot')
+landing.land(water, chest.x, chest.z)
+assert.deepEqual([...landing.data.slice(0, 2)], [-1, -1.5])
+assert.ok(Math.abs(landing.data[2] * PUDDLES.spread - 0.16) < 1e-6)
+assert.ok(landing.data[3] > 0.7)
+landing.land(water, 0, 2.5)
+assert.ok(landing.data[7] > 0 && landing.data[7] < landing.data[3], 'a glancing splash at the edge')
+assert.equal(displacedWater(water, 0, 2.5), displacedWater(water, 0, 2.5 - 1 / 0.13))
+landing.advance(PUDDLES.life)
+assert.equal(landing.data[3] + landing.data[7], 0)
 
 // Footfalls depend on ground covered, not on frame rate, and alternate.
 for (const fps of [15, 60, 144]) {
