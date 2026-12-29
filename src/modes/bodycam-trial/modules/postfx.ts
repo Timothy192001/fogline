@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
+import { LimbSmear } from '../limbSmearPass.ts'
 import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
@@ -13,17 +14,18 @@ const vertexShader = /* glsl */ `
 
 // The camera moves while the shutter is open. Reproject each pixel to where it
 // was last frame and average along that path, still in linear light so lamps
-// and lit plaster leave bright streaks. Only the camera's own movement counts.
+// and lit plaster leave bright streaks. Bodies add their own movement on top.
 const smearShader = /* glsl */ `
   varying vec2 vUv;
-  uniform sampler2D tSharp, tDepth;
+  uniform sampler2D tSharp, tDepth, tMotion; // see ../limbSmear.ts
   uniform mat4 toPrevious;
   uniform vec2 size, clip, held;
   uniform float exposed, limit, frame;
 
   float loose(vec2 p) {
     float metres = clip.x * clip.y / (clip.y - (clip.y - clip.x) * texture2D(tDepth, p).r);
-    return smoothstep(held.x, held.y, metres);
+    // A hand clawing at the lens is as close as the pistol, but not held.
+    return max(smoothstep(held.x, held.y, metres), texture2D(tMotion, p).b);
   }
 
   void main() {
@@ -32,9 +34,15 @@ const smearShader = /* glsl */ `
     vec4 was = toPrevious * vec4(2.0 * vec3(vUv, texture2D(tDepth, vUv).r) - 1.0, 1.0);
     // Two texture coordinates make up the -1..1 picture. Measure in heights.
     vec2 path = (vUv - 0.5 - 0.5 * was.xy / max(was.w, 0.0001)) * exposed;
+    vec4 body = texture2D(tMotion, vUv);
+    vec2 turn = path; // the camera's share
+    path += body.xy;
     float aspect = size.x / size.y;
     float reach = length(path * vec2(aspect, 1.0));
     path *= min(1.0, limit / max(reach, 0.0001));
+    turn *= min(1.0, limit / max(length(turn * vec2(aspect, 1.0)), 0.0001));
+    // A limb crossed this spot. What it uncovered did not move with it.
+    bool crossed = body.b > 0.5 && body.a < 0.5;
     if (amount <= 0.0 || reach * size.y < 0.5) {
       gl_FragColor = sharp;
       return;
@@ -45,7 +53,9 @@ const smearShader = /* glsl */ `
     // Never pull the sharp pistol out into the hall behind it.
     vec4 sum = vec4(sharp.rgb, 1.0) * 0.001;
     for (int i = 0; i < TAPS; i++) {
-      vec2 p = vUv + path * ((float(i) + start) / float(TAPS) - 0.5);
+      float t = (float(i) + start) / float(TAPS) - 0.5;
+      vec2 p = vUv + path * t;
+      if (crossed && texture2D(tMotion, p).a < 0.5) p = vUv + turn * t;
       sum += vec4(texture2D(tSharp, p).rgb, 1.0) * loose(p);
     }
     gl_FragColor = vec4(mix(sharp.rgb, sum.rgb / sum.a, amount), 1.0);
@@ -163,6 +173,7 @@ export class BodycamPostFX {
   private readonly glow: THREE.WebGLRenderTarget
   private readonly smeared: THREE.WebGLRenderTarget
   private readonly smear: THREE.ShaderMaterial
+  private readonly limbs: LimbSmear | null
   private readonly extract: THREE.ShaderMaterial
   private readonly blur: THREE.ShaderMaterial
   private readonly finish: THREE.ShaderMaterial
@@ -175,6 +186,8 @@ export class BodycamPostFX {
   private readonly position = new THREE.Vector3()
   private readonly rotation = new THREE.Quaternion()
   private frame = 0
+  /** Characters that move by themselves. The owner keeps this up to date. */
+  bodies: THREE.Object3D[] = []
 
   constructor(renderer: THREE.WebGLRenderer, quality = 'auto') {
     this.renderer = renderer
@@ -191,8 +204,10 @@ export class BodycamPostFX {
     this.scratch = new THREE.WebGLRenderTarget(1, 1, options)
     this.glow = new THREE.WebGLRenderTarget(1, 1, options)
     const tScene = this.picture = { value: this.sceneTarget.texture }
+    this.limbs = hdr ? new LimbSmear(this.sceneTarget.depthTexture!) : null
     this.smear = material(smearShader, {
       tSharp: { value: this.sceneTarget.texture }, tDepth: { value: this.sceneTarget.depthTexture },
+      tMotion: this.limbs?.motion ?? { value: null },
       toPrevious: { value: new THREE.Matrix4() }, size: { value: this.size },
       clip: { value: new THREE.Vector2() }, held: { value: new THREE.Vector2() },
       exposed: { value: 0 }, limit: { value: 0 }, frame: { value: 0 },
@@ -222,7 +237,7 @@ export class BodycamPostFX {
   }
 
   /** Call right after the scene is drawn, while its camera matrices are current.
-   * A still camera costs nothing. */
+   * A still camera and still bodies cost nothing. */
   private expose(camera: THREE.PerspectiveCamera, dt: number, width: number, height: number) {
     const { lastView, lastPosition, lastRotation, position, rotation } = this
     position.setFromMatrixPosition(camera.matrixWorld)
@@ -240,8 +255,9 @@ export class BodycamPostFX {
     lastPosition.copy(position)
     lastRotation.copy(rotation)
     this.picture.value = this.sceneTarget.texture
+    const moving = this.limbs?.draw(this.renderer, camera, this.bodies, dt, width, height)
     // Draw once at the start, so the first step does not wait for a shader.
-    if (pixels < 0.5 && !first) return
+    if (pixels < 0.5 && !moving && !first) return
     const c = BODYCAM_POSTFX.smear
     u.clip.value.set(camera.near, camera.far)
     u.held.value.fromArray(c.held)
@@ -321,6 +337,7 @@ export class BodycamPostFX {
   dispose(): void {
     for (const target of [this.sceneTarget, this.smeared, this.lights, this.scratch, this.glow]) target.dispose()
     for (const shader of [this.smear, this.extract, this.blur, this.finish]) shader.dispose()
+    this.limbs?.dispose()
     this.quad.dispose()
   }
 }
@@ -332,6 +349,7 @@ interface PostFXHost {
   camera: THREE.PerspectiveCamera
   settings: { quality: string }
   reducedMotion: boolean
+  state: { zombies: { root: THREE.Object3D }[] }
   register(hooks: { onUpdate(dt: number): void; onRender(): void; dispose(): void }): void
 }
 
@@ -340,7 +358,10 @@ export function registerBodycamModule(api: PostFXHost): void {
   let elapsed = 0
   api.register({
     onUpdate(dt) { elapsed = dt },
-    onRender: () => fx.draw(api.scene, api.camera, api.reducedMotion ? undefined : elapsed),
+    onRender() {
+      fx.bodies = api.state.zombies.map(zombie => zombie.root)
+      fx.draw(api.scene, api.camera, api.reducedMotion ? undefined : elapsed)
+    },
     dispose: () => fx.dispose(),
   })
 }
