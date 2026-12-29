@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict'
+import { touchSpeedLimit } from './controls.ts'
+
+// Stick displacements are in walking radii. The original analog range
+// and side/back movement keep their walking limit at any throw.
+for (const [side, forward] of [[0, 0], [0, 0.5], [0, 1], [0.8, 0.6], [3, 0], [-2, -2], [0, -4], [4, 1]]) {
+  assert.equal(touchSpeedLimit(side, forward), 1.85)
+}
+assert.equal(touchSpeedLimit(0, 1.25), 2.725)
+assert.equal(touchSpeedLimit(0, 1.5), 3.6)
+assert.equal(touchSpeedLimit(1.2, 1.2), 3.6)
+
+// Sweeping either thumb from a strafe to forward stays symmetric and
+// continuous, even on a long drag. No boost from diagonal travel.
+for (const distance of [1, 1.25, 1.5, 4]) {
+  let previous = 1.85
+  for (let i = 0; i <= 180; i++) {
+    const angle = i * Math.PI / 360
+    const side = distance * Math.cos(angle), forward = distance * Math.sin(angle)
+    const limit = touchSpeedLimit(side, forward)
+    assert.equal(limit, touchSpeedLimit(-side, forward))
+    assert.ok(limit >= previous - 1e-9 && limit <= 3.6)
+    assert.ok(limit - previous < 0.08)
+    previous = limit
+  }
+}
