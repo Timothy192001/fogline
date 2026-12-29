@@ -9,6 +9,10 @@ export const ZOMBIE = {
   walkTurn: 2.1,
   sprintTurn: 4.6,
   space: 0.62,
+  hold: 0.72, // stands this far off the player, and leans in from there
+  swipe: 0.95, // seconds from one swipe to the next, give or take
+  lands: 0.46, // how far through a swipe the hand arrives
+  touch: 1.15, // a swipe from further off than this misses
   corpse: 7, // seconds on the floor before it can be reused
   spawnRange: 3.5,
 } as const
@@ -37,6 +41,10 @@ export interface Zombie {
   pace: number
   limp: number
   weave: number
+  /** How far through a swipe, 0 to 1, how long it takes, and the arm: 1 is its right. */
+  swipe: number
+  swipeTime: number
+  arm: 1 | -1
   random: () => number
 }
 
@@ -54,12 +62,17 @@ function generator(seed: number) {
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v))
+const ease = (t: number, a: number, b: number) => {
+  const x = clamp((t - a) / (b - a), 0, 1)
+  return x * x * (3 - 2 * x)
+}
 
 export function makeZombie(seed: number): Zombie {
   const random = generator(seed)
   return {
     mode: 'waiting', x: 0, z: 0, heading: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
-    kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(), random,
+    kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
+    swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, random,
   }
 }
 
@@ -82,9 +95,29 @@ export function spawnPoint(v: Viewer, random: () => number): { x: number; z: num
   return spots.sort((a, b) => sighting(b, v).distance - sighting(a, v).distance)[0] ?? null
 }
 
+/** The other arm next, never quite in time with the last. */
+function swing(o: Zombie, from: number) {
+  o.swipe = from
+  o.swipeTime = ZOMBIE.swipe * (0.8 + 0.45 * o.random())
+  o.arm = o.arm > 0 ? -1 : 1
+}
+
+/** Where a swiping hand is. `out` is to the arm's own side of the lens and `up`
+ * is above it, in metres. It cocks beside the ear, whips across and drags off
+ * low. `weight` is how far the shoulders are thrown behind it, -1 to 1. */
+export function swipeArc(t: number) {
+  const back = ease(t, 0, 0.3), over = ease(t, 0.32, 0.6), home = ease(t, 0.68, 1)
+  return {
+    out: 0.2 + 0.16 * back - 0.44 * over + 0.28 * home,
+    up: -0.1 + 0.32 * back - 0.44 * over + 0.12 * home,
+    weight: -0.6 * back + 1.6 * over - home,
+  }
+}
+
 function enter(o: Zombie, mode: Mode) {
   const r = o.random()
   o.mode = mode
+  if (mode === 'claw') swing(o, 0)
   o.timer = mode === 'sprint' ? 1.3 + 1.6 * r : mode === 'freeze' ? 0.25 + 0.7 * r : mode === 'claw' ? 0.6 : 1.2 + 2.6 * r
 }
 
@@ -110,14 +143,16 @@ export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
   return false
 }
 
-export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: number) {
-  if (dt <= 0 || o.mode === 'waiting') return
+/** Returns true on the step a swipe reaches the player. */
+export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: number): boolean {
+  if (dt <= 0 || o.mode === 'waiting') return false
   if (o.mode === 'dead') {
     o.timer += dt
-    return
+    return false
   }
   const { distance, facing } = sighting(o, v)
   o.timer -= dt
+  let landed = false
 
   switch (o.mode) {
     case 'lurk':
@@ -139,9 +174,14 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     case 'stagger':
       if (o.timer <= 0) enter(o, o.random() < 0.65 ? 'sprint' : 'shamble')
       break
-    case 'claw':
+    case 'claw': {
+      const from = o.swipe
+      o.swipe += dt / o.swipeTime
+      landed = from < ZOMBIE.lands && o.swipe >= ZOMBIE.lands && distance < ZOMBIE.touch
+      if (o.swipe >= 1) swing(o, o.swipe - 1)
       if (o.timer <= 0 && distance > ZOMBIE.reach + 0.3) enter(o, 'shamble')
       break
+    }
   }
   if (distance < ZOMBIE.reach && (o.mode === 'shamble' || o.mode === 'sprint' || o.mode === 'freeze')) enter(o, 'claw')
 
@@ -157,7 +197,8 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   }
   // One good leg: the walk surges and drags. The sprint is nearly even.
   const want = running ? ZOMBIE.sprint * o.pace
-    : o.mode === 'shamble' ? ZOMBIE.walk * o.pace * (1 + 0.55 * Math.sin(o.limp)) : 0
+    : o.mode === 'shamble' ? ZOMBIE.walk * o.pace * (1 + 0.55 * Math.sin(o.limp))
+    : o.mode === 'claw' && distance > ZOMBIE.hold + 0.03 ? ZOMBIE.walk : 0 // presses in as it swipes
   o.speed += (want - o.speed) * (1 - Math.exp(-(want > o.speed ? 5 : 9) * dt))
   const slow = Math.exp(-7 * dt)
   o.x += (Math.sin(o.heading) * o.speed + o.kx) * dt
@@ -174,9 +215,10 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   for (const other of others) {
     if (other !== o && other.mode !== 'dead' && other.mode !== 'waiting') clear(other.x, other.z, ZOMBIE.space)
   }
-  clear(v.x, v.z, 0.6)
+  clear(v.x, v.z, ZOMBIE.hold)
   o.x = clamp(o.x, -HALL.x, HALL.x)
   o.z = clamp(o.z, HALL.far, HALL.near)
+  return landed
 }
 
 export type Vec = readonly [number, number, number]

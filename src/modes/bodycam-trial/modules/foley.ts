@@ -249,6 +249,11 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const [name, count] of Object.entries(RECORDINGS)) {
         load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })
       }
+      // A forearm across the vest that the microphone is clipped to.
+      window.addEventListener('bodycam:struck', () => {
+        play('bodyfall', { volume: 0.75, rate: 1.4, echo: 0.1 })
+        play('rustle', { volume: 0.9, rate: 0.8, echo: 0.03 })
+      }, { signal })
       for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
       }

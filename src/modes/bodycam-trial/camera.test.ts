@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   CHEST_CAMERA as C, advanceCamera, barrelNdc, cameraPose, fireCamera,
-  recoilEnvelope, startCamera, turnSpring, walkBob,
+  recoilEnvelope, startCamera, strikeCamera, turnSpring, walkBob,
 } from './cameraMotion.ts'
 
 function close(actual: number, expected: number, tolerance = 1e-9) {
@@ -83,6 +83,33 @@ const rest = startCamera(idle)
   assert.ok(cameraPose(burst, 0, false).pitch > first.pitch)
   assert.deepEqual(advanceCamera(burst, idle, 0.4), rest)
   assert.equal(rest.shots.length, 0)
+}
+
+// A blow drives the wearer the way it was thrown, whichever way they face, and
+// wrenches the view after the hand. Then the camera returns to exactly where it was.
+{
+  const peak = (yaw: number, x: number, z: number, across: number, reduced = false) => {
+    const from = { ...idle, yaw }
+    const pose = cameraPose(advanceCamera(strikeCamera(startCamera(from), x, z, across), from, C.blowAttack), 0, reduced)
+    return { ...pose, yaw: pose.yaw - yaw }
+  }
+  const front = peak(0, 0, 1, 1), mirrored = peak(0, 0, 1, -1), behind = peak(0, 0, -1, 1)
+  close(front.z, C.shove)
+  close(front.x, 0)
+  assert.ok(front.pitch < -0.04 && front.yaw < -0.08 && front.roll < -0.08)
+  assert.ok(mirrored.yaw > 0.08 && mirrored.roll > 0.08)
+  assert.ok(behind.pitch > 0.04 && behind.yaw > 0.08)
+  close(behind.z, -C.shove)
+  const turned = peak(Math.PI / 2, 1, 0, 1) // facing -X, hit from in front
+  close(turned.x, C.shove)
+  close(turned.pitch, front.pitch)
+  close(turned.yaw, front.yaw)
+  const gentle = peak(0, 0, 1, 1, true)
+  assert.ok(Math.abs(gentle.yaw) < 0.03 && Math.abs(gentle.roll) < 0.035 && Math.abs(gentle.z) < 0.015)
+  let m = rest
+  for (let i = 0; i < 6; i++) m = strikeCamera(m, 0, 1, 1)
+  assert.equal(m.blows.length, 3)
+  assert.deepEqual(advanceCamera(advanceCamera(m, idle, 0.01), idle, C.blowRecovery), rest)
 }
 
 // Dampen the spring separation, banking, walk and shot without scaling the aim.

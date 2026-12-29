@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
+import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
+import { meterBeam } from '../asylumMaterials.ts'
 import {
-  ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike,
+  ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 
@@ -11,6 +13,7 @@ import {
 interface ZombieState {
   player: { position: THREE.Vector3 }
   zombies: { root: THREE.Object3D; alive: boolean }[]
+  lights: THREE.Light[]
 }
 
 interface ZombieHost {
@@ -31,6 +34,9 @@ const CAST = ['rb_zombie_2', 'rb_zombie', 'rb_zombie_3']
 /** Seconds before each first appears. The first is already in the hall. */
 const ENTRANCE = [0, 6, 14]
 
+/** Candela, from a shirt filling the beam. */
+const BOUNCE = 0.42
+
 const GRIME = new THREE.Color(0.5, 0.48, 0.44)
 
 /** Bones at the ends of each capsule. The head's runs on past its bone. */
@@ -44,6 +50,7 @@ const BODY: [from: string, to: string, radius: number, part: Part][] = [
 ]
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3()
+const side = new THREE.Vector3(), pole = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
 
 class Actor {
   readonly entry: { root: THREE.Object3D; alive: boolean }
@@ -52,12 +59,15 @@ class Actor {
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
   private spun = 0
+  /** How far it is into a grab, 0 to 1. */
+  private grab = 0
   private twitch = 0
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
 
-  constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState) {
+  constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
+    private readonly lens: THREE.Vector3) {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
@@ -65,7 +75,15 @@ class Actor {
     // Grimy enough to keep its detail when the chest lamp is an arm's length away.
     character.root.traverse(o => {
       const material = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
-      material?.color?.multiply(GRIME)
+      if (!material?.isMeshStandardMaterial) return
+      material.color.multiply(GRIME)
+      // Then meter it like the walls, or a face at arm's length burns out.
+      const before = material.onBeforeCompile, key = material.customProgramCacheKey()
+      material.onBeforeCompile = (shader, renderer) => {
+        before.call(material, shader, renderer)
+        shader.fragmentShader = meterBeam(shader.fragmentShader)
+      }
+      material.customProgramCacheKey = () => key + '|bodycam-metered'
     })
     this.entry = { root: character.root, alive: false }
   }
@@ -73,7 +91,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
-    this.flinch = 0
+    this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
   }
@@ -115,7 +133,9 @@ class Actor {
   private animate(dt: number) {
     const { body, mind } = this
     if (mind.mode === 'sprint') body.play('Sprint_Loop', 0.16, 0.35 + mind.speed * 0.19)
-    else if (mind.mode === 'claw') body.play('Zombie_Scratch', 0.14, 1.7)
+    // It rears up out of its hunch. Every zombie clip stoops below a chest camera's
+    // sight at this range. The arms are grapple()'s.
+    else if (mind.mode === 'claw') body.play('Idle_Loop', 0.22, 1.6)
     else if (mind.mode === 'shamble') body.play('Zombie_Walk_Fwd_Loop', 0.22, Math.max(0.25, mind.speed * 1.05))
     else body.play('Zombie_Idle_Loop', mind.mode === 'stagger' ? 0.08 : 0.25, mind.mode === 'lurk' ? 0.5 : 1.3)
     body.update(dt)
@@ -134,6 +154,8 @@ class Actor {
     body.twist('neck_01', axis, this.twitch - this.crook)
     if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
 
+    this.grapple(dt)
+
     if (this.flinch > 0) {
       const jolt = this.flinch ** 2
       body.twist('spine_01', this.recoil, 0.3 * jolt)
@@ -144,10 +166,42 @@ class Actor {
     }
   }
 
+  /** Leans its face into the lens and swipes across it, one arm then the other. */
+  private grapple(dt: number) {
+    const { body, mind, lens } = this
+    const on = mind.mode === 'claw'
+    this.grab += ((on ? 1 : 0) - this.grab) * (1 - Math.exp(-(on ? 11 : 7) * dt))
+    const near = lens.distanceTo(this.character.root.position)
+    poseHands(body, dt, near, on ? 'grab' : 'relaxed')
+    if (this.grab < 0.02) return
+    const { out, up: height, weight } = swipeArc(mind.swipe)
+    side.set(-axis.z, 0, axis.x) // its right
+    body.twist('spine_01', side, -this.grab * (0.15 + 0.1 * Math.max(0, weight)))
+    body.twist('spine_02', up, this.grab * 0.3 * weight * mind.arm)
+    body.twist('neck_01', side, this.grab * 0.12) // eyes stay on the player
+    for (const arm of [1, -1] as const) {
+      const s = arm > 0 ? 'r' : 'l', swiping = arm === mind.arm
+      const shoulder = body.bone(`upperarm_${s}`), elbow = body.bone(`lowerarm_${s}`), hand = body.bone(`hand_${s}`)
+      if (!shoulder || !elbow || !hand) continue
+      // The idle hand hangs on at the shoulder strap, clear of the lens.
+      v.copy(lens).addScaledVector(axis, -0.19)
+        .addScaledVector(side, arm * (swiping ? out : 0.2)).addScaledVector(up, swiping ? height : -0.1)
+      hand.getWorldPosition(w)
+      v.lerpVectors(w, v, this.grab)
+      // Bend the arm where it is already bent, then ease the elbow out and down.
+      elbow.getWorldPosition(pole).sub(shoulder.getWorldPosition(w)).normalize().multiplyScalar(1 - this.grab)
+        .addScaledVector(side, 0.7 * arm * this.grab).addScaledVector(up, -0.6 * this.grab)
+      reach(body, s, v, pole)
+      if (this.grab > 0.5) turnHand(body, s, v.copy(axis).addScaledVector(up, 0.7).normalize(), pole.copy(up).multiplyScalar(-0.7).add(axis).normalize())
+    }
+  }
+
   update(dt: number, viewer: Viewer, others: Zombie[]) {
     const { mind } = this
     if (mind.mode === 'waiting') return
-    advance(mind, viewer, others, dt)
+    if (advance(mind, viewer, others, dt)) {
+      window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
+    }
     if (mind.mode === 'dead') {
       this.ragdoll.update(dt)
       return
@@ -176,6 +230,12 @@ export function registerBodycamModule(api: ZombieHost): void {
   const actors: Actor[] = []
   const random = makeZombie(77).random
   const wasLimp = RAGDOLL.on
+  const lens = new THREE.Vector3()
+  // At arm's length the chest lamp only reaches a zombie's shirt. The shirt
+  // throws it back up under the chin. Always in the scene, usually at zero:
+  // a change in the number of lights would recompile every material.
+  const bounce = new THREE.PointLight(0xf3e6d2, 0, 2, 2)
+  bounce.name = 'Bounce off a close body'
   let gone = false, clock = 0
 
   function viewer(): Viewer {
@@ -184,13 +244,24 @@ export function registerBodycamModule(api: ZombieHost): void {
     return { x: state.player.position.x, z: state.player.position.z, fx: v.x / flat, fz: v.z / flat }
   }
 
+  function shine(dt: number, from: Viewer) {
+    let want = 0
+    for (const { entry, mind } of actors) {
+      if (!entry.alive) continue
+      const { distance, facing } = sighting(mind, from)
+      want = Math.max(want, THREE.MathUtils.smoothstep(1.7 - distance, 0, 0.8) * THREE.MathUtils.smoothstep(facing, 0.6, 0.95))
+    }
+    bounce.intensity += (BOUNCE * want - bounce.intensity) * (1 - Math.exp(-14 * dt))
+    bounce.position.set(-0.07, -0.3, -0.27).applyMatrix4(camera.matrixWorld)
+  }
+
   async function load(id: string, index: number) {
     const low = api.settings.quality === 'low'
     const character = await loadCharacter(`models/${id}.json`, { lod: low })
     if (low) await character.detail.loaded
     if (gone) return
     if (low) setDetail(character, 'low')
-    const actor = new Actor(character, makeZombie(101 + 37 * index), state)
+    const actor = new Actor(character, makeZombie(101 + 37 * index), state, lens)
     actors.push(actor)
     state.zombies.push(actor.entry)
     scene.add(character.root)
@@ -203,6 +274,8 @@ export function registerBodycamModule(api: ZombieHost): void {
     order: 10, // after the chest camera, before anything that tracks a target
     onInit() {
       RAGDOLL.on = true
+      scene.add(bounce)
+      state.lights.push(bounce)
       CAST.forEach((id, i) => load(id, i).catch(error => console.warn('Bodycam Trial zombie did not load', id, error)))
     },
     onShot() {
@@ -223,6 +296,7 @@ export function registerBodycamModule(api: ZombieHost): void {
     },
     onUpdate(dt) {
       clock += dt
+      camera.getWorldPosition(lens)
       const from = viewer(), minds = actors.map(a => a.mind)
       for (const actor of actors) {
         const { mind } = actor
@@ -234,10 +308,15 @@ export function registerBodycamModule(api: ZombieHost): void {
         if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
         actor.update(dt, from, minds)
       }
+      shine(dt, from)
     },
     dispose() {
       gone = true
       RAGDOLL.on = wasLimp
+      bounce.removeFromParent()
+      bounce.dispose()
+      const lit = state.lights.indexOf(bounce)
+      if (lit >= 0) state.lights.splice(lit, 1)
       for (const actor of actors) {
         actor.dispose()
         const at = state.zombies.indexOf(actor.entry)

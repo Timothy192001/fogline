@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { fitFov } from '../../../engine/orient.ts'
 import {
-  CHEST_CAMERA, advanceCamera, cameraPose, fireCamera, startCamera, type CameraInput,
+  CHEST_CAMERA, advanceCamera, cameraPose, fireCamera, startCamera, strikeCamera, type CameraInput,
 } from '../cameraMotion.ts'
 
 // Structural subset of BodycamAPI. No runtime dependency on the registry or
@@ -103,6 +103,15 @@ export function registerBodycamModule(api: CameraHost): void {
   const lens = new ChestLens()
   let motion = startCamera(api.state.player)
 
+  // Sent by whatever lands a blow on the wearer. (x, z) is where it stands,
+  // `across` the way its hand travels: 1 to its own left, -1 to its right.
+  function struck(event: Event) {
+    const { x, z, across } = (event as CustomEvent<{ x: number; z: number; across: number }>).detail
+    const { position } = api.state.player
+    const dx = position.x - x, dz = position.z - z, away = Math.hypot(dx, dz) || 1
+    motion = strikeCamera(motion, dx / away, dz / away, across)
+  }
+
   function setFov() {
     camera.fov = fitFov(CHEST_CAMERA.fov, camera.aspect)
     camera.updateProjectionMatrix()
@@ -112,6 +121,7 @@ export function registerBodycamModule(api: CameraHost): void {
     order: -100, // followers (light, weapon and tracking) see the final pose
     onInit() {
       motion = startCamera(api.state.player)
+      window.addEventListener('bodycam:struck', struck)
       setFov()
     },
     onResize: setFov,
@@ -127,6 +137,7 @@ export function registerBodycamModule(api: CameraHost): void {
     },
     onAfterRender: () => lens.draw(api.renderer),
     dispose() {
+      window.removeEventListener('bodycam:struck', struck)
       lens.dispose()
       const { player } = api.state
       camera.position.copy(player.position)

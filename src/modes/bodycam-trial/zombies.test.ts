@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  HALL, ZOMBIE, advance, firstHit, hearShot, makeZombie, place, rayCapsule, sighting, spawnPoint, strike,
+  HALL, ZOMBIE, advance, firstHit, hearShot, makeZombie, place, rayCapsule, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Mode, type Viewer, type Zombie,
 } from './zombieBrain.ts'
 
@@ -66,6 +66,31 @@ run(hit, 0.15)
 assert.ok(before > 2.5 && hit.speed < before * 0.4)
 run(hit, 0.5)
 assert.notEqual(hit.mode, 'stagger')
+
+// At arm's length it swipes with alternate arms, about once a second at any frame rate.
+for (const dt of [1 / 144, 1 / 30, 0.075]) {
+  const o = makeZombie(11)
+  place(o, 0, -1.1, 0, 'shamble')
+  const arms: number[] = []
+  for (let t = 0; t < 20; t += dt) if (advance(o, viewer, [], dt)) arms.push(o.arm)
+  assert.ok(arms.length > 14 && arms.length < 26, `${arms.length} blows at ${dt}`)
+  assert.ok(arms.every((arm, i) => !i || arm === -arms[i - 1]))
+  assert.ok(Math.abs(sighting(o, viewer).distance - ZOMBIE.hold) < 0.05)
+  // Out of reach, a swipe already on its way hits nothing.
+  o.mode = 'claw'
+  o.swipe = ZOMBIE.lands - 0.001
+  assert.equal(advance(o, { ...viewer, z: 1 }, [], dt), false)
+  strike(o, 'head', 0, -1)
+  for (let i = 0; i < 100; i++) assert.equal(advance(o, viewer, [], dt), false)
+}
+
+// The hand is over the lens as the blow lands, and one swipe runs into the next.
+{
+  const over = swipeArc(ZOMBIE.lands), from = swipeArc(0), to = swipeArc(1)
+  assert.ok(Math.abs(over.out) < 0.18 && Math.abs(over.up) < 0.1)
+  assert.ok(swipeArc(0.3).up > 0.2 && swipeArc(0.62).out < 0)
+  for (const k of ['out', 'up', 'weight'] as const) assert.ok(Math.abs(from[k] - to[k]) < 1e-9)
+}
 
 // Two bodies do not share a space.
 const pair = [makeZombie(1), makeZombie(2)]
