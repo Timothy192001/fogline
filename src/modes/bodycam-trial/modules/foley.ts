@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
+import { COVER_SHOT, type CoverShot } from '../coverFire.ts'
 import {
   bootStep, drip, footfalls, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
@@ -52,6 +53,8 @@ const BODY: [from: string, to: string, radius: number, part: 'head' | 'body'][] 
 
 const MAX_SOUNDS = 28
 const SHOT = 3.2
+/** The partner's pistol, before distance takes its share. */
+const COVER = 2.6
 const DRAUGHT = 0.07
 /** Turning this far (radians) drags the harness across the microphone. */
 const TWIST = 0.7
@@ -198,11 +201,8 @@ export function registerBodycamModule(api: FoleyHost): void {
     return found
   }
 
-  /** Nearest living body part under the centre of the lens. */
-  function struck() {
-    camera.updateWorldMatrix(true, false)
-    const from = camera.getWorldPosition(v).toArray() as unknown as Vec
-    const way = camera.getWorldDirection(v).toArray() as unknown as Vec
+  /** Nearest living body part in the way of a round. */
+  function struck(from: Vec, way: Vec) {
     let best: { mouth: Mouth; part: 'head' | 'body'; distance: number } | undefined
     for (const m of mouths.values()) {
       if (!m.mind.alive) continue // still true for one this shot has just killed
@@ -217,6 +217,22 @@ export function registerBodycamModule(api: FoleyHost): void {
       }
     }
     return best
+  }
+
+  function wound(from: Vec, way: Vec, cover = false) {
+    const hit = struck(from, way)
+    if (!hit) return
+    const head = hit.part === 'head' && !cover
+    hit.mouth.mind.hit = head ? 'head' : 'body'
+    play('flesh', { volume: head ? 1.1 : 0.8, rate: head ? 1.1 : 0.9, delay: 0.03, out: hit.mouth.out })
+  }
+
+  function covered(e: Event) {
+    const { from, way } = (e as CustomEvent<CoverShot>).detail
+    playAt(v.fromArray(from), 'pistol', { volume: COVER, rate: 0.95, echo: 1.6 })
+    playAt(v.set(from[0] - way[2] * 0.8, state.player.position.y + 0.02, from[2] + way[0] * 0.8), 'shell',
+      { volume: 0.5, rate: 1.1, echo: 0.7, delay: 0.4 + 0.16 * Math.random() })
+    wound(from, way, true)
   }
 
   function listen() {
@@ -249,6 +265,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const [name, count] of Object.entries(RECORDINGS)) {
         load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })
       }
+      window.addEventListener(COVER_SHOT, covered, { signal })
       for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
       }
@@ -266,10 +283,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       camera.getWorldDirection(w)
       const { x, y, z } = state.player.position
       playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.55, rate: 1.1, echo: 0.7, delay: 0.38 + 0.16 * Math.random() })
-      const hit = struck()
-      if (!hit) return
-      hit.mouth.mind.hit = hit.part
-      play('flesh', { volume: hit.part === 'head' ? 1.1 : 0.8, rate: hit.part === 'head' ? 1.1 : 0.9, delay: 0.03, out: hit.mouth.out })
+      camera.updateWorldMatrix(true, false)
+      wound(camera.getWorldPosition(v).toArray(), camera.getWorldDirection(v).toArray())
     },
     onReload({ weapon }) {
       dry = weapon.ammo === 0

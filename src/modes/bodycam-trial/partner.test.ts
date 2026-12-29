@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { FOOTPRINT } from './asylum.ts'
+import { blocked } from './coverFire.ts'
 import { Partner } from './partner.ts'
 
 const atRest = () => ({ position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, yaw: 0 })
@@ -45,6 +46,18 @@ function contact(z: number) { return { alive: true, root: { visible: true, posit
   assert.equal(mate.update(0.03, p, [rear], 1.1), false)
   assert.equal(mate.update(0.03, p, [other], 1.2), false)
   assert.equal(mate.update(0.03, p, [rear], 7.1), true)
+}
+
+// A zombie at the player's back, straight behind them from the partner's usual
+// place: move until there is a shot that misses the player, and stay there.
+{
+  const p = atRest(), mate = new Partner(p), grab = contact(0.6)
+  assert.ok(blocked(mate, grab.root.position, p.position))
+  for (let n = 1; n <= 120; n++) mate.update(1 / 60, p, [grab], n / 60)
+  const { x, z } = mate
+  assert.ok(!blocked(mate, grab.root.position, p.position))
+  for (let n = 1; n <= 60; n++) mate.update(1 / 60, p, [grab], 2 + n / 60)
+  assert.ok(Math.hypot(mate.x - x, mate.z - z) < 0.05)
 }
 
 // Traverse the whole playable area while reversing view every two seconds.

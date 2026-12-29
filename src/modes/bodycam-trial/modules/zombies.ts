@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
+import { COVER_SHOT, type CoverShot } from '../coverFire.ts'
 import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
@@ -199,27 +200,35 @@ export function registerBodycamModule(api: ZombieHost): void {
     else actor.mind.timer = -Math.max(0, ENTRANCE[index] - clock)
   }
 
+  function bullet(from: THREE.Vector3, way: THREE.Vector3, cover = false) {
+    for (const { mind } of actors) hearShot(mind)
+    let target: Actor | undefined, best = { distance: Infinity, part: 'torso' as Part }
+    for (const actor of actors) {
+      if (!actor.entry.alive) continue
+      const hit = firstHit(from.toArray() as unknown as Vec, way.toArray() as unknown as Vec, actor.capsules())
+      if (hit && hit.distance < best.distance) {
+        best = hit
+        target = actor
+      }
+    }
+    target?.hit(cover && best.part === 'head' ? 'torso' : best.part, from.addScaledVector(way, best.distance), way)
+  }
+  function covered(e: Event) {
+    const { from, way } = (e as CustomEvent<CoverShot>).detail
+    bullet(new THREE.Vector3(...from), new THREE.Vector3(...way), true)
+  }
+
   api.register({
     order: 10, // after the chest camera, before anything that tracks a target
     onInit() {
       RAGDOLL.on = true
+      window.addEventListener(COVER_SHOT, covered)
       CAST.forEach((id, i) => load(id, i).catch(error => console.warn('Bodycam Trial zombie did not load', id, error)))
     },
     onShot() {
-      for (const { mind } of actors) hearShot(mind)
       // Where the player saw the lens pointing when they pulled the trigger.
       camera.updateWorldMatrix(true, false)
-      const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
-      let target: Actor | undefined, best = { distance: Infinity, part: 'torso' as Part }
-      for (const actor of actors) {
-        if (!actor.entry.alive) continue
-        const hit = firstHit(from.toArray() as unknown as Vec, way.toArray() as unknown as Vec, actor.capsules())
-        if (hit && hit.distance < best.distance) {
-          best = hit
-          target = actor
-        }
-      }
-      target?.hit(best.part, from.addScaledVector(way, best.distance), way)
+      bullet(camera.getWorldPosition(new THREE.Vector3()), camera.getWorldDirection(new THREE.Vector3()))
     },
     onUpdate(dt) {
       clock += dt
@@ -237,6 +246,7 @@ export function registerBodycamModule(api: ZombieHost): void {
     },
     dispose() {
       gone = true
+      window.removeEventListener(COVER_SHOT, covered)
       RAGDOLL.on = wasLimp
       for (const actor of actors) {
         actor.dispose()
