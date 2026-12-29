@@ -4,6 +4,7 @@ import { loadCharacter, setDetail, type Character } from '../../../engine/charac
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { Partner } from '../partner.ts'
+import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 // The loader shares geometry and texture maps. Only the skeleton and cloned
@@ -45,6 +46,7 @@ function join(api: BodycamAPI, c: Character) {
   beam.position.set(0, 0, 0.1)
   beam.target.position.set(0, 0, 1)
   torch.add(beam, beam.target)
+  const disposeHaze = makePartnerHaze(beam, settings.quality)
   const up = new THREE.Vector3(0, 1, 0)
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
@@ -92,6 +94,7 @@ function join(api: BodycamAPI, c: Character) {
       torch.removeFromParent()
       const i = state.lights.indexOf(beam)
       if (i >= 0) state.lights.splice(i, 1)
+      disposeHaze()
       beam.dispose()
       casing.geometry.dispose()
       casing.material.dispose()
