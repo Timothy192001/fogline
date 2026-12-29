@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { refuge } from './down.ts'
 import { FOOTPRINT } from './asylum.ts'
 import { Partner, partnerHaze } from './partner.ts'
 
@@ -84,6 +85,34 @@ for (const hz of [15, 60, 120]) for (const yaw of [0, Math.PI]) {
   front.root.visible = false
   for (let i = 0; i < 60; i++) mate.update(1 / 30, p, [front, flank], 3 + i / 30)
   assert.ok(mate.x > 1)
+}
+
+// The partner dragged us here. Cover the new end of the hall before
+// the picture returns, without a cross-hall sprint or a phantom step.
+for (const end of [FOOTPRINT.near, FOOTPRINT.far]) {
+  const p = atRest(), mate = new Partner(p), old = contact(end)
+  p.position.z = end - Math.sign(end)
+  mate.update(0.05, p, [old], 1)
+  assert.equal(mate.target, old)
+  assert.ok(mate.speed > 0)
+
+  const spot = refuge([old.root.position])
+  p.position.z = spot.z
+  p.yaw = spot.yaw
+  const facing = Math.cos(p.yaw)
+  const crowded = contact(spot.z - 1.6 * facing)
+  crowded.root.position.x = -1.23 * facing
+  mate.regroup(p, [old, crowded])
+  assert.equal(mate.target, null)
+  assert.equal(mate.speed, 0)
+  assert.ok(mate.x * facing > 1, 'take the clear shoulder')
+  assert.ok(Math.hypot(mate.x, mate.z - spot.z) < 2.1)
+  assert.ok(Math.cos(mate.aim) * facing < -0.99)
+  assert.equal(mate.heading, mate.aim)
+  assert.ok(mate.z > FOOTPRINT.far && mate.z < FOOTPRINT.near)
+  mate.update(0.075, p, [old, crowded], 2)
+  assert.equal(mate.target, crowded)
+  assert.equal(mate.speed, 0)
 }
 
 // Traverse the whole playable area while reversing view every two seconds.

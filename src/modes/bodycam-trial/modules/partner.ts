@@ -70,6 +70,14 @@ function join(api: BodycamAPI, c: Character) {
   scene.add(c.root, torch)
   state.lights.push(beam)
 
+  // Realign the wrist as well as the feet. The old threat can now be
+  // at the opposite end of the hall, with only 150 ms until the cut ends.
+  function rescued() {
+    mind.regroup(state.player, state.zombies)
+    turn.yaw = turn.pitch = 0
+  }
+  api.canvas.addEventListener('bodycam:rescued', rescued)
+
   return {
     update(dt: number) {
       if (mind.update(dt, state.player, state.zombies, state.time)) {
@@ -127,6 +135,7 @@ function join(api: BodycamAPI, c: Character) {
       poseHands(body, dt, c.root.position.distanceTo(state.player.position), 'loose', 'grip')
     },
     dispose() {
+      api.canvas.removeEventListener('bodycam:rescued', rescued)
       body.mixer.stopAllAction()
       release(c)
       torch.removeFromParent()
