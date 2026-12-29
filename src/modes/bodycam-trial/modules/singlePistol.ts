@@ -27,6 +27,8 @@ export const PISTOL_ROOT = 'Bodycam pistol'
 export const VIEWMODEL_ROOT = 'Bodycam viewmodel'
 /** The viewmodel's gun pivot; the hands and pistol hang under it. */
 export const VIEWMODEL_GRIP = 'Grip'
+/** The group at the bore that carries the viewmodel's flash sprites. */
+export const VIEWMODEL_MUZZLE = 'Bodycam muzzle'
 
 /** After both weapon modules (pistol 20, weapon 30) and the lighting (40) and
  * HUD (100) passes: the before-render check sees every final pose, and the
@@ -47,6 +49,16 @@ export interface SceneNode {
 
 export interface CameraLike {
   readonly children: readonly SceneNode[]
+}
+
+// Read the mount even on slow frames when the individual flame sprites
+// have faded. A hidden grip or detached rig leaves lighting to the fallback.
+export function visibleMuzzle<T extends SceneNode>(camera: SceneNode & { getObjectByName(name: string): T | undefined }) {
+  const muzzle = camera.getObjectByName(VIEWMODEL_MUZZLE)
+  for (let node: SceneNode | null | undefined = muzzle; node !== camera; node = node.parent) {
+    if (!node?.visible) return undefined
+  }
+  return muzzle
 }
 
 /** True when `node` is a live child of `camera`: listed, and not re-parented

@@ -14,6 +14,7 @@
 //
 // Beats are broadcast as `bodycam-weapon` window events ({ detail: { beat } })
 // so a sound or haptics module can follow without importing this one.
+import { VIEWMODEL_MUZZLE } from './singlePistol.ts'
 import * as THREE from 'three'
 import {
   WeaponAnimator, gripAxis, magDrop, pressTrigger, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
@@ -219,6 +220,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     const tongue = new THREE.PlaneGeometry(0.45, 1).translate(0, 0.5, 0).rotateX(-Math.PI / 2)
     disposables.push(plane, tongue)
     const flashGroup = new THREE.Group()
+    flashGroup.name = VIEWMODEL_MUZZLE
     flashGroup.position.copy(pistol.muzzle)
     pistol.root.add(flashGroup)
     star = new THREE.Mesh(plane, additive(starTex[0], 0xffffff, 2.2))
