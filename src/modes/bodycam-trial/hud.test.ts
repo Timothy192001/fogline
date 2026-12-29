@@ -1,3 +1,4 @@
+import { barrelNdc } from './cameraMotion.ts'
 import assert from 'node:assert/strict'
 import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
 
@@ -96,6 +97,24 @@ for (const fps of [30, 60, 120, 144]) {
   for (const next of [{ ...box, height: 150 }, { ...box, width: 85 }]) {
     assert.deepEqual(trackBox(box, next, dt), next)
   }
+}
+
+// Follow a charge through the bodycam lens until the feet leave the frame.
+// Mirror the whole path so small tracking errors can accumulate between frames.
+for (const screen of [landscape, portrait]) {
+  const lens = { ...screen, warp: barrelNdc }
+  let right = figure(lens, 0.35, -4)!.box
+  let left = figure(lens, -0.35, -4)!.box
+  for (let frame = 1; frame <= 45; frame++) {
+    const z = -4 + frame / 15
+    right = trackBox(right, figure(lens, 0.35, z)!.box, 1 / 60)
+    left = trackBox(left, figure(lens, -0.35, z)!.box, 1 / 60)
+    near(left.left + right.left + right.width, screen.width)
+    near(left.width, right.width)
+    near(left.top, right.top)
+    near(left.height, right.height)
+  }
+  assert.ok(right.top + right.height > screen.height)
 }
 
 const exchange = transmit([], 4, '  >> Check in.  \n \n >> >>   All clear.\nAll clear.')
