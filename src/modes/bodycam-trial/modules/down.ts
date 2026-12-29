@@ -48,6 +48,7 @@ export function registerBodycamModule(api: BodycamAPI): void {
     player.pitch = 0
     weapon.ammo = weapon.capacity
     weapon.reloadRemaining = 0
+    api.canvas.dispatchEvent(new Event('bodycam:rescued'))
   }
 
   function stand() {

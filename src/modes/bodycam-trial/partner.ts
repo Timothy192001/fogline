@@ -25,7 +25,16 @@ export class Partner {
   private goalZ = 0
 
   constructor(player: Player) {
-    this.formation(player, [])
+    this.regroup(player, [])
+  }
+
+  /** Start beside the wearer, including after dragging them to safety.
+   * The cut is not a stride. Leave the old target behind but keep the
+   * radio cooldown across the rescue. */
+  regroup(player: Player, contacts: readonly Contact[]) {
+    this.formation(player, contacts)
+    this.target = null
+    this.speed = 0
     this.x = this.goalX
     this.z = this.goalZ
     this.heading = this.aim = Math.PI + player.yaw
