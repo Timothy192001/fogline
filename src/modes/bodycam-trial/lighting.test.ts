@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, reflector } from './lighting.ts'
+import { FOOTPRINT, HALL } from './asylum.ts'
+import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from './lighting.ts'
 
 const pulse = new MuzzlePulse()
 assert.equal(pulse.advance(0), 0)
@@ -73,3 +74,27 @@ for (let i = 0; i < pool.length; i += 4) {
   assert.ok(pool[i + 3] >= 0 && pool[i + 3] < 1)
 }
 assert.ok(octants.every(n => n > normal.motes / 12))
+
+// The flash only pays for shadows above low quality.
+assert.equal(small.flash, 0)
+for (const quality of ['auto', 'medium', 'high']) {
+  const { flash } = lightingBudget(quality)
+  assert.ok(flash > 0 && flash <= 512 && Number.isInteger(Math.log2(flash)))
+}
+
+// Wherever the player stands and turns, the muzzle stays off the walls, on
+// the line it was held along, and at full reach in the open.
+assert.equal(muzzleReach({ x: 0, z: 0 }, { x: 0.1, z: -0.58 }), 1)
+for (const x of [-FOOTPRINT.x, 0, FOOTPRINT.x]) {
+  for (const z of [FOOTPRINT.far, -1, FOOTPRINT.near]) {
+    for (let a = 0; a < 2 * Math.PI; a += Math.PI / 12) {
+      const dx = -0.6 * Math.sin(a), dz = -0.6 * Math.cos(a)
+      const reach = muzzleReach({ x, z }, { x: x + dx, z: z + dz })
+      assert.ok(reach > 0.3 && reach <= 1)
+      assert.ok(Math.abs(x + reach * dx) < 1.95)
+      assert.ok(z + reach * dz > HALL.far + 0.25 && z + reach * dz < HALL.near - 0.25)
+    }
+  }
+}
+// A camera already past the limit fires from where it is.
+assert.equal(muzzleReach({ x: 2, z: 0 }, { x: 2.5, z: 0 }), 0)

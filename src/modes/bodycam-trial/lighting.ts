@@ -1,10 +1,16 @@
+import { FOOTPRINT } from './asylum.ts'
+
 // Metres, radians, candela and seconds. Keep the useful throw longer than the
 // scattering volume so distant bars still catch the hot centre of the beam.
 export const FLASHLIGHT = {
   angle: 0.41,
   range: 19,
   intensity: 148,
-  muzzleIntensity: 115,
+  muzzleIntensity: 70,
+  // Plaster on every side hands the light on down the hall, so it falls off
+  // more slowly than in the open. It also spares whoever is beside the muzzle.
+  muzzleDecay: 1.5,
+  muzzleRange: 16,
   flashDuration: 0.065,
   dustWidth: 10,
 } as const
@@ -13,8 +19,24 @@ export function lightingBudget(quality: string) {
   // Auto includes phones. Hold the shadow map at half the usual world size
   // even on high: all its texels are concentrated inside one narrow spot.
   return quality === 'low'
-    ? { shadow: 256, layers: 8, motes: 768 }
-    : { shadow: 512, layers: 12, motes: 1536 }
+    ? { shadow: 256, flash: 0, layers: 8, motes: 768 }
+    // The muzzle flash looks six ways, but only on the frame a shot is fired.
+    : { shadow: 512, flash: quality === 'auto' ? 256 : 512, layers: 12, motes: 1536 }
+}
+
+interface Spot { x: number; z: number }
+
+/** How much of the way from the camera out to the muzzle is clear of the walls
+ * and their joinery, 0 to 1. A flash inside a wall would light nothing. */
+export function muzzleReach(from: Spot, to: Spot): number {
+  let reach = 1
+  const limit = (a: number, b: number, low: number, high: number) => {
+    const edge = b > high ? high : b < low ? low : b
+    if (edge !== b) reach = Math.min(reach, Math.max(0, (edge - a) / (b - a)))
+  }
+  limit(from.x, to.x, -FOOTPRINT.x - 0.22, FOOTPRINT.x + 0.22)
+  limit(from.z, to.z, FOOTPRINT.far - 0.5, FOOTPRINT.near + 0.5)
+  return reach
 }
 
 /** Bright core, soft reflector shoulder and a faint scallop in the spill.
