@@ -239,7 +239,7 @@ class Actor {
     }
     this.stand()
     this.animate(dt)
-    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
+    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), this.lens.y, dt)
     this.ragdoll.track(dt)
   }
 
