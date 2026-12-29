@@ -168,7 +168,7 @@ function surface(name: string, maps: { map: THREE.Texture; normalMap: THREE.Text
 }
 
 /** Colours are linear reflectance. */
-export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<Surface, THREE.Material> {
+export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<Surface, THREE.MeshStandardMaterial> {
   const scan = { map: maps.plaster, normalMap: maps.plasterNormal }
   const timber = { map: maps.timber, normalMap: maps.timberNormal }
   const plain = (r: number, g: number, b: number, roughness: number, metalness = 0) => {
