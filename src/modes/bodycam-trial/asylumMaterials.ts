@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { WATER } from './wetStep.ts'
 import type { Surface } from './asylum.ts'
 import { PUDDLES, mirrorPars, mirrorRipple, mirrorSurface } from './puddles.ts'
 
@@ -84,9 +85,9 @@ const tileSurface = /* glsl */ `
   joint *= mix(0.25, 1.0, near);
 
   float grit = clamp(luma(texture2D(map, vMapUv).rgb) / 0.13, 0.35, 1.7);
-  float cloud = texture2D(decay, p * 0.17).r, fine = texture2D(decay, p * 1.3).g;
+  float cloud = texture2D(decay, p * 0.17).r, fine = texture2D(decay, p * ${WATER.fine}).g;
   float dirt = smoothstep(0.3, 0.9, 0.55 * cloud + 0.45 * fine + 0.16 * smoothstep(0.8, 2.1, abs(p.x)));
-  float water = smoothstep(0.57, 0.68, texture2D(decay, p * 0.13 + 0.41).b + 0.1 * (fine - 0.5));
+  float water = smoothstep(${WATER.edge}, ${WATER.deep}, texture2D(decay, p * ${WATER.scale} + ${WATER.offset}).b + ${WATER.detail} * (fine - 0.5));
 
   float vein = texture2D(decay, p * 0.9 + h * 7.0).b;
   float crack = step(0.74, k) * (1.0 - smoothstep(0.0, 0.007 + fwidth(vein), abs(vein - 0.5))) * near;

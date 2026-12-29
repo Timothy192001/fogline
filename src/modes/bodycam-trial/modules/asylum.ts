@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { wetStep } from '../wetStep.ts'
 import { sconceGeometry } from '../sconce.ts'
 import { HALL, LAMPS, buildAsylum, confine, decayNoise, flicker, type Surface } from '../asylum.ts'
 import { fallbackScans, upgradeScan } from '../asylumFallback.ts'
@@ -7,7 +8,7 @@ import { asylumMaterials, type AsylumMaps } from '../asylumMaterials.ts'
 // Structural subset of the trial registry, so this file builds without it.
 interface AsylumState {
   time: number
-  player: { position: THREE.Vector3; velocity: THREE.Vector3; speed: number; stride: number }
+  player: { position: THREE.Vector3; velocity: THREE.Vector3; yaw: number; speed: number; stride: number }
   lights: THREE.Light[]
 }
 
@@ -64,7 +65,8 @@ function initialMaps(anisotropy: number): AsylumMaps {
 
 function build(maps: AsylumMaps) {
   const side = 256
-  const noise = new THREE.DataTexture(decayNoise(side), side, side)
+  const pixels = decayNoise(side)
+  const noise = new THREE.DataTexture(pixels, side, side)
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping
   noise.magFilter = THREE.LinearFilter
   noise.minFilter = THREE.LinearMipmapLinearFilter
@@ -104,6 +106,7 @@ function build(maps: AsylumMaps) {
   })
   return {
     root, lamps,
+    step: (from: number, player: AsylumState['player']) => wetStep(from, player, pixels, side),
     replace(slot: Slot, map: THREE.Texture) {
       const previous = maps[slot]
       for (const material of Object.values(materials)) {
@@ -128,6 +131,7 @@ export function registerBodycamModule(api: AsylumHost): void {
   const { scene, camera, renderer, state, settings, reducedMotion } = api
   let asylum: ReturnType<typeof build> | undefined
   let disposed = false
+  let stride = state.player.stride
 
   const low = settings.quality === 'low'
   const anisotropy = Math.min(low ? 2 : 8, renderer.capabilities.getMaxAnisotropy())
@@ -168,7 +172,7 @@ export function registerBodycamModule(api: AsylumHost): void {
       load().catch(error => { if (!disposed) console.warn('Bodycam Trial kept the plain corridor', error) })
     },
     onUpdate(dt, { time, player }) {
-      if (!asylum || !hooks.replaces) return
+      if (!asylum || !hooks.replaces) { stride = player.stride; return }
       if (confine(player.position, player.velocity)) {
         const speed = Math.hypot(player.velocity.x, player.velocity.z)
         player.stride += (speed - player.speed) * dt
@@ -176,6 +180,9 @@ export function registerBodycamModule(api: AsylumHost): void {
         camera.position.x = player.position.x
         camera.position.z = player.position.z
       }
+      const contact = asylum.step(stride, player)
+      stride = player.stride
+      if (contact) window.dispatchEvent(new CustomEvent('bodycam:wet-step', { detail: contact }))
       for (const { glow, light, power, faulty } of asylum.lamps) {
         const level = faulty && !reducedMotion ? flicker(time) : 1
         light.intensity = power * level

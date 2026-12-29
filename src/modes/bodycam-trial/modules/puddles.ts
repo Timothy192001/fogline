@@ -1,9 +1,9 @@
 import * as THREE from 'three'
+import type { WetStep } from '../wetStep.ts'
 import { Pacer, Rings, clipAtFloor, mirrorPose, mirrorScale } from '../puddles.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface PuddleState {
-  player: { position: THREE.Vector3; yaw: number; speed: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
 }
 
@@ -46,7 +46,11 @@ export function registerBodycamModule(api: PuddleHost): void {
   eye.matrixAutoUpdate = eye.matrixWorldAutoUpdate = false
   const size = new THREE.Vector2()
   const rings = new Rings()
-  const own = new Pacer()
+  function splash(event: Event) {
+    const { x, z, water, speed } = (event as CustomEvent<WetStep>).detail
+    rings.add(x, z, water * (0.16 + 0.05 * speed))
+  }
+  window.addEventListener('bodycam:wet-step', splash)
   const paces = new WeakMap<object, Pacer>()
   let floor: Floor | undefined
   let wait = 0
@@ -74,11 +78,9 @@ export function registerBodycamModule(api: PuddleHost): void {
 
   api.register({
     order: 95, // once the lights, bodies and camera are where they will be drawn
-    onUpdate(dt, { player, zombies }) {
+    onUpdate(dt, { zombies }) {
       find(dt)
       rings.advance(dt)
-      const { x, z } = player.position
-      step(own, x, z, player.yaw, 0.16 + 0.05 * player.speed)
       for (const { root, alive } of zombies) {
         if (!alive || !root.visible) continue
         let pacer = paces.get(root)
@@ -124,6 +126,7 @@ export function registerBodycamModule(api: PuddleHost): void {
       }
     },
     dispose() {
+      window.removeEventListener('bodycam:wet-step', splash)
       if (floor) {
         floor.uniforms.mirrorLevel.value = 0
         floor.uniforms.mirror.value = null

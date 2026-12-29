@@ -20,12 +20,15 @@ export function seeded(seed: number): Random {
   }
 }
 
+/** Integer crossings are boot contacts, starting with the left foot. */
+export const stepPhase = (stride: number) => stride / (FOLEY.strideLength / 2) - 0.75
+
 /** Feet that landed between two stride distances (0 and 1 alternate). The
  * camera is at the bottom of its bob 3/8 and 7/8 of the way through a cycle. */
 export function footfalls(from: number, to: number): number[] {
-  const half = FOLEY.strideLength / 2, first = 0.75
+  const end = stepPhase(to)
   const landed: number[] = []
-  for (let n = Math.floor(from / half - first) + 1; n <= to / half - first; n++) landed.push(((n % 2) + 2) % 2)
+  for (let n = Math.floor(stepPhase(from)) + 1; n <= end; n++) landed.push(((n % 2) + 2) % 2)
   return landed
 }
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
+import { splash, type WetStep } from '../wetStep.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
@@ -296,6 +297,13 @@ export function registerBodycamModule(api: FoleyHost): void {
         define(material, 3, (sr, seed) => strikeSound(sr, seed, material))
       }
       define('boot', 8, bootStep)
+      define('splash', 4, splash)
+      window.addEventListener('bodycam:wet-step', event => {
+        const { x, z, water, speed } = (event as CustomEvent<WetStep>).detail
+        playAt(v.set(x, state.player.position.y + 0.02, z), 'splash', {
+          volume: water * (0.24 + 0.36 * Math.min(1, speed / 3.6)), echo: 0.45,
+        })
+      }, { signal })
       define('rustle', 5, rustle)
       define('drip', 4, drip)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
