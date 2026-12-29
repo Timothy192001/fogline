@@ -108,6 +108,47 @@ for (const hz of [15, 30, 60, 120]) {
   }
 }
 
+// The partner can warn about a second attacker without taking the light
+// off the closer one. Switching the beam later must not repeat the call.
+{
+  const p = atRest(), mate = new Partner(p)
+  const front = contact(-1.15), rear = contact(4)
+  const group = [front, rear]
+  assert.equal(mate.update(0.03, p, group, 0), false)
+  rear.root.position.z = 3.25
+  assert.equal(mate.update(0.03, p, group, 1), true)
+  assert.equal(mate.target, front)
+  rear.root.position.z = 3.45
+  assert.equal(mate.update(0.03, p, group, 7), false)
+  rear.root.position.z = 2
+  p.yaw = Math.acos(0.3)
+  assert.equal(mate.update(0.03, p, group, 7.5), false)
+  p.yaw = 0
+  front.alive = false
+  assert.equal(mate.update(0.03, p, group, 8), false)
+  assert.equal(mate.target, rear)
+}
+
+// Turning away from an already lit zombie exposes the player's back.
+// A second threat during cooldown only earns a call if it's still there.
+{
+  const p = atRest(), mate = new Partner(p)
+  const lit = contact(-2), next = contact(-1)
+  assert.equal(mate.update(0.03, p, [lit], 0), false)
+  p.yaw = Math.PI
+  assert.equal(mate.update(0.03, p, [lit], 1), true)
+  assert.equal(mate.target, lit)
+  assert.equal(mate.update(0.03, p, [next], 2), false)
+  next.root.visible = false
+  assert.equal(mate.update(0.03, p, [next], 7), false)
+  next.root.visible = true
+  assert.equal(mate.update(0.03, { ...p, down: true }, [next], 8), false)
+  assert.equal(mate.update(0.03, p, [next], 9), true)
+  next.alive = false
+  assert.equal(mate.update(0.03, p, [next, lit], 10), false)
+  assert.equal(mate.update(0.03, p, [next, lit], 15), true)
+}
+
 // A cross-hall view must never see gaps between samples. Each centre sits
 // inside the preceding disc even at low quality, with the same total weight.
 for (const quality of ['low', 'auto', 'medium', 'high']) {
