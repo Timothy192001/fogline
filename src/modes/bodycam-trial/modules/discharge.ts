@@ -5,6 +5,7 @@ import {
   BRASS, SMOKE, advanceCase, advancePuff, blast, chance, eject, puffLook, wisp,
   type Aim, type Case, type Puff, type Vec,
 } from '../discharge.ts'
+import { THROW } from '../lighting.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface DischargeState {
@@ -125,7 +126,8 @@ function makeSmoke(count: number) {
         vec3 light = vec3(0.004);
         if (lamp > 0.0 && lampCoord.w > 0.0) {
           vec3 q = lampCoord.xyz / lampCoord.w;
-          float cone = 1.0 - smoothstep(0.1, 1.0, length(q.xy * 2.0 - 1.0));
+          // The lamp's frustum spans the dim spill. Only the hot cone lights the air.
+          float cone = 1.0 - smoothstep(0.1, 1.0, length(q.xy * 2.0 - 1.0) / ${THROW.toFixed(4)});
           if (cone > 0.0) {
             float lit = step(q.z, unpackRGBAToDepth(texture2D(lampDepth, q.xy)));
             // Held to what the exposure can take right in front of the lamp.

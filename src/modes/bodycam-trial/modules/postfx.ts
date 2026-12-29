@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
+import { exposureResponse, meterLevel } from '../exposure.ts'
+import { BODYCAM_POSTFX, bloomHeight, edgeSamples, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
 const vertexShader = /* glsl */ `
@@ -60,18 +61,22 @@ const extractShader = /* glsl */ `
   uniform vec2 texel;
   uniform float threshold, knee, neutral, limit;
 
-  vec3 light(vec2 p) {
+  vec4 light(vec2 p) {
     vec3 c = max(texture2D(tScene, p).rgb, 0.0);
     float peak = max(c.r, max(c.g, c.b));
     float warm = smoothstep(0.0, 0.6, (min(c.r, c.g) - c.b) / max(peak, 0.0001));
     float mask = smoothstep(threshold - knee, threshold + knee, peak);
-    return c * (limit / max(limit, peak)) * mask * mix(neutral, 1.0, warm);
+    // Meter before thresholding bloom. Bound each sample so a single hot
+    // bulb can't close the iris on the rest of the hall.
+    float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return vec4(c * (limit / max(limit, peak)) * mask * mix(neutral, 1.0, warm), y / (0.25 + y));
   }
 
   void main() {
     vec2 d = vec2(texel.x, -texel.y);
-    vec3 sum = light(vUv + texel) + light(vUv - texel) + light(vUv + d) + light(vUv - d);
-    gl_FragColor = vec4(0.25 * sum, 1.0);
+    vec4 sum = light(vUv + texel) + light(vUv - texel) + light(vUv + d) + light(vUv - d);
+    vec2 weight = 4.0 * vUv * (1.0 - vUv);
+    gl_FragColor = 0.25 * sum * vec4(1.0, 1.0, 1.0, weight.x * weight.y);
   }
 `
 
@@ -95,9 +100,39 @@ const blurShader = /* glsl */ `
   }
 `
 
+// Reuse the bloom mip chain to meter the frame. Keep history on
+// the GPU in a single texel, with two bytes of precision for slow recovery.
+const meterShader = /* glsl */ `
+  #include <packing>
+  uniform sampler2D tLight, tHistory;
+  uniform vec2 response;
+  uniform float lod;
+  void main() {
+    vec3 history = texture2D(tHistory, vec2(0.5)).rgb;
+    float iris = unpackRGToDepth(history.rg);
+    // React to the previous frame so the initial muzzle flash stays bright.
+    iris = mix(iris, history.b, history.b > iris ? response.x : response.y);
+    // Odd mip dimensions can over-sample the centre on the way to 1x1.
+    // Average a grid on a coarser level that still spans the whole image.
+    const float side = float(GRID);
+    float sum = 0.0;
+    for (int y = 0; y < GRID; ++y) {
+      for (int x = 0; x < GRID; ++x) {
+        sum += textureLod(tLight, (vec2(x, y) + 0.5) / side, lod).a;
+      }
+    }
+    // Each axis of the centre weight averages 2/3 over the frame.
+    float reading = sum * (2.25 / (side * side));
+    float target = smoothstep(0.10, 0.24, reading);
+    gl_FragColor = vec4(packDepthToRG(iris), target, 1.0);
+  }
+`
+
 const finishShader = /* glsl */ `
+  #include <packing>
   varying vec2 vUv;
-  uniform sampler2D tScene, tGlow;
+  uniform sampler2D tScene, tGlow, tMeter;
+  uniform float autoExposure;
   uniform vec2 size;
   uniform float vignetteStart, vignetteStrength, aberration, aberrationPower;
   uniform float exposure, highlightGain, saturation, bloom, grain, frame;
@@ -130,7 +165,8 @@ const finishShader = /* glsl */ `
     // The scene target is linear. Apply optical losses *before* the sensor
     // shoulder so bright peripheral bulbs still punch through dark corners.
     float transmission = 1.0 - vignetteStrength * smoothstep(vignetteStart, 1.0, radius);
-    c = max(c, 0.0) * (exposure * transmission);
+    float iris = unpackRGToDepth(texture2D(tMeter, vec2(0.5)).rg);
+    c = max(c, 0.0) * (exposure * (1.0 - autoExposure * iris) * transmission);
     c = 1.0 - exp(-c * (1.0 + highlightGain * c));
     float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(vec3(y), c, saturation);
@@ -166,6 +202,9 @@ export class BodycamPostFX {
   private readonly extract: THREE.ShaderMaterial
   private readonly blur: THREE.ShaderMaterial
   private readonly finish: THREE.ShaderMaterial
+  private readonly meter: THREE.ShaderMaterial
+  private readonly history = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }))
+  private readonly samples: (pixels: number) => number
   private readonly quad = new FullScreenQuad()
   /** What the bloom and lens read: the sharp picture, or the smeared one. */
   private readonly picture: { value: THREE.Texture }
@@ -205,7 +244,13 @@ export class BodycamPostFX {
     this.blur = material(blurShader, {
       tLight: { value: this.lights.texture }, axis: { value: new THREE.Vector2() },
     })
+    this.meter = material(meterShader, {
+      tLight: { value: this.lights.texture }, tHistory: { value: null },
+      lod: { value: 0 }, response: { value: new THREE.Vector2() },
+    })
+    this.meter.defines = { GRID: quality === 'low' ? 6 : 8 }
     this.finish = material(finishShader, {
+      tMeter: { value: null }, autoExposure: { value: 0 },
       tScene, tGlow: { value: this.glow.texture }, size: { value: this.size },
       vignetteStart: { value: 0 }, vignetteStrength: { value: 0 },
       aberration: { value: 0 }, aberrationPower: { value: 0 },
@@ -213,6 +258,33 @@ export class BodycamPostFX {
       exposure: { value: 0 }, highlightGain: { value: 0 }, saturation: { value: 0 },
       bloom: { value: 0 }, grain: { value: 0 }, frame: { value: 0 },
     })
+    // Ask about the exact format. Float targets may offer fewer than MAX_SAMPLES.
+    const gl = renderer.getContext() as WebGL2RenderingContext
+    const counts: Int32Array | null = gl.getInternalformatParameter(gl.RENDERBUFFER, hdr ? gl.RGBA16F : gl.SRGB8_ALPHA8, gl.SAMPLES)
+    this.samples = pixels => edgeSamples(quality, Math.max(0, ...(counts ?? [])), pixels)
+  }
+
+  private extractLight(width: number, height: number) {
+    const { threshold, knee, neutral, limit } = BODYCAM_POSTFX.bloom
+    this.lights.setSize(Math.ceil(width / 4), Math.ceil(height / 4))
+    const e = this.extract.uniforms
+    e.texel.value.set(1 / width, 1 / height)
+    e.threshold.value = threshold
+    e.knee.value = Math.max(0.0001, knee)
+    e.neutral.value = neutral
+    e.limit.value = limit
+    this.pass(this.extract, this.lights)
+  }
+
+  private adapt(dt: number) {
+    const { close, recover } = exposureResponse(dt)
+    const m = this.meter.uniforms
+    m.response.value.set(close, recover)
+    m.lod.value = meterLevel(this.lights.width, this.lights.height, this.meter.defines.GRID)
+    m.tHistory.value = this.finish.uniforms.tMeter.value
+    const next = this.history[this.frame & 1]
+    this.pass(this.meter, next)
+    this.finish.uniforms.tMeter.value = next.texture
   }
 
   private pass(shader: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) {
@@ -255,14 +327,7 @@ export class BodycamPostFX {
 
   private bloom(width: number, height: number) {
     const b = BODYCAM_POSTFX.bloom
-    this.lights.setSize(Math.ceil(width / 4), Math.ceil(height / 4))
-    const e = this.extract.uniforms
-    e.texel.value.set(1 / width, 1 / height)
-    e.threshold.value = b.threshold
-    e.knee.value = Math.max(0.0001, b.knee)
-    e.neutral.value = b.neutral
-    e.limit.value = b.limit
-    this.pass(this.extract, this.lights)
+    this.extractLight(width, height)
 
     // Scale the working image to the kernel, keeping the halo proportional
     // to the view across DPR and window changes.
@@ -280,11 +345,13 @@ export class BodycamPostFX {
     this.pass(this.blur, this.glow)
   }
 
-  /** `dt` is the simulated time since the last draw. Leave it out for no smear. */
+  /** `dt` is the simulated time since the last draw. It drives the motion smear
+   * and automatic exposure. Leave it out for a sharp picture at fixed gain. */
   draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt?: number): void {
     const r = this.renderer
     const { x: width, y: height } = r.getDrawingBufferSize(this.size)
     if (width < 1 || height < 1) return
+    this.sceneTarget.samples = this.samples(width * height) // taken up when the size changes
     this.sceneTarget.setSize(width, height)
     const previous = r.getRenderTarget()
     const face = r.getActiveCubeFace(), mip = r.getActiveMipmapLevel()
@@ -298,12 +365,19 @@ export class BodycamPostFX {
       if (dt !== undefined) this.expose(camera, dt, width, height)
       if (c.bloom.strength > 0) this.bloom(width, height)
       const u = this.finish.uniforms
+      if (dt !== undefined && c.autoExposure > 0) {
+        if (c.bloom.strength <= 0) this.extractLight(width, height)
+        this.adapt(dt)
+      } else {
+        u.tMeter.value = null
+      }
       u.vignetteStart.value = c.vignetteStart
       u.vignetteStrength.value = c.vignetteStrength
       u.aberration.value = c.aberration
       u.aberrationPower.value = c.aberrationPower
       u.black.value.fromArray(c.black)
       u.midGain.value.fromArray(c.midGain)
+      u.autoExposure.value = THREE.MathUtils.clamp(c.autoExposure, 0, 1)
       u.exposure.value = c.exposure * r.toneMappingExposure
       u.highlightGain.value = c.highlightGain
       u.saturation.value = c.saturation
@@ -320,7 +394,8 @@ export class BodycamPostFX {
 
   dispose(): void {
     for (const target of [this.sceneTarget, this.smeared, this.lights, this.scratch, this.glow]) target.dispose()
-    for (const shader of [this.smear, this.extract, this.blur, this.finish]) shader.dispose()
+    for (const target of this.history) target.dispose()
+    for (const shader of [this.smear, this.extract, this.blur, this.meter, this.finish]) shader.dispose()
     this.quad.dispose()
   }
 }

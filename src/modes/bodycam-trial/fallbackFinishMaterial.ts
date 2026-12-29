@@ -260,7 +260,10 @@ const spotPars = /* glsl */ `
   #if NUM_SPOT_LIGHTS > 0
     void finishSpot(const in SpotLight lamp, const in vec3 p, out IncidentLight light) {
       getSpotLightInfo(lamp, p, light);
-      float peak = max(max(light.color.r, light.color.g), light.color.b);
+      // Meter on the lamp's axis, as meterBeam in asylumMaterials.ts does.
+      // Metering each pixel would flatten the beam's soft edge into a disc.
+      float peak = max(max(lamp.color.r, lamp.color.g), lamp.color.b)
+        * getDistanceAttenuation(length(lamp.position - p), lamp.distance, lamp.decay);
       float knee = 2.4;
       float excess = max(peak - knee, 0.0);
       light.color *= (knee + 2.6 * excess / (2.6 + excess)) / max(knee, peak);

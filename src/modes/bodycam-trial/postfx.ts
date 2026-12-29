@@ -9,6 +9,8 @@ export const BODYCAM_POSTFX = {
   // Peak amplitude in display space. Triangular noise has ~41% of this RMS.
   grain: 0.024,
   exposure: 1.04,
+  // Maximum fractional gain reduction. Never lift the blacks in a dark hall.
+  autoExposure: 0.44,
   // Additional response to bright practicals without raising unlit surfaces.
   highlightGain: 2.8,
   saturation: 0.56,
@@ -38,6 +40,15 @@ export const BODYCAM_POSTFX = {
 
 export function lensRadius(u: number, v: number): number {
   return Math.min(1, Math.hypot(2 * u - 1, 2 * v - 1) / Math.SQRT2)
+}
+
+/** Subsamples per pixel for geometry edges. Without them bed frames, bars and
+ * door edges break into dashes that crawl whenever the camera rolls. The canvas
+ * cannot help: it only receives the finished picture. `supported` is what the
+ * device offers for the target's own format. Each sample costs 12 bytes a
+ * pixel, so very large pictures, whose steps are finer anyway, take half. */
+export function edgeSamples(quality: string, supported: number, pixels: number): number {
+  return quality === 'low' ? 0 : Math.min(pixels > 4e6 ? 2 : 4, supported)
 }
 
 /** Linear light transmission, before highlight compression. */

@@ -4,6 +4,9 @@ import { FOOTPRINT } from './asylum.ts'
 // scattering volume so distant bars still catch the hot centre of the beam.
 export const FLASHLIGHT = {
   angle: 0.41,
+  // Light that misses the reflector leaves the bezel as a wide, dim skirt.
+  spillAngle: 0.7,
+  spill: 0.055,
   range: 19,
   intensity: 148,
   muzzleIntensity: 70,
@@ -50,6 +53,24 @@ export function reflector(x: number, y: number): number {
   const core = Math.exp(-5.6 * edge * edge)
   const shoulder = 0.21 * Math.exp(-((edge - 0.54) ** 2) * 22)
   return Math.min(1, (core + shoulder) * (1 - r ** 4))
+}
+
+/** The hot cone's radius as a fraction of the whole lamp's. */
+export const THROW = Math.tan(FLASHLIGHT.angle) / Math.tan(FLASHLIGHT.spillAngle)
+
+function smooth(t: number, a: number, b: number) {
+  const x = Math.min(1, Math.max(0, (t - a) / (b - a)))
+  return x * x * (3 - 2 * x)
+}
+
+/** Everything the lamp throws, over the spill cone. The hot cone feathers out
+ * into the skirt here, so the spotlight's own penumbra only closes the skirt. */
+export function beamProfile(x: number, y: number): number {
+  const r = Math.hypot(x, y) / THROW
+  const angle = Math.atan(r * Math.tan(FLASHLIGHT.angle))
+  const feather = smooth(Math.cos(angle), Math.cos(FLASHLIGHT.angle), Math.cos(0.22 * FLASHLIGHT.angle))
+  const skirt = FLASHLIGHT.spill * Math.max(0, 1 - x * x - y * y) ** 2
+  return skirt + (1 - skirt) * feather * reflector(x / THROW, y / THROW)
 }
 
 /** Pin the peak to the first draw after a shot, including on a slow frame.
