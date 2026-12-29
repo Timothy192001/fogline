@@ -20,7 +20,7 @@ import {
 } from '../weaponAnim.ts'
 import {
   buildCase, buildHand, buildMagazine, buildPistol, buildSleeve, createKit, createLook, flameTexture, flashTextures,
-  haloTexture, smokeTexture, SLIDE_TRAVEL, type Hand, type Kit,
+  haloTexture, smokeTexture, SLIDE_TRAVEL, type Hand, type Kit, type Sleeve,
 } from '../weaponModel.ts'
 
 // Structural subset of the trial registry (registry.ts), so the module also
@@ -48,15 +48,18 @@ export interface WeaponHooks {
 }
 
 /** How the firing hand sits on the grip, the support hand's carry of a fresh
- * magazine (magazine space), and where the forearms run to (camera space,
- * relative to the grip). Positions in metres, rotations XYZ radians. */
+ * magazine (magazine space), and where the forearms run to (camera space).
+ * Positions in metres, rotations XYZ radians. */
 export const VIEWMODEL = {
   right: { pos: [0.029, -0.007, 0.06], rot: [-0.32, 0.12, -1.5], curl: 0.92, thumb: 0.6, index: 0.32 },
   hold: { pos: [-0.032, -0.068, 0.045], rot: [0, -0.25, 1.5708], curl: 0.82, thumb: 0.6 },
-  rightElbow: [0.2, -0.32, 0.1],
-  leftElbow: [-0.22, -0.32, 0.09],
-  sleeveStart: 0.035,
+  rightElbow: [0.34, -0.25, 0.0],
+  leftElbow: [-0.36, -0.25, 0.0],
+  /** The hem's distance up the glove's cuff. */
+  sleeveStart: 0.014,
   muzzleLight: 26,
+  /** Added to the hands' bounce light at the peak of a flash. */
+  flashFill: { r: 10, g: 6, b: 3 },
   flashSize: 0.105,
 } as const
 
@@ -77,7 +80,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
   const rig = new THREE.Group()
   rig.name = 'Bodycam viewmodel'
   const listeners = new AbortController()
-  const look = createLook()
+  const look = createLook(), fill = look.fill.value.clone()
   let ctx: WeaponContext | undefined
   let kit: Kit | undefined
   const disposables: { dispose(): void }[] = []
@@ -88,7 +91,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
 
   // Built in onInit.
   let gunPivot: THREE.Group, pistol: ReturnType<typeof buildPistol>, right: Hand, left: Hand
-  let sleeves: THREE.Group[] = [], falling: THREE.Group, fallingRound: THREE.Object3D, seatedRound: THREE.Object3D
+  let sleeves: Sleeve[] = [], falling: THREE.Group, fallingRound: THREE.Object3D, seatedRound: THREE.Object3D
   let star: THREE.Mesh, flames: THREE.Mesh[] = [], halo: THREE.Mesh, starTex: THREE.Texture[] = []
   const brass: Brass[] = [], puffs: Puff[] = []
   let brassIndex = 0, puffIndex = 0, lastShotId = 0, dropping = false
@@ -98,7 +101,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
   // Scratch.
   const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3()
   const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(), s1 = new THREE.Vector3(1, 1, 1)
-  const UP = new THREE.Vector3(0, 1, 0)
+  const wrist = { at: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(), back: new THREE.Vector3() }
   const handPos = new THREE.Vector3(), magMatrix = new THREE.Matrix4()
   const holdMatrix = new THREE.Matrix4().compose(
     new THREE.Vector3(...VIEWMODEL.hold.pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...VIEWMODEL.hold.rot)), s1)
@@ -200,7 +203,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     gunPivot.add(left.root)
 
     sleeves = [buildSleeve(k), buildSleeve(k)]
-    rig.add(...sleeves)
+    rig.add(...sleeves.map(s => s.mesh))
 
     falling = buildMagazine(k, true)
     falling.matrixAutoUpdate = false
@@ -292,17 +295,14 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     o.rotation.set(p.pitch, p.yaw, p.roll)
   }
 
-  function sleeveTo(sleeve: THREE.Group, hand: THREE.Object3D, elbow: readonly number[], gun: Pose) {
-    // Wrist in camera space: a little back inside the glove cuff.
+  function sleeveTo(sleeve: Sleeve, hand: THREE.Object3D, elbow: readonly number[], gun: Pose) {
+    // The glove's own axes in camera space, from a little way up its cuff.
     hand.updateMatrix()
-    v3.set(0, 0, VIEWMODEL.sleeveStart).applyMatrix4(hand.matrix).applyMatrix4(gunPivot.matrix)
+    m4.multiplyMatrices(gunPivot.matrix, hand.matrix).extractBasis(wrist.right, wrist.up, wrist.back)
+    wrist.at.set(0, -0.002, VIEWMODEL.sleeveStart).applyMatrix4(m4)
     // Elbows ride half the gun's motion: the forearms swing with the hands.
     v4.set(elbow[0] + gun.x * 0.5, elbow[1] + gun.y * 0.5, elbow[2] + gun.z * 0.5)
-    sleeve.position.copy(v3)
-    v4.sub(v3)
-    const len = v4.length()
-    sleeve.quaternion.setFromUnitVectors(UP, v4.divideScalar(len || 1))
-    sleeve.children[0].scale.y = len
+    sleeve.lay(wrist, v4)
   }
 
   const hooks: WeaponHooks = {
@@ -445,6 +445,9 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       ;(flames[0].material as THREE.MeshBasicMaterial).opacity = flash * 0.9
     }
     look.glow.value = glow * 9
+    // The whole hall flares, and its walls throw that back over the hands.
+    const { r, g, b } = VIEWMODEL.flashFill
+    look.fill.value.setRGB(fill.r + r * glow, fill.g + g * glow, fill.b + b * glow)
     v3.copy(pistol.muzzle).applyMatrix4(gunPivot.matrix)
     look.glowPos.value.copy(v3)
     if (muzzleLight) muzzleLight.intensity = glow * VIEWMODEL.muzzleLight
