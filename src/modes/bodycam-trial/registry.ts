@@ -1,3 +1,4 @@
+import type { Lead } from './pistolLead.ts'
 import { createRegistry } from './lifecycle.ts'
 import type * as THREE from 'three'
 import type { Settings } from '../../engine/settings.ts'
@@ -13,6 +14,8 @@ export interface BodycamCtx {
 export interface BodycamState {
   /** Seconds of simulation time. All distances are metres, all angles radians. */
   time: number
+  /** Aim relative to the chest during a turn, supplied by the optional camera. */
+  turnLead?: Lead
   /** Feet in world space. Y up, forward -Z at yaw 0, positive yaw turns left. */
   player: {
     position: THREE.Vector3

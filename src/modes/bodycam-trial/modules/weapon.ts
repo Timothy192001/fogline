@@ -1,7 +1,7 @@
 // Bodycam Trial, pillar 5: the low-held pistol. Gloved hands and a compact
 // pistol in a compressed point-shooting hold in the lower middle of the chest
 // camera's frame (no sights-up aiming: the body light does the aiming),
-// breathing and walking sway, inertia against turns, a snappy kick with a
+// breathing and walking sway, hands leading the chest, a snappy kick with a
 // slide cycle, flash, smoke and brass, and a quick tactical reload: the old
 // magazine drops, the support hand fetches a fresh one from off-screen, seats
 // it and regrips. Only a dry reload needs the overhand rack.
@@ -22,6 +22,7 @@ import {
   buildCase, buildHand, buildMagazine, buildPistol, buildSleeve, createKit, createLook, flameTexture, flashTextures,
   haloTexture, smokeTexture, SLIDE_TRAVEL, type Hand, type Kit, type Sleeve,
 } from '../weaponModel.ts'
+import type { Lead } from '../pistolLead.ts'
 
 // Structural subset of the trial registry (registry.ts), so the module also
 // builds and runs on its own.
@@ -35,6 +36,7 @@ export interface WeaponContext {
   state: WeaponHostState
 }
 export interface WeaponHostState {
+  turnLead?: Lead
   player: { yaw: number; pitch: number; speed: number; stride: number }
   weapon: WeaponState
 }
@@ -383,6 +385,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       weapon: state.weapon,
       fov: cam.fov,
       aspect: cam.aspect,
+      turnLead: state.turnLead,
       reducedMotion: ctx!.reducedMotion,
     }
   }

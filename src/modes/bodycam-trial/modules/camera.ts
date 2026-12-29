@@ -5,10 +5,12 @@ import { makeHarness } from '../harness.ts'
 import {
   CHEST_CAMERA, advanceCamera, cameraPose, fireCamera, startCamera, strikeCamera, type CameraInput,
 } from '../cameraMotion.ts'
+import { aimLead, type Lead } from '../pistolLead.ts'
 
 // Structural subset of BodycamAPI. No runtime dependency on the registry or
 // on a particular world renderer. The host supplies the chest height in metres.
 interface CameraState {
+  turnLead?: Lead
   player: CameraInput & { position: THREE.Vector3; velocity: THREE.Vector3; height: number }
   weapon: { shots: number }
 }
@@ -134,6 +136,7 @@ export function registerBodycamModule(api: CameraHost): void {
     },
     onUpdate(dt, { player }) {
       motion = advanceCamera(motion, player, dt)
+      api.state.turnLead = aimLead(motion, api.reducedMotion)
       const pose = cameraPose(motion, player.stride, api.reducedMotion)
       const lag = harness(player.velocity, dt, pose.yaw, api.reducedMotion)
       camera.position.set(player.position.x + pose.x + lag.x, player.position.y + player.height + pose.y,
@@ -145,6 +148,7 @@ export function registerBodycamModule(api: CameraHost): void {
     onAfterRender: () => lens.draw(api.renderer),
     dispose() {
       window.removeEventListener('bodycam:struck', struck)
+      delete api.state.turnLead
       lens.dispose()
       const { player } = api.state
       camera.position.copy(player.position)
