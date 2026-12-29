@@ -140,12 +140,19 @@ export function meterBeam(source: string) {
       // A half-sphere cone is the flashlight's bounce (modules/bounce.ts). It
       // stands for a patch as wide as the beam, so spread its reflection by
       // half that angle, or wet tiles mirror a hard white dot.
-      float ownRoughness = material.roughness;
-      #define getSpotLightInfo(lamp, p, light) wardSpot(lamp, p, light); \\
-        material.roughness = lamp.coneCos < 0.01 ? min(1.0, sqrt(ownRoughness * ownRoughness + 0.2)) : ownRoughness
+      // Lambert materials (the dust off a bullet hole) have no roughness.
+      #ifdef STANDARD
+        float ownRoughness = material.roughness;
+        #define getSpotLightInfo(lamp, p, light) wardSpot(lamp, p, light); \\
+          material.roughness = lamp.coneCos < 0.01 ? min(1.0, sqrt(ownRoughness * ownRoughness + 0.2)) : ownRoughness
+      #else
+        #define getSpotLightInfo wardSpot
+      #endif
       #include <lights_fragment_begin>
       #undef getSpotLightInfo
-      material.roughness = ownRoughness;
+      #ifdef STANDARD
+        material.roughness = ownRoughness;
+      #endif
     `)
 }
 
