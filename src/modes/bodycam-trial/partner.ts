@@ -1,7 +1,7 @@
 import { FOOTPRINT } from './asylum.ts'
 
 interface Point { x: number; z: number }
-interface Player { position: Point; velocity: Point; yaw: number }
+interface Player { position: Point; velocity: Point; yaw: number; down?: boolean }
 interface Contact { root: { visible: boolean; position: Point & { y: number } }; alive: boolean }
 
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
@@ -21,6 +21,7 @@ export class Partner {
   target: Contact | null = null
   private flank = -1
   private warning = 0
+  private warnedRear: Contact | null = null
   private goalX = 0
   private goalZ = 0
 
@@ -91,12 +92,14 @@ export class Partner {
     }
   }
 
-  /** Follow the player without pushing their camera. Returns true once on
-   * acquiring a rear threat, with a radio cooldown across rapid retargets. */
+  /** Follow the player without pushing their camera. Warn about a close
+   * rear threat even when the flashlight is busy covering the front. */
   update(dt: number, player: Player, contacts: readonly Contact[], time: number) {
     const p = player.position, sx = Math.sin(player.yaw), cz = Math.cos(player.yaw)
     const previous = this.target
-    let best = Infinity, behind = false, downrange = false
+    let best = Infinity, downrange = false
+    let closestRear: Contact | null = null
+    let rearRange = Infinity, stillBehind = false
     this.target = null
     for (const contact of contacts) {
       const { alive, root } = contact
@@ -105,14 +108,20 @@ export class Partner {
       const range = Math.hypot(dx, dz)
       const back = dx * sx + dz * cz
       const rear = back > range * 0.35
+      // Give an announced attacker some slack at the edge of the rear
+      // sector so small turns and steps don't rearm the same warning.
+      if (contact === this.warnedRear && range <= 3.8 && back > range * 0.2) stillBehind = true
       // Distant arrivals behind us stay unnoticed until they close in.
       if (range > (rear ? 3.4 : 8.5)) continue
+      if (rear && range < rearRange) {
+        closestRear = contact
+        rearRange = range
+      }
       if (back < -0.9 * range) downrange = true
       const score = range - (contact === previous ? 0.75 : 0) - (rear ? 0.5 : 0)
       if (score < best) {
         best = score
         this.target = contact
-        behind = rear
       }
     }
 
@@ -157,7 +166,9 @@ export class Partner {
     this.x = x
     this.z = z
 
-    if (!behind || previous === this.target || time < this.warning) return false
+    if (!stillBehind) this.warnedRear = null
+    if (player.down || this.warnedRear || !closestRear || time < this.warning) return false
+    this.warnedRear = closestRear
     this.warning = time + 6
     return true
   }
