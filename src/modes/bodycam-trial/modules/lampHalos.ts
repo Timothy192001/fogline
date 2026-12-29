@@ -19,6 +19,8 @@ function scatterMap() {
   return texture
 }
 
+type Points = THREE.BufferAttribute | THREE.InterleavedBufferAttribute
+
 // The static rooms batch thousands of triangles per finish. Bound short
 // runs of adjacent faces once, so each sight line skips most of a batch.
 // Only the room needs this extra test. Ordinary depth testing still clips
@@ -27,21 +29,20 @@ function roomSight(hall: THREE.Object3D, shades: Set<THREE.Object3D | undefined>
   const boxes: THREE.Box3[] = []
   // Store a shallow bounding volume hierarchy in visit order. A miss
   // jumps over the whole subtree, with no per-ray stack or allocations.
-  const runs: { bounds: THREE.Box3; skip: number; geometry: THREE.BufferGeometry; start: number; end: number }[] = []
+  const runs: { bounds: THREE.Box3; skip: number; position: Points; index: THREE.BufferAttribute; start: number; end: number }[] = []
   const matrix = new THREE.Matrix4()
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
-  function partition(geometry: THREE.BufferGeometry, start: number, end: number): THREE.Box3 {
+  function partition(position: Points, index: THREE.BufferAttribute, start: number, end: number): THREE.Box3 {
     const bounds = new THREE.Box3()
-    const run = { bounds, geometry, start, end, skip: 0 }
+    const run = { bounds, position, index, start, end, skip: 0 }
     runs.push(run)
     if (end - start <= 12 * 3) {
-      const { position } = geometry.attributes
       for (let i = start; i < end; i++) {
-        bounds.expandByPoint(a.fromBufferAttribute(position, geometry.index!.getX(i)))
+        bounds.expandByPoint(a.fromBufferAttribute(position, index.getX(i)))
       }
     } else {
       const mid = start + 3 * Math.floor((end - start) / 6)
-      bounds.copy(partition(geometry, start, mid)).union(partition(geometry, mid, end))
+      bounds.copy(partition(position, index, start, mid)).union(partition(position, index, mid, end))
     }
     run.skip = runs.length
     return bounds
@@ -59,11 +60,14 @@ function roomSight(hall: THREE.Object3D, shades: Set<THREE.Object3D | undefined>
       }
       continue
     }
-    // Both asylum builders bake vertices in building coordinates. Individual
-    // lamp shades are the only translated meshes and aren't blockers.
-    const geometry: THREE.BufferGeometry = mesh.geometry
-    if (!geometry.index) continue
-    partition(geometry, 0, geometry.index.count)
+    // Both asylum builders bake vertices in building coordinates, but props
+    // placed in the hall stand on their own origin. Read those where they are,
+    // or the stone figure blocks the middle of the room instead of its wall.
+    const { index, attributes }: THREE.BufferGeometry = mesh.geometry
+    if (!index) continue
+    if (mesh.matrixAutoUpdate) mesh.updateMatrix()
+    const placed = !mesh.matrix.equals(matrix.identity())
+    partition(placed ? attributes.position.clone().applyMatrix4(mesh.matrix) : attributes.position, index, 0, index.count)
   }
 
   const ray = new THREE.Ray(), hit = new THREE.Vector3()
@@ -78,13 +82,12 @@ function roomSight(hall: THREE.Object3D, shades: Set<THREE.Object3D | undefined>
       if (ray.intersectBox(box, hit) && eye.distanceToSquared(hit) < farSq) return false
     }
     for (let n = 0; n < runs.length;) {
-      const { bounds, geometry, start, end, skip } = runs[n++]
+      const { bounds, position, index, start, end, skip } = runs[n++]
       if (!ray.intersectsBox(bounds) || bounds.distanceToPoint(eye) > far) {
         n = skip
         continue
       }
       if (skip !== n) continue // interior node
-      const index = geometry.index!, position = geometry.attributes.position
       for (let i = start; i < end; i += 3) {
         a.fromBufferAttribute(position, index.getX(i))
         b.fromBufferAttribute(position, index.getX(i + 1))
