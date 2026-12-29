@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { BREATH, breathPose, breathe, lungs, startBreath, startle, type Gasp } from './breath.ts'
+import { BREATH, breathPose, breathe, knockWindOut, lungs, startBreath, startle, type Gasp } from './breath.ts'
 import { BREATH_LENGTH, gasp } from './foley.ts'
 
 function live(speed: number, time: number, dt = 1 / 60, o = startBreath()) {
@@ -53,6 +53,47 @@ assert.equal(shooter.effort, BREATH.nerves)
 const before = run.effort
 startle(run)
 assert.equal(run.effort, before)
+
+// A vest hit interrupts either half of the current breath. Check the
+// camera through the pause and back into the normal cycle on slow frames.
+for (const dt of [0.075, 1 / 30, 1 / 144]) {
+  for (const phase of [0, 0.22, BREATH.inhale, 0.57, 0.99]) {
+    const o = { ...startBreath(), phase }
+    const pose = breathPose(o, false)
+    const puff = knockWindOut(o)!
+    assert.ok(puff.forced && puff.way === 'out' && puff.seconds === BREATH.expel)
+    assert.deepEqual(breathPose(o, false), pose, 'no sudden lift on contact')
+    let height = pose.up
+    while (o.time + dt < BREATH.catch) {
+      assert.equal(breathe(o, 0, dt), null)
+      const next = breathPose(o, false).up
+      assert.ok(next <= height)
+      if (o.time >= BREATH.expel) assert.equal(next, 0)
+      height = next
+      assert.equal(knockWindOut(o), null, 'a second blow cannot prolong the pause')
+    }
+    const intake = breathe(o, 0, dt)!
+    assert.equal(intake.way, 'in')
+    assert.ok(intake.effort >= BREATH.nerves)
+    assert.ok(Math.abs(o.phase - (o.time - BREATH.catch) * BREATH.inhale / intake.seconds) < 1e-8)
+    assert.equal(knockWindOut(o), null)
+    const { heard } = live(0, 1, dt, o)
+    assert.deepEqual(heard.map(g => g.way), ['out'])
+    assert.ok(knockWindOut(o))
+    live(0, 45, dt, o)
+    assert.ok(o.effort < 0.05)
+  }
+}
+const sprinting = { ...run }
+knockWindOut(sprinting)
+assert.ok(live(3.6, 0.6, 1 / 60, sprinting).o.effort >= run.effort)
+for (const sr of [22050, 48000]) {
+  const sound = gasp(sr, 31, 'out', BREATH.expel)
+  assert.equal(sound.length, Math.ceil(sr * BREATH.expel))
+  assert.equal(Math.abs(sound[0]), 0)
+  assert.equal(Math.abs(sound[sound.length - 1]), 0)
+  assert.ok(sound.some(v => Math.abs(v) > 0.4) && sound.every(v => Math.abs(v) <= 0.5001))
+}
 
 /** Furthest each part of the pose moves over a few breaths. */
 function reach(from: ReturnType<typeof startBreath>, reduced = false) {

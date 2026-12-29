@@ -221,8 +221,8 @@ export function rustle(sr: number, seed: number): Float32Array {
 
 /** Breath close under the wearer's chin. In is thin and hissing and stops
  * short. Out is lower, starts at once and trails away. */
-export function gasp(sr: number, seed: number, way: 'in' | 'out'): Float32Array {
-  const random = seeded(seed), d = seconds(sr, BREATH_LENGTH), out = way === 'out'
+export function gasp(sr: number, seed: number, way: 'in' | 'out', duration = BREATH_LENGTH): Float32Array {
+  const random = seeded(seed), d = seconds(sr, duration), out = way === 'out'
   const throat = out ? band(random, sr, 260, 1500) : band(random, sr, 900, 3400)
   const teeth = band(random, sr, 2600, 7000), flutter = 5 + 4 * random(), phase = 6 * random()
   for (let i = 0; i < d.length; i++) {

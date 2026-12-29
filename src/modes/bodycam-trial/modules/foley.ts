@@ -8,7 +8,7 @@ import {
   type ReloadCue, type Throat, type ThroatCue, type Vec,
   bodyLanding,
 } from '../foley.ts'
-import type { Gasp } from '../breath.ts'
+import { BREATH, type Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
 
@@ -270,12 +270,14 @@ export function registerBodycamModule(api: FoleyHost): void {
     }
   }
 
+  let breathing: Playing | undefined
   /** Barely there at rest, close and ragged after a run. */
   function pant(event: Event) {
-    const { way, effort, seconds } = (event as CustomEvent<Gasp>).detail
-    play(`breath_${way}`, {
+    const { way, effort, seconds, forced } = (event as CustomEvent<Gasp>).detail
+    if (forced) breathing?.stop()
+    breathing = play(forced ? 'breath_hit' : `breath_${way}`, {
       volume: (0.07 + 0.5 * effort) * (way === 'in' ? 0.75 : 1), echo: 0.04 + 0.1 * effort,
-      rate: Math.min(1.35, Math.max(0.65, BREATH_LENGTH / seconds)),
+      rate: forced ? 1 : Math.min(1.35, Math.max(0.65, BREATH_LENGTH / seconds)),
     })
   }
 
@@ -298,6 +300,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
+      // Shorten the envelope, keeping the same throat and air frequencies.
+      define('breath_hit', 4, (sr, seed) => gasp(sr, seed, 'out', BREATH.expel))
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
       for (const [name, count] of Object.entries(RECORDINGS)) {
