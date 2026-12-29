@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { NOISE_SIZE, SENSOR, grainPixels, noiseOffset, noiseTile, sensorNoise } from '../sensorNoise.ts'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
@@ -100,20 +101,10 @@ const finishShader = /* glsl */ `
   uniform sampler2D tScene, tGlow;
   uniform vec2 size;
   uniform float vignetteStart, vignetteStrength, aberration, aberrationPower;
-  uniform float exposure, highlightGain, saturation, bloom, grain, frame;
+  uniform float exposure, highlightGain, saturation, bloom;
   uniform vec3 black, midGain;
 
-  // Hash physical pixels and frame independently of scene motion. Two
-  // uniform samples from the same word give zero-centred triangular noise.
-  float sensorNoise() {
-    uvec2 p = uvec2(gl_FragCoord.xy);
-    uint h = (p.x + p.y * 65536u) ^ (uint(frame) * 0x9e3779b9u);
-    h = (h ^ (h >> 16u)) * 0x7feb352du;
-    h = (h ^ (h >> 15u)) * 0x846ca68bu;
-    h ^= h >> 16u;
-    return (float(h & 65535u) - float(h >> 16u)) / 65535.0;
-  }
-
+  ${sensorNoise}
   void main() {
     // Match lensRadius, aberrationPixels and vignette in ../postfx.ts.
     // Falloff follows the frame ellipse. Fringes follow true pixel rays.
@@ -131,17 +122,18 @@ const finishShader = /* glsl */ `
     // shoulder so bright peripheral bulbs still punch through dark corners.
     float transmission = 1.0 - vignetteStrength * smoothstep(vignetteStart, 1.0, radius);
     c = max(c, 0.0) * (exposure * transmission);
+    // Matches noiseLevel in ../sensorNoise.ts. The curve and the encoding below
+    // shape it. Let it dip under zero, so the pedestal keeps blacks as dark.
+    c += sensorNoise() * sqrt(readNoise * readNoise + shotNoise * c);
     c = 1.0 - exp(-c * (1.0 + highlightGain * c));
     float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(vec3(y), c, saturation);
     c *= mix(midGain, vec3(1.0), smoothstep(0.04, 0.48, y));
-    c += black * (1.0 - y);
+    c = max(c + black * (1.0 - y), 0.0);
 
-    // Encode exactly once. Grain also dithers the darkest display levels.
+    // Encode exactly once. The noise also dithers the darkest display levels.
     gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>
-    float amplitude = grain * (0.6 + 0.4 * smoothstep(0.0, 0.055, y)) * (1.0 - 0.65 * y);
-    gl_FragColor.rgb += sensorNoise() * amplitude;
   }
 `
 
@@ -156,6 +148,7 @@ function material(fragmentShader: string, uniforms: Record<string, THREE.IUnifor
  * canvas render, then dispose on exit. The caller owns the renderer. */
 export class BodycamPostFX {
   private readonly renderer: THREE.WebGLRenderer
+  private readonly noise = new THREE.DataTexture(noiseTile(), NOISE_SIZE, NOISE_SIZE)
   private readonly size = new THREE.Vector2()
   private readonly sceneTarget: THREE.WebGLRenderTarget
   private readonly lights: THREE.WebGLRenderTarget
@@ -190,6 +183,9 @@ export class BodycamPostFX {
     })
     this.scratch = new THREE.WebGLRenderTarget(1, 1, options)
     this.glow = new THREE.WebGLRenderTarget(1, 1, options)
+    this.noise.wrapS = this.noise.wrapT = THREE.RepeatWrapping
+    this.noise.minFilter = this.noise.magFilter = THREE.LinearFilter
+    this.noise.needsUpdate = true
     const tScene = this.picture = { value: this.sceneTarget.texture }
     this.smear = material(smearShader, {
       tSharp: { value: this.sceneTarget.texture }, tDepth: { value: this.sceneTarget.depthTexture },
@@ -211,7 +207,10 @@ export class BodycamPostFX {
       aberration: { value: 0 }, aberrationPower: { value: 0 },
       black: { value: new THREE.Vector3() }, midGain: { value: new THREE.Vector3() },
       exposure: { value: 0 }, highlightGain: { value: 0 }, saturation: { value: 0 },
-      bloom: { value: 0 }, grain: { value: 0 }, frame: { value: 0 },
+      bloom: { value: 0 },
+      tNoise: { value: this.noise }, noiseOffset: { value: new THREE.Vector2() },
+      noiseGrain: { value: new THREE.Vector2() }, noiseMix: { value: new THREE.Vector3() },
+      readNoise: { value: 0 }, shotNoise: { value: 0 },
     })
   }
 
@@ -308,9 +307,13 @@ export class BodycamPostFX {
       u.highlightGain.value = c.highlightGain
       u.saturation.value = c.saturation
       u.bloom.value = Math.max(0, c.bloom.strength)
-      u.grain.value = c.grain
+      const grain = grainPixels(height)
+      u.noiseGrain.value.set(grain, grain * SENSOR.blotchRows)
+      u.noiseOffset.value.fromArray(noiseOffset(performance.now() / 1000))
+      u.noiseMix.value.set(SENSOR.luma, SENSOR.speckle, SENSOR.blotch)
+      u.readNoise.value = SENSOR.read
+      u.shotNoise.value = SENSOR.shot
       this.frame = (this.frame + 1) & 0xffffff
-      u.frame.value = this.frame
       this.pass(this.finish, null)
     } finally {
       r.autoClear = autoClear
@@ -319,6 +322,7 @@ export class BodycamPostFX {
   }
 
   dispose(): void {
+    this.noise.dispose()
     for (const target of [this.sceneTarget, this.smeared, this.lights, this.scratch, this.glow]) target.dispose()
     for (const shader of [this.smear, this.extract, this.blur, this.finish]) shader.dispose()
     this.quad.dispose()
