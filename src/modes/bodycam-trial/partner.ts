@@ -1,4 +1,5 @@
 import { FOOTPRINT } from './asylum.ts'
+import { Jostle } from './jostle.ts'
 import { Patrol, type Player } from './partnerBrain.ts'
 
 interface Point { x: number; z: number }
@@ -21,6 +22,7 @@ export class Partner {
   target: Contact | null = null
   private flank = -1
   readonly patrol = new Patrol()
+  readonly jostle = new Jostle()
   backpedal = false
   private goalX = 0
   private goalZ = 0
@@ -164,6 +166,16 @@ export class Partner {
         }
       }
     }
+    // Zombies are solid, and a running one does not go round.
+    const push = this.jostle.update(dt, { x, z }, contacts)
+    if (push.x || push.z) {
+      const gap = Math.hypot(x + push.x - p.x, z + push.z - p.z)
+      // Never knocked into the lens.
+      if (gap >= 0.82 || gap >= Math.hypot(x - p.x, z - p.z)) {
+        x += push.x
+        z += push.z
+      }
+    }
     x = clamp(x, -side, side)
     z = clamp(z, far, near)
     const moved = Math.hypot(x - this.x, z - this.z)
@@ -172,7 +184,7 @@ export class Partner {
       : this.patrol.look
     const travel = Math.atan2(x - this.x, z - this.z)
     this.backpedal = !!threat && this.speed > 0.55 && Math.cos(travel - look) < -0.7
-    const face = this.speed > 0.55 ? travel + (this.backpedal ? Math.PI : 0) : look
+    const face = this.speed > 0.55 && !this.jostle.reeling ? travel + (this.backpedal ? Math.PI : 0) : look
     this.heading += clamp(wrap(face - this.heading), -4.6 * dt, 4.6 * dt)
     const reach = this.heading + clamp(wrap(look - this.heading), -1.05, 1.05)
     this.aim += clamp(wrap(reach - this.aim), -6.2 * dt, 6.2 * dt)

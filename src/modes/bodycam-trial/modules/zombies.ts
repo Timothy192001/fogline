@@ -9,7 +9,7 @@ import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
-  type Capsule, type Part, type Vec, type Viewer, type Zombie,
+  type Bystander, type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
 
@@ -227,7 +227,7 @@ class Actor {
     }
   }
 
-  update(dt: number, viewer: Viewer, others: Zombie[]) {
+  update(dt: number, viewer: Viewer, others: Bystander[]) {
     const { mind } = this
     if (mind.mode === 'waiting') return
     if (advance(mind, viewer, others, dt)) {
@@ -338,7 +338,10 @@ export function registerBodycamModule(api: ZombieHost): void {
     onUpdate(dt) {
       clock += dt
       camera.getWorldPosition(lens)
-      const from = viewer(), minds = actors.map(a => a.mind)
+      const from = viewer(), minds: Bystander[] = actors.map(a => a.mind)
+      // The partner is as solid as they are. Joins once their model has loaded.
+      const mate = scene.children.find(o => o.name === 'Flashlight partner')?.position
+      if (mate) minds.push({ x: mate.x, z: mate.z, mode: 'shamble' })
       for (const actor of actors) {
         const { mind } = actor
         if (mind.mode === 'waiting') mind.timer += dt

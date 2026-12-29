@@ -145,8 +145,11 @@ export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
   return false
 }
 
+/** Anybody else on their feet: another zombie, or the player's partner. */
+export type Bystander = Pick<Zombie, 'x' | 'z' | 'mode'>
+
 /** Returns true on the step a swipe reaches the player. */
-export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: number): boolean {
+export function advance(o: Zombie, v: Viewer, others: readonly Bystander[], dt: number): boolean {
   if (dt <= 0 || o.mode === 'waiting') return false
   if (o.mode === 'dead') {
     o.timer += dt
