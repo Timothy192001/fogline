@@ -98,3 +98,28 @@ assert.ok(transmit([], 0, 'Checking the landing upstairs.')[0].end > transmit([]
 const burst = transmit([], 0, 'One\nTwo\nThree\nFour\nFive\nSix', 7)
 assert.ok(burst.length <= 4)
 for (let i = 2; i < burst.length; i++) assert.ok(burst[i - 2].end <= burst[i].start)
+
+// A speaker has already chosen to interrupt. Don't make the warning wait
+// for a second gap, or replay queued advice after the danger has passed.
+const warning = transmit(burst, 0.25, 'Behind you!', 2, true)
+assert.deepEqual(warning.map(line => line.text), ['>> One', '>> Behind you!'])
+const rear = warning[1]
+assert.equal(rear.start, 0.25)
+assert.equal(radioOpacity(rear, 0.24), 0)
+assert.equal(radioOpacity(rear, 0.25), 1)
+near(radioOpacity(rear, 1.99), 0.5)
+assert.equal(radioOpacity(rear, 2.25), 0)
+
+// The partner and the spotter can speak on the same simulation tick.
+const both = transmit(warning, 0.25, 'Get back!', 1.5, true)
+assert.deepEqual(both.map(line => line.text), ['>> Behind you!', '>> Get back!'])
+assert.ok(both.every(line => radioOpacity(line, 0.25) === 1))
+assert.deepEqual(transmit(both, 0.3, '>> Get back!', 2, true), both)
+assert.deepEqual(transmit(both, 3, ''), [])
+
+// Only the opening line interrupts. Follow-up lines retain normal spacing.
+const follow = transmit(both, 0.4, '  \n Reload!\nCovering.', 2, true)
+assert.deepEqual(follow.map(line => line.text), ['>> Get back!', '>> Reload!', '>> Covering.'])
+near(follow[1].start, 0.4)
+near(follow[2].start, 1.7)
+assert.ok(follow[0].end <= follow[2].start)

@@ -85,31 +85,36 @@ export function trackBox(previous: Box | null, next: Box, dt: number): Box {
   }
 }
 
-export interface RadioLine { text: string; start: number; end: number }
+export interface RadioLine { text: string; start: number; end: number; live?: boolean }
 
 /** Times are simulation seconds. Explicit newlines are separate transmissions.
- * Bound the backlog so a burst of events cannot leave stale tactical advice. */
-export function transmit(lines: RadioLine[], now: number, text: string, duration?: number): RadioLine[] {
-  const queue = lines.filter(line => line.end > now)
+ * Live calls have already been paced by the speaker. Show the first line
+ * immediately and discard unspoken chatter. Keep pacing scripted exchanges. */
+export function transmit(lines: RadioLine[], now: number, text: string, duration?: number, live = false): RadioLine[] {
+  let queue = lines.filter(line => line.end > now)
   for (const raw of text.split('\n')) {
     const words = raw.trim().replace(/^(?:>>\s*)+/, '').replace(/\s+/g, ' ')
     if (!words) continue
     const caption = '>> ' + words
+    if (live) queue = queue.filter(line => line.start <= now)
     const last = queue.at(-1)
     if (last?.text === caption) continue
-    const start = last ? Math.max(now, last.start + 1.3) : now
+    if (live) queue = queue.slice(-1)
+    const start = last && !live ? Math.max(now, last.start + 1.3) : now
     if (start > now + 4) break
     // Give the outgoing line its fade before a third line needs its slot.
     // It must never pop back in if the newer callout is shorter.
     const older = queue.at(-2)
     if (older && older.end > start) queue[queue.length - 2] = { ...older, end: start }
     const seconds = duration && Number.isFinite(duration) ? duration : 1.65 + words.length / 17
-    queue.push({ text: caption, start, end: start + Math.max(1.4, Math.min(7, seconds)) })
+    queue.push({ text: caption, start, end: start + Math.max(1.4, Math.min(7, seconds)), live })
+    live = false
   }
   return queue
 }
 
 export function radioOpacity(line: RadioLine, time: number): number {
-  const f = Math.max(0, Math.min(1, (time - line.start) / 0.09, (line.end - time) / 0.52))
+  const fadeIn = line.live && time >= line.start ? 1 : (time - line.start) / 0.09
+  const f = Math.max(0, Math.min(1, fadeIn, (line.end - time) / 0.52))
   return f * f * (3 - 2 * f)
 }

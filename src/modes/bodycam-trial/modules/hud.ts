@@ -175,11 +175,10 @@ export function registerBodycamModule(host: HudHost): void {
 
   let width = 0, height = 0, lastTime = 0
   let lines: RadioLine[] = []
-  const displayed = new Map<number, HTMLElement>()
   let external = false, contact = false
 
   // Partner/audio modules can take over the channel at any time:
-  // window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text, duration } }))
+  // window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text, duration, live } }))
   // duration is optional, in seconds. Never interpret a transmission as markup.
   function receive(event: Event) {
     const detail = (event as CustomEvent).detail
@@ -187,23 +186,20 @@ export function registerBodycamModule(host: HudHost): void {
     if (typeof text !== 'string' || !text.trim()) return
     if (!external) lines = []
     external = true
-    lines = transmit(lines, state.time, text, detail.duration)
+    lines = transmit(lines, state.time, text, detail.duration, detail.live === true)
   }
 
   function captions(now: number) {
     lines = lines.filter(line => now < line.end)
     const active = lines.filter(line => now >= line.start).slice(-2)
-    for (const [start, node] of displayed) {
-      if (active.some(line => line.start === start)) continue
-      node.remove()
-      displayed.delete(start)
-    }
-    for (const line of active) {
-      let node = displayed.get(line.start)
+    // Both speakers can transmit in the same frame. Use the two display
+    // slots directly rather than assuming start times are unique.
+    while (radio.childElementCount > active.length) radio.lastElementChild!.remove()
+    for (const [index, line] of active.entries()) {
+      let node = radio.children.item(index) as HTMLElement | null
       if (!node) {
         node = document.createElement('div')
         radio.append(node)
-        displayed.set(line.start, node)
       }
       if (node.textContent !== line.text) node.textContent = line.text
       const alpha = String(Math.round(1000 * radioOpacity(line, now)) / 1000)
@@ -242,7 +238,6 @@ export function registerBodycamModule(host: HudHost): void {
     dispose() {
       window.removeEventListener('bodycam:radio', receive)
       layer.remove()
-      displayed.clear()
       lines = []
     },
   })
