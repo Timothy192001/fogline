@@ -18,6 +18,17 @@ export const DROP = {
 
 const STEP = 1 / 240
 
+/** Called after both pistols pose. The viewmodel shows its loose magazine on
+ * every frame of the fall. Take its first pose for physics and suppress the
+ * camera-bound copy for the rest of that fall. Only the solo pistol needs
+ * the fixed release fraction. */
+export function takeDrop<T extends { visible: boolean }>(due: boolean, done: number, held: T, loose?: T): T | undefined {
+  if (!loose) return due && done >= DROP.release ? held : undefined
+  if (!loose.visible) return
+  loose.visible = false
+  return due ? loose : undefined
+}
+
 export type Vec = [number, number, number]
 export type Quat = [x: number, y: number, z: number, w: number]
 

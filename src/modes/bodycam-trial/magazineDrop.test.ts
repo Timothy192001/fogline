@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { reloadCues, seeded } from './foley.ts'
-import { DROP, fall, flatness, reach, release, type Quat, type Spent, type Vec } from './magazineDrop.ts'
+import { DROP, fall, flatness, reach, release, takeDrop, type Quat, type Spent, type Vec } from './magazineDrop.ts'
 import { pistolAction } from './pistolMotion.ts'
+import { reloadFrame, RELOAD as DRY, TACTICAL } from './weaponAnim.ts'
 
 // The well empties as the pistol lets go, and the swap to the next magazine
 // happens while the hand holding it is at the bottom of its reach.
@@ -11,6 +12,24 @@ const magazineAt = (t: number) =>
 assert.equal(magazineAt(DROP.release), 0)
 assert.ok(magazineAt(DROP.release + 0.02) > 0)
 assert.equal(magazineAt(DROP.fresh), 375)
+
+// The hidden pistol has its own release beat. Follow the visible hands even
+// on dry reloads, and never draw a second fall when the next pose arrives.
+const solo = { visible: true }, loose = { visible: false }
+for (const empty of [true, false]) {
+  const beat = (empty ? DRY : TACTICAL).release
+  let due = true
+  for (const u of [beat - 0.01, beat + 0.01, 0.2, 0.4, 0.6]) {
+    loose.visible = reloadFrame(u, empty, RELOAD).drop >= 0
+    const source = takeDrop(due, u, solo, loose)
+    assert.equal(source, u === beat + 0.01 ? loose : undefined)
+    assert.equal(loose.visible, false)
+    if (source) due = false
+  }
+}
+assert.equal(takeDrop(true, DROP.release - 0.01, solo), undefined)
+assert.equal(takeDrop(true, DROP.release, solo), solo)
+assert.equal(takeDrop(false, DROP.fresh, solo), undefined)
 
 // Raked as it sits in the grip, at the height the raised pistol holds it.
 const HELD: Vec = [0.1, 1.22, -0.4]

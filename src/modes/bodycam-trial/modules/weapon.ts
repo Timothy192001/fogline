@@ -206,6 +206,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     rig.add(...sleeves.map(s => s.mesh))
 
     falling = buildMagazine(k, true)
+    falling.name = 'Released magazine'
     falling.matrixAutoUpdate = false
     falling.visible = false
     fallingRound = falling.getObjectByName('round')!

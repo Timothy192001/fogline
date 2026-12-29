@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { DROP, fall, release, type Quat, type Spent, type Vec } from '../magazineDrop.ts'
+import { DROP, fall, release, takeDrop, type Quat, type Spent, type Vec } from '../magazineDrop.ts'
+import { findRigs } from './singlePistol.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface DropState {
@@ -48,6 +49,7 @@ export function registerBodycamModule(api: DropHost): void {
   // steel has to be this much paler to read against the dark tiles.
   material.color.setScalar(2.2)
   let held: THREE.Mesh | undefined
+  let loose: THREE.Object3D | undefined
   let bodies: THREE.InstancedMesh | undefined, rounds: THREE.InstancedMesh | undefined
   let due = false, loaded = false, next = 0
 
@@ -75,15 +77,18 @@ export function registerBodycamModule(api: DropHost): void {
     bodies!.instanceMatrix.needsUpdate = rounds!.instanceMatrix.needsUpdate = true
   }
 
-  function letGo({ player }: DropState) {
-    held!.updateWorldMatrix(true, false)
-    held!.matrixWorld.decompose(at, turn, size)
-    // The pistol is drawn small and close to stay clear of walls. Move this
-    // one out along the same line of sight to where its real size looks alike.
-    const grow = MILLIMETRE / size.x
-    held!.localToWorld(at.set(0, MIDDLE, 0))
-    camera.getWorldPosition(ahead)
-    at.sub(ahead).multiplyScalar(grow).add(ahead)
+  function letGo({ player }: DropState, source: THREE.Object3D) {
+    source.updateWorldMatrix(true, false)
+    source.matrixWorld.decompose(at, turn, size)
+    // The viewmodel is already life-size, in metres. Both magazine origins
+    // are at the well, while the simulated body rotates about its middle.
+    source.localToWorld(at.set(0, source === held ? MIDDLE : MIDDLE * MILLIMETRE, 0))
+    if (source === held) {
+      // The solo pistol is drawn small and close to stay clear of walls.
+      // Push its magazine out along the sight line to preserve apparent size.
+      camera.getWorldPosition(ahead)
+      at.sub(ahead).multiplyScalar(MILLIMETRE / size.x).add(ahead)
+    }
     camera.getWorldDirection(ahead)
     const flat = Math.hypot(ahead.x, ahead.z) || 1
     const body = release(at.toArray() as Vec, turn.toArray() as Quat, player.velocity,
@@ -94,7 +99,7 @@ export function registerBodycamModule(api: DropHost): void {
   }
 
   api.register({
-    order: 25, // after the pistol has posed its hands for this frame
+    order: 31, // after the pistol (20) and viewmodel (30) have posed
     onInit() {
       held = camera.getObjectByName('Pistol magazine') as THREE.Mesh | undefined
       if (!held) return // another weapon, or none
@@ -102,6 +107,8 @@ export function registerBodycamModule(api: DropHost): void {
       rounds = pool(topRound(), 'Spent magazine rounds')
     },
     onReload({ weapon }) {
+      const viewmodel = findRigs(camera).viewmodel as THREE.Object3D | undefined
+      loose = viewmodel?.getObjectByName('Released magazine')
       due = true
       loaded = weapon.ammo > 0
     },
@@ -114,9 +121,10 @@ export function registerBodycamModule(api: DropHost): void {
         fall(body, dt)
         draw(i)
       })
-      if (due && done >= DROP.release) {
+      const source = takeDrop<THREE.Object3D>(due, done, held, loose)
+      if (source) {
         due = false
-        letGo(state)
+        letGo(state, source)
       }
       // From here to the next magazine coming up, the well is empty.
       held.visible = done < DROP.release || done >= DROP.fresh
@@ -131,6 +139,7 @@ export function registerBodycamModule(api: DropHost): void {
       }
       material.dispose()
       spent.length = 0
+      loose = undefined
       held = bodies = rounds = undefined
     },
   })
