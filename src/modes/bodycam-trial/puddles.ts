@@ -5,8 +5,8 @@ export const PUDDLES = {
   /** Seconds a ring from a footstep lasts, and how fast it spreads (m/s). */
   life: 1.5,
   spread: 0.55,
-  /** Rings alive at once. The oldest gives way. */
-  rings: 6,
+  /** Rings alive at once, from feet and from the leaks. The oldest gives way. */
+  rings: 9,
   /** Metres between footfalls of anything that isn't the player. */
   step: 0.7,
 } as const

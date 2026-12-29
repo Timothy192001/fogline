@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Pacer, Rings, clipAtFloor, mirrorPose, mirrorScale } from '../puddles.ts'
+import { LEAK, type Drip } from '../leaks.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface PuddleState {
@@ -56,6 +57,13 @@ export function registerBodycamModule(api: PuddleHost): void {
     const side = 0.1 * pacer.foot
     rings.add(x + side * Math.cos(heading), z - side * Math.sin(heading), strength)
   }
+
+  /** A drop from the ceiling (modules/leaks.ts). */
+  function drip(event: Event) {
+    const { x, z } = (event as CustomEvent<Drip>).detail
+    rings.add(x, z, LEAK.ring)
+  }
+  window.addEventListener('bodycam:drip', drip)
 
   /** The asylum arrives when its textures have, and may be taken away again. */
   function find(dt: number) {
@@ -130,6 +138,7 @@ export function registerBodycamModule(api: PuddleHost): void {
       }
       floor = undefined
       target.dispose()
+      window.removeEventListener('bodycam:drip', drip)
     },
   })
 }

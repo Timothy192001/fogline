@@ -9,6 +9,7 @@ import {
   bodyLanding,
 } from '../foley.ts'
 import type { Gasp } from '../breath.ts'
+import type { Drip } from '../leaks.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
 
@@ -197,6 +198,13 @@ export function registerBodycamModule(api: FoleyHost): void {
     source.start(0, start)
   }
 
+  /** One landing you can see. While they are heard, none are made up. */
+  function leak(event: Event) {
+    const { x, z, rate } = (event as CustomEvent<Drip>).detail
+    drop = 3.5 + 8 * Math.random()
+    playAt(v.set(x, state.player.position.y + 0.02, z), 'drip', { volume: 0.4, rate, echo: 0.9 }, 'ambience')
+  }
+
   function handle(cue: ReloadCue) {
     const { position } = state.player
     if (cue === 'reach') play('rustle', { volume: 0.5, echo: 0.05 })
@@ -312,6 +320,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
       }
       window.addEventListener('bodycam:breath', pant, { signal })
+      window.addEventListener('bodycam:drip', leak, { signal })
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) return wake()
         awake = false
