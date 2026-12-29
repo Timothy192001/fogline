@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {
   HALL, ZOMBIE, advance, firstHit, hearShot, makeZombie, place, rayCapsule, sighting, spawnPoint, strike,
   type Capsule, type Mode, type Viewer, type Zombie,
+  armKick,
 } from './zombieBrain.ts'
 
 const viewer: Viewer = { x: 0, z: 0, fx: 0, fz: -1 }
@@ -89,3 +90,27 @@ assert.ok(rayCapsule([0, 0, -4], [0, 1, 0], head) !== null)
 assert.equal(firstHit([0, 1.65, 0], [0, 0, -1], [head])!.part, 'head')
 assert.equal(firstHit([0, 1.65, 0], [0, 0, -1], [head, arm])!.part, 'limb')
 assert.equal(firstHit([0, 3, 0], [0, 0, -1], [head, arm]), null)
+
+// A crossing forearm screens the opposite arm and head, regardless of list order.
+const left: Capsule = { ...arm, arm: { side: 'l', forearm: false } }
+const right: Capsule = { ...arm, a: [-0.3, 1.65, -3], b: [0.3, 1.65, -3], arm: { side: 'r', forearm: true } }
+for (const body of [[left, head, right], [right, left, head]]) {
+  assert.deepEqual(firstHit([0, 1.65, 0], [0, 0, -1], body)?.arm, right.arm)
+}
+assert.deepEqual(firstHit([0, 1.65, 0], [0, 0, -1], [left])?.arm, left.arm)
+assert.equal(firstHit([0, 1.65, 0], [0, 0, -1], [head])?.arm, undefined)
+
+// Axial shots have no leverage. The elbow leads the shoulder and respects
+// the limits of the animated joint even if the next clip has a straighter arm.
+const still = { shoulder: 0, elbow: 0 }
+assert.deepEqual(armKick(0.9, 0, 0, 1), still)
+assert.deepEqual(armKick(0, 0.5, 0.2, 1), still)
+const early = armKick(0.93, 0.4, 0.2, 1), late = armKick(0.86, 0.4, 0.2, 1)
+assert.ok(early.elbow > late.elbow && early.shoulder < late.shoulder)
+for (const bend of [0, 0.01, 1.6, 2.44, 2.45]) {
+  for (const lever of [-0.3, 0, 0.3]) {
+    const { elbow } = armKick(0.92, 0.4, lever, bend)
+    assert.ok(bend + elbow >= 0 && bend + elbow <= 2.45)
+    assert.ok(elbow * lever >= 0)
+  }
+}

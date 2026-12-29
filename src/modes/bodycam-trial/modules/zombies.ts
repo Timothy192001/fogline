@@ -5,6 +5,7 @@ import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
+  armKick, type Arm, type Hit,
 } from '../zombieBrain.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -34,13 +35,15 @@ const ENTRANCE = [0, 6, 14]
 const GRIME = new THREE.Color(0.5, 0.48, 0.44)
 
 /** Bones at the ends of each capsule. The head's runs on past its bone. */
-const BODY: [from: string, to: string, radius: number, part: Part][] = [
+const BODY: [from: string, to: string, radius: number, part: Part, arm?: Arm][] = [
   ['neck_01', 'Head', 0.13, 'head'],
   ['pelvis', 'spine_03', 0.165, 'torso'],
-  ...(['l', 'r'] as const).flatMap((s): [string, string, number, Part][] => [
-    ['upperarm', 'lowerarm', 0.06, 'limb'], ['lowerarm', 'hand', 0.055, 'limb'],
-    ['thigh', 'calf', 0.095, 'limb'], ['calf', 'foot', 0.07, 'limb'],
-  ].map(([a, b, r, p]) => [`${a}_${s}`, `${b}_${s}`, r, p] as [string, string, number, Part])),
+  ...(['l', 'r'] as const).flatMap((side): typeof BODY => [
+    [`upperarm_${side}`, `lowerarm_${side}`, 0.06, 'limb', { side, forearm: false }],
+    [`lowerarm_${side}`, `hand_${side}`, 0.055, 'limb', { side, forearm: true }],
+    [`thigh_${side}`, `calf_${side}`, 0.095, 'limb'],
+    [`calf_${side}`, `foot_${side}`, 0.07, 'limb'],
+  ]),
 ]
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3()
@@ -51,6 +54,9 @@ class Actor {
   private readonly ragdoll: Ragdoll
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
+  private arm?: Arm
+  private readonly shoulderTorque = new THREE.Vector3()
+  private readonly elbowTorque = new THREE.Vector3()
   private spun = 0
   private twitch = 0
   private twitchTo = 0
@@ -87,15 +93,15 @@ class Actor {
   capsules(): Capsule[] {
     const { root, bones } = this.character
     root.updateWorldMatrix(true, true)
-    return BODY.map(([from, to, radius, part]) => {
+    return BODY.map(([from, to, radius, part, arm]) => {
       bones.get(from)!.getWorldPosition(v)
       bones.get(to)!.getWorldPosition(w)
       if (part === 'head') w.addScaledVector(axis.subVectors(w, v).normalize(), 0.09)
-      return { a: v.toArray(), b: w.toArray(), radius, part }
+      return { a: v.toArray(), b: w.toArray(), radius, part, arm }
     })
   }
 
-  hit(part: Part, at: THREE.Vector3, way: THREE.Vector3) {
+  hit({ part, arm }: Hit, at: THREE.Vector3, way: THREE.Vector3) {
     const flat = Math.hypot(way.x, way.z) || 1
     const dx = way.x / flat, dz = way.z / flat
     if (strike(this.mind, part, dx, dz)) {
@@ -105,11 +111,34 @@ class Actor {
       this.ragdoll.start(v.set(dx * force, 0.25, dz * force))
       return
     }
+    // Keep the moment of the shot about each joint in world space. A round
+    // down the length of the arm barely turns it, a broadside hit swings it.
+    this.arm = arm
+    if (arm) {
+      const { bones } = this.character
+      this.shoulderTorque.subVectors(at, bones.get(`upperarm_${arm.side}`)!.getWorldPosition(v)).cross(way)
+      this.elbowTorque.subVectors(at, bones.get(`lowerarm_${arm.side}`)!.getWorldPosition(v)).cross(way)
+    }
     this.flinch = 1
     this.recoil.set(dz, 0, -dx)
     // A hit off the centre line turns the shoulders with it.
     const { x, z } = this.mind
     this.spun = THREE.MathUtils.clamp(((at.x - x) * dz - (at.z - z) * dx) * 9, -1, 1)
+  }
+
+  private recoilArm({ side, forearm }: Arm, remaining: number) {
+    const { bones } = this.character
+    const shoulder = `upperarm_${side}`, elbow = `lowerarm_${side}`
+    const joint = bones.get(elbow)!.getWorldPosition(axis)
+    const upper = bones.get(shoulder)!.getWorldPosition(v).sub(joint).negate().normalize()
+    const lower = bones.get(`hand_${side}`)!.getWorldPosition(w).sub(joint).normalize()
+    const bend = upper.angleTo(lower)
+    axis.crossVectors(upper, lower).normalize()
+    const lever = forearm ? axis.dot(this.elbowTorque) : 0
+    const kick = armKick(remaining, this.shoulderTorque.length(), lever, bend)
+    // Bend first, then carry the whole chain with the shoulder.
+    this.body.twist(elbow, axis, kick.elbow)
+    this.body.twist(shoulder, axis.copy(this.shoulderTorque).normalize(), kick.shoulder)
   }
 
   private animate(dt: number) {
@@ -135,12 +164,13 @@ class Actor {
     if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
 
     if (this.flinch > 0) {
-      const jolt = this.flinch ** 2
+      const jolt = this.flinch ** 2 * (this.arm ? 0.35 : 1)
       body.twist('spine_01', this.recoil, 0.3 * jolt)
       body.twist('spine_03', this.recoil, 0.4 * jolt)
       body.twist('spine_02', v.set(0, 1, 0), 0.65 * jolt * this.spun)
       body.twist('neck_01', this.recoil, -0.5 * jolt) // the head is left behind
       this.flinch = Math.max(0, this.flinch - dt * 3.2)
+      if (this.arm) this.recoilArm(this.arm, this.flinch)
     }
   }
 
@@ -210,7 +240,7 @@ export function registerBodycamModule(api: ZombieHost): void {
       // Where the player saw the lens pointing when they pulled the trigger.
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
-      let target: Actor | undefined, best = { distance: Infinity, part: 'torso' as Part }
+      let target: Actor | undefined, best: Hit = { distance: Infinity, part: 'torso' }
       for (const actor of actors) {
         if (!actor.entry.alive) continue
         const hit = firstHit(from.toArray() as unknown as Vec, way.toArray() as unknown as Vec, actor.capsules())
@@ -219,7 +249,7 @@ export function registerBodycamModule(api: ZombieHost): void {
           target = actor
         }
       }
-      target?.hit(best.part, from.addScaledVector(way, best.distance), way)
+      target?.hit(best, from.addScaledVector(way, best.distance), way)
     },
     onUpdate(dt) {
       clock += dt
