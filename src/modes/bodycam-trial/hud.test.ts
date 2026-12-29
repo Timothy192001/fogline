@@ -100,6 +100,15 @@ for (const fps of [30, 60, 90, 120, 144, 240]) {
   assert.ok(twitch.left > box.left && twitch.left < box.left + 0.75)
 }
 
+// A nearby torso fills most of a phone screen. Keep the visible edges
+// attached through a turn with a missed frame, even as the legs leave view.
+let closeBox = figure(portrait, 0, -1.2)!.box
+for (const [x, frames] of [[0.04, 1], [0.12, 2], [0.08, 1], [0.04, 1], [-0.04, 2]]) {
+  const target = figure(portrait, x, -1.2)!.box
+  closeBox = trackBox(closeBox, target, frames / 120)
+  assert.ok(Math.abs(target.left - closeBox.left) < 8)
+}
+
 const exchange = transmit([], 4, '  >> Check in.  \n \n >> >>   All clear.\nAll clear.')
 assert.deepEqual(exchange.map(line => line.text), ['>> Check in.', '>> All clear.'])
 const [first, second] = exchange

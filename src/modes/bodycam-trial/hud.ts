@@ -79,7 +79,9 @@ export function trackBox(previous: Box | null, next: Box, dt: number): Box {
   if (dt <= 0) return Math.hypot(dx, dy) > 0.55 * width ? next : previous
   const delta = Math.max(Math.abs(dx), Math.abs(dy),
     Math.abs(dx + next.width - previous.width), Math.abs(dy + next.height - previous.height))
-  const motion = delta / width
+  // Up close a torso can fill the screen. Limit the smoothing scale to
+  // 100 CSS pixels so the lock can't trail by tens of pixels on a turn.
+  const motion = delta / Math.min(width, 100)
   if (motion >= 0.30 || dt > 0.15) return next
   // A fast pan can move a fifth of a body width even in a single 120 Hz
   // frame. Ease out of smoothing before the lock trails the subject, using
