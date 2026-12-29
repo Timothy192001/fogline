@@ -1,6 +1,7 @@
 // Pure animation curves for the Bodycam Trial pistol (weaponAnim.ts). No three, no page.
 import assert from 'node:assert/strict'
 import { reloadCues } from './foley.ts'
+import { FLASHLIGHT, MuzzlePulse } from './lighting.ts'
 import { BEAT } from './reloadBody.ts'
 import {
   GRIP, RELOAD, STANCES, SUPPORT, TACTICAL, WEAPON, Recoil, Spring, WeaponAnimator, breathSway, flashCurve, framedDepth,
@@ -253,6 +254,45 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   tickWeapon(w, 1.3)
   assert.equal(w.ammo, 12)
   assert.equal(startReload(w), false, 'full')
+}
+
+// A slow first draw must still catch the muzzle, lit gloves and moving slide
+// on the same frame as the hallway pulse. The next frame can be fast again.
+for (const dt of [0.075, 1 / 20, 1 / 30, 1 / 60, 1 / 144]) {
+  const w = weapon({ ammo: 2 })
+  const a = new WeaponAnimator(), hall = new MuzzlePulse()
+  const step = (seconds: number) => {
+    tickWeapon(w, seconds)
+    return a.update(seconds, input(w))
+  }
+  assert.equal(step(dt).flash, 0)
+  for (const shot of [1, 2]) {
+    assert.equal(pressTrigger(w), 'shot')
+    hall.fire()
+    const peak = step(dt)
+    assert.equal(hall.advance(dt), FLASHLIGHT.muzzleIntensity)
+    assert.equal(peak.flash, 1, `muzzle at ${dt}s`)
+    assert.equal(peak.glow, 1)
+    assert.equal(peak.trigger, 1)
+    const travel = Math.min(dt, WEAPON.slideBack)
+    near(peak.slide, slideCycle(travel, !w.ammo))
+    assert.equal(peak.shotId, shot)
+    assert.deepEqual(peak.events, ['shot'])
+    assert.equal(pressTrigger(w), 'none')
+    const tail = step(0.025)
+    assert.ok(hall.advance(0.025) > 0)
+    near(tail.flash, flashCurve(0.025))
+    near(tail.glow, glowCurve(0.025))
+    near(tail.slide, slideCycle(travel + 0.025, !w.ammo))
+    assert.deepEqual(tail.events, [])
+    const dark = step(0.075)
+    assert.equal(hall.advance(0.075), 0)
+    assert.equal(dark.flash, 0)
+    assert.equal(dark.glow, 0)
+    assert.equal(dark.trigger, 0)
+    assert.equal(dark.slide, w.ammo ? 0 : WEAPON.slideLock)
+    step(0.05)
+  }
 }
 
 // The whole animator against a simulated host.
