@@ -1,5 +1,7 @@
 import * as THREE from 'three'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
+import {
+  FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, partnerDustGain, reflector,
+} from '../lighting.ts'
 
 // Structural subset of the trial registry so this module can run in isolation.
 interface LightingContext {
@@ -57,7 +59,7 @@ const scattering = /* glsl */ `
   }
 `
 
-function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget>) {
+function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget>, lights: THREE.Light[]) {
   const uniforms = {
     lightMatrix: { value: beam.shadow.matrix },
     depthMap: { value: null as THREE.Texture | null },
@@ -111,14 +113,40 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(data, 3, 0))
   geometry.setAttribute('phase', new THREE.InterleavedBufferAttribute(data, 1, 3))
+  // One shared cloud. Sample the hand torch once per mote, including on
+  // phones where only the chest lamp has a shadow map.
+  const partner = {
+    torchMatrix: { value: new THREE.Matrix4() },
+    torchTint: { value: new THREE.Color(0) },
+    torchDepth: { value: null as THREE.Texture | null },
+    torchShadowed: { value: false },
+  }
   const dust = new THREE.Points(geometry, new THREE.ShaderMaterial({
     ...additive,
+    uniforms: { ...uniforms, ...partner },
     vertexShader: /* glsl */ `
+      #include <packing>
+      uniform mat4 torchMatrix;
+      uniform vec3 torchTint;
+      uniform sampler2D torchDepth;
+      uniform bool torchShadowed;
+      varying vec3 warm;
       attribute float phase;
       uniform mat4 lightMatrix;
       uniform float time, width, screenHeight;
       varying vec4 lightCoord;
       varying float brightness;
+      float handTorch(vec4 world) {
+        if (torchTint.r <= 0.0) return 0.0;
+        vec4 q = torchMatrix * world;
+        if (q.w <= 0.14 || q.z < 0.0 || q.z >= q.w) return 0.0;
+        vec3 p = q.xyz / q.w;
+        float r = length(p.xy * 2.0 - 1.0);
+        if (r >= 1.0) return 0.0;
+        if (torchShadowed && p.z > unpackRGBAToDepth(texture2D(torchDepth, p.xy))) return 0.0;
+        return smoothstep(0.14, 0.55, q.w) * (1.0 - smoothstep(0.08, 1.0, r))
+          / (1.0 + 0.12 * q.w * q.w);
+      }
       void main() {
         float t = time * (0.28 + phase * 0.4) + phase * 139.0;
         vec3 drift = vec3(0.036, -0.013 - 0.017 * phase, 0.009) * time
@@ -130,19 +158,23 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
         float d = length(delta);
         // Fade before wrapping on ANY axis, even when panning diagonally.
         float fade = 1.0 - smoothstep(width * 0.36, width * 0.5, d);
-        brightness = fade * smoothstep(0.22, 0.8, lightCoord.w)
-          * (0.07 + 0.48 * phase * phase) * (0.76 + 0.24 * sin(t * 3.0));
+        float glint = fade * (0.07 + 0.48 * phase * phase) * (0.76 + 0.24 * sin(t * 3.0));
+        brightness = glint * smoothstep(0.22, 0.8, lightCoord.w);
+        warm = torchTint * glint * handTorch(world);
         gl_PointSize = clamp(screenHeight * (0.006 + 0.007 * phase) / max(d, 0.5), 1.5, 7.0);
-        if (brightness <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+        if (brightness <= 0.0 && warm.r <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
       ${scattering}
+      varying vec3 warm;
       varying float brightness;
       void main() {
         vec2 p = 2.0 * gl_PointCoord - 1.0;
         float b = max(0.0, 1.0 - dot(p, p));
-        gl_FragColor = vec4(vec3(0.88, 0.94, 1.0) * brightness * visibility() * b * b, 1.0);
+        vec3 light = warm;
+        if (brightness > 0.0) light += vec3(0.88, 0.94, 1.0) * brightness * visibility();
+        gl_FragColor = vec4(light * b * b, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -153,6 +185,26 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
   // Shadow targets are allocated during the renderer's first shadow pass.
   dust.onBeforeRender = haze.onBeforeRender = () => {
     uniforms.depthMap.value = beam.shadow.map?.texture ?? null
+  }
+  dust.material.onBeforeRender = (renderer, scene) => {
+    const torch = lights.find((light): light is THREE.SpotLight =>
+      light.name === 'Partner flashlight' && light instanceof THREE.SpotLight)
+    const gain = torch && partnerDustGain(torch, scene)
+    if (!torch || !gain) {
+      partner.torchTint.value.setScalar(0)
+      partner.torchShadowed.value = false
+      partner.torchDepth.value = null
+      return
+    }
+    // Without a shadow pass Three doesn't refresh the projection. Updating
+    // just the matrix follows the wrist without allocating a shadow target.
+    const shadow = torch.shadow
+    const depth = renderer.shadowMap.enabled && torch.castShadow ? shadow.map?.texture : null
+    if (!depth) shadow.updateMatrices(torch)
+    partner.torchMatrix.value.copy(shadow.matrix)
+    partner.torchTint.value.copy(torch.color).multiplyScalar(gain)
+    partner.torchDepth.value = depth ?? null
+    partner.torchShadowed.value = !!depth
   }
   return { haze, dust, uniforms }
 }
@@ -167,7 +219,7 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
   beam.shadow.camera.near = 0.12
   beam.shadow.bias = -0.00008
   beam.shadow.normalBias = 0.008
-  const { haze, dust, uniforms } = makeAir(beam, budget)
+  const { haze, dust, uniforms } = makeAir(beam, budget, state.lights)
   // Keep the light count constant. Switching visibility on shots would change
   // every lit material's program, potentially compiling on the first trigger.
   const flash = new THREE.PointLight(0xffbd76, 0, FLASHLIGHT.muzzleRange, FLASHLIGHT.muzzleDecay)

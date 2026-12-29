@@ -100,3 +100,17 @@ export function dustPool(count: number): Float32Array {
   }
   return data
 }
+
+interface LightNode { visible: boolean; parent: LightNode | null }
+
+/** The partner streams in after the dust. A detached or hidden torch can
+ * still be in the light list, and must leave no bright specks behind. */
+export function partnerDustGain(torch: LightNode & { intensity: number }, scene: LightNode) {
+  for (let node: LightNode | null = torch; node; node = node.parent) {
+    if (!node.visible) break
+    // A narrower, warmer beam. Keep overlapping motes below white even
+    // when the torch swings across the wearer's brighter chest light.
+    if (node === scene) return 0.6 * Math.min(1, Math.max(0, torch.intensity / 42))
+  }
+  return 0
+}
