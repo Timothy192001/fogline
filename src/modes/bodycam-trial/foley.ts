@@ -58,6 +58,8 @@ export interface Throat {
   wait: number
   /** Set by a shot, used up by the next update. */
   hit: 'head' | 'body' | null
+  /** Seconds since death, only while waiting for the first torso contact. */
+  fallAge?: number
 }
 
 export const makeThroat = (): Throat =>
@@ -73,11 +75,15 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
   const hit = o.hit
   Object.assign(o, { x: now.x, z: now.z, alive: now.alive, hit: null })
   if (arrived) {
+    o.fallAge = undefined
     Object.assign(o, { speed: 0, running: false, ground: 0, wait: 0.6 + 2 * random() })
     return cues
   }
   // A head shot ends it without a sound but the body landing.
-  if (died) return hit === 'head' ? ['fall'] : ['die', 'fall']
+  if (died) {
+    o.fallAge = 0
+    return hit === 'head' ? ['fall'] : ['die', 'fall']
+  }
   if (!now.alive) return cues
 
   o.speed += (moved / dt - o.speed) * (1 - Math.exp(-14 * dt))
@@ -104,6 +110,24 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
     o.wait = close ? 0.7 + 0.7 * random() : (still ? 4.5 : 2.6) + 3 * random()
   }
   return cues
+}
+
+interface Point { x: number; y: number; z: number }
+
+/** The root stays where the shot landed. The hips and chest travel with
+ * the body. Use their ragdoll radii, allowing 25 mm for the posed spine. */
+export function bodyLanding(o: Throat, dt: number, root: Point, pelvis?: Point, chest?: Point) {
+  if (o.fallAge === undefined || dt <= 0) return
+  o.fallAge += dt
+  const hipGap = pelvis ? pelvis.y - root.y - 0.11 : Infinity
+  const chestGap = chest ? chest.y - root.y - 0.12 : Infinity
+  const contact = hipGap < chestGap ? pelvis : chest
+  // Keep the old timing for rigs without bones. Bound the wait if the
+  // ragdoll cannot start or gets caught before reaching the floor.
+  if (Math.min(hipGap, chestGap) > 0.025 && o.fallAge < (contact ? 1.6 : 0.42)) return
+  o.fallAge = undefined
+  const { x, z } = contact ?? root
+  return { x, y: root.y + 0.02, z }
 }
 
 export type Vec = readonly [number, number, number]

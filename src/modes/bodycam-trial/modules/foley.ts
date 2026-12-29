@@ -5,6 +5,7 @@ import type { PartnerStep } from '../partnerSteps.ts'
 import {
   BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
+  bodyLanding,
 } from '../foley.ts'
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
@@ -346,8 +347,18 @@ export function registerBodycamModule(api: FoleyHost): void {
           const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
           // One throat: a new cry cuts off the last, and a head shot ends it mid-cry.
           if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
-          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, delay: cue === 'fall' ? 0.42 : 0, out: m.out })
+          if (cue === 'fall') continue // cut the cry now, wait for the body to land
+          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out: m.out })
           if (vocal) m.cry = sound
+        }
+        if (m.mind.fallAge !== undefined) {
+          const hip = m.bones.get('pelvis')?.getWorldPosition(v)
+          const chest = m.bones.get('spine_03')?.getWorldPosition(w)
+          const hit = bodyLanding(m.mind, dt, at, hip, chest)
+          if (hit) {
+            const [name, volume, rate] = THROAT.fall
+            playAt(v.set(hit.x, hit.y, hit.z), name, { volume, rate, echo: 0.5 })
+          }
         }
       }
       for (const [entry, m] of mouths) {
