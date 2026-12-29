@@ -1,6 +1,6 @@
 import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { fitFov } from '../../../engine/orient.ts'
-import { priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
+import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
 
 // Narrow structural subset of the trial registry. The host never constructs
 // Fogline's combat HUD. This module owns just two non-interactive elements.
@@ -38,6 +38,7 @@ function createTracker(host: HudHost) {
   const { camera, scene, state } = host
   const eye = new Vector3(), direction = new Vector3(), feet = new Vector3()
   const head = new Vector3(), chest = new Vector3(), size = new Vector3()
+  const lookupRig = makeRigLookup<Object3D>()
   const bounds = new Box3(), ray = new Raycaster()
   const solids: Mesh[] = []
   let locked: Object3D | null = null
@@ -64,13 +65,20 @@ function createTracker(host: HudHost) {
   }
 
   function measure(root: Object3D, view: View) {
-    // The live rig supplies animated bones. Also support a simple unrigged
-    // mesh or a stand-in with a floor origin on a partial trial build.
-    const rig = root.userData.bodycamZombie
+    // Explicit anchors take precedence over the standard character rig.
+    const supplied = root.userData.bodycamZombie
+    const rig = supplied?.head && supplied.chest ? supplied : lookupRig(root)
     let scale = size.setFromMatrixScale(root.matrixWorld).y
-    if (rig?.head && rig.chest) {
-      head.set(0, 0.11, 0.02).applyMatrix4(rig.head.matrixWorld)
-      chest.set(0, 0.1, 0).applyMatrix4(rig.chest.matrixWorld)
+    if (rig) {
+      if (rig === supplied) {
+        head.set(0, 0.11, 0.02).applyMatrix4(rig.head.matrixWorld)
+        chest.set(0, 0.1, 0).applyMatrix4(rig.chest.matrixWorld)
+      } else {
+        // Probe the same joints used for hits. The Rocketbox head
+        // capsule extends 9 cm beyond the joint, so aim halfway along.
+        head.set(0, 0.045, 0).applyMatrix4(rig.head.matrixWorld)
+        chest.setFromMatrixPosition(rig.chest.matrixWorld)
+      }
       feet.setFromMatrixPosition(root.matrixWorld)
     } else {
       bounds.setFromObject(root)

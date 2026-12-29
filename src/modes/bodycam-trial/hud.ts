@@ -12,6 +12,23 @@ export interface View {
 }
 export interface Box { left: number; top: number; width: number; height: number }
 
+/** Rocketbox meshes at all detail levels share the same skeleton. Cache
+ * the joints, never their positions: a pooled actor keeps animating even
+ * when its root stands still. Unrigged stand-ins use the bounds fallback. */
+export function makeRigLookup<Joint>() {
+  type Root = { getObjectByName(name: string): Joint | undefined }
+  const rigs = new WeakMap<Root, { head: Joint; chest: Joint } | null>()
+  return (root: Root) => {
+    let rig = rigs.get(root)
+    if (rig === undefined) {
+      const head = root.getObjectByName('Head'), chest = root.getObjectByName('spine_03')
+      rig = head && chest ? { head, chest } : null
+      rigs.set(root, rig)
+    }
+    return rig
+  }
+}
+
 /** Camera-space anchors, looking down -Z. Warp the edges separately: a
  * constant pixel offset after a wide lens would overestimate peripheral size. */
 export function recognitionBox(view: View, head: Point, chest: Point, feet: Point, scale: number) {
