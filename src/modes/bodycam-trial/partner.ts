@@ -1,4 +1,5 @@
 import { FOOTPRINT } from './asylum.ts'
+import { phoneEligible } from './phoneResolution.ts'
 
 interface Point { x: number; z: number }
 interface Player { position: Point; velocity: Point; yaw: number }
@@ -161,6 +162,13 @@ export class Partner {
     this.warning = time + 6
     return true
   }
+}
+
+/** The torch stands off to one side of the lens, so it is the light that throws
+ * a zombie's shadow where the wearer can see it. That takes another shadow
+ * pass, which phones on the automatic preset cannot spare. */
+export function partnerShadow(quality: string, coarsePointer: boolean): boolean {
+  return quality !== 'low' && !phoneEligible(coarsePointer, quality)
 }
 
 /** Place overlapping discs down the torch's local +Z axis. Geometric spacing

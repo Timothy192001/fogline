@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { FOOTPRINT } from './asylum.ts'
-import { Partner, partnerHaze } from './partner.ts'
+import { Partner, partnerHaze, partnerShadow } from './partner.ts'
 
 const atRest = () => ({ position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, yaw: 0 })
 function contact(z: number) { return { alive: true, root: { visible: true, position: { x: 0, y: 0, z } } } }
@@ -106,6 +106,15 @@ for (const hz of [15, 30, 60, 120]) {
     assert.ok(Math.abs(mate.aim - aim) <= 6.201 / hz)
     assert.ok(Math.hypot(mate.x - before.x, mate.z - before.z) > 0.6)
   }
+}
+
+// The torch throws shadows by default. Only phones that have not asked for a
+// better picture, and low quality anywhere, go without.
+for (const [quality, desktop, phone] of [
+  ['low', false, false], ['auto', true, false], ['medium', true, true], ['high', true, true],
+] as const) {
+  assert.equal(partnerShadow(quality, false), desktop)
+  assert.equal(partnerShadow(quality, true), phone)
 }
 
 // A cross-hall view must never see gaps between samples. Each centre sits

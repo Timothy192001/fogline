@@ -69,7 +69,7 @@ export function makePartnerHaze(beam: THREE.SpotLight, quality: string) {
     haze.setMatrixAt(i, matrix.makeScale(radius, radius, 1).setPosition(0, 0, z))
   })
   // The renderer allocates the shadow target during its first shadow pass.
-  // Auto and low use just the scene depth test, without another shadow pass.
+  // Low, and phones on auto, use just the scene depth test.
   haze.onBeforeRender = renderer => {
     uniforms.depthMap.value = beam.shadow.map?.texture ?? null
     uniforms.shadowed.value = renderer.shadowMap.enabled && beam.castShadow && !!beam.shadow.map
