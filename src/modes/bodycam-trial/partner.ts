@@ -1,7 +1,7 @@
 import { FOOTPRINT } from './asylum.ts'
+import { Patrol, type Player } from './partnerBrain.ts'
 
 interface Point { x: number; z: number }
-interface Player { position: Point; velocity: Point; yaw: number }
 interface Contact { root: { visible: boolean; position: Point & { y: number } }; alive: boolean }
 
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
@@ -20,7 +20,8 @@ export class Partner {
   speed = 0
   target: Contact | null = null
   private flank = -1
-  private warning = 0
+  readonly patrol = new Patrol()
+  backpedal = false
   private goalX = 0
   private goalZ = 0
 
@@ -36,7 +37,7 @@ export class Partner {
   private formation({ position: p, yaw }: Player, contacts: readonly Contact[]) {
     const c = Math.cos(yaw), s = Math.sin(yaw)
     let best = Infinity, chosen = this.flank
-    for (const lead of [1.6, -1.15]) {
+    for (const lead of [this.patrol.lead, -1.15]) {
       for (const sign of [-1, 1]) {
         const x = clamp(p.x + sign * 1.23 * c - lead * s, -side, side)
         const z = clamp(p.z - sign * 1.23 * s - lead * c, far, near)
@@ -93,7 +94,7 @@ export class Partner {
 
   /** Follow the player without pushing their camera. Returns true once on
    * acquiring a rear threat, with a radio cooldown across rapid retargets. */
-  update(dt: number, player: Player, contacts: readonly Contact[], time: number) {
+  update(dt: number, player: Player, contacts: readonly Contact[], time: number, asylum = true) {
     const p = player.position, sx = Math.sin(player.yaw), cz = Math.cos(player.yaw)
     const previous = this.target
     let best = Infinity, behind = false, downrange = false
@@ -108,7 +109,9 @@ export class Partner {
       // Distant arrivals behind us stay unnoticed until they close in.
       if (range > (rear ? 3.4 : 8.5)) continue
       if (back < -0.9 * range) downrange = true
-      const score = range - (contact === previous ? 0.75 : 0) - (rear ? 0.5 : 0)
+      // A flanker right on the torch arm is an immediate threat to the pair.
+      const gap = Math.hypot(root.position.x - this.x, root.position.z - this.z)
+      const score = Math.min(range, gap + 1.35) - (contact === previous ? 0.75 : 0) - (rear ? 0.5 : 0)
       if (score < best) {
         best = score
         this.target = contact
@@ -116,8 +119,26 @@ export class Partner {
       }
     }
 
-    this.formation(player, contacts)
-    if (downrange) this.passBehind(p, sx, cz)
+    const threat = this.target?.root.position
+    this.patrol.update(dt, time, this, player, threat, previous !== this.target, behind, asylum)
+    if (this.patrol.mode === 'check' || this.patrol.mode === 'wait') {
+      this.goalX = this.x
+      this.goalZ = this.z
+    } else {
+      this.formation(player, contacts)
+      if (threat) {
+        // Give ground as a walker closes on the chosen shoulder. Measure
+        // from the formation slot so stepping back doesn't cancel the move.
+        const tx = this.goalX - threat.x, tz = this.goalZ - threat.z
+        const forward = (p.x - threat.x) * sx + (p.z - threat.z) * cz
+        const retreat = clamp(2.4 - Math.hypot(tx, tz), 0, 1.2)
+        if (forward > 0 && (p.x - this.goalX) * sx + (p.z - this.goalZ) * cz > 0) {
+          this.goalX = clamp(this.goalX + retreat * sx, -side, side)
+          this.goalZ = clamp(this.goalZ + retreat * cz, far, near)
+        }
+      }
+      if (downrange) this.passBehind(p, sx, cz)
+    }
     const dx = this.goalX - this.x, dz = this.goalZ - this.z
     const distance = Math.hypot(dx, dz)
     const step = Math.min(4.15 * dt, distance * (1 - Math.exp(-4.5 * dt)))
@@ -147,19 +168,18 @@ export class Partner {
     z = clamp(z, far, near)
     const moved = Math.hypot(x - this.x, z - this.z)
     this.speed = dt > 0 ? moved / dt : 0
-    const threat = this.target?.root.position
     const look = threat ? Math.atan2(threat.x - x, threat.z - z)
-      : player.yaw + Math.PI + 0.48 * Math.sin(time * 0.94) + 0.19 * Math.sin(time * 1.57)
-    const face = this.speed > 0.55 ? Math.atan2(x - this.x, z - this.z) : look
+      : this.patrol.look
+    const travel = Math.atan2(x - this.x, z - this.z)
+    this.backpedal = !!threat && this.speed > 0.55 && Math.cos(travel - look) < -0.7
+    const face = this.speed > 0.55 ? travel + (this.backpedal ? Math.PI : 0) : look
     this.heading += clamp(wrap(face - this.heading), -4.6 * dt, 4.6 * dt)
     const reach = this.heading + clamp(wrap(look - this.heading), -1.05, 1.05)
     this.aim += clamp(wrap(reach - this.aim), -6.2 * dt, 6.2 * dt)
     this.x = x
     this.z = z
 
-    if (!behind || previous === this.target || time < this.warning) return false
-    this.warning = time + 6
-    return true
+    return this.patrol.line?.kind === 'behind'
   }
 }
 

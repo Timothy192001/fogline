@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { FOOTPRINT } from './asylum.ts'
+import { DOORS, FOOTPRINT, HALL } from './asylum.ts'
 import { Partner, partnerHaze } from './partner.ts'
 
 const atRest = () => ({ position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, yaw: 0 })
@@ -122,4 +122,108 @@ for (const quality of ['low', 'auto', 'medium', 'high']) {
       assert.ok(z > prev.z && z < prev.z + prev.radius)
     }
   }
+}
+
+// The patrol uses the real door width. Follow the light's intersection
+// with the wall, including a return trip facing up the hall.
+const opening = DOORS.find(d => d.ajar)!
+for (const hz of [15, 60, 120]) for (const yaw of [0, Math.PI]) {
+  const p = { ...atRest(), yaw }
+  const direction = Math.cos(yaw)
+  p.position.z = opening.at + 1.6 * direction
+  const mate = new Partner(p)
+  mate.update(1 / hz, p, [], 6, false)
+  assert.equal(mate.patrol.mode, 'lead') // fallback hall
+  const lines: string[] = []
+  let near = false, far = false
+  for (let i = 0; i < 4 * hz; i++) {
+    mate.update(1 / hz, p, [], 6 + i / hz)
+    const { mode, line } = mate.patrol
+    if (line) lines.push(line.text)
+    if (mode !== 'check') continue
+    assert.equal(mate.speed, 0)
+    const ray = (opening.side * HALL.wall - mate.x) / Math.sin(mate.aim)
+    if (ray <= 0) continue
+    const offset = (mate.z + ray * Math.cos(mate.aim) - opening.at) * direction
+    if (offset > 0.15 && offset < opening.width / 2) near = true
+    if (near && offset < -0.15 && offset > -opening.width / 2) far = true
+  }
+  assert.ok(near && far)
+  assert.deepEqual(lines, [direction > 0 ? 'Checking left.' : 'Checking right.'])
+  assert.equal(mate.patrol.mode, 'lead')
+}
+
+// Walk, pause out ahead and look back low. Hold the spot until caught
+// up, even when the player stands still through several radio cooldowns.
+for (const hz of [15, 60, 120]) {
+  const p = atRest()
+  p.position.z = 3.4
+  p.velocity.z = -1.85
+  const mate = new Partner(p)
+  for (let i = 0; i < hz; i++) {
+    p.position.z += p.velocity.z / hz
+    mate.update(1 / hz, p, [], 5 + i / hz)
+  }
+  const stop = mate.z
+  assert.ok(p.position.z - stop > 2.3)
+  p.velocity.z = 0
+  let glanced = false, calls = 0
+  for (let i = 0; i < 18 * hz; i++) {
+    mate.update(1 / hz, p, [], 6 + i / hz)
+    assert.equal(mate.patrol.mode, 'wait')
+    assert.equal(mate.z, stop)
+    if (mate.patrol.line?.kind === 'waiting') calls++
+    const dx = p.position.x - mate.x, dz = p.position.z - mate.z
+    const range = Math.hypot(dx, dz)
+    if (Math.sin(mate.aim) * dx + Math.cos(mate.aim) * dz > 0.99 * range &&
+        range * Math.tan(mate.patrol.pitch) < -1) glanced = true
+  }
+  assert.ok(glanced)
+  assert.equal(calls, 1)
+  p.position.z -= 1.2
+  mate.update(1 / hz, p, [], 24)
+  assert.equal(mate.patrol.mode, 'lead')
+  assert.equal(mate.patrol.line?.kind, 'moving')
+  assert.ok(mate.z < stop)
+}
+
+// A contact interrupts a check, and a rear warning cuts through the
+// doorway call. No stale directions or routine chatter while down.
+{
+  const p = { ...atRest(), down: false }
+  p.position.z = opening.at + 1.6
+  const mate = new Partner(p)
+  mate.update(0.03, p, [], 8)
+  assert.equal(mate.patrol.line?.kind, 'corner')
+  const rear = contact(p.position.z + 2)
+  assert.equal(mate.update(0.03, p, [rear], 8.1), true)
+  assert.equal(mate.patrol.mode, 'engage')
+  assert.equal(mate.patrol.line?.text, 'Behind you!')
+  const side = contact(p.position.z)
+  side.root.position.x = 1.5
+  mate.update(0.03, p, [side], 8.2)
+  assert.equal(mate.patrol.line, undefined)
+  mate.update(0.03, p, [side], 10)
+  assert.equal(mate.patrol.line, undefined)
+  p.down = true
+  assert.equal(mate.update(0.03, p, [rear], 16), false)
+  assert.equal(mate.patrol.line, undefined)
+}
+
+// Close on the torch arm. The partner yields without turning their
+// back, keeps the light on the walker and returns after the kill.
+{
+  const p = atRest(), mate = new Partner(p)
+  const walker = contact(-3.1)
+  walker.root.position.x = mate.x
+  const start = mate.z
+  mate.update(0.05, p, [walker], 5)
+  assert.ok(mate.backpedal)
+  assert.ok(mate.z > start && Math.cos(mate.heading) < -0.99)
+  for (let n = 1; n <= 40; n++) mate.update(0.05, p, [walker], 5 + n / 20)
+  assert.ok(mate.z > start + 0.8 && Math.cos(mate.aim) < -0.99)
+  walker.alive = false
+  for (let n = 1; n <= 40; n++) mate.update(0.05, p, [walker], 7 + n / 20)
+  assert.ok(Math.abs(mate.z - start) < 0.01)
+  assert.equal(mate.patrol.mode, 'lead')
 }

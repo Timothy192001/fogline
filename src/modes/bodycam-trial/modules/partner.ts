@@ -72,15 +72,17 @@ function join(api: BodycamAPI, c: Character) {
 
   return {
     update(dt: number) {
-      if (mind.update(dt, state.player, state.zombies, state.time)) {
-        window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text: 'Behind you!', live: true } }))
-      }
+      // The asylum can finish compiling after the character has joined.
+      const asylum = scene.children.some(child => child.name === 'Asylum corridor')
+      mind.update(dt, state.player, state.zombies, state.time, asylum)
+      const { line, pitch } = mind.patrol
+      if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))
       const { x, z, speed, heading } = mind
       c.root.position.set(x, state.player.position.y, z)
       c.root.rotation.y = heading
       c.root.updateMatrixWorld(true)
       const stride = strideFor(speed)
-      if (stride) playStride(body, stride.clip, 0.17, stride.ts)
+      if (stride) playStride(body, stride.clip, 0.17, mind.backpedal ? -stride.ts : stride.ts)
       body.update(dt)
       if (!stride) standGait(body, heading, dt)
 
@@ -117,7 +119,7 @@ function join(api: BodycamAPI, c: Character) {
         else aim.copy(target.position).addScaledVector(up, 1.16)
         aim.sub(torch.position)
       } else {
-        aim.copy(forward).multiplyScalar(5).addScaledVector(up, -0.52 + 0.35 * Math.sin(state.time * 1.2))
+        aim.copy(forward).addScaledVector(up, Math.tan(pitch))
       }
       turn.update(dt, aim.dot(right), aim.y, aim.dot(forward))
       torch.rotation.set(-turn.pitch, mind.aim - turn.yaw, 0, 'YXZ')
