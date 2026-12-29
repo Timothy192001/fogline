@@ -36,6 +36,8 @@ export interface Zombie {
   health: number
   /** Time the body light has been on a lurker. */
   lit: number
+  /** Stopped dead by a gunshot, and staring at whoever fired. */
+  roused: boolean
   /** Knock-back velocity. */
   kx: number
   kz: number
@@ -72,14 +74,14 @@ const ease = (t: number, a: number, b: number) => {
 export function makeZombie(seed: number): Zombie {
   const random = generator(seed)
   return {
-    mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
+    mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0, roused: false,
     kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
     swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, random,
   }
 }
 
 export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
-  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
+  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, roused: false, kx: 0, kz: 0, health: ZOMBIE.health })
   o.timer = 1.5 + 3 * o.random()
 }
 
@@ -119,13 +121,21 @@ export function swipeArc(t: number) {
 function enter(o: Zombie, mode: Mode) {
   const r = o.random()
   o.mode = mode
+  o.roused = false
   if (mode === 'claw') swing(o, 0)
   o.timer = mode === 'sprint' ? 1.3 + 1.6 * r : mode === 'freeze' ? 0.25 + 0.7 * r : mode === 'claw' ? 0.6 : 1.2 + 2.6 * r
 }
 
-/** Gunfire carries. Nothing in the hall sleeps through it. */
+/** Gunfire carries. Nothing in the hall sleeps through it, and a shambler
+ * stops dead before it comes. A second shot must not restart that pause, or
+ * firing fast enough would hold the whole hall still. */
 export function hearShot(o: Zombie) {
   if (o.mode === 'lurk') o.lit = Math.max(o.lit, 1.4 + 0.8 * o.random())
+  else if ((o.mode === 'shamble' || o.mode === 'freeze') && !o.roused) {
+    enter(o, 'freeze')
+    o.roused = true
+    o.timer = 0.18 + 0.4 * o.random() // each in its own time, never as a line
+  }
 }
 
 /** Returns true if this shot killed it. (dx, dz) is the bullet's way along the floor. */
@@ -162,7 +172,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
       if (o.lit > 2.2 || distance < 3) enter(o, 'freeze')
       break
     case 'freeze':
-      if (o.timer <= 0) enter(o, o.random() < (distance < ZOMBIE.charge ? 0.75 : 0.3) ? 'sprint' : 'shamble')
+      if (o.timer <= 0) enter(o, o.random() < (o.roused ? 0.85 : distance < ZOMBIE.charge ? 0.75 : 0.3) ? 'sprint' : 'shamble')
       break
     case 'shamble':
       // Close in without warning, or stop dead and twitch.
