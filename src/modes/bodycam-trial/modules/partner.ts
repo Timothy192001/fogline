@@ -80,7 +80,7 @@ function join(api: BodycamAPI, c: Character) {
       c.root.rotation.y = heading
       c.root.updateMatrixWorld(true)
       const stride = strideFor(speed)
-      if (stride) playStride(body, stride.clip, 0.17, stride.ts)
+      if (stride) playStride(body, stride.clip, 0.17, mind.backpedal ? -stride.ts : stride.ts)
       body.update(dt)
       if (!stride) standGait(body, heading, dt)
 

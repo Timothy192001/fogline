@@ -18,6 +18,7 @@ export class Partner {
   heading = 0
   aim = 0
   speed = 0
+  backpedal = false
   target: Contact | null = null
   private flank = -1
   private warning = 0
@@ -150,7 +151,13 @@ export class Partner {
     const threat = this.target?.root.position
     const look = threat ? Math.atan2(threat.x - x, threat.z - z)
       : player.yaw + Math.PI + 0.48 * Math.sin(time * 0.94) + 0.19 * Math.sin(time * 1.57)
-    const face = this.speed > 0.55 ? Math.atan2(x - this.x, z - this.z) : look
+    // When giving ground, walk backwards so the contact stays within the
+    // arm's reach. Keep the current stride near a sideways crossing to
+    // avoid alternating half-turns as the contact moves across the hall.
+    const travel = Math.atan2(x - this.x, z - this.z)
+    this.backpedal = !!threat && this.speed >= 0.15 &&
+      Math.cos(travel - look) < (this.backpedal ? 0.2 : -0.2)
+    const face = this.speed > 0.55 ? travel + (this.backpedal ? Math.PI : 0) : look
     this.heading += clamp(wrap(face - this.heading), -4.6 * dt, 4.6 * dt)
     const reach = this.heading + clamp(wrap(look - this.heading), -1.05, 1.05)
     this.aim += clamp(wrap(reach - this.aim), -6.2 * dt, 6.2 * dt)

@@ -33,6 +33,61 @@ function contact(z: number) { return { alive: true, root: { visible: true, posit
   assert.equal(mate.target, null)
 }
 
+// Fall back down the hall, then advance on the same contact. The partner
+// keeps the beam on it and changes stride without turning through the player.
+for (const dt of [1 / 120, 1 / 30, 0.075]) for (const facing of [1, -1]) {
+  for (const pace of [1.85, 3.6]) {
+    const p = atRest()
+    p.yaw = facing === 1 ? 0 : Math.PI
+    p.position.z = -1.4
+    const mate = new Partner(p), target = contact(p.position.z - facing * 4)
+    let time = 0
+    for (const speed of [0, pace, -pace]) {
+      p.velocity.z = speed * facing
+      for (let i = 0; i < 1 / dt; i++) {
+        const { heading, aim } = mate
+        time += dt
+        p.position.z += p.velocity.z * dt
+        mate.update(dt, p, [target], time)
+        assert.equal(mate.target, target)
+        assert.ok(Math.abs(mate.heading - heading) <= 4.6 * dt + 1e-9)
+        assert.ok(Math.abs(mate.aim - aim) <= 6.2 * dt + 1e-9)
+        if (speed) {
+          const look = Math.atan2(-mate.x, target.root.position.z - mate.z)
+          assert.ok(Math.cos(mate.aim - look) > 0.99, 'keep the contact in the beam')
+          assert.ok(Math.cos(mate.heading) * facing < -0.8, 'no about-face')
+        }
+      }
+      assert.equal(mate.backpedal, speed > 0)
+      if (speed) assert.ok(mate.speed > 0.9 * pace)
+    }
+  }
+}
+
+// A contact bobbing across the line of travel must not reverse the gait
+// every frame. Losing the contact restores ordinary forward movement.
+{
+  const p = atRest(), mate = new Partner(p), target = contact(-4)
+  p.velocity.z = 1.85
+  let time = 0
+  function move() {
+    time += 1 / 30
+    p.position.z += p.velocity.z / 30
+    mate.update(1 / 30, p, [target], time)
+    return mate.backpedal
+  }
+  for (let i = 0; i < 10; i++) move()
+  assert.ok(mate.backpedal)
+  target.root.position.x = 1.25
+  for (let i = 0; i < 12; i++) {
+    target.root.position.z = mate.z + (i % 2 ? 0.16 : -0.16)
+    assert.equal(move(), true)
+  }
+  target.root.visible = false
+  assert.equal(move(), false)
+  assert.equal(mate.target, null)
+}
+
 // No advance warning for a distant spawn. A close contact earns one call,
 // even if the nearest threat changes several times in the next second.
 {
