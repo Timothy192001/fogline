@@ -10,6 +10,7 @@ import {
 } from '../foley.ts'
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
+import { wallThud, type Bump } from '../wallBump.ts'
 import { BRASS } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -303,6 +304,13 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const [name, count] of Object.entries(RECORDINGS)) {
         load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })
       }
+      // Heard through the chest it lands on, as well as off the wall.
+      define('wall', 4, wallThud)
+      window.addEventListener('bodycam:wall', event => {
+        const { force } = (event as CustomEvent<Bump>).detail
+        play('wall', { volume: 0.25 + 0.75 * force, rate: 1.12 - 0.14 * force, echo: 0.15 + 0.4 * force })
+        play('rustle', { volume: 0.2 + 0.6 * force, rate: 0.8, echo: 0.03 })
+      }, { signal })
       // A forearm across the vest that the microphone is clipped to.
       window.addEventListener('bodycam:struck', () => {
         play('bodyfall', { volume: 0.75, rate: 1.4, echo: 0.1 })
