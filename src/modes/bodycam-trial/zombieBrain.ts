@@ -180,7 +180,20 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
 }
 
 export type Vec = readonly [number, number, number]
-export interface Capsule { a: Vec; b: Vec; radius: number; part: Part }
+export interface Arm { side: 'l' | 'r'; forearm: boolean }
+export interface Hit { distance: number; part: Part; arm?: Arm }
+export interface Capsule { a: Vec; b: Vec; radius: number; part: Part; arm?: Arm }
+
+/** Angular kick in radians. The moment arm is in metres. The elbow can only
+ * move along its current hinge, from straight to roughly 140 degrees bent. */
+export function armKick(flinch: number, shoulderLever: number, elbowLever: number, bend: number) {
+  const age = 1 - flinch
+  // The elbow snaps first. Hold the shoulder a little longer as it follows.
+  const shoulder = Math.min(0.5, 1.8 * shoulderLever) * flinch ** 2 * Math.min(1, age * 8)
+  const elbow = clamp(elbowLever * 3.5, -Math.min(bend, 0.55), clamp(2.45 - bend, 0, 0.55))
+    * flinch ** 3 * Math.min(1, age * 14)
+  return { shoulder, elbow }
+}
 
 /** Distance along a unit ray to a body part, or null for a miss. Uses the
  * closest approach, a few millimetres out at the ends. */
@@ -198,11 +211,11 @@ export function rayCapsule(from: Vec, way: Vec, c: Capsule): number | null {
 }
 
 /** Nearest part first, so a raised arm can take a bullet meant for the head. */
-export function firstHit(from: Vec, way: Vec, body: readonly Capsule[]): { distance: number; part: Part } | null {
-  let best: { distance: number; part: Part } | null = null
+export function firstHit(from: Vec, way: Vec, body: readonly Capsule[]): Hit | null {
+  let best: Hit | null = null
   for (const c of body) {
     const distance = rayCapsule(from, way, c)
-    if (distance !== null && (!best || distance < best.distance)) best = { distance, part: c.part }
+    if (distance !== null && (!best || distance < best.distance)) best = { distance, part: c.part, arm: c.arm }
   }
   return best
 }
