@@ -591,12 +591,16 @@ export class WeaponAnimator {
     flash: 0, glow: 0, shotId: 0, reloading: false, oldMagLoaded: true, events: [],
   }
 
+  /** 1 while the wrists hold the shot line, whatever the arms are doing. */
+  private aimed = 0
+
   constructor(seed = 1) { this.random = rng(seed) }
 
   /** Register a shot now (also detected automatically from weapon.shots). */
   shot(): void {
     this.sinceShot = 0
     this.extendTimer = WEAPON.extendHold
+    this.aimed = 1
     this.recoil.fire(this.random, 1 - (1 - RECOIL.extendedFlip) * this.w.extend)
     this.frame.shotId++
     this.frame.events.push('shot')
@@ -642,18 +646,27 @@ export class WeaponAnimator {
     f.oldMagLoaded = R0 ? R0.loaded : wpn.ammo > 0
 
     // Stance weights.
-    const sprint = input.speed > WEAPON.sprintSpeed && !f.reloading
-    const extend = (input.extend || this.extendTimer > 0) && !f.reloading && !sprint ? 1 : 0
+    // The bullet goes down the middle of the view even at a run, so a shot
+    // brings the gun up out of the carry until the shooting stops.
+    const shooting = this.extendTimer > 0
+    const sprint = input.speed > WEAPON.sprintSpeed && !f.reloading && !shooting
+    const extend = (input.extend || shooting) && !f.reloading && !sprint ? 1 : 0
     const w = this.w
     w.extend = approach(w.extend, extend, extend > w.extend ? WEAPON.raise : WEAPON.relax, dt)
-    w.lowered = approach(w.lowered, sprint ? 1 : 0, sprint ? WEAPON.lowerIn : WEAPON.lowerOut, dt)
+    w.lowered = approach(w.lowered, sprint ? 1 : 0, sprint ? WEAPON.lowerIn : shooting ? WEAPON.raise : WEAPON.lowerOut, dt)
+    if (!shooting) this.aimed = approach(this.aimed, 0, WEAPON.lowerIn, dt)
     const moveTarget = Math.min(1.6, input.speed / WEAPON.walkSpeed)
     w.move = approach(w.move, moveTarget, 6, dt)
 
     const { a, b, c } = this.tmp
     const gun = stancePose(STANCES.ready, input.fov, input.aspect, f.gun)
     mixPose(gun, gun, stancePose(STANCES.extend, input.fov, input.aspect, a), easeOutCubic(w.extend))
-    mixPose(gun, gun, stancePose(STANCES.lowered, input.fov, input.aspect, a), smooth(0, 1, w.lowered))
+    // The wrists are on the shot line by the flash. The arms take a moment longer.
+    const low = smooth(0, 1, w.lowered), { pitch, yaw, roll } = gun
+    mixPose(gun, gun, stancePose(STANCES.lowered, input.fov, input.aspect, a), low)
+    gun.pitch += (pitch - gun.pitch) * this.aimed
+    gun.yaw += (yaw - gun.yaw) * this.aimed
+    gun.roll += (roll - gun.roll) * this.aimed
     if (rf) {
       mixPose(gun, gun, stancePose(STANCES.reload, input.fov, input.aspect, a), rf.stance)
       addPose(gun, rf.gun)
