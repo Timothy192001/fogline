@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { expose, wakeRate } from './lurkerLight.ts'
 import {
   HALL, ZOMBIE, advance, firstHit, hearShot, makeZombie, place, rayCapsule, sighting, spawnPoint, strike,
   type Capsule, type Mode, type Viewer, type Zombie,
@@ -34,11 +35,46 @@ const away: Viewer = { x: 0, z: 0, fx: 0, fz: 1 }
 place(lurker, 0, -6.5, Math.PI, 'lurk')
 for (let i = 0; i < 600; i++) advance(lurker, away, [], 1 / 60)
 assert.deepEqual([lurker.mode, lurker.x, lurker.z], ['lurk', 0, -6.5])
-run(lurker, 1)
-assert.equal(lurker.mode, 'lurk')
+run(lurker, 5) // facing it with the beam aimed overhead
+assert.deepEqual([lurker.mode, lurker.lit], ['lurk', 0])
 hearShot(lurker)
-run(lurker, 1.5)
+for (let i = 0; i < 60; i++) {
+  expose(lurker, 1 / 60, 1)
+  advance(lurker, viewer, [], 1 / 60)
+}
 assert.notEqual(lurker.mode, 'lurk')
+
+const beam = { intensity: 148, angle: 0.41, penumbra: 0.78, distance: 19, decay: 1.3 }
+assert.equal(wakeRate(beam, 1, 6.3), 1)
+assert.equal(wakeRate(beam, Math.cos(0.42), 6.3), 0)
+assert.equal(wakeRate(beam, -1, 6.3), 0)
+assert.equal(wakeRate(beam, 1, 19), 0)
+assert.equal(wakeRate(beam, 1, 6.3, 0), 0)
+assert.equal(wakeRate({ ...beam, intensity: 0 }, 1, 6.3), 0)
+const glancing = wakeRate(beam, Math.cos(0.25), 6.3, 0.3)
+assert.ok(glancing > 0 && glancing < 1)
+for (const hz of [30, 60, 144]) {
+  place(lurker, 0, -6.5, Math.PI, 'lurk')
+  // The partner can light it while the wearer looks away. A brief sweep
+  // counts, but the dark interval between passes adds nothing.
+  for (let i = 0; i < hz; i++) {
+    expose(lurker, 1 / hz, glancing)
+    advance(lurker, away, [], 1 / hz)
+  }
+  run(lurker, 3, 1 / hz)
+  assert.ok(Math.abs(lurker.lit - glancing) < 1e-9)
+  let frames = 0
+  while (lurker.mode === 'lurk' && frames < 3 * hz) {
+    expose(lurker, 1 / hz, 1)
+    advance(lurker, away, [], 1 / hz)
+    frames++
+  }
+  assert.equal(lurker.mode, 'freeze')
+  assert.ok(Math.abs(frames / hz + glancing - 2.2) <= 1 / hz + 1e-9)
+}
+place(lurker, 0, -2.9, Math.PI, 'lurk')
+advance(lurker, away, [], 1 / 60)
+assert.equal(lurker.mode, 'freeze')
 
 // One to the head, three to the body, six to the limbs. The dead stay down.
 for (const [part, shots] of [['head', 1], ['torso', 3], ['limb', 6]] as const) {
