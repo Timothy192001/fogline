@@ -202,7 +202,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     left = buildHand(k, 1, true)
     gunPivot.add(left.root)
 
-    sleeves = [buildSleeve(k), buildSleeve(k)]
+    sleeves = [buildSleeve(k, -1), buildSleeve(k, 1)]
     rig.add(...sleeves.map(s => s.mesh))
 
     falling = buildMagazine(k, true)
