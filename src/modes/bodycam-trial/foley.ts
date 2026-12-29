@@ -4,6 +4,7 @@ export const FOLEY = {
   strideLength: 1.8, // one left + right cycle, as the chest camera's walk bob
   sprintAt: 2.1, // faster than any shamble, slower than any run
   clawAt: 1.25,
+  attackAt: 0.3, // end of the windup in swipeArc, before contact at 0.46
   dragStep: 0.58, // ground covered per foot at a shamble, and at a run
   runStep: 1.05,
 } as const
@@ -55,6 +56,8 @@ export interface Throat {
   running: boolean
   ground: number
   foot: number
+  /** Last observed arm phase, reset between attacks. */
+  swipe?: number | null
   /** Seconds until it next feels like making a noise. */
   wait: number
   /** Set by a shot, used up by the next update. */
@@ -66,14 +69,17 @@ export interface Throat {
 export const makeThroat = (): Throat =>
   ({ alive: false, x: 0, z: 0, speed: 0, running: false, ground: 0, foot: 0, wait: 1, hit: null })
 
-export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolean }, distance: number,
-  dt: number, random: Random): ThroatCue[] {
+/** A null phase means arms down. Actors without a swipe clock still use distance. */
+export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolean; swipe?: number | null },
+  distance: number, dt: number, random: Random): ThroatCue[] {
   if (dt <= 0) return []
   const cues: ThroatCue[] = []
   const moved = Math.hypot(now.x - o.x, now.z - o.z)
   const arrived = now.alive && (!o.alive || moved > 1) // stood up again somewhere else
   const died = o.alive && !now.alive
   const hit = o.hit
+  const previous = o.swipe ?? 0
+  o.swipe = now.swipe
   Object.assign(o, { x: now.x, z: now.z, alive: now.alive, hit: null })
   if (arrived) {
     o.fallAge = undefined
@@ -102,11 +108,18 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
   if (hit) {
     cues.push('pain')
     o.wait = 0.9 + random()
+  } else if (now.swipe != null) {
+    // One cry as the arm starts forward. No idle chatter mid-swing, even
+    // if the voice timer expires before the hand reaches the player.
+    if (previous < FOLEY.attackAt && now.swipe >= FOLEY.attackAt) {
+      cues.push('attack')
+      o.wait = 0.9
+    }
   } else if (charged) {
     cues.push('screech')
     o.wait = 1.2 + random()
   } else if (o.wait <= 0) {
-    const close = distance < FOLEY.clawAt, still = o.speed < 0.12
+    const close = now.swipe === undefined && distance < FOLEY.clawAt, still = o.speed < 0.12
     cues.push(close ? 'attack' : o.running ? 'screech' : still ? 'idle' : 'groan')
     o.wait = close ? 0.7 + 0.7 * random() : (still ? 4.5 : 2.6) + 3 * random()
   }

@@ -59,7 +59,7 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3
 const side = new THREE.Vector3(), pole = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
 
 class Actor {
-  readonly entry: { root: THREE.Object3D; alive: boolean }
+  readonly entry: { root: THREE.Object3D; alive: boolean; readonly swipe: number | null }
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
@@ -97,7 +97,10 @@ class Actor {
       }
       material.customProgramCacheKey = () => key + '|bodycam-metered'
     })
-    this.entry = { root: character.root, alive: false }
+    this.entry = {
+      root: character.root, alive: false,
+      get swipe() { return mind.mode === 'claw' ? mind.swipe : null },
+    }
   }
 
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
