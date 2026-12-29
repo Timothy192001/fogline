@@ -333,9 +333,7 @@ export const GRIP = {
 /** Unit vector down the grip (magazine insertion axis, pointing out of the well). */
 export const gripAxis = () => ({ x: 0, y: -Math.cos(GRIP.angle), z: Math.sin(GRIP.angle) })
 
-/** Reload beats, as fractions of the reload. Every reload ends on an overhand
- * rack: on an empty gun it drops the locked slide, on a tactical reload it
- * cycles the chambered round out (shown as a live cartridge). */
+/** Empty reload beats, as fractions of the host timer. Leave time to rack. */
 export const RELOAD = {
   tiltIn: [0, 0.15],
   peel: 0.05,
@@ -349,6 +347,12 @@ export const RELOAD = {
   tiltOut: [0.8, 1],
 } as const
 
+/** With a round chambered, use the extra time for the magazine exchange.
+ * The catch and seat line up with the vest mic and chest camera. */
+export const TACTICAL = {
+  release: 0.16, pouch: 0.34, align: 0.55, seat: 0.7, regrip: 0.84, tiltOut: [0.74, 1],
+} as const
+
 /** Left hand pose in gun space: x, y, z, pitch, yaw, roll, finger curl (0 open, 1 fist), thumb curl. */
 export type HandPose = [number, number, number, number, number, number, number, number]
 
@@ -356,16 +360,29 @@ export type HandPose = [number, number, number, number, number, number, number, 
  * thumb forward along the frame under the slide. */
 export const SUPPORT: HandPose = [-0.04, -0.024, 0.04, -0.2, -0.3, 1.5, 0.8, 0.1]
 
-const R = RELOAD
+const R = RELOAD, T = TACTICAL
 /** Where the free hand goes (gun space). Hand rotations are XYZ Euler on a hand
  * whose fingers point -Z with the palm down: roll +pi/2 turns the left palm
  * onto the grip, yaw -pi/2 lays it across the top of the slide. */
-const LEFT: Key[] = [
+const reach = (pouch: number): Key[] => [
   { u: 0, v: SUPPORT },
   { u: R.peel, v: SUPPORT },
   { u: 0.12, v: [-0.09, -0.08, 0.08, 0.1, -0.2, 1.3, 0.35, 0.2] },
   { u: 0.2, v: [-0.13, -0.22, 0.14, 0.4, -0.1, 1.0, 0.45, 0.3] },
-  { u: R.pouch, v: [-0.12, -0.36, 0.2, 0.9, 0, 0.6, 0.85, 0.5], stop: true },
+  { u: pouch, v: [-0.12, -0.36, 0.2, 0.9, 0, 0.6, 0.85, 0.5], stop: true },
+]
+
+// Palm slips out around the base plate, then closes on the support grip.
+// Stay below the slide throughout the return.
+const REGRIP: Key[] = [
+  ...reach(T.pouch),
+  { u: T.seat, v: [-0.032, -0.054, 0.067, -0.3, -0.25, 1.57, 0.82, 0.6], stop: true },
+  { u: 0.76, v: [-0.063, -0.057, 0.063, -0.14, -0.32, 1.34, 0.38, 0.28] },
+  { u: T.regrip, v: SUPPORT, stop: true },
+]
+
+const RACK: Key[] = [
+  ...reach(R.pouch),
   // (0.28-0.56 the hand is carried by the magazine, see holdMag)
   { u: 0.575, v: [-0.05, -0.12, 0.075, 0.1, -0.3, 1.4, 0.4, 0.15] },
   // Round the left of the frame and up over the top of the slide: palm on
@@ -382,22 +399,33 @@ const LEFT: Key[] = [
 ]
 
 /** The fresh magazine in gun space: x, y, z, pitch, yaw, roll. Offset from seated. */
-const MAG: Key[] = [
-  { u: R.pouch, v: [-0.1, -0.29, 0.15, 0.9, -0.2, -0.5] },
-  { u: 0.36, v: [-0.035, -0.17, 0.08, 0.35, -0.15, -0.3] },
-  { u: R.align, v: [0, -0.06, 0.018, 0.06, 0, -0.05], stop: true },
-  { u: 0.49, v: [0, -0.038, 0.011, 0, 0, 0] },
-  { u: R.seat, v: [0, 0, 0, 0, 0, 0], stop: true },
+const magazine = (beats: typeof R | typeof T, rise: number, insert: number): Key[] => [
+  { u: beats.pouch, v: [-0.1, -0.29, 0.15, 0.9, -0.2, -0.5] },
+  { u: rise, v: [-0.035, -0.17, 0.08, 0.35, -0.15, -0.3] },
+  { u: beats.align, v: [0, -0.06, 0.018, 0.06, 0, -0.05], stop: true },
+  { u: insert, v: [0, -0.038, 0.011, 0, 0, 0] },
+  { u: beats.seat, v: [0, 0, 0, 0, 0, 0], stop: true },
 ]
+
+const DRY_MAG = magazine(R, 0.36, 0.49)
+const TACTICAL_MAG = magazine(T, 0.45, 0.63)
 
 /** Additive gun motion during the reload: the release flick, the seat slap,
  * the tug of the rack and the snap back when it's let go. */
-const GUN: Key[] = [
+const exchange = (beats: typeof R | typeof T): Key[] => [
   { u: 0, v: [0, 0, 0, 0, 0, 0] },
-  { u: R.release, v: [0, 0.004, 0, 0.04, 0, 0.03] },
-  { u: 0.16, v: [0, 0, 0, 0, 0, 0] },
-  { u: R.align, v: [0, -0.002, 0, -0.02, 0, 0] },
-  { u: R.seat, v: [0, 0.016, -0.004, 0.11, 0.01, -0.03], stop: true },
+  { u: beats.release, v: [0, 0.004, 0, 0.04, 0, 0.03] },
+  { u: beats.release + 0.06, v: [0, 0, 0, 0, 0, 0] },
+  { u: beats.align, v: [0, -0.002, 0, -0.02, 0, 0] },
+  { u: beats.seat, v: [0, 0.016, -0.004, 0.11, 0.01, -0.03], stop: true },
+]
+const TACTICAL_GUN: Key[] = [
+  ...exchange(T),
+  { u: 0.76, v: [0, -0.003, 0.002, -0.02, 0, 0.01] },
+  { u: T.regrip, v: [0, 0, 0, 0, 0, 0] },
+]
+const DRY_GUN: Key[] = [
+  ...exchange(R),
   { u: 0.6, v: [0, 0.002, 0, 0.01, 0, 0] },
   { u: R.grab, v: [0.004, 0.006, -0.006, 0.08, -0.04, -0.12] },
   { u: R.rack, v: [0.006, 0.008, -0.02, 0.12, -0.05, -0.16], stop: true },
@@ -411,7 +439,7 @@ export interface ReloadFrame {
   stance: number
   gun: Pose
   left: HandPose
-  /** 0..1: the left hand carries the fresh magazine instead of following LEFT. */
+  /** 0..1: the left hand carries the fresh magazine instead of following the free hand track. */
   holdMag: number
   /** Fresh magazine offset from seated, or null while it is still in the pouch. */
   mag: Pose | null
@@ -426,29 +454,31 @@ export interface ReloadFrame {
 /** The reload at fraction `u` of `duration` seconds. `empty` means the slide
  * started locked open. */
 export function reloadFrame(u: number, empty: boolean, duration: number): ReloadFrame {
-  const stance = smooth(R.tiltIn[0], R.tiltIn[1], u) * (1 - smooth(R.tiltOut[0], R.tiltOut[1], u))
-  const g = sampleTrack(GUN, u)
-  const left = sampleTrack(LEFT, u) as HandPose
-  const holdMag = smooth(R.pouch, R.pouch + 0.015, u) * (1 - smooth(R.seat, R.seat + 0.035, u))
+  const beats = empty ? R : T
+  const stance = smooth(R.tiltIn[0], R.tiltIn[1], u) * (1 - smooth(beats.tiltOut[0], beats.tiltOut[1], u))
+  const g = sampleTrack(empty ? DRY_GUN : TACTICAL_GUN, u)
+  const left = sampleTrack(empty ? RACK : REGRIP, u) as HandPose
+  const holdMag = smooth(beats.pouch, beats.pouch + 0.015, u) * (1 - smooth(beats.seat, beats.seat + 0.035, u))
   let mag: Pose | null = null
-  if (u >= R.pouch) {
-    const m = sampleTrack(MAG, u)
+  if (u >= beats.pouch) {
+    const m = sampleTrack(empty ? DRY_MAG : TACTICAL_MAG, u)
     mag = pose(m[0], m[1], m[2], m[3], m[4], m[5])
   }
-  // Slide: locked open until the rack (or forward on a tactical), drawn to the
-  // rear by the hand, then slammed home when it lets go.
-  const start = empty ? WEAPON.slideLock : 0
-  let slide = start
-  if (u >= R.grab && u < R.rack) slide = start + (1.04 - start) * smooth(R.grab, R.rack, u)
-  else if (u >= R.rack) slide = 1.04 * (1 - easeOutCubic(((u - R.rack) * duration) / WEAPON.slideHome))
-  const release = smooth(0.075, R.release, u) * (1 - smooth(R.release + 0.02, 0.16, u))
+  let slide = 0
+  if (empty) {
+    slide = u < R.rack
+      ? WEAPON.slideLock + (1.04 - WEAPON.slideLock) * smooth(R.grab, R.rack, u)
+      : 1.04 * (1 - easeOutCubic(((u - R.rack) * duration) / WEAPON.slideHome))
+  }
+  const catchTime = u - beats.release
+  const release = smooth(-0.025, 0, catchTime) * (1 - smooth(0.02, 0.06, catchTime))
   return {
     stance,
     gun: pose(g[0], g[1], g[2], g[3], g[4], g[5]),
     left,
     holdMag,
     mag,
-    drop: u >= R.release ? (u - R.release) * duration : -1,
+    drop: catchTime >= 0 ? catchTime * duration : -1,
     slide,
     release,
   }
@@ -465,9 +495,12 @@ export function magDrop(t: number) {
 }
 
 /** Named beats crossed going from u0 to u1, for sound and haptics. */
-export function reloadEvents(u0: number, u1: number): string[] {
+export function reloadEvents(u0: number, u1: number, empty: boolean): string[] {
   const out: string[] = []
-  const beats: [string, number][] = [['release', R.release], ['pouch', R.pouch], ['seat', R.seat], ['grab', R.grab], ['rack', R.rack], ['ready', 1]]
+  const timing = empty ? R : T
+  const beats: [string, number][] = [['release', timing.release], ['pouch', timing.pouch], ['seat', timing.seat]]
+  if (empty) beats.push(['grab', R.grab], ['rack', R.rack])
+  beats.push(['ready', 1])
   for (const [name, at] of beats) if (u0 < at && u1 >= at) out.push(name)
   return out
 }
@@ -532,7 +565,7 @@ export interface WeaponFrame {
   shotId: number
   /** True while a reload is in progress. */
   reloading: boolean
-  /** The round shown on top of the old magazine / ejected by the rack. */
+  /** Show the top round on the dropped magazine. */
   oldMagLoaded: boolean
   events: string[]
 }
@@ -596,7 +629,7 @@ export class WeaponAnimator {
     let rf: ReloadFrame | null = null
     if (R0) {
       rf = reloadFrame(R0.u, R0.empty, wpn.reloadTime || 1.25)
-      f.events.push(...reloadEvents(this.lastU, R0.u))
+      f.events.push(...reloadEvents(this.lastU, R0.u, R0.empty))
       this.lastU = R0.u
       if (R0.u >= 1) this.reload = null
     }

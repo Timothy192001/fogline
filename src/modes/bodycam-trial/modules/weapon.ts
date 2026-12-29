@@ -4,7 +4,7 @@
 // breathing and walking sway, inertia against turns, a snappy kick with a
 // slide cycle, flash, smoke and brass, and a quick tactical reload: the old
 // magazine drops, the support hand fetches a fresh one from off-screen, seats
-// it and racks the slide overhand.
+// it and regrips. Only a dry reload needs the overhand rack.
 //
 // The host owns the trigger and the reload timer (state.weapon); this module
 // only reads it, so hands always finish exactly when the ammunition refills.
@@ -240,12 +240,6 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       rig.add(o)
       brass.push({ o, v: new THREE.Vector3(), w: new THREE.Vector3(), age: 9 })
     }
-    // One live round for the tactical rack.
-    const live = buildCase(k, true)
-    live.visible = false
-    rig.add(live)
-    brass.push({ o: live, v: new THREE.Vector3(), w: new THREE.Vector3(), age: 9 })
-
     const smokeMat = new THREE.SpriteMaterial({ map: smokeTex, color: 0x8f8c84, transparent: true, depthWrite: false, opacity: 0, fog: true })
     disposables.push(smokeMat)
     for (let i = 0; i < 3; i++) {
@@ -273,13 +267,12 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     pistol.root.add(muzzleLight)
   }
 
-  function ejectFrom(b: Brass, live: boolean) {
+  function ejectFrom(b: Brass) {
     // Port position and a throw up and to the right, in camera space.
     v3.copy(pistol.port).applyMatrix4(gunPivot.matrix)
     b.o.position.copy(v3)
     b.o.rotation.set(random() * 6, random() * 6, random() * 6)
-    const kick = live ? 0.55 : 1
-    b.v.set((1.5 + random() * 0.6) * kick, (1.25 + random() * 0.5) * kick, 0.35 + random() * 0.3)
+    b.v.set(1.5 + random() * 0.6, 1.25 + random() * 0.5, 0.35 + random() * 0.3)
     b.w.set((random() - 0.5) * 50, (random() - 0.5) * 40, (random() - 0.5) * 50)
     b.age = 0
     b.o.visible = true
@@ -362,7 +355,6 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       sleeveTo(sleeves[1], left.root, VIEWMODEL.leftElbow, f.gun)
 
       updateFlash(f.flash, f.glow, f.shotId)
-      if (f.events.includes('rack') && f.oldMagLoaded) ejectFrom(brass[brass.length - 1], true)
       updateBrass(dt)
       updatePuffs(dt)
     },
@@ -433,8 +425,8 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       halo.scale.setScalar(size * 4.2)
       const l = 0.06 + random() * 0.05
       for (const f of flames) f.scale.set(size * 0.55, l, 1)
-      ejectFrom(brass[brassIndex], false)
-      brassIndex = (brassIndex + 1) % (brass.length - 1)
+      ejectFrom(brass[brassIndex])
+      brassIndex = (brassIndex + 1) % brass.length
       puff()
     }
     const on = flash > 0.01
