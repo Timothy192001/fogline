@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { Body } from '../../../engine/body.ts'
+import { expose, wakeRate } from '../lurkerLight.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import {
@@ -9,6 +10,7 @@ import {
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
+  lights: THREE.Light[]
   player: { position: THREE.Vector3 }
   zombies: { root: THREE.Object3D; alive: boolean }[]
 }
@@ -44,6 +46,42 @@ const BODY: [from: string, to: string, radius: number, part: Part][] = [
 ]
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3()
+
+const anchors = ['Head', 'spine_03']
+const sample = new THREE.Color()
+
+// Read the last rendered pose and torch matrices together. The partner's
+// beam rides a hand, so its local position and target aren't world points.
+function flashlightExposure({ bones }: Character, lights: THREE.Light[]) {
+  let strongest = 0
+  for (const light of lights) {
+    if (!(light instanceof THREE.SpotLight) || !light.visible || light.intensity <= 0) continue
+    v.setFromMatrixPosition(light.matrixWorld)
+    axis.setFromMatrixPosition(light.target.matrixWorld).sub(v).normalize()
+    for (const name of anchors) {
+      const bone = bones.get(name)
+      if (!bone) continue
+      w.setFromMatrixPosition(bone.matrixWorld).sub(v)
+      const metres = w.length()
+      const alignment = axis.dot(w.normalize())
+      if (alignment <= 0) continue
+      let reflector = 1
+      // The chest lamp projects a patterned disc. Its RGB bytes are already
+      // in memory. The alpha channel carries haze noise, not brightness.
+      if (light.map instanceof THREE.DataTexture) {
+        const { data, width, height } = light.map.image
+        w.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(light.shadow.matrix)
+        const x = Math.floor(w.x * width), y = Math.floor(w.y * height)
+        if (!(x >= 0 && x < width && y >= 0 && y < height)) continue
+        reflector = data[4 * (y * width + x)] / 255
+        if (light.map.colorSpace === THREE.SRGBColorSpace) reflector = sample.setScalar(reflector).convertSRGBToLinear().r
+      }
+      strongest = Math.max(strongest, wakeRate(light, alignment, metres, reflector))
+      if (strongest === 1) return 1
+    }
+  }
+  return strongest
+}
 
 class Actor {
   readonly entry: { root: THREE.Object3D; alive: boolean }
@@ -146,6 +184,7 @@ class Actor {
 
   update(dt: number, viewer: Viewer, others: Zombie[]) {
     const { mind } = this
+    if (mind.mode === 'lurk') expose(mind, dt, flashlightExposure(this.character, this.state.lights))
     if (mind.mode === 'waiting') return
     advance(mind, viewer, others, dt)
     if (mind.mode === 'dead') {

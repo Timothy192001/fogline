@@ -28,7 +28,7 @@ export interface Zombie {
   /** Seconds left in this mode, or since death. */
   timer: number
   health: number
-  /** Time the body light has been on a lurker. */
+  /** Accumulated flashlight exposure and gunshot alert, in seconds. */
   lit: number
   /** Knock-back velocity. */
   kx: number
@@ -116,12 +116,11 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     o.timer += dt
     return
   }
-  const { distance, facing } = sighting(o, v)
+  const { distance } = sighting(o, v)
   o.timer -= dt
 
   switch (o.mode) {
     case 'lurk':
-      if (facing > 0.93) o.lit += dt
       if (o.lit > 2.2 || distance < 3) enter(o, 'freeze')
       break
     case 'freeze':
