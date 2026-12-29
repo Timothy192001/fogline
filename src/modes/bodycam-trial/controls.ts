@@ -1,3 +1,4 @@
+import { blockBodies } from './bodyBlock.ts'
 import { codeTable, resolveKeys, type KeyAction } from '../../engine/keymap.ts'
 import type { BodycamContext } from './registry.ts'
 
@@ -142,6 +143,7 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
       const v = player.velocity, k = 1 - Math.exp(-13 * dt)
       v.x += ((x * c + z * s) * speed - v.x) * k
       v.z += ((z * c - x * s) * speed - v.z) * k
+      blockBodies(player.position, v, ctx.state.zombies, dt)
       player.position.addScaledVector(v, dt)
     },
     dispose() {
