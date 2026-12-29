@@ -1,5 +1,5 @@
-import * as THREE from 'three'
 import { SMOKE, smokeShader } from '../beamSmoke.ts'
+import * as THREE from 'three'
 import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
 
 // Structural subset of the trial registry so this module can run in isolation.
