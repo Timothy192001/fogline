@@ -178,6 +178,13 @@ class Actor {
     if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
     this.stumble.update(body, mind, this.state.zombies, this.state.player.position.y, dt)
 
+    // Turn the face first. The neck inherits the shoulders' share of the yaw.
+    if (Math.abs(mind.turnLead) > 0.001) {
+      const up = v.set(0, 1, 0)
+      body.twist('spine_02', up, 0.4 * mind.turnLead)
+      body.twist('neck_01', up, 0.6 * mind.turnLead)
+    }
+
     this.grapple(dt)
 
     if (this.flinch > 0) {
