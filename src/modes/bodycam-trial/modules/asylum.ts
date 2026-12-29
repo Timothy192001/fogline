@@ -3,6 +3,7 @@ import { sconceGeometry } from '../sconce.ts'
 import { HALL, LAMPS, buildAsylum, confine, decayNoise, flicker, type Surface } from '../asylum.ts'
 import { fallbackScans, upgradeScan } from '../asylumFallback.ts'
 import { asylumMaterials, type AsylumMaps } from '../asylumMaterials.ts'
+import { wearFloor } from '../floorWearMaterial.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface AsylumState {
@@ -88,6 +89,7 @@ function build(maps: AsylumMaps) {
     root.add(mesh)
   }
 
+  const disposeWear = wearFloor(materials.floor)
   const data = sconceGeometry()
   const shade = new THREE.BufferGeometry()
   shade.setAttribute('position', new THREE.Float32BufferAttribute(data.position, 3))
@@ -120,6 +122,7 @@ function build(maps: AsylumMaps) {
       for (const l of lamps) { l.glow.dispose(); l.light.dispose() }
       for (const map of Object.values(maps)) map.dispose()
       noise.dispose()
+      disposeWear()
     },
   }
 }
