@@ -33,7 +33,7 @@ export const DOORS = [
   { side: 1, at: -14.2, width: 0.96, height: 2.15, ajar: 0, boarded: false },
 ] as const
 const ROOM = { x: -4.7, near: -2.7, far: -5.1 } as const
-const RIBS = [2.1, -2.35, -6.8, -9.6, -13, -17] as const
+export const RIBS = [2.1, -2.35, -6.8, -9.6, -13, -17] as const
 
 /** Hold a body inside the footprint. Returns true if a wall took some speed. */
 export function confine(position: { x: number; z: number }, velocity: { x: number; z: number }): boolean {
