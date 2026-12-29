@@ -8,6 +8,7 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import { zombieVoice, type ZombieVoice } from '../zombieVoice.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
 import {
@@ -88,7 +89,7 @@ const THROAT: Record<ThroatCue, [bank: string, volume: number, rate: number]> = 
 type Group = 'effects' | 'ambience' | 'voice'
 interface Out { dry: AudioNode; wet: AudioNode; far: AudioNode; release?: () => void }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; panner: PannerNode; cry?: Playing }
+interface Mouth { voice: ZombieVoice<Out>; mind: Throat; out: Out; panner: PannerNode; cry?: Playing }
 interface Bus { dry: GainNode; wet: GainNode; far: GainNode }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
@@ -343,7 +344,7 @@ export function registerBodycamModule(api: AudioHost): void {
   }
 
   /** A point in the building. Far ones are dulled by walls and mostly echo. */
-  function place(at: THREE.Vector3, group: Group = 'effects', muffled = false): Out & { panner: PannerNode } {
+  function place(at: THREE.Vector3, group: Group = 'effects', muffled = false): Out & { panner: PannerNode; release(): void } {
     const c = ctx!, b = buses![group]
     const panner = c.createPanner()
     panner.panningModel = settings.quality === 'low' ? 'equalpower' : 'HRTF'
@@ -511,7 +512,7 @@ export function registerBodycamModule(api: AudioHost): void {
     let found = mouths.get(entry)
     if (!found) {
       const out = place(entry.root.position)
-      found = { mind: makeThroat(), out, panner: out.panner }
+      found = { voice: zombieVoice(entry.root, place, move), mind: makeThroat(), out, panner: out.panner }
       mouths.set(entry, found)
     }
     return found
@@ -520,19 +521,22 @@ export function registerBodycamModule(api: AudioHost): void {
   function zombies(dt: number, list: AudioState['zombies']) {
     for (const entry of list) {
       const m = mouth(entry), at = entry.root.position
+      m.voice.update()
       const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(state.player.position), dt, Math.random)
       move(m.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
       for (const cue of cues) {
         const [name, volume, rate] = THROAT[cue]
         const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
         if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
-        const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, far: vocal ? 0.25 : 0.1, delay: cue === 'fall' ? 0.42 : 0, out: { ...m.out, release: undefined } })
+        const out = (vocal && wanted && m.voice.output) || m.out
+        const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, far: vocal ? 0.25 : 0.1, delay: cue === 'fall' ? 0.42 : 0, out: { ...out, release: undefined } })
         if (vocal) m.cry = sound
       }
     }
     for (const [entry, m] of mouths) {
       if (list.includes(entry)) continue
       m.cry?.stop()
+      m.voice.dispose()
       m.out.release?.()
       mouths.delete(entry)
     }
@@ -679,7 +683,10 @@ export function registerBodycamModule(api: AudioHost): void {
       off.abort()
       clearTimeout(pumping)
       wanted = false
-      for (const m of mouths.values()) m.out.release?.()
+      for (const m of mouths.values()) {
+        m.voice.dispose()
+        m.out.release?.()
+      }
       mouths.clear()
       bank.clear()
       pcm.clear()

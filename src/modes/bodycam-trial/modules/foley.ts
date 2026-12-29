@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { zombieVoice, type ZombieVoice } from '../zombieVoice.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
@@ -65,7 +66,7 @@ const TWIST = 0.7
 type Group = 'effects' | 'ambience'
 interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
+interface Mouth { voice: ZombieVoice<Out>; mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
 const vary = (n: number) => 1 - n + 2 * n * Math.random()
@@ -113,7 +114,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   }
 
   /** A point in the hall. The further off it is, the more of it is echo. */
-  function place(at?: THREE.Vector3, group: Group = 'effects'): Out & { panner: PannerNode } {
+  function place(at?: THREE.Vector3, group: Group = 'effects'): Out & { panner: PannerNode; release(): void } {
     const panner = new PannerNode(ctx!, {
       panningModel: settings.quality === 'low' ? 'equalpower' : 'HRTF', distanceModel: 'inverse',
       refDistance: 1.3, rolloffFactor: 1.15,
@@ -123,7 +124,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     panner.connect(mic[group].dry)
     wet.connect(mic[group].wet)
     if (at) move(panner, at)
-    return { dry: panner, wet, panner }
+    return { dry: panner, wet, panner, release() { panner.disconnect(); wet.disconnect() } }
   }
 
   function move(panner: PannerNode, at: THREE.Vector3) {
@@ -172,10 +173,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     if (!ctx || !awake || !bank.has(name) || sounding >= MAX_SOUNDS) return
     const out = place(at, group)
     play(name, { ...o, out })
-    setTimeout(() => {
-      out.panner.disconnect()
-      out.wet.disconnect()
-    }, 4000)
+    setTimeout(out.release, 4000)
   }
 
   // A lighter heel than the wearer's. Leave the sound on the tile as the
@@ -214,7 +212,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     if (!found) {
       const bones = new Map<string, THREE.Object3D>()
       entry.root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(o.name, o) })
-      found = { mind: makeThroat(), out: place(), bones }
+      found = { voice: zombieVoice(entry.root, place, move), mind: makeThroat(), out: place(), bones }
       mouths.set(entry, found)
     }
     return found
@@ -363,6 +361,7 @@ export function registerBodycamModule(api: FoleyHost): void {
 
       for (const entry of zombies) {
         const m = mouth(entry), { root } = entry
+        m.voice.update()
         const at = root.position
         const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
         if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
@@ -372,7 +371,8 @@ export function registerBodycamModule(api: FoleyHost): void {
           // One throat: a new cry cuts off the last, and a head shot ends it mid-cry.
           if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
           if (cue === 'fall') continue // cut the cry now, wait for the body to land
-          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out: m.out })
+          const out = (vocal && awake && m.voice.output) || m.out
+          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out })
           if (vocal) m.cry = sound
         }
         if (m.mind.fallAge !== undefined) {
@@ -388,6 +388,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const [entry, m] of mouths) {
         if (zombies.includes(entry)) continue
         m.cry?.stop()
+        m.voice.dispose()
         m.out.dry.disconnect()
         m.out.wet.disconnect()
         mouths.delete(entry)
@@ -404,6 +405,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     dispose() {
       off.abort()
       awake = false
+      for (const m of mouths.values()) m.voice.dispose()
       mouths.clear()
       bank.clear()
       void ctx?.close().catch(() => {})
