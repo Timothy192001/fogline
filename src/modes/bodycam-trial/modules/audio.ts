@@ -14,6 +14,8 @@ import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
 import { modulePaths } from '../lifecycle.ts'
+import { POWER, generatorSound, type Way } from '../powerCut.ts'
+import type { PowerEvent } from './powerCut.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
   gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
@@ -74,7 +76,7 @@ const BUDGET = 4
 const LEVEL = {
   shot: 2.6, shotEcho: 0.75, farShot: 0.55, blast: 0.5,
   boot: 1, cloth: 1, jingle: 1, creak: 1,
-  tone: 0.11, toneLayered: 0.06, distant: 0.9, settle: 0.35,
+  tone: 0.11, toneLayered: 0.06, toneDead: 0.3, generator: 2.4, distant: 0.9, settle: 0.35,
   squelch: 0.7, murmur: 0.22, hiss: 0.05, radioRoom: 0.12,
 }
 
@@ -109,6 +111,8 @@ export function registerBodycamModule(api: AudioHost): void {
   let buses: Record<Group, Bus> | undefined
   let pistol: Out | undefined
   let hiss: GainNode | undefined
+  let hum: GainNode | undefined
+  let powered = true
   let analyser: AnalyserNode | undefined
   let levelNodes: GainNode[] = []
   let levels: Levels = mixLevels(settings)
@@ -175,6 +179,7 @@ export function registerBodycamModule(api: AudioHost): void {
     define('jingle', 6, seed => gearJingle(SR, seed))
     define('creak', 5, seed => floorCreak(SR, seed))
     define('tone', 1, seed => roomTone(SR, 8, seed))
+    for (const way of ['fail', 'start'] as Way[]) define(`power_${way}`, 1, seed => generatorSound(SR, seed, way))
     for (let n = 2; n <= MURMURS; n++) define(`radio${n}`, 1, speech(n), VOICE_SR)
     define('howl', 4, voice('howl'), VOICE_SR)
     if (full) {
@@ -325,9 +330,23 @@ export function registerBodycamModule(api: AudioHost): void {
     source.loop = true
     const gain = ctx.createGain()
     gain.gain.value = 0
-    gain.gain.setTargetAtTime(full ? LEVEL.tone : LEVEL.toneLayered, ctx.currentTime, 2)
+    hum = gain
+    setHum(ctx.currentTime, 2)
     source.connect(gain).connect(buses.ambience.dry)
     source.start()
+  }
+
+  /** The mains go quiet with the lamps. The wind in the wings does not. */
+  function setHum(at: number, ease: number) {
+    hum?.gain.setTargetAtTime((full ? LEVEL.tone : LEVEL.toneLayered) * (powered ? 1 : LEVEL.toneDead), at, ease)
+  }
+
+  function onPower(event: Event) {
+    const { change } = (event as PowerEvent).detail
+    if (change !== 'failing' && change !== 'starting') return
+    powered = change === 'starting'
+    playAt(v.fromArray(POWER.at), powered ? 'power_start' : 'power_fail', { volume: LEVEL.generator, echo: 0.8, far: 0.3 })
+    if (ctx) setHum(ctx.currentTime + 1, 0.2)
   }
 
   function setLevels() {
@@ -594,6 +613,7 @@ export function registerBodycamModule(api: AudioHost): void {
         else if (wanted) void ctx.resume().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:radio', onRadio, { signal })
+      window.addEventListener('bodycam:power', onPower, { signal })
       watchCaptions()
       // The click that opened the trial already counts as a gesture.
       const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation
