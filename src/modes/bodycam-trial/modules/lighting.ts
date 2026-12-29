@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SMOKE, smokeShader } from '../beamSmoke.ts'
 import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
 
 // Structural subset of the trial registry so this module can run in isolation.
@@ -88,12 +89,10 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
       uniform sampler2D pattern;
       uniform float time, sliceWeight;
       varying vec3 world;
+      ${smokeShader}
       void main() {
-        vec2 flow = world.xy + world.z * vec2(0.61, -0.74) + time * vec2(-0.036, 0.014);
-        float cloud = texture2D(pattern, flow * 0.023).a;
-        float wisp = texture2D(pattern, flow * 0.067 + time * 0.002).a;
-        float amount = visibility() * (0.28 + cloud + 0.44 * wisp);
-        gl_FragColor = vec4(vec3(0.83, 0.91, 1.0) * 0.023 * amount, sliceWeight);
+        float amount = visibility() * shaft(lightCoord.w) * smoke(pattern, world, time);
+        gl_FragColor = vec4(vec3(0.83, 0.91, 1.0) * ${SMOKE.glow.toFixed(4)} * amount, sliceWeight);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
