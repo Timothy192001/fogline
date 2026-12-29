@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
+import { Strobe } from '../strobe.ts'
 export { BODYCAM_POSTFX }
 
 const vertexShader = /* glsl */ `
@@ -14,21 +15,37 @@ const vertexShader = /* glsl */ `
 // The camera moves while the shutter is open. Reproject each pixel to where it
 // was last frame and average along that path, still in linear light so lamps
 // and lit plaster leave bright streaks. Only the camera's own movement counts.
+// A muzzle flash is the exception: see ../strobe.ts.
 const smearShader = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tSharp, tDepth;
   uniform mat4 toPrevious;
   uniform vec2 size, clip, held;
   uniform float exposed, limit, frame;
+  uniform vec3 strobe, strobeAt; // zero but for a shot, and seen from the lens
+  uniform vec2 strobeFade, spread;
 
-  float loose(vec2 p) {
-    float metres = clip.x * clip.y / (clip.y - (clip.y - clip.x) * texture2D(tDepth, p).r);
+  float depthAt(vec2 p) {
+    return clip.x * clip.y / (clip.y - (clip.y - clip.x) * texture2D(tDepth, p).r);
+  }
+
+  float loose(float metres) {
     return smoothstep(held.x, held.y, metres);
+  }
+
+  // The share of a pixel's light the flash could have put there. Matches
+  // strobeLight in ../strobe.ts.
+  vec3 frozen(vec3 light, vec2 p, float metres) {
+    if (strobe.r <= 0.0) return vec3(0.0);
+    float d = distance(vec3((2.0 * p - 1.0) * spread, -1.0) * metres, strobeAt);
+    float window = max(0.0, 1.0 - pow(d / strobeFade.y, 4.0));
+    return min(light, strobe * (window * window / max(pow(d, strobeFade.x), 0.01)));
   }
 
   void main() {
     vec4 sharp = texture2D(tSharp, vUv);
-    float amount = loose(vUv);
+    float metres = depthAt(vUv);
+    float amount = loose(metres);
     vec4 was = toPrevious * vec4(2.0 * vec3(vUv, texture2D(tDepth, vUv).r) - 1.0, 1.0);
     // Two texture coordinates make up the -1..1 picture. Measure in heights.
     vec2 path = (vUv - 0.5 - 0.5 * was.xy / max(was.w, 0.0001)) * exposed;
@@ -43,12 +60,15 @@ const smearShader = /* glsl */ `
     vec2 dither = gl_FragCoord.xy + 5.588238 * mod(frame, 64.0);
     float start = fract(52.9829189 * fract(dot(dither, vec2(0.06711056, 0.00583715))));
     // Never pull the sharp pistol out into the hall behind it.
-    vec4 sum = vec4(sharp.rgb, 1.0) * 0.001;
+    vec3 still = frozen(sharp.rgb, vUv, metres);
+    vec4 sum = vec4(sharp.rgb - still, 1.0) * 0.001;
     for (int i = 0; i < TAPS; i++) {
       vec2 p = vUv + path * ((float(i) + start) / float(TAPS) - 0.5);
-      sum += vec4(texture2D(tSharp, p).rgb, 1.0) * loose(p);
+      vec3 light = texture2D(tSharp, p).rgb;
+      float away = depthAt(p);
+      sum += vec4(light - frozen(light, p, away), 1.0) * loose(away);
     }
-    gl_FragColor = vec4(mix(sharp.rgb, sum.rgb / sum.a, amount), 1.0);
+    gl_FragColor = vec4(mix(sharp.rgb, still + sum.rgb / sum.a, amount), 1.0);
   }
 `
 
@@ -196,6 +216,8 @@ export class BodycamPostFX {
       toPrevious: { value: new THREE.Matrix4() }, size: { value: this.size },
       clip: { value: new THREE.Vector2() }, held: { value: new THREE.Vector2() },
       exposed: { value: 0 }, limit: { value: 0 }, frame: { value: 0 },
+      strobe: { value: new THREE.Vector3() }, strobeAt: { value: new THREE.Vector3() },
+      strobeFade: { value: new THREE.Vector2() }, spread: { value: new THREE.Vector2() },
     })
     this.smear.defines = { TAPS: smearTaps(quality) }
     this.extract = material(extractShader, {
@@ -223,7 +245,7 @@ export class BodycamPostFX {
 
   /** Call right after the scene is drawn, while its camera matrices are current.
    * A still camera costs nothing. */
-  private expose(camera: THREE.PerspectiveCamera, dt: number, width: number, height: number) {
+  private expose(camera: THREE.PerspectiveCamera, dt: number, width: number, height: number, flash?: THREE.PointLight) {
     const { lastView, lastPosition, lastRotation, position, rotation } = this
     position.setFromMatrixPosition(camera.matrixWorld)
     rotation.setFromRotationMatrix(camera.matrixWorld)
@@ -248,6 +270,15 @@ export class BodycamPostFX {
     u.exposed.value = shutterScale(dt)
     u.limit.value = c.limit
     u.frame.value = this.frame
+    u.strobe.value.setScalar(0)
+    if (flash) {
+      const { r, g, b } = flash.color
+      u.strobe.value.set(r, g, b).multiplyScalar(flash.intensity / Math.PI)
+      u.strobeAt.value.setFromMatrixPosition(flash.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+      u.strobeFade.value.set(flash.decay, flash.distance)
+      const { elements } = camera.projectionMatrix
+      u.spread.value.set(1 / elements[0], 1 / elements[5])
+    }
     this.smeared.setSize(width, height)
     this.pass(this.smear, this.smeared)
     this.picture.value = this.smeared.texture
@@ -280,8 +311,9 @@ export class BodycamPostFX {
     this.pass(this.blur, this.glow)
   }
 
-  /** `dt` is the simulated time since the last draw. Leave it out for no smear. */
-  draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt?: number): void {
+  /** `dt` is the simulated time since the last draw. Leave it out for no smear.
+   * `flash` is a light that went off during this exposure. What it lit stays sharp. */
+  draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt?: number, flash?: THREE.PointLight): void {
     const r = this.renderer
     const { x: width, y: height } = r.getDrawingBufferSize(this.size)
     if (width < 1 || height < 1) return
@@ -295,7 +327,7 @@ export class BodycamPostFX {
       r.render(scene, camera)
       r.autoClear = false
       const c = BODYCAM_POSTFX
-      if (dt !== undefined) this.expose(camera, dt, width, height)
+      if (dt !== undefined) this.expose(camera, dt, width, height, flash)
       if (c.bloom.strength > 0) this.bloom(width, height)
       const u = this.finish.uniforms
       u.vignetteStart.value = c.vignetteStart
@@ -332,15 +364,25 @@ interface PostFXHost {
   camera: THREE.PerspectiveCamera
   settings: { quality: string }
   reducedMotion: boolean
-  register(hooks: { onUpdate(dt: number): void; onRender(): void; dispose(): void }): void
+  state: { lights: THREE.Light[] }
+  register(hooks: { onShot(): void; onUpdate(dt: number): void; onRender(): void; dispose(): void }): void
 }
 
 export function registerBodycamModule(api: PostFXHost): void {
   const fx = new BodycamPostFX(api.renderer, api.settings.quality)
+  const strobe = new Strobe()
   let elapsed = 0
+  function flash() {
+    return api.state.lights.find((light): light is THREE.PointLight =>
+      light instanceof THREE.PointLight && light.name === 'Muzzle flash' && light.distance > 0)
+  }
   api.register({
+    onShot: () => strobe.fire(),
     onUpdate(dt) { elapsed = dt },
-    onRender: () => fx.draw(api.scene, api.camera, api.reducedMotion ? undefined : elapsed),
+    onRender() {
+      const lit = strobe.advance(elapsed) ? flash() : undefined
+      fx.draw(api.scene, api.camera, api.reducedMotion ? undefined : elapsed, lit)
+    },
     dispose: () => fx.dispose(),
   })
 }
