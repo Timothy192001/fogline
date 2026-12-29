@@ -18,6 +18,8 @@ import * as THREE from 'three'
 import {
   WeaponAnimator, gripAxis, magDrop, pressTrigger, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
 } from '../weaponAnim.ts'
+import { hallSolids } from '../hallSolids.ts'
+import { roomAhead } from '../holdRoom.ts'
 import {
   buildCase, buildHand, buildMagazine, buildPistol, buildSleeve, createKit, createLook, flameTexture, flashTextures,
   haloTexture, smokeTexture, SLIDE_TRAVEL, type Hand, type Kit, type Sleeve,
@@ -37,6 +39,7 @@ export interface WeaponContext {
 export interface WeaponHostState {
   player: { yaw: number; pitch: number; speed: number; stride: number }
   weapon: WeaponState
+  zombies?: { root: THREE.Object3D; alive: boolean }[]
 }
 export interface WeaponHooks {
   order: number
@@ -51,10 +54,10 @@ export interface WeaponHooks {
  * magazine (magazine space), and where the forearms run to (camera space).
  * Positions in metres, rotations XYZ radians. */
 export const VIEWMODEL = {
-  right: { pos: [0.029, -0.007, 0.06], rot: [-0.32, 0.12, -1.5], curl: 0.92, thumb: 0.6, index: 0.32 },
+  right: { pos: [0.015, -0.021, 0.079], rot: [-0.3, 0.22, -1.4], curl: 0.92, thumb: 0.6, index: 0.32 },
   hold: { pos: [-0.032, -0.068, 0.045], rot: [0, -0.25, 1.5708], curl: 0.82, thumb: 0.6 },
-  rightElbow: [0.34, -0.25, 0.0],
-  leftElbow: [-0.36, -0.25, 0.0],
+  rightElbow: [0.29, -0.27, 0.1],
+  leftElbow: [-0.31, -0.27, 0.1],
   /** The hem's distance up the glove's cuff. */
   sleeveStart: 0.014,
   muzzleLight: 26,
@@ -80,6 +83,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
   const rig = new THREE.Group()
   rig.name = 'Bodycam viewmodel'
   const listeners = new AbortController()
+  const walls = hallSolids()
   const look = createLook(), fill = look.fill.value.clone()
   let ctx: WeaponContext | undefined
   let kit: Kit | undefined
@@ -374,12 +378,18 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
 
   function inputFrom(state: WeaponHostState) {
     const cam = ctx!.camera
+    // Along the line the muzzle sits on, a little below the middle of the view.
+    cam.updateWorldMatrix(true, false)
+    v3.setFromMatrixPosition(cam.matrixWorld)
+    v4.set(0.04, -0.16, -1).normalize().transformDirection(cam.matrixWorld)
+    const bodies = (state.zombies ?? []).filter(z => z.alive).map(z => z.root.position)
     return {
       speed: state.player.speed,
       stride: state.player.stride,
       yaw: state.player.yaw,
       pitch: state.player.pitch,
       extend: extendHeld,
+      room: roomAhead(v3, v4, walls, bodies),
       weapon: state.weapon,
       fov: cam.fov,
       aspect: cam.aspect,

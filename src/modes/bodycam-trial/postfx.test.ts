@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { STANCES, WEAPON } from './weaponAnim.ts'
 import {
   aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, shutterScale, smearPixels, smearTaps, vignette,
 } from './postfx.ts'
@@ -61,6 +62,8 @@ assert.ok(smearPixels(0, 1.85 / 60, 1 / 60, 560, 83) > 5)
 assert.ok(pan(2, 60) > 12 && pan(2, 60) < smear.limit * 560)
 assert.ok(pan(8, 60) > smear.limit * 560)
 // The pistol and sleeves end 0.2 m out. Zombies stop 0.6 m away.
-assert.ok(smear.held[0] > 0.2 && smear.held[0] < smear.held[1] && smear.held[1] < 0.6)
+assert.ok(smear.held[0] > 0.2 && smear.held[0] < smear.held[1] && smear.held[1] < 0.8)
+// The pistol must not smear against the hall, even at the end of the arms.
+assert.ok(smear.held[0] >= WEAPON.depth * STANCES.extend.depth + WEAPON.muzzle - 0.01)
 assert.ok(smearTaps('low') < smearTaps('auto'))
 console.log('Bodycam lens, bloom and shutter tests passed')

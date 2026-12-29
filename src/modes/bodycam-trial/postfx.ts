@@ -31,8 +31,9 @@ export const BODYCAM_POSTFX = {
     // Longest streak, as a fraction of picture height. Flicks stay readable.
     limit: 0.085,
     // Metres from the lens. The pistol and sleeves ride on the same chest, so
-    // everything inside the first distance stays sharp.
-    held: [0.3, 0.5],
+    // everything inside the first distance stays sharp, out to the muzzle
+    // with the arms pushed forward.
+    held: [0.58, 0.75],
   },
 }
 
