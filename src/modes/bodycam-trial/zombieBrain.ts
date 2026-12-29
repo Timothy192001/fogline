@@ -28,6 +28,8 @@ export interface Zombie {
   x: number
   z: number
   heading: number
+  /** Signed yaw of the upper body ahead of the hips during a pivot. */
+  turnLead: number
   speed: number
   /** Seconds left in this mode, or since death. */
   timer: number
@@ -70,14 +72,14 @@ const ease = (t: number, a: number, b: number) => {
 export function makeZombie(seed: number): Zombie {
   const random = generator(seed)
   return {
-    mode: 'waiting', x: 0, z: 0, heading: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
+    mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
     kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
     swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, random,
   }
 }
 
 export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
-  Object.assign(o, { x, z, heading, mode, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
+  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
   o.timer = 1.5 + 3 * o.random()
 }
 
@@ -188,17 +190,27 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   o.weave += dt * (o.mode === 'sprint' ? 5.2 : 1.7)
   o.limp += dt * (3.4 + 2 * o.pace)
   const running = o.mode === 'sprint'
+  let drive = 1, lead = 0
   if (o.mode !== 'lurk' && o.mode !== 'stagger') {
-    // Off the straight line at range, on it for the last stride.
+    // Pick the short turn before adding the weave. Otherwise a small sway
+    // can reverse a half-turn when the player is directly behind us.
+    const error = wrap(Math.atan2(v.x - o.x, v.z - o.z) - o.heading)
     const stray = clamp((distance - 1) / 3, 0, 1) * (running ? 0.3 : 0.55) * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
-    const turn = wrap(Math.atan2(v.x - o.x, v.z - o.z) + stray - o.heading)
+    const turn = error + stray * clamp(1.6 * Math.cos(error), 0, 1)
     const most = (running ? ZOMBIE.sprintTurn : ZOMBIE.walkTurn) * dt
-    o.heading = wrap(o.heading + clamp(turn, -most, most))
+    const step = clamp(turn, -most, most)
+    o.heading = wrap(o.heading + step)
+    // Keep the feet turning under the body until they can push toward
+    // the player. Sample halfway through the step even on a slow frame.
+    if (running || o.mode === 'shamble') drive = ease(Math.cos(error - step / 2), 0, 0.7)
+    lead = clamp(error - step, -0.68, 0.68)
   }
+  o.turnLead += (lead - o.turnLead) * (1 - Math.exp(-14 * dt))
   // One good leg: the walk surges and drags. The sprint is nearly even.
-  const want = running ? ZOMBIE.sprint * o.pace
+  const pace = running ? ZOMBIE.sprint * o.pace
     : o.mode === 'shamble' ? ZOMBIE.walk * o.pace * (1 + 0.55 * Math.sin(o.limp))
     : o.mode === 'claw' && distance > ZOMBIE.hold + 0.03 ? ZOMBIE.walk : 0 // presses in as it swipes
+  const want = pace * drive
   o.speed += (want - o.speed) * (1 - Math.exp(-(want > o.speed ? 5 : 9) * dt))
   const slow = Math.exp(-7 * dt)
   o.x += (Math.sin(o.heading) * o.speed + o.kx) * dt
