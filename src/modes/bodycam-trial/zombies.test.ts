@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict'
+import { Director, hidden } from './zombieDirector.ts'
+import { BODY, TRUNK } from './zombieHit.ts'
+import { flinchPose } from './zombiePose.ts'
+import { buckle, guideKnees } from './zombieRagdoll.ts'
 import {
   HALL, ZOMBIE, advance, firstHit, hearShot, makeZombie, place, rayCapsule, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Mode, type Viewer, type Zombie,
@@ -152,3 +156,76 @@ assert.ok(rayCapsule([0, 0, -4], [0, 1, 0], head) !== null)
 assert.equal(firstHit([0, 1.65, 0], [0, 0, -1], [head])!.part, 'head')
 assert.equal(firstHit([0, 1.65, 0], [0, 0, -1], [head, arm])!.part, 'limb')
 assert.equal(firstHit([0, 3, 0], [0, 0, -1], [head, arm]), null)
+
+// A shot can start in a reaching arm, run back along a bone, graze an
+// oblique barrel, or strike a zero-length capsule at a joint.
+const tilted: Capsule = { a: [-1, 0, -2], b: [1, 0, -4], part: 'limb', limb: 'arm_r', radius: 0.1 }
+const forward = [0, 0, -1] as const
+assert.equal(rayCapsule([0, 0, -3], forward, tilted), 0)
+assert.ok(Math.abs(firstHit([0, 0, 0], forward, [tilted])!.distance - (3 - Math.SQRT2 * 0.1)) < 1e-8)
+assert.equal(firstHit([0, 0, 0], forward, [tilted])!.limb, 'arm_r')
+assert.ok(Math.abs(rayCapsule([0, 2, -4], [0, -1, 0], head)! - 0.13) < 1e-8)
+assert.ok(Math.abs(rayCapsule([0, 1.6, 0], forward, { ...head, b: head.a })! - 3.88) < 1e-8)
+assert.deepEqual(BODY.filter(shape => shape[3] !== 'limb'), TRUNK)
+assert.deepEqual(BODY.filter(shape => shape[3] === 'limb').map(shape => shape[4]),
+  ['arm_l', 'arm_l', 'leg_l', 'leg_l', 'arm_r', 'arm_r', 'leg_r', 'leg_r'])
+
+// The first frame shows the full blow. The head lags the shoulders and
+// the spring overshoots slightly without pulling knees backwards.
+assert.ok(flinchPose(0).recoil > 0.6 && flinchPose(0).lag < 0)
+assert.ok(flinchPose(0.24).recoil < 0 && Math.abs(flinchPose(0.64).recoil) < 0.02)
+for (const side of ['l', 'r'] as const) {
+  const arm = flinchPose(0, `arm_${side}`), leg = flinchPose(0, `leg_${side}`)
+  assert.ok(arm.kick > 0.8 && !arm.knee && leg.knee > 0.6 && !leg.kick)
+  assert.equal(flinchPose(0.24, `leg_${side}`).knee, 0)
+}
+
+// One entrance per interval even when the wearer turns after a long
+// standstill. A blocked end retries soon. Keep the due newcomer ahead of
+// an old body, and never take a body with a visible limb.
+{
+  const d = new Director(() => 0.5)
+  const dead = makeZombie(1), due = makeZombie(2), later = makeZombie(3)
+  dead.mode = 'dead'
+  dead.timer = 20
+  later.timer = -1
+  const cast = [dead, due, later]
+  const clear = () => true
+  assert.equal(d.tick(1, { ...viewer, z: 4 }, cast, clear), null)
+  assert.equal(d.tick(0.3, viewer, cast, clear), null)
+  const spot = d.tick(0.31, viewer, cast, clear)!
+  assert.equal(spot.index, 1)
+  place(due, spot.x, spot.z, Math.PI, 'shamble')
+  assert.equal(d.tick(1, viewer, cast, clear), null)
+  assert.equal(d.tick(2, viewer, cast, () => false), null)
+  dead.timer = ZOMBIE.corpse - 0.01
+  assert.equal(d.tick(1, viewer, cast, clear), null)
+  dead.timer += 1
+  const next = d.tick(0.01, viewer, cast, clear)!
+  assert.equal(next.index, 0)
+  assert.ok(Math.hypot(next.x - spot.x, next.z - spot.z) >= ZOMBIE.space)
+  assert.equal(hidden(new Float32Array([0, 0, 1, 0, 0, -0.1]), viewer), false)
+  assert.equal(hidden(new Float32Array([0, 0, 1, 0, 0, 0.45]), viewer), true)
+}
+
+// A shot to the left shoulder turns that side first. Knees move forward,
+// hips drop, and a running body carries on past its feet.
+{
+  const p = new Float32Array(18 * 3)
+  p.set([0, 1, 0], 0)
+  p.set([0.22, 1.4, 0], 12)
+  p.set([-0.22, 1.4, 0], 21)
+  for (const [index, x] of [[10, 0.1], [14, -0.1]]) p.set([x, 1, 0, x, 0.5, -0.05, x, 0.05, 0], index * 3)
+  const old = p.slice()
+  buckle(p, old, 0, 0, { x: 0.22, y: 1.4, z: 0 }, { x: 0, y: 0, z: -1 }, false)
+  assert.ok(old[14] > old[23] * 3 && old[1] > p[1] && old[35] < p[35])
+  const run = p.slice()
+  buckle(p, run, 0, 3.5, { x: 0, y: 1.7, z: 0 }, { x: 0, y: 0, z: -1 }, true)
+  assert.ok(p[2] - run[2] > p[38] - run[38])
+  const dz = p[35] - old[35]
+  for (let i = 0; i < 8; i++) guideKnees(p, old)
+  assert.ok(p[35] >= -0.005 && p[47] >= -0.005)
+  assert.ok(Math.abs(p[35] - old[35] - dz) < 1e-7)
+  guideKnees(p.fill(0), old)
+  assert.ok(p.every(Number.isFinite))
+}

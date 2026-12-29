@@ -8,14 +8,18 @@ import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
-  ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
-  type Capsule, type Part, type Vec, type Viewer, type Zombie,
+  advance, firstHit, hearShot, makeZombie, place, sighting, strike, swipeArc,
+  type Capsule, type Hit, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
+import { BODY, type Limb } from '../zombieHit.ts'
+import { flinchPose } from '../zombiePose.ts'
+import { buckle, guideKnees } from '../zombieRagdoll.ts'
+import { Director, hidden } from '../zombieDirector.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
-  player: { position: THREE.Vector3 }
+  player: { position: THREE.Vector3; down?: boolean }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
 }
@@ -43,15 +47,7 @@ const BOUNCE = 0.42
 
 const GRIME = new THREE.Color(0.5, 0.48, 0.44)
 
-/** Bones at the ends of each capsule. The head's runs on past its bone. */
-export const BODY: [from: string, to: string, radius: number, part: Part][] = [
-  ['neck_01', 'Head', 0.13, 'head'],
-  ['pelvis', 'spine_03', 0.165, 'torso'],
-  ...(['l', 'r'] as const).flatMap((s): [string, string, number, Part][] => [
-    ['upperarm', 'lowerarm', 0.06, 'limb'], ['lowerarm', 'hand', 0.055, 'limb'],
-    ['thigh', 'calf', 0.095, 'limb'], ['calf', 'foot', 0.07, 'limb'],
-  ].map(([a, b, r, p]) => [`${a}_${s}`, `${b}_${s}`, r, p] as [string, string, number, Part])),
-]
+export { BODY }
 
 const SOLIDS = hallSolids()
 
@@ -64,7 +60,9 @@ class Actor {
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
   private readonly charge: Charge
-  private flinch = 0
+  private flinchAge = Infinity
+  private limb?: Limb
+  private fallTime = 0
   private readonly recoil = new THREE.Vector3()
   private spun = 0
   /** How far it is into a grab, 0 to 1. */
@@ -103,7 +101,8 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
-    this.flinch = this.grab = 0
+    this.flinchAge = Infinity
+    this.fallTime = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
   }
@@ -117,25 +116,28 @@ class Actor {
   capsules(): Capsule[] {
     const { root, bones } = this.character
     root.updateWorldMatrix(true, true)
-    return BODY.map(([from, to, radius, part]) => {
+    return BODY.map(([from, to, radius, part, limb]) => {
       bones.get(from)!.getWorldPosition(v)
       bones.get(to)!.getWorldPosition(w)
       if (part === 'head') w.addScaledVector(axis.subVectors(w, v).normalize(), 0.09)
-      return { a: v.toArray(), b: w.toArray(), radius, part }
+      return { a: v.toArray(), b: w.toArray(), radius, part, limb }
     })
   }
 
-  hit(part: Part, at: THREE.Vector3, way: THREE.Vector3) {
+  hit({ part, limb }: Hit, at: THREE.Vector3, way: THREE.Vector3) {
     const flat = Math.hypot(way.x, way.z) || 1
     const dx = way.x / flat, dz = way.z / flat
+    const speed = this.mind.speed
     if (strike(this.mind, part, dx, dz)) {
       this.entry.alive = false
-      // Drop from the running pose with its momentum. A head shot folds, a body shot throws.
-      const force = part === 'head' ? 1.1 : 1.9
-      this.ragdoll.start(v.set(dx * force, 0.25, dz * force))
+      const { ragdoll } = this
+      if (ragdoll.start(v.set(0, 0, 0))) {
+        buckle(ragdoll['p'], ragdoll['o'], this.mind.heading, speed, at, way, part === 'head')
+      }
       return
     }
-    this.flinch = 1
+    this.flinchAge = 0
+    this.limb = limb
     this.recoil.set(dz, 0, -dx)
     // A hit off the centre line turns the shoulders with it.
     const { x, z } = this.mind
@@ -151,6 +153,17 @@ class Actor {
     else if (mind.mode === 'shamble') body.play('Zombie_Walk_Fwd_Loop', 0.22, Math.max(0.25, mind.speed * 1.05))
     else body.play('Zombie_Idle_Loop', mind.mode === 'stagger' ? 0.08 : 0.25, mind.mode === 'lurk' ? 0.5 : 1.3)
     body.update(dt)
+
+    const jolt = this.flinchAge < 0.65 ? flinchPose(this.flinchAge, this.limb) : null
+    this.flinchAge += dt
+    if (jolt?.knee && this.limb) {
+      // Fold only the struck leg before sampling the soles. The sound leg
+      // still carries the weight, including during a stumble.
+      const s = this.limb.endsWith('_l') ? 'l' : 'r'
+      side.set(Math.cos(mind.heading), 0, -Math.sin(mind.heading))
+      body.twist(`thigh_${s}`, side, -0.5 * jolt.knee)
+      body.twist(`calf_${s}`, side, 0.9 * jolt.knee)
+    }
 
     // Body.update refreshed the skeleton and the inverse bind transform.
     // Mesh-local Y excludes last frame's lift. Keep the floor origin on
@@ -187,13 +200,18 @@ class Actor {
 
     this.grapple(dt)
 
-    if (this.flinch > 0) {
-      const jolt = this.flinch ** 2
-      body.twist('spine_01', this.recoil, 0.3 * jolt)
-      body.twist('spine_03', this.recoil, 0.4 * jolt)
-      body.twist('spine_02', v.set(0, 1, 0), 0.65 * jolt * this.spun)
-      body.twist('neck_01', this.recoil, -0.5 * jolt) // the head is left behind
-      this.flinch = Math.max(0, this.flinch - dt * 3.2)
+    if (!jolt) return
+    side.set(axis.z, 0, -axis.x)
+    body.twist('spine_01', this.recoil, 0.45 * jolt.recoil)
+    body.twist('spine_03', this.recoil, 0.55 * jolt.recoil)
+    body.twist('spine_02', up, jolt.twist * this.spun)
+    body.twist('neck_01', this.recoil, jolt.lag)
+    if (jolt.pitch) body.twist('spine_01', side, jolt.pitch)
+    if (jolt.kick && this.limb) {
+      const s = this.limb.endsWith('_l') ? 'l' : 'r'
+      body.twist(`upperarm_${s}`, this.recoil, -jolt.kick)
+      body.twist(`upperarm_${s}`, axis, (s === 'l' ? 0.5 : -0.5) * jolt.kick)
+      body.twist(`lowerarm_${s}`, side, -0.6 * jolt.kick)
     }
   }
 
@@ -240,14 +258,20 @@ class Actor {
     this.stand()
     this.animate(dt)
     this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
-    this.ragdoll.track(dt)
+  }
+
+  canClear(from: Viewer) {
+    return !this.ragdoll.running && hidden(this.ragdoll['p'], from)
   }
 
   /** One ragdoll step at a time, so a slow frame cannot carry it through a wall. */
   private fall(dt: number) {
     const { ragdoll } = this
-    for (let left = dt; left > 0 && ragdoll.running; left -= 1 / 60) {
-      ragdoll.update(Math.min(left, 1 / 60))
+    this.fallTime += dt
+    while (this.fallTime >= 1 / 60 && ragdoll.running) {
+      this.fallTime -= 1 / 60
+      guideKnees(ragdoll['p'], ragdoll['o'])
+      ragdoll.update(1 / 60)
       settle(ragdoll['p'], ragdoll['o'], SOLIDS)
     }
   }
@@ -269,7 +293,7 @@ class Actor {
 export function registerBodycamModule(api: ZombieHost): void {
   const { scene, camera, state } = api
   const actors: Actor[] = []
-  const random = makeZombie(77).random
+  const director = new Director(makeZombie(77).random)
   const wasLimp = RAGDOLL.on
   const lens = new THREE.Vector3()
   // At arm's length the chest lamp only reaches a zombie's shirt. The shirt
@@ -324,31 +348,25 @@ export function registerBodycamModule(api: ZombieHost): void {
       // Where the player saw the lens pointing when they pulled the trigger.
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
-      let target: Actor | undefined, best = { distance: Infinity, part: 'torso' as Part }
+      let target: Actor | undefined, best: Hit = { distance: Infinity, part: 'torso' }
       for (const actor of actors) {
         if (!actor.entry.alive) continue
-        const hit = firstHit(from.toArray() as unknown as Vec, way.toArray() as unknown as Vec, actor.capsules())
+        const hit = firstHit(from.toArray(), way.toArray(), actor.capsules())
         if (hit && hit.distance < best.distance) {
           best = hit
           target = actor
         }
       }
-      target?.hit(best.part, from.addScaledVector(way, best.distance), way)
+      target?.hit(best, from.addScaledVector(way, best.distance), way)
     },
     onUpdate(dt) {
       clock += dt
       camera.getWorldPosition(lens)
       const from = viewer(), minds = actors.map(a => a.mind)
-      for (const actor of actors) {
-        const { mind } = actor
-        if (mind.mode === 'waiting') mind.timer += dt
-        const ready = mind.mode === 'waiting' ? mind.timer >= 0 : mind.mode === 'dead' && mind.timer > ZOMBIE.corpse
-        // Bodies are only cleared, and new ones only arrive, out of sight.
-        const seen = mind.mode === 'dead' && sighting(mind, from).facing > 0.1
-        const spot = ready && !seen ? spawnPoint(from, random) : null
-        if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
-        actor.update(dt, from, minds)
-      }
+      for (const mind of minds) if (mind.mode === 'waiting') mind.timer += dt
+      const spot = !state.player.down && director.tick(dt, from, minds, i => actors[i].canClear(from))
+      if (spot) actors[spot.index].appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
+      for (const actor of actors) actor.update(dt, from, minds)
       shine(dt, from)
     },
     dispose() {

@@ -1,3 +1,5 @@
+import type { Limb, Part } from './zombieHit.ts'
+
 // Metres, seconds and radians on the floor plane. A heading of 0 faces +Z,
 // like the character models. No three import, so node can test it.
 export const ZOMBIE = {
@@ -21,7 +23,7 @@ export const ZOMBIE = {
 export const HALL = { x: 1.5, near: 4.35, far: -7.1 } as const
 
 export type Mode = 'waiting' | 'lurk' | 'shamble' | 'freeze' | 'sprint' | 'claw' | 'stagger' | 'dead'
-export type Part = 'head' | 'torso' | 'limb'
+export type { Part }
 
 export interface Zombie {
   mode: Mode
@@ -89,12 +91,21 @@ export function sighting(o: { x: number; z: number }, v: Viewer) {
   return { distance, facing: distance < 1e-4 ? 1 : (dx * v.fx + dz * v.fz) / distance }
 }
 
-/** An end of the hall that is behind the player and not on top of them. Null
- * while there is none: a body must never appear in the beam. */
-export function spawnPoint(v: Viewer, random: () => number): { x: number; z: number } | null {
-  const spots = [HALL.near, HALL.far].map(z => ({ x: (random() * 2 - 1) * HALL.x * 0.7, z }))
-    .filter(spot => { const s = sighting(spot, v); return s.facing < -0.2 && s.distance >= ZOMBIE.spawnRange })
-  return spots.sort((a, b) => sighting(b, v).distance - sighting(a, v).distance)[0] ?? null
+/** Sample both ends across the width of the hall. Keep the hard cut
+ * behind the player even when the preferred entrance is occupied. */
+export function spawnPoint(v: Viewer, random: () => number, cast: readonly Zombie[] = []) {
+  let best: { x: number; z: number } | null = null, score = -Infinity
+  for (const z of [HALL.near, HALL.far]) {
+    for (const lane of [-1, 0, 1]) {
+      const x = (lane + (random() - 0.5) * 0.6) * HALL.x * 0.62
+      const { distance, facing } = sighting({ x, z }, v)
+      if (facing >= -0.2 || distance < ZOMBIE.spawnRange) continue
+      if (cast.some(o => o.mode !== 'waiting' && o.mode !== 'dead' && Math.hypot(x - o.x, z - o.z) < ZOMBIE.space * 1.5)) continue
+      const rank = random() + Math.min(distance, 10) * 0.15 - facing
+      if (rank > score) { best = { x, z }; score = rank }
+    }
+  }
+  return best
 }
 
 /** The other arm next, never quite in time with the last. */
@@ -234,29 +245,47 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
 }
 
 export type Vec = readonly [number, number, number]
-export interface Capsule { a: Vec; b: Vec; radius: number; part: Part }
+export interface Capsule { a: Vec; b: Vec; radius: number; part: Part; limb?: Limb }
 
-/** Distance along a unit ray to a body part, or null for a miss. Uses the
- * closest approach, a few millimetres out at the ends. */
-export function rayCapsule(from: Vec, way: Vec, c: Capsule): number | null {
-  const u = [c.b[0] - c.a[0], c.b[1] - c.a[1], c.b[2] - c.a[2]]
-  const w = [c.a[0] - from[0], c.a[1] - from[1], c.a[2] - from[2]]
-  const dot = (p: ArrayLike<number>, q: ArrayLike<number>) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
-  const uu = dot(u, u), ud = dot(u, way), uw = dot(u, w), dw = dot(way, w)
-  const det = uu - ud * ud
-  const s = det > 1e-9 ? clamp((ud * dw - uw) / det, 0, 1) : 0
-  const t = dw + s * ud
-  if (t <= 0) return null
-  const gap = Math.hypot(w[0] + s * u[0] - t * way[0], w[1] + s * u[1] - t * way[1], w[2] + s * u[2] - t * way[2])
-  return gap <= c.radius ? Math.max(0, t - Math.sqrt(c.radius ** 2 - gap ** 2)) : null
+/** First entry into the barrel or either round end of a capsule. The
+ * closest point on its axis can be well past the entry on a glancing shot. */
+export function rayCapsule(from: Vec, way: Vec, { a, b, radius }: Capsule): number | null {
+  const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2]
+  const x = from[0] - a[0], y = from[1] - a[1], z = from[2] - a[2]
+  const length2 = ux * ux + uy * uy + uz * uz
+  const along = x * ux + y * uy + z * uz
+  const slope = way[0] * ux + way[1] * uy + way[2] * uz
+  const ray = x * way[0] + y * way[1] + z * way[2]
+  const gap = x * x + y * y + z * z - radius * radius
+  const s = length2 ? clamp(along / length2, 0, 1) : 0
+  if (gap + s * (s * length2 - 2 * along) <= 0) return 0
+
+  // Quadratic for the ray projected onto the plane normal to the bone.
+  const A = length2 - slope * slope
+  const B = length2 * ray - along * slope
+  const C = length2 * gap - along * along
+  const disc = B * B - A * C
+  if (A > 1e-12 && disc >= 0) {
+    const t = (-B - Math.sqrt(disc)) / A
+    const at = along + t * slope
+    if (t >= 0 && at >= 0 && at <= length2) return t
+  }
+  function cap(projection: number, offset: number) {
+    const d = projection * projection - offset
+    return projection < 0 && d >= 0 ? -projection - Math.sqrt(d) : Infinity
+  }
+  const t = Math.min(cap(ray, gap), cap(ray - slope, gap + length2 - 2 * along))
+  return Number.isFinite(t) ? t : null
 }
 
+export interface Hit { distance: number; part: Part; limb?: Limb }
+
 /** Nearest part first, so a raised arm can take a bullet meant for the head. */
-export function firstHit(from: Vec, way: Vec, body: readonly Capsule[]): { distance: number; part: Part } | null {
-  let best: { distance: number; part: Part } | null = null
+export function firstHit(from: Vec, way: Vec, body: readonly Capsule[]): Hit | null {
+  let best: Hit | null = null
   for (const c of body) {
     const distance = rayCapsule(from, way, c)
-    if (distance !== null && (!best || distance < best.distance)) best = { distance, part: c.part }
+    if (distance !== null && (!best || distance < best.distance)) best = { distance, part: c.part, limb: c.limb }
   }
   return best
 }
