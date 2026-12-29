@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { DOWN, WEARER, collapse, dark, landing, makeWearer, maul, refuge } from './down.ts'
+import { DOWN, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from './down.ts'
+import { PISTOL_ROOT, VIEWMODEL_ROOT, createSinglePistolHooks } from './modules/singlePistol.ts'
 import { FOOTPRINT } from './asylum.ts'
 
 function timeToFall(hands: number, fps: number) {
@@ -56,6 +57,50 @@ for (const reduced of [false, true]) {
     last = p
   }
 }
+
+// The rig actually drawn must follow the fall, even with both pistols loaded.
+for (const setup of ['both', 'pistol', 'viewmodel']) {
+  const node = (name: string, visible = true) => ({ name, visible, rotation: { x: 0.05 }, children: [] })
+  const pistol = node(PISTOL_ROOT)
+  const viewmodel = { ...node(VIEWMODEL_ROOT), children: [node('Grip')] }
+  const hidden = node(PISTOL_ROOT, false), light = node('Flashlight')
+  const camera = { children: [hidden, light, ...(
+    setup === 'both' ? [pistol, viewmodel] : setup === 'pistol' ? [pistol] : [viewmodel]
+  )] }
+  const active = setup === 'pistol' ? pistol : viewmodel
+  const gate = createSinglePistolHooks(camera), hands = createFallHands(camera)
+  assert.ok(gate.order < hands.order)
+  for (const t of [0, 0.2, DOWN.ground, DOWN.wake, DOWN.up - 0.2, DOWN.up]) {
+    hands.empty = collapse(t).empty
+    gate.onBeforeRender()
+    hands.onBeforeRender()
+    if (setup === 'both') assert.equal(pistol.visible, false)
+    if (t === DOWN.ground || t === DOWN.wake) assert.equal(active.visible, false)
+    else {
+      assert.ok(active.visible)
+      if (t === 0 || t === DOWN.up) assert.equal(active.rotation.x, 0.05)
+      else assert.ok(active.rotation.x < 0.05)
+    }
+    assert.deepEqual(light, node('Flashlight'))
+    gate.onAfterRender()
+    hands.onAfterRender()
+    assert.ok(pistol.visible && viewmodel.visible && !hidden.visible)
+    assert.equal(active.rotation.x, 0.05)
+  }
+
+  // An interrupted draw must not accumulate pitch or leave the gun hidden.
+  hands.empty = 0.5
+  hands.onBeforeRender()
+  const pitch = active.rotation.x
+  hands.onBeforeRender()
+  assert.equal(active.rotation.x, pitch)
+  hands.empty = 1
+  hands.onBeforeRender()
+  hands.dispose()
+  assert.equal(active.rotation.x, 0.05)
+  assert.ok(active.visible && !hidden.visible)
+}
+
 // It hits the tiles hard, and lies still by the time the picture goes black.
 assert.ok(collapse(DOWN.ground - 0.02).drop < 0.95 && collapse(DOWN.ground).drop > 0.999)
 

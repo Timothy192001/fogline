@@ -1,6 +1,7 @@
 // What a mauling does to the wearer, and how the camera goes down with them.
 // Metres, seconds, radians. No three import, so node can test it.
 import { FOOTPRINT } from './asylum.ts'
+import { PISTOL_ROOT, SINGLE_PISTOL_ORDER, VIEWMODEL_ROOT } from './modules/singlePistol.ts'
 
 export const WEARER = {
   touch: 1.1, // a zombie nearer than this has its hands on the vest
@@ -84,6 +85,44 @@ export function collapse(t: number, reduced = false) {
   const beat = (since - 0.55) % 1.15
   const tug = since > 0.55 ? Math.min(1, beat / 0.07) * Math.exp(-6.5 * beat) : 0
   return { drop: 0.32 * knees ** 2 + 0.68 * over ** 2 - bounce, turn: ease(t, 0.14, DOWN.ground), empty, tug }
+}
+
+interface CameraChild {
+  name: string
+  visible: boolean
+  rotation: { x: number }
+}
+
+/** Pitch the hands out of the lens after the single-pistol pass has chosen
+ * what to draw. Both rigs pivot at the camera, but have different scales
+ * and reach. Leave their shot, reload and resting poses alone between draws. */
+export function createFallHands(camera: { children: readonly CameraChild[] }) {
+  const posed = new Map<CameraChild, number>()
+  function restore() {
+    if (!posed.size) return
+    for (const [rig, pitch] of posed) {
+      rig.rotation.x = pitch
+      rig.visible = true
+    }
+    posed.clear()
+  }
+
+  return {
+    order: SINGLE_PISTOL_ORDER + 1,
+    empty: 0,
+    onBeforeRender() {
+      restore()
+      if (!this.empty) return
+      for (const rig of camera.children) {
+        if (!rig.visible || (rig.name !== VIEWMODEL_ROOT && rig.name !== PISTOL_ROOT)) continue
+        posed.set(rig, rig.rotation.x)
+        if (this.empty === 1) rig.visible = false
+        else rig.rotation.x -= 1.2 * this.empty
+      }
+    },
+    onAfterRender: restore,
+    dispose: restore,
+  }
 }
 
 /** The recording drops out once, comes back, then goes. */
