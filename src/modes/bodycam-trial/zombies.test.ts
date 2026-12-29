@@ -28,6 +28,44 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
 }
 assert.deepEqual([...modes].sort(), ['claw', 'freeze', 'shamble', 'sprint'])
 
+// A charge from a standstill with the player behind either shoulder.
+// Turn the short way despite the weave, then drive out of the pivot.
+for (const dt of [1 / 144, 1 / 30, 0.075]) {
+  for (const side of [-1, 1]) {
+    const o = makeZombie(10)
+    place(o, 0, -2.6, side * (Math.PI - 0.02), 'shamble')
+    o.mode = 'sprint'
+    o.timer = 2
+    let peak = 0
+    for (let t = 0; t < 1.5 && sighting(o, viewer).distance >= ZOMBIE.reach; t += dt) {
+      const heading = o.heading
+      advance(o, viewer, [], dt)
+      if (Math.abs(heading) > Math.PI / 2) {
+        assert.ok(side * (heading - o.heading) > 0)
+        assert.ok(side * o.turnLead < 0)
+      }
+      assert.ok(Math.abs(o.turnLead) <= 0.68)
+      assert.ok(sighting(o, viewer).distance <= 2.6, 'never accelerate away from the player')
+      assert.ok(Math.abs(o.x) < 0.35, 'no wide running arc')
+      peak = Math.max(peak, o.speed)
+    }
+    assert.ok(peak > 3 && sighting(o, viewer).distance < ZOMBIE.reach)
+    assert.ok(Math.abs(o.turnLead) < 0.1)
+  }
+}
+
+// A hit still pushes a turning body back. Don't carry the twist into a
+// reused lurker, or leave the head turned after the hips have stopped.
+const pivot = makeZombie(11)
+place(pivot, 0, -5, 2.8, 'shamble')
+run(pivot, 0.15)
+assert.ok(pivot.turnLead < -0.4 && pivot.speed === 0)
+strike(pivot, 'torso', 0, -1)
+run(pivot, 0.15)
+assert.ok(pivot.z < -5 && Math.abs(pivot.turnLead) < 0.1)
+place(pivot, 0, -6, 0, 'lurk')
+assert.equal(pivot.turnLead, 0)
+
 // A lurker keeps still in the dark. Light, noise or company sets it off.
 const lurker = makeZombie(5)
 const away: Viewer = { x: 0, z: 0, fx: 0, fz: 1 }

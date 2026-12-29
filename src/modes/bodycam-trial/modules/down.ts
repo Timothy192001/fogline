@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { DOWN, FLOOR, WEARER, collapse, dark, landing, makeWearer, maul, refuge } from '../down.ts'
+import { DOWN, FLOOR, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from '../down.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 const radio = (text: string) => window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text } }))
@@ -12,6 +12,7 @@ export function registerBodycamModule(api: BodycamAPI): void {
   const wearer = makeWearer()
   const lying = new THREE.Vector3(), floor = new THREE.Quaternion()
   const tilt = new THREE.Euler(0, 0, 0, 'YXZ'), extra = new THREE.Quaternion()
+  const fallHands = createFallHands(camera)
   const calm = reducedMotion ? 0.16 : 1
   const blank = document.createElement('div')
   blank.setAttribute('aria-hidden', 'true')
@@ -52,6 +53,7 @@ export function registerBodycamModule(api: BodycamAPI): void {
   function stand() {
     Object.assign(wearer, makeWearer())
     player.down = false
+    fallHands.empty = 0
   }
 
   api.register({
@@ -86,7 +88,8 @@ export function registerBodycamModule(api: BodycamAPI): void {
         camera.quaternion.multiply(extra.setFromEuler(tilt.set(
           -0.05 * sag, 0.03 * sag * Math.sin(1.3 * state.time), 0.09 * sag * Math.sin(2.1 * state.time))))
       } else {
-        const { drop, turn, tug } = collapse(t, reducedMotion)
+        const { drop, turn, tug, empty } = collapse(t, reducedMotion)
+        fallHands.empty = empty
         const standing = camera.position.y
         camera.position.lerp(lying, turn)
         camera.position.y = standing + (lying.y - standing) * drop + 0.02 * tug
@@ -101,16 +104,5 @@ export function registerBodycamModule(api: BodycamAPI): void {
       stand()
     },
   })
-  api.register({
-    order: 21, // after the pistol has been posed
-    onUpdate() {
-      // The hands go out to break the fall and take the gun with them.
-      const pistol = camera.getObjectByName('Bodycam pistol')
-      if (pistol) pistol.position.y = wearer.fallen === null ? 0 : -0.22 * collapse(wearer.fallen, reducedMotion).empty
-    },
-    dispose() {
-      const pistol = camera.getObjectByName('Bodycam pistol')
-      if (pistol) pistol.position.y = 0
-    },
-  })
+  api.register(fallHands)
 }
