@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { DOWN, FLOOR, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from '../down.ts'
 import type { BodycamAPI } from '../registry.ts'
+import { vestCue } from '../vestFoley.ts'
 
 const radio = (text: string) => window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text } }))
 
@@ -67,6 +68,8 @@ export function registerBodycamModule(api: BodycamAPI): void {
         const passed = (at: number) => from < at && to >= at
         if (passed(DOWN.ground)) window.dispatchEvent(new CustomEvent('bodycam:grounded'))
         if (passed(DOWN.call)) radio('Officer down! Officer down!')
+        const pull = vestCue(from, to)
+        if (pull) window.dispatchEvent(new CustomEvent('bodycam:vest-pull', { detail: pull }))
         if (passed(DOWN.drag)) radio('Hang on. I’ve got you.')
         if (passed(DOWN.move)) rescue()
         // Anything the player did with the mouse in the dark is where they wake up looking.

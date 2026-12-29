@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
+import { listenForPulls, vestSound } from '../vestFoley.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
   BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
@@ -295,6 +296,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const material of Object.keys(STRIKES) as (keyof typeof STRIKES)[]) {
         define(material, 3, (sr, seed) => strikeSound(sr, seed, material))
       }
+      for (const kind of ['vestGrab', 'vestDrag'] as const) define(kind, 2, (sr, seed) => vestSound(sr, seed, kind))
+      listenForPulls(signal, play)
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
