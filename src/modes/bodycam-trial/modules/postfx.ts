@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { NearFocus, nearFocusGLSL } from '../nearFocusPass.ts'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
@@ -102,6 +103,7 @@ const finishShader = /* glsl */ `
   uniform float vignetteStart, vignetteStrength, aberration, aberrationPower;
   uniform float exposure, highlightGain, saturation, bloom, grain, frame;
   uniform vec3 black, midGain;
+  ${nearFocusGLSL}
 
   // Hash physical pixels and frame independently of scene motion. Two
   // uniform samples from the same word give zero-centred triangular noise.
@@ -125,6 +127,7 @@ const finishShader = /* glsl */ `
     vec3 c = vec3(texture2D(tScene, vUv - offset).r,
                   texture2D(tScene, vUv).g,
                   texture2D(tScene, vUv + offset).b);
+    c = behindNear(c, vUv);
     c += texture2D(tGlow, vUv).rgb * bloom;
 
     // The scene target is linear. Apply optical losses *before* the sensor
@@ -167,6 +170,7 @@ export class BodycamPostFX {
   private readonly blur: THREE.ShaderMaterial
   private readonly finish: THREE.ShaderMaterial
   private readonly quad = new FullScreenQuad()
+  private readonly near: NearFocus
   /** What the bloom and lens read: the sharp picture, or the smeared one. */
   private readonly picture: { value: THREE.Texture }
   private readonly lastView = new THREE.Matrix4()
@@ -184,6 +188,7 @@ export class BodycamPostFX {
     const format = hdr ? { type: THREE.HalfFloatType } : { colorSpace: THREE.SRGBColorSpace }
     this.sceneTarget = new THREE.WebGLRenderTarget(1, 1, { ...format, depthTexture: new THREE.DepthTexture(1, 1) })
     const options = { ...format, depthBuffer: false }
+    this.near = new NearFocus(options, quality)
     this.smeared = new THREE.WebGLRenderTarget(1, 1, options)
     this.lights = new THREE.WebGLRenderTarget(1, 1, {
       ...options, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
@@ -208,11 +213,13 @@ export class BodycamPostFX {
     this.finish = material(finishShader, {
       tScene, tGlow: { value: this.glow.texture }, size: { value: this.size },
       vignetteStart: { value: 0 }, vignetteStrength: { value: 0 },
+      tNear: this.near.texture,
       aberration: { value: 0 }, aberrationPower: { value: 0 },
       black: { value: new THREE.Vector3() }, midGain: { value: new THREE.Vector3() },
       exposure: { value: 0 }, highlightGain: { value: 0 }, saturation: { value: 0 },
       bloom: { value: 0 }, grain: { value: 0 }, frame: { value: 0 },
     })
+    if (this.near.enabled) this.finish.defines = { NEAR_FOCUS: '' }
   }
 
   private pass(shader: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) {
@@ -297,6 +304,8 @@ export class BodycamPostFX {
       const c = BODYCAM_POSTFX
       if (dt !== undefined) this.expose(camera, dt, width, height)
       if (c.bloom.strength > 0) this.bloom(width, height)
+      this.near.draw((shader, target) => this.pass(shader, target), this.picture.value,
+        this.sceneTarget.depthTexture, camera, width, height)
       const u = this.finish.uniforms
       u.vignetteStart.value = c.vignetteStart
       u.vignetteStrength.value = c.vignetteStrength
@@ -322,6 +331,7 @@ export class BodycamPostFX {
     for (const target of [this.sceneTarget, this.smeared, this.lights, this.scratch, this.glow]) target.dispose()
     for (const shader of [this.smear, this.extract, this.blur, this.finish]) shader.dispose()
     this.quad.dispose()
+    this.near.dispose()
   }
 }
 
