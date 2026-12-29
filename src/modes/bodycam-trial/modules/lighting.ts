@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
+import { BeamAim, FLASHLIGHT, MuzzlePulse, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
 
 // Structural subset of the trial registry so this module can run in isolation.
 interface LightingContext {
@@ -196,6 +196,7 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
   state.lights.push(...lights)
 
   const pulse = new MuzzlePulse()
+  const aim = new BeamAim()
   const direction = new THREE.Vector3()
   const desired = new THREE.Vector3()
   const eye = new THREE.Vector3()
@@ -235,8 +236,7 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
         flash.shadow.needsUpdate = true
       }
       desired.set(-0.145, 0.09, -5).normalize().applyQuaternion(rotation)
-      const blend = reducedMotion ? 1 : aimBlend(dt, direction.dot(desired))
-      direction.lerp(desired, blend).normalize()
+      direction.copy(reducedMotion ? desired : aim.update(dt, desired))
       beam.target.position.copy(beam.position).add(direction)
       haze.position.copy(beam.position)
       haze.quaternion.setFromUnitVectors(forward, direction)
