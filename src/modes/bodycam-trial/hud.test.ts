@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
+import { coveredAnchor, makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
 
 function near(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`)
@@ -61,6 +61,32 @@ assert.ok(!tipped.seeHead && tipped.seeChest && tipped.box.top < 0)
 const warped = { ...landscape, warp: (x: number, y: number) => ({ x: x * 1.2, y: y * 1.2 }) }
 near(figure(warped)!.box.width, figure(landscape)!.box.width * 1.2)
 assert.equal(figure(warped, 6), null)
+
+// An existing lock would win on rank alone, even directly behind another
+// walker. Test the two sight lines independently before applying that bias.
+{
+  const body = (x: number, z: number) => ({ head: { x, y: 0.21, z }, chest: { x, y: -0.12, z }, scale: 1 })
+  const far = body(0, -4.5), near = body(0, -3)
+  assert.ok(priority(4.5, 0, true) < priority(3, 0, false))
+  for (const joint of ['head', 'chest'] as const) {
+    assert.ok(coveredAnchor(far, joint, [far, near]))
+    assert.ok(!coveredAnchor(near, joint, [far, near]))
+    assert.ok(!coveredAnchor(far, joint, [body(0, 1), body(0.4, -3)]))
+    assert.ok(!coveredAnchor(far, joint, [body(0, -4.48)]))
+  }
+  near.head.x = 0.31
+  assert.ok(!coveredAnchor(far, 'head', [near]))
+  assert.ok(coveredAnchor(far, 'chest', [near]))
+  near.chest.x = -0.3
+  near.head.x = 0
+  assert.ok(coveredAnchor(far, 'head', [near]))
+  assert.ok(!coveredAnchor(far, 'chest', [near]))
+  // The same crossing off-axis, with a shorter actor ducking below the ray.
+  const flank = body(2.25, -4.5), crossing = body(1.5, -3)
+  assert.ok(coveredAnchor(flank, 'head', [crossing]))
+  crossing.head.y -= 0.35
+  assert.ok(!coveredAnchor(flank, 'head', [crossing]))
+}
 
 assert.ok(priority(3, 0.2, true) < priority(3, 0.1, false), 'hold through small aim changes')
 assert.ok(priority(3, 0.8, true) > priority(3, 0, false), 'turn toward a different threat')

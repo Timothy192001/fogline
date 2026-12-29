@@ -12,6 +12,30 @@ export interface View {
 }
 export interface Box { left: number; top: number; width: number; height: number }
 
+export interface TrackedBody { head: Point; chest: Point; scale: number }
+
+/** Test the camera-to-joint segment against the solid cores of nearer
+ * zombies. Use the head and torso hit radii, leaving gaps around limbs
+ * so a swinging hand alone can't steal the lock. Camera looks down -Z. */
+export function coveredAnchor(target: TrackedBody, joint: 'head' | 'chest', bodies: readonly TrackedBody[]) {
+  const p = target[joint]
+  const lengthSq = p.x * p.x + p.y * p.y + p.z * p.z
+  function covers(center: Point, radius: number) {
+    if (center.z >= 0) return false
+    const t = (center.x * p.x + center.y * p.y + center.z * p.z) / lengthSq
+    if (t <= 0 || t >= 1) return false
+    const x = center.x - t * p.x, y = center.y - t * p.y, z = center.z - t * p.z
+    return x * x + y * y + z * z < radius * radius
+  }
+  for (const body of bodies) {
+    // Order by chest depth for both probes. Two lunging heads must never
+    // cause the pair to hide each other.
+    if (body.chest.z <= target.chest.z + 0.05) continue
+    if (covers(body.head, 0.13 * body.scale) || covers(body.chest, 0.165 * body.scale)) return true
+  }
+  return false
+}
+
 /** Rocketbox meshes at all detail levels share the same skeleton. Cache
  * the joints, never their positions: a pooled actor keeps animating even
  * when its root stands still. Unrigged stand-ins use the bounds fallback. */
