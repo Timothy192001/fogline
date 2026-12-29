@@ -11,6 +11,7 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { bulbPop } from '../lampBreak.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -297,6 +298,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       }
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
+      define('bulb', 2, bulbPop)
       define('drip', 4, drip)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
@@ -312,6 +314,10 @@ export function registerBodycamModule(api: FoleyHost): void {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
       }
       window.addEventListener('bodycam:breath', pant, { signal })
+      window.addEventListener('bodycam:lamp-broken', event => {
+        const { at } = (event as CustomEvent<{ at: THREE.Vector3 }>).detail
+        playAt(at, 'bulb', { volume: 1.5, echo: 0.7, delay: at.distanceTo(camera.getWorldPosition(v)) / 343 })
+      }, { signal })
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) return wake()
         awake = false
