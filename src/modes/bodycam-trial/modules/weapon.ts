@@ -81,6 +81,8 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
   rig.name = 'Bodycam viewmodel'
   const listeners = new AbortController()
   const look = createLook(), fill = look.fill.value.clone()
+  // For handLight.ts: the fill without its muzzle flash, as drawn, and where it comes from.
+  rig.userData.bounce = { fill, drawn: look.fill.value, from: look.fillDir.value }
   let ctx: WeaponContext | undefined
   let kit: Kit | undefined
   const disposables: { dispose(): void }[] = []
