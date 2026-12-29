@@ -1,8 +1,32 @@
 import assert from 'node:assert/strict'
 import { HALL } from './asylum.ts'
 import {
-  BRASS, SMOKE, advanceCase, advancePuff, blast, chance, eject, puffLook, wisp, type Aim, type Case, type Vec,
+  BRASS, SMOKE, advanceCase, advancePuff, blast, chance, eject, handOffDischarge, puffLook, receiveDischarge, wisp,
+  type Aim, type Case, type ShotSource, type Vec,
 } from './discharge.ts'
+
+// The viewmodel only needs its own sprites and brass without a world pass.
+// A hidden grip leaves the world pass to use the smaller pistol instead.
+{
+  const camera = {}, other = {}
+  const grip = { visible: true, parent: camera as object | null }
+  const gun = { root: { visible: true, parent: grip } } as unknown as ShotSource
+  const shots: ShotSource[] = []
+  assert.equal(handOffDischarge(camera, gun), false)
+  const release = receiveDischarge(camera, source => shots.push(source))
+  assert.equal(handOffDischarge(other, gun), false)
+  assert.equal(handOffDischarge(camera, gun), true)
+  assert.deepEqual(shots, [gun])
+  grip.visible = false
+  assert.equal(handOffDischarge(camera, gun), true)
+  grip.visible = true
+  grip.parent = null
+  assert.equal(handOffDischarge(camera, gun), true)
+  assert.equal(shots.length, 1)
+  release()
+  grip.parent = camera
+  assert.equal(handOffDischarge(camera, gun), false)
+}
 
 const aim: Aim = { right: [1, 0, 0], up: [0, 1, 0], forward: [0, 0, -1] }
 const port: Vec = [0.1, 1.31, -0.4], still = { x: 0, z: 0 }
