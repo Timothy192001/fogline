@@ -1,5 +1,6 @@
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
+import { CatchStepRig } from '../catchStepRig.ts'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
@@ -71,6 +72,7 @@ class Actor {
   private grab = 0
   private twitch = 0
   private readonly stumble = new StumbleRig()
+  private readonly catchStep = new CatchStepRig()
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
@@ -184,6 +186,7 @@ class Actor {
       body.twist('spine_02', up, 0.4 * mind.turnLead)
       body.twist('neck_01', up, 0.6 * mind.turnLead)
     }
+    this.catchStep.update(body, mind, this.character.root.position.y, dt)
 
     this.grapple(dt)
 
