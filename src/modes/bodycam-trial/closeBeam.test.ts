@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { REST_AIM, closeBeamAim, viewedDepth } from './closeBeam.ts'
+import { REST_AIM, closeBeamAim, wallReach, viewedDepth } from './closeBeam.ts'
 
 const mount = { x: 0.145, y: -0.21, z: -0.24 }
 
@@ -26,6 +26,26 @@ for (const origin of [mount, { x: -0.08, y: 0.09, z: -0.11 }]) {
     almost(spot.y, 0)
   }
 }
+
+// A pillar is only 37 cm from the lens at the edge of the walkable hall.
+// At full extension the shadow near plane leaves almost no convergence.
+const pillar = 2.05 - 1.68
+const lost = onDoor(pillar, closeBeamAim(mount, pillar)!)
+assert.ok(Math.hypot(lost.x, lost.y) > 0.24)
+let previous = 0
+for (let mm = 300; mm <= 600; mm++) {
+  const depth = mm / 1000
+  const reach = wallReach(depth)
+  assert.ok(reach > 0 && reach <= 1)
+  if (previous) assert.ok(reach >= previous && reach - previous < 0.005)
+  previous = reach
+  const held = { x: mount.x * reach, y: mount.y * reach, z: mount.z * reach }
+  assert.ok(depth + held.z >= 0.27)
+  const spot = onDoor(depth, closeBeamAim(held, depth)!, held)
+  almost(spot.x, 0)
+  almost(spot.y, 0)
+}
+for (const distance of [undefined, NaN, Infinity, -1, 0, 0.6, 1, 2]) almost(wallReach(distance), 1)
 
 // Measure the remaining fraction of the original parallax on both axes.
 function residual(distance: number) {
