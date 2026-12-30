@@ -74,6 +74,7 @@ function join(api: BodycamAPI, c: Character) {
     update(dt: number) {
       // The asylum can finish compiling after the character has joined.
       const asylum = scene.children.some(child => child.name === 'Asylum corridor')
+      mind.reloading = state.weapon.reloadRemaining > 0
       mind.update(dt, state.player, state.zombies, state.time, asylum)
       const { line, pitch } = mind.patrol
       if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))

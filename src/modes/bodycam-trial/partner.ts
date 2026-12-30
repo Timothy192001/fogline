@@ -1,5 +1,5 @@
 import { FOOTPRINT } from './asylum.ts'
-import { Patrol, type Player } from './partnerBrain.ts'
+import { COVER, Patrol, type Player } from './partnerBrain.ts'
 
 interface Point { x: number; z: number }
 interface Contact { root: { visible: boolean; position: Point & { y: number } }; alive: boolean }
@@ -22,6 +22,8 @@ export class Partner {
   private flank = -1
   readonly patrol = new Patrol()
   backpedal = false
+  /** Set by the host while the player's pistol is out of action. */
+  reloading = false
   private goalX = 0
   private goalZ = 0
 
@@ -43,7 +45,9 @@ export class Partner {
         const z = clamp(p.z - sign * 1.23 * s - lead * c, far, near)
         const dx = x - p.x, dz = z - p.z
         const across = Math.abs(c * dx - s * dz)
-        let cost = (lead < 0 ? 0.9 : 0) + (sign === this.flank ? 0 : 0.6)
+        // Mid-reload is no time to fall in behind the player or change sides.
+        const { covering } = this.patrol
+        let cost = (lead < 0 ? covering ? 4 : 0.9 : 0) + (sign === this.flank ? 0 : covering ? 2.4 : 0.6)
         cost += 4 * Math.max(0, 1.1 - Math.hypot(dx, dz))
         if (dx * s + dz * c < 0) cost += 4 * Math.max(0, 0.95 - across)
         for (const { alive, root } of contacts) {
@@ -97,13 +101,14 @@ export class Partner {
   update(dt: number, player: Player, contacts: readonly Contact[], time: number, asylum = true) {
     const p = player.position, sx = Math.sin(player.yaw), cz = Math.cos(player.yaw)
     const previous = this.target
-    let best = Infinity, behind = false, downrange = false
+    let best = Infinity, nearest = Infinity, behind = false, downrange = false
     this.target = null
     for (const contact of contacts) {
       const { alive, root } = contact
       if (!alive || !root.visible) continue
       const dx = root.position.x - p.x, dz = root.position.z - p.z
       const range = Math.hypot(dx, dz)
+      nearest = Math.min(nearest, range)
       const back = dx * sx + dz * cz
       const rear = back > range * 0.35
       // Distant arrivals behind us stay unnoticed until they close in.
@@ -120,7 +125,8 @@ export class Partner {
     }
 
     const threat = this.target?.root.position
-    this.patrol.update(dt, time, this, player, threat, previous !== this.target, behind, asylum)
+    this.patrol.update(dt, time, this, player, threat, previous !== this.target, behind, asylum,
+      this.reloading, nearest)
     if (this.patrol.mode === 'check' || this.patrol.mode === 'wait') {
       this.goalX = this.x
       this.goalZ = this.z
@@ -131,7 +137,7 @@ export class Partner {
         // from the formation slot so stepping back doesn't cancel the move.
         const tx = this.goalX - threat.x, tz = this.goalZ - threat.z
         const forward = (p.x - threat.x) * sx + (p.z - threat.z) * cz
-        const retreat = clamp(2.4 - Math.hypot(tx, tz), 0, 1.2)
+        const retreat = clamp((this.patrol.covering ? COVER.room : 2.4) - Math.hypot(tx, tz), 0, 1.2)
         if (forward > 0 && (p.x - this.goalX) * sx + (p.z - this.goalZ) * cz > 0) {
           this.goalX = clamp(this.goalX + retreat * sx, -side, side)
           this.goalZ = clamp(this.goalZ + retreat * cz, far, near)

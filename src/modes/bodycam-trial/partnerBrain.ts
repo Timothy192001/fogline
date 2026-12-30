@@ -7,10 +7,19 @@ type Door = typeof DOORS[number]
 const openings = DOORS.filter(door => door.ajar && !door.boarded)
 const checkTime = 2.1
 
+/** While the player reloads, the partner's light is the only one that is up. */
+export const COVER = {
+  lead: 2.3, // metres ahead, where the back is in shot and clear of the sights
+  room: 1.6, // gives ground to a zombie closer than this. Otherwise 2.4.
+  reach: 5, // never sent further ahead than this
+  after: 0.45, // seconds, until the pistol is back out
+  quiet: 5, // the spotter calls the reload itself with a zombie inside this
+} as const
+
 /** A patrol chooses where to stop and look. Formation, avoidance and the
  * rig's turn limits still apply, including when a player crowds a stop. */
 export class Patrol {
-  mode: 'lead' | 'check' | 'wait' | 'engage' = 'lead'
+  mode: 'lead' | 'check' | 'wait' | 'engage' | 'cover' = 'lead'
   line?: Transmission
   lead = 1.6
   pitch = -0.1
@@ -20,9 +29,13 @@ export class Patrol {
   private checked?: Door
   private since = 0
   private called = false
+  /** Holding the front for a reload, with or without a target. */
+  covering = false
+  private coverUntil = -Infinity
+  private loading = false
 
   update(dt: number, time: number, mate: Point, player: Player, threat: Point | undefined,
-    acquired: boolean, rear: boolean, asylum: boolean) {
+    acquired: boolean, rear: boolean, asylum: boolean, reloading = false, nearest = Infinity) {
     const { position: p, velocity, yaw } = player
     const s = Math.sin(yaw), c = Math.cos(yaw)
     const dx = p.x - mate.x, dz = p.z - mate.z
@@ -31,9 +44,18 @@ export class Patrol {
     const advance = -velocity.x * s - velocity.z * c
     this.line = undefined
 
+    const began = reloading && !this.loading && !player.down
+    this.loading = reloading
+    if (reloading) this.coverUntil = time + COVER.after
+    // A zombie at the player's back matters more than an empty hall.
+    this.covering = time < this.coverUntil && !player.down && !rear
+    // Already further up: stay there, even as the player backs away.
+    const post = (least: number) => Math.min(COVER.reach, Math.max(least, ahead))
+
     if (threat) {
       this.mode = 'engage'
-      this.lead = 1.6
+      // Hold the line, but never step up into something that is closing.
+      this.lead = this.covering ? post(1.6) : 1.6
       if (acquired && !player.down) {
         const tx = threat.x - p.x, tz = threat.z - p.z
         if (rear) this.line = this.radio.say('behind', time)
@@ -41,6 +63,17 @@ export class Patrol {
           this.line = this.radio.say('contact', time, sideWord(yaw, tx, tz))
         }
       }
+      if (began && this.covering && !this.line && nearest > COVER.quiet) this.line = this.radio.say('cover', time)
+      return
+    }
+
+    // Leave the doorway or the glance back and hold the light down the hall.
+    if (this.covering) {
+      this.mode = 'cover'
+      this.lead = post(COVER.lead)
+      this.look = yaw + Math.PI + 0.05 * Math.sin(time * 1.9)
+      this.pitch = -0.03 + 0.012 * Math.sin(time * 2.3)
+      if (began && nearest > COVER.quiet) this.line = this.radio.say('cover', time)
       return
     }
 
