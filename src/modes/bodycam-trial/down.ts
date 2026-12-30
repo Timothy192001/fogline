@@ -66,6 +66,19 @@ export function maul(w: Wearer, hands: number, dt: number): boolean {
   return true
 }
 
+/** The chest is already low and tilted when the knees give. Include the
+ * first instant of the fall so its starting pose keeps that last sag. */
+export function chestSag(w: Wearer, time: number, reduced = false) {
+  if (!w.hurt || (w.fallen !== null && w.fallen > 0)) return null
+  const sag = w.hurt * (reduced ? 0.16 : 1)
+  return {
+    drop: 0.13 * sag,
+    pitch: -0.05 * sag,
+    yaw: 0.03 * sag * Math.sin(1.3 * time),
+    roll: 0.09 * sag * Math.sin(2.1 * time),
+  }
+}
+
 /** `drop` is the share of standing height lost, `turn` how far the view has
  * gone over from standing to lying, `empty` how far the hands have left the
  * frame. Reduced motion lowers the camera smoothly, with no bounce or tugging. */

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DOWN, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from './down.ts'
+import { DOWN, FLOOR, WEARER, chestSag, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from './down.ts'
 import { PISTOL_ROOT, VIEWMODEL_ROOT, createSinglePistolHooks } from './modules/singlePistol.ts'
 import { FOOTPRINT } from './asylum.ts'
 
@@ -55,6 +55,39 @@ for (const reduced of [false, true]) {
     assert.ok(Math.abs(p.drop - last.drop) < 0.03 && Math.abs(p.turn - last.turn) < 0.03, `jump at ${t}`)
     if (reduced) assert.equal(p.tug, 0)
     last = p
+  }
+}
+
+// The knees give while the chest is already sagging. The first frame
+// of the descent must not put the wearer back at full height or level.
+for (const reduced of [false, true]) {
+  for (const fps of [15, 30, 60, 144]) {
+    const w = makeWearer(), dt = 1 / fps
+    assert.equal(chestSag(w, 0, reduced), null)
+    let time = 0, last = chestSag(w, time, reduced)
+    while (time < 5) {
+      time += dt
+      if (maul(w, 1, dt)) break
+      last = chestSag(w, time, reduced)
+    }
+    const start = chestSag(w, time, reduced)
+    if (!last || !start) throw new Error('Lost chest sag at the start of the fall')
+    assert.equal(w.fallen, 0)
+    const scale = reduced ? 0.16 : 1
+    assert.equal(start.drop, 0.13 * scale)
+    assert.ok(start.drop >= last.drop && start.drop - last.drop < 0.003 * scale)
+    for (const key of ['pitch', 'yaw', 'roll'] as const) {
+      assert.ok(Math.abs(start[key] - last[key]) < 0.25 * dt * scale)
+    }
+    const height = 1.46 - start.drop
+    const at = (t: number) => height + (FLOOR.lens - height) * collapse(t, reduced).drop
+    assert.ok(at(dt) < height)
+    assert.ok(Math.abs(at(reduced ? 1.2 : DOWN.ground) - FLOOR.lens) < 1e-9)
+    // No second sag on top of the captured pose or on the way back up.
+    for (const t of [dt, DOWN.ground, DOWN.wake, DOWN.up]) {
+      w.fallen = t
+      assert.equal(chestSag(w, time + t, reduced), null)
+    }
   }
 }
 

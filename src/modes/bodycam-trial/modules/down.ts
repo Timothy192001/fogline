@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { DOWN, FLOOR, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from '../down.ts'
+import { DOWN, FLOOR, WEARER, chestSag, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from '../down.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 const radio = (text: string) => window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text } }))
@@ -13,7 +13,7 @@ export function registerBodycamModule(api: BodycamAPI): void {
   const lying = new THREE.Vector3(), floor = new THREE.Quaternion()
   const tilt = new THREE.Euler(0, 0, 0, 'YXZ'), extra = new THREE.Quaternion()
   const fallHands = createFallHands(camera)
-  const calm = reducedMotion ? 0.16 : 1
+  const start = new THREE.Vector3(), startRotation = new THREE.Quaternion()
   const blank = document.createElement('div')
   blank.setAttribute('aria-hidden', 'true')
   blank.style.cssText = 'position:absolute;inset:0;background:#000;pointer-events:none'
@@ -61,7 +61,8 @@ export function registerBodycamModule(api: BodycamAPI): void {
     onInit() { api.ui.prepend(blank) }, // under the captions, which carry on in the dark
     onUpdate(dt) {
       const hands = wearer.fallen === null ? touching() : []
-      if (maul(wearer, hands.length, dt)) fall(hands)
+      const falling = maul(wearer, hands.length, dt)
+      if (falling) fall(hands)
       else if (wearer.fallen !== null) {
         const from = wearer.fallen, to = wearer.fallen = from + dt
         const passed = (at: number) => from < at && to >= at
@@ -80,19 +81,28 @@ export function registerBodycamModule(api: BodycamAPI): void {
       const t = wearer.fallen
       state.dark = t !== null && dark(t, reducedMotion)
       blank.hidden = !state.dark
-      if (t === null) {
-        if (!wearer.hurt) return
-        // Legs going: the camera sinks and starts to swim.
-        const sag = wearer.hurt * calm
-        camera.position.y -= 0.13 * sag
-        camera.quaternion.multiply(extra.setFromEuler(tilt.set(
-          -0.05 * sag, 0.03 * sag * Math.sin(1.3 * state.time), 0.09 * sag * Math.sin(2.1 * state.time))))
-      } else {
+      const sag = chestSag(wearer, state.time, reducedMotion)
+      if (t === null && !sag) return
+      if (sag) {
+        camera.position.y -= sag.drop
+        camera.quaternion.multiply(extra.setFromEuler(tilt.set(sag.pitch, sag.yaw, sag.roll)))
+      }
+      if (falling) {
+        // The chest module rebuilds a standing pose every frame. Hold a
+        // fixed starting pose so later aim changes cannot reverse the roll.
+        start.copy(camera.position)
+        startRotation.copy(camera.quaternion)
+      } else if (t !== null) {
+        // Rise toward the live camera at the rescue spot.
+        if (t < DOWN.wake) {
+          camera.position.copy(start)
+          camera.quaternion.copy(startRotation)
+        }
         const { drop, turn, tug, empty } = collapse(t, reducedMotion)
         fallHands.empty = empty
-        const standing = camera.position.y
+        const height = camera.position.y
         camera.position.lerp(lying, turn)
-        camera.position.y = standing + (lying.y - standing) * drop + 0.02 * tug
+        camera.position.y = height + (lying.y - height) * drop + 0.02 * tug
         camera.quaternion.slerp(floor, turn)
           .multiply(extra.setFromEuler(tilt.set(0.035 * tug, -0.05 * tug, 0.06 * tug)))
       }
