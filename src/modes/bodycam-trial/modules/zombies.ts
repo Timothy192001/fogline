@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
+import { RiseRig } from '../riseRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
@@ -74,6 +75,8 @@ class Actor {
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
+  /** Gets it back up, if it was not finished. */
+  readonly riser: RiseRig
 
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
     private readonly lens: THREE.Vector3) {
@@ -81,6 +84,7 @@ class Actor {
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
     this.charge = new Charge(mind.pace)
+    this.riser = new RiseRig(this.body, mind)
     character.root.visible = false
     const { detail } = character
     this.soles = detail[detail.level].map(mesh => ({ mesh, samples: soleSamples(mesh.geometry.attributes.position) }))
@@ -105,6 +109,7 @@ class Actor {
     this.ragdoll.reset()
     this.flinch = this.grab = 0
     this.stand()
+    this.riser.clear()
     this.entry.alive = this.character.root.visible = true
   }
 
@@ -126,9 +131,11 @@ class Actor {
   }
 
   hit(part: Part, at: THREE.Vector3, way: THREE.Vector3) {
+    if (this.riser.waiting) return this.riser.finish()
     const flat = Math.hypot(way.x, way.z) || 1
     const dx = way.x / flat, dz = way.z / flat
     if (strike(this.mind, part, dx, dz)) {
+      this.riser.kill(part)
       this.entry.alive = false
       // Drop from the running pose with its momentum. A head shot folds, a body shot throws.
       const force = part === 'head' ? 1.1 : 1.9
@@ -235,6 +242,15 @@ class Actor {
     }
     if (mind.mode === 'dead') {
       this.fall(dt)
+      if (this.ragdoll.running || !this.riser.rise(this.ragdoll, viewer, others)) return
+      this.flinch = this.grab = 0
+      this.entry.alive = true
+    }
+    if (mind.mode === 'rise') {
+      this.stand()
+      this.charge.pose(this.body, false, mind.heading, Infinity, dt) // let go of the charge it died in
+      this.riser.pose(dt, this.state.player.position.y)
+      this.ragdoll.track(dt)
       return
     }
     this.stand()
@@ -326,7 +342,7 @@ export function registerBodycamModule(api: ZombieHost): void {
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
       let target: Actor | undefined, best = { distance: Infinity, part: 'torso' as Part }
       for (const actor of actors) {
-        if (!actor.entry.alive) continue
+        if (!actor.entry.alive && !actor.riser.waiting) continue
         const hit = firstHit(from.toArray() as unknown as Vec, way.toArray() as unknown as Vec, actor.capsules())
         if (hit && hit.distance < best.distance) {
           best = hit
