@@ -8,9 +8,9 @@ import {
   type ReloadCue, type Throat, type ThroatCue, type Vec,
   bodyLanding,
 } from '../foley.ts'
+import { bodyShade, makeBodyShadow } from '../bodyShadow.ts'
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
-import { bodyShade, makeBodyShadow } from '../bodyShadow.ts'
 import { BRASS } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -76,9 +76,9 @@ const vary = (n: number) => 1 - n + 2 * n * Math.random()
 export function registerBodycamModule(api: FoleyHost): void {
   const { camera, state, settings } = api
   const off = new AbortController()
+  const shadows = new WeakMap<PannerNode, ReturnType<typeof makeBodyShadow>>()
   const bank = new Map<string, AudioBuffer[]>()
   const mouths = new Map<FoleyState['zombies'][number], Mouth>()
-  const shadows = new WeakMap<PannerNode, ReturnType<typeof makeBodyShadow>>()
   let ctx: AudioContext | undefined
   let mic: ReturnType<typeof makeMic>
   let awake = false, sounding = 0
