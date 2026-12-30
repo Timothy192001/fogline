@@ -17,8 +17,9 @@ function readHall(root: THREE.Object3D): Soup {
   root.updateWorldMatrix(true, true)
   root.traverse(o => {
     const mesh = o as THREE.Mesh
-    // The shell and its joinery. Not the lampshades, which are lit from inside.
-    if (mesh.isMesh && mesh.receiveShadow) parts.push(mesh.geometry.clone().applyMatrix4(mesh.matrixWorld))
+    // The shell and its joinery. Not the lampshades, which are lit from inside,
+    // nor the doors that swing, which would leave their stains hanging in the air.
+    if (mesh.isMesh && mesh.receiveShadow && !mesh.userData.bodycamSwings) parts.push(mesh.geometry.clone().applyMatrix4(mesh.matrixWorld))
   })
   const corners = new Float32Array(parts.reduce((sum, g) => sum + (g.index?.count ?? g.attributes.position.count) * 3, 0))
   let k = 0
