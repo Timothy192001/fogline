@@ -308,6 +308,8 @@ export function registerBodycamModule(api: FoleyHost): void {
         play('bodyfall', { volume: 0.75, rate: 1.4, echo: 0.1 })
         play('rustle', { volume: 0.9, rate: 0.8, echo: 0.03 })
       }, { signal })
+      // The fresh magazine clips the lip of the well: the seating click, thin and high.
+      window.addEventListener('bodycam:fumble', () => play('mag_in', { volume: 0.4, rate: 1.4 }), { signal })
       for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
       }
