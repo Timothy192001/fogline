@@ -12,6 +12,7 @@ import { fitBelt, buildGun, caseGeometry, gunMats, GUNS, shellGeometry, type Gun
 import type { Character } from '../engine/character.ts'
 import { Body } from '../engine/body.ts'
 import { poseHands, reach, turnHand, type HandShape } from '../engine/hands.ts'
+import type { TrenchArsenal } from './trenchArsenal/index.ts'
 
 const ease = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
 /** 0..1 over [a, b] of t, eased. */
@@ -525,6 +526,8 @@ export class ViewModel {
   stride = 0
   private v = new THREE.Vector3()
   private v2 = new THREE.Vector3()
+  /** The shared realistic gun look (trenchArsenal/), null while it loads or if it failed: the stock look. */
+  private arsenal: TrenchArsenal | null = null
 
   /** Use the player's own character for the arms (third.ts passes a copy once loaded). */
   useArms(c: Character): void {
@@ -586,6 +589,9 @@ export class ViewModel {
     this.flame.frustumCulled = false
     this.equip('rifle')
     gunMats()
+    import('./trenchArsenal/index.ts')
+      .then((m) => { this.arsenal = m.createTrenchArsenal({ scene: this.scene, camera: this.camera, flash: this.flash, flame: this.flame }) })
+      .catch((e) => console.warn('Shared gun look unavailable; keeping the stock trench guns', e))
   }
 
   /** A mode's own numbers for gun `id` (Massive Swarm's belt-fed heavy gun), or null for the gun as standard;
@@ -943,6 +949,7 @@ export class ViewModel {
     // muzzle position in camera space for smoke / tracer
     this.flash.getWorldPosition(this.v)
     this.ev.shot(h.def, this.v.clone())
+    this.arsenal?.shot({ def: h.def, model: h.model, heavy, ads: this.adsK, kick: this.kickMul })
     // the action: the rifle's bolt and the shotgun's pump are worked by hand after every shot
     // (Rapid Fire, Step 31: the action works itself, and quick: no hand on the bolt between shots)
     const bolt = h.def.feed === 'clip', pump = h.def.feed === 'tube'
@@ -975,6 +982,13 @@ export class ViewModel {
   }
 
   private ejectCase(kind: CaseKind, from?: THREE.Vector3, dir?: THREE.Vector3): void {
+    // the shared arsenal throws it into the world, where it lands on the floor; else the stock case
+    if (!this.arsenal?.eject(kind, this.held.model, from ?? this.held.model.ejector, dir)) this.stockCase(kind, from, dir)
+    this.ejects++
+    this.ejectKind = kind
+    if (this.ejectSound) this.ev.sound(kind === 'shell' ? 'shotshell' : 'shell', 0.5)
+  }
+  private stockCase(kind: CaseKind, from?: THREE.Vector3, dir?: THREE.Vector3): void {
     let m: THREE.Object3D
     if (kind === 'shell') {
       const g = this.caseGeo.shell
@@ -986,9 +1000,6 @@ export class ViewModel {
     this.scene.add(m)
     const v = dir ? dir.clone() : new THREE.Vector3(0.9 + Math.random() * 0.4, 1.1 + Math.random() * 0.4, 0.2)
     this.cases.push({ m, v, w: new THREE.Vector3(Math.random() * 20, Math.random() * 20, Math.random() * 20), t: 0 })
-    this.ejects++
-    this.ejectKind = kind
-    if (this.ejectSound) this.ev.sound(kind === 'shell' ? 'shotshell' : 'shell', 0.5)
   }
 
   // ---------------------------------------------------------------- per frame
@@ -1099,17 +1110,19 @@ export class ViewModel {
     // sprint: gun down and across
     pos.x -= this.sprintK * 0.05; pos.y -= this.sprintK * 0.055
     rot.y += this.sprintK * 0.6; rot.x -= this.sprintK * 0.35; rot.z += this.sprintK * 0.3
-    // recoil: kick back and muzzle up
-    pos.z += this.kz * (1 - a * 0.4)
-    pos.y += this.kp * 0.06 // the rise lifts the hands a little too
-    rot.x += this.kp
-    rot.z += this.kr
-    rot.y += this.ky
-    if (heavy) {
-      // Offset the receiver along the stock instead of vibrating the whole sight picture.
-      pos.x += this.kz * .23 * (1 - a)
-      rot.z -= this.kz * .31 * (1 - a)
-    } else if (h.def.auto) { const j = Math.min(1, this.kz * 30); pos.x += (Math.random() - 0.5) * 0.004 * j; pos.y += (Math.random() - 0.5) * 0.004 * j }
+    // recoil: kick back and muzzle up (the shared arsenal's weighted shoulder recoil once it's loaded)
+    if (!this.arsenal?.recoil(dt, pos, rot, id, heavy)) {
+      pos.z += this.kz * (1 - a * 0.4)
+      pos.y += this.kp * 0.06 // the rise lifts the hands a little too
+      rot.x += this.kp
+      rot.z += this.kr
+      rot.y += this.ky
+      if (heavy) {
+        // Offset the receiver along the stock instead of vibrating the whole sight picture.
+        pos.x += this.kz * .23 * (1 - a)
+        rot.z -= this.kz * .31 * (1 - a)
+      } else if (h.def.auto) { const j = Math.min(1, this.kz * 30); pos.x += (Math.random() - 0.5) * 0.004 * j; pos.y += (Math.random() - 0.5) * 0.004 * j }
+    }
 
     // ---- default hand places (in gun space)
     const handR = this.v2.copy(model.gripR)
@@ -1294,6 +1307,7 @@ export class ViewModel {
       c.m.rotation.x += c.w.x * dt; c.m.rotation.y += c.w.y * dt; c.m.rotation.z += c.w.z * dt
       if (c.t > 0.8) { this.scene.remove(c.m); this.cases.splice(i, 1) }
     }
+    this.arsenal?.update(dt, cam, { model, id, heavy, firstPerson: this.drawArms && !this.scoped })
   }
 
   private cue(s: number, at: number, name: string): void {
