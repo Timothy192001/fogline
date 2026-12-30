@@ -13,6 +13,7 @@ import { softClip } from '../../../engine/mix.ts'
 import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
+import { swipeNoise, swipeRate, type SwipePass } from '../swipeFoley.ts'
 import { modulePaths } from '../lifecycle.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
@@ -172,6 +173,7 @@ export function registerBodycamModule(api: AudioHost): void {
     }
     define('open', 3, seed => squelch(SR, 'open', seed))
     define('close', 3, seed => squelch(SR, 'close', seed))
+    define('swipe', 4, seed => swipeNoise(VOICE_SR, seed), VOICE_SR)
     define('jingle', 6, seed => gearJingle(SR, seed))
     define('creak', 5, seed => floorCreak(SR, seed))
     define('tone', 1, seed => roomTone(SR, 8, seed))
@@ -429,6 +431,22 @@ export function registerBodycamModule(api: AudioHost): void {
     if (!play(name, { ...o, out })) out.release?.()
   }
 
+  // Both audio modes share this cue. Keep the hand separate from the
+  // zombie's voice so it can sweep past the mic without moving the cry.
+  function swipe(event: Event) {
+    if (!ctx || !buses || !wanted || ctx.state !== 'running') return
+    const pass = (event as CustomEvent<SwipePass>).detail
+    const { from, to, seconds, volume } = pass
+    const out = place(v.set(from.x, from.y, from.z))
+    const p = out.panner, now = ctx.currentTime
+    if (p.positionX) {
+      p.positionX.setValueAtTime(from.x, now).linearRampToValueAtTime(to.x, now + seconds)
+      p.positionY.setValueAtTime(from.y, now).linearRampToValueAtTime(to.y, now + seconds)
+      p.positionZ.setValueAtTime(from.z, now).linearRampToValueAtTime(to.z, now + seconds)
+    }
+    if (!play('swipe', { out, volume, rate: swipeRate(pass), echo: 0.08 })) out.release?.()
+  }
+
   // ---- Radio --------------------------------------------------------------
 
   /** Murmured speech for one line. Lines longer than the bank's longest
@@ -593,6 +611,7 @@ export function registerBodycamModule(api: AudioHost): void {
         if (document.hidden) void ctx.suspend().catch(() => {})
         else if (wanted) void ctx.resume().catch(() => {})
       }, { signal })
+      window.addEventListener('bodycam:swipe', swipe, { signal })
       window.addEventListener('bodycam:radio', onRadio, { signal })
       watchCaptions()
       // The click that opened the trial already counts as a gesture.

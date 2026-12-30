@@ -1,3 +1,4 @@
+import { swipePass } from '../swipeFoley.ts'
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
@@ -15,7 +16,7 @@ import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
-  player: { position: THREE.Vector3 }
+  player: { position: THREE.Vector3; down: boolean }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
 }
@@ -230,9 +231,12 @@ class Actor {
   update(dt: number, viewer: Viewer, others: Zombie[]) {
     const { mind } = this
     if (mind.mode === 'waiting') return
+    const previous = mind.swipe
     if (advance(mind, viewer, others, dt)) {
       window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
     }
+    const pass = !this.state.player.down && swipePass(mind, previous, this.lens)
+    if (pass) window.dispatchEvent(new CustomEvent('bodycam:swipe', { detail: pass }))
     if (mind.mode === 'dead') {
       this.fall(dt)
       return
