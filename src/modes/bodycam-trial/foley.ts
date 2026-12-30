@@ -20,13 +20,45 @@ export function seeded(seed: number): Random {
   }
 }
 
-/** Feet that landed between two stride distances (0 and 1 alternate). The
- * camera is at the bottom of its bob 3/8 and 7/8 of the way through a cycle. */
-export function footfalls(from: number, to: number): number[] {
+// The chest bottoms out at 3/8 and 7/8 of a cycle. Keep the distance
+// past each landing so the sound stays on the same tile at low frame rates.
+function crossings(from: number, to: number) {
   const half = FOLEY.strideLength / 2, first = 0.75
-  const landed: number[] = []
-  for (let n = Math.floor(from / half - first) + 1; n <= to / half - first; n++) landed.push(((n % 2) + 2) % 2)
+  const landed = []
+  for (let n = Math.floor(from / half - first) + 1; n <= to / half - first; n++) {
+    landed.push({ foot: ((n % 2) + 2) % 2, past: to - (n + first) * half })
+  }
   return landed
+}
+
+export function footfalls(from: number, to: number): number[] {
+  return crossings(from, to).map(({ foot }) => foot)
+}
+
+interface Walker {
+  position: Point
+  velocity: { x: number; z: number }
+  yaw: number
+  stride: number
+}
+
+/** The boot plants half a step ahead along the direction of travel.
+ * The camera sways right at the first landing, left at the second. */
+export function bootLandings(from: number, player: Walker) {
+  const steps = crossings(from, player.stride)
+  if (!steps.length) return []
+  const { position, velocity, yaw } = player
+  const speed = Math.hypot(velocity.x, velocity.z)
+  return steps.map(({ foot, past }) => {
+    const side = foot ? -0.12 : 0.12
+    const reach = speed ? (FOLEY.strideLength / 4 - past) / speed : 0
+    const at: Vec = [
+      position.x + side * Math.cos(yaw) + velocity.x * reach,
+      position.y + 0.02,
+      position.z - side * Math.sin(yaw) + velocity.z * reach,
+    ]
+    return { foot, at }
+  })
 }
 
 export type ReloadCue = 'reach' | 'release' | 'clatter' | 'seat' | 'slide'

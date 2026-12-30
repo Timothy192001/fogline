@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import {
-  FOLEY, bodyLanding, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle, seeded,
+  FOLEY, bodyLanding, bootLandings, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle, seeded,
 } from './foley.ts'
 
-// Feet land at the bottom of the camera's bob, left then right.
+// Feet land at the bottom of the camera's bob, right then left.
 const { strideLength } = FOLEY
 assert.deepEqual(footfalls(0, strideLength * 0.374), [])
 assert.deepEqual(footfalls(0, strideLength * 0.376), [0])
@@ -15,6 +15,34 @@ for (const frame of [0.011, 0.26, 2.3]) {
   for (let s = 0; s < 40; s += frame) heard.push(...footfalls(s, Math.min(40, s + frame)))
   assert.deepEqual(heard, footfalls(0, 40))
   assert.ok(heard.every((foot, i) => foot === i % 2))
+}
+
+// A slow frame may carry the wearer past a landing. Listen on the
+// original tile at any speed, even when backing up or crossing the hall.
+for (const [vx, vz, yaw] of [[0, -1.85, 0], [0, 3.6, 0], [1.85, 0, 0], [-3.6, 0, Math.PI / 2]]) {
+  const speed = Math.hypot(vx, vz)
+  for (const dt of [1 / 120, 1 / 30, 0.075]) {
+    const position = { x: 0, y: 1.5, z: 0 }
+    const player = { position, velocity: { x: vx, z: vz }, yaw, stride: 0 }
+    let count = 0
+    while (player.stride < 2 * strideLength) {
+      const from = player.stride
+      player.stride += dt * speed
+      position.x += dt * vx
+      position.z += dt * vz
+      for (const { foot, at } of bootLandings(from, player)) {
+        assert.equal(foot, count % 2)
+        const side = foot ? -0.12 : 0.12
+        const travel = (0.375 + count / 2 + 0.25) * strideLength
+        assert.ok(Math.abs(at[0] - (travel * vx / speed + side * Math.cos(yaw))) < 1e-8)
+        assert.ok(Math.abs(at[2] - (travel * vz / speed - side * Math.sin(yaw))) < 1e-8)
+        assert.equal(at[1], 1.52)
+        count++
+      }
+    }
+    assert.equal(count, 4)
+    assert.deepEqual(bootLandings(player.stride, player), [])
+  }
 }
 
 // A reload plays every cue once and in order. Only a dry pistol runs its slide.

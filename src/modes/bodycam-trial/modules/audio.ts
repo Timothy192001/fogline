@@ -8,10 +8,11 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import { connectBoot } from '../bootFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
 import {
-  drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
+  bootLandings, drip, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue, type Vec,
 } from '../foley.ts'
 import { modulePaths } from '../lifecycle.ts'
 import {
@@ -23,7 +24,7 @@ import {
 // Structural subset of the trial registry, so this file builds without it.
 interface AudioState {
   time: number
-  player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
+  player: { position: THREE.Vector3; velocity: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
 }
@@ -382,7 +383,7 @@ export function registerBodycamModule(api: AudioHost): void {
     } else panner.setPosition(at.x, at.y, at.z)
   }
 
-  interface PlayOptions { volume?: number; rate?: number; echo?: number; far?: number; delay?: number; out?: Out; group?: Group }
+  interface PlayOptions { volume?: number; rate?: number; echo?: number; far?: number; delay?: number; boot?: Vec; out?: Out; group?: Group }
 
   /** `echo` goes down this corridor, `far` rolls on through the rest of the building. */
   function play(name: string, o: PlayOptions = {}): Playing | undefined {
@@ -395,7 +396,9 @@ export function registerBodycamModule(api: AudioHost): void {
     source.playbackRate.value = rate * vary(0.035)
     const gain = ctx.createGain()
     gain.gain.value = volume * vary(0.08)
-    source.connect(gain).connect(out.dry)
+    source.connect(gain)
+    const releaseBoot = o.boot && connectBoot(gain, out.dry, o.boot)
+    if (!o.boot) gain.connect(out.dry)
     const sends: GainNode[] = []
     for (const [level, to] of [[echo, out.wet], [far, out.far]] as const) {
       if (level <= 0) continue
@@ -408,6 +411,7 @@ export function registerBodycamModule(api: AudioHost): void {
     source.onended = () => {
       voices--
       gain.disconnect()
+      releaseBoot?.()
       for (const send of sends) send.disconnect()
       out.release?.()
     }
@@ -645,16 +649,15 @@ export function registerBodycamModule(api: AudioHost): void {
       setLevels()
       listen()
 
-      for (const foot of footfalls(stride, player.stride)) {
+      for (const { foot, at } of bootLandings(stride, player)) {
         const step = footstepPlayback(player.speed, foot, Math.random)
         if (full) {
-          play('boot', { volume: LEVEL.boot * step.gain, rate: step.rate, echo: 0.35, far: 0.04 })
+          play('boot', { boot: at, volume: LEVEL.boot * step.gain, rate: step.rate, echo: 0.35, far: 0.04 })
           play('cloth', { volume: LEVEL.cloth * step.cloth, echo: 0.03, delay: 0.03 })
         }
         if (step.jingle) play('jingle', { volume: LEVEL.jingle * step.jingle, echo: 0.05, delay: 0.015 + 0.02 * Math.random() })
         if (step.creak) {
-          const { x, y, z } = player.position
-          playAt(v.set(x, y, z), 'creak', { volume: LEVEL.creak * step.creak, rate: 0.9 + 0.2 * Math.random(), echo: 0.3, delay: 0.04 })
+          playAt(v.set(...at), 'creak', { volume: LEVEL.creak * step.creak, rate: 0.9 + 0.2 * Math.random(), echo: 0.3, delay: 0.04 })
         }
       }
       stride = player.stride
