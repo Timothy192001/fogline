@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CONVERGENCE_RANGE, REST_AIM, closeBeamAim, viewedDepth } from '../closeBeam.ts'
+import { CONVERGENCE_RANGE, REST_AIM, closeBeamAim, makeBeamFocus, viewedDepth } from '../closeBeam.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 const sampleInterval = 1 / 20
@@ -40,6 +40,7 @@ function corridorProbe() {
 
 export function registerBodycamModule({ scene, register }: BodycamAPI) {
   const probe = corridorProbe()
+  const focus = makeBeamFocus()
   const mount = new THREE.Vector3()
   const rest = new THREE.Vector3()
   const near = new THREE.Vector3()
@@ -58,7 +59,7 @@ export function registerBodycamModule({ scene, register }: BodycamAPI) {
 
       const depth = probe(hall, camera, time)
       mount.copy(beam.position).applyMatrix4(camera.matrixWorldInverse)
-      const aim = closeBeamAim(mount, depth)
+      const aim = focus(closeBeamAim(mount, depth), time)
       if (!aim) return
 
       // Lighting rewrites the unit target each frame from its own lag
