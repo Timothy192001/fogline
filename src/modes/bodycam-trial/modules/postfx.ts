@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
+import { LENS_EDGE, edgeShader, edgeTaps } from '../lensEdge.ts'
 import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
@@ -95,7 +96,8 @@ const blurShader = /* glsl */ `
   }
 `
 
-const finishShader = /* glsl */ `
+const finishShader = (taps: number) => /* glsl */ `
+  ${edgeShader(taps)}
   varying vec2 vUv;
   uniform sampler2D tScene, tGlow;
   uniform vec2 size;
@@ -121,10 +123,8 @@ const finishShader = /* glsl */ `
     float radius = min(1.0, length(p) * 0.70710678);
     vec2 ray = p * size;
     vec2 direction = ray / max(length(ray), 0.0001);
-    vec2 offset = direction * (size.y * aberration * pow(radius, aberrationPower)) / size;
-    vec3 c = vec3(texture2D(tScene, vUv - offset).r,
-                  texture2D(tScene, vUv).g,
-                  texture2D(tScene, vUv + offset).b);
+    float fringe = size.y * aberration * pow(radius, aberrationPower);
+    vec3 c = throughLens(tScene, vUv, direction, radius, fringe, size);
     c += texture2D(tGlow, vUv).rgb * bloom;
 
     // The scene target is linear. Apply optical losses *before* the sensor
@@ -205,7 +205,8 @@ export class BodycamPostFX {
     this.blur = material(blurShader, {
       tLight: { value: this.lights.texture }, axis: { value: new THREE.Vector2() },
     })
-    this.finish = material(finishShader, {
+    this.finish = material(finishShader(edgeTaps(quality)), {
+      lensEdge: { value: new THREE.Vector4() },
       tScene, tGlow: { value: this.glow.texture }, size: { value: this.size },
       vignetteStart: { value: 0 }, vignetteStrength: { value: 0 },
       aberration: { value: 0 }, aberrationPower: { value: 0 },
@@ -302,6 +303,7 @@ export class BodycamPostFX {
       u.vignetteStrength.value = c.vignetteStrength
       u.aberration.value = c.aberration
       u.aberrationPower.value = c.aberrationPower
+      u.lensEdge.value.set(LENS_EDGE.start, LENS_EDGE.full, LENS_EDGE.blur, LENS_EDGE.across)
       u.black.value.fromArray(c.black)
       u.midGain.value.fromArray(c.midGain)
       u.exposure.value = c.exposure * r.toneMappingExposure
