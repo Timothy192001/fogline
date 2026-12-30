@@ -3,6 +3,7 @@
 // Seconds, metres, Hz. Every maker takes a seed so variants are repeatable.
 import { groupLevel, type MixVolumes } from '../../engine/mix.ts'
 import { seeded } from './foley.ts'
+import { WEAPON } from './weaponAnim.ts'
 
 export type Random = () => number
 export { seeded }
@@ -197,10 +198,26 @@ export function floorCreak(sr: number, seed: number): Float32Array {
 // ---------------------------------------------------------------------------
 // The pistol
 
+/** Mix into a private copy of the report at bank creation. The stop catches
+ * the slide partway through its return (see slideCycle). Its small steel
+ * click is followed by a short spring buzz in the gap before the echo. */
+export function addSlideStop(report: Float32Array, sr: number, seed: number) {
+  const at = Math.round(sr * (WEAPON.slideBack + WEAPON.slideHome / 2))
+  const stop = seconds(sr, 0.076), random = seeded(seed)
+  burst(stop, sr, random, { at: 0, length: 0.012, decay: 0.002, low: 1300, high: 7500, gain: 0.8 })
+  ring(stop, sr, 0, [[1160, 0.005, 0.56], [3280, 0.009, 0.47], [5240, 0.004, 0.32]], random)
+  ring(stop, sr, 0.004, [[2130, 0.014, 0.21], [2210, 0.012, 0.14]], random)
+  normalize(stop, 0.2)
+  for (let i = 0; i < stop.length && at + i < report.length; i++) {
+    // Use the available headroom without changing the initial crack or tail.
+    report[at + i] += stop[i] * (1 - Math.abs(report[at + i]))
+  }
+}
+
 /** A 9 mm report as a chest microphone hears it a foot from the muzzle: a
  * hard crack, a short bright body, the low push of the blast, then the slide
  * cycling. The echo comes from the hall, not from this buffer. */
-export function pistolReport(sr: number, seed: number): Float32Array {
+export function pistolReport(sr: number, seed: number, locked = false): Float32Array {
   const random = seeded(seed), d = seconds(sr, 0.62)
   // N-wave: up, then a deeper down, a third of a millisecond each.
   const edge = Math.max(2, Math.round(sr * 0.00032))
@@ -209,8 +226,13 @@ export function pistolReport(sr: number, seed: number): Float32Array {
   burst(d, sr, random, { at: 0, length: 0.2, decay: 0.028, low: 180, high: 2600, gain: 1.7, attack: 0.0002 })
   burst(d, sr, random, { at: 0.001, length: 0.5, decay: 0.11, low: 300, high: 1400, gain: 0.18, attack: 0.004 })
   thump(d, sr, 0, 160 + 30 * random(), 44, 0.07, 1.4)
-  // The slide slamming back, then home.
+  // The slide always travels back. Only a loaded pistol runs home.
   ring(d, sr, 0.024 + 0.006 * random(), [[2300, 0.006, 0.18], [3700, 0.005, 0.14], [5900, 0.003, 0.1]], random)
+  if (locked) {
+    normalize(d, 0.98)
+    addSlideStop(d, sr, seed)
+    return d
+  }
   ring(d, sr, 0.058 + 0.008 * random(), [[1900, 0.008, 0.22], [3100, 0.006, 0.16], [4700, 0.004, 0.1]], random)
   return normalize(d, 0.98)
 }

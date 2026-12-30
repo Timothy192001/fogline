@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  CORRIDOR, DISTANT, FAR_WING, SPEED_OF_SOUND, VOWELS, aimedAt, bodyFall, bounceTimes, distantDelay, distantSpot,
+  CORRIDOR, DISTANT, FAR_WING, SPEED_OF_SOUND, VOWELS, addSlideStop, aimedAt, bodyFall, bounceTimes, distantDelay, distantSpot,
   fleshHit, floorCreak, footstepPlayback, gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport,
   radioSchedule, reflections, reloadSound, roomTone, seeded, shellCasing, squelch, syllables, synthVoice, voiceParams,
   zombieFoot, type ReloadSound, type VoiceKind,
@@ -59,6 +59,33 @@ assert.deepEqual(mixLevels({ ...sliders, masterVolume: 3, sfxVolume: Number.NaN 
   const first = shot.findIndex(x => Math.abs(x) > 0.5)
   assert.ok(first >= 0 && first < SR * 0.001, `crack at ${first}`)
   assert.ok(energy(shot, 0, SR * 0.1) > 0.9 * energy(shot), 'dry report, the hall adds the tail')
+}
+
+// The stop catches at 35 ms, leaving the muzzle crack and the room tail
+// alone. A locked slide must not also slam forward at 58–66 ms.
+for (const sr of [24000, 44100, 48000]) {
+  const regular = pistolReport(sr, 31)
+  const locked = pistolReport(sr, 31, true)
+  const ms = (t: number) => Math.round(t * sr / 1000)
+  sane(locked, 0.98, 'last round')
+  assert.deepEqual(locked.subarray(0, ms(35)), regular.subarray(0, ms(35)))
+  assert.deepEqual(locked.subarray(ms(130)), regular.subarray(ms(130)))
+  const click = new Float32Array(ms(150))
+  addSlideStop(click, sr, 31)
+  sane(click, 0.2, 'slide stop')
+  assert.equal(energy(click, 0, ms(35)), 0)
+  assert.ok(energy(click, ms(35), ms(50)) > 0.9 * energy(click))
+  assert.equal(energy(click, ms(112)), 0)
+
+  const both = regular.slice()
+  addSlideStop(both, sr, 31)
+  assert.deepEqual(locked.subarray(0, ms(58)), both.subarray(0, ms(58)))
+  assert.ok(locked.subarray(ms(58), ms(75)).some((v, i) => Math.abs(v - both[i + ms(58)]) > 0.01))
+
+  // A recording at full scale has no headroom. Mixing must not clip it.
+  const loud = new Float32Array(ms(150)).fill(1)
+  addSlideStop(loud, sr, 48)
+  assert.ok(loud.every(v => v === 1))
 }
 
 // --- A dropped magazine bounces lower and sooner each time.
