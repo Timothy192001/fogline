@@ -6,6 +6,7 @@ import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
+import { limpAt, shambleRate } from '../limp.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
@@ -67,6 +68,8 @@ class Actor {
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
   private spun = 0
+  /** Radians to its left since the last frame. */
+  private turned = 0
   /** How far it is into a grab, 0 to 1. */
   private grab = 0
   private twitch = 0
@@ -111,7 +114,22 @@ class Actor {
   private stand() {
     const { mind, character: { root } } = this
     root.position.set(mind.x, this.state.player.position.y, mind.z)
+    const turned = mind.heading - root.rotation.y
+    this.turned = Math.atan2(Math.sin(turned), Math.cos(turned))
     root.rotation.y = mind.heading
+  }
+
+  /** The feet follow the floor, and the limp follows the feet. */
+  private shamble(dt: number) {
+    const { body, mind } = this, clip = 'Zombie_Walk_Fwd_Loop', walk = body.action(clip)
+    const phase = walk ? walk.time / walk.getClip().duration : 0
+    const rate = shambleRate(mind.speed, phase, dt > 0 ? this.turned / dt : 0)
+    // Until play() has started the clip, its clock says nothing.
+    if (walk && body.current === clip) {
+      walk.timeScale = rate // Body would ease into it and let the shoes slip
+      mind.limp = limpAt(phase)
+    }
+    body.play(clip, 0.22, rate)
   }
 
   capsules(): Capsule[] {
@@ -148,7 +166,7 @@ class Actor {
     // It rears up out of its hunch. Every zombie clip stoops below a chest camera's
     // sight at this range. The arms are grapple()'s.
     else if (mind.mode === 'claw') body.play('Idle_Loop', 0.22, 1.6)
-    else if (mind.mode === 'shamble') body.play('Zombie_Walk_Fwd_Loop', 0.22, Math.max(0.25, mind.speed * 1.05))
+    else if (mind.mode === 'shamble') this.shamble(dt)
     else body.play('Zombie_Idle_Loop', mind.mode === 'stagger' ? 0.08 : 0.25, mind.mode === 'lurk' ? 0.5 : 1.3)
     body.update(dt)
 
@@ -173,7 +191,7 @@ class Actor {
     this.twitch += (this.twitchTo - this.twitch) * (1 - Math.exp(-30 * dt))
     axis.set(Math.sin(mind.heading), 0, Math.cos(mind.heading))
     // Each one carries itself crooked, and sways over the bad leg.
-    body.twist('spine_02', axis, this.crook + (mind.mode === 'shamble' ? 0.09 * Math.sin(mind.limp) : 0))
+    body.twist('spine_02', axis, this.crook - (mind.mode === 'shamble' ? 0.09 * Math.sin(mind.limp) : 0))
     body.twist('neck_01', axis, this.twitch - this.crook)
     if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
     this.stumble.update(body, mind, this.state.zombies, this.state.player.position.y, dt)
