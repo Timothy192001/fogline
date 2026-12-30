@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { dazzle, framing, lensDirt, settle } from '../glare.ts'
+import { dazzle, framing, lensDirt, muzzleScatter, settle } from '../glare.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface GlareState { lights: THREE.Light[] }
@@ -89,6 +89,7 @@ function makeVeil() {
   const uniforms = {
     dirt: { value: dirt }, at: { value: new THREE.Vector2() }, aspect: { value: 0 },
     level: { value: 0 }, tint: { value: new THREE.Color() },
+    flashAt: { value: new THREE.Vector2() }, flashTint: { value: new THREE.Color(0) },
   }
   const material = new THREE.ShaderMaterial({
     name: 'LensGlare', uniforms,
@@ -103,9 +104,9 @@ function makeVeil() {
     fragmentShader: /* glsl */ `
       varying vec2 ndc;
       uniform sampler2D dirt;
-      uniform vec2 at;
+      uniform vec2 at, flashAt;
       uniform float aspect, level;
-      uniform vec3 tint;
+      uniform vec3 tint, flashTint;
 
       // A reflection between two elements: a dim disc, brighter at its rim.
       float ghost(vec2 p, vec2 centre, float size) {
@@ -113,9 +114,8 @@ function makeVeil() {
         return (1.0 - smoothstep(0.86, 1.0, r)) * (0.45 + 0.55 * r * r);
       }
 
-      void main() {
-        // Half picture heights, so everything stays round at any aspect.
-        vec2 p = ndc * vec2(aspect, 1.0), source = at * vec2(aspect, 1.0);
+      vec3 torch(vec2 p, float marks) {
+        vec2 source = at * vec2(aspect, 1.0);
         vec2 d = p - source;
         float r2 = dot(d, d), r = sqrt(r2);
 
@@ -135,20 +135,31 @@ function makeVeil() {
         vec2 s = mat2(0.921, -0.389, 0.389, 0.921) * d;
         float streak = 0.15 * exp(-abs(s.x) * 2.6) * exp(-s.y * s.y / (0.0007 + 0.004 * abs(s.x)));
 
-        // Grease and dust are invisible until light rakes across them.
-        vec2 g = p * 0.28;
-        vec2 wiped = mat2(0.921, -0.389, 0.389, 0.921) * g;
-        float smear = smoothstep(0.42, 0.85, texture2D(dirt, wiped * vec2(3.0, 0.5)).r)
-          * smoothstep(0.35, 0.75, texture2D(dirt, g * 0.6 + 0.3).g);
-        float dust = texture2D(dirt, g + 0.17).a;
-        float grime = (0.06 * smear + 0.075 * dust) / (r2 * 1.3 + 0.22);
-
+        float grime = marks / (r2 * 1.3 + 0.22);
         vec3 c = tint * (core + halo + veil + rays + streak + grime);
         // Coated glass sends green and amber images through the optical centre.
         c += vec3(0.20, 0.46, 0.27) * 0.032 * ghost(p, -0.42 * source, 0.13);
         c += vec3(0.50, 0.33, 0.16) * 0.018 * ghost(p, -0.95 * source, 0.27);
         c += vec3(0.24, 0.34, 0.50) * 0.036 * ghost(p, 0.38 * source, 0.055);
-        gl_FragColor = vec4(c * level, 1.0);
+        return c * level;
+      }
+
+      void main() {
+        // Each light rakes across the same marks, fixed to the glass.
+        // Half picture heights keep dust round in portrait and landscape.
+        vec2 p = ndc * vec2(aspect, 1.0);
+        vec2 g = p * 0.28;
+        vec2 wiped = mat2(0.921, -0.389, 0.389, 0.921) * g;
+        float smear = smoothstep(0.42, 0.85, texture2D(dirt, wiped * vec2(3.0, 0.5)).r)
+          * smoothstep(0.35, 0.75, texture2D(dirt, g * 0.6 + 0.3).g);
+        float dust = texture2D(dirt, g + 0.17).a;
+        float marks = 0.06 * smear + 0.075 * dust;
+
+        // The pistol already draws the flame. Scatter only on dirty glass.
+        vec2 d = p - flashAt * vec2(aspect, 1.0);
+        vec3 c = flashTint * (2.0 * marks / (1.0 + 3.0 * dot(d, d)));
+        if (level > 0.0) c += torch(p, marks);
+        gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -238,7 +249,21 @@ export function registerBodycamModule(api: GlareHost): void {
       if (level < 0.002) level = 0
       veil.uniforms.level.value = level * (reducedMotion ? 0.5 : 1)
       veil.uniforms.aspect.value = camera.aspect
-      veil.mesh.visible = first || level > 0
+      // The local flash is over before a GPU visibility query can return.
+      // Keep it independent of the partner's sightline and flare history.
+      const flash = lights.find(l => l.name === 'Muzzle flash')
+      const { flashAt, flashTint } = veil.uniforms
+      flashTint.value.setScalar(0)
+      let scatter = 0
+      if (flash?.visible && flash.intensity > 0) {
+        flash.getWorldPosition(at).project(camera)
+        scatter = muzzleScatter(flash.intensity, at, reducedMotion)
+        if (scatter > 0) {
+          flashAt.value.set(at.x, at.y)
+          flashTint.value.copy(flash.color).multiplyScalar(scatter)
+        }
+      }
+      veil.mesh.visible = first || level > 0 || scatter > 0
       sight.probe.visible = first || framed
     },
     dispose() {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { GLARE, dazzle, framing, lensDirt, settle } from './glare.ts'
+import { GLARE, dazzle, framing, lensDirt, muzzleScatter, settle } from './glare.ts'
+import { FLASHLIGHT, MuzzlePulse } from './lighting.ts'
 
 // The partner's torch, at the ranges the hall allows.
 const torch = (distance: number, off: number) => dazzle(42, distance, off, 0.31)
@@ -21,6 +22,29 @@ assert.equal(dazzle(0, 2, 0, 0.31), 0)
 assert.equal(framing(0.9, -1), 1)
 assert.ok(framing(-1.2, 0) > 0 && framing(-1.2, 0) < 1)
 assert.equal(framing(0, 1 + GLARE.beyond), 0)
+
+// The glass catches exactly the hall's flash, even if a slow frame
+// outlasts the pulse. No torch decay or buildup between shots.
+const muzzle = { x: 0.08, y: -0.38, z: 0.89 }
+const peak = FLASHLIGHT.muzzleIntensity
+for (const dt of [1 / 144, 1 / 60, 1 / 30, 0.075]) {
+  const pulse = new MuzzlePulse()
+  for (let shot = 0; shot < 3; shot++) {
+    pulse.fire()
+    for (let t = 0; t < 0.15; t += dt) {
+      const light = pulse.advance(dt)
+      const glint = muzzleScatter(light, muzzle, false)
+      if (!t) assert.equal(glint, 1)
+      assert.equal(glint, light / peak)
+      assert.equal(muzzleScatter(light, muzzle, true), 0)
+    }
+    assert.equal(muzzleScatter(pulse.advance(dt), muzzle, false), 0)
+  }
+}
+assert.equal(muzzleScatter(peak * 2, muzzle, false), 1)
+assert.equal(muzzleScatter(peak, { ...muzzle, x: -1.2 }, false), framing(-1.2, muzzle.y))
+assert.equal(muzzleScatter(peak, { ...muzzle, y: 1.5 }, false), 0)
+for (const z of [-1.1, 1.1, Infinity, NaN]) assert.equal(muzzleScatter(peak, { ...muzzle, z }, false), 0)
 
 // The same swell at 30 and 120 Hz. Slower with reduced motion.
 const after = (hz: number, reduced = false) => {
