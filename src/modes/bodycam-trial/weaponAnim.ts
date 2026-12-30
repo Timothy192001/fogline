@@ -99,6 +99,8 @@ export const STANCES = {
   extend: { ndcX: 0.03, ndcY: -0.3, depth: 1.14, pitch: 0.02, yaw: 0.025, roll: 0.11 },
   /** Low ready while running: muzzle dropped, gun tucked toward the chest. */
   lowered: { ndcX: -0.06, ndcY: -0.95, depth: 0.9, pitch: -0.5, yaw: 0.3, roll: 0.42 },
+  /** Bring the locked slide across the lower frame, slide stop facing the wearer. */
+  check: { ndcX: 0.09, ndcY: -0.34, depth: 0.97, pitch: 0.085, yaw: 0.52, roll: -0.46 },
   /** Turned up and toward the support hand so the magwell meets the fresh magazine. */
   reload: { ndcX: -0.04, ndcY: -0.42, depth: 0.85, pitch: 0.34, yaw: -0.22, roll: -0.5 },
 } as const satisfies Record<string, Stance>
@@ -581,6 +583,7 @@ export class WeaponAnimator {
   private sinceShot = -1
   private shots = -1
   private extendTimer = 0
+  private check = 0
   private w = { extend: 0, lowered: 0, move: 0 }
   private reload: { empty: boolean; u: number; loaded: boolean } | null = null
   private lastU = 0
@@ -653,7 +656,16 @@ export class WeaponAnimator {
     const { a, b, c } = this.tmp
     const gun = stancePose(STANCES.ready, input.fov, input.aspect, f.gun)
     mixPose(gun, gun, stancePose(STANCES.extend, input.fov, input.aspect, a), easeOutCubic(w.extend))
-    mixPose(gun, gun, stancePose(STANCES.lowered, input.fov, input.aspect, a), smooth(0, 1, w.lowered))
+    const lowered = smooth(0, 1, w.lowered)
+    mixPose(gun, gun, stancePose(STANCES.lowered, input.fov, input.aspect, a), lowered)
+    // Glance at the open slide once, after the kick. If a reload interrupts,
+    // blend from the actual wrist angle until the exchange takes over.
+    if (!R0) {
+      this.check = wpn.ammo === 0 && !input.reducedMotion
+        ? smooth(0.14, 0.35, this.sinceShot) * (1 - smooth(0.54, 0.86, this.sinceShot)) * (1 - lowered)
+        : 0
+    } else if (R0.u >= RELOAD.tiltIn[1]) this.check = 0
+    if (this.check > 0) mixPose(gun, gun, stancePose(STANCES.check, input.fov, input.aspect, a), this.check)
     if (rf) {
       mixPose(gun, gun, stancePose(STANCES.reload, input.fov, input.aspect, a), rf.stance)
       addPose(gun, rf.gun)
