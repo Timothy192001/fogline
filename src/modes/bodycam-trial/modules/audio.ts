@@ -8,9 +8,9 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
-import { RECORD, recordCue, recordTone, startRecorder } from '../recordTone.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
+import { RECORD, recordCue, recordTone, startRecorder } from '../recordTone.ts'
 import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
@@ -23,8 +23,8 @@ import {
 
 // Structural subset of the trial registry, so this file builds without it.
 interface AudioState {
-  dark?: boolean
   time: number
+  dark?: boolean
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
