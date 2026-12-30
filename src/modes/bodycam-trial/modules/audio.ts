@@ -14,6 +14,7 @@ import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
 import { modulePaths } from '../lifecycle.ts'
+import { recordCue, recordTone, startRecorder } from '../recordTone.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
   gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
@@ -26,6 +27,7 @@ interface AudioState {
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
+  dark?: boolean
 }
 
 interface AudioHost {
@@ -75,7 +77,7 @@ const LEVEL = {
   shot: 2.6, shotEcho: 0.75, farShot: 0.55, blast: 0.5,
   boot: 1, cloth: 1, jingle: 1, creak: 1,
   tone: 0.11, toneLayered: 0.06, distant: 0.9, settle: 0.35,
-  squelch: 0.7, murmur: 0.22, hiss: 0.05, radioRoom: 0.12,
+  beep: 0.1, squelch: 0.7, murmur: 0.22, hiss: 0.05, radioRoom: 0.12,
 }
 
 /** Synthesized cue for each zombie sound the foley logic hears. */
@@ -104,6 +106,7 @@ export function registerBodycamModule(api: AudioHost): void {
   const bank = new Map<string, AudioBuffer[]>()
   const jobs: (() => void)[] = []
   const mouths = new Map<AudioState['zombies'][number], Mouth>()
+  const recorder = startRecorder()
   const heard = new Map<string, number>() // radio lines already keyed up, by text
   let ctx: AudioContext | undefined
   let buses: Record<Group, Bus> | undefined
@@ -154,6 +157,7 @@ export function registerBodycamModule(api: AudioHost): void {
   /** Soonest needed first: a shot can come with the first click. */
   function prepare() {
     define('report', 3, seed => pistolReport(SR, seed))
+    define('beep', 1, () => recordTone(SR))
     // Impulse responses at the rate the context is asked for (see wake).
     for (const [name, shape, seed] of [['hall', CORRIDOR, 23], ['far', FAR_WING, 41]] as const) {
       total++
@@ -639,11 +643,13 @@ export function registerBodycamModule(api: AudioHost): void {
       dry = weapon.ammo === 0
       reload = 0
     },
-    onUpdate(dt, { player, weapon, zombies: list }) {
+    onUpdate(dt, { player, weapon, zombies: list, dark }) {
       if (!ctx) return
       if (!ambienceStarted) ambience()
       setLevels()
       listen()
+      // The camera is in the same housing as the microphone, so there is hardly any room in it.
+      if (recordCue(recorder, dt, dark ?? false, ctx.state === 'running' && bank.has('beep'))) play('beep', { volume: LEVEL.beep, echo: 0.06 })
 
       for (const foot of footfalls(stride, player.stride)) {
         const step = footstepPlayback(player.speed, foot, Math.random)
