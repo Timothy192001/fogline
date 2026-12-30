@@ -1,6 +1,8 @@
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
+import { pouncer } from '../pounce.ts'
+import { Pounce } from '../pounceRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
@@ -15,7 +17,7 @@ import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
-  player: { position: THREE.Vector3 }
+  player: { position: THREE.Vector3; down?: boolean }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
 }
@@ -71,6 +73,7 @@ class Actor {
   private grab = 0
   private twitch = 0
   private readonly stumble = new StumbleRig()
+  private readonly pounce = new Pounce()
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
@@ -103,6 +106,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
+    this.pounce.reset(this.body)
     this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
@@ -142,7 +146,7 @@ class Actor {
     this.spun = THREE.MathUtils.clamp(((at.x - x) * dz - (at.z - z) * dx) * 9, -1, 1)
   }
 
-  private animate(dt: number) {
+  private animate(dt: number, pouncing: boolean) {
     const { body, mind } = this
     if (mind.mode === 'sprint') body.play('Sprint_Loop', 0.16, 0.35 + mind.speed * 0.19)
     // It rears up out of its hunch. Every zombie clip stoops below a chest camera's
@@ -185,6 +189,7 @@ class Actor {
       body.twist('neck_01', up, 0.6 * mind.turnLead)
     }
 
+    this.pounce.pose(body, pouncing, mind.heading, this.state.player.position.y, dt)
     this.grapple(dt)
 
     if (this.flinch > 0) {
@@ -227,7 +232,7 @@ class Actor {
     }
   }
 
-  update(dt: number, viewer: Viewer, others: Zombie[]) {
+  update(dt: number, viewer: Viewer, others: Zombie[], pouncing: boolean) {
     const { mind } = this
     if (mind.mode === 'waiting') return
     if (advance(mind, viewer, others, dt)) {
@@ -238,7 +243,7 @@ class Actor {
       return
     }
     this.stand()
-    this.animate(dt)
+    this.animate(dt, pouncing)
     this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
     this.ragdoll.track(dt)
   }
@@ -278,11 +283,14 @@ export function registerBodycamModule(api: ZombieHost): void {
   const bounce = new THREE.PointLight(0xf3e6d2, 0, 2, 2)
   bounce.name = 'Bounce off a close body'
   let gone = false, clock = 0
+  let over: Zombie | undefined // on its knees over a fallen player
 
   function viewer(): Viewer {
     camera.getWorldDirection(v)
     const flat = Math.hypot(v.x, v.z) || 1
-    return { x: state.player.position.x, z: state.player.position.z, fx: v.x / flat, fz: v.z / flat }
+    // Once the player is down the camera lies a step from where they stood.
+    const { x, z } = state.player.down ? lens : state.player.position
+    return { x, z, fx: v.x / flat, fz: v.z / flat }
   }
 
   function shine(dt: number, from: Viewer) {
@@ -292,8 +300,13 @@ export function registerBodycamModule(api: ZombieHost): void {
       const { distance, facing } = sighting(mind, from)
       want = Math.max(want, THREE.MathUtils.smoothstep(1.7 - distance, 0, 0.8) * THREE.MathUtils.smoothstep(facing, 0.6, 0.95))
     }
+    if (state.player.down) want *= 1.7
     bounce.intensity += (BOUNCE * want - bounce.intensity) * (1 - Math.exp(-14 * dt))
-    bounce.position.set(-0.07, -0.3, -0.27).applyMatrix4(camera.matrixWorld)
+    // On the floor it comes back off the tiles around the lens, and stronger,
+    // or a face that close would only be lit on the chin.
+    if (state.player.down) bounce.position.set(0, 0, 0.12)
+    else bounce.position.set(-0.07, -0.3, -0.27)
+    bounce.position.applyMatrix4(camera.matrixWorld)
   }
 
   async function load(id: string, index: number) {
@@ -339,6 +352,7 @@ export function registerBodycamModule(api: ZombieHost): void {
       clock += dt
       camera.getWorldPosition(lens)
       const from = viewer(), minds = actors.map(a => a.mind)
+      over = pouncer(minds, lens, !!state.player.down, over)
       for (const actor of actors) {
         const { mind } = actor
         if (mind.mode === 'waiting') mind.timer += dt
@@ -347,7 +361,7 @@ export function registerBodycamModule(api: ZombieHost): void {
         const seen = mind.mode === 'dead' && sighting(mind, from).facing > 0.1
         const spot = ready && !seen ? spawnPoint(from, random) : null
         if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
-        actor.update(dt, from, minds)
+        actor.update(dt, from, minds, mind === over)
       }
       shine(dt, from)
     },
