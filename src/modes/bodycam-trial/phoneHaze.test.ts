@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { FLASHLIGHT, layerDepth, lightingBudget } from './lighting.ts'
 import {
-  RAMP_UNIFORMS, hazeBefore, hazePolicy, hazeQuantile, patchHazeShader, planHaze, planeCover,
+  RAMP_UNIFORMS, hazeBefore, hazePolicy, hazeQuantile, patchHazeShader, planBeam, planHaze, planeCover,
   readSlices, retainedCount, slabBounds, writeSlices,
 } from './phoneHaze.ts'
 
@@ -26,7 +26,7 @@ function lightingStack(layers: number) {
   return matrices
 }
 
-// --- Policy: phones on auto/low only, desktop bypass, explicit overrides.
+// --- Reduce the layer count only on auto/low phones or by explicit override.
 assert.deepEqual(hazePolicy('auto', true), { reduce: true, why: 'phone' })
 assert.deepEqual(hazePolicy('low', true), { reduce: true, why: 'phone' })
 assert.deepEqual(hazePolicy('auto', false), { reduce: false, why: 'desktop' })
@@ -43,6 +43,29 @@ assert.equal(retainedCount(lightingBudget('auto').layers), 6)
 assert.equal(retainedCount(lightingBudget('low').layers), 4)
 assert.equal(retainedCount(3), 2)
 assert.equal(retainedCount(2), 2)
+
+// Sweep a blocker across every original plane centre. A 2 mm move used
+// to reveal an entire plane. The full stack should now reveal only the
+// short interval the blocker crossed, even on high-quality touch devices.
+for (const quality of ['low', 'auto', 'medium', 'high']) {
+  const n = lightingBudget(quality).layers
+  const slices = must(readSlices(lightingStack(n), n), 'original cone')
+  const policy = hazePolicy(quality, quality === 'high')
+  const plan = must(planBeam(slices, 1 / n, policy, true), 'full cone')
+  assert.equal(plan.depths.length, n)
+  assert.equal(plan.weight, 1 / n)
+  assert.ok(plan.soft)
+  const at = (d: number) => hazeBefore(plan.depths, plan.weight, d, plan.span)
+  close(at(0.4), 0)
+  close(at(11), 1)
+  for (const z of slices.depths) {
+    const jump = at(z + 0.001) - at(z - 0.001)
+    close(jump, Math.log((z + 0.001) / (z - 0.001)) / Math.log(22))
+    assert.ok(jump < 0.002)
+  }
+  assert.equal(planBeam(slices, 1 / n, policy, false), null, 'no matching shader')
+  assert.equal(planBeam(slices, 1 / n, hazePolicy(quality, false, '?phonehaze=0'), true), null)
+}
 
 for (const quality of ['auto', 'low']) {
   const n = lightingBudget(quality).layers, m = retainedCount(n), w = 1 / n
@@ -102,8 +125,11 @@ for (const quality of ['auto', 'low']) {
 
   // --- Sweep a surface from the near trim (0.3 m) out past distant bars
   // (23 m, the end of the wing). Compare haze in front of it per step.
-  const soft = planHaze(slices, w, m, true)
-  const hard = planHaze(slices, w, m, false)
+  const phone = hazePolicy(quality, true)
+  const soft = must(planBeam(slices, w, phone, true), 'reduced cone')
+  const hard = must(planBeam(slices, w, phone, false), 'reduced fallback')
+  assert.equal(soft.depths.length, m)
+  assert.equal(hard.depths.length, m)
   const total = w * n
   let softJump = 0, hardJump = 0, softDrift = 0, hardDrift = 0
   let previous = { soft: 0, hard: 0, original: 0 }

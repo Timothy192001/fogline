@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { hazePolicy, patchHazeShader, planHaze, readSlices, retainedCount, writeSlices } from '../phoneHaze.ts'
+import { hazePolicy, patchHazeShader, planBeam, readSlices, writeSlices, type HazePolicy } from '../phoneHaze.ts'
 
 // Structural subset of the trial registry, so this module can be imported
 // and run on its own, like the lighting module it adjusts.
@@ -40,21 +40,20 @@ function findLamp(scene: THREE.Scene) {
   return lamp instanceof THREE.SpotLight && lamp.castShadow ? lamp : null
 }
 
-/** Halve the plane stack in place, reusing its instance buffer and material.
+/** Resample the plane stack in place, reusing its instance buffer and material.
  * Returns per-frame sync and exact restore, or null if the haze was missing
  * or not the shape we expected, in which case nothing was touched. */
-function reduce(scene: THREE.Scene) {
+function resample(scene: THREE.Scene, policy: HazePolicy) {
   const found = findHaze(scene)
   if (!found) return null
   const { haze, material, weight } = found
   const slices = readSlices(haze.instanceMatrix.array, haze.count)
   if (!slices) return null
-  const count = retainedCount(haze.count)
-  if (count >= haze.count) return null
 
   const lamp = findLamp(scene)
   const patched = lamp ? patchHazeShader(material.fragmentShader) : null
-  const plan = planHaze(slices, weight.value, count, patched !== null)
+  const plan = planBeam(slices, weight.value, policy, patched !== null)
+  if (!plan) return null
   const saved: Saved = {
     matrices: new Float32Array(haze.instanceMatrix.array),
     count: haze.count,
@@ -65,7 +64,7 @@ function reduce(scene: THREE.Scene) {
 
   writeSlices(haze.instanceMatrix.array, plan)
   haze.instanceMatrix.needsUpdate = true
-  haze.count = count
+  haze.count = plan.depths.length
   // Recomputed lazily by the frustum test from the retained instances only.
   haze.boundingSphere = haze.boundingBox = null
   weight.value = plan.weight
@@ -108,9 +107,8 @@ function reduce(scene: THREE.Scene) {
 }
 
 export function registerBodycamModule(api: { register(hooks: HazeHooks): void }) {
-  let scene: THREE.Scene | undefined
-  let stack: ReturnType<typeof reduce> | undefined
-  let pending = false
+  let stack: ReturnType<typeof resample> | undefined
+  let retry: (() => ReturnType<typeof resample>) | undefined
   api.register({
     // After lighting (40) has built the haze. Before any first draw, so the
     // patched shader compiles with everything else rather than mid-play.
@@ -118,16 +116,16 @@ export function registerBodycamModule(api: { register(hooks: HazeHooks): void })
     onInit(ctx) {
       const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
       const search = typeof location === 'undefined' ? '' : location.search
-      if (!hazePolicy(ctx.settings.quality, coarse, search).reduce) return
-      scene = ctx.scene
-      stack = reduce(scene)
+      const policy = hazePolicy(ctx.settings.quality, coarse, search)
+      const install = () => resample(ctx.scene, policy)
+      stack = install()
       // A later-ordered module may still add the haze during init.
-      pending = !stack
+      if (!stack) retry = install
     },
     onBeforeRender() {
-      if (pending && scene) {
-        pending = false
-        stack = reduce(scene)
+      if (retry) {
+        stack = retry()
+        retry = undefined
       }
       if (!stack) return
       // Lighting was stopped and took its haze with it. Nothing left to drive.
@@ -141,8 +139,7 @@ export function registerBodycamModule(api: { register(hooks: HazeHooks): void })
     dispose() {
       stack?.restore()
       stack = undefined
-      scene = undefined
-      pending = false
+      retry = undefined
     },
   })
 }
