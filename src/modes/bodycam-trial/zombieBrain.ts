@@ -1,3 +1,5 @@
+import { DEAD_ARM } from './deadArm.ts'
+
 // Metres, seconds and radians on the floor plane. A heading of 0 faces +Z,
 // like the character models. No three import, so node can test it.
 export const ZOMBIE = {
@@ -47,6 +49,8 @@ export interface Zombie {
   swipe: number
   swipeTime: number
   arm: 1 | -1
+  /** The arm that has been shot useless, if any. It always keeps the other. */
+  lame: 0 | 1 | -1
   random: () => number
 }
 
@@ -74,12 +78,12 @@ export function makeZombie(seed: number): Zombie {
   return {
     mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
     kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
-    swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, random,
+    swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, lame: 0, random,
   }
 }
 
 export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
-  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
+  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health, lame: 0 })
   o.timer = 1.5 + 3 * o.random()
 }
 
@@ -97,11 +101,12 @@ export function spawnPoint(v: Viewer, random: () => number): { x: number; z: num
   return spots.sort((a, b) => sighting(b, v).distance - sighting(a, v).distance)[0] ?? null
 }
 
-/** The other arm next, never quite in time with the last. */
+/** The other arm next, never quite in time with the last. With only one good
+ * arm it has to haul that one back each time. */
 function swing(o: Zombie, from: number) {
   o.swipe = from
-  o.swipeTime = ZOMBIE.swipe * (0.8 + 0.45 * o.random())
-  o.arm = o.arm > 0 ? -1 : 1
+  o.swipeTime = ZOMBIE.swipe * (0.8 + 0.45 * o.random()) * (o.lame ? DEAD_ARM.slower : 1)
+  o.arm = (o.lame || o.arm) > 0 ? -1 : 1
 }
 
 /** Where a swiping hand is. `out` is to the arm's own side of the lens and `up`
@@ -128,8 +133,9 @@ export function hearShot(o: Zombie) {
   if (o.mode === 'lurk') o.lit = Math.max(o.lit, 1.4 + 0.8 * o.random())
 }
 
-/** Returns true if this shot killed it. (dx, dz) is the bullet's way along the floor. */
-export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
+/** Returns true if this shot killed it. (dx, dz) is the bullet's way along the
+ * floor, and `arm` the arm it went through, if it did. */
+export function strike(o: Zombie, part: Part, dx: number, dz: number, arm: 0 | 1 | -1 = 0): boolean {
   if (o.mode === 'dead' || o.mode === 'waiting') return false
   o.health -= part === 'head' ? ZOMBIE.health : part === 'torso' ? 1 : 0.5
   const push = part === 'limb' ? 0.5 : 1.15
@@ -140,6 +146,7 @@ export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
     o.speed = o.timer = 0
     return true
   }
+  o.lame ||= arm
   o.mode = 'stagger'
   o.timer = (part === 'limb' ? 0.2 : 0.32) + 0.16 * o.random()
   return false
@@ -234,7 +241,10 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
 }
 
 export type Vec = readonly [number, number, number]
-export interface Capsule { a: Vec; b: Vec; radius: number; part: Part }
+export interface Capsule { a: Vec; b: Vec; radius: number; part: Part; /** Bone it starts from. */ bone?: string }
+
+/** Which arm a bone belongs to: 1 is its right, 0 neither. */
+export const armOf = (bone = '') => /^(upper|lower)arm_/.test(bone) ? bone.endsWith('r') ? 1 : -1 : 0
 
 /** Distance along a unit ray to a body part, or null for a miss. Uses the
  * closest approach, a few millimetres out at the ends. */
@@ -251,12 +261,14 @@ export function rayCapsule(from: Vec, way: Vec, c: Capsule): number | null {
   return gap <= c.radius ? Math.max(0, t - Math.sqrt(c.radius ** 2 - gap ** 2)) : null
 }
 
+export interface Hit { distance: number; part: Part; bone?: string }
+
 /** Nearest part first, so a raised arm can take a bullet meant for the head. */
-export function firstHit(from: Vec, way: Vec, body: readonly Capsule[]): { distance: number; part: Part } | null {
-  let best: { distance: number; part: Part } | null = null
+export function firstHit(from: Vec, way: Vec, body: readonly Capsule[]): Hit | null {
+  let best: Hit | null = null
   for (const c of body) {
     const distance = rayCapsule(from, way, c)
-    if (distance !== null && (!best || distance < best.distance)) best = { distance, part: c.part }
+    if (distance !== null && (!best || distance < best.distance)) best = { distance, part: c.part, bone: c.bone }
   }
   return best
 }
