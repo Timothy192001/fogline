@@ -6,6 +6,7 @@ import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
 import { Partner } from '../partner.ts'
+import { makeRadioGesture } from '../partnerRadio.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
 import { TorchWrist } from '../partnerTorch.ts'
@@ -31,10 +32,40 @@ function dress(c: Character) {
   }
 }
 
+/** Cup the left ear in the animated head frame. Blend joint rotations
+ * into the current stride so the elbow folds as the hand comes up. */
+function radioArm(body: Body) {
+  const head = body.bone('Head'), upper = body.bone('upperarm_l')
+  const lower = body.bone('lowerarm_l'), hand = body.bone('hand_l')
+  const armPose = new THREE.Quaternion(), forearmPose = new THREE.Quaternion(), handPose = new THREE.Quaternion()
+  const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), facing = new THREE.Quaternion()
+  return (lift: number) => {
+    if (!lift || !head || !upper || !lower || !hand) return
+    armPose.copy(upper.quaternion)
+    forearmPose.copy(lower.quaternion)
+    handPose.copy(hand.quaternion)
+    head.getWorldQuaternion(facing)
+    // This rig's left ear is 8.5 cm out from the head joint. Leave
+    // space for the palm and angle the fingertips back over the ear.
+    const arc = 4 * lift * (1 - lift) // clear the cheek on the way up and down
+    head.localToWorld(wrist.set(0.129 + 0.065 * arc, -0.067, 0.016))
+    reach(body, 'l', wrist, pole.set(0.55, -0.9, 0.85).applyQuaternion(facing))
+    // Unlike reach, turnHand writes directly. Have Body remember the
+    // unmodified wrist so it can restore it before the next mixer tick.
+    body.setLocal(hand, handPose)
+    turnHand(body, 'l', wrist.set(-0.4, 1, -0.25).applyQuaternion(facing), pole.set(1, 0, 0).applyQuaternion(facing))
+    upper.quaternion.slerp(armPose, 1 - lift)
+    lower.quaternion.slerp(forearmPose, 1 - lift)
+    hand.quaternion.slerp(handPose, 1 - lift)
+    upper.updateMatrixWorld(true)
+  }
+}
+
 function join(api: BodycamAPI, c: Character) {
   const { scene, state, settings } = api
   const mind = new Partner(state.player)
   const body = new Body(c)
+  const gesture = makeRadioGesture(), cupEar = radioArm(body)
   const boots = [c.bones.get('foot_l'), c.bones.get('foot_r')]
   const landed = makePartnerSteps()
   const ankle = new THREE.Vector3()
@@ -126,7 +157,9 @@ function join(api: BodycamAPI, c: Character) {
       forward.set(0, 0, 1).applyQuaternion(torch.quaternion)
       torch.position.addScaledVector(forward, 0.082)
       turnHand(body, 'r', forward, pole.copy(up).negate())
-      poseHands(body, dt, c.root.position.distanceTo(state.player.position), 'loose', 'grip')
+      const lift = gesture(dt, line)
+      cupEar(lift)
+      poseHands(body, dt, c.root.position.distanceTo(state.player.position), lift > 0.1 ? 'relaxed' : 'loose', 'grip')
     },
     dispose() {
       body.mixer.stopAllAction()
