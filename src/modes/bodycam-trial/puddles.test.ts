@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { PUDDLES, Pacer, Rings, clipAtFloor, mirrorPose, mirrorScale } from './puddles.ts'
+import { MirrorShadows, PUDDLES, Pacer, Rings, clipAtFloor, mirrorPose, mirrorScale } from './puddles.ts'
 
 type V = [number, number, number, number]
 const times = (m: ArrayLike<number>, v: V) => [0, 1, 2, 3].map(r => m[r] * v[0] + m[r + 4] * v[1] + m[r + 8] * v[2] + m[r + 12] * v[3]) as V
@@ -48,6 +48,48 @@ assert.equal(clipAtFloor(projection, pose(0, 0, 0, [0, 0.5, 0])), null, 'a mirro
 // The weakest preset doesn't pay for a second look at the hall.
 assert.equal(mirrorScale('low'), 0)
 assert.ok(mirrorScale('high') > mirrorScale('auto') && mirrorScale('auto') > 0)
+
+// A moving beam and a one-shot flash both reach the water before the hall
+// is drawn. Count updates and the frame each view actually samples.
+{
+  const shadows = new MirrorShadows()
+  const map = { enabled: true, autoUpdate: true, needsUpdate: false }
+  let frame = 0, beam = 0, flash = 0, updates = 0
+  function draw() {
+    if (map.autoUpdate || map.needsUpdate) {
+      beam = frame
+      if (frame === 2) flash = frame
+      updates++
+    }
+    assert.equal(beam, frame)
+    assert.equal(flash, frame < 2 ? 0 : 2)
+  }
+  for (frame = 1; frame <= 3; frame++) {
+    shadows.reflect(map, true, draw)
+    draw()
+    shadows.restore()
+    assert.equal(updates, frame)
+    assert.ok(map.autoUpdate)
+  }
+  // A failed mirror must leave the main pass able to update.
+  assert.throws(() => shadows.reflect(map, true, () => { throw Error('mirror') }))
+  assert.ok(map.autoUpdate)
+}
+
+// A hidden caster or a manual update reserves the next refresh for the hall.
+for (const autoUpdate of [false, true]) {
+  const map = { enabled: true, autoUpdate, needsUpdate: true }
+  const shadows = new MirrorShadows()
+  const before = { ...map }
+  let reserved = false
+  assert.throws(() => shadows.reflect(map, !autoUpdate, () => {
+    reserved = !map.autoUpdate && !map.needsUpdate
+    throw Error('mirror')
+  }))
+  assert.ok(reserved)
+  shadows.restore()
+  assert.deepEqual(map, before)
+}
 
 // Rings age, run out, and the oldest gives way.
 const rings = new Rings()
