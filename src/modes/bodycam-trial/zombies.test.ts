@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  HALL, ZOMBIE, advance, firstHit, hearShot, makeZombie, place, rayCapsule, sighting, spawnPoint, strike, swipeArc,
+  HALL, ZOMBIE, advance, firstHit, flinchTwist, hearShot, makeZombie, place, rayCapsule, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Mode, type Viewer, type Zombie,
 } from './zombieBrain.ts'
 
@@ -89,6 +89,26 @@ for (const [part, shots] of [['head', 1], ['torso', 3], ['limb', 6]] as const) {
   run(o, 2)
   assert.deepEqual([o.mode, o.x, o.z], ['dead', x, z])
   assert.ok(o.timer > 1.9)
+}
+
+// Looking down -Z, positive yaw carries the screen-right shoulder away
+// from the shooter. Rotate the whole scene and the response must follow.
+for (const angle of [0, Math.PI / 2, Math.PI, -0.7]) {
+  const spine = { x: 0.08, z: -4.2 }
+  const way = { x: -Math.sin(angle), z: -Math.cos(angle) }
+  const hit = (right: number, depth: number) => ({
+    x: spine.x - right * way.z + depth * way.x,
+    z: spine.z + right * way.x + depth * way.z,
+  })
+  const twist = flinchTwist(spine, hit(0.08, -0.1), way)
+  assert.ok(twist > 0 && twist < 1)
+  assert.ok(Math.abs(flinchTwist(spine, hit(-0.08, -0.1), way) + twist) < 1e-9)
+  assert.ok(Math.abs(flinchTwist(spine, hit(0, -0.15), way)) < 1e-9)
+  assert.ok(Math.abs(flinchTwist(spine, hit(0.08, 0), way) - twist) < 1e-9)
+  assert.equal(flinchTwist(spine, hit(0.5, 0), way), 1)
+  assert.equal(flinchTwist(spine, hit(-0.5, 0), way), -1)
+  const steep = { x: way.x / 2, z: way.z / 2 }
+  assert.ok(Math.abs(flinchTwist(spine, hit(0.08, -0.1), steep) - twist / 2) < 1e-9)
 }
 
 // A body hit breaks a sprint and drives it back before it comes on again.

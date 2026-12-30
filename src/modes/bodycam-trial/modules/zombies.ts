@@ -8,7 +8,7 @@ import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
-  ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
+  ZOMBIE, advance, firstHit, flinchTwist, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
@@ -137,9 +137,9 @@ class Actor {
     }
     this.flinch = 1
     this.recoil.set(dz, 0, -dx)
-    // A hit off the centre line turns the shoulders with it.
-    const { x, z } = this.mind
-    this.spun = THREE.MathUtils.clamp(((at.x - x) * dz - (at.z - z) * dx) * 9, -1, 1)
+    // Measure from the joint we twist. Its pose can lean well off the root.
+    const spine = this.body.bone('spine_02')?.getWorldPosition(v) ?? this.mind
+    this.spun = flinchTwist(spine, at, way)
   }
 
   private animate(dt: number) {
