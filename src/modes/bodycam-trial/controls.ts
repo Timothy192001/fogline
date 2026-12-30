@@ -2,6 +2,7 @@ import { codeTable, resolveKeys, type KeyAction } from '../../engine/keymap.ts'
 import type { BodycamContext } from './registry.ts'
 
 const stickRadius = 56 // CSS pixels to a full walk
+const holdToCheck = 280 // ms
 const walk = 1.85, sprint = 3.6
 
 function ease(t: number) {
@@ -43,20 +44,44 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   }
   const back = button('Back', 'top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left))', ctx.quit)
   const edge = settings.stickRight ? 'left' : 'right'
-  const mag = button('Reload', `bottom:max(12px,env(safe-area-inset-bottom));${edge}:max(12px,env(safe-area-inset-${edge}))`, reload)
+  const mag = button('Reload', `bottom:max(12px,env(safe-area-inset-bottom));${edge}:max(12px,env(safe-area-inset-${edge}))`, () => {
+    // The end of a long press is not a tap.
+    if (!looked) reload()
+    looked = false
+  })
   mag.hidden = !matchMedia('(pointer: coarse)').matches
+  mag.style.touchAction = 'none'
+  mag.style.userSelect = mag.style.webkitUserSelect = 'none'
+
+  // Tap Reload to reload. Keep it down to look at the magazine instead.
+  let pressed = 0, looked = false
+  mag.addEventListener('pointerdown', e => {
+    mag.setPointerCapture(e.pointerId)
+    pressed = e.timeStamp
+    looked = false
+  }, { signal })
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) mag.addEventListener(type, () => { pressed = 0 }, { signal })
+  mag.addEventListener('contextmenu', e => e.preventDefault(), { signal })
+  function checking() {
+    if (pressed && performance.now() - pressed > holdToCheck) looked = true
+    return down('inventory') > 0 || (pressed > 0 && looked)
+  }
 
   let stick: { id: number; x: number; y: number } | undefined
   let aim: { id: number; x: number; y: number; travel: number; start: number } | undefined
   let side = 0, forward = 0
   function clear() {
     held.clear()
+    pressed = 0
     aim = stick = undefined
     side = forward = 0
   }
   window.addEventListener('blur', clear, { signal })
   window.addEventListener('keydown', e => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
+    if (e.altKey || e.ctrlKey || e.metaKey) return
+    // Tab is one of these. Held down, it would walk the focus out of the game.
+    if (keys.get(e.code)?.includes('inventory')) e.preventDefault()
+    if (e.repeat) return
     if (e.code === 'Escape') return ctx.quit()
     held.add(e.code)
     if (keys.get(e.code)?.includes('reload')) reload()
@@ -133,6 +158,7 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   canvas.addEventListener('lostpointercapture', release, { signal })
 
   return {
+    checking,
     move(dt: number) {
       const x = side + down('right') - down('left')
       const z = down('back') - down('forward') - forward

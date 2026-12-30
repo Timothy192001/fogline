@@ -11,13 +11,17 @@
 // Input added here: right mouse holds the arms punched out; on touch, a fire
 // button (hold to keep the arms up, drag down off it to reload). Fire,
 // reload (R / the touch Reload button) and look stay the host's.
+// The host also says when the wearer is asking to see the magazine (hold the
+// inventory key, or the touch Reload button).
 //
 // Beats are broadcast as `bodycam-weapon` window events ({ detail: { beat } })
 // so a sound or haptics module can follow without importing this one.
 import * as THREE from 'three'
 import {
-  WeaponAnimator, gripAxis, magDrop, pressTrigger, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
+  WeaponAnimator, gripAxis, magDrop, pose, pressTrigger, stancePose, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
 } from '../weaponAnim.ts'
+import { MAG_CHECK, type MagCheckFrame } from '../magCheck.ts'
+import { addRounds } from '../magazineRounds.ts'
 import {
   buildCase, buildHand, buildMagazine, buildPistol, buildSleeve, createKit, createLook, flameTexture, flashTextures,
   haloTexture, smokeTexture, SLIDE_TRAVEL, type Hand, type Kit, type Sleeve,
@@ -53,6 +57,8 @@ export interface WeaponHooks {
 export const VIEWMODEL = {
   right: { pos: [0.029, -0.007, 0.06], rot: [-0.32, 0.12, -1.5], curl: 0.92, thumb: 0.6, index: 0.32 },
   hold: { pos: [-0.032, -0.068, 0.045], rot: [0, -0.25, 1.5708], curl: 0.82, thumb: 0.6 },
+  /** Palm up under the base plate, fingers round the far side, thumb at the front. */
+  base: { pos: [-0.058, -0.134, 0.004], curl: 0.5, thumb: 0.45 },
   rightElbow: [0.34, -0.25, 0.0],
   leftElbow: [-0.36, -0.25, 0.0],
   /** The hem's distance up the glove's cuff. */
@@ -105,6 +111,12 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
   const handPos = new THREE.Vector3(), magMatrix = new THREE.Matrix4()
   const holdMatrix = new THREE.Matrix4().compose(
     new THREE.Vector3(...VIEWMODEL.hold.pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...VIEWMODEL.hold.rot)), s1)
+
+  const baseMatrix = new THREE.Matrix4().makeBasis(
+    new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0), new THREE.Vector3(-1, 0, 0)).setPosition(...VIEWMODEL.base.pos)
+  const lookPose = pose(), lookMatrix = new THREE.Matrix4(), lookEuler = new THREE.Euler(0, 0, 0, 'ZYX')
+  let rounds: ReturnType<typeof addRounds>, fallingRounds: ReturnType<typeof addRounds>
+  let inMagazine = 0
 
   function fire() {
     const host = hostWindow()?.bodycamTrial
@@ -210,6 +222,8 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     falling.visible = false
     fallingRound = falling.getObjectByName('round')!
     rig.add(falling)
+    rounds = addRounds(pistol.seated, c.state.weapon.capacity, k)
+    fallingRounds = addRounds(falling, c.state.weapon.capacity, k)
 
     // Flash: a star facing the lens, two crossed flame tongues along the bore, a soft halo.
     starTex = flashTextures()
@@ -331,7 +345,11 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
         m4.compose(v3.set(f.mag.x, f.mag.y, f.mag.z), q1, s1)
         pistol.seated.matrix.multiplyMatrices(pistol.magSeat, m4)
       } else pistol.seated.matrix.copy(pistol.magSeat)
+      if (f.look && seated) present(f.look, ctx.camera)
+      rounds.show(f.mag !== null || (!!f.look && f.look.pull > 0), f.mag ? state.weapon.capacity : state.weapon.ammo)
       seatedRound.visible = f.mag !== null || state.weapon.ammo > 0 || f.reloading
+      // The host refills at the end of the reload. The old one keeps its count.
+      if (f.drop < 0) inMagazine = state.weapon.ammo
       updateDrop(f.drop, f.oldMagLoaded)
 
       // Support hand: its own track, or carried by the fresh magazine.
@@ -346,6 +364,13 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
         q1.slerp(q2, f.holdMag)
         curl += (VIEWMODEL.hold.curl - curl) * f.holdMag
         thumb += (VIEWMODEL.hold.thumb - thumb) * f.holdMag
+      }
+      if (f.look && f.look.hold > 0) {
+        magMatrix.multiplyMatrices(pistol.seated.matrix, baseMatrix).decompose(v4, q2, v3)
+        handPos.lerp(v4, f.look.hold)
+        q1.slerp(q2, f.look.hold)
+        curl += (VIEWMODEL.base.curl - curl) * f.look.hold
+        thumb += (VIEWMODEL.base.thumb - thumb) * f.look.hold
       }
       left.root.position.copy(handPos)
       left.root.quaternion.copy(q1)
@@ -387,6 +412,21 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     }
   }
 
+  /** Down out of the grip, then up in front of the lens. The last part is posed
+   * against the camera, so it is as readable on a phone held upright. */
+  function present({ pull, show }: MagCheckFrame, { fov, aspect }: THREE.PerspectiveCamera) {
+    const { matrix } = pistol.seated
+    matrix.multiply(m4.makeTranslation(0, -pull, 0))
+    if (show <= 0) return
+    const at = stancePose(MAG_CHECK.show, fov, aspect, lookPose)
+    matrix.premultiply(gunPivot.matrix).decompose(v3, q1, v4)
+    q2.setFromEuler(lookEuler.set(at.pitch, at.yaw, at.roll))
+    v3.lerp(v4.set(at.x, at.y, at.z), show)
+    // Swing wide of the grip and the firing hand on the way.
+    v3.x -= 0.03 * Math.sin(Math.PI * show)
+    matrix.compose(v3, q1.slerp(q2, show), s1).premultiply(lookMatrix.copy(gunPivot.matrix).invert())
+  }
+
   function updateDrop(t: number, loaded: boolean) {
     if (t < 0) {
       falling.visible = dropping = false
@@ -399,6 +439,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       const a = gripAxis()
       dropAxis.set(a.x, a.y, a.z).transformDirection(gunPivot.matrix)
       fallingRound.visible = loaded
+      fallingRounds.show(true, inMagazine)
     }
     const d = magDrop(t)
     // Slides out along the well for the first few centimetres, then falls straight down.

@@ -7,6 +7,7 @@
 // of the slide to the left (inward for a right-handed shooter). Gun space has
 // its origin at the top of the grip, where the web of the firing hand sits,
 // the bore running along -Z above it.
+import { MAG_CHECK, MagCheck, magCheckFrame, type MagCheckFrame } from './magCheck.ts'
 
 export interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number }
 
@@ -507,7 +508,7 @@ export function reloadEvents(u0: number, u1: number, empty: boolean): string[] {
 
 // ---------------------------------------------------------------- weapon state helpers (standalone)
 
-export interface WeaponState { ammo: number; capacity: number; shots: number; cooldown: number; reloadTime: number; reloadRemaining: number }
+export interface WeaponState { ammo: number; capacity: number; shots: number; cooldown: number; reloadTime: number; reloadRemaining: number; /** Asking to see the magazine. */ checking?: boolean }
 
 /** Same rules as the trial host, for running the viewmodel without it. Returns what happened. */
 export function pressTrigger(w: WeaponState): 'shot' | 'reload' | 'none' {
@@ -554,6 +555,8 @@ export interface WeaponFrame {
   left: HandPose
   holdMag: number
   mag: Pose | null
+  /** The seated magazine being held up to the lens, or null. */
+  look: MagCheckFrame | null
   /** Old magazine fall time (s), negative while seated, and whether it's still showing. */
   drop: number
   slide: number
@@ -584,10 +587,11 @@ export class WeaponAnimator {
   private w = { extend: 0, lowered: 0, move: 0 }
   private reload: { empty: boolean; u: number; loaded: boolean } | null = null
   private lastU = 0
+  private check = new MagCheck()
   private dropT = -1
   private tmp = { a: pose(), b: pose(), c: pose() }
   readonly frame: WeaponFrame = {
-    gun: pose(), left: [...SUPPORT] as HandPose, holdMag: 0, mag: null, drop: -1, slide: 0, trigger: 0, release: 0,
+    gun: pose(), left: [...SUPPORT] as HandPose, holdMag: 0, mag: null, look: null, drop: -1, slide: 0, trigger: 0, release: 0,
     flash: 0, glow: 0, shotId: 0, reloading: false, oldMagLoaded: true, events: [],
   }
 
@@ -609,6 +613,7 @@ export class WeaponAnimator {
     this.time += dt
     const wpn = input.weapon
     if (this.shots < 0) this.shots = wpn.shots
+    const fired = this.shots < wpn.shots
     while (this.shots < wpn.shots) { this.shots++; this.shot() }
     if (this.sinceShot >= 0) this.sinceShot += dt
     this.extendTimer = Math.max(0, this.extendTimer - dt)
@@ -641,6 +646,10 @@ export class WeaponAnimator {
     f.drop = this.dropT
     f.oldMagLoaded = R0 ? R0.loaded : wpn.ammo > 0
 
+    const beat = this.check.step(dt, !!wpn.checking, fired, f.reloading)
+    if (beat) f.events.push(beat)
+    f.look = this.check.u > 0 ? magCheckFrame(this.check.u) : null
+
     // Stance weights.
     const sprint = input.speed > WEAPON.sprintSpeed && !f.reloading
     const extend = (input.extend || this.extendTimer > 0) && !f.reloading && !sprint ? 1 : 0
@@ -654,6 +663,8 @@ export class WeaponAnimator {
     const gun = stancePose(STANCES.ready, input.fov, input.aspect, f.gun)
     mixPose(gun, gun, stancePose(STANCES.extend, input.fov, input.aspect, a), easeOutCubic(w.extend))
     mixPose(gun, gun, stancePose(STANCES.lowered, input.fov, input.aspect, a), smooth(0, 1, w.lowered))
+    // Over the other stances, which carry on underneath and are there to come back to.
+    if (f.look) mixPose(gun, gun, stancePose(MAG_CHECK.gun, input.fov, input.aspect, a), f.look.stance)
     if (rf) {
       mixPose(gun, gun, stancePose(STANCES.reload, input.fov, input.aspect, a), rf.stance)
       addPose(gun, rf.gun)
@@ -663,7 +674,7 @@ export class WeaponAnimator {
     const motion = input.reducedMotion ? 0.35 : 1
     const steadiness = 1 - 0.45 * w.extend + 0.4 * w.lowered
     addPose(gun, breathSway(this.time, b), motion * steadiness)
-    addPose(gun, walkSway(input.stride, w.move, b), motion * (1 - 0.35 * w.extend) * (rf ? 0.5 : 1))
+    addPose(gun, walkSway(input.stride, w.move, b), motion * (1 - 0.35 * w.extend) * (rf || f.look ? 0.5 : 1))
     addPose(gun, this.look.step(dt, input.yaw, input.pitch, c), motion)
     const k = this.recoil.step(dt, b)
     addPose(gun, k, 1)
