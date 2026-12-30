@@ -1,4 +1,5 @@
 import { soleLift, soleSamples } from '../zombieSoles.ts'
+import { flinchYaw } from '../zombieFlinch.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
@@ -137,9 +138,9 @@ class Actor {
     }
     this.flinch = 1
     this.recoil.set(dz, 0, -dx)
-    // A hit off the centre line turns the shoulders with it.
-    const { x, z } = this.mind
-    this.spun = THREE.MathUtils.clamp(((at.x - x) * dz - (at.z - z) * dx) * 9, -1, 1)
+    // A hunched or swaying torso can be well off the line between the feet.
+    const pivot = this.body.bone('spine_02')?.getWorldPosition(v) ?? this.mind
+    this.spun = flinchYaw(pivot, at, way)
   }
 
   private animate(dt: number) {
@@ -191,7 +192,7 @@ class Actor {
       const jolt = this.flinch ** 2
       body.twist('spine_01', this.recoil, 0.3 * jolt)
       body.twist('spine_03', this.recoil, 0.4 * jolt)
-      body.twist('spine_02', v.set(0, 1, 0), 0.65 * jolt * this.spun)
+      body.twist('spine_02', v.set(0, 1, 0), jolt * this.spun)
       body.twist('neck_01', this.recoil, -0.5 * jolt) // the head is left behind
       this.flinch = Math.max(0, this.flinch - dt * 3.2)
     }
