@@ -5,6 +5,7 @@ import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
+import { partnerRate } from '../partnerStride.ts'
 import { Partner } from '../partner.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
@@ -82,7 +83,19 @@ function join(api: BodycamAPI, c: Character) {
       c.root.rotation.y = heading
       c.root.updateMatrixWorld(true)
       const stride = strideFor(speed)
-      if (stride) playStride(body, stride.clip, 0.17, mind.backpedal ? -stride.ts : stride.ts)
+      if (stride) {
+        const { clip, ts } = stride
+        const sign = mind.backpedal ? -1 : 1
+        const action = body.action(clip)
+        let rate = sign * ts
+        // Let playStride establish the phase on a switch. Once running,
+        // use the actual distance covered instead of easing past a plant.
+        if (action && body.current === clip && (clip === 'Walk_Loop' || clip === 'Jog_Fwd_Loop')) {
+          rate = partnerRate(clip, action.time, action.getClip().duration, sign * speed, dt)
+          action.timeScale = rate
+        }
+        playStride(body, clip, 0.17, rate)
+      }
       body.update(dt)
       if (!stride) standGait(body, heading, dt)
 
