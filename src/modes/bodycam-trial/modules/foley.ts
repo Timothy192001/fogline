@@ -11,6 +11,7 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { tearSound } from '../feeding.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -298,6 +299,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
+      define('tear', 4, tearSound)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
       for (const [name, count] of Object.entries(RECORDINGS)) {
@@ -316,6 +318,10 @@ export function registerBodycamModule(api: FoleyHost): void {
         if (!document.hidden) return wake()
         awake = false
         void ctx?.suspend().catch(() => {})
+      }, { signal })
+      window.addEventListener('bodycam:feeding', event => {
+        const { x, z } = (event as CustomEvent<{ x: number; z: number }>).detail
+        playAt(v.set(x, state.player.position.y + 0.4, z), 'tear', { volume: 0.85, echo: 0.6 })
       }, { signal })
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
       stride = state.player.stride

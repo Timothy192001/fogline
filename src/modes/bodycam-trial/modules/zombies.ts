@@ -12,6 +12,9 @@ import {
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
+import { FEED, feed, kneel, makeFeed, rooted } from '../feeding.ts'
+import { poseFeeding } from '../feedingRig.ts'
+import { loadVictim, type Victim } from '../feedingVictim.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
@@ -71,12 +74,14 @@ class Actor {
   private grab = 0
   private twitch = 0
   private readonly stumble = new StumbleRig()
+  private readonly feed = makeFeed()
+  private victim?: Victim
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
 
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
-    private readonly lens: THREE.Vector3) {
+    private readonly lens: THREE.Vector3, private readonly fallen: ZombieState['zombies']) {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
@@ -106,6 +111,27 @@ class Actor {
     this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
+    this.feed.down = 0
+  }
+
+  /** On its knees over a body until something disturbs it. */
+  feedOn(victim: Victim) {
+    const { mind, character: { root } } = this
+    victim.lay(root.parent!, mind.x, mind.z, mind.heading, root.position.y)
+    this.victim = victim
+    kneel(this.feed)
+    mind.lit = -FEED.engrossed
+  }
+
+  private eat(wasLurking: boolean, heading: number, dt: number) {
+    const { mind, victim } = this
+    if (!victim || this.feed.down <= 0) return
+    if (wasLurking && mind.mode === 'freeze') mind.timer = Math.max(mind.timer, FEED.rise)
+    const tore = feed(this.feed, mind.mode === 'lurk', mind.lit, dt)
+    // The face comes round first. The knees stay where they are.
+    if (rooted(this.feed)) mind.heading = heading
+    victim.tug(this.feed)
+    if (tore) window.dispatchEvent(new CustomEvent('bodycam:feeding', { detail: { x: mind.x, z: mind.z } }))
   }
 
   private stand() {
@@ -176,7 +202,8 @@ class Actor {
     body.twist('spine_02', axis, this.crook + (mind.mode === 'shamble' ? 0.09 * Math.sin(mind.limp) : 0))
     body.twist('neck_01', axis, this.twitch - this.crook)
     if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
-    this.stumble.update(body, mind, this.state.zombies, this.state.player.position.y, dt)
+    this.stumble.update(body, mind, this.fallen, this.state.player.position.y, dt)
+    poseFeeding(body, this.feed, mind.heading, this.state.player.position.y)
 
     // Turn the face first. The neck inherits the shoulders' share of the yaw.
     if (Math.abs(mind.turnLead) > 0.001) {
@@ -230,7 +257,10 @@ class Actor {
   update(dt: number, viewer: Viewer, others: Zombie[]) {
     const { mind } = this
     if (mind.mode === 'waiting') return
-    if (advance(mind, viewer, others, dt)) {
+    const { heading } = mind, lurking = mind.mode === 'lurk'
+    const landed = advance(mind, viewer, others, dt)
+    this.eat(lurking, heading, dt)
+    if (landed) {
       window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
     }
     if (mind.mode === 'dead') {
@@ -269,6 +299,9 @@ class Actor {
 export function registerBodycamModule(api: ZombieHost): void {
   const { scene, camera, state } = api
   const actors: Actor[] = []
+  /** Every body a zombie could trip on, with the first one's victim. */
+  const fallen: ZombieState['zombies'] = []
+  let victim: Victim | undefined
   const random = makeZombie(77).random
   const wasLimp = RAGDOLL.on
   const lens = new THREE.Vector3()
@@ -300,14 +333,25 @@ export function registerBodycamModule(api: ZombieHost): void {
     const low = api.settings.quality === 'low'
     const character = await loadCharacter(`models/${id}.json`, { lod: low })
     if (low) await character.detail.loaded
+    if (index === 0) {
+      victim = await loadVictim(low).catch(error => void console.warn('Bodycam Trial victim did not load', error))
+      if (gone) victim?.dispose()
+    }
     if (gone) return
     if (low) setDetail(character, 'low')
-    const actor = new Actor(character, makeZombie(101 + 37 * index), state, lens)
+    const actor = new Actor(character, makeZombie(101 + 37 * index), state, lens, fallen)
+    fallen.push(actor.entry)
     actors.push(actor)
     state.zombies.push(actor.entry)
     scene.add(character.root)
-    // Back turned, at the far edge of the light.
-    if (index === 0) actor.appear(0.55, -6.3, 2.75, 'lurk')
+    // Busy or with its back turned, at the far edge of the light.
+    if (index === 0) {
+      if (!victim) return actor.appear(0.55, -6.3, 2.75, 'lurk')
+      // Half in profile, and left of the pistol, which hides anything lower than a door handle.
+      actor.appear(-0.95, -5.4, 2.3, 'lurk')
+      actor.feedOn(victim)
+      fallen.push(victim.entry)
+    }
     else actor.mind.timer = -Math.max(0, ENTRANCE[index] - clock)
   }
 
@@ -363,7 +407,8 @@ export function registerBodycamModule(api: ZombieHost): void {
         const at = state.zombies.indexOf(actor.entry)
         if (at >= 0) state.zombies.splice(at, 1)
       }
-      actors.length = 0
+      actors.length = fallen.length = 0
+      victim?.dispose()
     },
   })
 }
