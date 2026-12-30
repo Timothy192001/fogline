@@ -163,6 +163,19 @@ export function heavyBoot(sr: number, seed: number): Float32Array {
   return normalize(d, 0.85)
 }
 
+/** Both knocks in one buffer so the quieter return stays close even on
+ * slow frames. A little higher resonance carries through the vest mic. */
+export function heartbeat(sr: number, seed: number): Float32Array {
+  const random = seeded(seed), d = seconds(sr, 0.32)
+  const gap = 0.145 + 0.02 * random()
+  thump(d, sr, 0, 118 + 8 * random(), 52, 0.034, 1)
+  thump(d, sr, 0.006, 188, 110, 0.021, 0.24)
+  thump(d, sr, gap, 142 + 10 * random(), 71, 0.024, 0.58)
+  burst(d, sr, random, { at: 0, length: 0.13, low: 60, high: 240, attack: 0.012, decay: 0.032, gain: 0.7 })
+  burst(d, sr, random, { at: gap, length: 0.1, low: 80, high: 290, attack: 0.008, decay: 0.02, gain: 0.45 })
+  return normalize(d, 0.65)
+}
+
 /** Clips, a buckle and the radio clatter against each other on the vest. */
 export function gearJingle(sr: number, seed: number): Float32Array {
   const random = seeded(seed), d = seconds(sr, 0.22)

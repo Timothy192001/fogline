@@ -16,7 +16,7 @@ import {
 import { modulePaths } from '../lifecycle.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
-  gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
+  gearJingle, hallImpulse, heartbeat, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
   seeded, shellCasing, squelch, synthVoice, voiceParams, zombieFoot, type Levels, type VoiceKind,
 } from '../audioSynth.ts'
 
@@ -172,6 +172,7 @@ export function registerBodycamModule(api: AudioHost): void {
     }
     define('open', 3, seed => squelch(SR, 'open', seed))
     define('close', 3, seed => squelch(SR, 'close', seed))
+    define('heartbeat', 3, seed => heartbeat(SR, seed))
     define('jingle', 6, seed => gearJingle(SR, seed))
     define('creak', 5, seed => floorCreak(SR, seed))
     define('tone', 1, seed => roomTone(SR, 8, seed))
@@ -594,6 +595,12 @@ export function registerBodycamModule(api: AudioHost): void {
         else if (wanted) void ctx.resume().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:radio', onRadio, { signal })
+      // Contact through the harness, with no corridor reflections. This
+      // bus runs both with recorded foley and in the all-synth fallback.
+      window.addEventListener('bodycam:heartbeat', event => {
+        const strength = (event as CustomEvent<number>).detail
+        if (strength > 0 && strength <= 1) play('heartbeat', { volume: 0.24 * strength, echo: 0 })
+      }, { signal })
       watchCaptions()
       // The click that opened the trial already counts as a gesture.
       const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation

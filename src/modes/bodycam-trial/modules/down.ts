@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { DOWN, FLOOR, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from '../down.ts'
+import { DOWN, FLOOR, WEARER, collapse, createFallHands, dark, landing, makeHeartbeat, makeWearer, maul, refuge } from '../down.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 const radio = (text: string) => window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text } }))
@@ -10,6 +10,7 @@ export function registerBodycamModule(api: BodycamAPI): void {
   const { camera, reducedMotion, state } = api
   const { player, weapon } = state
   const wearer = makeWearer()
+  const heartbeat = makeHeartbeat()
   const lying = new THREE.Vector3(), floor = new THREE.Quaternion()
   const tilt = new THREE.Euler(0, 0, 0, 'YXZ'), extra = new THREE.Quaternion()
   const fallHands = createFallHands(camera)
@@ -76,6 +77,9 @@ export function registerBodycamModule(api: BodycamAPI): void {
         }
         if (to >= DOWN.up) stand()
       }
+
+      const strength = heartbeat(wearer, dt)
+      if (strength) window.dispatchEvent(new CustomEvent('bodycam:heartbeat', { detail: strength }))
 
       const t = wearer.fallen
       state.dark = t !== null && dark(t, reducedMotion)
