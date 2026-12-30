@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { decayNoise } from '../asylum.ts'
+import { launchBrass } from '../brassFoley.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
   BRASS, SMOKE, advanceCase, advancePuff, blast, chance, eject, puffLook, wisp,
@@ -194,6 +195,7 @@ function createDischarge({ scene, camera, settings, state }: DischargeHost) {
       const port = onPistol(slide, PORT, HELD.port)
       blast(muzzle, port, aim, random).forEach(add)
       cases[next] = eject(port, aim, state.player.velocity, random)
+      launchBrass(camera, cases[next], state.player.position.y)
       next = (next + 1) % brass.count
     }
     heat = Math.max(0, heat - dt)

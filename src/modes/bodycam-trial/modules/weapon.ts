@@ -18,6 +18,7 @@ import * as THREE from 'three'
 import {
   WeaponAnimator, gripAxis, magDrop, pressTrigger, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
 } from '../weaponAnim.ts'
+import { launchBrass } from '../brassFoley.ts'
 import {
   buildCase, buildHand, buildMagazine, buildPistol, buildSleeve, createKit, createLook, flameTexture, flashTextures,
   haloTexture, smokeTexture, SLIDE_TRAVEL, type Hand, type Kit, type Sleeve,
@@ -35,7 +36,10 @@ export interface WeaponContext {
   state: WeaponHostState
 }
 export interface WeaponHostState {
-  player: { yaw: number; pitch: number; speed: number; stride: number }
+  player: {
+    yaw: number; pitch: number; speed: number; stride: number
+    position?: THREE.Vector3; velocity?: THREE.Vector3
+  }
   weapon: WeaponState
 }
 export interface WeaponHooks {
@@ -276,6 +280,15 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     b.w.set((random() - 0.5) * 50, (random() - 0.5) * 40, (random() - 0.5) * 50)
     b.age = 0
     b.o.visible = true
+
+    // The viewmodel discards brass off screen. Continue its actual throw
+    // in the hall so turning the camera cannot drag the sound along.
+    if (!ctx) return
+    const { camera, state: { player } } = ctx
+    const at = camera.localToWorld(v3.copy(b.o.position))
+    const velocity = v4.copy(b.v).applyQuaternion(camera.getWorldQuaternion(q1))
+    if (player.velocity) velocity.add(player.velocity)
+    launchBrass(camera, { at: at.toArray(), velocity: velocity.toArray() }, player.position?.y ?? 0)
   }
 
   function broadcast(beat: string) {
