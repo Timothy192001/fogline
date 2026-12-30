@@ -1,5 +1,7 @@
 // Metres, seconds and radians on the floor plane. A heading of 0 faces +Z,
 // like the character models. No three import, so node can test it.
+import { OVERRUN, nextRush, type Rush } from './overrun.ts'
+
 export const ZOMBIE = {
   health: 3,
   reach: 0.95, // stops and claws inside this distance
@@ -31,6 +33,8 @@ export interface Zombie {
   /** Signed yaw of the upper body ahead of the hips during a pivot. */
   turnLead: number
   speed: number
+  /** Whether a charge can still follow the player, or has missed them. */
+  rush: Rush
   /** Seconds left in this mode, or since death. */
   timer: number
   health: number
@@ -72,14 +76,14 @@ const ease = (t: number, a: number, b: number) => {
 export function makeZombie(seed: number): Zombie {
   const random = generator(seed)
   return {
-    mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
+    mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, rush: 'open', timer: 0, health: ZOMBIE.health, lit: 0,
     kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
     swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, random,
   }
 }
 
 export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
-  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
+  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, rush: 'open', lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
   o.timer = 1.5 + 3 * o.random()
 }
 
@@ -119,6 +123,7 @@ export function swipeArc(t: number) {
 function enter(o: Zombie, mode: Mode) {
   const r = o.random()
   o.mode = mode
+  o.rush = 'open'
   if (mode === 'claw') swing(o, 0)
   o.timer = mode === 'sprint' ? 1.3 + 1.6 * r : mode === 'freeze' ? 0.25 + 0.7 * r : mode === 'claw' ? 0.6 : 1.2 + 2.6 * r
 }
@@ -132,6 +137,7 @@ export function hearShot(o: Zombie) {
 export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
   if (o.mode === 'dead' || o.mode === 'waiting') return false
   o.health -= part === 'head' ? ZOMBIE.health : part === 'torso' ? 1 : 0.5
+  o.rush = 'open'
   const push = part === 'limb' ? 0.5 : 1.15
   o.kx += dx * push
   o.kz += dz * push
@@ -153,6 +159,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     return false
   }
   const { distance, facing } = sighting(o, v)
+  const off = wrap(Math.atan2(v.x - o.x, v.z - o.z) - o.heading)
   o.timer -= dt
   let landed = false
 
@@ -162,7 +169,9 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
       if (o.lit > 2.2 || distance < 3) enter(o, 'freeze')
       break
     case 'freeze':
-      if (o.timer <= 0) enter(o, o.random() < (distance < ZOMBIE.charge ? 0.75 : 0.3) ? 'sprint' : 'shamble')
+      // After a miss it comes round to face the player before anything else.
+      if (o.rush === 'past' && Math.abs(off) < OVERRUN.miss) o.rush = 'open'
+      if (o.timer <= 0 && o.rush === 'open') enter(o, o.random() < (distance < ZOMBIE.charge ? 0.75 : 0.3) ? 'sprint' : 'shamble')
       break
     case 'shamble':
       // Close in without warning, or stop dead and twitch.
@@ -170,8 +179,13 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
       else if (o.timer <= 0) enter(o, 'freeze')
       break
     case 'sprint':
+      o.rush = nextRush(o.rush, distance, off, o.speed, ZOMBIE.reach)
+      if (o.rush === 'past' && o.speed < OVERRUN.stopped) {
+        enter(o, 'freeze')
+        o.rush = 'past'
+      }
       // A run falters unless it is about to arrive.
-      if (o.timer <= 0 && distance > 1.8) enter(o, o.random() < 0.5 ? 'shamble' : 'freeze')
+      if (o.rush === 'open' && o.timer <= 0 && distance > 1.8) enter(o, o.random() < 0.5 ? 'shamble' : 'freeze')
       break
     case 'stagger':
       if (o.timer <= 0) enter(o, o.random() < 0.65 ? 'sprint' : 'shamble')
@@ -185,7 +199,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
       break
     }
   }
-  if (distance < ZOMBIE.reach && (o.mode === 'shamble' || o.mode === 'sprint' || o.mode === 'freeze')) enter(o, 'claw')
+  if (distance < ZOMBIE.reach && o.rush !== 'past' && (o.mode === 'shamble' || o.mode === 'sprint' || o.mode === 'freeze')) enter(o, 'claw')
 
   o.weave += dt * (o.mode === 'sprint' ? 5.2 : 1.7)
   o.limp += dt * (3.4 + 2 * o.pace)
@@ -194,24 +208,25 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   if (o.mode !== 'lurk' && o.mode !== 'stagger') {
     // Pick the short turn before adding the weave. Otherwise a small sway
     // can reverse a half-turn when the player is directly behind us.
-    const error = wrap(Math.atan2(v.x - o.x, v.z - o.z) - o.heading)
     const stray = clamp((distance - 1) / 3, 0, 1) * (running ? 0.3 : 0.55) * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
-    const turn = error + stray * clamp(1.6 * Math.cos(error), 0, 1)
-    const most = (running ? ZOMBIE.sprintTurn : ZOMBIE.walkTurn) * dt
+    const turn = off + stray * clamp(1.6 * Math.cos(off), 0, 1)
+    const most = (!running ? ZOMBIE.walkTurn : o.rush === 'open' ? ZOMBIE.sprintTurn
+      : o.rush === 'thrown' ? OVERRUN.turn : OVERRUN.skid) * dt
     const step = clamp(turn, -most, most)
     o.heading = wrap(o.heading + step)
     // Keep the feet turning under the body until they can push toward
     // the player. Sample halfway through the step even on a slow frame.
-    if (running || o.mode === 'shamble') drive = ease(Math.cos(error - step / 2), 0, 0.7)
-    lead = clamp(error - step, -0.68, 0.68)
+    if (running || o.mode === 'shamble') drive = ease(Math.cos(off - step / 2), 0, 0.7)
+    lead = clamp(off - step, -0.68, 0.68)
   }
   o.turnLead += (lead - o.turnLead) * (1 - Math.exp(-14 * dt))
   // One good leg: the walk surges and drags. The sprint is nearly even.
   const pace = running ? ZOMBIE.sprint * o.pace
     : o.mode === 'shamble' ? ZOMBIE.walk * o.pace * (1 + 0.55 * Math.sin(o.limp))
     : o.mode === 'claw' && distance > ZOMBIE.hold + 0.03 ? ZOMBIE.walk : 0 // presses in as it swipes
-  const want = pace * drive
-  o.speed += (want - o.speed) * (1 - Math.exp(-(want > o.speed ? 5 : 9) * dt))
+  const past = running && o.rush === 'past'
+  const want = past ? 0 : pace * drive
+  o.speed += (want - o.speed) * (1 - Math.exp(-(past ? OVERRUN.brake : want > o.speed ? 5 : 9) * dt))
   const slow = Math.exp(-7 * dt)
   o.x += (Math.sin(o.heading) * o.speed + o.kx) * dt
   o.z += (Math.cos(o.heading) * o.speed + o.kz) * dt
@@ -228,8 +243,11 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     if (other !== o && other.mode !== 'dead' && other.mode !== 'waiting') clear(other.x, other.z, ZOMBIE.space)
   }
   clear(v.x, v.z, ZOMBIE.hold)
-  o.x = clamp(o.x, -HALL.x, HALL.x)
-  o.z = clamp(o.z, HALL.far, HALL.near)
+  const { x, z } = o
+  o.x = clamp(x, -HALL.x, HALL.x)
+  o.z = clamp(z, HALL.far, HALL.near)
+  // Nowhere left to run. Don't let it sprint on the spot.
+  if (past && Math.hypot(o.x - x, o.z - z) > 0.6 * o.speed * dt) o.speed = Math.min(o.speed, OVERRUN.stopped / 2)
   return landed
 }
 
