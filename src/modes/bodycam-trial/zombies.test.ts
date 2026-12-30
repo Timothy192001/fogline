@@ -146,9 +146,29 @@ assert.equal(spawnPoint({ ...viewer, z: 1.5 }, () => 0.5), null)
 const head: Capsule = { a: [0, 1.6, -4], b: [0, 1.75, -4], radius: 0.12, part: 'head' }
 const arm: Capsule = { a: [-0.3, 1.65, -3.6], b: [0.3, 1.65, -3.6], radius: 0.06, part: 'limb' }
 assert.ok(Math.abs(rayCapsule([0, 1.65, 0], [0, 0, -1], head)! - 3.88) < 1e-6)
+assert.ok(Math.abs(rayCapsule([0.12, 1.65, 0], [0, 0, -1], head)! - 4) < 1e-6) // tangent
 assert.equal(rayCapsule([0.13, 1.65, 0], [0, 0, -1], head), null)
 assert.equal(rayCapsule([0, 1.65, 0], [0, 0, 1], head), null)
 assert.ok(rayCapsule([0, 0, -4], [0, 1, 0], head) !== null)
 assert.equal(firstHit([0, 1.65, 0], [0, 0, -1], [head])!.part, 'head')
 assert.equal(firstHit([0, 1.65, 0], [0, 0, -1], [head, arm])!.part, 'limb')
 assert.equal(firstHit([0, 3, 0], [0, 0, -1], [head, arm]), null)
+
+// An arm angled toward the lens shields the face. Its 3:4 slope puts the
+// surface 10 cm before the axis crossing, ahead of the head at 2.04 m.
+const raised: Capsule = { a: [0.09, 1.65, -2], b: [-0.09, 1.65, -2.24], radius: 0.06, part: 'limb' }
+const face: Capsule = { ...head, a: [0, 1.6, -2.16], b: [0, 1.75, -2.16] }
+for (const c of [raised, { ...raised, a: raised.b, b: raised.a }]) {
+  const hit = firstHit([0, 1.65, 0], [0, 0, -1], [face, c])
+  assert.equal(hit?.part, 'limb')
+  assert.ok(Math.abs(hit!.distance - 2.02) < 1e-9)
+}
+
+// Parallel shots enter the nearer rounded end, even with reversed bones.
+for (const c of [head, { ...head, a: head.b, b: head.a }]) {
+  assert.ok(Math.abs(rayCapsule([0, 2, -4], [0, -1, 0], c)! - 0.13) < 1e-9)
+  assert.equal(rayCapsule([0.13, 2, -4], [0, -1, 0], c), null)
+  assert.equal(rayCapsule([0, 1.65, -4], [0, -1, 0], c), 0)
+}
+const sphere = { ...head, b: head.a }
+assert.ok(Math.abs(rayCapsule([0, 1.6, 0], [0, 0, -1], sphere)! - 3.88) < 1e-9)
