@@ -1,3 +1,4 @@
+import { applyLook } from './aimInput.ts'
 import { codeTable, resolveKeys, type KeyAction } from '../../engine/keymap.ts'
 import type { BodycamContext } from './registry.ts'
 
@@ -64,9 +65,7 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   window.addEventListener('keyup', e => held.delete(e.code), { signal })
 
   function look(x: number, y: number, touch: boolean) {
-    const k = settings.sensitivity * (touch ? settings.touchSensitivity * 2.4 / canvas.clientHeight : 0.0022)
-    player.yaw -= x * k
-    player.pitch = Math.max(-1.48, Math.min(1.48, player.pitch + y * k * (settings.invertY ? 1 : -1)))
+    applyLook(player, settings, x, y, touch ? canvas.clientHeight : undefined)
   }
 
   document.addEventListener('pointerlockchange', () => {
