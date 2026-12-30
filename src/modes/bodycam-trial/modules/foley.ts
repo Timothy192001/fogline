@@ -1,22 +1,26 @@
+import type { ZombieStep } from '../zombieSteps.ts'
+import { SHOT_HIT, shotLatch, type ShotHit } from '../shotHit.ts'
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
+import { COVER_SHOT, type CoverShot } from '../coverFire.ts'
 import {
-  BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
-  type ReloadCue, type Throat, type ThroatCue, type Vec,
+  BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, recordHit, reloadCues, rustle,
+  type ReloadCue, type Throat, type ThroatCue,
   bodyLanding,
 } from '../foley.ts'
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { upright } from '../zombieEntry.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
-  zombies: { root: THREE.Object3D; alive: boolean }[]
+  zombies: { root: THREE.Object3D; alive: boolean; hidden?: boolean }[]
 }
 
 interface FoleyHost {
@@ -45,19 +49,13 @@ const THROAT: Record<ThroatCue, [sound: string, volume: number, rate: number]> =
   idle: ['gurgle', 0.45, 0.85], groan: ['groan', 0.8, 0.92], screech: ['screech', 1, 1], attack: ['zattack', 1, 0.95],
   pain: ['zpain', 0.9, 0.95], die: ['zdie', 0.9, 0.92], drag: ['drag', 0.5, 1.05], step: ['boot', 0.4, 0.82],
   run: ['boot', 0.75, 0.95], fall: ['bodyfall', 1, 0.95],
+  drop: ['bodyfall', 0.8, 1.08],
 }
-
-/** Bones at the ends of each part a bullet can strike, as the zombies' own. */
-const BODY: [from: string, to: string, radius: number, part: 'head' | 'body'][] = [
-  ['neck_01', 'Head', 0.13, 'head'], ['pelvis', 'spine_03', 0.165, 'body'],
-  ...['l', 'r'].flatMap((s): [string, string, number, 'body'][] => [
-    [`upperarm_${s}`, `lowerarm_${s}`, 0.06, 'body'], [`lowerarm_${s}`, `hand_${s}`, 0.055, 'body'],
-    [`thigh_${s}`, `calf_${s}`, 0.095, 'body'], [`calf_${s}`, `foot_${s}`, 0.07, 'body'],
-  ]),
-]
 
 const MAX_SOUNDS = 28
 const SHOT = 3.2
+/** The partner's pistol, before distance takes its share. */
+const COVER = 2.6
 const DRAUGHT = 0.07
 /** Turning this far (radians) drags the harness across the microphone. */
 const TWIST = 0.7
@@ -66,6 +64,7 @@ type Group = 'effects' | 'ambience'
 interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
 interface Playing { stop(): void }
 interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
+type Entry = FoleyState['zombies'][number]
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
 const vary = (n: number) => 1 - n + 2 * n * Math.random()
@@ -75,6 +74,8 @@ export function registerBodycamModule(api: FoleyHost): void {
   const off = new AbortController()
   const bank = new Map<string, AudioBuffer[]>()
   const mouths = new Map<FoleyState['zombies'][number], Mouth>()
+  /** The zombies module's verdict on this trigger pull, heard just before onShot. */
+  const struck = shotLatch<ShotHit<Entry, THREE.Vector3>>()
   let ctx: AudioContext | undefined
   let mic: ReturnType<typeof makeMic>
   let awake = false, sounding = 0
@@ -212,6 +213,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   function mouth(entry: FoleyState['zombies'][number]) {
     let found = mouths.get(entry)
     if (!found) {
+      // The bones place each boot and the body landing.
       const bones = new Map<string, THREE.Object3D>()
       entry.root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(o.name, o) })
       found = { mind: makeThroat(), out: place(), bones }
@@ -220,28 +222,22 @@ export function registerBodycamModule(api: FoleyHost): void {
     return found
   }
 
-  /** Nearest living body part under the centre of the lens. */
-  function struck() {
-    camera.updateWorldMatrix(true, false)
-    const from = camera.getWorldPosition(v).toArray() as unknown as Vec
-    const way = camera.getWorldDirection(v).toArray() as unknown as Vec
-    let best: { mouth: Mouth; part: 'head' | 'body'; distance: number } | undefined
-    for (const m of mouths.values()) {
-      if (!m.mind.alive) continue // still true for one this shot has just killed
-      for (const [a, b, radius, part] of BODY) {
-        const start = m.bones.get(a), end = m.bones.get(b)
-        if (!start || !end) continue
-        start.getWorldPosition(v)
-        end.getWorldPosition(w)
-        if (part === 'head') w.addScaledVector(up.subVectors(w, v).normalize(), 0.09)
-        const distance = rayNear(from, way, v.toArray(), w.toArray(), radius)
-        if (distance !== null && (!best || distance < best.distance)) best = { mouth: m, part, distance }
-      }
+  // A rig publishes null between contacts. Keep distance-based cues
+  // for unrigged actors and for bodies dragging themselves along the floor.
+  function playFootfall(m: Mouth, root: THREE.Object3D, dt: number) {
+    const step: ZombieStep | null | undefined = root.userData.bodycamStep
+    if (step === undefined || root.userData.bodycamZombie?.down ||
+      !m.bones.has('foot_l') || !m.bones.has('foot_r')) return false
+    if (step && m.mind.alive && dt > 0) {
+      const [name, volume, rate] = THROAT[step.cue]
+      m.bones.get(step.foot)!.getWorldPosition(v)
+      v.y = root.position.y + 0.02
+      playAt(v, name, { volume, rate, echo: 0.5 })
     }
-    return best
+    return true
   }
 
-  // Trace only a missed shot, using the same pre-recoil aim as struck().
+  // Trace only a missed shot, using the same pre-recoil aim the zombies used.
   // Only the active corridor can answer, never a hand, actor or light cone.
   function hitHall(firedAt: number) {
     if (!ctx || !awake || sounding >= MAX_SOUNDS) return
@@ -253,6 +249,31 @@ export function registerBodycamModule(api: FoleyHost): void {
     if (!hit) return
     const { sound, volume, delay } = surfaceStrike(hit.object.name, hit.distance)
     playAt(hit.point, sound, { delay: Math.max(0, firedAt + delay - ctx.currentTime), volume, echo: 0.65 })
+  }
+
+  /** A round in a body, as the zombies module judged it. A head shot ends
+   * the cry; anything else draws one. */
+  function impact(hit: ShotHit<Entry, THREE.Vector3>) {
+    const head = hit.part === 'head'
+    recordHit(mouth(hit.zombie).mind, hit.zombie.root.position, head)
+    // The body can flinch or collapse during the impact's short delay.
+    // Leave the sound at the contact instead of moving it with the voice.
+    playAt(hit.point, 'flesh', { volume: head ? 1.1 : 0.8, rate: head ? 1.1 : 0.9, delay: 0.03 })
+  }
+
+  /** The player's rounds wait for onShot. The partner's have none, so they land now. */
+  function heard(event: Event) {
+    const hit = (event as CustomEvent<ShotHit<Entry, THREE.Vector3>>).detail
+    if (hit.cover) impact(hit)
+    else struck.hear(hit)
+  }
+
+  /** The partner's pistol, from where they stand, and its case on the tiles. */
+  function covered(e: Event) {
+    const { from, way } = (e as CustomEvent<CoverShot>).detail
+    playAt(v.fromArray(from), 'pistol', { volume: COVER, rate: 0.95, echo: 1.6 })
+    playAt(v.set(from[0] - way[2] * 0.8, state.player.position.y + 0.02, from[2] + way[0] * 0.8), 'shell',
+      { volume: 0.5, rate: 1.1, echo: 0.7, delay: 0.4 + 0.16 * Math.random() })
   }
 
   function listen() {
@@ -303,6 +324,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const [name, count] of Object.entries(RECORDINGS)) {
         load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })
       }
+      window.addEventListener(SHOT_HIT, heard, { signal })
+      window.addEventListener(COVER_SHOT, covered, { signal })
       // A forearm across the vest that the microphone is clipped to.
       window.addEventListener('bodycam:struck', () => {
         play('bodyfall', { volume: 0.75, rate: 1.4, echo: 0.1 })
@@ -323,15 +346,15 @@ export function registerBodycamModule(api: FoleyHost): void {
     },
     onShot() {
       const firedAt = ctx!.currentTime
+      // What the zombies' hit test found for this trigger pull, if anything.
+      const hit = struck.take()
       play('pistol', { volume: SHOT, echo: 0.6, out: mic.pistol })
       // The case leaves to the right and rings on the tiles a moment later.
       camera.getWorldDirection(w)
       const { x, y, z } = state.player.position
       playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.55, rate: 1.1, echo: 0.7, delay: THREE.MathUtils.lerp(...BRASS.lands, Math.random()) })
-      const hit = struck()
-      if (!hit) return hitHall(firedAt)
-      hit.mouth.mind.hit = hit.part
-      play('flesh', { volume: hit.part === 'head' ? 1.1 : 0.8, rate: hit.part === 'head' ? 1.1 : 0.9, delay: 0.03, out: hit.mouth.out })
+      if (hit) impact(hit)
+      else hitHall(firedAt)
     },
     onReload({ weapon }) {
       dry = weapon.ammo === 0
@@ -362,17 +385,24 @@ export function registerBodycamModule(api: FoleyHost): void {
       reload = weapon.reloadRemaining > 0 ? done : 0
 
       for (const entry of zombies) {
-        const m = mouth(entry), { root } = entry
+        const m = mouth(entry), { root } = entry, down = !!root.userData.bodycamZombie?.down
         const at = root.position
-        const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
-        if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+        // One still behind a wall on its way in is heard dragging its feet.
+        // One with its legs shot out is heard from the tiles.
+        const standing = upright(entry)
+        const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: standing, down }, at.distanceTo(player.position), dt, Math.random)
+        if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (standing && !down ? 1.45 : 0.3), at.z))
+        // Each boot lands on the tiles with the clip, where that foot is.
+        const tracked = playFootfall(m, root, dt)
         for (const cue of cues) {
+          if (tracked && (cue === 'step' || cue === 'drag' || cue === 'run')) continue
           const [name, volume, rate] = THROAT[cue]
-          const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
+          const vocal = !['drag', 'step', 'run', 'fall', 'drop'].includes(cue)
           // One throat: a new cry cuts off the last, and a head shot ends it mid-cry.
           if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
           if (cue === 'fall') continue // cut the cry now, wait for the body to land
-          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out: m.out })
+          // Its chest meets the tiles most of the way through the collapse.
+          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, delay: cue === 'drop' ? 0.42 : 0, out: m.out })
           if (vocal) m.cry = sound
         }
         if (m.mind.fallAge !== undefined) {

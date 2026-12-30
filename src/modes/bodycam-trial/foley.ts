@@ -6,6 +6,7 @@ export const FOLEY = {
   clawAt: 1.25,
   dragStep: 0.58, // ground covered per foot at a shamble, and at a run
   runStep: 1.05,
+  haul: 0.42, // and by one pull of an arm, once its legs are gone
 } as const
 
 type Random = () => number
@@ -44,7 +45,7 @@ export function reloadCues(from: number, to: number, empty: boolean): ReloadCue[
 }
 
 export type Cry = 'idle' | 'groan' | 'screech' | 'attack' | 'pain' | 'die'
-export type ThroatCue = Cry | 'drag' | 'step' | 'run' | 'fall'
+export type ThroatCue = Cry | 'drag' | 'step' | 'run' | 'fall' | 'drop'
 
 /** What can be heard of one zombie, worked out from how its body moves. */
 export interface Throat {
@@ -61,20 +62,29 @@ export interface Throat {
   hit: 'head' | 'body' | null
   /** Seconds since death, only while waiting for the first torso contact. */
   fallAge?: number
+  /** Off its legs and crawling. */
+  down: boolean
 }
 
 export const makeThroat = (): Throat =>
-  ({ alive: false, x: 0, z: 0, speed: 0, running: false, ground: 0, foot: 0, wait: 1, hit: null })
+  ({ alive: false, x: 0, z: 0, speed: 0, running: false, ground: 0, foot: 0, wait: 1, hit: null, down: false })
 
-export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolean }, distance: number,
+/** A model can finish loading between the last update and the shot.
+ * A confirmed hit means it was alive, even if damage just killed it. */
+export function recordHit(o: Throat, at: { x: number; z: number }, head: boolean) {
+  if (!o.alive) Object.assign(o, { alive: true, x: at.x, z: at.z, speed: 0, running: false, ground: 0 })
+  o.hit = head ? 'head' : 'body'
+}
+
+export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolean; down?: boolean }, distance: number,
   dt: number, random: Random): ThroatCue[] {
   if (dt <= 0) return []
   const cues: ThroatCue[] = []
   const moved = Math.hypot(now.x - o.x, now.z - o.z)
   const arrived = now.alive && (!o.alive || moved > 1) // stood up again somewhere else
   const died = o.alive && !now.alive
-  const hit = o.hit
-  Object.assign(o, { x: now.x, z: now.z, alive: now.alive, hit: null })
+  const hit = o.hit, down = !!now.down, dropped = down && !o.down
+  Object.assign(o, { x: now.x, z: now.z, alive: now.alive, hit: null, down })
   if (arrived) {
     o.fallAge = undefined
     Object.assign(o, { speed: 0, running: false, ground: 0, wait: 0.6 + 2 * random() })
@@ -90,10 +100,11 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
   o.speed += (moved / dt - o.speed) * (1 - Math.exp(-14 * dt))
   o.ground += moved
   o.wait -= dt
-  if (o.ground >= (o.running ? FOLEY.runStep : FOLEY.dragStep)) {
+  if (dropped) cues.push('drop')
+  if (o.ground >= (down ? FOLEY.haul : o.running ? FOLEY.runStep : FOLEY.dragStep)) {
     o.ground = 0
     o.foot ^= 1
-    cues.push(o.running ? 'run' : o.foot ? 'step' : 'drag') // one good leg
+    cues.push(down ? 'drag' : o.running ? 'run' : o.foot ? 'step' : 'drag') // one good leg
   }
 
   const charged = !o.running && o.speed > FOLEY.sprintAt
@@ -129,20 +140,6 @@ export function bodyLanding(o: Throat, dt: number, root: Point, pelvis?: Point, 
   o.fallAge = undefined
   const { x, z } = contact ?? root
   return { x, y: root.y + 0.02, z }
-}
-
-export type Vec = readonly [number, number, number]
-
-/** Distance along a unit ray to its closest approach to a segment, or null if
- * that is outside the radius or behind the start. */
-export function rayNear(from: Vec, way: Vec, a: Vec, b: Vec, radius: number): number | null {
-  const u = b.map((v, i) => v - a[i]), w = a.map((v, i) => v - from[i])
-  const dot = (p: ArrayLike<number>, q: ArrayLike<number>) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
-  const uu = dot(u, u), ud = dot(u, way), uw = dot(u, w), dw = dot(way, w)
-  const det = uu - ud * ud
-  const s = det > 1e-9 ? Math.min(1, Math.max(0, (ud * dw - uw) / det)) : 0
-  const t = dw + s * ud
-  return t > 0 && Math.hypot(...w.map((v, i) => v + s * u[i] - t * way[i])) <= radius ? t : null
 }
 
 /** Seconds. Played faster or slower to fit the breath. */

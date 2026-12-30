@@ -1,5 +1,6 @@
 import { FOOTPRINT } from './asylum.ts'
 import { Patrol, type Player } from './partnerBrain.ts'
+import { blocked } from './coverFire.ts'
 
 interface Point { x: number; z: number }
 interface Contact { root: { visible: boolean; position: Point & { y: number } }; alive: boolean }
@@ -46,6 +47,8 @@ export class Partner {
         let cost = (lead < 0 ? 0.9 : 0) + (sign === this.flank ? 0 : 0.6)
         cost += 4 * Math.max(0, 1.1 - Math.hypot(dx, dz))
         if (dx * s + dz * c < 0) cost += 4 * Math.max(0, 0.95 - across)
+        // Step round for a clear shot at something that has hold of the player.
+        if (this.target && blocked({ x, z }, this.target.root.position, p)) cost += 2.4
         for (const { alive, root } of contacts) {
           if (!alive || !root.visible) continue
           cost += 2 * Math.max(0, 1.3 - Math.hypot(x - root.position.x, z - root.position.z))
