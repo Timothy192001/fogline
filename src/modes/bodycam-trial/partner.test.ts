@@ -33,6 +33,52 @@ function contact(z: number) { return { alive: true, root: { visible: true, posit
   assert.equal(mate.target, null)
 }
 
+// Follow the last fall with the light alone. The patrol resumes its sweep
+// after the body lands, even while the corpse remains visible.
+for (const hz of [15, 60, 120]) {
+  const p = atRest(), mate = new Partner(p), walker = contact(-5)
+  const dt = 1 / hz
+  for (let i = 0; i < hz; i++) mate.update(dt, p, [walker], i * dt)
+  walker.alive = false
+  const aim = mate.aim
+  for (let i = 0; i < 0.8 * hz; i++) {
+    mate.update(dt, p, [walker], 1 + i * dt)
+    assert.equal(mate.target, null)
+    assert.equal(mate.lightTarget, walker)
+    assert.equal(mate.patrol.line, undefined)
+    assert.ok(Math.abs(mate.aim - aim) < 1e-6)
+  }
+  mate.update(dt, p, [walker], 1.86)
+  assert.equal(mate.lightTarget, null)
+  assert.ok(Math.abs(mate.aim - aim) > 0.01)
+}
+
+// A warning from behind interrupts the fall immediately. An interrupted
+// check never resumes, even if the new threat disappears a frame later.
+for (const reason of ['threat', 'hidden', 'removed', 'down', 'reused']) {
+  const p = { ...atRest(), down: false }, mate = new Partner(p)
+  const walker = contact(-5), rear = contact(2)
+  mate.update(0.05, p, [walker], 1)
+  walker.alive = false
+  mate.update(0.05, p, [walker], 1.05)
+  assert.equal(mate.lightTarget, walker)
+  if (reason === 'threat') {
+    assert.ok(mate.update(0.05, p, [walker, rear], 1.1))
+    assert.equal(mate.lightTarget, rear)
+  } else {
+    if (reason === 'hidden') walker.root.visible = false
+    if (reason === 'down') p.down = true
+    if (reason === 'reused') { walker.alive = true; walker.root.position.z = 4 }
+    mate.update(0.05, p, reason === 'removed' ? [] : [walker], 1.1)
+    assert.equal(mate.lightTarget, null)
+  }
+  p.down = false
+  walker.root.visible = true
+  walker.alive = false
+  mate.update(0.05, p, [walker], 1.15)
+  assert.equal(mate.lightTarget, null)
+}
+
 // No advance warning for a distant spawn. A close contact earns one call,
 // even if the nearest threat changes several times in the next second.
 {

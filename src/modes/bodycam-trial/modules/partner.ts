@@ -109,7 +109,7 @@ function join(api: BodycamAPI, c: Character) {
 
       // Sample the current pose after the zombie update. Unrigged contacts
       // retain the standing aim point, and an empty hall gets a slow sweep.
-      const target = mind.target?.root
+      const target = mind.lightTarget?.root
       if (target !== tracked) {
         tracked = target instanceof THREE.Object3D ? target : undefined
         chest = tracked?.getObjectByName('spine_03')
