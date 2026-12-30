@@ -113,6 +113,40 @@ const rest = startCamera(idle)
   assert.deepEqual(advanceCamera(advanceCamera(m, idle, 0.01), idle, C.blowRecovery), rest)
 }
 
+// The shoulders follow a sideways shove without steering the shot. Compare
+// opposite hits at the same age to subtract the shared high-frequency shake.
+{
+  const hit = (side: number, yaw = 0, arm = 1) =>
+    strikeCamera(startCamera({ ...idle, yaw }), side * Math.cos(yaw), -side * Math.sin(yaw), arm)
+  const peak = (m: typeof rest, reduced = false) =>
+    cameraPose(advanceCamera(m, { ...idle, yaw: m.yaw.target }, C.blowAttack), 0, reduced)
+  const left = peak(hit(1)), right = peak(hit(-1))
+  assert.ok(left.x > 0 && left.roll < -0.06 && right.roll > 0.06)
+  close(left.yaw, right.yaw)
+  close(left.pitch, right.pitch)
+  close(left.roll, peak(hit(1, Math.PI / 2, -1)).roll)
+  close(peak(hit(-1), true).roll - peak(hit(1), true).roll, 0.16 * (right.roll - left.roll))
+
+  // The roll peaks after the initial displacement, even on slow frames.
+  for (const dt of [1 / 144, 1 / 60, 1 / 30, 0.075]) {
+    let m = hit(1), max = 0, peakTime = 0
+    for (let t = dt; t < C.blowRecovery + 2 * dt; t += dt) {
+      m = advanceCamera(m, idle, dt)
+      const roll = -cameraPose(m, 0, false).roll
+      if (roll > max) { max = roll; peakTime = t }
+    }
+    assert.ok(peakTime > C.blowAttack && peakTime <= 0.16)
+    assert.ok(max > 0.07 && max < C.maxSideRoll)
+    assert.deepEqual(m, rest)
+  }
+
+  const both = strikeCamera(hit(1), -1, 0, 1)
+  close(peak(both).roll, left.roll + right.roll)
+  const pile = strikeCamera(strikeCamera(hit(1), 1, 0, 1), 1, 0, 1)
+  const tilt = peak(pile).roll - 1.5 * peak(both).roll // subtract three shakes
+  assert.ok(tilt < -0.1 && tilt > -C.maxSideRoll)
+}
+
 // Dampen the spring separation, banking, walk and shot without scaling the aim.
 {
   const input = { yaw: 0.8, pitch: 0.3, speed: 1.85, stride: 0.3 }

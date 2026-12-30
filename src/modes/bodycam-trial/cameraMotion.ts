@@ -25,6 +25,8 @@ export const CHEST_CAMERA = {
   recovery: 0.32,
   // A blow to the chest: heavier and slower than the pistol.
   blowAttack: 0.055,
+  blowRollRise: 0.1,
+  maxSideRoll: 0.12,
   blowRecovery: 0.62,
   blowShake: 0.2,
   shove: 0.085,
@@ -161,10 +163,15 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
   }
   // Shoved off the blow, chin down if it came from in front, and wrenched
   // round after the hand. Aim goes with the view until the feet are set.
-  let shoveX = 0, shoveZ = 0, duck = 0, wrench = 0
+  const cos = Math.cos(yaw), sin = Math.sin(yaw)
+  let shoveX = 0, shoveZ = 0, duck = 0, wrench = 0, lateral = 0
   for (const { age, x, z, across } of m.blows) {
     const e = blowEnvelope(age)
-    const back = x * Math.sin(yaw) + z * Math.cos(yaw) // 1 is straight back
+    const back = x * sin + z * cos // 1 is straight back
+    // The shoulder gives after the first shove. Keep the force in world
+    // space so turning to face the attacker eases the sideways tilt away.
+    const rise = Math.min(1, age / C.blowRollRise)
+    lateral += (x * cos - z * sin) * e.kick * rise * (2 - rise)
     shoveX += x * e.kick
     shoveZ += z * e.kick
     duck -= back * e.kick
@@ -176,14 +183,15 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
   }
   const side = amount * (bob.side - 0.052 * bank)
   const forward = amount * (bob.forward - 0.027 * kick)
-  const cos = Math.cos(yaw), sin = Math.sin(yaw)
+  // Opposing blows cancel before limiting the roll of a pile-on.
+  const sideRoll = -C.maxSideRoll * Math.tanh(lateral)
   return {
     x: side * cos - forward * sin + amount * C.shove * shoveX,
     y: amount * (bob.up + 0.012 * kick - 0.02 * Math.abs(duck)),
     z: -side * sin - forward * cos + amount * C.shove * shoveZ,
     yaw: yaw + amount * (bob.yaw + 0.15 * wrench) + shakeYaw,
     pitch: Math.max(-1.54, Math.min(1.54, pitch + amount * (bob.pitch + C.kick * kick + 0.08 * duck) + shakePitch)),
-    roll: amount * (bob.roll + C.maxBank * bank + 0.17 * wrench) + shakeRoll,
+    roll: amount * (bob.roll + C.maxBank * bank + 0.17 * wrench + sideRoll) + shakeRoll,
   }
 }
 
