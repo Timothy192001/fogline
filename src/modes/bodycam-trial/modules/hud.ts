@@ -1,6 +1,9 @@
 import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { fitFov } from '../../../engine/orient.ts'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
+import {
+  canTrack, makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit,
+  type Box, type RadioLine, type TrackingState, type View,
+} from '../hud.ts'
 
 // Narrow structural subset of the trial registry. The host never constructs
 // Fogline's combat HUD. This module owns just two non-interactive elements.
@@ -8,7 +11,7 @@ interface HudHost {
   ui: HTMLElement
   scene: Scene
   camera: PerspectiveCamera
-  state: { time: number; zombies: { root: Object3D; alive: boolean }[]; dark?: boolean }
+  state: TrackingState & { time: number; zombies: { root: Object3D; alive: boolean }[] }
   settings: { stickRight: boolean }
   register(hooks: {
     order: number
@@ -145,7 +148,7 @@ function createTracker(host: HudHost) {
 
 export function registerBodycamModule(host: HudHost): void {
   const { ui, state } = host
-  const tracker = createTracker(host)
+  let tracker: ReturnType<typeof createTracker> | undefined
   const layer = document.createElement('div')
   layer.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none;user-select:none'
   const frame = document.createElement('div')
@@ -221,7 +224,11 @@ export function registerBodycamModule(host: HudHost): void {
     },
     onAfterRender() {
       const now = state.time
-      const box = state.dark ? null : tracker(width, height, now - lastTime)
+      // Rescue cuts to a new position. Drop the previous target preference,
+      // smoothed box and sight cache together, leaving the radio running.
+      if (!canTrack(state)) tracker = undefined
+      else tracker ??= createTracker(host)
+      const box = tracker?.(width, height, now - lastTime)
       lastTime = now
       frame.hidden = !box
       if (box) {

@@ -1,5 +1,6 @@
 import { Matrix4, Mesh, Vector3, type BufferAttribute, type BufferGeometry, type InterleavedBufferAttribute,
   type Intersection, type Object3D, type Raycaster, type Scene } from 'three'
+import { canTrack, type TrackingState } from '../hud.ts'
 import { buildSightRanges, clipRun, createRuns, phoneSightEnabled, selectRuns, type SightRanges } from '../phoneSight.ts'
 
 // Phones only. The tracker's after-render line-of-sight probes run against
@@ -13,6 +14,7 @@ import { buildSightRanges, clipRun, createRuns, phoneSightEnabled, selectRuns, t
 // Structural subset of the trial registry, so this file builds without it.
 interface PhoneSightHost {
   scene: Scene
+  state: TrackingState
   register(hooks: { order: number; onAfterRender(): void; dispose(): void }): void
 }
 
@@ -191,7 +193,7 @@ export function registerBodycamModule(host: PhoneSightHost): void {
   ;(window as { bodycamPhoneSight?: typeof stats }).bodycamPhoneSight = stats
   host.register({
     order: HUD_ORDER - BRACKET,
-    onAfterRender() { if (!disposed) install() },
+    onAfterRender() { if (!disposed && canTrack(host.state)) install() },
     dispose,
   })
   host.register({
