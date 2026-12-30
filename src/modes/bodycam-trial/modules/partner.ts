@@ -42,6 +42,7 @@ function join(api: BodycamAPI, c: Character) {
   const shoulder = c.bones.get('upperarm_r')!, hand = c.bones.get('hand_r')!
   c.root.name = 'Flashlight partner'
   body.play('Idle_Loop', 0)
+  const duck = new PartnerDuck(), eye = new THREE.Vector3(), sight = new THREE.Vector3()
 
   const torch = new THREE.Group()
   const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.018, 0.19, 12),
@@ -67,7 +68,6 @@ function join(api: BodycamAPI, c: Character) {
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
   const turn = new TorchWrist()
-  const duck = new PartnerDuck(), eye = new THREE.Vector3(), sight = new THREE.Vector3()
   let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
   state.lights.push(beam)
@@ -77,13 +77,7 @@ function join(api: BodycamAPI, c: Character) {
       // The asylum can finish compiling after the character has joined.
       const asylum = scene.children.some(child => child.name === 'Asylum corridor')
       mind.update(dt, state.player, state.zombies, state.time, asylum)
-      const { pitch, radio } = mind.patrol
-      // The chest camera has settled by now, and a round follows its line.
-      api.camera.getWorldPosition(eye)
-      api.camera.getWorldDirection(sight)
-      const { position, down } = state.player
-      const dodge = duck.update(dt, eye, sight, mind, position.y, state.zombies, down)
-      const line = mind.patrol.line ?? (dodge && radio.say(dodge, state.time))
+      const { line, pitch } = mind.patrol
       if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))
       const { x, z, speed, heading } = mind
       c.root.position.set(x, state.player.position.y, z)
@@ -93,10 +87,22 @@ function join(api: BodycamAPI, c: Character) {
       if (stride) playStride(body, stride.clip, 0.17, mind.backpedal ? -stride.ts : stride.ts)
       body.update(dt)
       if (!stride) standGait(body, heading, dt)
+
+      // The chest camera has settled by now, and a round follows its line.
+      api.camera.getWorldPosition(eye)
+      api.camera.getWorldDirection(sight)
+      const { position: { y: floor }, down } = state.player
+      const dodge = duck.update(dt, eye, sight, mind, floor, state.zombies, down)
+      const warning = dodge && !line && mind.patrol.radio.say(dodge, state.time)
+      if (warning) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: warning }))
       if (duck.amount || c.model.position.y) {
         // Bend the knees under the clip, so the boots stay where they were.
-        const floor = position.y
         plantFeet(body, () => floor, floor, -DUCK.hips * duck.amount, 1, dt)
+        // A jog already leans, and folding it as far would put their nose on the tiles.
+        const fold = DUCK.fold * (1 - 0.6 * Math.min(1, speed / 3.4))
+        right.set(-Math.cos(mind.aim), 0, Math.sin(mind.aim))
+        body.twist('spine_01', right, -fold * duck.amount)
+        body.twist('neck_01', right, 0.3 * duck.amount) // eyes stay up on the threat
       }
 
       for (let foot = 0; foot < boots.length; foot++) {
@@ -116,12 +122,6 @@ function join(api: BodycamAPI, c: Character) {
       body.twist('neck_01', up, 0.43 * twist)
       forward.set(Math.sin(mind.aim), 0, Math.cos(mind.aim))
       right.crossVectors(forward, up)
-      if (duck.amount) {
-        // A jog already leans, and folding it as far would put their nose on the tiles.
-        const fold = DUCK.fold * (1 - 0.6 * Math.min(1, speed / 3.4))
-        body.twist('spine_01', right, -fold * duck.amount)
-        body.twist('neck_01', right, 0.3 * duck.amount) // eyes stay up on the threat
-      }
       shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38).addScaledVector(up, -0.1)
       reach(body, 'r', wrist, pole.copy(right).multiplyScalar(0.4).sub(up))
       hand.getWorldPosition(torch.position).addScaledVector(up, -0.032)
