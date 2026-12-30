@@ -33,7 +33,7 @@ export function shadeProfile(layout: string, light: Source) {
   const range = light.distance
   if (layout === 'Trial corridor' && range === 3.5) return trial
   if (layout === 'Asylum corridor' && range === 4.2) return corridor
-  if (layout === 'Asylum') {
+  if (layout === 'Asylum' || layout === 'Asylum corridor') {
     if (range === 4.8) return desk
     if (range === 4.55) return sconce
   }

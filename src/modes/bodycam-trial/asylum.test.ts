@@ -1,3 +1,7 @@
+import {
+  asylumClear, asylumFloor, asylumRandom, bodyRadius, galleryY, moveAsylum, receptionZ, stair,
+} from './asylumLayout.ts'
+import { surfaceMaps, type Finish } from './asylumSurface.ts'
 import assert from 'node:assert/strict'
 import {
   Builder, DOORS, FOOTPRINT, HALL, LAMPS, buildAsylum, confine, decayNoise, flicker, generator, wallPanels,
@@ -134,4 +138,102 @@ for (const lamp of LAMPS) {
     assert.ok(seam < inner * 2 + 64, `channel ${c}: ${seam} against ${inner}`)
   }
 }
-console.log(`asylum: ok, ${total} triangles in ${set.size} draws`)
+
+const close = (a: number, b: number) => Math.abs(a - b) < 1e-6
+const origin = { x: 0, y: 0, z: 0 }
+const a = asylumRandom(7), b = asylumRandom(7), c = asylumRandom(8)
+for (let i = 0; i < 512; i++) {
+  const value = a()
+  assert.ok(value >= 0 && value < 1 && value === b() && value !== c(), 'repeatable independent unit random streams')
+}
+
+// A continuous world-space route from the original lane, through both
+// existing door pairs, all the way to the new glazed ward doors.
+const z = receptionZ
+assert.ok(asylumClear(0, 0, 0))
+for (const portal of [HALL.far, HALL.end]) {
+  assert.ok(asylumClear(0, 0, portal))
+  assert.ok(!asylumClear(0.8, 0, portal - 0.6), 'open leaf')
+  const approach = moveAsylum({ x: -1.25, y: 0, z: portal + 1 }, 0, -4)
+  assert.ok(approach.z > portal, 'solid jamb')
+}
+assert.ok(!asylumClear(1.3, 0, -10.55), 'tipped bed')
+// Verify the actual corridor triangles as well as the collision model. The
+// bed and both door leaves must leave the centre route clear at body height.
+for (const [name, s] of set) {
+  for (const t of triangles(s)) {
+    const p = t.map(i => point(s, i))
+    const outside = (axis: number, low: number, high: number) =>
+      p.every(v => v[axis] <= low) || p.every(v => v[axis] >= high)
+    assert.ok(outside(0, -bodyRadius, bodyRadius) || outside(1, 0.08, 2)
+      || outside(2, HALL.end - 1, FOOTPRINT.far), name + ' blocks the rear wing')
+  }
+}
+assert.equal(asylumFloor(0, 0, z - 11), 0)
+assert.equal(asylumFloor(0, galleryY, z - 11), galleryY)
+assert.equal(asylumFloor(0, galleryY, z - 4), undefined)
+assert.equal(asylumFloor(20, 0, z - 4), undefined)
+assert.ok(!asylumClear(-2, 0, z - 2) && !asylumClear(1, 0, z - 5.8), 'desk and support')
+assert.ok(!asylumClear(1.2, 0, z - 12) && asylumClear(0, 0, z - 12), 'gate')
+assert.ok(!asylumClear(2.7, 0, z - 6) && asylumClear(2.2, galleryY, z - 6), 'bench only downstairs')
+
+const north = moveAsylum(origin, 0, -55)
+assert.ok(north.z >= z - 22.7 + bodyRadius && north.z < z - 22.25, 'stop at glazed doors')
+const south = moveAsylum(north, 0, 60)
+assert.ok(south.z <= FOOTPRINT.near && south.z > FOOTPRINT.near - 0.07)
+const slide = moveAsylum({ x: 0, y: 0, z: z - 19 }, -4, -2)
+assert.ok(close(slide.z, z - 21) && slide.x > -1.6 + bodyRadius - 1e-6, 'slide along corridor')
+assert.ok(moveAsylum({ ...origin, z: z - 4 }, -10, 0).x > -1.85, 'solid desk')
+assert.ok(moveAsylum({ ...origin, z: z - 4 }, 10, 0).x < 3, 'solid stair wall')
+
+let p = moveAsylum(moveAsylum(origin, 0, z), 4.2, 0)
+assert.ok(close(p.x, 4.2) && close(p.z, z), 'access stairs from spawn')
+p = moveAsylum(p, 0, stair.bottom)
+for (let i = 1; i <= stair.steps; i++) {
+  p = moveAsylum(p, 0, (stair.top - stair.bottom) / stair.steps)
+  assert.ok(close(p.y, galleryY * i / stair.steps), 'tread ' + i)
+  assert.ok(moveAsylum(p, -3, 0).x > stair.x + bodyRadius, 'inner handrail')
+  assert.ok(moveAsylum(p, 3, 0).x < stair.right - bodyRadius, 'outer handrail')
+}
+p = moveAsylum(p, 0, -1)
+p = moveAsylum(p, -2.4, 0)
+assert.ok(close(p.x, 1.8) && close(p.y, galleryY), 'walk onto gallery')
+const rail = moveAsylum(p, -4, 0)
+assert.ok(rail.x >= 1 + bodyRadius && rail.x < 1.61, 'side railing')
+const bridge = moveAsylum(moveAsylum(p, 0, -2), -4, 0)
+assert.ok(close(bridge.x, -2.2) && moveAsylum(bridge, 0, 5).z < z - 9.6, 'north overlook')
+const rear = moveAsylum(moveAsylum(p, 0, 11.5), -4, 0)
+assert.ok(close(rear.x, -2.2) && moveAsylum(rear, 0, -6).z > z + 2, 'south overlook')
+p = moveAsylum(p, 2.4, 0)
+p = moveAsylum(p, 0, 8.6)
+p = moveAsylum(p, -4.2, 0)
+p = moveAsylum(p, 0, -z)
+assert.ok(close(p.x, 0) && close(p.z, 0) && p.y === 0, 'return downstairs to spawn')
+
+// Small CPU-only samples. The normal alpha channel stores linear roughness.
+function sample(kind: Finish) {
+  const { albedo, normal } = surfaceMaps(kind, 128)
+  let count = 0, rough = 0, relief = 0, lo = 255, hi = 0
+  for (let i = 0; i < albedo.length; i += 4) {
+    if (albedo[i + 3] === 0) continue
+    count++
+    rough += normal[i + 3]
+    lo = Math.min(lo, albedo[i])
+    hi = Math.max(hi, albedo[i])
+    relief += Math.abs(128 - normal[i])
+    const length = Math.hypot(normal[i] - 128, normal[i + 1] - 128, normal[i + 2] - 128)
+    assert.ok(Math.abs(length - 127) < 1 && normal[i + 2] > 128, 'unit tangent-space normal')
+  }
+  assert.ok(hi - lo > 15 && relief / count > 0.5, 'visible variation in ' + kind)
+  return { coverage: count / (128 * 128), rough: rough / (255 * count) }
+}
+for (const dry of ['paper', 'plaster', 'tile', 'oak', 'parquet', 'stone'] as const) {
+  const s = sample(dry)
+  assert.ok(s.coverage === 1 && s.rough > 0.3, 'continuous dry ' + dry)
+}
+for (const wet of ['water', 'blood'] as const) {
+  const s = sample(wet)
+  assert.ok(s.coverage > 0.08 && s.coverage < 0.5 && s.rough < 0.21, 'localized gloss ' + wet)
+}
+
+console.log(`asylum: ok, ${total} corridor triangles, ${stair.steps} steps and both overlooks`)
