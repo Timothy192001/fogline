@@ -1,7 +1,7 @@
 import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
+import { makeOpening } from '../openingRadio.ts'
 import { fitFov } from '../../../engine/orient.ts'
 import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
-import { makeOpening } from '../openingRadio.ts'
 
 // Narrow structural subset of the trial registry. The host never constructs
 // Fogline's combat HUD. This module owns just two non-interactive elements.
