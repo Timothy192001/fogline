@@ -5,6 +5,8 @@ const calls = {
   moving: { rest: 24, lines: ['Moving up.', 'Stay on my light.', 'Keep close.'] },
   contact: { rest: 6, lines: ['Movement, {dir}!', 'Got one, {dir}!', 'Contact, {dir}!'] },
   behind: { rest: 6, lines: ['Behind you!', 'Check your six!', 'Six o’clock, turn around!'] },
+  under: { rest: 7, lines: ['I’m low. Take it!', 'Clear over me!', 'Shoot over me!'] },
+  muzzle: { rest: 14, lines: ['Watch your muzzle.', 'I’m in front of you.', 'Point that past me.'] },
 }
 
 type Cue = keyof typeof calls
