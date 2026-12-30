@@ -68,6 +68,7 @@ export function registerBodycamModule(api: PuddleHost): void {
     const uniforms = (mesh?.material as THREE.Material | undefined)?.userData.mirror
     if (!mesh || !uniforms) return
     floor = { mesh, uniforms }
+    mesh.userData.ripples = rings
     uniforms.mirror.value = target.texture
     uniforms.rings.value = rings.data
   }
@@ -127,6 +128,7 @@ export function registerBodycamModule(api: PuddleHost): void {
       if (floor) {
         floor.uniforms.mirrorLevel.value = 0
         floor.uniforms.mirror.value = null
+        delete floor.mesh.userData.ripples
       }
       floor = undefined
       target.dispose()

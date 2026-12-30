@@ -82,6 +82,7 @@ function build(maps: AsylumMaps) {
     geometry.setIndex(sheet.index)
     const mesh = new THREE.Mesh(geometry, materials[surface])
     mesh.name = `Asylum ${surface}`
+    if (surface === 'floor') mesh.userData.waterMap = noise.image
     mesh.receiveShadow = true
     // Nothing is above the ceiling or below the floor to be shaded by them.
     mesh.castShadow = !(['floor', 'ceiling', 'paper'] as Surface[]).includes(surface)

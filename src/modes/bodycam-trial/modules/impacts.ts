@@ -6,6 +6,7 @@ import {
   type Chip, type Puff, type Vec,
 } from '../impacts.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
+import { fallDrop, throwDrop, tileWater } from '../tileSplash.ts'
 import { rayCapsule } from '../zombieBrain.ts'
 
 /** A head or trunk stops the round. It goes on through an arm or a leg. */
@@ -88,14 +89,20 @@ function build(quality: string) {
     group.add(mesh)
     return mesh
   }
+  const burst = Math.round(28 * budget.share)
+  const water = new THREE.MeshStandardMaterial({
+    color: 0xb9d4e0, roughness: 0.16, transparent: true, opacity: 0.68, depthWrite: false,
+  })
+  water.onBeforeCompile = shader => { shader.fragmentShader = meterBeam(shader.fragmentShader) }
+  const spray = pool('Tile spray', new THREE.SphereGeometry(1, 6, 4), water, 4 * burst)
   const scars = pool('Bullet scars', new THREE.PlaneGeometry(), scarMaterial, budget.scars, 'column')
   const puffs = pool('Impact dust', new THREE.PlaneGeometry(), puffMaterial, budget.puffs, 'fade')
   const chips = pool('Impact debris', new THREE.TetrahedronGeometry(0.6), chipMaterial, budget.chips)
   return {
-    budget, group, scars, puffs, chips,
+    budget, group, scars, puffs, chips, spray, burst,
     dispose() {
       group.removeFromParent()
-      for (const mesh of [scars, puffs, chips]) {
+      for (const mesh of [scars, puffs, chips, spray]) {
         mesh.geometry.dispose()
         ;(mesh.material as THREE.Material).dispose()
         mesh.dispose()
@@ -106,9 +113,11 @@ function build(quality: string) {
 }
 
 export function registerBodycamModule({ scene, camera, settings, state, register }: BodycamAPI): void {
-  const random = generator(9019)
+  const random = generator(9019), splashRandom = generator(439)
+  const drops: ReturnType<typeof throwDrop>[] = []
+  const up = new THREE.Vector3(0, 1, 0)
   const ray = new THREE.Raycaster()
-  const color = new THREE.Color()
+  const color = new THREE.Color(), waterColor = new THREE.Color(0xb9d4e0)
   const puffs: (Puff | undefined)[] = [], chips: { chip: Chip; floor: number }[] = []
   let kit: ReturnType<typeof build> | undefined
   let nextScar = 0, nextPuff = 0, nextChip = 0
@@ -171,11 +180,21 @@ export function registerBodycamModule({ scene, camera, settings, state, register
   }
 
   function strike(hit: THREE.Intersection, way: THREE.Vector3, floor: number) {
-    const { budget, scars, puffs: dust, chips: debris } = kit!
+    const { budget, scars, puffs: dust, chips: debris, burst, spray } = kit!
     const kind = kindOf(hit.object.name), damage = DAMAGE[kind]
     z.copy(hit.face!.normal).transformDirection(hit.object.matrixWorld)
     if (z.dot(way) > 0) z.negate()
     const at = hit.point, facing = z.dot(way)
+
+    // Only the upper face of the asylum floor carries standing water.
+    // Its untransformed UVs are the metres read by the tile shader.
+    const { waterMap, ripples } = hit.object.userData
+    const water = waterMap && hit.uv && z.y > 0.99 ? tileWater(waterMap, hit.uv.x, hit.uv.y) : 0
+    const count = Math.min(Math.round(burst * water), spray.instanceMatrix.count - drops.length)
+    if (count) {
+      ripples?.add(at.x, at.z, 0.48 * water)
+      for (let i = 0; i < count; i++) drops.push(throwDrop(at, way, splashRandom))
+    }
 
     // The long axis follows the shot, or a splintered plank's grain.
     x.copy(way).addScaledVector(z, -facing)
@@ -200,8 +219,15 @@ export function registerBodycamModule({ scene, camera, settings, state, register
     const from = at.toArray() as Vec, out = z.toArray() as Vec, going = way.toArray() as Vec
     for (let n = Math.ceil(damage.puffs * budget.share); n > 0; n--) {
       const i = nextPuff++ % budget.puffs
-      puffs[i] = throwPuff(from, out, going, kind, random)
-      dust.setColorAt(i, color.setRGB(...damage.dust))
+      const puff = throwPuff(from, out, going, kind, random)
+      puffs[i] = puff
+      // Wet grit hangs briefly as mist. Keep the same random sequence
+      // for the tile chips and every subsequent scar.
+      if (water) {
+        puff.life *= 1 - 0.86 * water
+        puff.haze *= 1 - 0.48 * water
+      }
+      dust.setColorAt(i, color.setRGB(...damage.dust).lerp(waterColor, water))
     }
     for (let n = Math.ceil(damage.chips * budget.share); n > 0; n--) {
       const i = nextChip++ % budget.chips
@@ -216,9 +242,9 @@ export function registerBodycamModule({ scene, camera, settings, state, register
 
   function clear() {
     if (!kit) return
-    kit.scars.count = kit.puffs.count = kit.chips.count = 0
+    kit.scars.count = kit.puffs.count = kit.chips.count = kit.spray.count = 0
     nextScar = nextPuff = nextChip = 0
-    puffs.length = chips.length = 0
+    puffs.length = chips.length = drops.length = 0
     marked = undefined
     moving = false
   }
@@ -247,7 +273,24 @@ export function registerBodycamModule({ scene, camera, settings, state, register
       if (marked && (!marked.visible || marked.parent !== scene)) clear()
       if (!moving) return
       moving = false
-      const { puffs: dust, chips: debris } = kit
+      const { puffs: dust, chips: debris, spray } = kit
+      // Stretch each glint along its velocity for a short exposure.
+      spray.count = 0
+      for (const drop of drops) {
+        if (!fallDrop(drop, dt)) continue
+        drops[spray.count] = drop
+        v.set(drop.x, drop.y, drop.z)
+        w.set(drop.vx, drop.vy, drop.vz)
+        const r = drop.radius
+        scale.set(r, r + 0.007 * w.length(), r)
+        roll.setFromUnitVectors(up, w.normalize())
+        spray.setMatrixAt(spray.count++, matrix.compose(v, roll, scale))
+      }
+      drops.length = spray.count
+      if (spray.count) {
+        spray.instanceMatrix.needsUpdate = true
+        moving = true
+      }
       const fade = dust.geometry.attributes.fade
       camera.getWorldQuaternion(turn)
       camera.getWorldPosition(w)
