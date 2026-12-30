@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { CHARGE, chargePose, chargeWeight, type Arm, type Way } from './charge.ts'
+import { CHARGE, chargeBank, chargePose, chargeWeight, type Arm, type Way } from './charge.ts'
 
 const seeds = [84.7, 95, 101.3, 118.2]
 const frames = (each: (time: number, stride: number, lead: 1 | -1, seed: number) => void) => {
@@ -62,4 +62,29 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   assert.equal(w, 0)
 }
 assert.equal(chargeWeight(0.5, true, 0), 0.5)
+// A left cut from +Z takes the shoulders towards +X (negative roll).
+// Pivoting on the spot and running straight leave only the stride lurch.
+function cut(hz: number, rate: number, speed = 3.7, bank = 0) {
+  for (let i = 0; i < hz / 2; i++) bank = chargeBank(bank, speed, rate / hz, 1 / hz)
+  return bank
+}
+const left = cut(60, 2)
+assert.ok(left < -0.18 && left > -CHARGE.bank)
+assert.equal(cut(60, -2), -left)
+assert.equal(cut(60, 2, 0), 0)
+assert.equal(cut(60, 0), 0)
+assert.ok(Math.abs(cut(60, 2, 1)) < Math.abs(left))
+assert.equal(chargeBank(left, 4, 0.2, 0), left)
+for (const hz of [20, 30, 60, 144]) {
+  const dt = 1 / hz
+  assert.ok(Math.abs(cut(hz, 2) - left) < 0.001)
+  assert.ok(Math.abs(cut(hz, 4.6, 4.5)) <= CHARGE.bank)
+  // A reversal takes time, then a straight run unwinds the lean.
+  const first = chargeBank(left, 3.7, -2 * dt, dt)
+  assert.ok(first > left && first < 0)
+  assert.ok(cut(hz, -2, 3.7, left) > 0.18)
+  assert.ok(Math.abs(cut(hz, 0, 3.7, left)) < 0.001)
+  const wrapped = chargeBank(0, 3.7, 2 * dt - 2 * Math.PI, dt)
+  assert.ok(Math.abs(wrapped - chargeBank(0, 3.7, 2 * dt, dt)) < 1e-9)
+}
 console.log('Bodycam zombie charge tests passed')
