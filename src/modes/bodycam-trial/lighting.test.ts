@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { FOOTPRINT, HALL } from './asylum.ts'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from './lighting.ts'
+import { DustWake, FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from './lighting.ts'
 
 const pulse = new MuzzlePulse()
 assert.equal(pulse.advance(0), 0)
@@ -98,3 +98,37 @@ for (const x of [-FOOTPRINT.x, 0, FOOTPRINT.x]) {
 }
 // A camera already past the limit fires from where it is.
 assert.equal(muzzleReach({ x: 2, z: 0 }, { x: 2.5, z: 0 }), 0)
+
+// At phase and time zero the drift is (0, 0.08, 0). Put the muzzle on
+// that line, with one mote across the edge of the repeating dust tile.
+const muzzle = { x: 0, y: 0.08, z: 0 }
+const forward = { x: 0, y: 0, z: -1 }
+const wake = new DustWake(6)
+wake.pool.set([
+  0, 0, 9, 0,      // one metre ahead, on axis
+  0.3, 0, -1, 0,   // right
+  -0.3, 0, -1, 0,  // left
+  0, 0, 1, 0,      // behind
+  0, 0, -4.2, 0,   // beyond reach
+  1, 0, -1, 0,     // outside the jet
+])
+const initial = wake.pool.slice()
+const at = (i: number) => wake.pool[i] - wake.remaining * wake.travel[i]
+wake.fire(0, muzzle, forward)
+assert.ok(Math.abs(at(2) - initial[2]) < 1e-6)
+assert.equal(wake.travel[0], 0)
+assert.ok(wake.travel[2] < wake.travel[5] && wake.travel[5] < 0)
+assert.ok(wake.travel[3] > 0 && wake.travel[3] === -wake.travel[6])
+assert.deepEqual(wake.pool.slice(12), initial.slice(12))
+assert.ok(wake.travel.slice(9).every(v => v === 0))
+
+// A follow-up shot turned away from the first must leave its motion intact.
+wake.advance(0.15)
+const beforeTurn = at(2)
+assert.ok(wake.pool[2] < beforeTurn && beforeTurn < initial[2])
+wake.fire(0.15, muzzle, { x: 0, y: 0, z: 1 })
+assert.ok(Math.abs(at(2) - beforeTurn) < 1e-6)
+assert.ok(wake.travel[11] > 0)
+wake.advance(0.15)
+assert.ok(at(2) < beforeTurn && at(2) > wake.pool[2])
+assert.ok(Math.abs(at(2) - (wake.pool[2] + (initial[2] - wake.pool[2]) * Math.exp(-0.3 / 0.19))) < 1e-6)

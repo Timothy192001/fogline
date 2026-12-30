@@ -83,7 +83,7 @@ export function layerDepth(index: number, count: number): number {
   return 0.48 * 22 ** ((index + 0.5) / count)
 }
 
-/** One immutable pool, xyz in a world-aligned tile plus an independent
+/** One seeded pool, xyz in a world-aligned tile plus an independent
  * random phase per point. The vertex shader advects and wraps it. */
 export function dustPool(count: number): Float32Array {
   let seed = 0x71fe23
@@ -99,4 +99,65 @@ export function dustPool(count: number): Float32Array {
     data[i + 3] = random()
   }
   return data
+}
+
+interface Point { x: number; y: number; z: number }
+
+function wrapped(d: number) {
+  return d - FLASHLIGHT.dustWidth * Math.round(d / FLASHLIGHT.dustWidth)
+}
+
+/** Store the resting positions in the existing pool. Subtract the distance
+ * still to travel in the vertex shader so a shot never teleports a mote.
+ * Between shots only one scalar changes, even during a rapid string of shots. */
+export class DustWake {
+  readonly pool: Float32Array
+  readonly travel: Float32Array
+  remaining = 0
+
+  constructor(count: number) {
+    this.pool = dustPool(count)
+    this.travel = new Float32Array(count * 3)
+  }
+
+  advance(dt: number) {
+    this.remaining *= Math.exp(-dt / 0.19)
+  }
+
+  fire(time: number, muzzle: Point, forward: Point) {
+    const { pool, travel, remaining } = this
+    for (let i = 0, j = 0; i < pool.length; i += 4, j += 3) {
+      // Carry unfinished travel into the new decay, even outside this shot.
+      travel[j] *= remaining
+      travel[j + 1] *= remaining
+      travel[j + 2] *= remaining
+
+      // Sample the same drift as the dust shader at the instant of firing.
+      const phase = pool[i + 3]
+      const t = time * (0.28 + phase * 0.4) + phase * 139
+      const x = wrapped(pool[i] - travel[j] + 0.036 * time + 0.08 * Math.sin(t) - muzzle.x)
+      const y = wrapped(pool[i + 1] - travel[j + 1] - (0.013 + 0.017 * phase) * time + 0.08 * Math.cos(t * 0.83) - muzzle.y)
+      const z = wrapped(pool[i + 2] - travel[j + 2] + 0.009 * time + 0.08 * Math.sin(t * 0.72) - muzzle.z)
+      const depth = x * forward.x + y * forward.y + z * forward.z
+      if (depth <= 0 || depth >= 4) continue
+      const radius = 0.38 + 0.43 * depth
+      const radialSq = x * x + y * y + z * z - depth * depth
+      if (radialSq >= radius * radius) continue
+
+      // A narrow forward jet fans out, losing strength toward its rim.
+      const strength = (1 - depth * depth / 16) ** 2 * (1 - radialSq / (radius * radius)) ** 2
+      const spread = 0.85 / radius
+      // Split each offset along the barrel and perpendicular to it.
+      const dx = strength * (0.35 * forward.x + spread * (x - depth * forward.x))
+      const dy = strength * (0.35 * forward.y + spread * (y - depth * forward.y))
+      const dz = strength * (0.35 * forward.z + spread * (z - depth * forward.z))
+      pool[i] += dx
+      pool[i + 1] += dy
+      pool[i + 2] += dz
+      travel[j] += dx
+      travel[j + 1] += dy
+      travel[j + 2] += dz
+    }
+    this.remaining = 1
+  }
 }
