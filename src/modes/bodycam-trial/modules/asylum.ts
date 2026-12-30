@@ -3,6 +3,7 @@ import { sconceGeometry } from '../sconce.ts'
 import { HALL, LAMPS, buildAsylum, confine, decayNoise, flicker, type Surface } from '../asylum.ts'
 import { fallbackScans, upgradeScan } from '../asylumFallback.ts'
 import { asylumMaterials, type AsylumMaps } from '../asylumMaterials.ts'
+import { compileForFilm } from '../shaderWarmup.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface AsylumState {
@@ -153,7 +154,8 @@ export function registerBodycamModule(api: AsylumHost): void {
     // else's, still match once the two sets change places.
     const lights = next.lamps.map(l => l.light)
     lights.forEach(light => { light.visible = false })
-    await renderer.compileAsync(next.root, camera, scene).catch(() => {}) // it will compile when drawn
+    await compileForFilm(renderer, new THREE.WebGLRenderTarget(1, 1), () => renderer.compileAsync(next.root, camera, scene))
+      .catch(() => {}) // it will compile when drawn
     if (disposed) return
     lights.forEach(light => { light.visible = true })
     scene.add(next.root)
