@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { buildAsylum, generator } from './asylum.ts'
 import {
-  DAMAGE, KINDS, driftPuff, dropChip, impactBudget, kindOf, plough, puffLook, scarSheet, throwChip, throwPuff,
+  DAMAGE, KINDS, driftPuff, dropChip, impactBudget, kindOf, plough, puffLook, scarSheet, throwChip, throwPuff, throwSpark, writeSpark,
   type Puff, type Vec,
 } from './impacts.ts'
 
@@ -82,6 +82,32 @@ for (const hz of [14, 60]) {
       assert.deepEqual(chip, still)
     }
   }
+}
+
+// Iron throws hot fragments away from the face. Even a 75 ms frame
+// catches the burst, and both tips cool and go dark within 240 ms.
+{
+  const points = new Float32Array(12), colors = new Float32Array(12)
+  const random = generator(36)
+  for (let i = 0; i < 100; i++) {
+    const spark = throwSpark([0, 1.4, 0], [1, 0, 0], [-0.1, 0, -0.995], 0, random)
+    const fast = { ...spark }
+    assert.ok(writeSpark(spark, 0.075, points, colors, 6))
+    assert.ok(points[6] > points[9] && points[9] > 0)
+    assert.ok(colors[6] > colors[7] && colors[7] > colors[8] && colors[6] > colors[9])
+    const tip = colors[6]
+    const path = points.slice()
+    for (let frame = 0; frame < 9; frame++) writeSpark(fast, 1 / 120, points, colors, 6)
+    assert.deepEqual(points, path)
+    assert.equal(colors[6], tip)
+    assert.ok(writeSpark(spark, 0.025, points, colors, 6))
+    assert.ok(colors[6] < tip)
+    assert.equal(writeSpark(spark, 0.14, points, colors, 6), false)
+  }
+  assert.deepEqual(points.slice(0, 6), new Float32Array(6))
+  assert.deepEqual(colors.slice(0, 6), new Float32Array(6))
+  const down = throwSpark([0, 1.21, 0], [0, -1, 0], [0, 1, 0], 1.2, random)
+  assert.equal(writeSpark(down, 0.075, points, colors, 0), false)
 }
 
 // A pool must hold several shots' worth, or fresh dust would vanish mid-air.
