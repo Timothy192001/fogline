@@ -88,3 +88,37 @@ export function chargeWeight(weight: number, running: boolean, dt: number): numb
   const next = weight + ((running ? 1 : 0) - weight) * (1 - Math.exp(-(running ? CHARGE.rise : CHARGE.fall) * dt))
   return !running && next < 0.01 ? 0 : next
 }
+
+/** Forward pitch of the trunk, in radians. A sprinter can still be pivoting
+ * in place. Load the spine as the feet start to drive, then let it dip just
+ * past the running angle and recover over the first stride. */
+export class ChargeLean {
+  pitch = 0
+  private rate = 0
+
+  // The head trails the shoulders by about 25 ms, including on braking.
+  get neck() { return -0.025 * this.rate }
+
+  reset() {
+    this.pitch = this.rate = 0
+  }
+
+  update(running: boolean, speed: number, dt: number) {
+    if (dt <= 0) return
+    const target = running ? 0.22 * smooth(speed / 1.4) : 0
+    if (this.pitch === target && !this.rate) return
+
+    // Exact damped spring about this frame's target. One small overshoot
+    // after 157 ms, about the length of the walk-to-sprint crossfade.
+    const decay = 18, frequency = 20
+    const k = Math.exp(-decay * dt), c = Math.cos(frequency * dt), s = Math.sin(frequency * dt)
+    const x = this.pitch - target
+    const b = (this.rate + decay * x) / frequency
+    this.pitch = target + k * (x * c + b * s)
+    this.rate = k * (this.rate * c - (frequency * x + decay * b) * s)
+    if (Math.abs(this.pitch - target) < 0.0001 && Math.abs(this.rate) < 0.002) {
+      this.pitch = target
+      this.rate = 0
+    }
+  }
+}
