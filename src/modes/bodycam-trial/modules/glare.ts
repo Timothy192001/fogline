@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { dazzle, framing, lensDirt, settle } from '../glare.ts'
+import { brightestTorch, dazzle, framing, lensDirt, settle } from '../glare.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface GlareState { lights: THREE.Light[] }
@@ -175,26 +175,17 @@ export function registerBodycamModule(api: GlareHost): void {
   const { scene, camera, renderer, reducedMotion } = api
   let veil: ReturnType<typeof makeVeil> | undefined
   let sight: Sightline | undefined
-  let source: THREE.SpotLight | undefined
+  let source: THREE.Light | undefined
   let level = 0, elapsed = 0
 
   /** How strongly a torch shines into the lens, ignoring what is in the way. */
-  function strength(light: THREE.SpotLight) {
+  function strength(light: THREE.Light) {
+    if (!(light instanceof THREE.SpotLight)) return 0
     light.getWorldPosition(at)
     axis.subVectors(light.target.getWorldPosition(aim), at).normalize()
     aim.subVectors(lens, at)
     const distance = aim.length()
     return dazzle(light.intensity, distance, aim.angleTo(axis), light.angle)
-  }
-
-  function brightest(lights: readonly THREE.Light[]) {
-    let best: THREE.SpotLight | undefined, most = 0.004
-    for (const light of lights) {
-      if (!(light instanceof THREE.SpotLight) || !light.visible) continue
-      const s = strength(light)
-      if (s > most) [best, most] = [light, s]
-    }
-    return { light: best, strength: best ? most : 0 }
   }
 
   api.register({
@@ -213,7 +204,7 @@ export function registerBodycamModule(api: GlareHost): void {
       elapsed = 0
       sight.read()
       camera.getWorldPosition(lens)
-      const { light, strength: s } = brightest(lights)
+      const { light, strength: s } = brightestTorch(lights, strength)
       if (light && light !== source) {
         source = light
         sight.forget()
