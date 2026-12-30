@@ -38,6 +38,20 @@ if (mode === 'blight') {
     bar.textContent = 'Bodycam Trial could not load. Tap Back.'
     console.error(err)
   })
+} else if (mode === 'bodycam-trench-warfare') {
+  boot.hidden = true
+  const quit = () => location.replace('?')
+  const panel = document.createElement('div')
+  panel.className = 'overlay title'
+  panel.innerHTML = `<section class="panel menu"><h1>Bodycam Trench Warfare</h1><p class="sub">Going down into the line…</p><div class="main"><button class="big" disabled style="--p:0">Loading… 0%</button><button data-a="back">Back</button></div></section>`
+  const bar = panel.querySelector<HTMLButtonElement>('.big')!
+  const progress = (f: number) => { bar.textContent = `Loading… ${Math.round(f * 100)}%`; bar.style.setProperty('--p', String(f)) }
+  panel.querySelector('[data-a=back]')!.addEventListener('click', quit)
+  ui.append(panel)
+  void import('./modes/bodycam-trench-warfare/index.ts').then((m) => m.enterBodycamTrenchWarfare({ canvas, ui, settings, progress, quit })).then(() => panel.remove(), (err) => {
+    bar.textContent = 'Bodycam Trench Warfare could not load. Tap Back.'
+    console.error(err)
+  })
 } else if (mode === 'holdfast' || mode === 'chronicle' || mode === 'endure') {
   // Genre plan Step A1 (lane: routes): each new mode is its own chunk, loaded only once picked
   boot.hidden = true
