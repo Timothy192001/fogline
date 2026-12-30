@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
+import { makeRigLookup, makeSightTest, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
 
 function near(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`)
@@ -123,3 +123,31 @@ assert.deepEqual(follow.map(line => line.text), ['>> Get back!', '>> Reload!', '
 near(follow[1].start, 0.4)
 near(follow[2].start, 1.7)
 assert.ok(follow[0].end <= follow[2].start)
+
+// The partner can cross both paths between two corridor probes. The wall
+// hides the head, so a cached clear chest cannot stand in for it.
+{
+  const target = {}, other = {}
+  const covered = new Set<string>(), probes: string[] = []
+  const visible = makeSightTest<object, string>(p => covered.has(p), p => {
+    probes.push(p)
+    return p !== 'behind wall'
+  })
+  const tracked = (time: number) => visible(target, 'chest', 'shirt', time) ||
+    visible(target, 'head', 'behind wall', time)
+  assert.ok(tracked(0))
+  covered.add('shirt')
+  covered.add('behind wall')
+  assert.ok(!tracked(0.01))
+  assert.deepEqual(probes, ['shirt'])
+  covered.delete('behind wall')
+  assert.ok(!tracked(0.02))
+  covered.clear()
+  assert.ok(tracked(0.03))
+  assert.deepEqual(probes, ['shirt', 'behind wall'])
+  assert.ok(!visible(target, 'chest', null, 0.04))
+  assert.ok(visible(other, 'head', 'face', 0.04))
+  assert.ok(!visible(target, 'head', 'face', 0.04))
+  assert.ok(visible(target, 'head', 'face', 0.08))
+  assert.deepEqual(probes, ['shirt', 'behind wall', 'face', 'face'])
+}
