@@ -1,3 +1,4 @@
+import { aimForearm } from './elbowRig.ts'
 import * as THREE from 'three'
 import type { Body } from '../../engine/body.ts'
 import { poseHands } from '../../engine/hands.ts'
@@ -43,7 +44,7 @@ export class Charge {
       const aim = ([out, up, forward]: Way) =>
         way.copy(right).multiplyScalar(sign * out).addScaledVector(UP, up).addScaledVector(ahead, forward)
       body.aim(`upperarm_${s}`, `lowerarm_${s}`, aim(arm.upper), k)
-      body.aim(`lowerarm_${s}`, `hand_${s}`, aim(arm.fore), k)
+      aimForearm(body, s, aim(arm.fore), k)
     }
     // Open hands. The sprint clip runs with its fists closed.
     poseHands(body, dt, distance, 'claw')
