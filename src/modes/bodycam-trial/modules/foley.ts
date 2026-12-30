@@ -186,6 +186,13 @@ export function registerBodycamModule(api: FoleyHost): void {
     playAt(at, 'boot', { volume: 0.32 + 0.43 * pace, rate: 1.1, echo: 0.55 })
   }
 
+  /** A blow lands on the partner, a couple of metres from the microphone. */
+  function partnerStruck(event: Event) {
+    const { at } = (event as CustomEvent<{ at: THREE.Vector3 }>).detail
+    playAt(at, 'bodyfall', { volume: 0.5, rate: 1.45, echo: 0.4 })
+    playAt(at, 'rustle', { volume: 0.8, rate: 0.8, echo: 0.2 })
+  }
+
   /** Cold air moving through the wing, under everything else. */
   function draught() {
     const [start, end] = LOOPS.wind_1
@@ -318,6 +325,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         void ctx?.suspend().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
+      window.addEventListener('bodycam:partner-struck', partnerStruck, { signal })
       stride = state.player.stride
       yaw = state.player.yaw
     },

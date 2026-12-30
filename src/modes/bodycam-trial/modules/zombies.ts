@@ -8,14 +8,16 @@ import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
-  ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
+  ZOMBIE, advance, firstHit, hearShot, keepOff, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
+import { Hunt, type Mate } from '../partnerGrab.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
-  player: { position: THREE.Vector3 }
+  player: { position: THREE.Vector3; down: boolean }
+  partner?: Mate
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
 }
@@ -71,6 +73,8 @@ class Actor {
   private grab = 0
   private twitch = 0
   private readonly stumble = new StumbleRig()
+  /** What its hands go for: the lens, or the partner's collar. */
+  private readonly throat = new THREE.Vector3()
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
@@ -199,7 +203,7 @@ class Actor {
 
   /** Leans its face into the lens and swipes across it, one arm then the other. */
   private grapple(dt: number) {
-    const { body, mind, lens } = this
+    const { body, mind, lens, throat } = this
     const on = mind.mode === 'claw'
     this.grab += ((on ? 1 : 0) - this.grab) * (1 - Math.exp(-(on ? 11 : 7) * dt))
     const near = lens.distanceTo(this.character.root.position)
@@ -215,7 +219,7 @@ class Actor {
       const shoulder = body.bone(`upperarm_${s}`), elbow = body.bone(`lowerarm_${s}`), hand = body.bone(`hand_${s}`)
       if (!shoulder || !elbow || !hand) continue
       // The idle hand hangs on at the shoulder strap, clear of the lens.
-      v.copy(lens).addScaledVector(axis, -0.19)
+      v.copy(throat).addScaledVector(axis, -0.19)
         .addScaledVector(side, arm * (swiping ? out : 0.2)).addScaledVector(up, swiping ? height : -0.1)
       hand.getWorldPosition(w)
       v.lerpVectors(w, v, this.grab)
@@ -227,10 +231,24 @@ class Actor {
     }
   }
 
-  update(dt: number, viewer: Viewer, others: Zombie[]) {
-    const { mind } = this
+  /** `mate` is set while this one is after the partner, not the player. */
+  update(dt: number, viewer: Viewer, others: Zombie[], mate?: Mate) {
+    const { mind, throat } = this
     if (mind.mode === 'waiting') return
-    if (advance(mind, viewer, others, dt)) {
+    // Ease from one to the other, or the hands would jump across the hall.
+    if (mate) v.set(mate.x, this.state.player.position.y + 1.4, mate.z)
+    else v.copy(this.lens)
+    if (mind.mode === 'claw') throat.lerp(v, 1 - Math.exp(-16 * dt))
+    else throat.copy(v)
+    const landed = advance(mind, mate ? { ...viewer, x: mate.x, z: mate.z } : viewer, others, dt)
+    if (mate) {
+      keepOff(mind, viewer)
+      if (landed) {
+        mate.struck = mind.arm
+        const at = new THREE.Vector3(mate.x, this.state.player.position.y + 1.2, mate.z)
+        window.dispatchEvent(new CustomEvent('bodycam:partner-struck', { detail: { at } }))
+      }
+    } else if (landed) {
       window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
     }
     if (mind.mode === 'dead') {
@@ -239,7 +257,7 @@ class Actor {
     }
     this.stand()
     this.animate(dt)
-    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
+    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot((mate ?? viewer).x - mind.x, (mate ?? viewer).z - mind.z), dt)
     this.ragdoll.track(dt)
   }
 
@@ -270,6 +288,7 @@ export function registerBodycamModule(api: ZombieHost): void {
   const { scene, camera, state } = api
   const actors: Actor[] = []
   const random = makeZombie(77).random
+  const hunt = new Hunt(makeZombie(78).random)
   const wasLimp = RAGDOLL.on
   const lens = new THREE.Vector3()
   // At arm's length the chest lamp only reaches a zombie's shirt. The shirt
@@ -339,6 +358,8 @@ export function registerBodycamModule(api: ZombieHost): void {
       clock += dt
       camera.getWorldPosition(lens)
       const from = viewer(), minds = actors.map(a => a.mind)
+      const { position: { x, z }, down } = state.player, { partner } = state
+      hunt.update(dt, actors, { x, z, down }, partner)
       for (const actor of actors) {
         const { mind } = actor
         if (mind.mode === 'waiting') mind.timer += dt
@@ -347,12 +368,13 @@ export function registerBodycamModule(api: ZombieHost): void {
         const seen = mind.mode === 'dead' && sighting(mind, from).facing > 0.1
         const spot = ready && !seen ? spawnPoint(from, random) : null
         if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
-        actor.update(dt, from, minds)
+        actor.update(dt, from, minds, actor === hunt.hunter ? partner : undefined)
       }
       shine(dt, from)
     },
     dispose() {
       gone = true
+      if (state.partner) state.partner.held = null
       RAGDOLL.on = wasLimp
       bounce.removeFromParent()
       bounce.dispose()
