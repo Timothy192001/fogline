@@ -194,6 +194,29 @@ export function floorCreak(sr: number, seed: number): Float32Array {
   return normalize(d, 0.55)
 }
 
+/** A rusty hook slips in short, uneven catches. The last scrape leaves
+ * a faint metallic ring in the enamel shade. */
+export function lampCreak(sr: number, seed: number): Float32Array {
+  const random = seeded(seed), d = seconds(sr, 0.36)
+  const hook = resonator(sr), iron = resonator(sr)
+  const scrape = bandNoise(random, sr, 700, 4800)
+  const tone = 740 + 190 * random(), length = 0.13 + 0.07 * random()
+  const decay = Math.exp(-1 / (0.005 * sr))
+  let next = 0, grip = 0
+  for (let i = 0; i < d.length; i++) {
+    const t = i / sr, u = Math.min(1, t / length)
+    if (t >= next && t < length) {
+      grip = 0.5 + random()
+      next = t + (0.006 + 0.014 * random()) * (1 + u)
+    }
+    const force = u < 1 ? grip * scrape() * Math.sin(Math.PI * u) : 0
+    grip *= decay
+    d[i] = hook(force, tone, 42) + 0.55 * iron(force, tone * 2.67, 85)
+  }
+  ring(d, sr, length * 0.82, [[1190, 0.035, 0.032], [3120, 0.021, 0.015]], random)
+  return normalize(d, 0.55)
+}
+
 // ---------------------------------------------------------------------------
 // The pistol
 

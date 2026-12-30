@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   CORRIDOR, DISTANT, FAR_WING, SPEED_OF_SOUND, VOWELS, aimedAt, bodyFall, bounceTimes, distantDelay, distantSpot,
-  fleshHit, floorCreak, footstepPlayback, gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport,
+  fleshHit, floorCreak, footstepPlayback, gearJingle, hallImpulse, heavyBoot, lampCreak, mixLevels, occlusion, pistolReport,
   radioSchedule, reflections, reloadSound, roomTone, seeded, shellCasing, squelch, syllables, synthVoice, voiceParams,
   zombieFoot, type ReloadSound, type VoiceKind,
 } from './audioSynth.ts'
@@ -219,6 +219,14 @@ assert.deepEqual(radioSchedule('   '), [])
 // --- Every other maker is well behaved.
 sane(gearJingle(SR, 1), 0.6, 'jingle')
 sane(floorCreak(SR, 1), 0.55, 'creak')
+for (const sr of [SR, 48000]) {
+  const hook = lampCreak(sr, 1)
+  sane(hook, 0.55, 'lamp hook')
+  assert.deepEqual(hook, lampCreak(sr, 1))
+  assert.ok(lampCreak(sr, 2).some((sample, i) => sample !== hook[i]))
+  const tail = energy(hook, Math.floor(0.2 * sr))
+  assert.ok(tail > 0 && tail < 0.05 * energy(hook), 'only the faint ring trails the scrape')
+}
 sane(bodyFall(SR, 1), 0.9, 'fall')
 sane(fleshHit(SR, 1), 0.8, 'flesh')
 sane(zombieFoot(SR, 1, true), 0.7, 'drag')

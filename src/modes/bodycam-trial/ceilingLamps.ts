@@ -21,6 +21,9 @@ export const SWING = {
   shade: 0.18, // radius a bullet has to pass within
 } as const
 
+/** A slip at the fixed hook, in hall coordinates. */
+export interface LampCreak { x: number; y: number; z: number; drop: number; strength: number }
+
 /** Flex and shade, with the hook in the ceiling at the origin. The shade is old
  * white enamel, tinted up from the hall's dark iron so the beam picks it out. */
 export function lampSheet(drop: number, lean: number): Sheet {
@@ -43,6 +46,8 @@ export class Pendulum {
   private vz = 0
   private time: number
   private spare = 0
+  private lastCreak = -Infinity
+  private friction = 0
   private readonly pull: number
 
   constructor(drop: number, phase = 0) {
@@ -53,6 +58,7 @@ export class Pendulum {
   push(x: number, z: number) {
     this.vx += x
     this.vz += z
+    this.friction = 1
   }
 
   /** The air from a shot, spreading from (x, y, z) relative to the lamp. */
@@ -63,14 +69,16 @@ export class Pendulum {
     this.push(-x * force, -z * force)
   }
 
-  /** Fixed steps, so a slow frame swings the same way as a fast one. */
+  /** Return the strength of a creak at the turning point, or zero. */
   advance(dt: number) {
     const step = 1 / 240
+    let creak = 0
     this.spare += dt
     while (this.spare >= step) {
       this.spare -= step
       this.time += step
       const t = this.time
+      const outward = this.x * this.vx + this.z * this.vz > 0
       const gust = SWING.draught * (Math.sin(0.9 * t) + Math.sin(2.3 * t + 1))
       // The hook binds a little one way, so a straight swing opens into an oval.
       this.vx += (0.6 * gust - 1.06 * this.pull * Math.sin(this.x) - SWING.drag * this.vx) * step
@@ -78,6 +86,16 @@ export class Pendulum {
       this.x += this.vx * step
       this.z += this.vz * step
       const lean = Math.hypot(this.x, this.z)
+      // Listen for the whole swing reversing, not each axis of an oval.
+      // The draught can't strain the hook. A hard stop can rattle against
+      // the limit for several substeps but should only sound once.
+      if (outward && lean > 0.1 && t - this.lastCreak > 0.55 &&
+          (lean > SWING.most || this.x * this.vx + this.z * this.vz <= 0)) {
+        // Once the hook breaks free, successive swings slip more easily.
+        creak = this.friction * Math.min(1, (lean - 0.1) / 0.26)
+        this.friction *= 0.6
+        this.lastCreak = t
+      }
       if (lean > SWING.most) {
         // Out at the end of the flex. Lose the outward speed, keep the rest.
         const nx = this.x / lean, nz = this.z / lean, out = this.vx * nx + this.vz * nz
@@ -89,6 +107,7 @@ export class Pendulum {
         }
       }
     }
+    return creak > 0.04 ? creak : 0
   }
 }
 

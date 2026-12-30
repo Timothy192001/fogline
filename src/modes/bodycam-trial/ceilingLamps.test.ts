@@ -37,6 +37,27 @@ for (const [i, { drop }] of CEILING_LAMPS.entries()) {
   assert.ok(most > 0.004 && most < 0.05, `draught swings it ${most}`)
 }
 
+// Only a loaded hook creaks, once at each strong reversal. The middle
+// lamp answers a shot at spawn, then the weak swings and draught are quiet.
+for (const fps of [15, 30, 60, 144]) {
+  const p = new Pendulum(1.15, 4)
+  p.blast(-0.75, -0.79, 4.9)
+  const cues = []
+  for (let i = 1; i <= 20 * fps; i++) {
+    const strength = p.advance(1 / fps)
+    if (strength > 0) cues.push({ time: i / fps, strength, z: p.z })
+    assert.equal(p.advance(0), 0)
+  }
+  assert.equal(cues.length, 2)
+  const [away, back] = cues
+  assert.ok(Math.abs(away.time - 0.56) < 1 / fps + 0.01 && away.z < -0.14)
+  assert.ok(Math.abs(back.time - 1.7) < 1 / fps + 0.02 && back.z > 0.1)
+  assert.ok(back.strength < away.strength)
+  p.push(0, SWING.bullet)
+  const hit = Array.from({ length: Math.ceil(0.65 * fps) }, () => p.advance(1 / fps)).filter(Boolean)
+  assert.deepEqual(hit, [1], 'a direct hit reaches the stop without chattering')
+}
+
 // A shot down the hall visibly rocks the middle lamp away from the gun, then it settles.
 {
   const p = new Pendulum(1.15)
