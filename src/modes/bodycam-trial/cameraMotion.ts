@@ -22,6 +22,7 @@ export const CHEST_CAMERA = {
   kick: 0.078,
   attack: 0.018,
   shakeTime: 0.105,
+  rattleHz: 14,
   recovery: 0.32,
   // A blow to the chest: heavier and slower than the pistol.
   blowAttack: 0.055,
@@ -96,7 +97,7 @@ export interface CameraMotion {
   yaw: Spring
   pitch: Spring
   speed: number
-  shots: { age: number; phase: number }[]
+  shots: { elapsed: number; age: number; phase: number }[]
   blows: Blow[]
 }
 
@@ -116,7 +117,7 @@ export function startCamera(input: CameraInput): CameraMotion {
 
 /** Accepted shots only. Keep overlapping returns during rapid fire. */
 export function fireCamera(motion: CameraMotion, shotNumber: number): CameraMotion {
-  const shot = { age: 0, phase: shotNumber * 2.39996 }
+  const shot = { elapsed: 0, age: 0, phase: shotNumber * 2.39996 }
   return { ...motion, shots: [...motion.shots.slice(-2), shot] }
 }
 
@@ -131,10 +132,12 @@ export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number):
     yaw: turnSpring(m.yaw, player.yaw, dt, C.yawFrequency),
     pitch: turnSpring(m.pitch, player.pitch, dt, C.pitchFrequency),
     speed: m.speed + (player.speed - m.speed) * (1 - Math.exp(-18 * dt)),
-    // A long frame must still show the first impact.
-    shots: m.shots.length ? m.shots.map(({ age, phase }) => ({
-      age: age === 0 ? Math.min(dt, C.attack) : age + dt, phase,
-    })).filter(shot => shot.age < C.recovery) : m.shots,
+    // Show the peak if a long frame spans it, then resume on real time.
+    shots: m.shots.length ? m.shots.map(shot => {
+      const elapsed = shot.elapsed + dt
+      const age = shot.elapsed < C.attack && dt >= C.attack ? C.attack : elapsed
+      return { elapsed, age, phase: shot.phase }
+    }).filter(shot => shot.age < C.recovery) : m.shots,
     blows: m.blows.length ? m.blows.map(blow => ({
       ...blow, age: blow.age === 0 ? Math.min(dt, C.blowAttack) : blow.age + dt,
     })).filter(blow => blow.age < C.blowRecovery) : m.blows,
@@ -154,10 +157,12 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
   for (const { age, phase } of m.shots) {
     const e = recoilEnvelope(age)
     kick += e.kick
-    const shock = e.shake * (reducedMotion ? 0.06 : 1)
-    shakeYaw += 0.036 * shock * Math.sin(149 * age + phase)
-    shakePitch += 0.031 * shock * Math.sin(185 * age)
-    shakeRoll += 0.064 * shock * Math.cos(117 * age + phase)
+    // Leave pitch to the kick. Keep the strap vibration below half the
+    // 30 fps sample rate. Each shot twists about a different axis, always
+    // starting at zero displacement from the existing chest pose.
+    const twist = e.shake * Math.sin(tau * C.rattleHz * age) * (reducedMotion ? 0.06 : 1)
+    shakeYaw += 0.036 * twist * Math.sin(phase)
+    shakeRoll += 0.064 * twist * Math.cos(phase)
   }
   // Shoved off the blow, chin down if it came from in front, and wrenched
   // round after the hand. Aim goes with the view until the feet are set.
