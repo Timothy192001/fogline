@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import {
-  aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, shutterScale, smearPixels, smearTaps, vignette,
+  aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, shutterScale, smearPixels, smearTaps, viewSmearPixels, vignette,
 } from './postfx.ts'
+import { rowSkew } from './rollingShutter.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`)
 const config = BODYCAM_POSTFX
@@ -60,6 +61,33 @@ const { smear } = config
 assert.ok(smearPixels(0, 1.85 / 60, 1 / 60, 560, 83) > 5)
 assert.ok(pan(2, 60) > 12 && pan(2, 60) < smear.limit * 560)
 assert.ok(pan(8, 60) > smear.limit * 560)
+// A steady nod in either direction should trigger the same blur pass.
+// Compose the previous row stretch, relative pitch, and inverse current
+// stretch in column-major order, as in the renderer.
+function nod(rate: number, hz: number, previousRate = rate) {
+  const stretch = (pitch: number) => 1 + rowSkew({ yaw: 0, pitch }, 95).stretch
+  const a = stretch(previousRate), b = stretch(rate)
+  const c = Math.cos(rate / hz), s = Math.sin(rate / hz)
+  return viewSmearPixels([
+    1, 0, 0, 0,
+    0, a * c / b, s / b, 0,
+    0, -a * s, c, 0,
+    0, 0, 0, 1,
+  ], 1 / hz, 144, 95)
+}
+for (const hz of [15, 30, 60, 144, 240]) {
+  const expected = smearPixels(2 / hz, 0, 1 / hz, 144, 95)
+  for (const rate of [-2, 2]) {
+    assert.ok(nod(rate, hz, 0) > 0.5)
+    assert.ok(Math.abs(nod(rate, hz) - expected) < 0.01)
+    assert.ok(nod(rate / 100, hz) < 0.5)
+  }
+  near(nod(0, hz), 0)
+}
+const shift = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.03, 0, -0.04, 1]
+near(viewSmearPixels(shift, 1 / 60, 560, 83), smearPixels(0, 0.05, 1 / 60, 560, 83))
+near(viewSmearPixels(shift, 0, 560, 83), 0)
+
 // The pistol and sleeves end 0.2 m out. Zombies stop 0.6 m away.
 assert.ok(smear.held[0] > 0.2 && smear.held[0] < smear.held[1] && smear.held[1] < 0.6)
 assert.ok(smearTaps('low') < smearTaps('auto'))

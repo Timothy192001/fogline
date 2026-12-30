@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
+import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearTaps, viewSmearPixels } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
 const vertexShader = /* glsl */ `
@@ -170,10 +170,6 @@ export class BodycamPostFX {
   /** What the bloom and lens read: the sharp picture, or the smeared one. */
   private readonly picture: { value: THREE.Texture }
   private readonly lastView = new THREE.Matrix4()
-  private readonly lastPosition = new THREE.Vector3()
-  private readonly lastRotation = new THREE.Quaternion()
-  private readonly position = new THREE.Vector3()
-  private readonly rotation = new THREE.Quaternion()
   private frame = 0
 
   constructor(renderer: THREE.WebGLRenderer, quality = 'auto') {
@@ -224,24 +220,18 @@ export class BodycamPostFX {
   /** Call right after the scene is drawn, while its camera matrices are current.
    * A still camera costs nothing. */
   private expose(camera: THREE.PerspectiveCamera, dt: number, width: number, height: number) {
-    const { lastView, lastPosition, lastRotation, position, rotation } = this
-    position.setFromMatrixPosition(camera.matrixWorld)
-    rotation.setFromRotationMatrix(camera.matrixWorld)
     const first = this.frame === 0
-    const pixels = first ? 0 : smearPixels(rotation.angleTo(lastRotation), position.distanceTo(lastPosition), dt, height, camera.fov)
     const u = this.smear.uniforms
-    // Today's lens on yesterday's view, so a resize never smears.
-    if (first) u.toPrevious.value.identity()
-    else {
-      u.toPrevious.value.copy(camera.projectionMatrix).multiply(lastView)
-        .multiply(camera.matrixWorld).multiply(camera.projectionMatrixInverse)
-    }
-    lastView.copy(camera.matrixWorldInverse)
-    lastPosition.copy(position)
-    lastRotation.copy(rotation)
+    const toPrevious: THREE.Matrix4 = u.toPrevious.value
+    if (first) toPrevious.identity()
+    else toPrevious.multiplyMatrices(this.lastView, camera.matrixWorld)
+    this.lastView.copy(camera.matrixWorldInverse)
+    const pixels = viewSmearPixels(toPrevious.elements, dt, height, camera.fov)
     this.picture.value = this.sceneTarget.texture
     // Draw once at the start, so the first step does not wait for a shader.
     if (pixels < 0.5 && !first) return
+    // Today's lens on yesterday's view, so a resize never smears.
+    if (!first) toPrevious.premultiply(camera.projectionMatrix).multiply(camera.projectionMatrixInverse)
     const c = BODYCAM_POSTFX.smear
     u.clip.value.set(camera.near, camera.far)
     u.held.value.fromArray(c.held)
