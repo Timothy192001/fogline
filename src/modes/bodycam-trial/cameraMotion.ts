@@ -16,6 +16,7 @@ export const CHEST_CAMERA = {
   walkSpeed: 1.85,
   yawFrequency: 23, // angular frequencies of critically damped springs
   pitchFrequency: 31,
+  bankFrequency: 40, // the straps take about 50 ms to follow the turning chest
   maxYawLag: 0.20,
   maxPitchLag: 0.115,
   maxBank: 0.18,
@@ -61,8 +62,12 @@ export interface Spring {
  * Work relative to the shortest arc, including on crossing +/- pi. */
 export function turnSpring(s: Spring, target: number, dt: number, w: number): Spring {
   if (dt <= 0) return s
-  const delta = target - s.target
-  const rate = Math.atan2(Math.sin(delta), Math.cos(delta)) / dt
+  return follow(s, target, dt, w, shortArc(target - s.target) / dt)
+}
+
+const shortArc = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle))
+
+function follow(s: Spring, target: number, dt: number, w: number, rate: number): Spring {
   const decay = Math.exp(-w * dt)
   const b = s.velocity + rate + w * s.offset
   return {
@@ -94,6 +99,7 @@ export interface CameraInput {
 
 export interface CameraMotion {
   yaw: Spring
+  bank: Spring
   pitch: Spring
   speed: number
   shots: { age: number; phase: number }[]
@@ -107,6 +113,7 @@ export interface Blow { age: number; x: number; z: number; across: number }
 export function startCamera(input: CameraInput): CameraMotion {
   return {
     yaw: { target: input.yaw, offset: 0, velocity: 0 },
+    bank: { target: 0, offset: 0, velocity: 0 },
     pitch: { target: input.pitch, offset: 0, velocity: 0 },
     speed: input.speed,
     shots: [],
@@ -125,10 +132,31 @@ export function strikeCamera(motion: CameraMotion, x: number, z: number, across:
   return { ...motion, blows: [...motion.blows.slice(-2), { age: 0, x, z, across }] }
 }
 
+/** A flick can reverse the yaw spring fast enough to throw the harness
+ * from one bank limit to the other in a single frame. Let the mount follow
+ * the bounded lean. Sample the yaw arc within long frames so the straps
+ * feel the same push at phone and desktop refresh rates. */
+function turnBank(m: CameraMotion, yaw: Spring, rate: number, dt: number): Spring {
+  // The host caps frames at 75 ms (18 samples). Bound work on longer gaps too.
+  const steps = Math.min(32, Math.ceil(dt * 240))
+  const step = dt / steps
+  let bank = m.bank
+  for (let i = 1; i <= steps; i++) {
+    const t = i * step
+    const turn = i === steps ? yaw : follow(m.yaw, m.yaw.target + rate * t, t, C.yawFrequency, rate)
+    const lean = Math.tanh(turn.velocity * 0.42)
+    bank = follow(bank, lean, step, C.bankFrequency, (lean - bank.target) / step)
+  }
+  return bank
+}
+
 export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number): CameraMotion {
   if (dt <= 0) return m
+  const rate = shortArc(player.yaw - m.yaw.target) / dt
+  const yaw = follow(m.yaw, player.yaw, dt, C.yawFrequency, rate)
   return {
-    yaw: turnSpring(m.yaw, player.yaw, dt, C.yawFrequency),
+    yaw,
+    bank: turnBank(m, yaw, rate, dt),
     pitch: turnSpring(m.pitch, player.pitch, dt, C.pitchFrequency),
     speed: m.speed + (player.speed - m.speed) * (1 - Math.exp(-18 * dt)),
     // A long frame must still show the first impact.
@@ -149,7 +177,7 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
   // Feed through some input directly and bound the separation on flicks.
   const yaw = m.yaw.target + amount * C.maxYawLag * Math.tanh(0.78 * m.yaw.offset / C.maxYawLag)
   const pitch = m.pitch.target + amount * C.maxPitchLag * Math.tanh(0.68 * m.pitch.offset / C.maxPitchLag)
-  const bank = Math.tanh(m.yaw.velocity * 0.42)
+  const bank = m.bank.target + m.bank.offset
   let kick = 0, shakeYaw = 0, shakePitch = 0, shakeRoll = 0
   for (const { age, phase } of m.shots) {
     const e = recoilEnvelope(age)
