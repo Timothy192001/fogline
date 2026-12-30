@@ -129,7 +129,7 @@ export function registerBodycamModule({ camera, settings, state, register }: Bod
         const patient = ward.get(entry)
         if (!patient || !entry.alive) continue
         entry.root.updateWorldMatrix(true, true)
-        const hit = firstHit(start, line, capsules(patient))
+        const hit = firstHit(start, line, capsules(patient), state.shotSurface?.distance)
         if (!hit || hit.distance >= nearest) continue
         nearest = hit.distance
         struck = patient

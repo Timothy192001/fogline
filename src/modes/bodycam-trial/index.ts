@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { BodycamContext, BodycamCtx, BodycamState } from './registry.ts'
 import { bindControls } from './controls.ts'
+import { shotCover } from './shotCover.ts'
 import { blockout } from './corridor.ts'
 import { createRegistry } from './lifecycle.ts'
 
@@ -57,13 +58,16 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
     weapon.reloadRemaining = weapon.reloadTime
     modules.reload()
   }
+  const shotRay = new THREE.Raycaster()
   function shot() {
     if (disposed || player.down || weapon.cooldown > 0 || weapon.reloadRemaining > 0) return
     if (!weapon.ammo) return reload()
     weapon.ammo--
     weapon.shots++
     weapon.cooldown = 0.15
+    state.shotSurface = shotCover(scene, camera, shotRay)
     modules.shot()
+    state.shotSurface = undefined
   }
   function resize() {
     const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight)

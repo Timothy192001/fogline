@@ -252,11 +252,11 @@ export function rayCapsule(from: Vec, way: Vec, c: Capsule): number | null {
 }
 
 /** Nearest part first, so a raised arm can take a bullet meant for the head. */
-export function firstHit(from: Vec, way: Vec, body: readonly Capsule[]): { distance: number; part: Part } | null {
+export function firstHit(from: Vec, way: Vec, body: readonly Capsule[], cover = Infinity): { distance: number; part: Part } | null {
   let best: { distance: number; part: Part } | null = null
   for (const c of body) {
     const distance = rayCapsule(from, way, c)
-    if (distance !== null && (!best || distance < best.distance)) best = { distance, part: c.part }
+    if (distance !== null && distance < cover && (!best || distance < best.distance)) best = { distance, part: c.part }
   }
   return best
 }

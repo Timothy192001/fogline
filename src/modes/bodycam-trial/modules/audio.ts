@@ -22,6 +22,7 @@ import {
 
 // Structural subset of the trial registry, so this file builds without it.
 interface AudioState {
+  shotSurface?: THREE.Intersection<THREE.Mesh>
   time: number
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
@@ -622,7 +623,7 @@ export function registerBodycamModule(api: AudioHost): void {
         playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.5, echo: 0.6, delay: 0.36 + 0.15 * Math.random() })
         camera.getWorldPosition(v)
         const living = state.zombies.filter(z => z.alive)
-        const hit = aimedAt(v.toArray(), w.toArray(), living.map(z => z.root.position.toArray()))
+        const hit = aimedAt(v.toArray(), w.toArray(), living.map(z => z.root.position.toArray()), { cover: state.shotSurface?.distance })
         if (hit >= 0) {
           const m = mouth(living[hit])
           m.mind.hit = 'body'

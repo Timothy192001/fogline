@@ -135,14 +135,17 @@ export type Vec = readonly [number, number, number]
 
 /** Distance along a unit ray to its closest approach to a segment, or null if
  * that is outside the radius or behind the start. */
-export function rayNear(from: Vec, way: Vec, a: Vec, b: Vec, radius: number): number | null {
+export function rayNear(from: Vec, way: Vec, a: Vec, b: Vec, radius: number, cover = Infinity): number | null {
   const u = b.map((v, i) => v - a[i]), w = a.map((v, i) => v - from[i])
   const dot = (p: ArrayLike<number>, q: ArrayLike<number>) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
   const uu = dot(u, u), ud = dot(u, way), uw = dot(u, w), dw = dot(way, w)
   const det = uu - ud * ud
   const s = det > 1e-9 ? Math.min(1, Math.max(0, (ud * dw - uw) / det)) : 0
   const t = dw + s * ud
-  return t > 0 && Math.hypot(...w.map((v, i) => v + s * u[i] - t * way[i])) <= radius ? t : null
+  if (t <= 0) return null
+  const gap = Math.hypot(...w.map((v, i) => v + s * u[i] - t * way[i]))
+  // Test the near skin against cover, even if the bone is behind it.
+  return gap <= radius && t - Math.sqrt(radius ** 2 - gap ** 2) < cover ? t : null
 }
 
 /** Seconds. Played faster or slower to fit the breath. */

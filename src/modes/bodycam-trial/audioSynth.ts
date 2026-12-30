@@ -696,8 +696,8 @@ export function occlusion(distance: number): { gain: number; cutoff: number; wet
 /** Which of these targets a round fired along `way` from `from` hits: the
  * nearest whose body column passes within `radius` of the ray. */
 export function aimedAt(from: readonly number[], way: readonly number[], targets: readonly (readonly number[])[],
-  radius = 0.32, height = 1.7): number {
-  let best = -1, bestT = Infinity
+  { radius = 0.32, height = 1.7, cover = Infinity } = {}): number {
+  let best = -1, bestT = cover
   targets.forEach(([x, y, z], n) => {
     // Closest approach of the ray to the vertical segment (x, y..y+height, z).
     const wx = x - from[0], wz = z - from[2]
