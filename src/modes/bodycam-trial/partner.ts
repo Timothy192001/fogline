@@ -25,11 +25,39 @@ export class Partner {
   private goalX = 0
   private goalZ = 0
 
+  private readonly tracks = new WeakMap<Contact, Point & { frame: number; closing: number }>()
+  private frame = 0
+
   constructor(player: Player) {
     this.formation(player, [])
     this.x = this.goalX
     this.z = this.goalZ
     this.heading = this.aim = Math.PI + player.yaw
+  }
+
+  // Give the torch time to turn before a runner reaches the wearer. Measure
+  // the zombie's own travel so walking toward a still body never counts.
+  private chargeLead(contact: Contact, dx: number, dz: number, range: number, dt: number) {
+    const { x, z } = contact.root.position
+    let track = this.tracks.get(contact)
+    if (!track) {
+      track = { x, z, frame: this.frame, closing: 0 }
+      this.tracks.set(contact, track)
+    }
+    const travelX = track.x - x, travelZ = track.z - z
+    const step = Math.hypot(travelX, travelZ)
+    const inward = range > 0 ? (travelX * dx + travelZ * dz) / range : 0
+    // Drop stale samples after an absence or a jump between spawn points.
+    if (track.frame !== this.frame - 1 || step > dt * 5) track.closing = 0
+    else if (dt > 0) {
+      const speed = inward > 0.85 * step ? inward / dt : 0
+      track.closing += (speed - track.closing) * (1 - Math.exp(-11 * dt))
+    }
+    track.x = x
+    track.z = z
+    track.frame = this.frame
+    // Up to 0.8 s of travel, easing in above a shamble.
+    return 0.8 * track.closing * clamp((track.closing - 2) / 1.1, 0, 1)
   }
 
   // Score both shoulders and a trailing position. Prefer the current side
@@ -97,7 +125,8 @@ export class Partner {
   update(dt: number, player: Player, contacts: readonly Contact[], time: number, asylum = true) {
     const p = player.position, sx = Math.sin(player.yaw), cz = Math.cos(player.yaw)
     const previous = this.target
-    let best = Infinity, behind = false, downrange = false
+    this.frame++
+    let best = Infinity, bestCurrent = Infinity, behind = false, downrange = false
     this.target = null
     for (const contact of contacts) {
       const { alive, root } = contact
@@ -111,8 +140,14 @@ export class Partner {
       if (back < -0.9 * range) downrange = true
       // A flanker right on the torch arm is an immediate threat to the pair.
       const gap = Math.hypot(root.position.x - this.x, root.position.z - this.z)
-      const score = Math.min(range, gap + 1.35) - (contact === previous ? 0.75 : 0) - (rear ? 0.5 : 0)
-      if (score < best) {
+      const bias = (contact === previous ? 0.75 : 0) + (rear ? 0.5 : 0)
+      const current = Math.min(range, gap + 1.35) - bias
+      // A forecast never beats an actual grab. Keep the usual choice
+      // between two runners that are both about to arrive.
+      const lead = this.chargeLead(contact, dx, dz, range, dt)
+      const score = Math.min(current, Math.max(1.2, range - lead - bias))
+      if (score < best || (score === best && current < bestCurrent)) {
+        bestCurrent = current
         best = score
         this.target = contact
         behind = rear
