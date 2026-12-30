@@ -54,12 +54,15 @@ export function registerBodycamModule(api: BounceHost): void {
 
       way.subVectors(beam.target.position, beam.position).normalize()
       const glow = bounceFrom(beam.position.toArray() as Vec, way.toArray() as Vec, figures)
-      const k = lit ? follow(elapsed) : 1
+      place.set(...glow.position)
+      way.set(...glow.normal)
+      // Move the tint and energy with the patch, especially on a fast
+      // turn from the bright far end of the hall onto nearby dark wood.
+      const k = lit ? follow(elapsed, lamp.position.distanceTo(place), normal.dot(way)) : 1
       elapsed = 0
       lit = true
-      place.set(...glow.position)
       lamp.position.lerp(place, k)
-      normal.lerp(place.set(...glow.normal), k)
+      normal.lerp(way, k).normalize()
       lamp.target.position.copy(lamp.position).add(normal)
       lamp.color.lerp(tint.setRGB(...glow.color).multiply(beam.color), k)
       lamp.intensity += (glow.intensity - lamp.intensity) * k

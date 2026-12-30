@@ -64,3 +64,46 @@ for (let yaw = 0; yaw < 6.3; yaw += 0.21) {
 // The same settling time at any frame rate.
 near(1 - (1 - follow(1 / 60)) ** 2, follow(1 / 30))
 assert.equal(follow(0), 0)
+
+// A snap to the other wall must never take the lamp through the lens,
+// even at the frame time where a plain exponential averages both normals.
+const left = bounceFrom(chest, [-1, 0, 0])
+const right = bounceFrom(chest, [1, 0, 0])
+const across = right.position[0] - left.position[0]
+const alignment = left.normal.reduce((dot, n, i) => dot + n * right.normal[i], 0)
+assert.ok(across > 4 && alignment < -0.99)
+for (const dt of [1 / 144, 1 / 60, BOUNCE.settle * Math.LN2, 0.075]) {
+  assert.equal(follow(dt, across, alignment), 1)
+  assert.equal(follow(dt, 0.1, 0.95), follow(dt))
+  // Even a distant move along a single wall stays close to the patch.
+  for (const distance of [0.1, 0.45, 0.75, BOUNCE.trail, 2, 8, 16]) {
+    let last = 1
+    for (let i = -100; i <= 100; i++) {
+      const k = follow(dt, distance, i / 100)
+      assert.ok(k >= follow(dt) && k <= last)
+      assert.ok((1 - k) * distance <= BOUNCE.trail + 1e-9)
+      last = k
+    }
+  }
+}
+
+// Once capped, a stationary patch settles identically across frame rates.
+for (const hz of [15, 30, 60, 120]) {
+  let gap = 4
+  for (let i = 0; i <= hz / 5; i++) gap *= 1 - follow(1 / hz, gap)
+  near(gap, BOUNCE.trail * Math.exp(-0.2 / BOUNCE.settle))
+}
+
+// At a steady one radian per second the narrow sample rays switch
+// between door frames and the distant ward. Keep the original smoothing.
+for (const hz of [30, 60, 144]) {
+  let position: readonly number[] = bounceFrom(chest, [Math.sin(0.4), 0, -Math.cos(0.4)]).position
+  for (let i = 0; i < hz * 0.8; i++) {
+    const yaw = i / hz - 0.4
+    const next = bounceFrom(chest, [-Math.sin(yaw), 0, -Math.cos(yaw)]).position
+    const distance = Math.hypot(...next.map((v, j) => v - position[j]))
+    const k = follow(1 / hz, distance)
+    near(k, follow(1 / hz))
+    position = position.map((v, j) => v + (next[j] - v) * k)
+  }
+}
