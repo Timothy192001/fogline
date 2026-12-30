@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
+import { wallLamps } from '../wallLamps.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
@@ -77,6 +78,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   const mouths = new Map<FoleyState['zombies'][number], Mouth>()
   let ctx: AudioContext | undefined
   let mic: ReturnType<typeof makeMic>
+  let buzz: ReturnType<typeof wallLamps>
   let awake = false, sounding = 0
   let stride = 0, yaw = 0, twist = 0
   let reload = 0, dry = false
@@ -285,6 +287,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       const { signal } = off
       ctx = new AudioContext({ latencyHint: 'interactive' })
       mic = makeMic(ctx, settings)
+      buzz = wallLamps(ctx, api.scene, place)
       // The wearer hits the tiles with the microphone still clipped on.
       window.addEventListener('bodycam:grounded', () => {
         play('bodyfall', { volume: 1.2, rate: 0.85, echo: 0.3 })
@@ -339,6 +342,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     },
     onUpdate(dt, { player, weapon, zombies }) {
       if (!ctx) return
+      buzz()
       listen()
 
       const pace = Math.min(1, player.speed / 3.6)
