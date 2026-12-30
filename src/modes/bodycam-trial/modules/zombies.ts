@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
+import { advanceStartle, makeStartle, passing, startle, startlePose } from '../nearMiss.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
@@ -66,6 +67,7 @@ class Actor {
   private readonly charge: Charge
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
+  private readonly startled = makeStartle()
   private spun = 0
   /** How far it is into a grab, 0 to 1. */
   private grab = 0
@@ -102,10 +104,36 @@ class Actor {
 
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
+    Object.assign(this.startled, makeStartle())
     this.ragdoll.reset()
     this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
+  }
+
+  /** A round went by. `limit` is how far it got before it hit somebody. */
+  graze(from: THREE.Vector3, way: THREE.Vector3, limit: number) {
+    if (!this.entry.alive) return
+    const { heading } = this.mind, head = this.capsules().find(c => c.part === 'head')!.b
+    const pass = passing(from.toArray(), way.toArray(), head, { x: -Math.cos(heading), z: Math.sin(heading) }, limit, this.state.player.position.y)
+    if (pass) startle(this.startled, pass)
+  }
+
+  /** Ducks away from it. Mid-swipe the hands are on the lens, and stay there. */
+  private shy(dt: number) {
+    advanceStartle(this.startled, dt)
+    const k = 1 - this.grab
+    if (k < 0.02 || !this.startled.duck) return
+    const { body } = this, { pitch, roll, chin, tilt, arms } = startlePose(this.startled)
+    side.set(-axis.z, 0, axis.x) // its right
+    body.twist('spine_02', axis, k * roll)
+    body.twist('spine_02', side, -k * pitch)
+    body.twist('neck_01', axis, k * tilt)
+    body.twist('neck_01', side, -k * chin)
+    for (const s of ['l', 'r']) {
+      body.twist(`upperarm_${s}`, side, k * arms)
+      body.twist(`lowerarm_${s}`, side, k * arms)
+    }
   }
 
   private stand() {
@@ -186,6 +214,7 @@ class Actor {
     }
 
     this.grapple(dt)
+    this.shy(dt)
 
     if (this.flinch > 0) {
       const jolt = this.flinch ** 2
@@ -333,6 +362,7 @@ export function registerBodycamModule(api: ZombieHost): void {
           target = actor
         }
       }
+      for (const actor of actors) if (actor !== target) actor.graze(from, way, best.distance)
       target?.hit(best.part, from.addScaledVector(way, best.distance), way)
     },
     onUpdate(dt) {
