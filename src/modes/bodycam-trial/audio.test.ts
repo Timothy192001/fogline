@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { FOLEY } from './foley.ts'
 import {
   CORRIDOR, DISTANT, FAR_WING, SPEED_OF_SOUND, VOWELS, aimedAt, bodyFall, bounceTimes, distantDelay, distantSpot,
   fleshHit, floorCreak, footstepPlayback, gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport,
-  radioSchedule, reflections, reloadSound, roomTone, seeded, shellCasing, squelch, syllables, synthVoice, voiceParams,
+  radioSchedule, reflections, reloadSound, roomTone, seeded, shellCasing, sprintWind, squelch, syllables, synthVoice, voiceParams,
   zombieFoot, type ReloadSound, type VoiceKind,
 } from './audioSynth.ts'
 
@@ -41,6 +42,23 @@ assert.deepEqual(mixLevels({ ...sliders, masterVolume: 3, sfxVolume: Number.NaN 
   assert.ok(runJingle > walkJingle * 1.4, `${runJingle} vs ${walkJingle}`)
   assert.ok(footstepPlayback(0, 0, () => 0.5).rate < footstepPlayback(0, 1, () => 0.5).rate, 'feet differ')
   assert.equal(footstepPlayback(99, 0, () => 0.5).gain, footstepPlayback(3.6, 0, () => 0.5).gain, 'pace saturates')
+}
+
+// --- The vest mic picks up air between footfalls above walking speed.
+{
+  for (const speed of [0, 1.85, NaN, Infinity]) assert.equal(sprintWind(speed, 0.3), 0)
+  assert.equal(sprintWind(3.6, NaN), 0)
+  for (let i = 0; i < 100; i++) {
+    const stride = 0.1 * i
+    const full = sprintWind(3.6, stride)
+    assert.ok(full > 0 && full <= 1)
+    near(sprintWind((1.85 + 3.6) / 2, stride), full / 4, 1e-6, 'partial sprint')
+    assert.equal(sprintWind(5, stride), full)
+  }
+  const cycle = FOLEY.strideLength
+  const between = sprintWind(3.6, cycle / 8)
+  assert.ok(between > sprintWind(3.6, cycle * 3 / 8), 'leaves room for the boot')
+  assert.ok(Math.abs(between - sprintWind(3.6, cycle + cycle / 8)) > 0.01, 'successive strides differ')
 }
 
 // --- The boot: weight up front, grit after, nothing left at the end.
