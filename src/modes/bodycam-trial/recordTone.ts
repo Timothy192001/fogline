@@ -8,6 +8,7 @@ export const RECORD = {
   pitch: 2850, // where a small piezo rings loudest
   beep: 0.1,
   gap: 0.09,
+  volume: 0.1, // quieter than the radio's squelch, and well under a gunshot
 } as const
 
 export interface Recorder {

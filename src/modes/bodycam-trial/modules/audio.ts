@@ -8,13 +8,13 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import { RECORD, recordCue, recordTone, startRecorder } from '../recordTone.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
 import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
 import { modulePaths } from '../lifecycle.ts'
-import { recordCue, recordTone, startRecorder } from '../recordTone.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
   gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
@@ -23,11 +23,11 @@ import {
 
 // Structural subset of the trial registry, so this file builds without it.
 interface AudioState {
+  dark?: boolean
   time: number
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
-  dark?: boolean
 }
 
 interface AudioHost {
@@ -77,7 +77,7 @@ const LEVEL = {
   shot: 2.6, shotEcho: 0.75, farShot: 0.55, blast: 0.5,
   boot: 1, cloth: 1, jingle: 1, creak: 1,
   tone: 0.11, toneLayered: 0.06, distant: 0.9, settle: 0.35,
-  beep: 0.1, squelch: 0.7, murmur: 0.22, hiss: 0.05, radioRoom: 0.12,
+  squelch: 0.7, murmur: 0.22, hiss: 0.05, radioRoom: 0.12,
 }
 
 /** Synthesized cue for each zombie sound the foley logic hears. */
@@ -157,7 +157,6 @@ export function registerBodycamModule(api: AudioHost): void {
   /** Soonest needed first: a shot can come with the first click. */
   function prepare() {
     define('report', 3, seed => pistolReport(SR, seed))
-    define('beep', 1, () => recordTone(SR))
     // Impulse responses at the rate the context is asked for (see wake).
     for (const [name, shape, seed] of [['hall', CORRIDOR, 23], ['far', FAR_WING, 41]] as const) {
       total++
@@ -167,6 +166,7 @@ export function registerBodycamModule(api: AudioHost): void {
         pcm.set(`${name}R`, [right])
       })
     }
+    define('beep', 1, () => recordTone(SR))
     if (full) {
       define('boot', 8, seed => heavyBoot(SR, seed))
       define('cloth', 5, seed => rustle(SR, seed))
@@ -649,7 +649,7 @@ export function registerBodycamModule(api: AudioHost): void {
       setLevels()
       listen()
       // The camera is in the same housing as the microphone, so there is hardly any room in it.
-      if (recordCue(recorder, dt, dark ?? false, ctx.state === 'running' && bank.has('beep'))) play('beep', { volume: LEVEL.beep, echo: 0.06 })
+      if (recordCue(recorder, dt, dark ?? false, ctx.state === 'running' && bank.has('beep'))) play('beep', { volume: RECORD.volume, echo: 0.06 })
 
       for (const foot of footfalls(stride, player.stride)) {
         const step = footstepPlayback(player.speed, foot, Math.random)
