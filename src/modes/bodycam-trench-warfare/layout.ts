@@ -187,6 +187,21 @@ export function standingHeight(x: number, z: number) {
   return x < -0.95 && inTrench(x, z) ? rampHeight(x) : TRENCH.floor
 }
 
+/** Distance ahead to the near edge of a raised fire step (m), or `max` if the
+ * look does not meet one. The steps are part of the open trench, so
+ * `clearance` walks straight over them, but a hip-held rifle sits below the
+ * step top and would pass through the boards. */
+export function stepAhead(x: number, z: number, dx: number, dz: number, max = 1.5): number {
+  const length = Math.hypot(dx, dz)
+  if (!(length > 0) || STEPS.some(r => inside(r, x, z))) return max
+  const ux = dx / length, uz = dz / length
+  const step = 0.03
+  for (let d = step; d <= max; d += step) {
+    if (STEPS.some(r => inside(r, x + ux * d, z + uz * d))) return d - step
+  }
+  return max
+}
+
 /** Height a spent case or a dropped clip comes to rest at. */
 export function floorAt(x: number, z: number): number {
   if (!inTrench(x, z)) return TRENCH.ground
