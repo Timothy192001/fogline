@@ -1,4 +1,5 @@
 import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
+import type { BodycamState } from '../registry.ts'
 import { fitFov } from '../../../engine/orient.ts'
 import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
 
@@ -8,7 +9,7 @@ interface HudHost {
   ui: HTMLElement
   scene: Scene
   camera: PerspectiveCamera
-  state: { time: number; zombies: { root: Object3D; alive: boolean }[]; dark?: boolean }
+  state: { time: number; zombies: BodycamState['zombies']; dark?: boolean }
   settings: { stickRight: boolean }
   register(hooks: {
     order: number
@@ -64,7 +65,7 @@ function createTracker(host: HudHost) {
     return ray.intersectObjects(solids, false).length === 0
   }
 
-  function measure(root: Object3D, view: View) {
+  function measure(root: Object3D, view: View, flinch?: number) {
     // Explicit anchors take precedence over the standard character rig.
     const supplied = root.userData.bodycamZombie
     const rig = supplied?.head && supplied.chest ? supplied : lookupRig(root)
@@ -96,7 +97,7 @@ function createTracker(host: HudHost) {
       feet.applyMatrix4(inverse), scale)
     if (!result) return null
     return {
-      root, box: result.box, rank: priority(result.depth, result.offset, locked === root),
+      root, box: result.box, rank: priority(result.depth, result.offset, locked === root, flinch),
       head: result.seeHead ? head.clone() : null, chest: result.seeChest ? chest.clone() : null,
     }
   }
@@ -110,9 +111,9 @@ function createTracker(host: HudHost) {
       warp: lens && camera.fov === fitFov(lens.CHEST_CAMERA.fov, camera.aspect) ? lens.barrelNdc : undefined,
     }
     const candidates = []
-    for (const { root, alive } of state.zombies) {
+    for (const { root, alive, flinch } of state.zombies) {
       if (!alive || !inScene(root, scene)) continue
-      const candidate = measure(root, view)
+      const candidate = measure(root, view, flinch)
       if (candidate) candidates.push(candidate)
     }
     candidates.sort((a, b) => a.rank - b.rank)
