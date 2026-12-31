@@ -67,24 +67,30 @@ export function maul(w: Wearer, hands: number, dt: number): boolean {
 }
 
 /** `drop` is the share of standing height lost, `turn` how far the view has
- * gone over from standing to lying, `empty` how far the hands have left the
- * frame. Reduced motion lowers the camera smoothly, with no bounce or tugging. */
+ * gone over from standing to lying, `rock` the extra roll in radians on
+ * contact, `empty` how far the hands have left the frame. Reduced motion
+ * lowers the camera smoothly, with no bounce or tugging. */
 export function collapse(t: number, reduced = false) {
   if (t >= DOWN.wake) {
     // One knee, a breath, then the other leg.
     const lying = 1 - 0.55 * ease(t, DOWN.wake + 0.05, DOWN.wake + 0.6) - 0.45 * ease(t, DOWN.wake + 0.65, DOWN.up)
-    return { drop: lying, turn: 1 - ease(t, DOWN.wake + 0.05, DOWN.up - 0.25), empty: 1 - ease(t, DOWN.up - 0.55, DOWN.up), tug: 0 }
+    return { drop: lying, turn: 1 - ease(t, DOWN.wake + 0.05, DOWN.up - 0.25), empty: 1 - ease(t, DOWN.up - 0.55, DOWN.up), tug: 0, rock: 0 }
   }
   const empty = ease(t, 0.05, 0.4)
-  if (reduced) return { drop: ease(t, 0, 1.2), turn: ease(t, 0, 1.2), empty, tug: 0 }
+  if (reduced) return { drop: ease(t, 0, 1.2), turn: ease(t, 0, 1.2), empty, tug: 0, rock: 0 }
   // The knees land first and stop the fall for an instant, then the rest goes.
   const knees = clamp(t / DOWN.knees, 0, 1), over = clamp((t - DOWN.knees) / (DOWN.ground - DOWN.knees), 0, 1)
   const since = t - DOWN.ground
-  const bounce = since > 0 && since < 0.2 ? 0.045 * Math.sin(Math.PI * since / 0.2) : 0
+  // The clip rolls past its resting angle as the vest rebounds. It rocks
+  // back once after the vest lands again, then settles before the first tug.
+  const rebound = 0.2
+  const wave = since > 0 && since < 2 * rebound ? Math.sin(Math.PI * since / rebound) : 0
+  const bounce = since < rebound ? 0.045 * wave : 0
+  const rock = 0.095 * wave * (1 - ease(since, 0, 2 * rebound))
   // Something is still pulling at the vest, a little under once a second.
   const beat = (since - 0.55) % 1.15
   const tug = since > 0.55 ? Math.min(1, beat / 0.07) * Math.exp(-6.5 * beat) : 0
-  return { drop: 0.32 * knees ** 2 + 0.68 * over ** 2 - bounce, turn: ease(t, 0.14, DOWN.ground), empty, tug }
+  return { drop: 0.32 * knees ** 2 + 0.68 * over ** 2 - bounce, turn: ease(t, 0.14, DOWN.ground), empty, tug, rock }
 }
 
 interface CameraChild {
