@@ -7,6 +7,7 @@
 // lives low in the frame, and a barrel with no pitch or yaw relative to the
 // lens points straight at the middle of the picture wherever it is held, so
 // the rifle itself is the aiming mark.
+import type { Arm } from './loadout.ts'
 import { GUNS } from '../../game/rules/guns.ts'
 import {
   LookLag, WEAPON, addPose, approach, breathSway, clamp01, mixPose, pose, walkSway, type Pose,
@@ -18,7 +19,7 @@ export const STANCE = {
   carry: pose(0.16, -0.273, -0.24, -0.038, 0.19, 0.14),
   /** Pointed: drawn up tight and nearly level, so the barrel runs in toward
    * the middle of the picture. Still under the lens, still no sights. */
-  point: pose(0.13, -0.245, -0.22, 0.015, 0.09, 0.06),
+  point: pose(0.11, -0.206, -0.25, 0.026, 0.016, 0.06),
   /** Running: muzzle dropped across the body. */
   run: pose(0.19, -0.313, -0.23, -0.145, 0.39, 0.28),
   /** Turned up and inward so the boltway and the charger guides face the lens. */
@@ -48,9 +49,9 @@ export const HOLD = {
 
 /** Cone half-angle (radians) a round leaves within: the trench game's hip
  * spread at the carry, much tighter pointed, wider on the move. */
-export function spread(aim: number, speed: number): number {
-  const rifle = GUNS.rifle
-  const pointed = 0.6
+export function spread(aim: number, speed: number, id: Arm = 'rifle'): number {
+  const rifle = GUNS[id]
+  const pointed = id === 'rifle' ? 0.6 : rifle.adsSpread
   const deg = rifle.hipSpread + (pointed - rifle.hipSpread) * clamp01(aim) + rifle.moveSpread * clamp01(speed / WEAPON.walkSpeed)
   return (deg * Math.PI) / 180
 }
