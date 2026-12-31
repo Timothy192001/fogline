@@ -66,6 +66,25 @@ export function maul(w: Wearer, hands: number, dt: number): boolean {
   return true
 }
 
+/** A pulse through the vest while the wearer is struggling to stay up.
+ * Keep the fractional beat through changes of pace and let the existing
+ * injury recovery quiet it. Leave the fall and rescue to their own cues. */
+export function makeHeartbeat() {
+  let phase = 0
+  return (wearer: Wearer, dt: number) => {
+    const strain = ease(wearer.hurt, 0.06, 1)
+    if (!strain || wearer.fallen !== null) {
+      phase = 0
+      return 0
+    }
+    if (dt <= 0) return 0
+    phase += dt * (90 + 60 * strain) / 60
+    if (phase < 1) return 0
+    phase %= 1
+    return strain
+  }
+}
+
 /** `drop` is the share of standing height lost, `turn` how far the view has
  * gone over from standing to lying, `empty` how far the hands have left the
  * frame. Reduced motion lowers the camera smoothly, with no bounce or tugging. */
