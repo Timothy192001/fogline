@@ -5,6 +5,12 @@ import { buildWire, wireMaterial, WireSnag } from '../../game/wire.ts'
 import { fieldHeight } from './battlefield.ts'
 import type { TrenchMaterials } from './trenchMaterials.ts'
 import { APRON, clamp, LANES, PITCH, RACK, slotFor, type Assault } from './assault.ts'
+import { dressField } from './fieldScene.ts'
+import { CRATERS } from './battlefield.ts'
+import { holeRelief, shellHoles, type Hole } from './line.ts'
+
+/** Shell holes beside the bays further down the line, out of the assault's way. */
+export const holesFor = (slot: number) => shellHoles(4100 + slot * 37, -22.5, -5.8, -112, -27, 70)
 
 // A strip owns its ground and the wire built against that same height function.
 // Coordinates in Fogline's map run across X and forward along -Z.
@@ -18,16 +24,19 @@ function strip(slot: number, M: TrenchMaterials, iron: THREE.Material, lite: boo
     root.add(mesh)
   }
   const width = PITCH - 2 * APRON
+  const holes = holesFor(slot)
   const sample = (x: number, z: number) => {
     const fade = clamp((Math.min(-x, PITCH + x) - APRON) / 2)
     // Preserve the crater cover used by the counterattack, varying the
     // surrounding mud without cutting a second ditch in front of the bay.
-    const cover = fieldHeight(Math.max(-21, x), z) - 2
+    // Beside the rest of the line the field is pocked with older holes.
+    const cover = fieldHeight(Math.max(-21, x), z) - 2 + (z < -25 ? holeRelief(holes, x, z) : 0)
     const rough = clamp(outsideHeight(-z + 22 * (slot - 1), x - 18 - slot * 9), -1.25, 0.65)
     return 2 + fade * (cover + rough * 0.23)
   }
-  const ground = new THREE.PlaneGeometry(width, 130, lite ? 48 : 84, lite ? 200 : 320)
-    .rotateX(-Math.PI / 2).translate(-PITCH / 2, 0, -10)
+  // From beyond the start of the line to beyond its far end.
+  const ground = new THREE.PlaneGeometry(width, 175, lite ? 48 : 84, lite ? 270 : 430)
+    .rotateX(-Math.PI / 2).translate(-PITCH / 2, 0, -32.5)
   const { position, uv } = ground.attributes
   const colors: number[] = []
   for (let i = 0; i < position.count; i++) {
@@ -54,8 +63,8 @@ function strip(slot: number, M: TrenchMaterials, iron: THREE.Material, lite: boo
 
   // Broken timber, splintered trees and parapet spoil reaching out into mist.
   const poles: THREE.BufferGeometry[] = [], stones: THREE.BufferGeometry[] = []
-  for (let i = 0; i < 42; i++) {
-    const x = -5 - random() * 18, z = random() * 106 - 63
+  for (let i = 0; i < (lite ? 46 : 64); i++) {
+    const x = -5 - random() * 18, z = random() * 155 - 112
     if (z > -24 && z < 4) continue
     const y = sample(x, z), h = 1.1 + random() ** 2 * 9
     const lean = (random() - 0.5) * 0.6
@@ -74,8 +83,12 @@ function strip(slot: number, M: TrenchMaterials, iron: THREE.Material, lite: boo
   }
   add(mergeGeometries(poles)!, M.post, 'Splintered trees')
   add(mergeGeometries(stones)!, M.bank, 'Spoil')
+  // The counterattack's crater cover holds water too.
+  const cover: Hole[] = CRATERS.map(c => ({ x: c.x, z: c.z, r: c.radius, depth: 0.8, stretch: 1 }))
+  const dressing = dressField(root, [...cover, ...holes], sample, M, lite, 6741 + slot)
   return {
     root,
+    dressing,
     height: sample,
     slow(x: number, z: number) { return 1 - 0.64 * snag.at(lane - z, x) },
   }
@@ -143,6 +156,10 @@ export function sectors(world: THREE.Group, trench: THREE.Group, M: TrenchMateri
   for (const s of strips) world.add(s.root)
   let current = 0
   return {
+    /** Smoke and fire over the field strips the wearer can see. */
+    update(time: number, flash: number, eye: THREE.Vector3, fog: THREE.FogExp2 | null) {
+      for (const s of strips) s.dressing.update(time, flash, eye, fog)
+    },
     sync(a: Assault) {
       if (current === a.section) return
       current = a.section
@@ -153,7 +170,10 @@ export function sectors(world: THREE.Group, trench: THREE.Group, M: TrenchMateri
     },
     dispose() {
       for (const b of boards) b.dispose()
-      for (const s of strips) s.root.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() })
+      for (const s of strips) {
+        s.dressing.dispose()
+        s.root.traverse(o => { if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh)) o.geometry.dispose() })
+      }
       dirt.dispose()
       metal.dispose()
     },

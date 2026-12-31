@@ -309,10 +309,13 @@ function createRifle(ctx: TrenchContext) {
     ray.set(from, forward.normalize())
     // Only solid surfaces stop a round: not the lamp's haze, the dust or the sky.
     const world = scene.getObjectByName('Trench segment') ?? scene.getObjectByName('Trench blockout')
-    const hit = world && ray.intersectObject(world, true).find(h => {
-      const mesh = h.object as THREE.Mesh
-      return mesh.isMesh && mesh.material instanceof THREE.MeshStandardMaterial && mesh.name !== 'Barbed wire'
+    // Walk the visible solids only: sections hidden by distance and their
+    // far stand-ins must not stop a round, nor the wire between the pickets.
+    const solids: THREE.Object3D[] = []
+    world?.traverseVisible(o => {
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial && o.name !== 'Barbed wire') solids.push(o)
     })
+    const hit = ray.intersectObjects(solids, false)[0]
     if (s.infantry) {
       const contact = s.assault.shoot(from, ray.ray.direction, hit?.distance ?? ray.far)
       if (contact) {
@@ -323,7 +326,12 @@ function createRifle(ctx: TrenchContext) {
       }
     }
     if (hit) {
-      const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate()
+      const transform = new THREE.Matrix4()
+      if (hit.instanceId !== undefined && hit.object instanceof THREE.InstancedMesh) {
+        hit.object.getMatrixAt(hit.instanceId, transform)
+      }
+      transform.premultiply(hit.object.matrixWorld)
+      const normal = hit.face ? hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(transform)) : forward.clone().negate()
       strike(hit.point, normal, hit.object.name)
     }
   }

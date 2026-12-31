@@ -1,11 +1,11 @@
-import { netWalls } from '../../game/rules/trenchnet.ts'
-// The first trench segment: plain numbers, no three, so node can test them.
+// The fire trench of one section: plain numbers, no three, so node can test them.
 //
 // Metres. Y up, the duckboards' top is y = 0, forward is -Z at yaw 0, the enemy
-// lies toward -X. Seen from above it is a classic fire trench: two fire bays in
-// line with each other, and between them a traverse (a solid block of earth
-// left in place so a shell or an enfilading gun can only sweep one bay) that
-// the trench steps back around.
+// lies toward -X. Seen from above it is a classic fire trench: fire bays in
+// line with each other, and between each pair a traverse (a solid block of
+// earth left in place so a shell or an enfilading gun can only sweep one bay)
+// that the trench steps back around. The first two bays are the jumping-off
+// bays of the assault; the line runs on for five more (line.ts).
 //
 //          z = +4  ┌──┐  bay 1 (start, facing -Z)
 //                  │  │
@@ -14,9 +14,11 @@ import { netWalls } from '../../game/rules/trenchnet.ts'
 //               traverse    │
 //          z = -12 ┌──┘    │
 //          z = -13.8│  ┌────┘
-//                  │  │  bay 2
+//                  │  │  bay 2, a sap ramp up to the lip at -18.6
 //          z = -24 └──┘
+//                   ...      bays 3 to 7 to z = -104, dugouts in the rear wall
 //              x = -0.95 .. 0.95, passage to x = 2.85
+import { BAYS, EXITS, EXIT_HALF, PORTS, PORT_HALF, RAMP_TOP, SHELTERS, SHELTER_HALF } from './line.ts'
 
 export interface Rect { x0: number; x1: number; z0: number; z1: number }
 
@@ -25,7 +27,7 @@ export interface Rect { x0: number; x1: number; z0: number; z1: number }
 export interface Wall {
   x0: number; z0: number; x1: number; z1: number
   nx: number; nz: number
-  kind: 'front' | 'rear' | 'traverse' | 'end'
+  kind: 'front' | 'rear' | 'traverse' | 'end' | 'shelter' | 'ramp' | 'crest'
 }
 
 export const TRENCH = {
@@ -48,50 +50,85 @@ export const TRENCH = {
   chest: 1.46,
 } as const
 
-export const WALKWAY: readonly Rect[] = [
-  { x0: -0.95, x1: 0.95, z0: -8, z1: 4 }, // bay 1
-  { x0: 0.95, x1: 2.85, z0: -13.8, z1: -6.2 }, // passage behind the traverse
-  { x0: -0.95, x1: 0.95, z0: -24, z1: -12 }, // bay 2
-]
-
-/** Raised fire steps along the front wall. Too high to walk into in this slice. */
-export const STEPS: readonly Rect[] = [
-  { x0: -0.95, x1: -0.95 + TRENCH.stepDepth, z0: -7.6, z1: 3.4 },
-  { x0: -0.95, x1: -0.95 + TRENCH.stepDepth, z0: -23.6, z1: -12.4 },
-]
-
-/** Duckboard runs: `along` is the axis the slats are laid across. */
-export const DUCKBOARDS: readonly (Rect & { along: 'x' | 'z' })[] = [
-  { x0: -0.1, x1: 0.52, z0: -7.9, z1: 3.9, along: 'z' },
-  { x0: 1.6, x1: 2.22, z0: -13.7, z1: -6.3, along: 'z' },
-  { x0: 0.52, x1: 1.6, z0: -7.5, z1: -6.88, along: 'x' },
-  { x0: 0.52, x1: 1.6, z0: -13.2, z1: -12.58, along: 'x' },
-  { x0: -0.1, x1: 0.52, z0: -23.9, z1: -12.1, along: 'z' },
-]
-
-/** Every wall at floor level, walked round the outline. */
-function perimeter(): Wall[] {
-  const edges = netWalls([...WALKWAY]).map(({ x0, x1, z0, z1, outX, outZ }): Wall => {
-    // Orient the WW1 network edges with the walkway on the same side,
-    // then chain them so the revetment can mitre consecutive corners.
-    const nx = -outX, nz = -outZ
-    const kind = nx === 1 && x0 < 0 ? 'front' : z0 === z1 && (z0 === 4 || z0 === -24) ? 'end'
-      : nx === -1 || (nz && x0 > 0) ? 'rear' : 'traverse'
-    return nx > 0 || nz < 0 ? { x0: x1, x1: x0, z0: z1, z1: z0, nx, nz, kind } : { x0, x1, z0, z1, nx, nz, kind }
-  })
-  const walls: Wall[] = []
-  let x = WALKWAY[0].x0, z = WALKWAY[0].z1
-  while (edges.length) {
-    const i = edges.findIndex(w => w.x0 === x && w.z0 === z)
-    if (i < 0) throw new Error('Open trench perimeter')
-    const [w] = edges.splice(i, 1)
-    walls.push(w)
-    x = w.x1
-    z = w.z1
-  }
-  return walls
+// One closed outline for the fire bays, rear traverses, dugouts and sap
+// ramps, walked round so the revetment can mitre consecutive corners.
+const floor: Rect[] = []
+const steps: Rect[] = []
+const treads: Rect[] = []
+const boards: (Rect & { along: 'x' | 'z' })[] = []
+const walls: Wall[] = []
+const rear: Wall[] = []
+function edge(out: Wall[], kind: Wall['kind'], x0: number, z0: number, x1: number, z1: number) {
+  out.push({ kind, x0, z0, x1, z1, nx: Math.sign(z0 - z1), nz: Math.sign(x1 - x0) })
 }
-export const WALLS: readonly Wall[] = perimeter()
+const STEP_X1 = -0.95 + TRENCH.stepDepth
+
+for (const [i, centre] of BAYS.entries()) {
+  const first = i === 0, last = i === BAYS.length - 1
+  const z1 = centre + 4, z0 = centre - 8
+  const a = first ? z1 : z1 - 1.8, b = last ? z0 : z0 + 1.8
+  floor.push({ x0: -0.95, x1: 0.95, z0, z1 })
+  boards.push({ x0: -0.1, x1: 0.52, z0: z0 + 0.1, z1: z1 - 0.1, along: 'z' })
+  const exit = EXITS.find(z => z > z0 && z < z1)
+  function bank(lo: number, hi: number) {
+    edge(walls, 'front', -0.95, hi, -0.95, lo)
+    steps.push({ x0: -0.95, x1: STEP_X1, z0: lo + 0.4, z1: hi - (hi === 4 ? 0.6 : 0.4) })
+  }
+  if (exit !== undefined) {
+    const hi = exit + EXIT_HALF, lo = exit - EXIT_HALF
+    bank(hi, z1)
+    floor.push({ x0: RAMP_TOP, x1: -0.95, z0: lo, z1: hi })
+    edge(walls, 'ramp', -0.95, hi, RAMP_TOP, hi)
+    edge(walls, 'crest', RAMP_TOP, hi, RAMP_TOP, lo)
+    edge(walls, 'ramp', RAMP_TOP, lo, -0.95, lo)
+    bank(z0, lo)
+  } else bank(z0, z1)
+  const port = PORTS.find(z => z > z0 && z < z1)
+  if (port !== undefined) {
+    // Two treads in front of the step, solid like the step itself.
+    treads.push({ x0: STEP_X1, x1: STEP_X1 + 0.26, z0: port - PORT_HALF, z1: port + PORT_HALF })
+  }
+
+  const door = SHELTERS.find(z => z > b && z < a)
+  if (door === undefined) edge(rear, 'rear', 0.95, b, 0.95, a)
+  else {
+    const hi = door + SHELTER_HALF, lo = door - SHELTER_HALF
+    floor.push({ x0: 0.95, x1: 4.8, z0: lo, z1: hi })
+    boards.push({ x0: 0.52, x1: 4.7, z0: door - 0.31, z1: door + 0.31, along: 'x' })
+    edge(rear, 'rear', 0.95, hi, 0.95, a)
+    edge(rear, 'shelter', 4.8, hi, 0.95, hi)
+    edge(rear, 'shelter', 4.8, lo, 4.8, hi)
+    edge(rear, 'shelter', 0.95, lo, 4.8, lo)
+    edge(rear, 'rear', 0.95, b, 0.95, lo)
+  }
+
+  if (last) edge(walls, 'end', -0.95, z0, 0.95, z0)
+  else {
+    floor.push({ x0: 0.95, x1: 2.85, z0: z0 - 5.8, z1: b })
+    boards.push({ x0: 1.6, x1: 2.22, z0: z0 - 5.7, z1: b - 0.1, along: 'z' })
+    for (const z of [z0 + 0.81, z0 - 4.89]) {
+      boards.push({ x0: 0.52, x1: 1.6, z0: z - 0.31, z1: z + 0.31, along: 'x' })
+    }
+    edge(walls, 'traverse', -0.95, z0, 0.95, z0)
+    edge(walls, 'traverse', 0.95, z0, 0.95, z0 - 4)
+    edge(walls, 'traverse', 0.95, z0 - 4, -0.95, z0 - 4)
+    edge(rear, 'rear', 2.85, b, 0.95, b)
+    edge(rear, 'rear', 2.85, z0 - 5.8, 2.85, b)
+    edge(rear, 'rear', 0.95, z0 - 5.8, 2.85, z0 - 5.8)
+  }
+}
+walls.push(...rear.reverse())
+edge(walls, 'end', 0.95, 4, -0.95, 4)
+
+export const WALKWAY: readonly Rect[] = floor
+/** Raised fire steps along the front wall. Too high to walk into: the wearer is lifted onto them. */
+export const STEPS: readonly Rect[] = steps
+/** Timber treads up the fire step at each firing gap. */
+export const TREADS: readonly Rect[] = treads
+/** Duckboard runs: `along` is the axis the slats are laid across. */
+export const DUCKBOARDS: readonly (Rect & { along: 'x' | 'z' })[] = boards
+/** Every wall at floor level, walked round the outline. */
+export const WALLS: readonly Wall[] = walls
 
 /** Where the wearer stands at the start, looking down bay 1 toward the traverse. */
 export const START = { x: 0.21, z: 2.6, yaw: 0 } as const
@@ -103,9 +140,9 @@ export function inTrench(x: number, z: number): boolean {
   return WALKWAY.some(r => inside(r, x, z))
 }
 
-/** Somewhere the feet can be: in the trench and off the fire steps. */
+/** Somewhere the feet can be: in the trench and off the fire steps and treads. */
 export function onFloor(x: number, z: number): boolean {
-  return inTrench(x, z) && !STEPS.some(r => inside(r, x, z))
+  return inTrench(x, z) && !STEPS.some(r => inside(r, x, z)) && !TREADS.some(r => inside(r, x, z))
 }
 
 // Eight points round the body plus its centre. The walls are straight and at
@@ -140,19 +177,32 @@ export function clearance(x: number, z: number, dx: number, dz: number, max = 1.
   return max
 }
 
+/** Duckboard height along a sap ramp, from the trench floor to the lip. */
+export function rampHeight(x: number) {
+  return TRENCH.ground * Math.min(1, Math.max(0, (x + 0.95) / (RAMP_TOP + 0.95)))
+}
+
+/** Where the boots are carried while walking the trench: the boards, or up a ramp. */
+export function standingHeight(x: number, z: number) {
+  return x < -0.95 && inTrench(x, z) ? rampHeight(x) : TRENCH.floor
+}
+
 /** Height a spent case or a dropped clip comes to rest at. */
 export function floorAt(x: number, z: number): number {
+  if (!inTrench(x, z)) return TRENCH.ground
+  if (x < -0.95) return rampHeight(x)
   if (STEPS.some(r => inside(r, x, z))) return TRENCH.stepHeight
+  if (TREADS.some(r => inside(r, x, z))) return x < STEP_X1 + 0.13 ? TRENCH.stepHeight * 2 / 3 : TRENCH.stepHeight / 3
   if (DUCKBOARDS.some(r => inside(r, x, z))) return TRENCH.floor
-  return inTrench(x, z) ? TRENCH.mud : TRENCH.ground
+  return TRENCH.mud
 }
 
 /** The battered face of wall `i`: its two ends at floor level and at ground
  * level. The tops are mitred with the neighbouring walls (each leans back by
  * TRENCH.batter), so corners close without gaps or overlaps. */
-export function wallFace(i: number, walls: readonly Wall[] = WALLS) {
-  const n = walls.length
-  const w = walls[i], prev = walls[(i + n - 1) % n], next = walls[(i + 1) % n]
+export function wallFace(i: number, list: readonly Wall[] = WALLS) {
+  const n = list.length
+  const w = list[i], prev = list[(i + n - 1) % n], next = list[(i + 1) % n]
   const b = TRENCH.batter
   return {
     bottom: [[w.x0, w.z0], [w.x1, w.z1]] as const,
