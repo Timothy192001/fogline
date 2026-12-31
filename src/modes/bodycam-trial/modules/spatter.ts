@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { generator, type Vec } from '../asylum.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
-import { SHAPES, bleed, goreAmount, makeRing, makeSoup, mould, spatterBudget, stainSheet, type Landing, type Soup } from '../spatter.ts'
+import { SHAPES, TAKES, bleed, goreAmount, makeRing, makeSoup, mould, spatterBudget, stainSheet, type Landing, type Soup } from '../spatter.ts'
 import { firstHit, type Capsule } from '../zombieBrain.ts'
 import { BODY } from './zombies.ts'
 
@@ -92,6 +92,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
   let kit: ReturnType<typeof build> | undefined
   let hall: THREE.Object3D | undefined, soup: Soup | undefined
   let falling: (Landing & { due: number })[] = []
+  const landed = SHAPES.map(() => 0)
 
   function capsules({ root }: BodycamState['zombies'][number]): Capsule[] {
     let bones = skeletons.get(root)
@@ -121,8 +122,12 @@ export function registerBodycamModule({ scene, camera, settings, state, register
       p.array.fill(0, old.start * 3, (old.start + old.count) * 3)
       p.addUpdateRange(old.start * 3, old.count * 3)
     }
-    const column = SHAPES.indexOf(landing.shape)
-    for (let i = 0; i < uv.length; i += 2) uv[i] = (uv[i] + column) / SHAPES.length
+    // The next take each time, so neighbours are never the same picture.
+    const column = SHAPES.indexOf(landing.shape), row = landed[column]++ % TAKES
+    for (let i = 0; i < uv.length; i += 2) {
+      uv[i] = (uv[i] + column) / SHAPES.length
+      uv[i + 1] = (uv[i + 1] + row) / TAKES
+    }
     p.array.set(position, slot.start * 3)
     n.array.set(normal, slot.start * 3)
     t.array.set(uv, slot.start * 2)

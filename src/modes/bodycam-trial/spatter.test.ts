@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { HALL, buildAsylum, generator, type Vec } from './asylum.ts'
-import { SHAPES, bleed, fall, goreAmount, makeRing, makeSoup, mould, stainSheet, type Landing } from './spatter.ts'
+import { SHAPES, TAKES, bleed, fall, goreAmount, makeRing, makeSoup, mould, stainSheet, type Landing } from './spatter.ts'
 
 const near = (a: number, b: number, slack = 1e-6) => assert.ok(Math.abs(a - b) <= slack, `${a} is not ${b}`)
 const dot = (a: ArrayLike<number>, b: ArrayLike<number>) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
@@ -76,21 +76,50 @@ assert.ok(nearest < HALL.wall - 0.02, 'climbs over the rail')
 // Nothing hangs in the air where there is no wall.
 assert.equal(mould({ ...wall, at: [0, 1.6, -1] }, hall).position.length, 0)
 
-const sheet = stainSheet(64, generator(1))
-assert.equal(sheet.width, 64 * SHAPES.length)
-SHAPES.forEach((shape, column) => {
-  let covered = 0, late = 0
-  for (let j = 0; j < 64; j++) {
-    for (let i = 0; i < 64; i++) {
-      const k = (j * sheet.width + column * 64 + i) * 4
-      if (!i || !j || i === 63 || j === 63) assert.equal(sheet.pixels[k + 3], 0, `${shape} has a clear edge`)
-      if (sheet.pixels[k + 3] > 60) covered++
-      late = Math.max(late, sheet.pixels[k + 2])
+// Both sizes the game builds.
+for (const side of [128, 256]) {
+  const sheet = stainSheet(side, generator(6143))
+  assert.equal(sheet.width, side * SHAPES.length)
+  assert.equal(sheet.height, side * TAKES)
+  assert.equal(sheet.pixels.length, sheet.width * sheet.height * 4)
+  SHAPES.forEach((shape, column) => {
+    const takes = Array.from({ length: TAKES }, (_, row) => {
+      const wet: boolean[] = []
+      let covered = 0, late = 0
+      for (let j = 0; j < side; j++) {
+        for (let i = 0; i < side; i++) {
+          const k = ((row * side + j) * sheet.width + column * side + i) * 4, thick = sheet.pixels[k + 3]
+          if (!i || !j || i === side - 1 || j === side - 1) assert.equal(thick, 0, `${shape} has a clear edge`)
+          if (thick > 60) covered++
+          wet.push(thick > 60)
+          late = Math.max(late, sheet.pixels[k + 2])
+        }
+      }
+      assert.ok(covered > side * side * 0.008 && covered < side * side * 0.5, `${shape} ${row} covers ${covered}`)
+      assert.equal(late > 0, shape === 'runs')
+      return wet
+    })
+    // No take repeats another: most of what is wet in one is dry in the next.
+    takes.forEach((a, n) => {
+      const b = takes[(n + 1) % TAKES]
+      const both = a.filter((on, i) => on && b[i]).length, either = a.filter((on, i) => on || b[i]).length
+      assert.ok(both < 0.6 * either, `${shape} takes ${n} and ${(n + 1) % TAKES} share ${both} of ${either}`)
+    })
+  })
+
+  // Runs start at different heights and lengths, never level like a comb.
+  for (let row = 0; row < TAKES; row++) {
+    const tops = new Set<number>()
+    for (let i = 0; i < side; i++) {
+      for (let j = side - 1; j >= 0; j--) {
+        if (sheet.pixels[((row * side + j) * sheet.width + SHAPES.indexOf('runs') * side + i) * 4 + 3] <= 60) continue
+        tops.add(Math.round(j / side * 40))
+        break
+      }
     }
+    assert.ok(tops.size >= 3, `runs ${row} start at ${tops.size} heights`)
   }
-  assert.ok(covered > 40 && covered < 64 * 64 * 0.5, `${shape} covers ${covered}`)
-  assert.equal(late > 0, shape === 'runs')
-})
+}
 
 // Full ring: whole stains go, oldest first, and nothing is lost in between.
 const ring = makeRing(100)
