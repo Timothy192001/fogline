@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { DOORS, FOOTPRINT, HALL } from './asylum.ts'
-import { Partner, partnerHaze } from './partner.ts'
+import { Partner, partnerHaze, projectTorso, torsoRadius } from './partner.ts'
 
 const atRest = () => ({ position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, yaw: 0 })
 function contact(z: number) { return { alive: true, root: { visible: true, position: { x: 0, y: 0, z } } } }
@@ -121,6 +121,30 @@ for (const quality of ['low', 'auto', 'medium', 'high']) {
       const prev = discs[i - 1]
       assert.ok(z > prev.z && z < prev.z + prev.radius)
     }
+  }
+}
+
+// A torso approaching the lamp casts a wider shadow. A leaning torso
+// crossing the beam must survive culling even with both ends outside.
+{
+  const { slope } = partnerHaze(0.31, 11, 'low')
+  const joint = (x: number, y: number, z: number) => ({ x, y, z })
+  const hip = joint(0, -0.25, 0.5), chest = joint(0, 0.375, 1)
+  assert.ok(projectTorso(hip, chest, slope, 11))
+  assert.deepEqual(hip, joint(0, -0.5, 2))
+  assert.deepEqual(chest, joint(0, 0.375, 1))
+  assert.equal(torsoRadius * hip.z, 2 * torsoRadius * chest.z)
+  assert.ok(projectTorso(joint(slope + torsoRadius, 0, 1), joint(0.6, 0, 1), slope, 11))
+  assert.ok(!projectTorso(joint(1, 0, 1), joint(1, 0, 2), slope, 11))
+  assert.ok(!projectTorso(joint(0, -1, 1), joint(0, -1, 2), slope, 11))
+  assert.ok(!projectTorso(joint(0, 0, -1), joint(0, 0, 0), slope, 11))
+  assert.ok(!projectTorso(joint(0, 0, 11), joint(0, 0, 12), slope, 11))
+
+  // Clip either end crossing the lens before dividing by its depth.
+  for (const reverse of [false, true]) {
+    const a = joint(0, 0, 0), b = joint(0.1, -0.2, 0.4)
+    assert.ok(reverse ? projectTorso(b, a, slope, 11) : projectTorso(a, b, slope, 11))
+    assert.deepEqual(a, joint(0.25, -0.5, 12.5))
   }
 }
 

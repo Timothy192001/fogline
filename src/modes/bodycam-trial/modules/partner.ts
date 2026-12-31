@@ -61,7 +61,7 @@ function join(api: BodycamAPI, c: Character) {
   beam.position.set(0, 0, 0.1)
   beam.target.position.set(0, 0, 1)
   torch.add(beam, beam.target)
-  const disposeHaze = makePartnerHaze(beam, settings.quality)
+  const disposeHaze = makePartnerHaze(beam, settings.quality, state.zombies)
   const up = new THREE.Vector3(0, 1, 0)
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()

@@ -197,3 +197,29 @@ export function partnerHaze(angle: number, range: number, quality: string) {
   })
   return { discs, step, slope }
 }
+
+export const torsoRadius = 0.165 // same as the pelvis-to-spine hit capsule
+type Joint = { x: number; y: number; z: number }
+
+/** Project a torso onto the torch's unit plane. Scratch points enter in
+ * torch space (+Z forward) and leave as slopes and reciprocal depth. */
+export function projectTorso(a: Joint, b: Joint, slope: number, range: number) {
+  const near = 0.08 // match the lamp's shadow camera
+  const far = Math.max(a.z, b.z)
+  if (far <= near || Math.min(a.z, b.z) >= range) return false
+  // Conservative cone bounds, including the soft edge. A leaning body can
+  // cross the cone even when neither joint is inside it.
+  const reach = slope * far + 1.2 * torsoRadius
+  if (Math.min(a.x, b.x) > reach || Math.max(a.x, b.x) < -reach ||
+      Math.min(a.y, b.y) > reach || Math.max(a.y, b.y) < -reach) return false
+  if (a.z < near || b.z < near) {
+    const from = a.z < near ? a : b, to = from === a ? b : a
+    const t = (near - from.z) / (to.z - from.z)
+    from.x += (to.x - from.x) * t
+    from.y += (to.y - from.y) * t
+    from.z = near
+  }
+  a.x /= a.z; a.y /= a.z; a.z = 1 / a.z
+  b.x /= b.z; b.y /= b.z; b.z = 1 / b.z
+  return true
+}
