@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { buildAsylum, generator } from './asylum.ts'
 import {
-  DAMAGE, KINDS, driftPuff, dropChip, impactBudget, kindOf, plough, puffLook, scarSheet, throwChip, throwPuff,
+  DAMAGE, KINDS, SCARS, driftPuff, dropChip, impactBudget, kindOf, plough, puffLook, scarSheet, throwChip, throwPuff,
   type Puff, type Vec,
 } from './impacts.ts'
 
@@ -15,24 +15,68 @@ assert.equal(kindOf(''), 'plaster') // the scaffold corridor's one batch
 // Scars: repeatable, a dark hole in paler broken edges, nothing at the border.
 const side = 64, sheet = scarSheet(side)
 assert.deepEqual(scarSheet(side), sheet)
-assert.equal(sheet.color.length, side * side * 4 * KINDS.length)
+assert.equal(sheet.width, side * KINDS.length)
+assert.equal(sheet.height, side * SCARS)
+assert.equal(sheet.color.length, sheet.width * sheet.height * 4)
+assert.equal(sheet.normal.length, sheet.color.length)
 KINDS.forEach((kind, column) => {
-  const pixel = (i: number, j: number) => {
-    const k = (j * sheet.width + column * side + i) * 4
-    return { light: sheet.color[k] + sheet.color[k + 1] + sheet.color[k + 2], alpha: sheet.color[k + 3], up: sheet.normal[k + 2] }
-  }
-  const middle = pixel(side / 2, side / 2)
-  assert.ok(middle.alpha > 250 && middle.light < 60, `${kind} hole ${middle.light}`)
-  let brightest = 0
-  for (let i = 0; i < side; i++) {
-    for (const [a, b] of [[i, 0], [i, side - 1], [0, i], [side - 1, i]]) assert.ok(pixel(a, b).alpha < 3, `${kind} border`)
-    for (let j = 0; j < side; j++) {
-      const p = pixel(i, j)
-      if (p.alpha > 200) brightest = Math.max(brightest, p.light)
-      assert.ok(p.up > 127) // no normal points into the wall
+  const shapes = Array.from({ length: SCARS }, (_, row) => {
+    const pixel = (i: number, j: number) => {
+      const k = ((row * side + j) * sheet.width + column * side + i) * 4
+      return { light: sheet.color[k] + sheet.color[k + 1] + sheet.color[k + 2], alpha: sheet.color[k + 3], up: sheet.normal[k + 2] }
+    }
+    const middle = pixel(side / 2, side / 2)
+    assert.ok(middle.alpha > 250 && middle.light < 60, `${kind} hole ${middle.light}`)
+    let brightest = 0
+    const alphas: number[] = []
+    for (let i = 0; i < side; i++) {
+      for (const [a, b] of [[i, 0], [i, side - 1], [0, i], [side - 1, i]]) assert.ok(pixel(a, b).alpha < 3, `${kind} border`)
+      for (let j = 0; j < side; j++) {
+        const p = pixel(i, j)
+        alphas.push(p.alpha)
+        if (p.alpha > 200) brightest = Math.max(brightest, p.light)
+        assert.ok(p.up > 127) // no normal points into the wall
+      }
+    }
+    assert.ok(brightest > middle.light + 100, `${kind} rim`)
+
+    if (kind !== 'wood') {
+      // Under a flashlight an even pale ring reads as a glow. Look out from
+      // the hole every 5 degrees: the clean break only shows here and there.
+      let pale = 0
+      for (let n = 0; n < 72; n++) {
+        const a = n * Math.PI / 36
+        let most = 0
+        for (let r = 0.1; r < 0.95; r += 0.03) {
+          const p = pixel(Math.floor(side / 2 * (1 + r * Math.cos(a))), Math.floor(side / 2 * (1 + r * Math.sin(a))))
+          if (p.alpha > 200) most = Math.max(most, p.light)
+        }
+        if (most > middle.light + 0.8 * (brightest - middle.light)) pale++
+      }
+      assert.ok(pale > 0 && pale < 0.6 * 72, `${kind} ${row} halo ${pale}`)
+      // Little of the surface beyond the crater is painted over in a pale tone.
+      let veil = 0, area = 0
+      for (let i = 0; i < side; i++) {
+        for (let j = 0; j < side; j++) {
+          const r = Math.hypot(2 * (i + 0.5) / side - 1, 2 * (j + 0.5) / side - 1)
+          if (r < 0.45 || r > 0.7) continue
+          const p = pixel(i, j)
+          veil += p.alpha * p.light / 765
+          area++
+        }
+      }
+      assert.ok(veil / area < { plaster: 21, tile: 5, iron: 8 }[kind], `${kind} ${row} veil ${veil / area}`)
+    }
+    return alphas
+  })
+  // No two are the same hole, whatever way up.
+  const solid = (alphas: number[]) => alphas.filter(v => v > 128).length
+  for (let i = 0; i < SCARS; i++) {
+    for (let j = 0; j < i; j++) {
+      const apart = shapes[i].filter((v, k) => v > 128 !== shapes[j][k] > 128).length
+      assert.ok(apart > 0.12 * solid(shapes[i]), `${kind} ${i} ${j} ${apart}`)
     }
   }
-  assert.ok(brightest > middle.light + 100, `${kind} rim`)
 })
 
 // Straight in leaves a round hole. A skimming round ploughs, within reason.
@@ -86,7 +130,8 @@ for (const hz of [14, 60]) {
 
 // A pool must hold several shots' worth, or fresh dust would vanish mid-air.
 for (const quality of ['low', 'auto', 'high']) {
-  const { puffs, chips, share } = impactBudget(quality)
+  const { scars, puffs, chips, share } = impactBudget(quality)
+  assert.equal(scars % SCARS, 0) // the shader picks a hole by its slot, also as they wrap round
   for (const d of Object.values(DAMAGE)) assert.ok(puffs >= 5 * Math.ceil(d.puffs * share) && chips >= 5 * Math.ceil(d.chips * share))
 }
 console.log('bodycam trial impact tests passed')
