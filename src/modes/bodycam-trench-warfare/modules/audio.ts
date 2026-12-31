@@ -2,7 +2,7 @@
 // sounds (src/engine/sfx.ts: CC0 recordings in public/audio with code-made
 // stand-ins): the rifle's report slapping off the trench walls, the bolt and
 // the chargers, boots on duckboards and in mud, cases landing, rounds striking
-// earth, and the war carrying on out in the dark.
+// earth, and the war carrying on beyond the parapet.
 import * as THREE from 'three'
 import { Audio } from '../../../engine/audio.ts'
 import { LOOPS, RECORDED, SFX } from '../../../engine/sfx.ts'
@@ -10,7 +10,7 @@ import type { TrenchAPI, TrenchContext, TrenchState } from '../registry.ts'
 import { WEAPON } from '../../../shared/arsenal/handling.ts'
 import { DUCKBOARDS, inside } from '../layout.ts'
 import { ACTION_EVENT, IMPACT_EVENT } from './rifle.ts'
-import { SHELLFIRE_EVENT, type Shellfire } from './trench.ts'
+import { SHELL_REPORT_EVENT, type Shellfire } from './trench.ts'
 
 const SOUNDS = ['rifle', 'rifle_far', 'mg_far', 'boom', 'bolt_up', 'bolt_back', 'bolt_fwd', 'bolt_down', 'clip', 'dry',
   'shell', 'step', 'step_wood', 'thud', 'thud_wood', 'wind'] as const
@@ -37,18 +37,10 @@ function createSound(ctx: TrenchContext) {
   // Out in the field, the parapet is between the wearer and almost everything.
   audio.occlusion = at => (at.y < 2.4 && Math.abs(at.x) > 4 ? 0.7 : 0)
 
-  const timers = new Set<ReturnType<typeof setTimeout>>()
-  const later = (seconds: number, run: () => void) => {
-    const t = setTimeout(() => { timers.delete(t); run() }, seconds * 1000)
-    timers.add(t)
-  }
   const at = new THREE.Vector3()
   const onShellfire = (e: Event) => {
-    const { distance, strength } = (e as CustomEvent<Shellfire>).detail
-    // Sound takes its time over the ground; never more than a few seconds here.
-    later(Math.min(6, distance / 343), () => {
-      audio.play('boom', { volume: 0.35 + 0.45 * strength, rate: 0.62 + Math.random() * 0.15, group: 'ambience' })
-    })
+    const { strength } = (e as CustomEvent<Shellfire>).detail
+    audio.play('boom', { volume: 0.35 + 0.45 * strength, rate: 0.62 + Math.random() * 0.15, group: 'ambience' })
   }
   const onImpact = (e: Event) => {
     const d = (e as CustomEvent<{ x: number; y: number; z: number; kind: string }>).detail
@@ -59,7 +51,7 @@ function createSound(ctx: TrenchContext) {
     const d = (e as CustomEvent<{ beat: string; x: number; y: number; z: number }>).detail
     if (d.beat === 'brass') audio.play('shell', { at: new THREE.Vector3(d.x, d.y, d.z), volume: 0.55, rate: 0.85, ref: 1.5 })
   }
-  addEventListener(SHELLFIRE_EVENT, onShellfire)
+  addEventListener(SHELL_REPORT_EVENT, onShellfire)
   addEventListener(IMPACT_EVENT, onImpact)
   addEventListener(ACTION_EVENT, onAction)
 
@@ -96,11 +88,9 @@ function createSound(ctx: TrenchContext) {
       }
     },
     dispose() {
-      removeEventListener(SHELLFIRE_EVENT, onShellfire)
+      removeEventListener(SHELL_REPORT_EVENT, onShellfire)
       removeEventListener(IMPACT_EVENT, onImpact)
       removeEventListener(ACTION_EVENT, onAction)
-      for (const t of timers) clearTimeout(t)
-      timers.clear()
       wind?.stop()
       void audio.ctx?.close().catch(() => {})
     },

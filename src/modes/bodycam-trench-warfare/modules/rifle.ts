@@ -308,7 +308,7 @@ function createRifle(ctx: TrenchContext) {
     const world = scene.getObjectByName('Trench segment') ?? scene.getObjectByName('Trench blockout')
     const hit = world && ray.intersectObject(world, true).find(h => {
       const mesh = h.object as THREE.Mesh
-      return mesh.isMesh && mesh.material instanceof THREE.MeshStandardMaterial && mesh.name !== 'Night sky'
+      return mesh.isMesh && mesh.material instanceof THREE.MeshStandardMaterial
     })
     if (hit) {
       const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate()

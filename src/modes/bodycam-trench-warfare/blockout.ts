@@ -34,11 +34,11 @@ export function blockout(scene: THREE.Scene, state: TrenchState) {
   for (const r of groundCells()) {
     add(new THREE.PlaneGeometry(r.x1 - r.x0, r.z1 - r.z0).rotateX(-Math.PI / 2).translate((r.x0 + r.x1) / 2, TRENCH.ground, (r.z0 + r.z1) / 2), earth)
   }
-  const sky = new THREE.HemisphereLight(0x39404c, 0x16110c, 0.35)
+  const sky = new THREE.HemisphereLight(0xe1edff, 0xab9176, 5.2)
   group.add(sky)
   scene.add(group)
 
-  const lamp = new THREE.SpotLight(0xe4efff, 60, 18, 0.45, 0.7, 1.4)
+  const lamp = new THREE.SpotLight(0xe4efff, 7, 18, 0.45, 0.7, 1.4)
   lamp.name = 'Fallback lamp'
   scene.add(lamp, lamp.target)
   state.lights.push(lamp)
