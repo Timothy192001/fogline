@@ -1,3 +1,4 @@
+import type { Mode } from './zombieBrain.ts'
 import { createRegistry } from './lifecycle.ts'
 import type * as THREE from 'three'
 import type { Settings } from '../../engine/settings.ts'
@@ -35,7 +36,7 @@ export interface BodycamState {
     reloadTime: number
     reloadRemaining: number
   }
-  zombies: { root: THREE.Object3D; alive: boolean }[]
+  zombies: { root: THREE.Object3D; alive: boolean; readonly mode: Mode }[]
   lights: THREE.Light[]
   /** The recording has cut out. Nothing drawn from the picture should show. */
   dark: boolean

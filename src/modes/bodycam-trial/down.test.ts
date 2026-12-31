@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { DOWN, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from './down.ts'
+import { advance, makeZombie, place, strike } from './zombieBrain.ts'
+import { DOWN, WEARER, collapse, createFallHands, dark, holdsVest, landing, makeWearer, maul, refuge } from './down.ts'
 import { PISTOL_ROOT, VIEWMODEL_ROOT, createSinglePistolHooks } from './modules/singlePistol.ts'
 import { FOOTPRINT } from './asylum.ts'
 
@@ -31,6 +32,56 @@ assert.equal(timeToFall(0, 60), Infinity)
   assert.equal(w.hurt, hurt)
   for (let i = 0; i < 400; i++) maul(w, 0, 1 / 60)
   assert.equal(w.hurt, 0)
+}
+
+// A nonfatal shot interrupts an established hold before the actor's next
+// update. Both hits leave the attacker close enough to grab again.
+for (const dt of [1 / 144, 1 / 30, 0.075]) for (const part of ['limb', 'torso'] as const) {
+  const player = { x: 0, z: 0, fx: 0, fz: -1 }, w = makeWearer()
+  const z = makeZombie(11)
+  place(z, 0, -0.72, 0, 'shamble')
+  const attacker = { alive: true, root: { visible: true, position: z }, get mode() { return z.mode } }
+  const tick = () => {
+    maul(w, Number(holdsVest(player, attacker)), dt)
+    advance(z, player, [], dt)
+  }
+  assert.ok(!holdsVest(player, attacker))
+  for (let t = 0; t < 2; t += dt) tick()
+  const hurt = w.hurt
+  assert.ok(hurt > 0)
+  assert.equal(strike(z, part, 0, -1), false)
+  assert.ok(!holdsVest(player, attacker))
+  tick()
+  assert.equal(w.held, 0)
+  for (let t = 0; t < 1 && !holdsVest(player, attacker); t += dt) {
+    assert.ok(Math.hypot(z.x, z.z) < WEARER.touch)
+    tick()
+  }
+  assert.ok(holdsVest(player, attacker))
+  for (let t = dt; t < WEARER.grip; t += dt) tick()
+  assert.equal(w.hurt, hurt)
+  tick()
+  tick()
+  assert.ok(w.hurt > hurt)
+}
+
+// The attacker still gripping the vest keeps its progress when another
+// recoils. Neither the crowd bonus nor the landing direction counts the latter.
+{
+  const player = { x: 0, z: 0 }
+  const claw = { alive: true, mode: 'claw' as const, root: { visible: true, position: { x: 0.8, z: 0 } } }
+  const crowd = [
+    claw, { ...claw, mode: 'stagger' as const }, { ...claw, alive: false },
+    { ...claw, root: { ...claw.root, visible: false } },
+    { ...claw, root: { visible: true, position: { x: 0, z: WEARER.touch } } },
+  ]
+  const hands = crowd.filter(z => holdsVest(player, z))
+  assert.deepEqual(hands, [claw])
+  const w = makeWearer()
+  maul(w, 2, 1)
+  const before = w.hurt
+  maul(w, hands.length, 0.1)
+  assert.ok(Math.abs(w.hurt - before - 0.1 / WEARER.lasts) < 1e-9)
 }
 
 // Goes down once, and a paused frame does nothing.
