@@ -1,10 +1,17 @@
-// The Bodycam Trial's body lamp, unchanged: a stark cool-white beam from low
-// on the chest with dust and haze in its cone, shadows behind every post and
-// sandbag, and the muzzle flash lighting the trench for a frame. Replaces the
-// host's plain fallback lamp while it is healthy.
 import { registerBodycamModule as bodyLamp } from '../../bodycam-trial/modules/lighting.ts'
 import type { TrenchAPI } from '../registry.ts'
 
+// Keep the shared shadow projection and flash pulse. In daylight the chest
+// lamp should pick out nearby detail without bleaching a wall at arm's reach.
 export function registerTrenchModule(api: TrenchAPI) {
-  bodyLamp(api)
+  bodyLamp({ register(lamp) {
+    api.register({
+      ...lamp,
+      onInit(ctx) {
+        lamp.onInit(ctx)
+        const beam = ctx.state.lights.find(light => light.name === 'Body flashlight')
+        if (beam) beam.intensity = 7
+      },
+    })
+  } })
 }

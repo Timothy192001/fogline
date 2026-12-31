@@ -5,15 +5,16 @@
 // and the rifle's trigger, bolt and magazine (rifleAction.ts). Everything you
 // see and hear is a module in ./modules/, found by registry.ts:
 //
-//   trench.ts      the trench segment, lamps, night sky, distant shellfire
+//   trench.ts      the trench segment, lamps, overcast sky, distant shellfire
 //   camera.ts      the trial's chest camera: lens, bob, lean, recoil snap
 //   flashlight.ts  the trial's body lamp with its dusty beam and muzzle light
 //   rifle.ts       the period rifle in knitted gloves: hold, bolt, chargers
-//   postfx.ts      the trial's recording grade: vignette, fringes, grain
+//   postfx.ts      the daylight recording grade: vignette, fringes, grain
 //   audio.ts       the trench game's mixer and sounds
 //
 // &skip=postfx,camera in the address leaves modules out for comparisons.
 import * as THREE from 'three'
+import { brightnessGain } from '../../engine/settings.ts'
 import { bindControls } from '../bodycam-trial/controls.ts'
 import type { TrenchContext, TrenchCtx, TrenchState } from './registry.ts'
 import { createRegistry } from './lifecycle.ts'
@@ -49,8 +50,8 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
   host.progress?.(0.5)
   const { canvas, settings } = host
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: settings.quality !== 'low' })
-  renderer.toneMapping = THREE.ACESFilmicToneMapping
-  renderer.toneMappingExposure = settings.brightness
+  renderer.toneMapping = THREE.AgXToneMapping
+  renderer.toneMappingExposure = 1.42 * brightnessGain(settings)
   const scene = new THREE.Scene()
   scene.name = 'Bodycam Trench Warfare'
   const camera = new THREE.PerspectiveCamera(68, 1, 0.035, 100)
