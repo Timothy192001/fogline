@@ -20,6 +20,7 @@ export class Partner {
   speed = 0
   target: Contact | null = null
   private flank = -1
+  private pivoting = false
   readonly patrol = new Patrol()
   backpedal = false
   private goalX = 0
@@ -172,8 +173,18 @@ export class Partner {
       : this.patrol.look
     const travel = Math.atan2(x - this.x, z - this.z)
     this.backpedal = !!threat && this.speed > 0.55 && Math.cos(travel - look) < -0.7
-    const face = this.speed > 0.55 ? travel + (this.backpedal ? Math.PI : 0) : look
-    this.heading += clamp(wrap(face - this.heading), -4.6 * dt, 4.6 * dt)
+    // Below the walk threshold, sweep with the shoulders. Plant facing
+    // down the hall between contacts so the returning sweep has room.
+    const still = this.speed < 0.15
+    const scanning = still && this.patrol.mode === 'lead'
+    const face = this.speed > 0.55 ? travel + (this.backpedal ? Math.PI : 0)
+      : scanning ? player.yaw + Math.PI : look
+    const turn = wrap(face - this.heading)
+    // Reserve 0.67 radians of the arm's reach for Patrol's search arc.
+    // Once a step starts, finish it before planting the feet again.
+    const threshold = scanning ? 0.35 : 0.7
+    this.pivoting = still && Math.abs(turn) > (this.pivoting ? 0.07 : threshold)
+    if (!still || this.pivoting) this.heading += clamp(turn, -4.6 * dt, 4.6 * dt)
     const reach = this.heading + clamp(wrap(look - this.heading), -1.05, 1.05)
     this.aim += clamp(wrap(reach - this.aim), -6.2 * dt, 6.2 * dt)
     this.x = x
