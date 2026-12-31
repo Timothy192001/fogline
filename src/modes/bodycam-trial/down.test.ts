@@ -53,6 +53,8 @@ for (const reduced of [false, true]) {
     // Never through the floor: the lens rests 17 cm up and stands at 1.46 m.
     assert.ok(p.drop <= 1 + 1e-9 && p.drop > -1e-9, `drop ${p.drop} at ${t}`)
     assert.ok(Math.abs(p.drop - last.drop) < 0.03 && Math.abs(p.turn - last.turn) < 0.03, `jump at ${t}`)
+    assert.ok(Math.abs(p.rock - last.rock) < 0.008, `roll jump at ${t}`)
+    if (reduced || t <= DOWN.ground || t >= DOWN.ground + 0.4) assert.equal(p.rock, 0)
     if (reduced) assert.equal(p.tug, 0)
     last = p
   }
@@ -103,6 +105,24 @@ for (const setup of ['both', 'pistol', 'viewmodel']) {
 
 // It hits the tiles hard, and lies still by the time the picture goes black.
 assert.ok(collapse(DOWN.ground - 0.02).drop < 0.95 && collapse(DOWN.ground).drop > 0.999)
+
+// Even a slow screen catches both the overshoot and the smaller return,
+// whichever part of a frame the impact lands in. The vest only lifts on the first swing.
+assert.equal(collapse(DOWN.ground).rock, 0)
+for (const fps of [15, 30, 60, 144]) {
+  for (const phase of [0, 0.25, 0.5, 0.75]) {
+    let peak = 0, recoil = 0
+    for (let frame = phase; frame / fps < 0.5; frame++) {
+      const p = collapse(DOWN.ground + frame / fps)
+      if (p.rock > 1e-9) assert.ok(p.drop < 1)
+      if (p.rock < -1e-9) assert.equal(p.drop, 1)
+      peak = Math.max(peak, p.rock)
+      recoil = Math.min(recoil, p.rock)
+    }
+    assert.ok(peak > 0.065 && peak < 0.09, `overshoot at ${fps} fps`)
+    assert.ok(recoil < -0.01 && recoil > -peak / 3, `return at ${fps} fps`)
+  }
+}
 
 // The move happens while nothing can be seen, and the captions fit around it.
 assert.ok(DOWN.cut < DOWN.drag && DOWN.drag < DOWN.move && DOWN.move < DOWN.wake && DOWN.wake < DOWN.up)

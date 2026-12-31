@@ -88,13 +88,13 @@ export function registerBodycamModule(api: BodycamAPI): void {
         camera.quaternion.multiply(extra.setFromEuler(tilt.set(
           -0.05 * sag, 0.03 * sag * Math.sin(1.3 * state.time), 0.09 * sag * Math.sin(2.1 * state.time))))
       } else {
-        const { drop, turn, tug, empty } = collapse(t, reducedMotion)
+        const { drop, turn, tug, empty, rock } = collapse(t, reducedMotion)
         fallHands.empty = empty
         const standing = camera.position.y
         camera.position.lerp(lying, turn)
         camera.position.y = standing + (lying.y - standing) * drop + 0.02 * tug
         camera.quaternion.slerp(floor, turn)
-          .multiply(extra.setFromEuler(tilt.set(0.035 * tug, -0.05 * tug, 0.06 * tug)))
+          .multiply(extra.setFromEuler(tilt.set(0.035 * tug, -0.05 * tug, 0.06 * tug + rock)))
       }
       camera.updateMatrixWorld()
     },
