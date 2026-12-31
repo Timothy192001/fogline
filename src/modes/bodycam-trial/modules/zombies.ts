@@ -63,6 +63,7 @@ class Actor {
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
+  private struckWall = false
   private readonly charge: Charge
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
@@ -103,6 +104,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
+    this.struckWall = false
     this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
@@ -248,7 +250,11 @@ class Actor {
     const { ragdoll } = this
     for (let left = dt; left > 0 && ragdoll.running; left -= 1 / 60) {
       ragdoll.update(Math.min(left, 1 / 60))
-      settle(ragdoll['p'], ragdoll['o'], SOLIDS)
+      const hit = settle(ragdoll['p'], ragdoll['o'], SOLIDS)
+      if (hit && !this.struckWall) {
+        this.struckWall = true
+        window.dispatchEvent(new CustomEvent('bodycam:ragdoll-wall', { detail: hit }))
+      }
     }
   }
 

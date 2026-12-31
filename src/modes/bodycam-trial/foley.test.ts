@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  FOLEY, bodyLanding, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle, seeded,
+  FOLEY, bodyLanding, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle, seeded, wallThump,
 } from './foley.ts'
 
 // Feet land at the bottom of the camera's bob, left then right.
@@ -103,7 +103,7 @@ assert.equal(rayNear([0, 3, 0], [0, 0, -1], [0, 0, -4], [0, 2, -4], 0.1), null) 
 // Synthesis: finite, repeatable, varied, never clipped, and silent at the end.
 const energy = (d: Float32Array, from = 0, to = d.length) => d.subarray(from, to).reduce((sum, v) => sum + v * v, 0)
 for (const rate of [44100, 48000]) {
-  for (const make of [bootStep, rustle, drip, hallEcho, pistolBurst]) {
+  for (const make of [bootStep, rustle, drip, hallEcho, pistolBurst, wallThump]) {
     const a = make(rate, 3)
     assert.ok(a.every(Number.isFinite) && a.every(v => Math.abs(v) <= 1.0001), make.name)
     assert.ok(energy(a) > 0.1 && Math.abs(a[a.length - 1]) < 1e-3, make.name)
@@ -115,6 +115,10 @@ for (const rate of [44100, 48000]) {
   assert.ok(energy(shot, 0, ms(5)) > 0.15 * energy(shot))
   assert.ok(energy(shot, ms(15), ms(100)) > 0.05 * energy(shot))
   assert.ok(energy(shot, ms(180)) < 0.005 * energy(shot))
+  const knock = wallThump(rate, 31)
+  assert.ok(energy(knock, 0, ms(50)) > 0.8 * energy(knock))
+  assert.ok(energy(knock, ms(50), ms(120)) > 0.01 * energy(knock))
+  assert.ok(energy(knock, ms(160)) < 0.001 * energy(knock))
   const step = bootStep(rate, 3)
   assert.ok(energy(step, 0, Math.floor(rate * 0.08)) > 0.8 * energy(step)) // a step, not a hiss
   const echo = hallEcho(rate, 3), second = (t: number) => Math.floor(rate * t)

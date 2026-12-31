@@ -2,11 +2,12 @@ import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
+import type { WallHit } from '../hallSolids.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
   BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
-  bodyLanding,
+  bodyLanding, wallThump,
 } from '../foley.ts'
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
@@ -295,6 +296,12 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const material of Object.keys(STRIKES) as (keyof typeof STRIKES)[]) {
         define(material, 3, (sr, seed) => strikeSound(sr, seed, material))
       }
+      define('wallThump', 3, wallThump)
+      window.addEventListener('bodycam:ragdoll-wall', event => {
+        const { x, y, z, speed } = (event as CustomEvent<WallHit>).detail
+        const volume = 0.24 + 0.56 * THREE.MathUtils.smoothstep(speed, 0.85, 4)
+        playAt(v.set(x, y, z), 'wallThump', { volume, echo: 0.45 })
+      }, { signal })
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)

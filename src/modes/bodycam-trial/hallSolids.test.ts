@@ -55,4 +55,31 @@ assert.equal(slide.now[0], slide.last[0])
 const fell = slide.last[1] - slide.now[1]
 assert.ok(fell > 0.03 && fell < 0.05)
 
+// The fastest trunk point sets the knock, at the face of the wall. A limb
+// can still collide harder without adding a second sound.
+for (const side of [-1, 1]) {
+  const p = Float32Array.from([side * 2.08, 1, 0, side * 2.09, 1.5, 0, 0, 1, 0, 0, 1, 0, side * 2.15, 1, 0])
+  const o = p.slice()
+  o[0] -= side * 0.03
+  o[3] -= side * 0.05
+  o[12] -= side * 0.09
+  const hit = settle(p, o, solids)
+  assert.ok(hit && Math.abs(hit.speed - 3) < 1e-5)
+  assert.equal(hit?.x, side * (HALL.wall - 0.05))
+  assert.equal(hit?.y, 1.5)
+  assert.equal(hit?.z, 0)
+  assert.equal(p[3], o[3])
+  assert.equal(p[12], o[12])
+  p[3] += side * 0.03 // pressed back into the same face
+  assert.equal(settle(p, o, solids), undefined)
+}
+
+const contact = (p: number[], o: number[]) => settle(Float32Array.from(p), Float32Array.from(o), solids)
+assert.equal(contact([0, 1, 4.84], [0, 1, 4.8])?.z, HALL.near - 0.05)
+assert.equal(contact([0, 1, -7.84], [0, 1, -7.8]), undefined) // open doors
+assert.equal(contact([2.075, 1, 0], [2.065, 1.2, 0]), undefined) // fast slide, gentle inward drift
+assert.equal(contact([2.08, 1, 0], [2.12, 1, 0]), undefined) // moving away
+const limb = Array(12).fill(0)
+assert.equal(contact([...limb, 2.15, 1, 0], [...limb, 2.05, 1, 0]), undefined)
+
 console.log('bodycam trial hall solids tests passed')
