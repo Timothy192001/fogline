@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { BodycamContext, BodycamCtx, BodycamState } from './registry.ts'
 import { bindControls } from './controls.ts'
+import { EMPTY_RELOAD_SECONDS, startPistolReload } from './pistolReload.ts'
 import { blockout } from './corridor.ts'
 import { createRegistry } from './lifecycle.ts'
 
@@ -31,7 +32,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(68, 1, 0.035, 100)
   scene.add(camera)
-  const weapon = { ammo: 12, capacity: 12, shots: 0, cooldown: 0, reloadTime: 1.25, reloadRemaining: 0 }
+  const weapon = { ammo: 12, capacity: 12, shots: 0, cooldown: 0, reloadTime: EMPTY_RELOAD_SECONDS, reloadRemaining: 0 }
   const player = {
     position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, pitch: 0,
     speed: 0, stride: 0, height: 1.46, down: false,
@@ -53,8 +54,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
   const controls = bindControls(ctx, shot, reload)
 
   function reload() {
-    if (disposed || player.down || weapon.reloadRemaining > 0 || weapon.ammo === weapon.capacity) return
-    weapon.reloadRemaining = weapon.reloadTime
+    if (disposed || player.down || !startPistolReload(weapon)) return
     modules.reload()
   }
   function shot() {
