@@ -8,6 +8,7 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import type { PivotStep } from '../pivotStep.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
 import {
@@ -587,6 +588,12 @@ export function registerBodycamModule(api: AudioHost): void {
       warm()
       for (const type of ['pointerdown', 'mousedown', 'touchend', 'keydown']) {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
+      }
+      if (full) {
+        window.addEventListener('bodycam:pivot-step', event => {
+          const { boot, turned } = (event as CustomEvent<PivotStep>).detail
+          play('boot', { volume: LEVEL.boot * (0.21 + 0.13 * Math.min(1, turned / 1.5)), rate: boot ? 0.92 : 0.87, echo: 0.3 })
+        }, { signal })
       }
       document.addEventListener('visibilitychange', () => {
         if (!ctx) return

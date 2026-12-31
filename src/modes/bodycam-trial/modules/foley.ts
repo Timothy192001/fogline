@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { PivotStep } from '../pivotStep.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
@@ -307,6 +308,11 @@ export function registerBodycamModule(api: FoleyHost): void {
       window.addEventListener('bodycam:struck', () => {
         play('bodyfall', { volume: 0.75, rate: 1.4, echo: 0.1 })
         play('rustle', { volume: 0.9, rate: 0.8, echo: 0.03 })
+      }, { signal })
+      // Shuffling round on the spot: softer than a stride.
+      window.addEventListener('bodycam:pivot-step', event => {
+        const { boot, turned } = (event as CustomEvent<PivotStep>).detail
+        play('boot', { volume: 0.2 + 0.12 * Math.min(1, turned / 1.5), rate: boot ? 0.92 : 0.87, echo: 0.3 })
       }, { signal })
       for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
