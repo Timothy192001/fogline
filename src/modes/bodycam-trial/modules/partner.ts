@@ -8,7 +8,7 @@ import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
 import { Partner } from '../partner.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
-import { TorchWrist } from '../partnerTorch.ts'
+import { GRIP_DROP, TorchArm, TorchWrist } from '../partnerTorch.ts'
 
 // The loader shares geometry and texture maps. Only the skeleton and cloned
 // materials belong to this instance, including the lower-detail variants.
@@ -65,7 +65,7 @@ function join(api: BodycamAPI, c: Character) {
   const up = new THREE.Vector3(0, 1, 0)
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
-  const turn = new TorchWrist()
+  const arm = new TorchArm(), turn = new TorchWrist()
   let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
   state.lights.push(beam)
@@ -103,10 +103,7 @@ function join(api: BodycamAPI, c: Character) {
       body.twist('neck_01', up, 0.43 * twist)
       forward.set(Math.sin(mind.aim), 0, Math.cos(mind.aim))
       right.crossVectors(forward, up)
-      shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38).addScaledVector(up, -0.1)
-      reach(body, 'r', wrist, pole.copy(right).multiplyScalar(0.4).sub(up))
-      hand.getWorldPosition(torch.position).addScaledVector(up, -0.032)
-
+      shoulder.getWorldPosition(wrist)
       // Sample the current pose after the zombie update. Unrigged contacts
       // retain the standing aim point, and an empty hall gets a slow sweep.
       const target = mind.target?.root
@@ -117,6 +114,16 @@ function join(api: BodycamAPI, c: Character) {
       if (target) {
         if (chest) chest.getWorldPosition(aim)
         else aim.copy(target.position).addScaledVector(up, 1.16)
+        pole.subVectors(aim, wrist)
+        arm.update(dt, pole.dot(right), pole.y, pole.dot(forward))
+      } else {
+        arm.update(dt)
+      }
+      wrist.addScaledVector(forward, arm.forward).addScaledVector(right, arm.right).addScaledVector(up, arm.up)
+      reach(body, 'r', wrist, pole.copy(right).multiplyScalar(0.4).sub(up))
+      hand.getWorldPosition(torch.position).addScaledVector(up, -GRIP_DROP)
+
+      if (target) {
         aim.sub(torch.position)
       } else {
         aim.copy(forward).addScaledVector(up, Math.tan(pitch))
