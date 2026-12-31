@@ -11,6 +11,8 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { SCRATCH, scratchSound } from '../wallScratch.ts'
+import type { WallScratch } from '../wallHandRig.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -65,7 +67,7 @@ const TWIST = 0.7
 type Group = 'effects' | 'ambience'
 interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
+interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D>; nails?: Out & { panner: PannerNode } }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
 const vary = (n: number) => 1 - n + 2 * n * Math.random()
@@ -186,6 +188,17 @@ export function registerBodycamModule(api: FoleyHost): void {
     playAt(at, 'boot', { volume: 0.32 + 0.43 * pace, rate: 1.1, echo: 0.55 })
   }
 
+  // Bursts overlap, so they share one place in the hall that follows the hand.
+  function scratch(event: Event) {
+    const { root, at, finish } = (event as CustomEvent<WallScratch>).detail
+    const entry = state.zombies.find(z => z.root === root)
+    if (!ctx || !awake || !entry) return
+    const m = mouth(entry)
+    m.nails ??= place()
+    move(m.nails.panner, at)
+    play(`nails_${finish}`, { volume: SCRATCH[finish].volume, rate: vary(0.1), echo: 0.6, out: m.nails })
+  }
+
   /** Cold air moving through the wing, under everything else. */
   function draught() {
     const [start, end] = LOOPS.wind_1
@@ -295,6 +308,10 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const material of Object.keys(STRIKES) as (keyof typeof STRIKES)[]) {
         define(material, 3, (sr, seed) => strikeSound(sr, seed, material))
       }
+      for (const finish of ['plaster', 'wood'] as const) {
+        define(`nails_${finish}`, 5, (sr, seed) => scratchSound(sr, seed, finish))
+      }
+      window.addEventListener('bodycam:wall-scratch', scratch, { signal })
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
@@ -390,6 +407,8 @@ export function registerBodycamModule(api: FoleyHost): void {
         m.cry?.stop()
         m.out.dry.disconnect()
         m.out.wet.disconnect()
+        m.nails?.dry.disconnect()
+        m.nails?.wet.disconnect()
         mouths.delete(entry)
       }
 

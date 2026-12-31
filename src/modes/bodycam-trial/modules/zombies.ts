@@ -12,6 +12,8 @@ import {
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
+import { WALL_HAND, chooseWall } from '../wallHand.ts'
+import { WallHandRig } from '../wallHandRig.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
@@ -71,6 +73,7 @@ class Actor {
   private grab = 0
   private twitch = 0
   private readonly stumble = new StumbleRig()
+  private readonly wall = new WallHandRig()
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
@@ -185,6 +188,7 @@ class Actor {
       body.twist('neck_01', up, 0.6 * mind.turnLead)
     }
 
+    this.wall.update(body, this.character.root, mind, dt)
     this.grapple(dt)
 
     if (this.flinch > 0) {
@@ -203,7 +207,8 @@ class Actor {
     const on = mind.mode === 'claw'
     this.grab += ((on ? 1 : 0) - this.grab) * (1 - Math.exp(-(on ? 11 : 7) * dt))
     const near = lens.distanceTo(this.character.root.position)
-    poseHands(body, dt, near, on ? 'grab' : 'relaxed')
+    const nails = this.wall.hand
+    poseHands(body, dt, near, on ? 'grab' : nails === 'l' ? 'claw' : 'relaxed', on ? 'grab' : nails === 'r' ? 'claw' : 'relaxed')
     if (this.grab < 0.02) return
     const { out, up: height, weight } = swipeArc(mind.swipe)
     side.set(-axis.z, 0, axis.x) // its right
@@ -346,7 +351,12 @@ export function registerBodycamModule(api: ZombieHost): void {
         // Bodies are only cleared, and new ones only arrive, out of sight.
         const seen = mind.mode === 'dead' && sighting(mind, from).facing > 0.1
         const spot = ready && !seen ? spawnPoint(from, random) : null
-        if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
+        if (spot) {
+          const wall = chooseWall(spot.x, spot.z, random)
+          if (wall) spot.x = wall * WALL_HAND.start
+          actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
+          mind.wall = wall
+        }
         actor.update(dt, from, minds)
       }
       shine(dt, from)
