@@ -64,7 +64,11 @@ export function makeMic(ctx: BaseAudioContext, volumes: MixVolumes) {
   blast.connect(effects.dry)
   blast.connect(clip).connect(overload)
   const reflect = makeReflections(ctx, effects.dry)
-  return { effects, ambience: group('ambience'), pistol: { dry: blast, wet: effects.wet }, reflect }
+  return {
+    effects, ambience: group('ambience'), pistol: { dry: blast, wet: effects.wet }, reflect,
+    /** Past the automatic gain, for a voice right on the microphone. */
+    capsule: clip,
+  }
 }
 
 // One shared set of early returns into the effects bus. The latest return
