@@ -15,6 +15,7 @@
 // Beats are broadcast as `bodycam-weapon` window events ({ detail: { beat } })
 // so a sound or haptics module can follow without importing this one.
 import * as THREE from 'three'
+import { FendRig, type FendState } from '../fendRig.ts'
 import {
   WeaponAnimator, gripAxis, magDrop, pressTrigger, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
 } from '../weaponAnim.ts'
@@ -79,6 +80,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
   const animator = new WeaponAnimator(options.seed ?? 1)
   const rig = new THREE.Group()
   rig.name = 'Bodycam viewmodel'
+  const fend = new FendRig()
   const listeners = new AbortController()
   const look = createLook(), fill = look.fill.value.clone()
   let ctx: WeaponContext | undefined
@@ -350,9 +352,12 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       left.root.position.copy(handPos)
       left.root.quaternion.copy(q1)
       left.pose(curl, thumb)
+      // With a zombie in reach the hand goes to it instead. The trial's state has the zombies.
+      fend.update(dt, ctx.camera, state as FendState, f.reloading, ctx.reducedMotion)
+      fend.lay(left, gunPivot, curl, thumb)
 
       sleeveTo(sleeves[0], right.root, VIEWMODEL.rightElbow, f.gun)
-      sleeveTo(sleeves[1], left.root, VIEWMODEL.leftElbow, f.gun)
+      sleeveTo(sleeves[1], left.root, fend.elbow(VIEWMODEL.leftElbow), f.gun)
 
       updateFlash(f.flash, f.glow, f.shotId)
       updateBrass(dt)
