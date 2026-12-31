@@ -11,6 +11,7 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { makeVoiceFilter } from '../voiceDirection.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -65,7 +66,10 @@ const TWIST = 0.7
 type Group = 'effects' | 'ambience'
 interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
+interface Mouth {
+  mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D>
+  voice: ReturnType<typeof makeVoiceFilter>
+}
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
 const vary = (n: number) => 1 - n + 2 * n * Math.random()
@@ -214,7 +218,8 @@ export function registerBodycamModule(api: FoleyHost): void {
     if (!found) {
       const bones = new Map<string, THREE.Object3D>()
       entry.root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(o.name, o) })
-      found = { mind: makeThroat(), out: place(), bones }
+      const out = place()
+      found = { mind: makeThroat(), out, bones, voice: makeVoiceFilter(entry.root, out.dry) }
       mouths.set(entry, found)
     }
     return found
@@ -366,13 +371,15 @@ export function registerBodycamModule(api: FoleyHost): void {
         const at = root.position
         const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
         if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+        m.voice.update(camera)
         for (const cue of cues) {
           const [name, volume, rate] = THROAT[cue]
           const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
           // One throat: a new cry cuts off the last, and a head shot ends it mid-cry.
           if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
           if (cue === 'fall') continue // cut the cry now, wait for the body to land
-          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out: m.out })
+          const out = vocal ? { dry: m.voice.dry, wet: m.out.wet } : m.out
+          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out })
           if (vocal) m.cry = sound
         }
         if (m.mind.fallAge !== undefined) {
@@ -388,6 +395,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const [entry, m] of mouths) {
         if (zombies.includes(entry)) continue
         m.cry?.stop()
+        m.voice.dry.disconnect()
         m.out.dry.disconnect()
         m.out.wet.disconnect()
         mouths.delete(entry)
@@ -404,6 +412,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     dispose() {
       off.abort()
       awake = false
+      for (const m of mouths.values()) m.voice.dry.disconnect()
       mouths.clear()
       bank.clear()
       void ctx?.close().catch(() => {})
