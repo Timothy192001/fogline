@@ -1,6 +1,7 @@
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
+import { limitJoints } from '../limpJointsRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
@@ -82,6 +83,7 @@ class Actor {
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
     this.charge = new Charge(mind.pace)
     character.root.visible = false
+    limitJoints(character, this.ragdoll)
     const { detail } = character
     this.soles = detail[detail.level].map(mesh => ({ mesh, samples: soleSamples(mesh.geometry.attributes.position) }))
     // Grimy enough to keep its detail when the chest lamp is an arm's length away.
