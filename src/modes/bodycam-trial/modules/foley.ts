@@ -1,10 +1,11 @@
 import * as THREE from 'three'
+import { connectBoot } from '../bootFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
-  BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
+  BREATH_LENGTH, bootStep, bootLandings, drip, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
   bodyLanding,
 } from '../foley.ts'
@@ -14,7 +15,7 @@ import { BRASS } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
-  player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
+  player: { position: THREE.Vector3; velocity: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
 }
@@ -133,7 +134,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   }
 
   /** `echo` is how much goes down the hall. Sounds on the body have no place. */
-  function play(name: string, o: { volume?: number; rate?: number; echo?: number; delay?: number; out?: Out } = {}): Playing | undefined {
+  function play(name: string, o: { volume?: number; rate?: number; echo?: number; delay?: number; boot?: Vec; out?: Out } = {}): Playing | undefined {
     const list = bank.get(name)
     if (!ctx || !awake || !list || sounding >= MAX_SOUNDS) return
     const { volume = 1, rate = 1, echo = 0.25, delay = 0, out = mic.effects } = o
@@ -141,7 +142,8 @@ export function registerBodycamModule(api: FoleyHost): void {
     const gain = new GainNode(ctx, { gain: volume * vary(0.08) })
     const send = new GainNode(ctx, { gain: echo })
     source.connect(gain)
-    gain.connect(out.dry)
+    const releaseBoot = o.boot && connectBoot(gain, out.dry, o.boot)
+    if (!o.boot) gain.connect(out.dry)
     gain.connect(send).connect(out.wet)
     const start = ctx.currentTime + delay
     let attack: GainNode | undefined
@@ -154,6 +156,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     source.onended = () => {
       sounding--
       gain.disconnect()
+      releaseBoot?.()
       send.disconnect()
       attack?.disconnect()
     }
@@ -342,8 +345,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       listen()
 
       const pace = Math.min(1, player.speed / 3.6)
-      for (const foot of footfalls(stride, player.stride)) {
-        play('boot', { volume: 0.34 + 0.5 * pace, rate: foot ? 1 : 0.94, echo: 0.35 })
+      for (const { foot, at } of bootLandings(stride, player)) {
+        play('boot', { boot: at, volume: 0.34 + 0.5 * pace, rate: foot ? 1 : 0.94, echo: 0.35 })
         play('rustle', { volume: 0.12 + 0.3 * pace, echo: 0.03, delay: 0.03 })
       }
       stride = player.stride
