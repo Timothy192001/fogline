@@ -9,6 +9,7 @@ export const CHARGE = {
   lurch: 0.17, // radians the trunk drops over the bad leg, once a stride
   wring: 0.2, // and how far the shoulders twist with it
   chin: 0.5, // lifted to keep its eyes on the player
+  rear: { far: 2.8, near: 1.6, most: 1.05, eyes: 0.07, fall: 5 }, // see rearing() and rearAngle()
 } as const
 
 /** Away from the body on that arm's own side, up, and forward. */
@@ -81,6 +82,21 @@ export function chargePose(time: number, stride: number, distance: number, lead:
     right: arm(lead > 0 ? first : other),
     left: arm(lead > 0 ? other : first),
   }
+}
+
+/** A sprint is bent double, and the lens looks out over a pistol. In its last
+ * strides it comes up off its hips, or it would duck out of sight. 0 to 1. */
+export const rearing = (distance: number) =>
+  smooth((CHARGE.rear.far - distance) / (CHARGE.rear.far - CHARGE.rear.near))
+
+/** Radians to straighten the trunk by, to bring the eyes level with the lens.
+ * The head is `ahead` of the hips and `up` from them, and the lens is `lens` up
+ * from them, in metres. Never stoops to a lower one. */
+export function rearAngle(ahead: number, up: number, lens: number): number {
+  const tall = Math.hypot(ahead, up)
+  if (tall < 1e-4) return 0
+  const want = Math.asin(Math.min(1, Math.max(-1, (lens - CHARGE.rear.eyes) / tall)))
+  return Math.min(CHARGE.rear.most, Math.max(0, want - Math.atan2(up, ahead)))
 }
 
 /** How much of the pose is on, eased so a charge starts and breaks off quickly. */

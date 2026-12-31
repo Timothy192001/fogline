@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { CHARGE, chargePose, chargeWeight, type Arm, type Way } from './charge.ts'
+import { CHARGE, chargePose, chargeWeight, rearAngle, rearing, type Arm, type Way } from './charge.ts'
 
 const seeds = [84.7, 95, 101.3, 118.2]
 const frames = (each: (time: number, stride: number, lead: 1 | -1, seed: number) => void) => {
@@ -62,4 +62,24 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   assert.equal(w, 0)
 }
 assert.equal(chargeWeight(0.5, true, 0), 0.5)
+
+// Bent double down the hall, and fully up before it can claw.
+assert.equal(rearing(CHARGE.rear.far), 0)
+assert.equal(rearing(1.3), 1)
+for (let d = 0.5; d < 4; d += 0.05) assert.ok(rearing(d) >= rearing(d + 0.05))
+
+// Straightening by that angle brings the eyes level with the lens.
+for (const [ahead, up] of [[0.45, 0.25], [0.5, 0.1], [0.3, 0.42]]) {
+  const lens = 0.5, turn = rearAngle(ahead, up, lens)
+  const height = Math.hypot(ahead, up) * Math.sin(Math.atan2(up, ahead) + turn)
+  assert.ok(turn > 0 && turn < CHARGE.rear.most)
+  assert.ok(Math.abs(height + CHARGE.rear.eyes - lens) < 1e-9)
+}
+// A lens out of reach stands it upright, never over backwards. One on the floor
+// (the player is down), or a head already level, leaves it as it was.
+assert.ok(Math.abs(rearAngle(0.3, 0.42, 5) - Math.atan2(0.3, 0.42)) < 1e-9)
+assert.equal(rearAngle(0.6, -0.4, 5), CHARGE.rear.most)
+assert.equal(rearAngle(0.4, 0.3, -0.8), 0)
+assert.equal(rearAngle(0.1, 0.6, 0.5), 0)
+assert.equal(rearAngle(0, 0, 1), 0)
 console.log('Bodycam zombie charge tests passed')
