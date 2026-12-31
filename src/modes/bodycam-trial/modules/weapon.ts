@@ -22,6 +22,7 @@ import {
   buildCase, buildHand, buildMagazine, buildPistol, buildSleeve, createKit, createLook, flameTexture, flashTextures,
   haloTexture, smokeTexture, SLIDE_TRAVEL, type Hand, type Kit, type Sleeve,
 } from '../weaponModel.ts'
+import { shotFlash } from '../shotFlash.ts'
 
 // Structural subset of the trial registry (registry.ts), so the module also
 // builds and runs on its own.
@@ -415,11 +416,13 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
   }
 
   function updateFlash(flash: number, glow: number, shotId: number) {
+    // The same shot as lights the hall (modules/shotFlash.ts).
+    const shot = ctx && !ctx.reducedMotion ? shotFlash(ctx.state.weapon.shots) : undefined
     if (shotId !== lastShotId) {
       lastShotId = shotId
       const mat = star.material as THREE.MeshBasicMaterial
       mat.map = starTex[Math.floor(random() * starTex.length)]
-      const size = VIEWMODEL.flashSize * (0.8 + random() * 0.45)
+      const size = VIEWMODEL.flashSize * (shot?.size ?? 1)
       star.scale.setScalar(size)
       star.rotation.z = random() * Math.PI * 2
       halo.scale.setScalar(size * 4.2)
@@ -436,6 +439,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       ;(halo.material as THREE.MeshBasicMaterial).opacity = flash * 0.45
       ;(flames[0].material as THREE.MeshBasicMaterial).opacity = flash * 0.9
     }
+    glow *= shot?.strength ?? 1
     look.glow.value = glow * 9
     // The whole hall flares, and its walls throw that back over the hands.
     const { r, g, b } = VIEWMODEL.flashFill
