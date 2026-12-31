@@ -63,6 +63,9 @@ export const WEAPON = {
   depth: 0.33,
   /** Seconds the arms stay punched out after a shot before relaxing low again. */
   extendHold: 0.85,
+  /** Distance in metres to point at and fraction of angular drift corrected. */
+  pointRange: 4,
+  brace: 0.9,
   /** Approach rates (1/s) into and out of each stance. */
   raise: 16,
   relax: 4.2,
@@ -257,6 +260,18 @@ export function walkSway(stride: number, amount: number, out: Pose): Pose {
   return out
 }
 
+/** The wrists counter the sway of the extended grip. Point down the lens
+ * axis at four metres, leaving a little natural drift. Only the extended
+ * stance gets this correction, before turn lag and recoil. */
+function bracePistol(extended: Pose, sway: Pose) {
+  const roll = extended.roll + sway.roll
+  const x = extended.x + sway.x - GRIP.bore * Math.sin(roll)
+  const y = extended.y + sway.y + GRIP.bore * Math.cos(roll)
+  const ahead = WEAPON.pointRange + extended.z + sway.z
+  extended.yaw += WEAPON.brace * (Math.atan2(x, ahead) - extended.yaw - sway.yaw)
+  extended.pitch += WEAPON.brace * (Math.atan2(-y, ahead) - extended.pitch - sway.pitch)
+}
+
 /** The arms trail the chest when turning: the gun slides against the turn and
  * rolls, then catches up. Input is the look angle; output is a pose offset. */
 export class LookLag {
@@ -324,6 +339,8 @@ export function sampleTrack(keys: readonly Key[], u: number, out: number[] = [])
 
 /** Gun-space geometry the choreography is written against (weaponModel.ts builds to it). */
 export const GRIP = {
+  /** Height of the barrel axis above the web of the firing hand. */
+  bore: 0.036,
   /** Grip rake: the bottom of the grip sits behind the top. */
   angle: 0.3,
   /** Distance from the top of the grip to the magazine well's mouth. */
@@ -651,19 +668,23 @@ export class WeaponAnimator {
     w.move = approach(w.move, moveTarget, 6, dt)
 
     const { a, b, c } = this.tmp
+    const motion = input.reducedMotion ? 0.35 : 1
+    const steadiness = 1 - 0.45 * w.extend + 0.4 * w.lowered
+    const sway = copyPose(c, ZERO)
+    addPose(sway, breathSway(this.time, b), motion * steadiness)
+    addPose(sway, walkSway(input.stride, w.move, b), motion * (1 - 0.35 * w.extend) * (rf ? 0.5 : 1))
+
     const gun = stancePose(STANCES.ready, input.fov, input.aspect, f.gun)
-    mixPose(gun, gun, stancePose(STANCES.extend, input.fov, input.aspect, a), easeOutCubic(w.extend))
+    const extended = stancePose(STANCES.extend, input.fov, input.aspect, a)
+    if (w.extend > 0) bracePistol(extended, sway)
+    mixPose(gun, gun, extended, easeOutCubic(w.extend))
     mixPose(gun, gun, stancePose(STANCES.lowered, input.fov, input.aspect, a), smooth(0, 1, w.lowered))
     if (rf) {
       mixPose(gun, gun, stancePose(STANCES.reload, input.fov, input.aspect, a), rf.stance)
       addPose(gun, rf.gun)
     }
 
-    // Sway: steadier when punched out, looser at a low ready.
-    const motion = input.reducedMotion ? 0.35 : 1
-    const steadiness = 1 - 0.45 * w.extend + 0.4 * w.lowered
-    addPose(gun, breathSway(this.time, b), motion * steadiness)
-    addPose(gun, walkSway(input.stride, w.move, b), motion * (1 - 0.35 * w.extend) * (rf ? 0.5 : 1))
+    addPose(gun, sway)
     addPose(gun, this.look.step(dt, input.yaw, input.pitch, c), motion)
     const k = this.recoil.step(dt, b)
     addPose(gun, k, 1)

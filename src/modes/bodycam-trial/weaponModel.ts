@@ -403,7 +403,7 @@ export interface Pistol {
   magSeat: THREE.Matrix4
 }
 
-const BORE = 0.036
+const BORE = GRIP.bore
 const SLIDE = { w: 0.0245, top: 0.052, bottom: 0.021, rear: 0.032, front: -0.157 }
 
 /** A magazine. Magazine space: top of the feed lips at the origin, body down -Y,
