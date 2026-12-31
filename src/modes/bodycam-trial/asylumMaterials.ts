@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Surface } from './asylum.ts'
+import { IRON_RUST, rustIron } from './ironRust.ts'
 import { PUDDLES, mirrorPars, mirrorRipple, mirrorSurface } from './puddles.ts'
 
 export interface AsylumMaps {
@@ -213,12 +214,21 @@ export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<
     material.onBeforeCompile = shader => { shader.fragmentShader = meterBeam(shader.fragmentShader) }
     return material
   }
+  const iron = plain(0.075, 0.066, 0.056, IRON_RUST.paint, IRON_RUST.metalness)
+  iron.defines = { ...iron.defines, IRON_RUST: '' }
+  iron.customProgramCacheKey = () => 'bodycam-asylum-iron'
+  const meter = iron.onBeforeCompile
+  iron.onBeforeCompile = (shader, renderer) => {
+    meter.call(iron, shader, renderer)
+    shader.uniforms.ironDecay = { value: noise }
+    rustIron(shader)
+  }
   return {
     wall: surface('wall', scan, noise, plaster, plasterSurface, { normal: 0.9 }),
     ceiling: surface('ceiling', scan, noise, plaster, plasterSurface, { normal: 0.9, overhead: true }),
     floor: reflective(surface('floor', scan, noise, tiles, tileSurface, { normal: 0.35 })),
     wood: surface('wood', timber, noise, '', woodSurface, { normal: 0.55 }),
-    iron: plain(0.075, 0.066, 0.056, 0.55, 0.35),
+    iron,
     glass: plain(0.012, 0.014, 0.013, 0.14),
     paper: plain(0.26, 0.235, 0.175, 0.95),
   }
