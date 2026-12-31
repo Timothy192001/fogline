@@ -18,6 +18,15 @@ export const localX = (x: number) => x - Math.round(x / PITCH) * PITCH
 export const slotFor = (section: number) => (section % 3 + 3) % 3
 export const guardCount = (section: number) => Math.min(MAX_GUARD, 3 + Math.floor(section / 2))
 export const pressure = (section: number) => 1 + 0.83 * (1 - 1 / (1 + 0.13 * (section - 1)))
+/** Before the whistle, while the day's script has the line standing to
+ * (mission.ts): wounds mend at `rate` health a second after `rest` seconds
+ * without another, and a man of theirs fallen this long ago is out of sight
+ * (soldier.ts hides the dead after 12 s) and can come again in a later wave. */
+export const STAND_TO = { rest: 5, rate: 3.5, recycle: 12.5 } as const
+/** Lanes (battlefield.ts LANES) the waves of their assault come down, in turn. */
+const WAVE_LANES = [2, 0, 5, 3, 1, 4]
+/** Why the line went down: the wearer hit too often, or their men through our wire. */
+export type Loss = 'killed' | 'overrun'
 
 type Stage = 'ready' | 'climb' | 'cross' | 'drop' | 'clear'
 export interface Field {
@@ -55,6 +64,15 @@ export class Assault {
   readonly guards: Man[]
   readonly men: Man[]
   ordered = false
+  /** Their men the day's script sends across at our fire step before the
+   * whistle, in waves (mission.ts). Hidden in reserve until sent. */
+  readonly waves: Man[]
+  /** The day's script (modules/mission.ts) holds the whistle back... */
+  held = false
+  /** ...and has the line fighting from the fire step meanwhile: the men step,
+   * their rounds count against the wearer, and his wounds mend between hits. */
+  engaged = false
+  lost: Loss = 'killed'
   get tempo() { return pressure(this.section) }
   get exposed() { return this.stage !== 'ready' }
   field: Field = flat
@@ -62,6 +80,11 @@ export class Assault {
   private vault = 0
   private takeoff = 0
   private shell = 0
+  private calm = 0
+  private wave = 0
+  /** The counterattack that meets the crossing, kept out of the stand-to and set in place at the whistle. */
+  private readonly party: Man[]
+  private stowed = false
   private random: () => number
   constructor(random = Math.random, lite = false) {
     this.random = random
@@ -72,27 +95,33 @@ export class Assault {
     this.men.push(...this.squad, ...this.guards)
     // Counterattacks from the other bay still use the staggered crater runs.
     for (const lane of lite ? [4, 1] : [4, 1, 5, 3]) this.men.push(create(this.men.length, 'assault', lane, 0))
+    this.party = this.men.slice(this.squad.length + MAX_GUARD)
+    for (const lane of WAVE_LANES.slice(0, lite ? 3 : 6)) this.men.push(create(this.men.length, 'assault', lane, 0))
+    this.waves = this.men.slice(this.squad.length + MAX_GUARD + this.party.length)
     this.form()
   }
 
   private form() {
     this.phase = 'forming'
-    this.age = this.vault = 0
+    this.age = this.vault = this.calm = 0
     this.health = 100
+    this.lost = 'killed'
+    this.stowed = false
     this.shell = 4 + this.random() * 2
     this.stage = 'ready'
     this.combat.order = 'hold'
     this.combat.lift = 0
     this.ordered = false
     const count = guardCount(this.section)
-    let file = 0
     for (const m of this.men) {
       const { role, lane, id } = m
       if (role === 'assault') {
-        Object.assign(m, create(id, role, lane, 0))
-        m.x = -PITCH + APRON
-        m.y = TRENCH.ground
-        m.wait = 1.5 + file++ * 1.28 + this.random() * 0.7
+        // The party is placed below; the waves wait out of sight.
+        if (this.waves.includes(m)) {
+          Object.assign(m, create(id, role, lane, 0))
+          m.hp = 0
+          m.stage = 'reserve'
+        }
         continue
       }
       const enemy = role === 'support'
@@ -103,6 +132,73 @@ export class Assault {
       m.y = enemy ? RACK : TRENCH.stepHeight
       m.cooldown = (enemy ? 1.6 : 2.3) + this.random() * 2.2
     }
+    this.placeParty()
+  }
+
+  /** Their counterattack forms on the far apron, file by file. */
+  private placeParty() {
+    let file = 0
+    for (const m of this.party) {
+      Object.assign(m, create(m.id, m.role, m.lane, 0))
+      m.x = -PITCH + APRON
+      m.y = TRENCH.ground
+      m.wait = 1.5 + file++ * 1.28 + this.random() * 0.7
+    }
+    this.stowed = false
+  }
+
+  /** The day's script is starting a stand-to: keep the counterattack out of
+   * it until the whistle, so only the waves it sends come across. */
+  standTo() {
+    if (this.phase !== 'forming' || this.stowed) return
+    for (const m of this.party) {
+      m.hp = 0
+      m.stage = 'reserve'
+    }
+    this.stowed = true
+  }
+
+  /** Send up to `count` of their men across at us from their apron, a second
+   * or so apart. Returns how many went (the rest are still out of sight). */
+  sendWave(count: number) {
+    let sent = 0
+    for (const m of this.waves) {
+      if (sent >= count) break
+      if (m.stage !== 'reserve' && !(m.stage === 'fallen' && m.age > STAND_TO.recycle)) continue
+      const lane = WAVE_LANES[this.wave++ % WAVE_LANES.length]
+      Object.assign(m, create(m.id, 'assault', lane, 0.35 + sent * 1.05 + this.random() * 0.5))
+      m.x = -PITCH + APRON
+      m.y = TRENCH.ground
+      sent++
+    }
+    return sent
+  }
+
+  /** Their men of the waves on their feet, and how many have reached our wire. */
+  get attackers() {
+    let count = 0
+    for (const m of this.waves) if (m.hp > 0) count++
+    return count
+  }
+  get atWire() {
+    let count = 0
+    for (const m of this.waves) if (m.hp > 0 && m.stage === 'wire') count++
+    return count
+  }
+
+  /** Before the whistle their guards keep below their parapet: no fire either way. */
+  quiet(m: Man) {
+    return this.phase === 'forming' && m.role === 'support'
+  }
+
+  /** The line is broken: go down as if hit, and retry this section. */
+  lose(reason: Loss, player: Point) {
+    if (this.phase === 'down' || this.phase === 'secured') return
+    this.lost = reason
+    this.health = 0
+    this.phase = 'down'
+    this.age = 0
+    this.emit({ kind: 'hurt', at: player })
   }
 
   get remaining() {
@@ -242,7 +338,9 @@ export class Assault {
   }
 
   hurt(player: Point, amount: number) {
-    if (this.phase !== 'advance') return
+    if (this.phase !== 'advance' && !(this.phase === 'forming' && this.engaged)) return
+    this.calm = 0
+    this.lost = 'killed'
     this.health = Math.max(0, this.health - amount)
     this.emit({ kind: 'hurt', at: player })
     if (!this.health) { this.phase = 'down'; this.age = 0 }
@@ -282,9 +380,13 @@ export class Assault {
       return
     }
     if (this.phase === 'forming') {
-      if (this.age < (this.section === 1 ? 3.4 : 2.25)) return
+      if (this.held || this.age < (this.section === 1 ? 3.4 : 2.25)) {
+        if (this.engaged) this.standing(dt, player, yaw, speed)
+        return
+      }
       this.phase = 'advance'
       this.age = 0
+      if (this.stowed) this.placeParty()
       if (!this.ordered) this.combat.order = 'advance'
       this.emit({ kind: 'whistle', at: player })
     }
@@ -302,5 +404,12 @@ export class Assault {
       this.age = 0
       this.emit({ kind: 'capture', at: player })
     }
+  }
+
+  /** Stood to before the whistle: the firing line fights, and wounds mend between hits. */
+  private standing(dt: number, player: Point, yaw: number, speed: number) {
+    this.calm += dt
+    if (this.calm > STAND_TO.rest) this.health = Math.min(100, this.health + STAND_TO.rate * dt)
+    this.combat.step(Math.min(dt, 0.075), { ...player, yaw, speed })
   }
 }
