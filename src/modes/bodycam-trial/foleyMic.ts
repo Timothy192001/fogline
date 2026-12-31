@@ -1,5 +1,6 @@
 import { groupLevel, softClip, type MixVolumes } from '../../engine/mix.ts'
-import { hallEcho } from './foley.ts'
+import { hallEcho, seeded } from './foley.ts'
+import { MIC_HISS, micHiss } from './micHiss.ts'
 import { shotReflections } from './shotReflections.ts'
 
 /** Loudness of the hall's echo against a sound sent to it at full. */
@@ -39,6 +40,9 @@ export function makeMic(ctx: BaseAudioContext, volumes: MixVolumes) {
   chain.push(agc, trim, overload)
   chain.reduce((from, to) => from.connect(to))
   overload.connect(ctx.destination)
+  // Its own noise goes through the same gain as the room, so a shot shuts it
+  // off and it creeps back up in the quiet afterwards.
+  selfNoise(ctx, groupLevel(volumes, 'ambience', false)).connect(chain[0])
 
   const echo = ctx.createConvolver()
   const response = ctx.createBuffer(2, Math.ceil(ctx.sampleRate * 1.7), ctx.sampleRate)
@@ -65,6 +69,18 @@ export function makeMic(ctx: BaseAudioContext, volumes: MixVolumes) {
   blast.connect(clip).connect(overload)
   const reflect = makeReflections(ctx, effects.dry)
   return { effects, ambience: group('ambience'), pistol: { dry: blast, wet: effects.wet }, reflect }
+}
+
+function selfNoise(ctx: BaseAudioContext, volume: number) {
+  const data = micHiss(ctx.sampleRate, seeded(5))
+  const buffer = ctx.createBuffer(1, data.length, ctx.sampleRate)
+  buffer.getChannelData(0).set(data)
+  const source = ctx.createBufferSource(), level = ctx.createGain()
+  source.buffer = buffer
+  source.loop = true
+  level.gain.value = MIC_HISS.level * volume
+  source.start()
+  return source.connect(level)
 }
 
 // One shared set of early returns into the effects bus. The latest return
