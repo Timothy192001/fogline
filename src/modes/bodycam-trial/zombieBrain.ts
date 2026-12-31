@@ -8,6 +8,8 @@ export const ZOMBIE = {
   sprint: 3.7,
   walkTurn: 2.1,
   sprintTurn: 4.6,
+  staggerBrake: 40, // per second: carry about 9 cm at full sprint before stopping
+  knockbackDecay: 7,
   space: 0.62,
   hold: 0.72, // stands this far off the player, and leans in from there
   swipe: 0.95, // seconds from one swipe to the next, give or take
@@ -153,6 +155,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     return false
   }
   const { distance, facing } = sighting(o, v)
+  const braking = o.mode === 'stagger' ? Math.min(dt, o.timer) : 0
   o.timer -= dt
   let landed = false
 
@@ -173,9 +176,16 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
       // A run falters unless it is about to arrive.
       if (o.timer <= 0 && distance > 1.8) enter(o, o.random() < 0.5 ? 'shamble' : 'freeze')
       break
-    case 'stagger':
+    case 'stagger': {
+      // Brake along the old heading before steering again. Integrate the
+      // decaying velocity so a long frame still shows the last bit of stride.
+      const lost = o.speed * -Math.expm1(-ZOMBIE.staggerBrake * braking)
+      o.x += Math.sin(o.heading) * lost / ZOMBIE.staggerBrake
+      o.z += Math.cos(o.heading) * lost / ZOMBIE.staggerBrake
+      o.speed -= lost
       if (o.timer <= 0) enter(o, o.random() < 0.65 ? 'sprint' : 'shamble')
       break
+    }
     case 'claw': {
       const from = o.swipe
       o.swipe += dt / o.swipeTime
@@ -190,6 +200,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   o.weave += dt * (o.mode === 'sprint' ? 5.2 : 1.7)
   o.limp += dt * (3.4 + 2 * o.pace)
   const running = o.mode === 'sprint'
+  const driveTime = dt - braking
   let drive = 1, lead = 0
   if (o.mode !== 'lurk' && o.mode !== 'stagger') {
     // Pick the short turn before adding the weave. Otherwise a small sway
@@ -197,7 +208,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     const error = wrap(Math.atan2(v.x - o.x, v.z - o.z) - o.heading)
     const stray = clamp((distance - 1) / 3, 0, 1) * (running ? 0.3 : 0.55) * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
     const turn = error + stray * clamp(1.6 * Math.cos(error), 0, 1)
-    const most = (running ? ZOMBIE.sprintTurn : ZOMBIE.walkTurn) * dt
+    const most = (running ? ZOMBIE.sprintTurn : ZOMBIE.walkTurn) * driveTime
     const step = clamp(turn, -most, most)
     o.heading = wrap(o.heading + step)
     // Keep the feet turning under the body until they can push toward
@@ -211,10 +222,13 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     : o.mode === 'shamble' ? ZOMBIE.walk * o.pace * (1 + 0.55 * Math.sin(o.limp))
     : o.mode === 'claw' && distance > ZOMBIE.hold + 0.03 ? ZOMBIE.walk : 0 // presses in as it swipes
   const want = pace * drive
-  o.speed += (want - o.speed) * (1 - Math.exp(-(want > o.speed ? 5 : 9) * dt))
-  const slow = Math.exp(-7 * dt)
-  o.x += (Math.sin(o.heading) * o.speed + o.kx) * dt
-  o.z += (Math.cos(o.heading) * o.speed + o.kz) * dt
+  o.speed += (want - o.speed) * (1 - Math.exp(-(want > o.speed ? 5 : 9) * driveTime))
+  // The hit pushes in the shot direction for the whole frame, independent
+  // of which way the zombie was running or when it recovers.
+  const slow = Math.exp(-ZOMBIE.knockbackDecay * dt)
+  const push = (1 - slow) / ZOMBIE.knockbackDecay
+  o.x += Math.sin(o.heading) * o.speed * driveTime + o.kx * push
+  o.z += Math.cos(o.heading) * o.speed * driveTime + o.kz * push
   o.kx *= slow
   o.kz *= slow
 

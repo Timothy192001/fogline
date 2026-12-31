@@ -105,6 +105,43 @@ assert.ok(before > 2.5 && hit.speed < before * 0.4)
 run(hit, 0.5)
 assert.notEqual(hit.mode, 'stagger')
 
+// A runner carries a little momentum before the chest hit checks its stride.
+// Compare equal elapsed times, including a frame that ends on recovery.
+function stagger(dt: number, part: 'torso' | 'limb', heading = 0) {
+  const o = makeZombie(8)
+  place(o, 0, -3, heading, 'shamble')
+  o.mode = 'sprint'
+  o.speed = ZOMBIE.sprint
+  strike(o, part, 0, -1)
+  let time = 0
+  function until(end: number) {
+    while (time < end) {
+      const step = Math.min(end - time, dt)
+      advance(o, viewer, [], step)
+      time += step
+    }
+    return o.z + 3
+  }
+  const duration = o.timer
+  const early = until(0.04), late = until(0.2), end = until(duration)
+  return { early, late, end, across: o.x }
+}
+const frontal = stagger(1 / 60, 'torso')
+assert.ok(frontal.early > 0 && frontal.early < 0.06)
+assert.ok(frontal.late < 0 && frontal.late > -0.08)
+assert.ok(stagger(1 / 60, 'limb').late > frontal.late)
+const sideHit = stagger(1 / 60, 'torso', Math.PI / 2)
+assert.ok(sideHit.across > 0.05 && sideHit.across < 0.12 && sideHit.end < -0.12)
+for (const heading of [0, Math.PI / 2]) for (const part of ['torso', 'limb'] as const) {
+  const expected = stagger(1 / 60, part, heading)
+  for (const dt of [1 / 144, 1 / 30, 0.075]) {
+    const actual = stagger(dt, part, heading)
+    for (const key of ['early', 'late', 'end', 'across'] as const) {
+      assert.ok(Math.abs(actual[key] - expected[key]) < 1e-8, `${part} at ${dt}: ${key}`)
+    }
+  }
+}
+
 // At arm's length it swipes with alternate arms, about once a second at any frame rate.
 for (const dt of [1 / 144, 1 / 30, 0.075]) {
   const o = makeZombie(11)
