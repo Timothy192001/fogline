@@ -67,6 +67,13 @@ export function rigSoldier(c: Character, man: Man, gun: GunModel, lite: boolean,
       if (mat.name.includes('outfit')) mat.color.setHex(0x98afbd)
     }
   }
+  // Daylight is mostly soft sky fill, so the uniforms' sewn seams, pockets and
+  // cloth folds barely shade and the men read as smooth clay. Let that relief
+  // catch the light harder, for this mode's soldiers only.
+  for (const mesh of [...c.detail.high, ...c.detail.low, ...c.detail.far]) {
+    const mat = mesh.material as THREE.MeshStandardMaterial
+    if (mat.normalMap && /outfit|skin/.test(mat.name)) mat.normalScale.multiplyScalar(/outfit/.test(mat.name) ? 2.4 : 1.5)
+  }
   const body = new Body(c)
   const rag = new Ragdoll(c, ground)
   const rifle = gun.root.clone()
