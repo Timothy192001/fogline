@@ -1,9 +1,10 @@
 import * as THREE from 'three'
+import { roundPath } from '../passThrough.ts'
 import { generator, type Vec } from '../asylum.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
 import { SHAPES, bleed, goreAmount, makeRing, makeSoup, mould, spatterBudget, stainSheet, type Landing, type Soup } from '../spatter.ts'
-import { firstHit, type Capsule } from '../zombieBrain.ts'
+import type { Capsule } from '../zombieBrain.ts'
 import { BODY } from './zombies.ts'
 
 /** Each stain searches the whole set for the triangles under it. */
@@ -146,16 +147,13 @@ export function registerBodycamModule({ scene, camera, settings, state, register
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(v).toArray() as unknown as Vec
       const way = camera.getWorldDirection(v).toArray() as unknown as Vec
-      let best: ReturnType<typeof firstHit> = null
-      for (const zombie of state.zombies) {
-        const hit = zombie.alive ? firstHit(from, way, capsules(zombie)) : null
-        if (hit && (!best || hit.distance < best.distance)) best = hit
-      }
-      if (!best) return
-      const { part, distance } = best, through = distance + (part === 'limb' ? 0.12 : 0.28)
-      const exit = from.map((k, i) => k + way[i] * through) as unknown as Vec
-      for (const landing of bleed(exit, way, part, random, share, state.player.position.y, gore)) {
-        falling.push({ ...landing, due: state.time + landing.delay })
+      const standing = state.zombies.filter(z => z.alive).map(z => [z, capsules(z)] as const)
+      for (const { part, distance } of roundPath(from, way, standing)) {
+        const through = distance + (part === 'limb' ? 0.12 : 0.28)
+        const exit = from.map((k, i) => k + way[i] * through) as unknown as Vec
+        for (const landing of bleed(exit, way, part, random, share, state.player.position.y, gore)) {
+          falling.push({ ...landing, due: state.time + landing.delay })
+        }
       }
     },
     onUpdate() {

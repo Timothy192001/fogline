@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { carry } from '../passThrough.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
@@ -220,14 +221,15 @@ export function registerBodycamModule(api: FoleyHost): void {
     return found
   }
 
-  /** Nearest living body part under the centre of the lens. */
+  /** What the round under the centre of the lens goes through, nearest first. */
   function struck() {
     camera.updateWorldMatrix(true, false)
     const from = camera.getWorldPosition(v).toArray() as unknown as Vec
     const way = camera.getWorldDirection(v).toArray() as unknown as Vec
-    let best: { mouth: Mouth; part: 'head' | 'body'; distance: number } | undefined
+    const hits: { mouth: Mouth; part: 'head' | 'body'; distance: number }[] = []
     for (const m of mouths.values()) {
       if (!m.mind.alive) continue // still true for one this shot has just killed
+      let best: typeof hits[number] | undefined
       for (const [a, b, radius, part] of BODY) {
         const start = m.bones.get(a), end = m.bones.get(b)
         if (!start || !end) continue
@@ -237,8 +239,9 @@ export function registerBodycamModule(api: FoleyHost): void {
         const distance = rayNear(from, way, v.toArray(), w.toArray(), radius)
         if (distance !== null && (!best || distance < best.distance)) best = { mouth: m, part, distance }
       }
+      if (best) hits.push(best)
     }
-    return best
+    return carry(hits)
   }
 
   // Trace only a missed shot, using the same pre-recoil aim as struck().
@@ -328,10 +331,13 @@ export function registerBodycamModule(api: FoleyHost): void {
       camera.getWorldDirection(w)
       const { x, y, z } = state.player.position
       playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.55, rate: 1.1, echo: 0.7, delay: THREE.MathUtils.lerp(...BRASS.lands, Math.random()) })
-      const hit = struck()
-      if (!hit) return hitHall(firedAt)
-      hit.mouth.mind.hit = hit.part
-      play('flesh', { volume: hit.part === 'head' ? 1.1 : 0.8, rate: hit.part === 'head' ? 1.1 : 0.9, delay: 0.03, out: hit.mouth.out })
+      const hits = struck()
+      if (!hits.length) return hitHall(firedAt)
+      for (const [i, { mouth, part }] of hits.entries()) {
+        const head = part === 'head' && !i // spent by the second body
+        mouth.mind.hit = head ? 'head' : 'body'
+        play('flesh', { volume: head ? 1.1 : i ? 0.6 : 0.8, rate: head ? 1.1 : 0.9, delay: 0.03 + 0.012 * i, out: mouth.out })
+      }
     },
     onReload({ weapon }) {
       dry = weapon.ammo === 0
