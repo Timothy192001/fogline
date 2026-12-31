@@ -274,7 +274,17 @@ export class Engagement {
       if (this.front) { this.front.hurt(player, Math.round(24 * Math.sqrt(tempo))); return }
       this.respite = 8
       if (++this.wounds >= 2) { this.down = 4; this.say('Get down!', player, true) }
-    } else this.hurt(target, m.stage === 'clear' && friendly(m) ? 100 : 55 + this.random() * 30)
+    } else {
+      let damage = m.stage === 'clear' && friendly(m) ? 100 : 55 + this.random() * 30
+      // The lead of the squad reaches the enemy trench first and used to finish
+      // the defenders before the wearer dropped in. Leave them standing, wounded,
+      // until the wearer is dropping into that trench.
+      const wearerIn = this.front && (this.front.stage === 'drop' || this.front.stage === 'clear')
+      if (friendly(m) && this.front && !wearerIn && target.role === 'support' && target.hp - damage <= 0) {
+        damage = Math.max(0, target.hp - 1)
+      }
+      this.hurt(target, damage)
+    }
   }
 
   step(dt: number, p: Wearer) {
