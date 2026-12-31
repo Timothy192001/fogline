@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { DOWN, FLOOR, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from '../down.ts'
+import { DOWN, FLOOR, WEARER, collapse, createFallHands, dark, kneePitch, landing, makeWearer, maul, refuge } from '../down.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 const radio = (text: string) => window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text } }))
@@ -65,6 +65,7 @@ export function registerBodycamModule(api: BodycamAPI): void {
       else if (wearer.fallen !== null) {
         const from = wearer.fallen, to = wearer.fallen = from + dt
         const passed = (at: number) => from < at && to >= at
+        if (passed(DOWN.knees)) window.dispatchEvent(new CustomEvent('bodycam:knees'))
         if (passed(DOWN.ground)) window.dispatchEvent(new CustomEvent('bodycam:grounded'))
         if (passed(DOWN.call)) radio('Officer down! Officer down!')
         if (passed(DOWN.drag)) radio('Hang on. I’ve got you.')
@@ -94,7 +95,7 @@ export function registerBodycamModule(api: BodycamAPI): void {
         camera.position.lerp(lying, turn)
         camera.position.y = standing + (lying.y - standing) * drop + 0.02 * tug
         camera.quaternion.slerp(floor, turn)
-          .multiply(extra.setFromEuler(tilt.set(0.035 * tug, -0.05 * tug, 0.06 * tug)))
+          .multiply(extra.setFromEuler(tilt.set(kneePitch(t, reducedMotion) + 0.035 * tug, -0.05 * tug, 0.06 * tug)))
       }
       camera.updateMatrixWorld()
     },

@@ -4,7 +4,7 @@ import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
-  BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
+  BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, kneeImpact, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
   bodyLanding,
 } from '../foley.ts'
@@ -285,6 +285,9 @@ export function registerBodycamModule(api: FoleyHost): void {
       const { signal } = off
       ctx = new AudioContext({ latencyHint: 'interactive' })
       mic = makeMic(ctx, settings)
+      window.addEventListener('bodycam:knees', () => {
+        play('knees', { volume: 0.65, echo: 0.22 })
+      }, { signal })
       // The wearer hits the tiles with the microphone still clipped on.
       window.addEventListener('bodycam:grounded', () => {
         play('bodyfall', { volume: 1.2, rate: 0.85, echo: 0.3 })
@@ -296,6 +299,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         define(material, 3, (sr, seed) => strikeSound(sr, seed, material))
       }
       define('boot', 8, bootStep)
+      define('knees', 3, kneeImpact)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))

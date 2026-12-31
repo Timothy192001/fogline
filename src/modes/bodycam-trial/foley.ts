@@ -208,6 +208,25 @@ export function bootStep(sr: number, seed: number): Float32Array {
   return level(d, 0.8)
 }
 
+/** Two padded knees catching on tile a few centimetres apart. Keep the
+ * quieter second knock in the same buffer even on slow frames. */
+export function kneeImpact(sr: number, seed: number): Float32Array {
+  const random = seeded(seed), d = seconds(sr, 0.225)
+  const pad = band(random, sr, 130, 710), scrape = band(random, sr, 850, 3900)
+  const stagger = Math.round((0.038 + 0.016 * random()) * sr)
+  for (const start of [0, stagger]) {
+    const weight = start === 0 ? 1 : 0.52
+    const body = 105 + 22 * random()
+    for (let i = start; i < d.length; i++) {
+      const t = (i - start) / sr
+      const thud = Math.sin(2 * Math.PI * body * t) + 2.4 * pad()
+      d[i] += weight * (thud * Math.exp(-t / 0.019)
+        + scrape() * (1.3 * Math.exp(-t / 0.004) + 0.38 * Math.exp(-t / 0.041)))
+    }
+  }
+  return level(d, 0.8)
+}
+
 /** The harness and jacket rubbing on the microphone they carry. */
 export function rustle(sr: number, seed: number): Float32Array {
   const random = seeded(seed), d = seconds(sr, 0.26 + 0.12 * random())
