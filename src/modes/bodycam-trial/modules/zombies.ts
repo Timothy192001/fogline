@@ -1,5 +1,6 @@
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
+import { roundPath } from '../passThrough.ts'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
@@ -12,7 +13,6 @@ import {
   type Capsule, type Part, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
-import { roundPath } from '../passThrough.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {

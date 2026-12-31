@@ -1,11 +1,11 @@
 import * as THREE from 'three'
+import { roundPath } from '../passThrough.ts'
 import { generator } from '../asylum.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
 import {
   Wounds, trace, wound, woundBody, woundHead, woundNormal, woundVertex, woundVertexHead,
   type Hide, type Ray, type Track, type Vec,
 } from '../wounds.ts'
-import { roundPath } from '../passThrough.ts'
 import type { Capsule } from '../zombieBrain.ts'
 import { BODY } from './zombies.ts'
 

@@ -1,9 +1,9 @@
 import * as THREE from 'three'
+import { roundPath } from '../passThrough.ts'
 import { generator, type Vec } from '../asylum.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
 import { SHAPES, bleed, goreAmount, makeRing, makeSoup, mould, spatterBudget, stainSheet, type Landing, type Soup } from '../spatter.ts'
-import { roundPath } from '../passThrough.ts'
 import type { Capsule } from '../zombieBrain.ts'
 import { BODY } from './zombies.ts'
 

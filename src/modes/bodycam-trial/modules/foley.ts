@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { carry } from '../passThrough.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
@@ -11,7 +12,6 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
-import { carry } from '../passThrough.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
