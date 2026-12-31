@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { IRON_RUST, rustIron } from './ironRust.ts'
 import type { Surface } from './asylum.ts'
+import { IRON_RUST, rustIron } from './ironRust.ts'
 import { PUDDLES, mirrorPars, mirrorRipple, mirrorSurface } from './puddles.ts'
 
 export interface AsylumMaps {
