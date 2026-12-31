@@ -104,4 +104,46 @@ assert.ok(danger.down > 0 && strikes === 2)
 for (let i = 0; i < 100; i++) danger.step(0.05, { ...p, yaw: 0 })
 assert.equal(danger.down, 0)
 assert.ok(danger.lift < 0.01)
+// The day's script holds their assault back: nobody leaves their line.
+const held = new Engagement(false, () => 0.67, () => {})
+held.assaulting = false
+for (let i = 0; i < 400; i++) held.step(0.05, p)
+for (const m of held.men.filter(m => m.role === 'assault')) assert.ok(m.stage !== 'rush' && m.x === ENEMY_LINE, 'held in their line')
+// When it goes, it goes file by file, as it would have from the start.
+held.assaulting = true
+const went = new Map<number, number>()
+for (let i = 0; i < 200; i++) {
+  held.step(0.05, p)
+  for (const m of held.men) if (m.role === 'assault' && m.stage === 'rush' && !went.has(m.id)) went.set(m.id, i)
+}
+const files = held.men.filter(m => m.role === 'assault').map(m => went.get(m.id))
+assert.ok(files.every(f => f !== undefined), 'every file went')
+for (let i = 1; i < files.length; i++) assert.ok(files[i]! > files[i - 1]! + 15, 'one after another, over a second apart')
+// Called off part-way: every runner still standing goes back across to their line, and waits.
+const recall = new Engagement(false, () => 0.67, () => {})
+for (let i = 0; i < 160; i++) recall.step(0.05, p)
+const runners = recall.men.filter(m => m.role === 'assault')
+assert.ok(runners.some(m => m.leg > 0 && m.x < ENEMY_LINE + 30 && m.x > ENEMY_LINE), 'some were out in the open')
+recall.assaulting = false
+const fallen = runners.find(m => m.hp > 0)!
+recall.hurt(fallen, 200)
+for (let i = 0; i < 600; i++) recall.step(0.05, p)
+for (const m of runners) {
+  if (m === fallen) continue
+  if (m.stage === 'fallen') continue
+  assert.ok(m.x === ENEMY_LINE && m.leg === 0 && m.stage !== 'rush', `runner ${m.id} fell back (${m.stage} at ${m.x.toFixed(1)})`)
+}
+assert.equal(fallen.stage, 'fallen', 'an assault called off is not made good')
+recall.assaulting = true
+for (let i = 0; i < 20; i++) recall.step(0.05, p)
+assert.equal(fallen.hp, 100, 'once it goes again, the gap is filled')
+// Out of the trench: no fire step to stand to, the chest rides on the feet, and their rifles find him.
+let hits = 0
+const open = new Engagement(true, () => 0, e => { if (e.type === 'struck') hits++ })
+const field = { x: -6, z: -3.7, y: fieldHeight(-6, -3.7), speed: 0, yaw: Math.PI / 2, out: true }
+let height = 0
+for (let i = 0; i < 300 && !open.down; i++) height = open.step(0.05, field)
+assert.ok(open.lift < 0.01, 'no standing to out in the open')
+assert.ok(Math.abs(height - TRENCH.chest) < 1e-9, 'chest height over his own feet')
+assert.ok(hits > 0, 'seen and fired on in the open')
 console.log('Bodycam Trench Warfare infantry tests passed')

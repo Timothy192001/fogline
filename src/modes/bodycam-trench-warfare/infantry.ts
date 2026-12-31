@@ -28,7 +28,13 @@ export interface Man extends Point {
   hp: number
   age: number
 }
-export interface Wearer extends Point { yaw: number; speed: number }
+export interface Wearer extends Point {
+  yaw: number
+  speed: number
+  /** Out of our trench (over the top, out in the open, or in theirs): no fire
+   * step to stand to, and every rifle that can see him may take him. */
+  out?: boolean
+}
 export type Action =
   | { type: 'call'; man: Man; words: string }
   | { type: 'shot'; man: Man; end: Point; hit: boolean }
@@ -102,8 +108,13 @@ export function firstHit(men: Man[], origin: Point, unit: Point, limit: number) 
 export class Engagement {
   readonly men: Man[] = []
   order: Order = 'hold'
+  /** Their assault parties may go. When cleared (the day's script holds them
+   * back before their attack and calls it off after it), any still out fall
+   * back to their line, and none of them is replaced until it is set again. */
+  assaulting = true
   lift = 0
   down = 0
+  private exposed = false
   private wounds = 0
   private respite = 0
   private callDelay = 0
@@ -170,6 +181,12 @@ export class Engagement {
       const goal = this.order === 'hold' ? home(m.role, m.lane)
         : { x: lane.near - 0.32, z: lane.z + (m.lane % 2 ? 0.68 : -0.68) }
       if (m.destination.x !== goal.x) this.run(m, goal)
+    } else if (m.role === 'assault' && !this.assaulting) {
+      // Called off: back across to their own line, and wait there.
+      if (m.leg > 0 && m.stage !== 'rush') {
+        m.leg = 0
+        this.run(m, home(m.role, m.lane))
+      }
     } else if (m.role === 'assault' && m.stage !== 'rush' && m.stage !== 'wire') {
       const l = LANES[m.lane]
       if (m.leg === 0) this.say('Movement! On the far bank!', p)
@@ -211,7 +228,7 @@ export class Engagement {
       const score = distance(from, pos) + penalty - (target === old ? 3 : 0)
       if (score < best && clearLine(from, pos)) { m.target = target; best = score }
     }
-    if (!friendly(m) && !this.down && this.lift > 0.78) consider('player', player, -1.4)
+    if (!friendly(m) && !this.down && this.exposed) consider('player', player, -1.4)
     for (const other of this.men) {
       if (!alive(other) || friendly(other) === friendly(m)) continue
       consider(other, chest(other), other.stage === 'rush' ? -1.25 : 0)
@@ -249,7 +266,7 @@ export class Engagement {
     this.emit({ type: 'shot', man: m, end, hit })
     if (!hit) return
     if (target === 'player') {
-      if (this.down || this.lift < 0.78) return
+      if (this.down || !this.exposed) return
       this.emit({ type: 'struck', man: m })
       this.respite = 8
       if (++this.wounds >= 2) { this.down = 4; this.say('Get down!', player, true) }
@@ -261,14 +278,19 @@ export class Engagement {
     this.down = Math.max(0, this.down - dt)
     this.respite -= dt
     if (this.respite <= 0 || this.down > 0) this.wounds = 0
-    const up = !this.down && atStep(p.x, p.z, p.yaw) && p.speed < 2.6 &&
+    const up = !this.down && !p.out && atStep(p.x, p.z, p.yaw) && p.speed < 2.6 &&
       !this.men.some(m => friendly(m) && alive(m) && distance(m, p) < 0.79)
     this.lift += ((up ? 1 : 0) - this.lift) * (1 - Math.exp(-dt * (up ? 5 : 8)))
-    const player = { ...p, y: TRENCH.chest + this.lift * TRENCH.stepHeight }
+    // Out of the trench the chest is where the feet are; in it, on the boards or stood up to the step.
+    const player = { ...p, y: p.out ? p.y + TRENCH.chest : TRENCH.chest + this.lift * TRENCH.stepHeight }
+    this.exposed = !!p.out || this.lift > 0.78
+    let file = 0
     for (const m of this.men) {
       m.age += dt
       if (!alive(m)) {
         // Rotate replacements through the rear lines. Pool both the actor and its slot.
+        // An assault called off is not made good.
+        if (m.role === 'assault' && !this.assaulting) continue
         if (m.age > (friendly(m) ? 25 : 15) && (friendly(m) || distance(m, p) > 4 || this.lift < 0.1)) {
           Object.assign(m, create(m.id, m.role, m.lane, 1 + this.random() * 5))
         }
@@ -283,6 +305,8 @@ export class Engagement {
         m.reload = Math.max(0, m.reload - dt)
         if (!m.reload) m.rounds = MAX_ROUNDS
       }
+      // Held in their line, the files keep their stagger for when the attack goes.
+      if (!this.assaulting && m.role === 'assault' && m.leg === 0 && m.stage !== 'rush') m.wait = 1.5 + file++ * 1.28
       if (m.wait <= 0 && !m.flinch) this.next(m, p)
       const moving = m.stage === 'rush'
       const duck = !moving && (m.reload > 0 || m.flinch > 0 || (m.stage !== 'wire' && m.cooldown > 0.8 && !m.kick))
@@ -299,6 +323,7 @@ export class Engagement {
       }
       m.yaw += Math.max(-dt * 5.8, Math.min(dt * 5.8, angle(yaw - m.yaw)))
     }
-    return player.y - (this.down ? smooth(Math.min(this.down, 4 - this.down) * 2.5) * 0.94 : 0)
+    // Chest height above the feet: out of the trench, the feet carry it.
+    return player.y - (p.out ? p.y : 0) - (this.down ? smooth(Math.min(this.down, 4 - this.down) * 2.5) * 0.94 : 0)
   }
 }

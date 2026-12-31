@@ -6,6 +6,7 @@ import { haloTexture, smokeTexture } from '../../../shared/arsenal/sprites.ts'
 import { type Point } from '../battlefield.ts'
 import { Engagement, chest, type Man, type Action } from '../infantry.ts'
 import { TRENCH } from '../layout.ts'
+import { PHASES, WOUND_EVENT, type Wound } from '../mission.ts'
 import type { TrenchAPI, TrenchContext } from '../registry.ts'
 import { recruit, release, rigSoldier } from '../soldier.ts'
 import { IMPACT_EVENT } from './rifle.ts'
@@ -131,10 +132,17 @@ function deploy(ctx: TrenchContext) {
     switch (event.type) {
       case 'call': speech.call(man, event.words); break
       case 'shot': pending.push(event); break
-      case 'struck':
+      case 'struck': {
         dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: man.x, z: man.z, across: Math.sign(Math.sin(man.yaw)) } }))
+        // A round from their line is a wound like any other (modules/wearer.ts keeps the count).
+        const wound: Wound = { amount: STRUCK_WOUND, x: man.x, z: man.z, kind: 'round' }
+        dispatchEvent(new CustomEvent(WOUND_EVENT, { detail: wound }))
+      }
     }
   })
+  // Already past the whistle (&phase=push and on): the squad is out in front.
+  const start = PHASES.indexOf(state.mission.phase)
+  if (start >= PHASES.indexOf('whistle') && start <= PHASES.indexOf('storm')) combat.command('advance', state.player.position)
   // The game loads one mode per page. Remove its character hook on exit.
   stylePeople()
   void Promise.allSettled(combat.men.map(m => recruit(m, lite))).then(results => {
@@ -184,10 +192,17 @@ function deploy(ctx: TrenchContext) {
   const eye = new THREE.Vector3()
   return {
     update(dt: number) {
+      // The day's script: their assault goes when it says, and our whistle sends the squad over.
+      const { mission } = state
+      combat.assaulting = !mission.running || mission.phase === 'assault'
+      for (const cue of mission.cues) if (cue.kind === 'over') combat.command('advance', player.position)
       if (!state.infantry) return
       const { x, y, z } = player.position
-      player.height = combat.step(dt, { x, y, z, speed: player.speed, yaw: player.yaw })
-      player.down = combat.down > 0
+      const out = player.zone !== 'trench' && player.zone !== 'step'
+      // The host's height is the chest over the feet plus any scramble; the line adds its rise to it.
+      player.height += combat.step(dt, { x, y, z, speed: player.speed, yaw: player.yaw, out }) - TRENCH.chest
+      // Knocked flat for a moment by the line's fire, or down for good (modules/wearer.ts).
+      player.down = combat.down > 0 || player.hurt >= 1
       eye.set(x, y + player.height, z)
       root.visible = !state.dark
       for (const [i, actor] of actors.entries()) {
@@ -219,6 +234,11 @@ function deploy(ctx: TrenchContext) {
     },
   }
 }
+
+/** How much one of the line's rounds takes out of the wearer (0 .. 1 of all he
+ * can take). Two inside a few seconds knock him flat (infantry.ts); it takes
+ * several, unmended, to put him down for good. */
+const STRUCK_WOUND = 0.2
 
 export function registerTrenchModule(api: TrenchAPI) {
   let section: ReturnType<typeof deploy> | undefined

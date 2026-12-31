@@ -11,8 +11,16 @@
 //   rifle.ts       the period rifle in knitted gloves: hold, bolt, chargers
 //   postfx.ts      the daylight recording grade: vignette, fringes, grain
 //   audio.ts       the trench game's mixer and sounds
+//   infantry.ts    the firing line: our squad on the step, their forward line
+//   mission.ts     the day's script: stand to, barrage, assault, over the top
+//   field.ts       no-man's-land, the wire, shell holes, their trench, signal rockets
+//   troops.ts      their waves and their main trench's garrison and gun, our second file
+//   barrage.ts     shells bursting: flash, earth thrown up, smoke, the jolt
+//   wearer.ts      wounds, the fall when hit for good, the scramble's lean
+//   hud.ts         the trial's radio captions, the only words on the picture
 //
-// &skip=postfx,camera in the address leaves modules out for comparisons.
+// &skip=postfx,camera in the address leaves modules out for comparisons, and
+// &phase=push (any phase of mission.ts) starts the day part-way through.
 import * as THREE from 'three'
 import { brightnessGain } from '../../engine/settings.ts'
 import { bindControls } from '../bodycam-trial/controls.ts'
@@ -21,7 +29,10 @@ import { createRegistry } from './lifecycle.ts'
 import { blockout } from './blockout.ts'
 import { bindAim } from './aim.ts'
 import { RifleAction, type Pull } from './rifleAction.ts'
-import { START, TRENCH, move } from './layout.ts'
+import { START, TRENCH } from './layout.ts'
+import { canStand, makeFeet, stepFeet } from './ground.ts'
+import { ENEMY, fieldHeight } from './field.ts'
+import { RESTART_EVENT, startPhase } from './mission.ts'
 
 export type { TrenchCtx } from './registry.ts'
 
@@ -58,15 +69,24 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
   scene.add(camera)
 
   const rifle = new RifleAction()
+  const phase = startPhase(location.search)
+  const feet = makeFeet(START.x, START.z)
+  // Starting part-way through: put the feet where that part of the day finds them.
+  if (phase === 'push') Object.assign(feet, { zone: 'field', x: -2.6, z: -1.6, y: fieldHeight(-2.6, -1.6) })
+  if (phase === 'storm' || phase === 'won') Object.assign(feet, { zone: 'enemy', x: ENEMY.landX, z: -3, y: TRENCH.floor })
   const player = {
-    position: new THREE.Vector3(START.x, TRENCH.floor, START.z), velocity: new THREE.Vector3(),
-    yaw: START.yaw, pitch: -0.04, speed: 0, stride: 0, height: TRENCH.chest, down: false,
-    aiming: false, sprinting: false,
+    position: new THREE.Vector3(feet.x, feet.y, feet.z), velocity: new THREE.Vector3(),
+    yaw: phase === 'push' || phase === 'storm' ? Math.PI / 2 : START.yaw, pitch: -0.04, speed: 0, stride: 0,
+    height: TRENCH.chest as number, down: false, aiming: false, sprinting: false, zone: feet.zone, lean: 0, hurt: 0, snagged: false,
   }
   const weapon = { ammo: rifle.ammo, capacity: rifle.capacity, shots: 0, cooldown: 0, reloadTime: 0, reloadRemaining: 0 }
   const state: TrenchState = {
     time: 0, player, camera, weapon,
     rifle: { phase: rifle.phase, chambered: rifle.chambered, sinceShot: rifle.sinceShot, frame: rifle.frame(), events: [] },
+    mission: {
+      running: false, phase, clock: 0, out: false, cues: [],
+      enemy: { attackers: 0, pending: 0, raiders: 0, defenders: 0 },
+    },
     zombies: [], lights: [], dark: false,
   }
   const ctx: TrenchContext = {
@@ -79,7 +99,7 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     },
   }
 
-  let disposed = false, frame = 0, previous = 0
+  let disposed = false, frame = 0, previous = 0, rise = 0
   const fallback = blockout(scene, state)
   const modules = registry?.registerModules(ctx, location.search) ?? createRegistry(ctx, {}, '')
   const controls = bindControls(ctx, () => { shot() }, () => { reload() })
@@ -128,8 +148,10 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     camera.updateMatrixWorld()
   }
   function walk(dt: number) {
-    if (player.down) { player.velocity.set(0, 0, 0); return }
     const p = player.position
+    // Knocked flat, he stays put; a scramble or a drop already under way carries on.
+    const carried = feet.zone === 'climb' || feet.zone === 'drop'
+    if (player.down && !(carried && player.hurt < 1)) { player.velocity.set(0, 0, 0); return }
     const fromX = p.x, fromZ = p.z
     controls.move(dt)
     // Pointed, the feet slow to a careful walk.
@@ -141,11 +163,33 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
       p.x = fromX + (p.x - fromX) * k
       p.z = fromZ + (p.z - fromZ) * k
     }
-    // The trench walls and fire steps: slide along, never through.
-    const to = move(fromX, fromZ, p.x, p.z)
-    p.set(to.x, TRENCH.floor, to.z)
-    if (to.blockedX) player.velocity.x = 0
-    if (to.blockedZ) player.velocity.z = 0
+    // Trench walls, the fire step, the parapet, the wire: ground.ts says where the feet go.
+    const to = stepFeet(feet, p.x, p.z, dt, state.mission.out, state.infantry?.lift ?? rise)
+    p.set(feet.x, feet.y, feet.z)
+    player.zone = feet.zone
+    player.lean = feet.lean
+    player.snagged = !!feet.snag
+    if (feet.zone === 'climb' || feet.zone === 'drop') {
+      // Scripted: the body is carried, and the chest camera's harness feels it.
+      if (dt > 0) player.velocity.set((p.x - fromX) / dt, 0, (p.z - fromZ) / dt)
+      player.aiming = false
+    } else {
+      if (to.blockedX) player.velocity.x = 0
+      if (to.blockedZ) player.velocity.z = 0
+    }
+    if (to.landed === 'dropped' || to.landed === 'climbed') {
+      // Feet hit the ground hard: the harness jolts with it.
+      window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: p.x - 0.4, z: p.z, across: 0.4 } }))
+    }
+  }
+  /** Chest height above the feet. The firing line (modules/infantry.ts) adds
+   * its own rise onto the fire step to this; without it the host stands the
+   * wearer up to the step itself, the same way, so he can still go over. */
+  function chest(dt: number) {
+    const inTrench = feet.zone === 'trench' || feet.zone === 'step'
+    const up = !state.infantry && !player.down && inTrench && canStand(feet.x, feet.z, player.yaw, player.speed)
+    rise += ((up ? 1 : 0) - rise) * (1 - Math.exp(-dt * (up ? 5 : 8)))
+    player.height = TRENCH.chest + feet.lift + (state.infantry || !inTrench ? 0 : rise * TRENCH.stepHeight)
   }
   function tick(now: number) {
     if (disposed) return
@@ -156,6 +200,7 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     if (rifle.phase === 'open' && !player.down) reload()
     mirror()
     walk(dt)
+    chest(dt)
     player.speed = Math.hypot(player.velocity.x, player.velocity.z)
     player.sprinting = player.speed > 2.6
     player.stride += player.speed * dt
@@ -169,11 +214,21 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     if (!disposed) frame = requestAnimationFrame(tick)
   }
 
+  function restart() {
+    if (disposed) return
+    dispose()
+    void enterBodycamTrenchWarfare(host).catch(error => {
+      console.warn('Bodycam Trench Warfare could not start again', error)
+      host.quit()
+    })
+  }
+
   function dispose() {
     if (disposed) return
     disposed = true
     cancelAnimationFrame(frame)
     window.removeEventListener('resize', resize)
+    window.removeEventListener(RESTART_EVENT, restart)
     aim.dispose()
     controls.dispose()
     modules.dispose()
@@ -187,6 +242,7 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     modules.init()
     resize()
     window.addEventListener('resize', resize)
+    window.addEventListener(RESTART_EVENT, restart)
     tick(performance.now())
     window.bodycamTrenchWarfare = {
       ...ctx, shot, reload, dispose,

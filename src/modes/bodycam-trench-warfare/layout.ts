@@ -38,7 +38,8 @@ export const TRENCH = {
   parados: 2.34,
   /** Walls are cut leaning back this far at ground level. */
   batter: 0.14,
-  /** Fire step: a bank of earth along the front wall to stand on and shoot over. */
+  /** Fire step: a bank of earth along the front wall to stand on and shoot over.
+   * High enough that a man standing to on it has his chest above the bags. */
   stepHeight: 1.29,
   stepDepth: 0.59,
   /** The wearer's body, for keeping the chest out of the walls (m). */
@@ -53,7 +54,8 @@ export const WALKWAY: readonly Rect[] = [
   { x0: -0.95, x1: 0.95, z0: -24, z1: -12 }, // bay 2
 ]
 
-/** Raised fire steps along the front wall. Too high to walk into in this slice. */
+/** Raised fire steps along the front wall. Not floor: facing the parapet beside
+ * one, the wearer stands up to it (infantry.ts), and goes over from there (ground.ts). */
 export const STEPS: readonly Rect[] = [
   { x0: -0.95, x1: -0.95 + TRENCH.stepDepth, z0: -7.6, z1: 3.4 },
   { x0: -0.95, x1: -0.95 + TRENCH.stepDepth, z0: -23.6, z1: -12.4 },
@@ -161,12 +163,14 @@ export const MOUTH: readonly Rect[] = WALKWAY.map(r => ({
 }))
 
 /** Rectangles of untouched ground round the trench, out to `reach` metres
- * from it: a grid on the mouth's own edges, minus the cells inside it. */
-export function groundCells(reach = 40): Rect[] {
+ * from it: a grid on the mouth's own edges, minus the cells inside it. With
+ * `west`, nothing beyond that x (the field's own ground takes over there). */
+export function groundCells(reach = 40, west = -Infinity): Rect[] {
   const xs = new Set<number>(), zs = new Set<number>()
   for (const r of MOUTH) { xs.add(r.x0); xs.add(r.x1); zs.add(r.z0); zs.add(r.z1) }
   const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs)
-  xs.add(minX - reach); xs.add(maxX + reach); zs.add(minZ - reach); zs.add(maxZ + reach)
+  xs.add(Math.max(west, minX - reach)); xs.add(maxX + reach); zs.add(minZ - reach); zs.add(maxZ + reach)
+  for (const x of xs) if (x < west) xs.delete(x)
   const sx = [...xs].sort((a, b) => a - b), sz = [...zs].sort((a, b) => a - b)
   const cells: Rect[] = []
   for (let i = 0; i < sx.length - 1; i++) {

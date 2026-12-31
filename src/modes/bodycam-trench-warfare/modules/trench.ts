@@ -8,10 +8,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { fieldPose, placeField, type FieldProp } from '../../../engine/fieldkit.ts'
 import type { TrenchAPI, TrenchContext } from '../registry.ts'
 import {
-  DUCKBOARDS, MOUTH, STEPS, TRENCH, WALLS, groundCells, wallFace, type Rect, type Wall,
+  DUCKBOARDS, STEPS, TRENCH, WALLS, groundCells, wallFace, type Rect, type Wall,
 } from '../layout.ts'
-import { fieldHeight, wireGap } from '../battlefield.ts'
 import { createTrenchMaterials, type TrenchMaterials } from '../trenchMaterials.ts'
+import { FIELD, WIRE, fieldHeight, inGap } from '../field.ts'
 
 /** Distant guns: a flash on the horizon, then (audio) a rumble after the sound's travel time. */
 export const SHELLFIRE_EVENT = 'bodycam-trench:shellfire'
@@ -110,7 +110,7 @@ function facePoint(i: number, t: number, y: number) {
 // ------------------------------------------------------------------ sandbags
 
 /** A filled sack: a box slumped into a pillow, tied ends pinched. Long along x. */
-function sandbagGeometry(lite: boolean): THREE.BufferGeometry {
+export function sandbagGeometry(lite: boolean): THREE.BufferGeometry {
   const L = 0.46, H = 0.13, D = 0.27
   const g = new THREE.BoxGeometry(L, H, D, lite ? 3 : 6, 2, lite ? 2 : 3)
   const p = g.getAttribute('position')
@@ -376,33 +376,17 @@ function buildTrench(ctx: TrenchContext) {
 
   // ---- the ground above, out to the horizon
   {
-    // Keep the close grid inside the fight. The outer strips need only a
-    // handful of rows, with matching vertices where they join the field.
-    const edge = MOUTH[0].x0
-    const cells: Rect[] = []
-    for (const r of groundCells()) {
-      if (r.x1 > edge) { cells.push(r); continue }
-      const xs = [r.x0, -28, r.x1]
-      const zs = [r.z0, ...[-27, 7].filter(z => z > r.z0 && z < r.z1), r.z1]
-      for (let i = 1; i < xs.length; i++) {
-        for (let j = 1; j < zs.length; j++) {
-          cells.push({ x0: xs[i - 1], x1: xs[i], z0: zs[j - 1], z1: zs[j] })
-        }
-      }
-    }
-    const list = cells.map(r => {
+    // Only the ground round our own trench: west of its mouth the field
+    // (modules/field.ts) lays the whole of no-man's-land, close grid and all.
+    const list = groundCells(40, FIELD.seam).map(r => {
       const w = r.x1 - r.x0, d = r.z1 - r.z0
-      const field = r.x1 <= edge
-      const spacing = lite ? 0.35 : 0.24
-      const g = new THREE.PlaneGeometry(w, d,
-        field && r.x0 >= -28 ? Math.ceil(w / spacing) : Math.min(24, Math.ceil(w / 2)),
-        field && r.z0 >= -27 && r.z1 <= 7 ? Math.ceil(d / spacing) : Math.min(24, Math.ceil(d / 2))).rotateX(-Math.PI / 2)
+      const g = new THREE.PlaneGeometry(w, d, Math.min(24, Math.ceil(w / 2)), Math.min(24, Math.ceil(d / 2))).rotateX(-Math.PI / 2)
       const p = g.getAttribute('position'), uv = g.getAttribute('uv')
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i) + (r.x0 + r.x1) / 2, z = p.getZ(i) + (r.z0 + r.z1) / 2
         // Shell-torn further out, level at the lip so the walls meet it.
         const far = Math.min(1, Math.max(0, (Math.min(Math.abs(x + 0.2), Math.abs(x - 1.9)) - 2) / 6))
-        p.setXYZ(i, x, field ? fieldHeight(Math.min(x, edge), z) : TRENCH.ground + far * 0.35 * smoothNoise(x * 0.35, z * 0.3), z)
+        p.setXYZ(i, x, TRENCH.ground + far * 0.35 * smoothNoise(x * 0.35, z * 0.3), z)
         uv.setXY(i, x / MUD_TILE, z / MUD_TILE)
       }
       return g
@@ -454,22 +438,25 @@ function buildTrench(ctx: TrenchContext) {
       add(curtain, M.blanket, true, 'Gas curtain')
     }
 
-    // Barbed wire on pickets out in front: silhouettes against the sky.
+    // Barbed wire on pickets out in front: silhouettes against the sky, with
+    // lanes left open for the squad and the ladders (field.ts, battlefield.ts).
     const pickets: THREE.BufferGeometry[] = []
     const wire: number[] = []
+    const belts = WIRE.filter(b => b.ours)
     for (let z = 5; z > -28; z -= 2.6) {
-      for (const x of [-4.2, -6.3]) {
-        const px = x + (rand() - 0.5) * 0.5, pz = z + (rand() - 0.5) * 0.6
-        if (wireGap(pz)) continue
+      for (const belt of belts) {
+        const px = belt.x + (rand() - 0.5) * 0.5, pz = z + (rand() - 0.5) * 0.6
+        if (inGap(belt, pz)) continue
         const h = 0.9 + rand() * 0.4
         pickets.push(new THREE.CylinderGeometry(0.02, 0.025, h, 5).rotateZ((rand() - 0.5) * 0.3).translate(px, TRENCH.ground + h / 2 - 0.05, pz))
       }
     }
-    for (const x of [-4.2, -6.3]) {
+    for (const belt of belts) {
+      const x = belt.x
       for (const level of [0.35, 0.7, 1.0]) {
         let prev: [number, number, number] | null = null
         for (let z = 5; z > -28; z -= 0.35) {
-          if (wireGap(z)) { prev = null; continue }
+          if (inGap(belt, z)) { prev = null; continue }
           const sag = 0.08 * Math.sin(((z % 2.6) / 2.6) * Math.PI)
           const p: [number, number, number] = [x + 0.12 * Math.sin(z * 2.1 + level * 5), TRENCH.ground + level - sag + (rand() - 0.5) * 0.04, z]
           if (prev) wire.push(...prev, ...p)

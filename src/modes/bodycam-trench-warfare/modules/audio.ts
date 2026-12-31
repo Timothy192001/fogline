@@ -11,9 +11,13 @@ import { WEAPON } from '../../../shared/arsenal/handling.ts'
 import { DUCKBOARDS, inside } from '../layout.ts'
 import { ACTION_EVENT, IMPACT_EVENT } from './rifle.ts'
 import { SHELL_REPORT_EVENT, type Shellfire } from './trench.ts'
+import { SOUND_EVENT, type SoundRequest } from '../mission.ts'
 
 const SOUNDS = ['rifle', 'rifle_far', 'mg_far', 'boom', 'bolt_up', 'bolt_back', 'bolt_fwd', 'bolt_down', 'clip', 'dry',
-  'shell', 'step', 'step_wood', 'thud', 'thud_wood', 'wind', 'shout'] as const
+  'shell', 'step', 'step_wood', 'thud', 'thud_wood', 'wind', 'shout',
+  // The battle (mission, troops, barrage): whistles, guns, rounds going past, wounds.
+  'whistle', 'whistle_short', 'mg', 'whoosh', 'ricochet', 'ping', 'flesh', 'wire', 'heartbeat', 'breath', 'stab',
+  'order_advance', 'order_push', 'order_hold'] as const
 
 /** A footfall every half stride (the chest camera's stride). */
 const FOOTFALL = WEAPON.strideLength / 2
@@ -34,8 +38,13 @@ function createSound(ctx: TrenchContext) {
   audio.useFiles(files, LOOPS)
   // Down in the trench: the player's own shots get the tight slap of the walls.
   audio.enclosed = 0.85
-  // Out in the field, the parapet is between the wearer and almost everything.
-  audio.occlusion = at => (at.y < 2.4 && Math.abs(at.x) > 4 ? 0.7 : 0)
+  // Down in the trench, the parapet is between the wearer and almost everything
+  // out in the field; up on the step a little less; out in the open, nothing.
+  const covered = () => {
+    const zone = ctx.state.player.zone
+    return zone === 'trench' || zone === 'enemy' ? 0.7 : zone === 'step' ? 0.3 : 0
+  }
+  audio.occlusion = at => (at.y < 2.4 && Math.abs(at.x - ctx.state.player.position.x) > 4 ? covered() : 0)
 
   const at = new THREE.Vector3()
   const onShellfire = (e: Event) => {
@@ -57,7 +66,25 @@ function createSound(ctx: TrenchContext) {
     audio.play(sound, { at, ref: voice ? 7 : 3, group: voice ? 'voice' : 'effects',
       volume: sound === 'step' ? 0.38 : 0.78, reverb: sound === 'rifle' ? 0.48 : 0.1, rate: 0.92 + Math.random() * 0.13 })
   }
+  // Sounds asked for by the script, the troops, the barrage and the wearer;
+  // some come a moment later (a whistle taken up down the line).
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  const later = (seconds: number, run: () => void) => {
+    const t = setTimeout(() => { timers.delete(t); run() }, seconds * 1000)
+    timers.add(t)
+  }
+  const onSound = (e: Event) => {
+    const d = (e as CustomEvent<SoundRequest>).detail
+    if (!d || typeof d.name !== 'string') return
+    const run = () => audio.play(d.name, {
+      at: d.at ? new THREE.Vector3(d.at[0], d.at[1], d.at[2]) : undefined, volume: d.volume ?? 1, rate: d.rate,
+      ref: d.ref, group: d.ambience ? 'ambience' : undefined, reverb: d.at ? 0.35 : undefined,
+    })
+    if (d.delay && d.delay > 0) later(Math.min(8, d.delay), run)
+    else run()
+  }
   addEventListener('bodycam-trench:infantry', onInfantry)
+  addEventListener(SOUND_EVENT, onSound)
   addEventListener(SHELL_REPORT_EVENT, onShellfire)
   addEventListener(IMPACT_EVENT, onImpact)
   addEventListener(ACTION_EVENT, onAction)
@@ -71,6 +98,9 @@ function createSound(ctx: TrenchContext) {
     },
     update(dt: number, s: TrenchState) {
       audio.setListener(ctx.camera)
+      // The tight slap of trench walls round the wearer's own shots, or the open field's.
+      const zone = s.player.zone
+      audio.enclosed = zone === 'trench' || zone === 'step' || zone === 'enemy' ? 0.85 : 0.25
       wind ??= audio.play('wind', { loop: true, group: 'ambience', volume: 0.3 })
       for (const beat of s.rifle.events) {
         const b = BEAT_SOUND[beat]
@@ -96,7 +126,10 @@ function createSound(ctx: TrenchContext) {
     },
     dispose() {
       removeEventListener('bodycam-trench:infantry', onInfantry)
+      removeEventListener(SOUND_EVENT, onSound)
       removeEventListener(SHELL_REPORT_EVENT, onShellfire)
+      for (const t of timers) clearTimeout(t)
+      timers.clear()
       removeEventListener(IMPACT_EVENT, onImpact)
       removeEventListener(ACTION_EVENT, onAction)
       wind?.stop()
