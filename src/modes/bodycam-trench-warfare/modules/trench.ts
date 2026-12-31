@@ -474,6 +474,10 @@ function buildTrench(ctx: TrenchContext) {
         // toward the horizon as the sightline through the haze lengthens.
         float cloud = 0.5 * noise(p) + 0.26 * noise(p * 2.3 + 4.0)
           + 0.14 * noise(p * 5.1) + 0.07 * noise(p * 10.3) + 0.03 * noise(p * 21.0);
+        // The bright exposure washes the layers out to a flat white sheet.
+        // Spread them further apart so the cloud banks and gaps read, while
+        // keeping the same average so the daylight stays as bright.
+        cloud = clamp((cloud - 0.5) * 1.9 + 0.52, 0.0, 1.0);
         vec3 grey = mix(vec3(0.38, 0.46, 0.55), vec3(1.7, 1.82, 1.88), smoothstep(0.18, 0.8, cloud));
         vec3 c = mix(vec3(1.95, 1.94, 1.87), grey, smoothstep(0.0, 0.65, h));
         // Shellfire behind the clouds: a wide warm glow toward its bearing.
