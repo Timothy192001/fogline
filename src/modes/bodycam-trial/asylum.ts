@@ -1,5 +1,6 @@
 // Asylum layout and mesh data. Metres and radians, Y up, the player starts
 // looking down -Z. No three import, so node can test it.
+import { glassUv } from './doorGlass.ts'
 
 /** Where the player may stand. Same as the scaffold corridor, which the
  * zombies' own walkable area was measured from. */
@@ -109,7 +110,7 @@ export function wallPanels(from: number, to: number, height: number, openings: r
 
 export type Surface = 'wall' | 'ceiling' | 'floor' | 'wood' | 'iron' | 'glass' | 'paper'
 export type Vec = readonly [number, number, number]
-/** One mesh per surface. UVs are in metres. */
+/** One mesh per surface. UVs are in metres, but for glass (doorGlass.ts). */
 export interface Sheet { position: number[]; normal: number[]; uv: number[]; color: number[]; index: number[] }
 type Move = (p: Vec, direction: boolean) => Vec
 
@@ -153,6 +154,7 @@ export class Builder {
     const wood = surface === 'wood'
     const shade = wood ? tint * (0.8 + 0.4 * this.random()) : tint
     const du = wood ? 4 * this.random() : 0, dv = wood ? 4 * this.random() : 0
+    const first = s.position.length / 3
     const grain = size.indexOf(Math.max(...size))
     const b = Math.min(bevel, ...size.map(d => d * 0.45))
     // corner[axis][signs] is the vertex of that axis' face at that corner.
@@ -164,6 +166,7 @@ export class Builder {
         const p = sign.map((g, i) => centre[i] + g * (size[i] / 2 - (i === axis ? 0 : b))) as unknown as Vec
         const n = sign.map((g, i) => i === axis ? g : 0) as unknown as Vec
         let [u, v] = axis === 0 ? [p[2], p[1]] : axis === 1 ? [p[0], p[2]] : [p[0], p[1]]
+        if (surface === 'glass') [u, v] = glassUv(p, centre, size, first)
         const across = axis === 0 ? 2 : 0
         if (wood && grain === across) [u, v] = [v, u]
         list.push(this.vertex(s, p, n, u + du, v + dv, shade))

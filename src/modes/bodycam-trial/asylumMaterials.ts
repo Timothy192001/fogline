@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Surface } from './asylum.ts'
+import { glassHelpers, glassSurface } from './doorGlass.ts'
 import { PUDDLES, mirrorPars, mirrorRipple, mirrorSurface } from './puddles.ts'
 
 export interface AsylumMaps {
@@ -219,7 +220,7 @@ export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<
     floor: reflective(surface('floor', scan, noise, tiles, tileSurface, { normal: 0.35 })),
     wood: surface('wood', timber, noise, '', woodSurface, { normal: 0.55 }),
     iron: plain(0.075, 0.066, 0.056, 0.55, 0.35),
-    glass: plain(0.012, 0.014, 0.013, 0.14),
+    glass: surface('glass', scan, noise, glassHelpers, glassSurface, { normal: 0 }),
     paper: plain(0.26, 0.235, 0.175, 0.95),
   }
 }
