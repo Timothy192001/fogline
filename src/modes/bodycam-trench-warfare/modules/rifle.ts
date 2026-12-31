@@ -23,7 +23,7 @@ import { buildHand, buildSleeve, createKit, createLook, type Hand, type Kit, typ
 import type { TrenchAPI, TrenchContext, TrenchState } from '../registry.ts'
 import { Hold, scatter, spread } from '../hold.ts'
 import { localX } from '../assault.ts'
-import { clearance, inTrench, TRENCH } from '../layout.ts'
+import { clearance, inTrench, stepAhead, TRENCH } from '../layout.ts'
 
 export const IMPACT_EVENT = 'bodycam-trench:impact'
 export const ACTION_EVENT = 'bodycam-trench:action'
@@ -348,7 +348,10 @@ function createRifle(ctx: TrenchContext) {
     const braced = (s.infantry?.lift ?? 0) > 0.82
     const lx = localX(eye.x)
     const room = !braced && eye.y < TRENCH.parapet && inTrench(lx, eye.z)
-      ? clearance(lx, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw)) : 1.5
+      ? Math.min(
+        clearance(lx, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw)),
+        stepAhead(lx, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw)),
+      ) : 1.5
     const p = hold.step(dt, {
       time: s.time, aiming: s.player.aiming || braced, speed: s.player.speed, stride: s.player.stride,
       yaw: s.player.yaw, pitch: s.player.pitch, clearance: room,

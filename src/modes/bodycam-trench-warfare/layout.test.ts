@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   DUCKBOARDS, MOUTH, START, STEPS, TRENCH, WALKWAY, WALLS, clearance, fits, floorAt, groundCells, inTrench, inside,
-  move, onFloor, wallFace,
+  move, onFloor, stepAhead, wallFace,
 } from './layout.ts'
 
 const near = (a: number, b: number, e = 1e-9) => Math.abs(a - b) <= e
@@ -69,6 +69,12 @@ assert.ok(near(clearance(0.2, -6, 0, -1), 1.5))
 assert.ok(clearance(0.2, -7.5, 0, -1) < 0.55)
 assert.equal(clearance(0.2, 0, 1, 0, 3) < 0.8, true)
 assert.equal(clearance(0, 0, 0, 0), 1.5)
+
+// Fire steps: clearance walks over them, stepAhead stops at their near edge.
+assert.ok(STEPS.some(r => r.z0 < 2.6 && r.z1 > 2.6), 'a fire step beside the start')
+assert.ok(stepAhead(-0.06, 2.6, -1, 0) < 0.4, 'pressed against the fire step, the step is close ahead')
+assert.equal(stepAhead(0.21, 2.6, 0, -1), 1.5, 'looking down the bay meets no step')
+assert.equal(stepAhead(-0.6, 2.6, -1, 0), 1.5, 'standing on the step itself')
 
 // Floor heights for brass: boards, mud, step, and the ground up top.
 assert.equal(floorAt(0.2, -3), TRENCH.floor)
