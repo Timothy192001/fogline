@@ -69,6 +69,8 @@ class Actor {
   private spun = 0
   /** How far it is into a grab, 0 to 1. */
   private grab = 0
+  /** Signed closure of the striking hand. Negative is the left hand. */
+  private curl = 0
   private twitch = 0
   private readonly stumble = new StumbleRig()
   private twitchTo = 0
@@ -103,7 +105,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
-    this.flinch = this.grab = 0
+    this.flinch = this.grab = this.curl = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
   }
@@ -227,6 +229,34 @@ class Actor {
     }
   }
 
+  /** Close over the strap, then uncurl as the hand trails off the vest. */
+  private snatch(dt: number) {
+    const { body, mind } = this
+    this.curl += (mind.caught - this.curl) * (1 - Math.exp(-(mind.caught ? 18 : 12) * dt))
+    const amount = Math.abs(this.curl)
+    if (amount < 0.01) return
+    const s = this.curl > 0 ? 'r' : 'l'
+    const index = body.bone(`index_01_${s}`), pinky = body.bone(`pinky_01_${s}`)
+    if (!index || !pinky) return
+    // Mirror the bend around the line of knuckles so both sets of
+    // fingertips curl toward the thumb. The open pose already hooks the tips.
+    const first = index.getWorldPosition(v), last = pinky.getWorldPosition(w)
+    axis.subVectors(first, last).normalize()
+    for (const finger of ['index', 'middle', 'ring', 'pinky']) {
+      body.twist(`${finger}_01_${s}`, axis, this.curl)
+      body.twist(`${finger}_02_${s}`, axis, 0.78 * this.curl)
+      body.twist(`${finger}_03_${s}`, axis, 0.32 * this.curl)
+    }
+    const thumb = body.bone(`thumb_01_${s}`), tip = body.bone(`thumb_02_${s}`)
+    if (thumb && tip) {
+      const base = thumb.getWorldPosition(pole)
+      const palm = first.lerp(last, 0.5)
+      axis.crossVectors(tip.getWorldPosition(side).sub(base), palm.sub(base)).normalize()
+      body.twist(`thumb_01_${s}`, axis, 0.35 * amount)
+      body.twist(`thumb_02_${s}`, axis, 0.45 * amount)
+    }
+  }
+
   update(dt: number, viewer: Viewer, others: Zombie[]) {
     const { mind } = this
     if (mind.mode === 'waiting') return
@@ -240,6 +270,7 @@ class Actor {
     this.stand()
     this.animate(dt)
     this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
+    this.snatch(dt)
     this.ragdoll.track(dt)
   }
 

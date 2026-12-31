@@ -47,6 +47,8 @@ export interface Zombie {
   swipe: number
   swipeTime: number
   arm: 1 | -1
+  /** Which hand has caught the vest on this swipe, or 0 while both are open. */
+  caught: 0 | 1 | -1
   random: () => number
 }
 
@@ -74,12 +76,12 @@ export function makeZombie(seed: number): Zombie {
   return {
     mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
     kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
-    swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, random,
+    swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, caught: 0, random,
   }
 }
 
 export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
-  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
+  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health, caught: 0 })
   o.timer = 1.5 + 3 * o.random()
 }
 
@@ -131,6 +133,7 @@ export function hearShot(o: Zombie) {
 /** Returns true if this shot killed it. (dx, dz) is the bullet's way along the floor. */
 export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
   if (o.mode === 'dead' || o.mode === 'waiting') return false
+  o.caught = 0
   o.health -= part === 'head' ? ZOMBIE.health : part === 'torso' ? 1 : 0.5
   const push = part === 'limb' ? 0.5 : 1.15
   o.kx += dx * push
@@ -180,6 +183,10 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
       const from = o.swipe
       o.swipe += dt / o.swipeTime
       landed = from < ZOMBIE.lands && o.swipe >= ZOMBIE.lands && distance < ZOMBIE.touch
+      // Curl on contact and let go as the arm draws back. Moving into
+      // reach after a miss must not close the fingers halfway through.
+      if (landed) o.caught = o.arm
+      if (o.swipe >= 0.76 || distance >= ZOMBIE.touch) o.caught = 0
       if (o.swipe >= 1) swing(o, o.swipe - 1)
       if (o.timer <= 0 && distance > ZOMBIE.reach + 0.3) enter(o, 'shamble')
       break
