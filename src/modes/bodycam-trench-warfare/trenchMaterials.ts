@@ -71,6 +71,22 @@ export function createTrenchMaterials(quality: string): TrenchMaterials {
   const bank = dress(std({ color: 0xdfdbce, roughness: 0.95 }), 'hd_fmud', [1, 1], { orm: true, normal: 0.85 })
   const planks = dress(std({ color: 0xf2eee4, roughness: 0.85 }), 'hd_rev', [1, 1], { orm: true })
   const duckboard = dress(std({ color: 0xd6cfc3, roughness: 0.7 }), 'ph_planks', [1, 1])
+  // Weathered boards: long grain streaks and hairline splits along each plank,
+  // with mud worked into the grain. Same average brightness, more wood.
+  duckboard.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      #ifdef USE_MAP
+      {
+        vec2 wp = vMapUv;
+        float wander = sin(wp.y * 5.3 + 1.7) * 0.6 + sin(wp.y * 13.1) * 0.25;
+        float grain = sin((wp.x * 46.0 + wander) * 6.2831) * 0.55 + sin((wp.x * 113.0 - wander * 0.7) * 6.2831) * 0.3;
+        float split = smoothstep(0.965, 1.0, sin((wp.x * 17.0 + wander * 0.4) * 6.2831)) * smoothstep(0.2, 0.7, sin(wp.y * 21.0 + wp.x * 3.0) * 0.5 + 0.5);
+        float tone = 1.0 + grain * 0.11 - split * 0.28;
+        diffuseColor.rgb *= tone * vec3(1.035, 1.0, 0.945);
+      }
+      #endif`)
+  }
+  duckboard.customProgramCacheKey = () => 'btw-weathered-boards'
   const post = dress(std({ color: 0xae9e89, roughness: 0.92 }), 'ph_bark', [1, 2])
   const sack = dress(std({ color: 0xbdb9ac, roughness: 0.97, vertexColors: true }), 'hd_sack', [1, 1], { orm: true, normal: 1.3 })
   const iron = dress(std({ color: 0xbcb6af, roughness: 0.72, metalness: 0.35 }), 'ph_rust', [2, 1], { flat: true })
