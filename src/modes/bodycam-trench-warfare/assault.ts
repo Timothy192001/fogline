@@ -190,6 +190,15 @@ export class Assault {
       const t = clamp(m.age / 1.46)
       climb(m, t, -0.62)
       m.y += TRENCH.stepHeight * (1 - ease(t / 0.72))
+      // The shared arc tops out at the sandbag crest, so the squad ran along
+      // the bags. Lift them over the parapet, and back to the field by the end.
+      const over = clamp((t - 0.50) / 0.16)
+      const down = clamp((t - 0.84) / 0.16)
+      m.y += 0.50 * ease(over) * (1 - ease(down))
+      // Carry the trailing boot past the outer face of the bags before they drop.
+      const fwd = clamp((t - 0.68) / 0.12)
+      const back = clamp((t - 0.90) / 0.10)
+      m.x -= 0.55 * ease(fwd) * (1 - ease(back))
       m.speed = 1.65
       if (hold && t === 0) { m.stage = 'ready'; m.speed = 0 }
       else if (t === 1) { m.stage = 'cross'; m.age = 0 }
