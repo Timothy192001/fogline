@@ -1,3 +1,5 @@
+import { WALL_HAND, wallCourse, type Wall } from './wallHand.ts'
+
 // Metres, seconds and radians on the floor plane. A heading of 0 faces +Z,
 // like the character models. No three import, so node can test it.
 export const ZOMBIE = {
@@ -47,6 +49,8 @@ export interface Zombie {
   swipe: number
   swipeTime: number
   arm: 1 | -1
+  /** The wall it is following, by the sign of x, or 0 for neither. */
+  wall: Wall | 0
   random: () => number
 }
 
@@ -74,12 +78,12 @@ export function makeZombie(seed: number): Zombie {
   return {
     mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
     kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
-    swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, random,
+    swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, wall: 0, random,
   }
 }
 
 export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
-  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
+  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health, wall: 0 })
   o.timer = 1.5 + 3 * o.random()
 }
 
@@ -120,6 +124,7 @@ function enter(o: Zombie, mode: Mode) {
   const r = o.random()
   o.mode = mode
   if (mode === 'claw') swing(o, 0)
+  if (mode === 'sprint' || mode === 'claw') o.wall = 0
   o.timer = mode === 'sprint' ? 1.3 + 1.6 * r : mode === 'freeze' ? 0.25 + 0.7 * r : mode === 'claw' ? 0.6 : 1.2 + 2.6 * r
 }
 
@@ -141,6 +146,7 @@ export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
     return true
   }
   o.mode = 'stagger'
+  o.wall = 0
   o.timer = (part === 'limb' ? 0.2 : 0.32) + 0.16 * o.random()
   return false
 }
@@ -166,7 +172,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
       break
     case 'shamble':
       // Close in without warning, or stop dead and twitch.
-      if (distance < ZOMBIE.charge && o.random() < 1 - Math.exp(-1.1 * dt)) enter(o, 'sprint')
+      if (distance < ZOMBIE.charge && o.random() < 1 - Math.exp(-(o.wall ? WALL_HAND.nerve : 1.1) * dt)) enter(o, 'sprint')
       else if (o.timer <= 0) enter(o, 'freeze')
       break
     case 'sprint':
@@ -187,6 +193,10 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   }
   if (distance < ZOMBIE.reach && (o.mode === 'shamble' || o.mode === 'sprint' || o.mode === 'freeze')) enter(o, 'claw')
 
+  // Once it has come off the wall, it stays off.
+  const course = o.wall ? wallCourse(o.wall, o.x, o.z, v) : null
+  if (course === null) o.wall = 0
+
   o.weave += dt * (o.mode === 'sprint' ? 5.2 : 1.7)
   o.limp += dt * (3.4 + 2 * o.pace)
   const running = o.mode === 'sprint'
@@ -194,8 +204,10 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   if (o.mode !== 'lurk' && o.mode !== 'stagger') {
     // Pick the short turn before adding the weave. Otherwise a small sway
     // can reverse a half-turn when the player is directly behind us.
-    const error = wrap(Math.atan2(v.x - o.x, v.z - o.z) - o.heading)
-    const stray = clamp((distance - 1) / 3, 0, 1) * (running ? 0.3 : 0.55) * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
+    const toward = wrap(Math.atan2(v.x - o.x, v.z - o.z) - o.heading)
+    const error = course === null ? toward : wrap(course - o.heading)
+    const sway = running ? 0.3 : course === null ? 0.55 : 0.11
+    const stray = clamp((distance - 1) / 3, 0, 1) * sway * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
     const turn = error + stray * clamp(1.6 * Math.cos(error), 0, 1)
     const most = (running ? ZOMBIE.sprintTurn : ZOMBIE.walkTurn) * dt
     const step = clamp(turn, -most, most)
@@ -203,7 +215,8 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     // Keep the feet turning under the body until they can push toward
     // the player. Sample halfway through the step even on a slow frame.
     if (running || o.mode === 'shamble') drive = ease(Math.cos(error - step / 2), 0, 0.7)
-    lead = clamp(error - step, -0.68, 0.68)
+    // Along a wall the feet follow it, and the face still follows the player.
+    lead = clamp(toward - step, -0.68, 0.68)
   }
   o.turnLead += (lead - o.turnLead) * (1 - Math.exp(-14 * dt))
   // One good leg: the walk surges and drags. The sprint is nearly even.
