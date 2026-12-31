@@ -11,6 +11,7 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { tailCap } from '../torchSwitch.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -298,6 +299,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
+      define('tail_cap', 3, tailCap)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
       for (const [name, count] of Object.entries(RECORDINGS)) {
@@ -312,6 +314,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
       }
       window.addEventListener('bodycam:breath', pant, { signal })
+      window.addEventListener('bodycam:torch', () => play('tail_cap', { volume: 0.55, echo: 0.12 }), { signal })
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) return wake()
         awake = false

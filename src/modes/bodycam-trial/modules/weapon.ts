@@ -81,6 +81,8 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
   rig.name = 'Bodycam viewmodel'
   const listeners = new AbortController()
   const look = createLook(), fill = look.fill.value.clone()
+  // The light on the hands without its muzzle flash, and as drawn. See torchSwitch.ts.
+  rig.userData.bounce = { fill, drawn: look.fill.value }
   let ctx: WeaponContext | undefined
   let kit: Kit | undefined
   const disposables: { dispose(): void }[] = []

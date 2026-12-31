@@ -36,6 +36,8 @@ export interface Zombie {
   health: number
   /** Time the body light has been on a lurker. */
   lit: number
+  /** A lurker that has heard a shot wakes up in the dark too. */
+  roused: boolean
   /** Knock-back velocity. */
   kx: number
   kz: number
@@ -50,7 +52,7 @@ export interface Zombie {
   random: () => number
 }
 
-export interface Viewer { x: number; z: number; /** Unit vector along the floor. */ fx: number; fz: number }
+export interface Viewer { x: number; z: number; /** Unit vector along the floor. */ fx: number; fz: number; /** Their flashlight is off. */ dark?: boolean }
 
 function generator(seed: number) {
   let a = seed >>> 0
@@ -72,14 +74,14 @@ const ease = (t: number, a: number, b: number) => {
 export function makeZombie(seed: number): Zombie {
   const random = generator(seed)
   return {
-    mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
+    mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0, roused: false,
     kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
     swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, random,
   }
 }
 
 export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
-  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
+  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, roused: false, kx: 0, kz: 0, health: ZOMBIE.health })
   o.timer = 1.5 + 3 * o.random()
 }
 
@@ -125,7 +127,9 @@ function enter(o: Zombie, mode: Mode) {
 
 /** Gunfire carries. Nothing in the hall sleeps through it. */
 export function hearShot(o: Zombie) {
-  if (o.mode === 'lurk') o.lit = Math.max(o.lit, 1.4 + 0.8 * o.random())
+  if (o.mode !== 'lurk') return
+  o.lit = Math.max(o.lit, 1.4 + 0.8 * o.random())
+  o.roused = true
 }
 
 /** Returns true if this shot killed it. (dx, dz) is the bullet's way along the floor. */
@@ -158,7 +162,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
 
   switch (o.mode) {
     case 'lurk':
-      if (facing > 0.93) o.lit += dt
+      if (v.dark ? o.roused : facing > 0.93) o.lit += dt
       if (o.lit > 2.2 || distance < 3) enter(o, 'freeze')
       break
     case 'freeze':
