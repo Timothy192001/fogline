@@ -103,7 +103,8 @@ assert.deepEqual(errors, ['broken', 'nan', 'init', 'init', 'lamp', 'shader'].map
 
 // ---------------------------------------------------------------- the modules on disk
 
-const MODULES = ['audio.ts', 'camera.ts', 'flashlight.ts', 'postfx.ts', 'rifle.ts', 'trench.ts']
+const MODULES = ['audio.ts', 'barrage.ts', 'camera.ts', 'field.ts', 'flashlight.ts', 'hud.ts', 'mission.ts', 'postfx.ts',
+  'rifle.ts', 'trench.ts', 'troops.ts', 'wearer.ts']
 for (const file of MODULES) {
   assert.ok(existsSync(at(`./modules/${file}`)), `modules/${file} is missing`)
   assert.match(read(`./modules/${file}`), /export function registerTrenchModule\(/, `${file} must export registerTrenchModule`)
@@ -116,6 +117,17 @@ const rifleText = read('./modules/rifle.ts')
 assert.match(rifleText, /buildGun\('rifle'\)/, 'the period rifle comes from the trench game')
 assert.match(rifleText, /game\/trenchArsenal\//, 'its handling comes from the trench arsenal')
 assert.match(rifleText, /shared\/arsenal\//, 'its effects come from the shared arsenal')
+
+// The mission reuses the trench game's soldiers, barrage and kit, and the trial's captions.
+assert.match(read('./modules/troops.ts'), /from '\.\.\/\.\.\/\.\.\/engine\/ragdoll\.ts'/)
+assert.match(read('./modules/troops.ts'), /from '\.\.\/\.\.\/\.\.\/game\/gear\.ts'/)
+assert.match(read('./modules/barrage.ts'), /from '\.\.\/\.\.\/\.\.\/game\/barrage\.ts'/)
+assert.match(read('./modules/hud.ts'), /from '\.\.\/\.\.\/bodycam-trial\/modules\/hud\.ts'/)
+// No buttons or panels of its own: the only page elements the mission adds are
+// the end-of-recording card and shades over the picture.
+for (const file of ['mission.ts', 'wearer.ts', 'troops.ts', 'field.ts', 'barrage.ts']) {
+  assert.ok(!/createElement\('button'\)/.test(read(`./modules/${file}`)), `${file} adds no buttons`)
+}
 
 // ---------------------------------------------------------------- wiring
 
@@ -140,6 +152,7 @@ assert.match(index, /await import\('\.\/registry\.ts'\)/, 'the registry is loade
 const banned = new RegExp(`\\b(${['ava' + 'tar', 'be' + 'nd', 'be' + 'nder'].join('|')})s?\\b`, 'i')
 const OWN = ['index.ts', 'registry.ts', 'lifecycle.ts', 'layout.ts', 'rifleAction.ts', 'hold.ts', 'aim.ts', 'blockout.ts',
   'trenchMaterials.ts', 'scaffold.test.ts', 'layout.test.ts', 'rifleAction.test.ts', 'hold.test.ts',
+  'field.ts', 'ground.ts', 'mission.ts', 'troops.ts', 'mission.test.ts',
   ...MODULES.map(m => `modules/${m}`)]
 for (const file of OWN) assert.ok(!banned.test(read(`./${file}`)), `${file} uses a word this mode avoids`)
 assert.ok(!banned.test(menu.match(/mode-bodycam-trench-warfare[^\n]*/)![0]), 'nor does its menu entry')

@@ -9,6 +9,8 @@ import { createRegistry } from './lifecycle.ts'
 import type * as THREE from 'three'
 import type { Settings } from '../../engine/settings.ts'
 import type { ActionFrame, Phase } from './rifleAction.ts'
+import type { Zone } from './ground.ts'
+import type { Cue, Phase as MissionPhase } from './mission.ts'
 
 export interface TrenchCtx {
   canvas: HTMLCanvasElement
@@ -36,6 +38,14 @@ export interface TrenchState {
     /** Wants the rifle pointed (held right mouse button, or a long press). */
     aiming: boolean
     sprinting: boolean
+    /** Where the feet are (ground.ts): trench, fire step, over the top, out, theirs. */
+    zone: Zone
+    /** Leaning the body forward (rad) while scrambling or dropping. */
+    lean: number
+    /** Wounds, 0 .. 1; at 1 the wearer goes down for good. */
+    hurt: number
+    /** Held up by uncut wire this frame. */
+    snagged: boolean
   }
   camera: THREE.PerspectiveCamera
   /** Bodycam Trial compatible view of the rifle. The host owns the timing. */
@@ -55,6 +65,18 @@ export interface TrenchState {
     frame: ActionFrame
     /** Beats crossed this frame (bolt_up, eject, clip, ...), in order. */
     events: string[]
+  }
+  /** The night's action (mission.ts), kept by modules/mission.ts. */
+  mission: {
+    phase: MissionPhase
+    /** Seconds into the phase. */
+    clock: number
+    /** The whistle has gone: over the top. */
+    out: boolean
+    /** Cues the script gave this frame (shells, flares, waves), for the modules that play them. */
+    cues: Cue[]
+    /** Counted by modules/troops.ts each frame. */
+    enemy: { attackers: number; pending: number; raiders: number; defenders: number }
   }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]

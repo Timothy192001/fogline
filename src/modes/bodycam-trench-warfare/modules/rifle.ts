@@ -21,11 +21,24 @@ import { quality as toQuality, wearTile } from '../../../game/trenchArsenal/surf
 import { createEffects, rng } from '../../../shared/arsenal/index.ts'
 import { buildHand, buildSleeve, createKit, createLook, type Hand, type Kit, type Sleeve, type ViewmodelLook } from '../../bodycam-trial/weaponModel.ts'
 import type { TrenchAPI, TrenchContext, TrenchState } from '../registry.ts'
-import { Hold, scatter, spread } from '../hold.ts'
+import { HOLD, Hold, scatter, spread } from '../hold.ts'
 import { clearance, floorAt, inTrench, TRENCH } from '../layout.ts'
 
 export const IMPACT_EVENT = 'bodycam-trench:impact'
 export const ACTION_EVENT = 'bodycam-trench:action'
+/** Each round that leaves the barrel, before it strikes the world: a listener
+ * whose target is nearer than `distance` takes it by setting `struck`. */
+export const ROUND_EVENT = 'bodycam-trench:round'
+export interface Round {
+  from: [number, number, number]
+  /** Unit direction. */
+  way: [number, number, number]
+  /** To the first solid surface it would strike (m), or the ray's reach. */
+  distance: number
+  struck: boolean
+}
+/** Groups whose meshes stop a round. */
+const SOLID_WORLDS = ['Trench segment', 'Trench blockout', 'No-man\'s-land']
 
 /** Knitted wool gloves (comforts from home), a leather palm patch, khaki serge. */
 const DYE = { glove: 0x5a5242, patch: 0x2c2218, sleeve: 0x4b4430 }
@@ -305,12 +318,15 @@ function createRifle(ctx: TrenchContext) {
     if (side.lengthSq() > 0) forward.applyAxisAngle(side, off.pitch)
     ray.set(from, forward.normalize())
     // Only solid surfaces stop a round: not the lamp's haze, the dust or the sky.
-    const world = scene.getObjectByName('Trench segment') ?? scene.getObjectByName('Trench blockout')
-    const hit = world && ray.intersectObject(world, true).find(h => {
+    const worlds = SOLID_WORLDS.map(name => scene.getObjectByName(name)).filter((o): o is THREE.Object3D => !!o && o.visible)
+    const hit = ray.intersectObjects(worlds, true).find(h => {
       const mesh = h.object as THREE.Mesh
       return mesh.isMesh && mesh.material instanceof THREE.MeshStandardMaterial && mesh.name !== 'Night sky'
     })
-    if (hit) {
+    // A man in the way takes the round before the ground behind him does.
+    const round: Round = { from: from.toArray(), way: forward.toArray(), distance: hit ? hit.distance : ray.far, struck: false }
+    dispatchEvent(new CustomEvent(ROUND_EVENT, { detail: round }))
+    if (hit && !round.struck) {
       const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate()
       strike(hit.point, normal, hit.object.name)
     }
@@ -325,9 +341,12 @@ function createRifle(ctx: TrenchContext) {
       }
     }
     camera.getWorldPosition(eye)
-    const room = clearance(eye.x, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw))
+    // Out of the trench (on the step, in the open) nothing is close in front of the muzzle.
+    const zone = s.player.zone
+    const room = zone === 'trench' ? clearance(eye.x, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw)) : HOLD.reach + 0.5
     const p = hold.step(dt, {
-      time: s.time, aiming: s.player.aiming, speed: s.player.speed, stride: s.player.stride,
+      // Standing to on the step, the rifle comes up to rest on the bags.
+      time: s.time, aiming: s.player.aiming || zone === 'step', speed: s.player.speed, stride: s.player.stride,
       yaw: s.player.yaw, pitch: s.player.pitch, clearance: room,
       working: f.working, reloading: f.reloading, reducedMotion: ctx.reducedMotion,
     })
@@ -341,7 +360,8 @@ function createRifle(ctx: TrenchContext) {
     rifle.updateMatrixWorld(true)
     laySleeve(sleeves[0], left, ELBOW.left)
     laySleeve(sleeves[1], right, ELBOW.right)
-    rig.visible = !s.dark
+    // Down for good, the rifle falls out of his hands and out of the picture.
+    rig.visible = !s.dark && !s.player.down
 
     flash.update(dt)
     effects.update(dt)

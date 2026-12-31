@@ -10,6 +10,7 @@ import {
   DUCKBOARDS, STEPS, TRENCH, WALLS, groundCells, wallFace, type Rect, type Wall,
 } from '../layout.ts'
 import { createTrenchMaterials, type TrenchMaterials } from '../trenchMaterials.ts'
+import { FIELD, WIRE, inGap } from '../field.ts'
 
 /** Distant guns: a flash on the horizon, then (audio) a rumble after the sound's travel time. */
 export const SHELLFIRE_EVENT = 'bodycam-trench:shellfire'
@@ -107,7 +108,7 @@ function facePoint(i: number, t: number, y: number) {
 // ------------------------------------------------------------------ sandbags
 
 /** A filled sack: a box slumped into a pillow, tied ends pinched. Long along x. */
-function sandbagGeometry(lite: boolean): THREE.BufferGeometry {
+export function sandbagGeometry(lite: boolean): THREE.BufferGeometry {
   const L = 0.46, H = 0.13, D = 0.27
   const g = new THREE.BoxGeometry(L, H, D, lite ? 3 : 6, 2, lite ? 2 : 3)
   const p = g.getAttribute('position')
@@ -278,7 +279,8 @@ function buildTrench(ctx: TrenchContext) {
       }
     }
     // Along the top: a high parapet toward the enemy, a lower parados behind.
-    const courses = w.kind === 'front' ? 4 : w.kind === 'rear' ? 2 : 1
+    // Two courses in front: a man standing to on the fire step rests his rifle on them.
+    const courses = w.kind === 'front' ? 2 : w.kind === 'rear' ? 2 : 1
     bagCourses(i, TRENCH.ground - 0.065, courses, 0.05, bags, rand, true)
   })
   {
@@ -323,7 +325,7 @@ function buildTrench(ctx: TrenchContext) {
 
   // ---- the ground above, out to the dark
   {
-    const list = groundCells().map(r => {
+    const list = groundCells(40, FIELD.seam).map(r => {
       const w = r.x1 - r.x0, d = r.z1 - r.z0
       const g = new THREE.PlaneGeometry(w, d, Math.min(24, Math.ceil(w / 2)), Math.min(24, Math.ceil(d / 2))).rotateX(-Math.PI / 2)
       const p = g.getAttribute('position'), uv = g.getAttribute('uv')
@@ -383,20 +385,25 @@ function buildTrench(ctx: TrenchContext) {
       add(curtain, M.blanket, true, 'Gas curtain')
     }
 
-    // Barbed wire on pickets out in front: silhouettes against the sky.
+    // Barbed wire on pickets out in front: silhouettes against the sky, with
+    // lanes left open in front of the ladders for going over (field.ts).
     const pickets: THREE.BufferGeometry[] = []
     const wire: number[] = []
+    const belts = WIRE.filter(b => b.ours)
     for (let z = 5; z > -28; z -= 2.6) {
-      for (const x of [-4.2, -6.3]) {
-        const px = x + (rand() - 0.5) * 0.5, pz = z + (rand() - 0.5) * 0.6
+      for (const belt of belts) {
+        const px = belt.x + (rand() - 0.5) * 0.5, pz = z + (rand() - 0.5) * 0.6
         const h = 0.9 + rand() * 0.4
+        if (inGap(belt, pz, -0.25)) continue
         pickets.push(new THREE.CylinderGeometry(0.02, 0.025, h, 5).rotateZ((rand() - 0.5) * 0.3).translate(px, TRENCH.ground + h / 2 - 0.05, pz))
       }
     }
-    for (const x of [-4.2, -6.3]) {
+    for (const belt of belts) {
+      const x = belt.x
       for (const level of [0.35, 0.7, 1.0]) {
         let prev: [number, number, number] | null = null
         for (let z = 5; z > -28; z -= 0.35) {
+          if (inGap(belt, z, -0.1)) { prev = null; continue }
           const sag = 0.08 * Math.sin(((z % 2.6) / 2.6) * Math.PI)
           const p: [number, number, number] = [x + 0.12 * Math.sin(z * 2.1 + level * 5), TRENCH.ground + level - sag + (rand() - 0.5) * 0.04, z]
           if (prev) wire.push(...prev, ...p)
