@@ -306,12 +306,18 @@ function createRifle(ctx: TrenchContext) {
     ray.set(from, forward.normalize())
     // Only solid surfaces stop a round: not the lamp's haze, the dust or the sky.
     const world = scene.getObjectByName('Trench segment') ?? scene.getObjectByName('Trench blockout')
-    const hit = world && ray.intersectObject(world, true).find(h => {
-      const mesh = h.object as THREE.Mesh
-      return mesh.isMesh && mesh.material instanceof THREE.MeshStandardMaterial && mesh.name !== 'Night sky'
+    const solids: THREE.Object3D[] = []
+    world?.traverseVisible(o => {
+      if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshStandardMaterial) solids.push(o)
     })
+    const hit = ray.intersectObjects(solids, false)[0]
     if (hit) {
-      const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate()
+      const transform = new THREE.Matrix4()
+      if (hit.instanceId !== undefined && hit.object instanceof THREE.InstancedMesh) {
+        hit.object.getMatrixAt(hit.instanceId, transform)
+      }
+      transform.premultiply(hit.object.matrixWorld)
+      const normal = hit.face ? hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(transform)) : forward.clone().negate()
       strike(hit.point, normal, hit.object.name)
     }
   }
@@ -325,7 +331,7 @@ function createRifle(ctx: TrenchContext) {
       }
     }
     camera.getWorldPosition(eye)
-    const room = clearance(eye.x, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw))
+    const room = s.player.position.y > 0.85 ? 1.5 : clearance(eye.x, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw))
     const p = hold.step(dt, {
       time: s.time, aiming: s.player.aiming, speed: s.player.speed, stride: s.player.stride,
       yaw: s.player.yaw, pitch: s.player.pitch, clearance: room,

@@ -47,7 +47,7 @@ assert.equal(move(START.x, START.z, -2, START.z).x, START.x, 'a step into the wa
 const slide = move(START.x, START.z, START.x + 2, START.z - 0.1)
 assert.ok(slide.blockedX && !slide.blockedZ && near(slide.z, START.z - 0.1), 'slides along the parados')
 assert.ok(fits(slide.x, slide.z))
-assert.ok(!fits(-0.7, 0), 'the fire step is not floor')
+assert.ok(!fits(-0.7, 2), 'unbroken revetment stops the wearer')
 assert.ok(onFloor(0.2, -10) === false && onFloor(1.9, -10), 'the traverse is solid, the passage behind it open')
 
 // The whole trench can be walked from the start to the far end of bay 2.

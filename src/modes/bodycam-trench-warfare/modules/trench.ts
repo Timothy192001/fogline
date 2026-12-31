@@ -1,14 +1,10 @@
-// The trench segment: a WW1 fire trench at night, two bays and a traverse
-// (layout.ts), cut into wet ground, revetted with planks, posts and iron,
-// sandbagged along the parapet, with duckboards over the mud, standing water,
-// two hurricane lamps and distant shellfire on the horizon. Replaces the
-// host's flat blockout while it stays healthy.
+// WW1 night line. Build the close revetments once for both armies.
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { TrenchAPI, TrenchContext } from '../registry.ts'
-import {
-  DUCKBOARDS, STEPS, TRENCH, WALLS, groundCells, wallFace, type Rect, type Wall,
-} from '../layout.ts'
+import { TRENCH, WALLS, wallFace, type Wall } from '../layout.ts'
+import { FRONT, PORTS, SHELTERS, random } from '../battlefield.ts'
+import { sections, joinery } from '../earthworks.ts'
+import { buildField } from '../fieldScene.ts'
 import { createTrenchMaterials, type TrenchMaterials } from '../trenchMaterials.ts'
 
 /** Distant guns: a flash on the horizon, then (audio) a rumble after the sound's travel time. */
@@ -17,12 +13,6 @@ export interface Shellfire { bearing: number; distance: number; strength: number
 
 const MUD_TILE = 1.6
 const PLANK_TOP = 1.45
-
-/** Small deterministic generator, so the trench is the same every visit. */
-function random(seed: number) {
-  let s = seed >>> 0
-  return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296)
-}
 
 function smoothNoise(x: number, z: number) {
   return Math.sin(x * 1.7 + Math.sin(z * 0.9) * 1.3) * 0.5 + Math.sin(z * 2.3 + x * 0.6) * 0.3 + Math.sin((x + z) * 4.1) * 0.12
@@ -108,8 +98,8 @@ function facePoint(i: number, t: number, y: number) {
 
 /** A filled sack: a box slumped into a pillow, tied ends pinched. Long along x. */
 function sandbagGeometry(lite: boolean): THREE.BufferGeometry {
-  const L = 0.46, H = 0.13, D = 0.27
-  const g = new THREE.BoxGeometry(L, H, D, lite ? 3 : 6, 2, lite ? 2 : 3)
+  const L = 0.48, H = 0.148, D = 0.27
+  const g = new THREE.BoxGeometry(L, H, D, lite ? 2 : 4, 2, 2)
   const p = g.getAttribute('position')
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i) / (L / 2), y = p.getY(i) / (H / 2), z = p.getZ(i) / (D / 2)
@@ -117,7 +107,7 @@ function sandbagGeometry(lite: boolean): THREE.BufferGeometry {
     const end = Math.abs(x) ** 3
     const belly = 1 + 0.16 * (1 - x * x) * (1 - y * y)
     p.setX(i, p.getX(i) * (1 - 0.06 * Math.abs(y) * Math.abs(z)))
-    p.setY(i, p.getY(i) * (1 - 0.32 * end) * (1 - 0.12 * Math.abs(z) ** 4) + (y < 0 ? 0.012 * (1 - Math.abs(z)) : 0))
+    p.setY(i, p.getY(i) * (1 - 0.22 * end) * (1 - 0.12 * Math.abs(z) ** 4) + (y < 0 ? 0.012 * (1 - Math.abs(z)) : 0))
     p.setZ(i, p.getZ(i) * belly * (1 - 0.22 * end))
   }
   g.computeVertexNormals()
@@ -140,6 +130,7 @@ function bagCourses(i: number, from: number, courses: number, setback: number, o
       const t = (b + shift + 0.5) / count
       if (t < -0.02 || t > 1.02) continue
       const at = facePoint(i, Math.min(1, Math.max(0, t)), Math.min(y, TRENCH.ground))
+      if (outside && w.kind === 'front' && PORTS.some(z => Math.abs(z - at.z) < 1.07)) continue
       // Against the face the bag sits behind the wall line; on top, outside it.
       const back = (outside ? 0.14 + c * setback : -0.12) + (rand() - 0.5) * 0.03
       out.push({
@@ -149,7 +140,7 @@ function bagCourses(i: number, from: number, courses: number, setback: number, o
         yaw: yaw + (rand() - 0.5) * 0.12,
         tilt: (rand() - 0.5) * 0.06 + (outside ? 0 : 0.06),
         roll: (rand() - 0.5) * 0.08,
-        scale: 0.94 + rand() * 0.12,
+        scale: 0.93 + rand() * 0.15,
       })
     }
   }
@@ -157,110 +148,36 @@ function bagCourses(i: number, from: number, courses: number, setback: number, o
 
 // ------------------------------------------------------------------ the world
 
-interface Lamp { light: THREE.PointLight; glass: THREE.Mesh; base: number; phase: number }
+interface Lamp { at: THREE.Vector3; base: number; phase: number; distance: number }
 
 function buildTrench(ctx: TrenchContext) {
   const { scene, settings } = ctx
-  const lite = settings.quality === 'low'
-  const M: TrenchMaterials = createTrenchMaterials(settings.quality)
+  const lite = settings.quality === 'low' || (settings.quality === 'auto' && matchMedia('(pointer: coarse)').matches)
+  const M: TrenchMaterials = createTrenchMaterials(lite ? 'low' : settings.quality)
   const root = new THREE.Group()
   root.name = 'Trench segment'
   const geometries: THREE.BufferGeometry[] = []
   const rand = random(1917)
   const keep = <T extends THREE.BufferGeometry>(g: T) => { geometries.push(g); return g }
-  function add(g: THREE.BufferGeometry, m: THREE.Material, cast = false, name = '') {
-    const mesh = new THREE.Mesh(keep(g), m)
-    mesh.receiveShadow = true
-    mesh.castShadow = cast
-    mesh.name = name
-    root.add(mesh)
-    return mesh
-  }
-  const merged = (list: THREE.BufferGeometry[]) => {
-    const g = mergeGeometries(list, false)!
-    list.forEach(x => x.dispose())
-    return g
-  }
-
-  // ---- floor: mud in the bottom, slightly uneven, wetter in the low middle
-  {
-    const list: THREE.BufferGeometry[] = []
-    for (const r of [
-      { x0: -1.1, x1: 1.1, z0: -8.2, z1: 4.2 }, { x0: 0.8, x1: 3.0, z0: -14, z1: -6 }, { x0: -1.1, x1: 1.1, z0: -24.2, z1: -11.8 },
-    ] satisfies Rect[]) {
-      const w = r.x1 - r.x0, d = r.z1 - r.z0
-      const g = new THREE.PlaneGeometry(w, d, Math.ceil(w / 0.2), Math.ceil(d / 0.2)).rotateX(-Math.PI / 2)
-      const p = g.getAttribute('position'), uv = g.getAttribute('uv')
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i) + (r.x0 + r.x1) / 2, z = p.getZ(i) + (r.z0 + r.z1) / 2
-        p.setXYZ(i, x, TRENCH.mud + 0.025 * smoothNoise(x * 2.2, z * 1.7), z)
-        uv.setXY(i, x / MUD_TILE, z / MUD_TILE)
-      }
-      g.computeVertexNormals()
-      list.push(g)
-    }
-    add(merged(list), M.wetMud, false, 'Trench mud')
-  }
-
-  // ---- standing water beside the boards
-  for (const [x, z, r] of [[0.72, -1.4, 0.34], [-0.3, -4.6, 0.26], [0.74, -6.9, 0.42], [2.5, -9.6, 0.38],
-    [1.25, -10.8, 0.3], [0.72, -16.2, 0.4], [-0.3, -19.6, 0.3], [0.7, 2.9, 0.26]]) {
-    const g = new THREE.PlaneGeometry(2 * r * (1 + rand() * 0.6), 2 * r).rotateX(-Math.PI / 2).rotateY(rand() * Math.PI)
-    g.translate(x, TRENCH.mud + 0.03, z)
-    add(g, M.puddle, false, 'Standing water').renderOrder = 1
-  }
-
-  // ---- duckboards: slats across two runners, a few missing or sunk
-  {
-    const slat = new THREE.BoxGeometry(1, 0.028, 0.085)
-    const runner = new THREE.BoxGeometry(0.06, 0.07, 1)
-    const slats: THREE.Matrix4[] = [], runners: THREE.Matrix4[] = []
-    const o = new THREE.Object3D()
-    for (const d of DUCKBOARDS) {
-      const alongZ = d.along === 'z'
-      const length = alongZ ? d.z1 - d.z0 : d.x1 - d.x0
-      const width = alongZ ? d.x1 - d.x0 : d.z1 - d.z0
-      const cx = (d.x0 + d.x1) / 2, cz = (d.z0 + d.z1) / 2
-      for (let s = 0.06; s < length - 0.04; s += 0.115) {
-        if (rand() < 0.035) continue // a missing slat
-        const sunk = rand() < 0.08 ? 0.03 : 0
-        o.position.set(alongZ ? cx : d.x0 + s, TRENCH.floor - 0.014 - sunk - rand() * 0.008, alongZ ? d.z0 + s : cz)
-        o.rotation.set((rand() - 0.5) * 0.04, (alongZ ? 0 : Math.PI / 2) + (rand() - 0.5) * 0.05, (rand() - 0.5) * 0.05 + sunk)
-        o.scale.set(width * (0.96 + rand() * 0.06), 1, 1)
-        o.updateMatrix()
-        slats.push(o.matrix.clone())
-      }
-      for (const side of [-0.36, 0.36]) {
-        o.position.set(alongZ ? cx + side * width : cx, TRENCH.floor - 0.063, alongZ ? cz : cz + side * width)
-        o.rotation.set(0, alongZ ? 0 : Math.PI / 2, 0)
-        o.scale.set(1, 1, length)
-        o.updateMatrix()
-        runners.push(o.matrix.clone())
-      }
-    }
-    for (const [g, list, name] of [[slat, slats, 'Duckboard slats'], [runner, runners, 'Duckboard runners']] as const) {
-      const mesh = new THREE.InstancedMesh(keep(g), M.duckboard, list.length)
-      list.forEach((m, i) => mesh.setMatrixAt(i, m))
-      mesh.castShadow = mesh.receiveShadow = true
-      mesh.name = name
-      root.add(mesh)
-    }
-  }
-
+  const line = sections(root, lite)
+  joinery(line, M, lite)
+  const distant: THREE.Matrix4[] = []
   // ---- walls
   const bags: Bag[] = []
   const posts: THREE.Matrix4[] = []
   WALLS.forEach((w: Wall, i) => {
-    const sandbagged = !lite && (w.kind === 'traverse' || w.kind === 'end')
+    if (w.kind === 'crest') return
+    const z = (w.z0 + w.z1) / 2
+    const sandbagged = !lite && (w.kind === 'end' || (w.kind === 'traverse' && !w.nx))
     const iron = w.kind === 'rear' && wallFace(i).length > 7 && w.nx !== 0 && w.x0 > 2
     if (sandbagged) {
       // Sandbag revetment all the way up, earth showing behind the gaps.
-      add(wallSurface(i, { y0: TRENCH.mud, y1: TRENCH.ground, tile: MUD_TILE, inset: -0.16 }), M.bank, false, 'Trench earth')
+      line.batch(wallSurface(i, { y0: TRENCH.mud, y1: TRENCH.ground, tile: MUD_TILE, inset: -0.16 }), M.bank, z)
       bagCourses(i, TRENCH.mud, Math.ceil((TRENCH.ground - TRENCH.mud) / 0.122), 0, bags, rand)
     } else {
-      add(wallSurface(i, { y0: TRENCH.mud, y1: PLANK_TOP, tile: MUD_TILE, corrugate: iron ? [0.012, 0.076] : undefined }),
-        iron ? M.iron : M.planks, true, iron ? 'Corrugated revetment' : 'Plank revetment')
-      add(wallSurface(i, { y0: PLANK_TOP - 0.02, y1: TRENCH.ground, tile: MUD_TILE, lumps: 0.035, inset: -0.015 }), M.bank, false, 'Trench earth')
+      line.batch(wallSurface(i, { y0: TRENCH.mud, y1: PLANK_TOP, tile: MUD_TILE, corrugate: iron ? [0.012, 0.076] : undefined }),
+        iron ? M.iron : M.planks, z)
+      line.batch(wallSurface(i, { y0: PLANK_TOP - 0.02, y1: TRENCH.ground, tile: MUD_TILE, lumps: 0.035, inset: -0.015 }), M.bank, z)
       // Round posts hold the revetment back, leaning with the wall.
       const face = wallFace(i)
       const count = Math.max(1, Math.floor(face.length / 1.25))
@@ -278,162 +195,62 @@ function buildTrench(ctx: TrenchContext) {
       }
     }
     // Along the top: a high parapet toward the enemy, a lower parados behind.
-    const courses = w.kind === 'front' ? 4 : w.kind === 'rear' ? 2 : 1
+    if (w.kind === 'shelter') return
+    const courses = w.kind === 'front' ? 5 : w.kind === 'rear' ? 3 : 1
+    // At range keep only the parapet silhouette. Leave the firing slits open.
+    const count = Math.ceil(wallFace(i).length / 0.66)
+    const o = new THREE.Object3D()
+    for (let j = 0; j < count; j++) {
+      const p = facePoint(i, (j + 0.5) / count, TRENCH.ground)
+      if (w.kind === 'front' && PORTS.some(port => Math.abs(p.z - port) < 1.07)) continue
+      const h = courses * 0.12
+      o.position.set(p.x - w.nx * 0.19, 1.94 + h * 0.5, p.z - w.nz * 0.19)
+      o.scale.set(0.39, h, wallFace(i).length / count + 0.055)
+      o.rotation.y = w.nx ? 0 : Math.PI / 2
+      o.updateMatrix()
+      distant.push(o.matrix.clone())
+    }
     bagCourses(i, TRENCH.ground - 0.065, courses, 0.05, bags, rand, true)
   })
-  {
-    const post = new THREE.CylinderGeometry(0.055, 0.065, 1.84, 7)
-    const mesh = new THREE.InstancedMesh(keep(post), M.post, posts.length)
-    posts.forEach((m, i) => mesh.setMatrixAt(i, m))
-    mesh.castShadow = mesh.receiveShadow = true
-    mesh.name = 'Revetment posts'
-    root.add(mesh)
-  }
-  {
-    const mesh = new THREE.InstancedMesh(keep(sandbagGeometry(lite)), M.sack, bags.length)
-    const o = new THREE.Object3D()
-    bags.forEach((b, i) => {
-      o.position.set(b.x, b.y, b.z)
-      o.rotation.set(b.tilt, b.yaw, b.roll, 'YXZ')
-      o.scale.setScalar(b.scale)
-      o.updateMatrix()
-      mesh.setMatrixAt(i, o.matrix)
-    })
-    mesh.castShadow = mesh.receiveShadow = true
-    mesh.name = 'Sandbags'
-    root.add(mesh)
-  }
-
-  // ---- fire steps: an earth bank fronted with a board, planked on top
-  for (const s of STEPS) {
-    const h = TRENCH.stepHeight
-    const top = new THREE.PlaneGeometry(s.x1 - s.x0 + 0.05, s.z1 - s.z0).rotateX(-Math.PI / 2)
-    top.translate((s.x0 + s.x1) / 2 - 0.025, h, (s.z0 + s.z1) / 2)
-    add(top, M.duckboard, false, 'Fire step')
-    const front = new THREE.PlaneGeometry(s.z1 - s.z0, h - TRENCH.mud).rotateY(Math.PI / 2)
-    front.translate(s.x1, (h + TRENCH.mud) / 2, (s.z0 + s.z1) / 2)
-    add(front, M.planks, true, 'Fire step board')
-    for (const [z, dir] of [[s.z0, -1], [s.z1, 1]] as const) {
-      const end = new THREE.PlaneGeometry(s.x1 - s.x0 + 0.05, h - TRENCH.mud)
-      if (dir < 0) end.rotateY(Math.PI)
-      end.translate((s.x0 + s.x1) / 2 - 0.025, (h + TRENCH.mud) / 2, z)
-      add(end, M.bank, false, 'Fire step end')
-    }
-  }
-
-  // ---- the ground above, out to the dark
-  {
-    const list = groundCells().map(r => {
-      const w = r.x1 - r.x0, d = r.z1 - r.z0
-      const g = new THREE.PlaneGeometry(w, d, Math.min(24, Math.ceil(w / 2)), Math.min(24, Math.ceil(d / 2))).rotateX(-Math.PI / 2)
-      const p = g.getAttribute('position'), uv = g.getAttribute('uv')
-      for (let i = 0; i < p.count; i++) {
-        const x = p.getX(i) + (r.x0 + r.x1) / 2, z = p.getZ(i) + (r.z0 + r.z1) / 2
-        // Shell-torn further out, level at the lip so the walls meet it.
-        const far = Math.min(1, Math.max(0, (Math.min(Math.abs(x + 0.2), Math.abs(x - 1.9)) - 2) / 6))
-        p.setXYZ(i, x, TRENCH.ground + far * 0.35 * smoothNoise(x * 0.35, z * 0.3), z)
-        uv.setXY(i, x / MUD_TILE, z / MUD_TILE)
-      }
-      return g
-    })
-    const ground = merged(list)
-    ground.computeVertexNormals()
-    add(ground, M.mud, false, 'Ground')
-  }
-
-  // ---- props: ammunition boxes on the step, a bucket, a shovel, a gas curtain over a dugout
-  {
-    const box = (w: number, h: number, d: number, x: number, y: number, z: number, yaw: number) => {
-      const g = new THREE.BoxGeometry(w, h, d).rotateY(yaw).translate(x, y + h / 2, z)
-      add(g, M.crate, true, 'Ammunition box')
-    }
-    box(0.42, 0.22, 0.3, -0.72, TRENCH.stepHeight, -2.4, 0.08)
-    box(0.42, 0.22, 0.3, -0.7, TRENCH.stepHeight + 0.22, -2.36, -0.12)
-    box(0.42, 0.22, 0.3, -0.73, TRENCH.stepHeight, -15.2, 0.2)
-    box(0.5, 0.3, 0.34, 2.45, TRENCH.mud, -12.9, 0.5)
-
-    const bucket = new THREE.CylinderGeometry(0.13, 0.1, 0.27, 14).translate(0.74, TRENCH.mud + 0.135, 1.7)
-    add(bucket, M.tin, true, 'Bucket')
-    const handle = new THREE.TorusGeometry(0.12, 0.006, 4, 16, Math.PI).rotateY(0.6).translate(0.74, TRENCH.mud + 0.27, 1.7)
-    add(handle, M.tin, true, 'Bucket handle')
-
-    const shaft = new THREE.CylinderGeometry(0.018, 0.02, 0.95, 6)
-    const blade = new THREE.BoxGeometry(0.2, 0.26, 0.012).translate(0, -0.6, 0)
-    const shovel = merged([shaft, blade])
-    shovel.rotateZ(-0.33).rotateY(Math.PI / 2).translate(0.82, 0.38, -3.6)
-    add(shovel, M.tin, true, 'Shovel')
-
-    // Dugout entrance in bay 2's rear wall: timber frame, blanket hung across it.
-    const doorWall = WALLS.findIndex(w => w.kind === 'rear' && w.nx === -1 && w.z0 < -20)
-    if (doorWall >= 0) {
-      const t = (-18.9 - WALLS[doorWall].z0) / (WALLS[doorWall].z1 - WALLS[doorWall].z0)
-      const foot = facePoint(doorWall, t, TRENCH.mud), head = facePoint(doorWall, t, 1.6)
-      const x = (foot.x + head.x) / 2 - 0.02
-      const frame = merged([
-        new THREE.BoxGeometry(0.12, 1.75, 0.12).translate(x, 0.78, -18.9 - 0.52),
-        new THREE.BoxGeometry(0.12, 1.75, 0.12).translate(x, 0.78, -18.9 + 0.52),
-        new THREE.BoxGeometry(0.16, 0.14, 1.3).translate(x, 1.68, -18.9),
-      ])
-      add(frame, M.post, true, 'Dugout frame')
-      const curtain = new THREE.PlaneGeometry(0.94, 1.62, 6, 8).rotateY(-Math.PI / 2)
-      const p = curtain.getAttribute('position')
-      for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + 0.03 * Math.sin(p.getZ(i) * 13) * (0.8 - p.getY(i)))
-      curtain.computeVertexNormals()
-      curtain.translate(x - 0.03, 0.78, -18.9)
-      add(curtain, M.blanket, true, 'Gas curtain')
-    }
-
-    // Barbed wire on pickets out in front: silhouettes against the sky.
-    const pickets: THREE.BufferGeometry[] = []
-    const wire: number[] = []
-    for (let z = 5; z > -28; z -= 2.6) {
-      for (const x of [-4.2, -6.3]) {
-        const px = x + (rand() - 0.5) * 0.5, pz = z + (rand() - 0.5) * 0.6
-        const h = 0.9 + rand() * 0.4
-        pickets.push(new THREE.CylinderGeometry(0.02, 0.025, h, 5).rotateZ((rand() - 0.5) * 0.3).translate(px, TRENCH.ground + h / 2 - 0.05, pz))
-      }
-    }
-    for (const x of [-4.2, -6.3]) {
-      for (const level of [0.35, 0.7, 1.0]) {
-        let prev: [number, number, number] | null = null
-        for (let z = 5; z > -28; z -= 0.35) {
-          const sag = 0.08 * Math.sin(((z % 2.6) / 2.6) * Math.PI)
-          const p: [number, number, number] = [x + 0.12 * Math.sin(z * 2.1 + level * 5), TRENCH.ground + level - sag + (rand() - 0.5) * 0.04, z]
-          if (prev) wire.push(...prev, ...p)
-          prev = p
-        }
-      }
-    }
-    add(merged(pickets), M.post, false, 'Wire pickets')
-    const wg = keep(new THREE.BufferGeometry())
-    wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3))
-    const lines = new THREE.LineSegments(wg, M.wire)
-    lines.name = 'Barbed wire'
-    root.add(lines)
-  }
+  line.instances(new THREE.CylinderGeometry(0.055, 0.065, 1.84, 8), M.post, posts, 'Revetment posts')
+  line.instances(new THREE.BoxGeometry(), M.sack, distant, 'Distant parapet', true)
+  const bag = new THREE.Object3D()
+  line.instances(sandbagGeometry(lite), M.sack, bags.map(b => {
+    bag.position.set(b.x, b.y, b.z)
+    bag.rotation.set(b.tilt, b.yaw, b.roll, 'YXZ')
+    bag.scale.setScalar(b.scale)
+    bag.updateMatrix()
+    return bag.matrix.clone()
+  }), 'Sandbags')
+  line.finish()
 
   // ---- hurricane lamps hung on the revetment posts
   const lamps: Lamp[] = []
-  function lamp(x: number, y: number, z: number, intensity: number, phase: number) {
-    const group = new THREE.Group()
-    group.position.set(x, y, z)
-    const cap = keep(new THREE.CylinderGeometry(0.035, 0.05, 0.04, 10).translate(0, 0.09, 0))
-    const fount = keep(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 12).translate(0, -0.075, 0))
-    const globe = keep(new THREE.SphereGeometry(0.045, 12, 8).scale(1, 1.35, 1))
-    const bail = keep(new THREE.TorusGeometry(0.06, 0.003, 4, 14, Math.PI).translate(0, 0.1, 0))
-    for (const g of [cap, fount, bail]) group.add(new THREE.Mesh(g, M.tin))
-    const glass = new THREE.Mesh(globe, M.glass)
-    group.add(glass)
-    const light = new THREE.PointLight(0xff9a4a, intensity, 7.5, 2)
-    light.position.set(0, 0, 0.02)
-    group.add(light)
-    root.add(group)
-    lamps.push({ light, glass, base: intensity, phase })
-    ctx.state.lights.push(light)
+  const cap = keep(new THREE.CylinderGeometry(0.035, 0.05, 0.04, 10).translate(0, 0.09, 0))
+  const fount = keep(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 12).translate(0, -0.075, 0))
+  const globe = keep(new THREE.SphereGeometry(0.045, 12, 8).scale(1, 1.35, 1))
+  const bail = keep(new THREE.TorusGeometry(0.06, 0.003, 4, 14, Math.PI).translate(0, 0.1, 0))
+  const lights = Array.from({ length: lite ? 2 : 3 }, () => new THREE.PointLight(0xffad60, 0, 7, 2))
+  root.add(...lights)
+  ctx.state.lights.push(...lights)
+  const housings: THREE.Matrix4[] = []
+  function lamp(x: number, y: number, z: number, base: number) {
+    const at = new THREE.Vector3(x, y, z)
+    housings.push(new THREE.Matrix4().makeTranslation(at))
+    lamps.push({ at, base, phase: rand() * 6, distance: 0 })
   }
-  lamp(0.8, 1.62, -4.4, 1.5, 0)
-  lamp(2.72, 1.55, -11.6, 1.3, 2.1)
-  lamp(0.8, 1.6, -21.3, 1.1, 4.4)
+  for (const x of [0, FRONT]) {
+    const side = x ? -1 : 1
+    lamp(x + side * 0.8, 1.56, 0.24, 1.85)
+    for (const z of PORTS) lamp(x + side * 0.79, 1.56, z - 4.4, x ? 2 : 3)
+    for (const z of SHELTERS) lamp(x + side * 2.6, 1.54, z + 0.66, 2.1)
+  }
+  for (const g of [cap, fount, bail, globe]) {
+    const mesh = new THREE.InstancedMesh(g, g === globe ? M.glass : M.tin, housings.length)
+    housings.forEach((m, i) => mesh.setMatrixAt(i, m))
+    mesh.name = 'Hurricane lamps'
+    root.add(mesh)
+  }
 
   // ---- night sky: low overcast, a dull glow of fires along the horizon
   const flash = { value: 0 }, flashDir = { value: new THREE.Vector3(-1, 0.05, -0.3).normalize() }
@@ -462,10 +279,10 @@ function buildTrench(ctx: TrenchContext) {
         float h = max(dir.y, 0.0);
         vec2 p = dir.xz / (0.25 + h) * 1.6;
         float cloud = noise(p) * 0.6 + noise(p * 2.3 + 4.0) * 0.3 + noise(p * 5.1) * 0.1;
-        vec3 zenith = vec3(0.010, 0.011, 0.014);
-        vec3 horizon = vec3(0.052, 0.042, 0.034);
+        vec3 zenith = vec3(0.008, 0.013, 0.023);
+        vec3 horizon = vec3(0.039, 0.046, 0.062);
         vec3 c = mix(horizon, zenith, smoothstep(0.0, 0.5, h));
-        c *= 0.75 + 0.5 * cloud;
+        c *= 0.46 + 0.99 * cloud;
         // Shellfire behind the clouds: a wide warm glow toward its bearing.
         float toward = pow(max(dot(normalize(vec3(dir.x, 0.0, dir.z)), normalize(vec3(flashDir.x, 0.0, flashDir.z))), 0.0), 6.0);
         c += vec3(0.55, 0.36, 0.2) * flash * toward * (1.0 - smoothstep(0.0, 0.45, h)) * (0.6 + 0.6 * cloud);
@@ -474,12 +291,12 @@ function buildTrench(ctx: TrenchContext) {
       }`,
   }))
   sky.name = 'Night sky'
-  sky.renderOrder = -10
+  sky.renderOrder = 1
   sky.frustumCulled = false
   root.add(sky)
 
   // A whisper of moonlight through the overcast, and the shellfire's spill.
-  const moon = new THREE.DirectionalLight(0x8a96b0, 0.06)
+  const moon = new THREE.DirectionalLight(0xb7cef0, 0.49)
   moon.position.set(-8, 20, -6)
   const glow = new THREE.DirectionalLight(0xffb070, 0)
   root.add(moon, glow)
@@ -487,7 +304,8 @@ function buildTrench(ctx: TrenchContext) {
 
   const previousFog = scene.fog
   const previousBackground = scene.background
-  scene.fog = new THREE.FogExp2(0x0c0c0d, lite ? 0.06 : 0.05)
+  scene.fog = new THREE.FogExp2(0x363944, lite ? 0.038 : 0.03)
+  const field = buildField(root, M, lite, scene.fog)
   scene.background = new THREE.Color(0x020203)
   scene.add(root)
 
@@ -495,13 +313,20 @@ function buildTrench(ctx: TrenchContext) {
   const shellDir = new THREE.Vector3()
   return {
     update(dt: number, time: number) {
-      for (const l of lamps) {
+      const eye = ctx.camera.position
+      sky.position.copy(eye)
+      line.update(eye)
+      field.update(time, flash.value, eye)
+      for (const l of lamps) l.distance = l.at.distanceToSquared(eye)
+      lamps.sort((a, b) => a.distance - b.distance)
+      lights.forEach((light, i) => {
+        const l = lamps[i]
+        light.position.copy(l.at)
         // A wick in a draught: slow breathing plus a quick gutter now and then.
         const t = time + l.phase
         const flicker = 0.9 + 0.06 * Math.sin(t * 2.3) + 0.04 * Math.sin(t * 7.9 + Math.sin(t * 1.3) * 2) + 0.03 * Math.sin(t * 17.3)
-        l.light.intensity = l.base * flicker
-        ;(l.glass.material as THREE.MeshStandardMaterial).emissiveIntensity = 2.4
-      }
+        light.intensity = l.base * flicker * Math.min(1, Math.max(0, (72 - l.distance) / 36))
+      })
       nextShell -= dt
       if (nextShell <= 0) {
         nextShell = 5 + rand() * 11
@@ -518,7 +343,7 @@ function buildTrench(ctx: TrenchContext) {
         // A bright first flash, a flicker, then the glow dies.
         const k = shellStrength * (Math.exp(-shellAge * 7) + 0.35 * Math.exp(-shellAge * 2.2) * (0.7 + 0.3 * Math.sin(shellAge * 40)))
         flash.value = ctx.state.dark ? 0 : k
-        glow.intensity = 0.22 * k
+        glow.intensity = 2.8 * k
         glow.position.copy(shellDir).multiplyScalar(50).setY(8)
         if (shellAge > 3) shellAge = Infinity
       } else {
@@ -530,7 +355,7 @@ function buildTrench(ctx: TrenchContext) {
       scene.remove(root)
       scene.fog = previousFog
       scene.background = previousBackground
-      for (const light of [...lamps.map(l => l.light), moon, glow]) {
+      for (const light of [...lights, moon, glow]) {
         const i = ctx.state.lights.indexOf(light)
         if (i >= 0) ctx.state.lights.splice(i, 1)
         light.dispose()
@@ -538,6 +363,8 @@ function buildTrench(ctx: TrenchContext) {
       root.traverse(o => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose() })
       ;(sky.material as THREE.Material).dispose()
       for (const g of geometries) g.dispose()
+      line.dispose()
+      field.dispose()
       M.dispose()
     },
   }

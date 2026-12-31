@@ -9,6 +9,7 @@ import { LOOPS, RECORDED, SFX } from '../../../engine/sfx.ts'
 import type { TrenchAPI, TrenchContext, TrenchState } from '../registry.ts'
 import { WEAPON } from '../../../shared/arsenal/handling.ts'
 import { DUCKBOARDS, inside } from '../layout.ts'
+import { localX } from '../battlefield.ts'
 import { ACTION_EVENT, IMPACT_EVENT } from './rifle.ts'
 import { SHELLFIRE_EVENT, type Shellfire } from './trench.ts'
 
@@ -82,7 +83,7 @@ function createSound(ctx: TrenchContext) {
       lastStride = s.player.stride
       if (step !== was && s.player.speed > 0.3) {
         const { x, z } = s.player.position
-        const boards = DUCKBOARDS.some(r => inside(r, x, z))
+        const boards = DUCKBOARDS.some(r => inside(r, localX(x), z))
         audio.play(boards ? 'step_wood' : 'step', { volume: Math.min(1, 0.3 + s.player.speed * 0.22), rate: boards ? 1 : 0.9 })
       }
       // The line is never quiet for long: a rifle somewhere down the trench, a gun far off.
