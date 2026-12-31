@@ -1,6 +1,6 @@
 import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { fitFov } from '../../../engine/orient.ts'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
+import { makeRigLookup, makeThreatBias, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
 
 // Narrow structural subset of the trial registry. The host never constructs
 // Fogline's combat HUD. This module owns just two non-interactive elements.
@@ -38,6 +38,7 @@ function createTracker(host: HudHost) {
   const { camera, scene, state } = host
   const eye = new Vector3(), direction = new Vector3(), feet = new Vector3()
   const head = new Vector3(), chest = new Vector3(), size = new Vector3()
+  const origin = new Vector3(), threatBias = makeThreatBias()
   const lookupRig = makeRigLookup<Object3D>()
   const bounds = new Box3(), ray = new Raycaster()
   const solids: Mesh[] = []
@@ -109,14 +110,17 @@ function createTracker(host: HudHost) {
       width, height, near: camera.near, far: camera.far, focalX: projection[0], focalY: projection[5],
       warp: lens && camera.fov === fitFov(lens.CHEST_CAMERA.fov, camera.aspect) ? lens.barrelNdc : undefined,
     }
+    eye.setFromMatrixPosition(camera.matrixWorld)
     const candidates = []
     for (const { root, alive } of state.zombies) {
       if (!alive || !inScene(root, scene)) continue
       const candidate = measure(root, view)
-      if (candidate) candidates.push(candidate)
+      if (!candidate) continue
+      origin.setFromMatrixPosition(root.matrixWorld)
+      candidate.rank -= threatBias(root, origin, eye, state.time, dt)
+      candidates.push(candidate)
     }
     candidates.sort((a, b) => a.rank - b.rank)
-    eye.setFromMatrixPosition(camera.matrixWorld)
     ray.layers.mask = camera.layers.mask
     let collected = false
     for (const target of candidates) {
