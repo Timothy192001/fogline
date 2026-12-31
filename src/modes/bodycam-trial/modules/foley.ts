@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
+import { doorThud, type DoorBlow } from '../doorPound.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
@@ -168,10 +169,15 @@ export function registerBodycamModule(api: FoleyHost): void {
   }
 
   /** One-off sound at a point, whose place in the hall is dropped with it. */
-  function playAt(at: THREE.Vector3, name: string, o: Parameters<typeof play>[1] = {}, group: Group = 'effects') {
+  function playAt(at: THREE.Vector3, name: string, o: Parameters<typeof play>[1] = {}, group: Group = 'effects', behindDoor = false) {
     if (!ctx || !awake || !bank.has(name) || sounding >= MAX_SOUNDS) return
     const out = place(at, group)
-    play(name, { ...o, out })
+    const muffled = (to: AudioNode) => {
+      const wood = new BiquadFilterNode(ctx!, { type: 'lowpass', frequency: 620 })
+      wood.connect(to)
+      return wood
+    }
+    play(name, { ...o, out: behindDoor ? { dry: muffled(out.dry), wet: muffled(out.wet) } : out })
     setTimeout(() => {
       out.panner.disconnect()
       out.wet.disconnect()
@@ -184,6 +190,13 @@ export function registerBodycamModule(api: FoleyHost): void {
     const { at, speed } = (event as CustomEvent<PartnerStep>).detail
     const pace = Math.min(1, speed / 4.15)
     playAt(at, 'boot', { volume: 0.32 + 0.43 * pace, rate: 1.1, echo: 0.55 })
+  }
+
+  /** A body thrown against a shut door, and sometimes the voice behind it. */
+  function doorBlow(event: Event) {
+    const { at, inward, force, voice } = (event as CustomEvent<DoorBlow>).detail
+    playAt(v.fromArray(at), 'door', { volume: 0.7 + 1.1 * force, rate: 1.08 - 0.16 * force, echo: 1 })
+    if (voice) playAt(v.fromArray(at).addScaledVector(w.fromArray(inward), -0.5), 'zattack', { volume: 1.5, rate: 0.82, echo: 0.8, delay: 0.12 }, 'effects', true)
   }
 
   /** Cold air moving through the wing, under everything else. */
@@ -295,6 +308,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const material of Object.keys(STRIKES) as (keyof typeof STRIKES)[]) {
         define(material, 3, (sr, seed) => strikeSound(sr, seed, material))
       }
+      define('door', 4, doorThud)
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
@@ -318,6 +332,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         void ctx?.suspend().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
+      window.addEventListener('bodycam:door-blow', doorBlow, { signal })
       stride = state.player.stride
       yaw = state.player.yaw
     },
