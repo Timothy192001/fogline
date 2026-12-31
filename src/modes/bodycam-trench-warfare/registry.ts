@@ -5,6 +5,7 @@
 // The state is a superset of the Bodycam Trial's (player, camera, weapon,
 // lights, dark), so the trial's own chest camera, bodycam grade and body
 // flashlight modules plug into this mode unchanged (see modules/camera.ts).
+import type { Assault } from './assault.ts'
 import { createRegistry } from './lifecycle.ts'
 import type * as THREE from 'three'
 import type { Settings } from '../../engine/settings.ts'
@@ -19,6 +20,7 @@ export interface TrenchCtx {
 }
 
 export interface TrenchState {
+  assault: Assault
   /** Seconds of simulation time. Metres and radians throughout. */
   time: number
   /** Feet in world space. Y up, forward -Z at yaw 0, positive yaw turns left. */

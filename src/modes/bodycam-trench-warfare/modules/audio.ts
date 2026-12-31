@@ -8,12 +8,13 @@ import { Audio } from '../../../engine/audio.ts'
 import { LOOPS, RECORDED, SFX } from '../../../engine/sfx.ts'
 import type { TrenchAPI, TrenchContext, TrenchState } from '../registry.ts'
 import { WEAPON } from '../../../shared/arsenal/handling.ts'
+import { localX, type Action } from '../assault.ts'
 import { DUCKBOARDS, inside } from '../layout.ts'
 import { ACTION_EVENT, IMPACT_EVENT } from './rifle.ts'
 import { SHELLFIRE_EVENT, type Shellfire } from './trench.ts'
 
 const SOUNDS = ['rifle', 'rifle_far', 'mg_far', 'boom', 'bolt_up', 'bolt_back', 'bolt_fwd', 'bolt_down', 'clip', 'dry',
-  'shell', 'step', 'step_wood', 'thud', 'thud_wood', 'wind'] as const
+  'whistle', 'ricochet', 'flesh', 'wire', 'shell', 'step', 'step_wood', 'thud', 'thud_wood', 'wind'] as const
 
 /** A footfall every half stride (the chest camera's stride). */
 const FOOTFALL = WEAPON.strideLength / 2
@@ -35,7 +36,7 @@ function createSound(ctx: TrenchContext) {
   // Down in the trench: the player's own shots get the tight slap of the walls.
   audio.enclosed = 0.85
   // Out in the field, the parapet is between the wearer and almost everything.
-  audio.occlusion = at => (at.y < 2.4 && Math.abs(at.x) > 4 ? 0.7 : 0)
+  audio.occlusion = at => (at.y < 2.4 && Math.abs(at.x - ctx.state.player.position.x) > 4 ? 0.7 : 0)
 
   const timers = new Set<ReturnType<typeof setTimeout>>()
   const later = (seconds: number, run: () => void) => {
@@ -66,12 +67,36 @@ function createSound(ctx: TrenchContext) {
   let wind: { stop(): void } | null = null
   let lastStride = 0
   let nextFar = 4
+  let pending = false
+  let wire = 0
+  const signal = (e: Event) => {
+    const { kind, at: p, shooter, hit } = (e as CustomEvent<Action>).detail
+    at.copy(shooter ?? p)
+    at.y += 1.3
+    if (kind === 'whistle') pending = true
+    if (kind === 'shot') {
+      audio.play('rifle', { at, volume: 0.76, ref: 5, rate: 0.91 + Math.random() * 0.15 })
+      if (!hit && shooter?.enemy && p === ctx.state.player.position) audio.play('ricochet', { volume: 0.38 })
+    }
+    if (kind === 'shell') audio.play('boom', { at, volume: 1, ref: 8 })
+    if (kind === 'hurt') audio.play('flesh', { volume: 0.85 })
+    if (kind === 'land') audio.play('thud_wood', { volume: 0.86 })
+  }
+  addEventListener('trench:action', signal)
   return {
     shot() {
       audio.play('rifle', { volume: 1, reverb: 0.55 })
     },
     update(dt: number, s: TrenchState) {
       audio.setListener(ctx.camera)
+      audio.enclosed = Math.max(0, 0.85 - s.player.position.y * 0.5)
+      if (pending && audio.ctx?.state === 'running' && audio.play('whistle', { volume: 0.7 })) pending = false
+      wire -= dt
+      const p = s.player.position
+      if (wire <= 0 && s.player.speed > 0.25 && s.assault.field.slow(p.x, p.z) < 1) {
+        audio.play('wire', { volume: 0.5 })
+        wire = 0.65
+      }
       wind ??= audio.play('wind', { loop: true, group: 'ambience', volume: 0.3 })
       for (const beat of s.rifle.events) {
         const b = BEAT_SOUND[beat]
@@ -82,7 +107,7 @@ function createSound(ctx: TrenchContext) {
       lastStride = s.player.stride
       if (step !== was && s.player.speed > 0.3) {
         const { x, z } = s.player.position
-        const boards = DUCKBOARDS.some(r => inside(r, x, z))
+        const boards = DUCKBOARDS.some(r => inside(r, localX(x), z))
         audio.play(boards ? 'step_wood' : 'step', { volume: Math.min(1, 0.3 + s.player.speed * 0.22), rate: boards ? 1 : 0.9 })
       }
       // The line is never quiet for long: a rifle somewhere down the trench, a gun far off.
@@ -96,6 +121,7 @@ function createSound(ctx: TrenchContext) {
       }
     },
     dispose() {
+      removeEventListener('trench:action', signal)
       removeEventListener(SHELLFIRE_EVENT, onShellfire)
       removeEventListener(IMPACT_EVENT, onImpact)
       removeEventListener(ACTION_EVENT, onAction)

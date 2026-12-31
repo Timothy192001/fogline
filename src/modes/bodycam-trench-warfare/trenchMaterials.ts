@@ -58,15 +58,15 @@ export function createTrenchMaterials(quality: string): TrenchMaterials {
 
   // Mud: the colour maps are daylight photos, so they are pulled darker and
   // wetter here; the bodycam grade lifts what the lamp hits.
-  const mud = dress(std({ color: 0x7c6d5c, roughness: 0.9 }), 'hd_fmud', [1, 1], { orm: true, normal: 1.2 })
-  const wetMud = dress(std({ color: 0x5f5244, roughness: 0.55 }), 'hd_fmud', [1, 1], { orm: true, normal: 1.4 })
-  const bank = dress(std({ color: 0x6d5f50, roughness: 0.95 }), 'hd_fmud', [1, 1], { orm: true, normal: 1.6 })
-  const planks = dress(std({ color: 0x9a8a78, roughness: 0.85 }), 'hd_rev', [1, 1], { orm: true })
-  const duckboard = dress(std({ color: 0x8a7b6a, roughness: 0.7 }), 'ph_planks', [1, 1])
-  const post = dress(std({ color: 0x4f3e2d, roughness: 0.92 }), 'ph_bark', [1, 2])
-  const sack = dress(std({ color: 0x6f6553, roughness: 0.97 }), 'hd_sack', [1, 1], { orm: true, normal: 1.3 })
+  const mud = dress(std({ color: 0xd5c6b4, roughness: 0.9 }), 'hd_fmud', [1, 1], { orm: true, normal: 1.2 })
+  const wetMud = dress(std({ color: 0xa59885, roughness: 0.55 }), 'hd_fmud', [1, 1], { orm: true, normal: 1.4 })
+  const bank = dress(std({ color: 0xc6b396, roughness: 0.95 }), 'hd_fmud', [1, 1], { orm: true, normal: 1.6 })
+  const planks = dress(std({ color: 0xdbd2be, roughness: 0.85 }), 'hd_rev', [1, 1], { orm: true })
+  const duckboard = dress(std({ color: 0xbdb19e, roughness: 0.7 }), 'ph_planks', [1, 1])
+  const post = dress(std({ color: 0xb2a495, roughness: 0.92 }), 'ph_bark', [1, 2])
+  const sack = dress(std({ color: 0xc6bba0, roughness: 0.97 }), 'hd_sack', [1, 1], { orm: true, normal: 1.3 })
   const iron = dress(std({ color: 0x5a5048, roughness: 0.72, metalness: 0.35 }), 'ph_rust', [2, 1], { flat: true })
-  const crate = dress(std({ color: 0x7a6650, roughness: 0.8 }), 'ph_planks', [0.5, 0.5])
+  const crate = dress(std({ color: 0xcaba9e, roughness: 0.8 }), 'ph_planks', [0.5, 0.5])
   const puddle = std({
     color: 0x0f0d0a, roughness: 0.06, metalness: 0, transparent: true, depthWrite: false,
     alphaMap: puddleMask(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,

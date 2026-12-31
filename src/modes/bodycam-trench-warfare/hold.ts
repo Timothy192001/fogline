@@ -15,12 +15,12 @@ import {
 export const STANCE = {
   /** Patrol carry at the hip: butt tucked under the right forearm, muzzle a
    * touch low and canted in, the fore-end and left hand in the lower middle. */
-  carry: pose(0.17, -0.3, -0.21, -0.05, 0.2, 0.14),
+  carry: pose(0.16, -0.273, -0.24, -0.038, 0.19, 0.14),
   /** Pointed: drawn up tight and nearly level, so the barrel runs in toward
    * the middle of the picture. Still under the lens, still no sights. */
   point: pose(0.13, -0.245, -0.22, 0.015, 0.09, 0.06),
   /** Running: muzzle dropped across the body. */
-  run: pose(0.19, -0.36, -0.18, -0.42, 0.5, 0.35),
+  run: pose(0.19, -0.313, -0.23, -0.145, 0.39, 0.28),
   /** Turned up and inward so the boltway and the charger guides face the lens. */
   reload: pose(0.07, -0.26, -0.24, 0.24, -0.05, -0.55),
 } as const
