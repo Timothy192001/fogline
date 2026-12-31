@@ -1,4 +1,4 @@
-// The trench segment: a WW1 fire trench at night, two bays and a traverse
+// The trench segment: a WW1 fire trench under low cloud, two bays and a traverse
 // (layout.ts), cut into wet ground, revetted with planks, posts and iron,
 // sandbagged along the parapet, with duckboards over the mud, standing water,
 // two hurricane lamps and distant shellfire on the horizon. Replaces the
@@ -210,6 +210,9 @@ function buildTrench(ctx: TrenchContext) {
     add(g, M.puddle, false, 'Standing water').renderOrder = 1
   }
 
+  // Vary moisture without changing the layout seed or adding draw calls.
+  const weather = random(715)
+  const tint = new THREE.Color()
   // ---- duckboards: slats across two runners, a few missing or sunk
   {
     const slat = new THREE.BoxGeometry(1, 0.028, 0.085)
@@ -240,7 +243,10 @@ function buildTrench(ctx: TrenchContext) {
     }
     for (const [g, list, name] of [[slat, slats, 'Duckboard slats'], [runner, runners, 'Duckboard runners']] as const) {
       const mesh = new THREE.InstancedMesh(keep(g), M.duckboard, list.length)
-      list.forEach((m, i) => mesh.setMatrixAt(i, m))
+      list.forEach((m, i) => {
+        mesh.setMatrixAt(i, m)
+        mesh.setColorAt(i, tint.setScalar(0.56 + 0.44 * weather()))
+      })
       mesh.castShadow = mesh.receiveShadow = true
       mesh.name = name
       root.add(mesh)
@@ -298,6 +304,7 @@ function buildTrench(ctx: TrenchContext) {
       o.scale.setScalar(b.scale)
       o.updateMatrix()
       mesh.setMatrixAt(i, o.matrix)
+      mesh.setColorAt(i, tint.setScalar(0.65 + 0.35 * weather()))
     })
     mesh.castShadow = mesh.receiveShadow = true
     mesh.name = 'Sandbags'
@@ -308,6 +315,9 @@ function buildTrench(ctx: TrenchContext) {
   for (const s of STEPS) {
     const h = TRENCH.stepHeight
     const top = new THREE.PlaneGeometry(s.x1 - s.x0 + 0.05, s.z1 - s.z0).rotateX(-Math.PI / 2)
+    // Preserve wood grain scale down the long firing step.
+    const uv = top.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * (s.z1 - s.z0) / MUD_TILE, uv.getX(i) * 0.4)
     top.translate((s.x0 + s.x1) / 2 - 0.025, h, (s.z0 + s.z1) / 2)
     add(top, M.duckboard, false, 'Fire step')
     const front = new THREE.PlaneGeometry(s.z1 - s.z0, h - TRENCH.mud).rotateY(Math.PI / 2)
@@ -435,7 +445,7 @@ function buildTrench(ctx: TrenchContext) {
   lamp(2.72, 1.55, -11.6, 1.3, 2.1)
   lamp(0.8, 1.6, -21.3, 1.1, 4.4)
 
-  // ---- night sky: low overcast, a dull glow of fires along the horizon
+  // ---- overcast daylight with a brighter band below the cloud deck
   const flash = { value: 0 }, flashDir = { value: new THREE.Vector3(-1, 0.05, -0.3).normalize() }
   const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(90, 32, 16)), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
@@ -462,10 +472,10 @@ function buildTrench(ctx: TrenchContext) {
         float h = max(dir.y, 0.0);
         vec2 p = dir.xz / (0.25 + h) * 1.6;
         float cloud = noise(p) * 0.6 + noise(p * 2.3 + 4.0) * 0.3 + noise(p * 5.1) * 0.1;
-        vec3 zenith = vec3(0.010, 0.011, 0.014);
-        vec3 horizon = vec3(0.052, 0.042, 0.034);
+        vec3 zenith = vec3(0.46, 0.53, 0.61);
+        vec3 horizon = vec3(0.93, 0.96, 0.97);
         vec3 c = mix(horizon, zenith, smoothstep(0.0, 0.5, h));
-        c *= 0.75 + 0.5 * cloud;
+        c *= 0.58 + 0.84 * cloud;
         // Shellfire behind the clouds: a wide warm glow toward its bearing.
         float toward = pow(max(dot(normalize(vec3(dir.x, 0.0, dir.z)), normalize(vec3(flashDir.x, 0.0, flashDir.z))), 0.0), 6.0);
         c += vec3(0.55, 0.36, 0.2) * flash * toward * (1.0 - smoothstep(0.0, 0.45, h)) * (0.6 + 0.6 * cloud);
@@ -473,22 +483,36 @@ function buildTrench(ctx: TrenchContext) {
         #include <colorspace_fragment>
       }`,
   }))
-  sky.name = 'Night sky'
+  sky.name = 'Overcast sky'
   sky.renderOrder = -10
   sky.frustumCulled = false
   root.add(sky)
 
-  // A whisper of moonlight through the overcast, and the shellfire's spill.
-  const moon = new THREE.DirectionalLight(0x8a96b0, 0.06)
-  moon.position.set(-8, 20, -6)
+  // Broad sky fill and warmer reflected earth keep both sides of a bay
+  // readable. The break in the cloud casts across the lip and the posts.
+  const skyLight = new THREE.HemisphereLight(0xe1edff, 0xb2a594, 5.2)
+  const daylight = new THREE.DirectionalLight(0xfff9ef, 3.15)
+  daylight.position.set(-6, 20, -23)
+  daylight.target.position.set(1, 0, -10)
+  if (!lite) {
+    daylight.castShadow = true
+    daylight.shadow.mapSize.setScalar(settings.quality === 'high' ? 2048 : 1024)
+    Object.assign(daylight.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 50 })
+    daylight.shadow.camera.updateProjectionMatrix()
+    daylight.shadow.normalBias = 0.018
+    daylight.shadow.bias = -0.00025
+    // The trench geometry is fixed. The body lamp and flash remain dynamic.
+    daylight.shadow.autoUpdate = false
+    daylight.shadow.needsUpdate = true
+  }
   const glow = new THREE.DirectionalLight(0xffb070, 0)
-  root.add(moon, glow)
-  ctx.state.lights.push(moon, glow)
+  root.add(skyLight, daylight, daylight.target, glow)
+  ctx.state.lights.push(skyLight, daylight, glow)
 
   const previousFog = scene.fog
   const previousBackground = scene.background
-  scene.fog = new THREE.FogExp2(0x0c0c0d, lite ? 0.06 : 0.05)
-  scene.background = new THREE.Color(0x020203)
+  scene.fog = new THREE.FogExp2(0xb8c4cc, 0.019)
+  scene.background = new THREE.Color(0xcbd4da)
   scene.add(root)
 
   let nextShell = 3 + rand() * 5, shellAge = Infinity, shellStrength = 0
@@ -530,7 +554,7 @@ function buildTrench(ctx: TrenchContext) {
       scene.remove(root)
       scene.fog = previousFog
       scene.background = previousBackground
-      for (const light of [...lamps.map(l => l.light), moon, glow]) {
+      for (const light of [...lamps.map(l => l.light), skyLight, daylight, glow]) {
         const i = ctx.state.lights.indexOf(light)
         if (i >= 0) ctx.state.lights.splice(i, 1)
         light.dispose()
