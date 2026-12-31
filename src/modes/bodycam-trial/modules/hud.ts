@@ -1,6 +1,6 @@
 import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { fitFov } from '../../../engine/orient.ts'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
+import { includeBoot, makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
 
 // Narrow structural subset of the trial registry. The host never constructs
 // Fogline's combat HUD. This module owns just two non-interactive elements.
@@ -67,10 +67,12 @@ function createTracker(host: HudHost) {
   function measure(root: Object3D, view: View) {
     // Explicit anchors take precedence over the standard character rig.
     const supplied = root.userData.bodycamZombie
-    const rig = supplied?.head && supplied.chest ? supplied : lookupRig(root)
+    const custom = supplied?.head && supplied.chest ? supplied : null
+    const standard = custom ? null : lookupRig(root)
+    const rig = custom ?? standard
     let scale = size.setFromMatrixScale(root.matrixWorld).y
     if (rig) {
-      if (rig === supplied) {
+      if (custom) {
         head.set(0, 0.11, 0.02).applyMatrix4(rig.head.matrixWorld)
         chest.set(0, 0.1, 0).applyMatrix4(rig.chest.matrixWorld)
       } else {
@@ -96,7 +98,8 @@ function createTracker(host: HudHost) {
       feet.applyMatrix4(inverse), scale)
     if (!result) return null
     return {
-      root, box: result.box, rank: priority(result.depth, result.offset, locked === root),
+      root, boots: standard?.boots, scale,
+      box: result.box, rank: priority(result.depth, result.offset, locked === root),
       head: result.seeHead ? head.clone() : null, chest: result.seeChest ? chest.clone() : null,
     }
   }
@@ -136,7 +139,15 @@ function createTracker(host: HudHost) {
       if (!sight.clear) continue
       box = trackBox(locked === target.root ? box : null, target.box, dt)
       locked = target.root
-      return box
+      if (!target.boots?.length) return box
+      // Fit the current stride after smoothing. A leading foot should neither
+      // lag behind the pose nor steer the next frame's torso tracking.
+      const display = { ...box }
+      for (const { joint, drop } of target.boots) {
+        feet.setFromMatrixPosition(joint.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+        includeBoot(view, display, feet, target.scale, drop)
+      }
+      return display
     }
     locked = box = null
     return null
