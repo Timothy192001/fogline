@@ -33,6 +33,54 @@ function contact(z: number) { return { alive: true, root: { visible: true, posit
   assert.equal(mate.target, null)
 }
 
+// A wall strike redirects the light, without inventing a contact or changing
+// formation. A second shot replaces the point and gets its own hold time.
+for (const hz of [15, 60, 120]) {
+  const p = atRest(), mate = new Partner(p)
+  const { x, z } = mate
+  for (const [second, side] of [1, -1].entries()) {
+    const point = { x: side * 2, y: 1.1, z: -4 }
+    mate.watchImpact(point, second)
+    for (let i = 1; i <= hz; i++) {
+      const previous = mate.aim
+      mate.update(1 / hz, p, [], second + i / hz, false)
+      assert.ok(Math.abs(mate.aim - previous) <= 6.201 / hz)
+      assert.equal(mate.target, null)
+      assert.equal(mate.patrol.line, undefined)
+      assert.equal(mate.x, x)
+      assert.equal(mate.z, z)
+    }
+    assert.equal(mate.watch?.y, point.y)
+    assert.ok(Math.cos(mate.aim - Math.atan2(point.x - x, point.z - z)) > 0.999)
+  }
+  for (let i = 1; i <= hz; i++) mate.update(1 / hz, p, [], 2 + i / hz, false)
+  assert.equal(mate.watch, undefined)
+  assert.ok(Math.cos(mate.aim - mate.patrol.look) > 0.999)
+}
+
+// A threat cancels the cue even if it disappears immediately. Ignore shots
+// during engagement and points out of reach or behind the patrol.
+{
+  const p = { ...atRest(), down: false }, mate = new Partner(p)
+  const wall = { x: 2, y: 1.2, z: -5 }, walker = contact(-4)
+  mate.watchImpact(wall, 0)
+  mate.update(0.03, p, [walker], 0.1)
+  assert.equal(mate.target, walker)
+  assert.equal(mate.watch, undefined)
+  mate.watchImpact(wall, 0.2)
+  mate.update(0.03, p, [], 0.3)
+  assert.equal(mate.watch, undefined)
+  for (const z of [-18, 1, mate.z]) {
+    mate.watchImpact({ ...wall, x: mate.x, z }, 0.4)
+    mate.update(0.03, p, [], 0.5)
+    assert.equal(mate.watch, undefined)
+  }
+  mate.watchImpact(wall, 0.6)
+  p.down = true
+  mate.update(0.03, p, [], 0.7)
+  assert.equal(mate.watch, undefined)
+}
+
 // No advance warning for a distant spawn. A close contact earns one call,
 // even if the nearest threat changes several times in the next second.
 {
@@ -195,6 +243,8 @@ for (const hz of [15, 60, 120]) {
   const mate = new Partner(p)
   mate.update(0.03, p, [], 8)
   assert.equal(mate.patrol.line?.kind, 'corner')
+  mate.watchImpact({ x: 2, y: 1, z: mate.z - 4 }, 8)
+  assert.equal(mate.watch, undefined)
   const rear = contact(p.position.z + 2)
   assert.equal(mate.update(0.03, p, [rear], 8.1), true)
   assert.equal(mate.patrol.mode, 'engage')

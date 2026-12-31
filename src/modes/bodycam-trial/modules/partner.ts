@@ -5,7 +5,7 @@ import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
-import { Partner } from '../partner.ts'
+import { Partner, TORCH_RANGE } from '../partner.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
 import { TorchWrist } from '../partnerTorch.ts'
@@ -52,7 +52,7 @@ function join(api: BodycamAPI, c: Character) {
   torch.add(casing, lens)
   // Narrower and slightly warmer than the player's blue-white chest light.
   // Avoid another full-scene shadow pass on auto and low quality.
-  const beam = new THREE.SpotLight(0xfff0d4, 42, 11, 0.31, 0.84, 1.5)
+  const beam = new THREE.SpotLight(0xfff0d4, 42, TORCH_RANGE, 0.31, 0.84, 1.5)
   beam.name = 'Partner flashlight'
   beam.castShadow = settings.quality === 'high' || settings.quality === 'medium'
   beam.shadow.mapSize.setScalar(256)
@@ -69,6 +69,11 @@ function join(api: BodycamAPI, c: Character) {
   let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
   state.lights.push(beam)
+
+  function onImpact(event: Event) {
+    mind.watchImpact((event as CustomEvent<THREE.Vector3>).detail, state.time)
+  }
+  api.canvas.addEventListener('bodycam:impact', onImpact)
 
   return {
     update(dt: number) {
@@ -118,6 +123,9 @@ function join(api: BodycamAPI, c: Character) {
         if (chest) chest.getWorldPosition(aim)
         else aim.copy(target.position).addScaledVector(up, 1.16)
         aim.sub(torch.position)
+      } else if (mind.watch) {
+        const { x, y, z } = mind.watch
+        aim.set(x, y, z).sub(torch.position)
       } else {
         aim.copy(forward).addScaledVector(up, Math.tan(pitch))
       }
@@ -129,6 +137,7 @@ function join(api: BodycamAPI, c: Character) {
       poseHands(body, dt, c.root.position.distanceTo(state.player.position), 'loose', 'grip')
     },
     dispose() {
+      api.canvas.removeEventListener('bodycam:impact', onImpact)
       body.mixer.stopAllAction()
       release(c)
       torch.removeFromParent()
