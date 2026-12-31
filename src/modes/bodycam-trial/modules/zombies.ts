@@ -11,6 +11,7 @@ import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
+import { flinchPose } from '../flinch.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -64,9 +65,7 @@ class Actor {
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
   private readonly charge: Charge
-  private flinch = 0
-  private readonly recoil = new THREE.Vector3()
-  private spun = 0
+  private readonly flinches: { age: number; recoil: THREE.Vector3; spun: number }[] = []
   /** How far it is into a grab, 0 to 1. */
   private grab = 0
   private twitch = 0
@@ -103,7 +102,8 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
-    this.flinch = this.grab = 0
+    this.flinches.length = 0
+    this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
   }
@@ -135,11 +135,10 @@ class Actor {
       this.ragdoll.start(v.set(dx * force, 0.25, dz * force))
       return
     }
-    this.flinch = 1
-    this.recoil.set(dz, 0, -dx)
     // A hit off the centre line turns the shoulders with it.
     const { x, z } = this.mind
-    this.spun = THREE.MathUtils.clamp(((at.x - x) * dz - (at.z - z) * dx) * 9, -1, 1)
+    const spun = THREE.MathUtils.clamp(((at.x - x) * dz - (at.z - z) * dx) * 9, -1, 1)
+    this.flinches.push({ age: 0, recoil: new THREE.Vector3(dz, 0, -dx), spun })
   }
 
   private animate(dt: number) {
@@ -187,13 +186,20 @@ class Actor {
 
     this.grapple(dt)
 
-    if (this.flinch > 0) {
-      const jolt = this.flinch ** 2
-      body.twist('spine_01', this.recoil, 0.3 * jolt)
-      body.twist('spine_03', this.recoil, 0.4 * jolt)
-      body.twist('spine_02', v.set(0, 1, 0), 0.65 * jolt * this.spun)
-      body.twist('neck_01', this.recoil, -0.5 * jolt) // the head is left behind
-      this.flinch = Math.max(0, this.flinch - dt * 3.2)
+    // A follow-up shot can arrive 150 ms into the first recovery. Keep
+    // that motion on its original axis while the second hit builds.
+    for (let i = this.flinches.length - 1; i >= 0; i--) {
+      const hit = this.flinches[i]
+      hit.age += dt
+      const pose = flinchPose(hit.age)
+      if (!pose) {
+        this.flinches.splice(i, 1)
+        continue
+      }
+      body.twist('spine_01', hit.recoil, pose.lower)
+      body.twist('spine_02', up, pose.twist * hit.spun)
+      body.twist('spine_03', hit.recoil, pose.upper)
+      body.twist('neck_01', hit.recoil, pose.neck)
     }
   }
 
