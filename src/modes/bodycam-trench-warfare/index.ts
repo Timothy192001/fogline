@@ -6,6 +6,8 @@
 // see and hear is a module in ./modules/, found by registry.ts:
 //
 //   trench.ts      the trench segment, lamps, overcast sky, distant shellfire
+//   advance.ts     whistle, crossing, capture and regrouping
+//   infantry.ts    squad orders, opposition and combat
 //   camera.ts      the trial's chest camera: lens, bob, lean, recoil snap
 //   flashlight.ts  the trial's body lamp with its dusty beam and muzzle light
 //   rifle.ts       the period rifle in knitted gloves: hold, bolt, chargers
@@ -21,6 +23,7 @@ import { createRegistry } from './lifecycle.ts'
 import { blockout } from './blockout.ts'
 import { bindAim } from './aim.ts'
 import { RifleAction, type Pull } from './rifleAction.ts'
+import { Assault, READY_YAW } from './assault.ts'
 import { START, TRENCH, move } from './layout.ts'
 
 export type { TrenchCtx } from './registry.ts'
@@ -60,12 +63,13 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
   const rifle = new RifleAction()
   const player = {
     position: new THREE.Vector3(START.x, TRENCH.floor, START.z), velocity: new THREE.Vector3(),
-    yaw: START.yaw, pitch: -0.04, speed: 0, stride: 0, height: TRENCH.chest, down: false,
+    yaw: READY_YAW, pitch: -0.04, speed: 0, stride: 0, height: TRENCH.chest, down: false,
     aiming: false, sprinting: false,
   }
   const weapon = { ammo: rifle.ammo, capacity: rifle.capacity, shots: 0, cooldown: 0, reloadTime: 0, reloadRemaining: 0 }
   const state: TrenchState = {
-    time: 0, player, camera, weapon,
+    assault: new Assault(Math.random, settings.quality === 'low' ||
+      (settings.quality === 'auto' && matchMedia('(pointer: coarse)').matches)), time: 0, player, camera, weapon,
     rifle: { phase: rifle.phase, chambered: rifle.chambered, sinceShot: rifle.sinceShot, frame: rifle.frame(), events: [] },
     zombies: [], lights: [], dark: false,
   }
@@ -140,6 +144,15 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
       player.velocity.z *= k
       p.x = fromX + (p.x - fromX) * k
       p.z = fromZ + (p.z - fromZ) * k
+    }
+    if (state.infantry && modules.replaces('trench')) {
+      const dx = p.x - fromX, dz = p.z - fromZ
+      p.x = fromX
+      p.z = fromZ
+      state.assault.walk(p, dx, dz, dt)
+      if (p.x === fromX) player.velocity.x = 0
+      if (p.z === fromZ) player.velocity.z = 0
+      return
     }
     // The trench walls and fire steps: slide along, never through.
     const to = move(fromX, fromZ, p.x, p.z)

@@ -8,9 +8,10 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { fieldPose, placeField, type FieldProp } from '../../../engine/fieldkit.ts'
 import type { TrenchAPI, TrenchContext } from '../registry.ts'
 import {
-  DUCKBOARDS, MOUTH, STEPS, TRENCH, WALLS, groundCells, wallFace, type Rect, type Wall,
+  DUCKBOARDS, STEPS, TRENCH, WALLS, groundCells, wallFace, type Rect, type Wall,
 } from '../layout.ts'
-import { fieldHeight, wireGap } from '../battlefield.ts'
+import { APRON, PITCH } from '../assault.ts'
+import { sectors, timber } from '../field.ts'
 import { createTrenchMaterials, type TrenchMaterials } from '../trenchMaterials.ts'
 
 /** Distant guns: a flash on the horizon, then (audio) a rumble after the sound's travel time. */
@@ -165,14 +166,16 @@ function bagCourses(i: number, from: number, courses: number, setback: number, o
 
 // ------------------------------------------------------------------ the world
 
-interface Lamp { light: THREE.PointLight; glass: THREE.Mesh; base: number; phase: number }
+interface Lamp { group: THREE.Group; x: number; light: THREE.PointLight; glass: THREE.Mesh; base: number; phase: number }
 
 function buildTrench(ctx: TrenchContext) {
   const { scene, settings } = ctx
   const lite = settings.quality === 'low'
   const M: TrenchMaterials = createTrenchMaterials(settings.quality)
   const root = new THREE.Group()
-  root.name = 'Trench segment'
+  const world = new THREE.Group()
+  world.name = 'Trench segment'
+  root.name = 'Fire trench'
   const geometries: THREE.BufferGeometry[] = []
   const rand = random(1917)
   const weather = random(1918) // Keep patina independent of placement and shell timing.
@@ -374,35 +377,17 @@ function buildTrench(ctx: TrenchContext) {
     }
   }
 
-  // ---- the ground above, out to the horizon
+  // ---- the level apron, flush with the adjoining field strips
   {
-    // Keep the close grid inside the fight. The outer strips need only a
-    // handful of rows, with matching vertices where they join the field.
-    const edge = MOUTH[0].x0
-    const cells: Rect[] = []
-    for (const r of groundCells()) {
-      if (r.x1 > edge) { cells.push(r); continue }
-      const xs = [r.x0, -28, r.x1]
-      const zs = [r.z0, ...[-27, 7].filter(z => z > r.z0 && z < r.z1), r.z1]
-      for (let i = 1; i < xs.length; i++) {
-        for (let j = 1; j < zs.length; j++) {
-          cells.push({ x0: xs[i - 1], x1: xs[i], z0: zs[j - 1], z1: zs[j] })
-        }
-      }
-    }
-    const list = cells.map(r => {
+    const list = groundCells(62).map(r => ({
+      ...r, x0: Math.max(-APRON, r.x0), x1: Math.min(APRON, r.x1),
+    })).map(r => {
       const w = r.x1 - r.x0, d = r.z1 - r.z0
-      const field = r.x1 <= edge
-      const spacing = lite ? 0.35 : 0.24
-      const g = new THREE.PlaneGeometry(w, d,
-        field && r.x0 >= -28 ? Math.ceil(w / spacing) : Math.min(24, Math.ceil(w / 2)),
-        field && r.z0 >= -27 && r.z1 <= 7 ? Math.ceil(d / spacing) : Math.min(24, Math.ceil(d / 2))).rotateX(-Math.PI / 2)
+      const g = new THREE.PlaneGeometry(w, d, Math.min(24, Math.ceil(w / 2)), Math.min(24, Math.ceil(d / 2))).rotateX(-Math.PI / 2)
       const p = g.getAttribute('position'), uv = g.getAttribute('uv')
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i) + (r.x0 + r.x1) / 2, z = p.getZ(i) + (r.z0 + r.z1) / 2
-        // Shell-torn further out, level at the lip so the walls meet it.
-        const far = Math.min(1, Math.max(0, (Math.min(Math.abs(x + 0.2), Math.abs(x - 1.9)) - 2) / 6))
-        p.setXYZ(i, x, field ? fieldHeight(Math.min(x, edge), z) : TRENCH.ground + far * 0.35 * smoothNoise(x * 0.35, z * 0.3), z)
+        p.setXYZ(i, x, TRENCH.ground, z)
         uv.setXY(i, x / MUD_TILE, z / MUD_TILE)
       }
       return g
@@ -453,37 +438,17 @@ function buildTrench(ctx: TrenchContext) {
       curtain.translate(x - 0.03, 0.78, -18.9)
       add(curtain, M.blanket, true, 'Gas curtain')
     }
-
-    // Barbed wire on pickets out in front: silhouettes against the sky.
-    const pickets: THREE.BufferGeometry[] = []
-    const wire: number[] = []
-    for (let z = 5; z > -28; z -= 2.6) {
-      for (const x of [-4.2, -6.3]) {
-        const px = x + (rand() - 0.5) * 0.5, pz = z + (rand() - 0.5) * 0.6
-        if (wireGap(pz)) continue
-        const h = 0.9 + rand() * 0.4
-        pickets.push(new THREE.CylinderGeometry(0.02, 0.025, h, 5).rotateZ((rand() - 0.5) * 0.3).translate(px, TRENCH.ground + h / 2 - 0.05, pz))
-      }
-    }
-    for (const x of [-4.2, -6.3]) {
-      for (const level of [0.35, 0.7, 1.0]) {
-        let prev: [number, number, number] | null = null
-        for (let z = 5; z > -28; z -= 0.35) {
-          if (wireGap(z)) { prev = null; continue }
-          const sag = 0.08 * Math.sin(((z % 2.6) / 2.6) * Math.PI)
-          const p: [number, number, number] = [x + 0.12 * Math.sin(z * 2.1 + level * 5), TRENCH.ground + level - sag + (rand() - 0.5) * 0.04, z]
-          if (prev) wire.push(...prev, ...p)
-          prev = p
-        }
-      }
-    }
-    add(merged(pickets), M.post, false, 'Wire pickets')
-    const wg = keep(new THREE.BufferGeometry())
-    wg.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3))
-    const lines = new THREE.LineSegments(wg, M.wire)
-    lines.name = 'Barbed wire'
-    root.add(lines)
   }
+
+  keep(timber(root, M))
+  const ring = sectors(world, root, M, lite, rand)
+  ring.sync(ctx.state.assault)
+  // Behind the oldest line the apron continues under the haze.
+  const rear = new THREE.Mesh(keep(new THREE.PlaneGeometry(60, 130).rotateX(-Math.PI / 2)), M.mud)
+  rear.position.set(PITCH + APRON + 30, 2, -10)
+  const horizon = rear.clone()
+  horizon.position.x = -2 * PITCH + APRON - 30
+  world.add(rear, horizon)
 
   // The shattered tree line silhouettes the far trench. Keep the trunks
   // behind the rifles or outside the sector so they cannot interrupt a rush.
@@ -491,16 +456,16 @@ function buildTrench(ctx: TrenchContext) {
   const skyline: [FieldProp, THREE.Matrix4][] = []
   const grove = random(318)
   for (let i = 0; i < (lite ? 11 : 22); i++) {
-    const x = -26.2 - grove() * 6, z = grove() * 54 - 37
+    const x = -52 + grove() * 76, z = (i % 2 ? 7 : -27) + (i % 2 ? 1 : -1) * grove() * 16
     skyline.push([i % 3 === 0 ? 'snag_a' : i % 3 === 1 ? 'snag_b' : 'snag_c',
-      fieldPose(x, fieldHeight(x, z) - 0.3, z, grove() * 6, 0.56 + grove() * 0.61, grove() * 0.2 - 0.1)])
+      fieldPose(x, 1.7, z, grove() * 6, 0.56 + grove() * 0.61, grove() * 0.2 - 0.1)])
   }
   for (const [x, z] of [[-11, 6], [-18, 9], [-13, -28], [-9, -31]]) {
-    skyline.push(['snag_b', fieldPose(x, fieldHeight(x, z) - 0.32, z, grove() * 6, 0.83)])
+    skyline.push(['snag_b', fieldPose(x, 1.68, z, grove() * 6, 0.83)])
   }
-  if (!lite) skyline.push(['ruin_a', fieldPose(-34, 1.7, -7, -0.4, 0.9)])
+  if (!lite) skyline.push(['ruin_a', fieldPose(-38, 1.7, -30, -0.4, 0.9)])
   const backdrop = new THREE.Group()
-  root.add(backdrop)
+  world.add(backdrop)
   void placeField(backdrop, skyline, { tint: 0x766b60, alive: () => active })
 
   // ---- hurricane lamps hung on the revetment posts
@@ -518,8 +483,8 @@ function buildTrench(ctx: TrenchContext) {
     const light = new THREE.PointLight(0xff9a4a, intensity, 7.5, 2)
     light.position.set(0, 0, 0.02)
     group.add(light)
-    root.add(group)
-    lamps.push({ light, glass, base: intensity, phase })
+    world.add(group)
+    lamps.push({ group, x, light, glass, base: intensity, phase })
     ctx.state.lights.push(light)
   }
   lamp(0.8, 1.62, -4.4, 1.5, 0)
@@ -570,7 +535,7 @@ function buildTrench(ctx: TrenchContext) {
   sky.name = 'Overcast sky'
   sky.renderOrder = -10
   sky.frustumCulled = false
-  root.add(sky)
+  world.add(sky)
 
   // Broad cool fill from above, warm earth bounce underneath. Only the
   // brightest part of the cloud deck casts a shadow. The set is static,
@@ -588,23 +553,31 @@ function buildTrench(ctx: TrenchContext) {
   daylight.shadow.autoUpdate = false
   daylight.shadow.needsUpdate = true
   const glow = new THREE.DirectionalLight(0xffb070, 0)
-  root.add(fill, daylight, daylight.target, glow)
+  world.add(fill, daylight, daylight.target, glow)
   ctx.state.lights.push(fill, daylight, glow)
 
   const previousFog = scene.fog
   const previousBackground = scene.background
   scene.fog = new THREE.FogExp2(0xc5c9c9, 0.02)
   scene.background = new THREE.Color(0xdfe4e6)
-  scene.add(root)
+  scene.add(world)
 
   const reports = new Set<ReturnType<typeof setTimeout>>()
   let nextShell = 3 + rand() * 5, shellAge = Infinity, shellStrength = 0
   const shellDir = new THREE.Vector3()
   return {
     update(dt: number, time: number) {
+      ring.sync(ctx.state.assault)
+      const x = ctx.state.player.position.x < -PITCH / 2 ? -PITCH : 0
+      if (daylight.target.position.x !== x + 1) {
+        daylight.target.position.x = x + 1
+        daylight.position.x = x - 6
+        daylight.shadow.needsUpdate = true
+      }
       sky.position.copy(ctx.state.player.position)
       sky.material.uniforms.time.value = time
       for (const l of lamps) {
+        l.group.position.x = l.x + x
         // A wick in a draught: slow breathing plus a quick gutter now and then.
         const t = time + l.phase
         const flicker = 0.9 + 0.06 * Math.sin(t * 2.3) + 0.04 * Math.sin(t * 7.9 + Math.sin(t * 1.3) * 2) + 0.03 * Math.sin(t * 17.3)
@@ -654,7 +627,8 @@ function buildTrench(ctx: TrenchContext) {
       }
       for (const timer of reports) clearTimeout(timer)
       reports.clear()
-      scene.remove(root)
+      scene.remove(world)
+      ring.dispose()
       scene.fog = previousFog
       scene.background = previousBackground
       for (const light of [...lamps.map(l => l.light), fill, daylight, glow]) {
@@ -662,7 +636,7 @@ function buildTrench(ctx: TrenchContext) {
         if (i >= 0) ctx.state.lights.splice(i, 1)
         light.dispose()
       }
-      root.traverse(o => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose() })
+      world.traverse(o => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose() })
       ;(sky.material as THREE.Material).dispose()
       for (const g of geometries) g.dispose()
       M.dispose()

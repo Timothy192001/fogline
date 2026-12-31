@@ -4,7 +4,7 @@ import { buildGun } from '../../../game/guns.ts'
 import { stylePeople } from '../../../game/look-people.ts'
 import { haloTexture, smokeTexture } from '../../../shared/arsenal/sprites.ts'
 import { type Point } from '../battlefield.ts'
-import { Engagement, chest, type Man, type Action } from '../infantry.ts'
+import { chest, type Man, type Action } from '../infantry.ts'
 import { TRENCH } from '../layout.ts'
 import type { TrenchAPI, TrenchContext } from '../registry.ts'
 import { recruit, release, rigSoldier } from '../soldier.ts'
@@ -126,7 +126,8 @@ function deploy(ctx: TrenchContext) {
   const speech = voice(root)
   const shots = reports(root, lite, ctx.reducedMotion)
   const pending: Extract<Action, { type: 'shot' }>[] = []
-  const combat = new Engagement(lite, Math.random, event => {
+  const combat = state.assault.combat
+  combat.emit = event => {
     const { man } = event
     switch (event.type) {
       case 'call': speech.call(man, event.words); break
@@ -134,7 +135,7 @@ function deploy(ctx: TrenchContext) {
       case 'struck':
         dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: man.x, z: man.z, across: Math.sign(Math.sin(man.yaw)) } }))
     }
-  })
+  }
   // The game loads one mode per page. Remove its character hook on exit.
   stylePeople()
   void Promise.allSettled(combat.men.map(m => recruit(m, lite))).then(results => {
@@ -146,7 +147,7 @@ function deploy(ctx: TrenchContext) {
     }
     results.forEach((r, i) => {
       if (r.status !== 'fulfilled') return
-      const actor = rigSoldier(r.value, combat.men[i], gun, lite, settings.quality === 'high')
+      const actor = rigSoldier(r.value, combat.men[i], gun, lite, settings.quality === 'high', (x, z) => state.assault.ground(x, z))
       actors.push(actor)
       root.add(actor.group)
     })
@@ -186,8 +187,6 @@ function deploy(ctx: TrenchContext) {
     update(dt: number) {
       if (!state.infantry) return
       const { x, y, z } = player.position
-      player.height = combat.step(dt, { x, y, z, speed: player.speed, yaw: player.yaw })
-      player.down = combat.down > 0
       eye.set(x, y + player.height, z)
       root.visible = !state.dark
       for (const [i, actor] of actors.entries()) {
@@ -213,6 +212,7 @@ function deploy(ctx: TrenchContext) {
       shots.dispose()
       speech.dispose()
       root.removeFromParent()
+      combat.emit = () => {}
       delete state.infantry
       player.height = TRENCH.chest
       player.down = false

@@ -21,9 +21,9 @@ import { quality as toQuality, wearTile } from '../../../game/trenchArsenal/surf
 import { createEffects, rng } from '../../../shared/arsenal/index.ts'
 import { buildHand, buildSleeve, createKit, createLook, type Hand, type Kit, type Sleeve, type ViewmodelLook } from '../../bodycam-trial/weaponModel.ts'
 import type { TrenchAPI, TrenchContext, TrenchState } from '../registry.ts'
-import { firstHit } from '../infantry.ts'
 import { Hold, scatter, spread } from '../hold.ts'
-import { clearance, floorAt, inTrench, TRENCH } from '../layout.ts'
+import { localX } from '../assault.ts'
+import { clearance, inTrench, TRENCH } from '../layout.ts'
 
 export const IMPACT_EVENT = 'bodycam-trench:impact'
 export const ACTION_EVENT = 'bodycam-trench:action'
@@ -179,7 +179,7 @@ function createRifle(ctx: TrenchContext) {
   const shoulder = new ShoulderRecoil(31)
   const effects = createEffects({
     scene, camera, quality: q, reducedMotion: ctx.reducedMotion, seed: 43,
-    floorAt: (x, _y, z) => floorAt(x, z),
+    floorAt: (x, _y, z) => ctx.state.assault.ground(x, z),
     events: {
       flash(position, glow) {
         look.glow.value = glow * 2.2
@@ -212,7 +212,7 @@ function createRifle(ctx: TrenchContext) {
   let nextImpact = 0
 
   const hold = new Hold()
-  const muzzle = new THREE.Vector3(), forward = new THREE.Vector3(), eye = new THREE.Vector3()
+  const forward = new THREE.Vector3(), eye = new THREE.Vector3()
   const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4()
   const knob = new THREE.Vector3(), chargerAt = new THREE.Vector3()
   const place = new THREE.Object3D()
@@ -294,11 +294,13 @@ function createRifle(ctx: TrenchContext) {
     flash.fire(model.root, model.muzzle, profile!.flash?.size ?? 0.24)
     // A bolt action is shut when it fires: all the smoke leaves the muzzle.
     effects.fire({ matrix: model.root.matrixWorld, muzzle: model.muzzle, ejector: model.muzzle, size: 0 })
-    // Down the barrel, from the muzzle unless it is in the wall (then from the chest).
-    muzzle.copy(model.muzzle).applyMatrix4(model.root.matrixWorld)
+    // Trace from the chest to keep the muzzle from clipping through cover.
     forward.set(0, 0, -1).transformDirection(model.root.matrixWorld)
     camera.getWorldPosition(eye)
-    const from = inTrench(muzzle.x, muzzle.z) && muzzle.y < TRENCH.parapet ? muzzle : eye
+    // Zero the carry and pointed stances to the optical axis. Port and
+    // sprint still deflect the rifle, and the shared cone governs accuracy.
+    const from = eye
+    if (hold.port < 0.35 && hold.run < 0.5) camera.getWorldDirection(forward)
     const cone = spread(hold.aim, s.player.speed)
     const off = scatter(cone, random(), random())
     forward.applyAxisAngle(new THREE.Vector3(0, 1, 0), off.yaw)
@@ -309,16 +311,13 @@ function createRifle(ctx: TrenchContext) {
     const world = scene.getObjectByName('Trench segment') ?? scene.getObjectByName('Trench blockout')
     const hit = world && ray.intersectObject(world, true).find(h => {
       const mesh = h.object as THREE.Mesh
-      return mesh.isMesh && mesh.material instanceof THREE.MeshStandardMaterial
+      return mesh.isMesh && mesh.material instanceof THREE.MeshStandardMaterial && mesh.name !== 'Barbed wire'
     })
-    const section = s.infantry
-    if (section) {
-      const contact = firstHit(section.men, from, ray.ray.direction, hit?.distance ?? ray.far)
+    if (s.infantry) {
+      const contact = s.assault.shoot(from, ray.ray.direction, hit?.distance ?? ray.far)
       if (contact) {
         // Friendly bodies stop fire. Never throw dirt from a soldier or a wall behind him.
-        const { man, distance } = contact
-        const point = ray.ray.at(distance, new THREE.Vector3())
-        if (man.role !== 'squad') section.hurt(man, point.y < man.y + 0.78 - man.duck * 0.3 ? 60 : 110)
+        const point = ray.ray.at(contact.distance, new THREE.Vector3())
         dispatchEvent(new CustomEvent(IMPACT_EVENT, { detail: { x: point.x, y: point.y, z: point.z, kind: 'cloth' } }))
         return
       }
@@ -339,7 +338,9 @@ function createRifle(ctx: TrenchContext) {
     }
     camera.getWorldPosition(eye)
     const braced = (s.infantry?.lift ?? 0) > 0.82
-    const room = braced ? 2 : clearance(eye.x, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw))
+    const lx = localX(eye.x)
+    const room = !braced && eye.y < TRENCH.parapet && inTrench(lx, eye.z)
+      ? clearance(lx, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw)) : 1.5
     const p = hold.step(dt, {
       time: s.time, aiming: s.player.aiming || braced, speed: s.player.speed, stride: s.player.stride,
       yaw: s.player.yaw, pitch: s.player.pitch, clearance: room,

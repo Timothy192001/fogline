@@ -9,7 +9,7 @@ import { movesUrl } from '../../engine/wwmoves.ts'
 import { dress } from '../../game/gear.ts'
 import type { GunModel } from '../../game/guns.ts'
 import { rifleReady } from '../../game/poses.ts'
-import { fieldHeight } from './battlefield.ts'
+import { localX } from './assault.ts'
 import { chest, type Man } from './infantry.ts'
 
 export function release(c: Character) {
@@ -56,7 +56,7 @@ function grip(body: Body, side: 'r' | 'l', target: THREE.Vector3, right: THREE.V
   body.aim(lower, wrist, axis.multiplyScalar(d).sub(elbow))
 }
 
-export function rigSoldier(c: Character, man: Man, gun: GunModel, lite: boolean, physics: boolean) {
+export function rigSoldier(c: Character, man: Man, gun: GunModel, lite: boolean, physics: boolean, ground: (x: number, z: number) => number) {
   const ally = man.role === 'squad'
   const [helmet] = dress(c, { helmet: true })
   if (!ally) {
@@ -68,7 +68,7 @@ export function rigSoldier(c: Character, man: Man, gun: GunModel, lite: boolean,
     }
   }
   const body = new Body(c)
-  const rag = new Ragdoll(c, fieldHeight)
+  const rag = new Ragdoll(c, ground)
   const rifle = gun.root.clone()
   const group = new THREE.Group()
   group.name = (ally ? 'Section ' : 'Infantry ') + man.id
@@ -83,7 +83,8 @@ export function rigSoldier(c: Character, man: Man, gun: GunModel, lite: boolean,
     const dist = Math.hypot(m.x - eye.x, m.z - eye.z)
     const fallen = m.stage === 'fallen'
     // Down on the boards, the earthen wall hides the entire opposing line.
-    group.visible = !(eye.y < 1.98 && m.x < -3.2) && !(fallen && m.age > 12)
+    group.visible = m.stage !== 'reserve' && !(eye.y < 1.98 && Math.abs(m.x - eye.x + localX(eye.x)) > 3.2)
+      && !(fallen && m.age > 12)
     if (!group.visible && !fallen && !dead) return false
     elapsed += dt
     if (fallen !== dead) {
@@ -97,7 +98,7 @@ export function rigSoldier(c: Character, man: Man, gun: GunModel, lite: boolean,
     dt = Math.min(elapsed, 0.15)
     elapsed = 0
     setDetail(c, far ? 'far' : dist < (lite ? 3 : 6) ? 'high' : 'low')
-    const running = m.stage === 'rush'
+    const running = m.stage === 'rush' || m.stage === 'cross' || m.stage === 'climb' || m.stage === 'drop'
     c.root.position.set(m.x, m.y, m.z)
     c.root.rotation.y = m.yaw
     c.root.updateMatrixWorld()
@@ -134,7 +135,7 @@ export function rigSoldier(c: Character, man: Man, gun: GunModel, lite: boolean,
     const drop = running ? 0.46 : 0.32 * m.duck + 0.24 * working
     // Tuck the butt in and cant the barrel up to clear the revetment
     // while working the bolt or dropping behind the sandbags.
-    const port = !running && m.stage === 'line' ? m.duck : 0
+    const port = !running && (m.stage === 'line' || m.stage === 'ready') ? m.duck : 0
     forward.y = pitch + kick * 0.16 - drop + port * 2.8 + 0.012 * Math.sin(3 * m.age + m.id)
     forward.normalize()
     rifleReady(body, forward, 1 - drop)
