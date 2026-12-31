@@ -1,6 +1,7 @@
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
+import { GazeRig } from '../gazeRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
@@ -71,6 +72,7 @@ class Actor {
   private grab = 0
   private twitch = 0
   private readonly stumble = new StumbleRig()
+  private readonly gaze = new GazeRig()
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
@@ -102,6 +104,7 @@ class Actor {
 
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
+    this.gaze.reset()
     this.ragdoll.reset()
     this.flinch = this.grab = 0
     this.stand()
@@ -185,6 +188,7 @@ class Actor {
       body.twist('neck_01', up, 0.6 * mind.turnLead)
     }
 
+    this.gaze.pose(body, mind, this.lens, dt)
     this.grapple(dt)
 
     if (this.flinch > 0) {
