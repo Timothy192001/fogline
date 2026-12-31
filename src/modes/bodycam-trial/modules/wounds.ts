@@ -5,7 +5,8 @@ import {
   Wounds, trace, wound, woundBody, woundHead, woundNormal, woundVertex, woundVertexHead,
   type Hide, type Ray, type Track, type Vec,
 } from '../wounds.ts'
-import { firstHit, type Capsule } from '../zombieBrain.ts'
+import { roundPath } from '../passThrough.ts'
+import type { Capsule } from '../zombieBrain.ts'
 import { BODY } from './zombies.ts'
 
 type Entry = BodycamState['zombies'][number]
@@ -118,37 +119,37 @@ export function registerBodycamModule({ camera, settings, state, register }: Bod
     return { wounds, count, meshes, bones, alive }
   }
 
+  /** Where the round goes in and out of one body. */
+  function pierce({ wounds, count, meshes }: Patient, from: THREE.Vector3, way: THREE.Vector3) {
+    let best: { mesh: THREE.SkinnedMesh; track: Track } | undefined
+    for (const mesh of meshes) {
+      if (!mesh.visible) continue
+      const track = trace(hide(mesh), aim(mesh, from, way))
+      if (!track) continue
+      const closer = !best || track.miss - best.track.miss || track.entry.distance - best.track.entry.distance
+      if (closer === true || closer < 0) best = { mesh, track }
+    }
+    if (!best) return
+    const { mesh, track: { entry, exit } } = best
+    wounds.add(wound(entry, down(mesh, entry.bone), false, gore, random))
+    if (exit && gore === 1) wounds.add(wound(exit, down(mesh, exit.bone), true, gore, random))
+    count.value = wounds.list.length
+  }
+
   register({
     order: 5, // before the zombies answer the shot, while its target still stands
     onShot() {
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
       const start = from.toArray(), line = way.toArray()
-      let struck: Patient | undefined, nearest = Infinity
+      const standing: [Patient, Capsule[]][] = []
       for (const entry of state.zombies) {
         const patient = ward.get(entry)
         if (!patient || !entry.alive) continue
         entry.root.updateWorldMatrix(true, true)
-        const hit = firstHit(start, line, capsules(patient))
-        if (!hit || hit.distance >= nearest) continue
-        nearest = hit.distance
-        struck = patient
+        standing.push([patient, capsules(patient)])
       }
-      if (!struck) return
-      const { wounds, count, meshes } = struck
-      let best: { mesh: THREE.SkinnedMesh; track: Track } | undefined
-      for (const mesh of meshes) {
-        if (!mesh.visible) continue
-        const track = trace(hide(mesh), aim(mesh, from, way))
-        if (!track) continue
-        const closer = !best || track.miss - best.track.miss || track.entry.distance - best.track.entry.distance
-        if (closer === true || closer < 0) best = { mesh, track }
-      }
-      if (!best) return
-      const { mesh, track: { entry, exit } } = best
-      wounds.add(wound(entry, down(mesh, entry.bone), false, gore, random))
-      if (exit && gore === 1) wounds.add(wound(exit, down(mesh, exit.bone), true, gore, random))
-      count.value = wounds.list.length
+      for (const { target } of roundPath(start, line, standing)) pierce(target, from, way)
     },
   })
   register({

@@ -8,10 +8,11 @@ import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
-  ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
-  type Capsule, type Part, type Vec, type Viewer, type Zombie,
+  ZOMBIE, advance, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
+  type Capsule, type Part, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
+import { roundPath } from '../passThrough.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
@@ -324,16 +325,10 @@ export function registerBodycamModule(api: ZombieHost): void {
       // Where the player saw the lens pointing when they pulled the trigger.
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
-      let target: Actor | undefined, best = { distance: Infinity, part: 'torso' as Part }
-      for (const actor of actors) {
-        if (!actor.entry.alive) continue
-        const hit = firstHit(from.toArray() as unknown as Vec, way.toArray() as unknown as Vec, actor.capsules())
-        if (hit && hit.distance < best.distance) {
-          best = hit
-          target = actor
-        }
+      const standing = actors.filter(a => a.entry.alive).map(a => [a, a.capsules()] as const)
+      for (const { target, part, distance } of roundPath(from.toArray(), way.toArray(), standing)) {
+        target.hit(part, from.clone().addScaledVector(way, distance), way)
       }
-      target?.hit(best.part, from.addScaledVector(way, best.distance), way)
     },
     onUpdate(dt) {
       clock += dt
