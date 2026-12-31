@@ -250,7 +250,9 @@ export class Assault {
 
   // Stop at the nearest capsule, including allies. Keep the defender
   // behind cover when only the front of the capsule pokes through a wall.
-  shoot(from: Point, dir: Point, range: number) {
+  // `damage` scores the wound for the gun that fired (low: below the belt).
+  shoot(from: Point, dir: Point, range: number,
+    damage: (low: boolean, distance: number) => number = low => (low ? 60 : 110)) {
     const contact = firstHit(this.men, from, dir, range)
     if (!contact) return false
     const { man, distance } = contact
@@ -259,7 +261,7 @@ export class Assault {
     const along = (man.x - from.x) * dir.x + (man.z - from.z) * dir.z
     if (horizontal > 1e-6 && along > range * horizontal) return false
     const low = from.y + dir.y * distance < man.y + 0.78 - man.duck * 0.3
-    this.combat.hurt(man, low ? 60 : 110)
+    this.combat.hurt(man, damage(low, distance))
     return contact
   }
 
