@@ -27,15 +27,18 @@ export interface TrenchMaterials {
 
 export function createTrenchMaterials(quality: string): TrenchMaterials {
   const loader = new THREE.TextureLoader()
-  const textures: THREE.Texture[] = []
+  const textures = new Map<string, THREE.Texture>()
   const lite = quality === 'low'
   function load(file: string, srgb: boolean, repeat: [number, number]) {
+    const key = [file, srgb, ...repeat].join('/')
+    const cached = textures.get(key)
+    if (cached) return cached
     const t = loader.load(`${base()}textures/${file}.jpg`, undefined, undefined, () => { /* keep the base colour */ })
     t.wrapS = t.wrapT = THREE.RepeatWrapping
     t.repeat.set(...repeat)
     t.anisotropy = lite ? 2 : 8
     if (srgb) t.colorSpace = THREE.SRGBColorSpace
-    textures.push(t)
+    textures.set(key, t)
     return t
   }
   /** A photo set on a material: colour, normal and (when the set has one) packed AO/roughness.
@@ -59,6 +62,11 @@ export function createTrenchMaterials(quality: string): TrenchMaterials {
   // Keep the daylight albedo in the photographs. Darken the saturated
   // mud between boards, with a tighter reflection than the exposed bank.
   const mud = dress(std({ color: 0xece7df, roughness: 0.9 }), 'hd_fmud', [1, 1], { orm: true, normal: 1.2 })
+  if (lite) {
+    // Phones skip the full set but keep the clods' relief in raking light.
+    mud.normalMap = load('hd_fmud_nor', false, [1, 1])
+    mud.normalScale.setScalar(0.85)
+  }
   const wetMud = dress(std({ color: 0xb8b5ab, roughness: 0.74, vertexColors: true }), 'hd_fmud', [1, 1], { orm: true, normal: 0.95 })
   const bank = dress(std({ color: 0xdfdbce, roughness: 0.95 }), 'hd_fmud', [1, 1], { orm: true, normal: 0.85 })
   const planks = dress(std({ color: 0xf2eee4, roughness: 0.85 }), 'hd_rev', [1, 1], { orm: true })
@@ -78,18 +86,28 @@ export function createTrenchMaterials(quality: string): TrenchMaterials {
       float grazing = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
       reflectedLight.indirectSpecular += vec3(0.7, 0.81, 0.9) * (0.024 + 0.38 * pow(grazing, 5.0));`)
   }
-  textures.push(puddle.alphaMap!)
-  const blanket = std({ color: 0x2e261d, roughness: 1, side: THREE.DoubleSide })
+  textures.set('water', puddle.alphaMap!)
+  // Rolled wool on the dugout shelves: the sack weave, dyed and dirtied.
+  const blanket = dress(std({ color: 0x8c8068, roughness: 1 }), 'hd_sack', [1, 1], { orm: true })
   const glass = std({ color: 0xffcf8a, emissive: 0xffa24a, emissiveIntensity: 2.4, roughness: 0.3 })
   const tin = std({ color: 0x3c3a36, roughness: 0.55, metalness: 0.6 })
   const voidMat = new THREE.MeshBasicMaterial({ color: 0x020202 })
   const wire = new THREE.LineBasicMaterial({ color: 0x0b0b0c })
+  planks.name = 'Timber revetment'
+  bank.name = 'Trench earth'
+  iron.name = 'Corrugated iron'
+  wetMud.name = 'Wet mud'
+  crate.name = 'Ammunition crate'
+  blanket.name = 'Bedroll'
+  puddle.name = 'Standing water'
+  tin.name = 'Field metalwork'
+  post.name = 'Pit props'
   const all: THREE.Material[] = [mud, wetMud, bank, planks, duckboard, post, sack, iron, crate, puddle, blanket, glass, tin, voidMat, wire]
   return {
     mud, wetMud, bank, planks, duckboard, post, sack, iron, crate, puddle, void: voidMat, blanket, wire, glass, tin,
     dispose() {
       for (const m of all) m.dispose()
-      for (const t of textures) t.dispose()
+      for (const t of textures.values()) t.dispose()
     },
   }
 }

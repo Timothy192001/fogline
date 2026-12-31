@@ -24,7 +24,7 @@ import { blockout } from './blockout.ts'
 import { bindAim } from './aim.ts'
 import { RifleAction, type Pull } from './rifleAction.ts'
 import { Assault, READY_YAW } from './assault.ts'
-import { START, TRENCH, move } from './layout.ts'
+import { START, TRENCH, move, standingHeight } from './layout.ts'
 
 export type { TrenchCtx } from './registry.ts'
 
@@ -155,8 +155,13 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
       return
     }
     // The trench walls and fire steps: slide along, never through.
-    const to = move(fromX, fromZ, p.x, p.z)
-    p.set(to.x, TRENCH.floor, to.z)
+    // Substeps keep a low-rate sprint from skipping the final stair.
+    const steps = Math.max(1, Math.ceil(Math.hypot(p.x - fromX, p.z - fromZ) / 0.045))
+    const dx = (p.x - fromX) / steps, dz = (p.z - fromZ) / steps
+    let to = move(fromX, fromZ, fromX + dx, fromZ + dz)
+    for (let i = 1; i < steps; i++) to = move(to.x, to.z, to.x + dx, to.z + dz)
+    const height = standingHeight(to.x, to.z)
+    p.set(to.x, p.y + (height - p.y) * (1 - Math.exp(-15 * dt)), to.z)
     if (to.blockedX) player.velocity.x = 0
     if (to.blockedZ) player.velocity.z = 0
   }

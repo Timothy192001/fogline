@@ -2,7 +2,8 @@
 // Capture shifts the origin by exactly one pitch, even after thousands of pushes.
 import { Engagement, create, firstHit, type Man } from './infantry.ts'
 import { CREST, LIP, type Point } from './battlefield.ts'
-import { START, TRENCH, move, inTrench, floorAt } from './layout.ts'
+import { START, TRENCH, move, inTrench, floorAt, standingHeight } from './layout.ts'
+import { RAMP_TOP } from './line.ts'
 
 export const PITCH = 28
 export const APRON = 3.6
@@ -124,10 +125,21 @@ export class Assault {
       }
       p.x = to.x + origin
       p.z = to.z
-      if (this.stage === 'ready' && this.phase === 'advance' && dx < 0 && to.blockedX && p.x < TRENCH.radius) {
-        this.takeoff = p.x
-        this.stage = 'climb'
-        this.vault = 0
+      // The boots follow the boards, and the duckboards up a sap ramp.
+      p.y += (standingHeight(to.x, to.z) - p.y) * (1 - Math.exp(-15 * dt))
+      if (Math.abs(p.y) < 1e-4) p.y = 0
+      // The jumping-off bays are the stretch the crossing covers. Further
+      // down the line the wall is just a wall.
+      const sector = to.z > -23.5 && to.z < 3.5
+      if (this.stage === 'ready' && this.phase === 'advance' && dx < 0 && to.blockedX && sector) {
+        if (to.x < RAMP_TOP + 0.45) {
+          // Walked up the sap ramp to the lip: straight out into the field.
+          this.stage = 'cross'
+        } else if (p.x < TRENCH.radius) {
+          this.takeoff = p.x
+          this.stage = 'climb'
+          this.vault = 0
+        }
       }
     } else if (this.stage === 'climb') {
       this.vault = Math.min(1, this.vault + dt / 1.38)

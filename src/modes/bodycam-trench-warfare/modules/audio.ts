@@ -45,7 +45,7 @@ function createSound(ctx: TrenchContext) {
   }
   const onImpact = (e: Event) => {
     const d = (e as CustomEvent<{ x: number; y: number; z: number; kind: string }>).detail
-    const wood = /Duckboard|Plank|post|Ammunition|frame|board/i.test(d.kind)
+    const wood = /Duckboard|Plank|post|Ammunition|frame|board|Timber|props|crate|tread/i.test(d.kind)
     audio.play(wood ? 'thud_wood' : 'thud', { at: new THREE.Vector3(d.x, d.y, d.z), volume: 0.8, ref: 2 })
   }
   const onAction = (e: Event) => {

@@ -140,6 +140,7 @@ assert.match(index, /await import\('\.\/registry\.ts'\)/, 'the registry is loade
 const banned = new RegExp(`\\b(${['ava' + 'tar', 'be' + 'nd', 'be' + 'nder'].join('|')})s?\\b`, 'i')
 const OWN = ['index.ts', 'registry.ts', 'lifecycle.ts', 'layout.ts', 'rifleAction.ts', 'hold.ts', 'aim.ts', 'blockout.ts',
   'trenchMaterials.ts', 'mount.ts', 'mount.test.ts', 'scaffold.test.ts', 'layout.test.ts', 'rifleAction.test.ts', 'hold.test.ts',
+  'line.ts', 'line.test.ts', 'earthworks.ts', 'fieldScene.ts', 'field.ts',
   ...MODULES.map(m => `modules/${m}`)]
 for (const file of OWN) assert.ok(!banned.test(read(`./${file}`)), `${file} uses a word this mode avoids`)
 assert.ok(!banned.test(menu.match(/mode-bodycam-trench-warfare[^\n]*/)![0]), 'nor does its menu entry')
