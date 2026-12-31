@@ -4,6 +4,7 @@ const calls = {
   waiting: { rest: 14, lines: ['Holding here. Come up on me.', 'Waiting on you.', 'You good back there?'] },
   moving: { rest: 24, lines: ['Moving up.', 'Stay on my light.', 'Keep close.'] },
   contact: { rest: 6, lines: ['Movement, {dir}!', 'Got one, {dir}!', 'Contact, {dir}!'] },
+  hit: { rest: 3, lines: ['Check your fire!', 'That’s me! Cease fire!', 'I’m hit! Watch your fire!'] },
   behind: { rest: 6, lines: ['Behind you!', 'Check your six!', 'Six o’clock, turn around!'] },
 }
 
@@ -21,12 +22,12 @@ export class PartnerRadio {
   private said = new Map<Cue, { at: number; index: number }>()
 
   // Only current observations go out. A queued warning could point the wrong
-  // way after a turn. Rear contacts always cut through routine chatter.
+  // way after a turn. Rear contacts and stray rounds always cut through routine chatter.
   say(kind: Cue, now: number, side?: Side): Transmission | undefined {
     const { lines, rest } = calls[kind]
     const previous = this.said.get(kind)
     if (previous && now - previous.at < rest) return
-    if (kind !== 'behind' && now - this.last < (kind === 'contact' ? 0.9 : 2.4)) return
+    if (kind !== 'behind' && kind !== 'hit' && now - this.last < (kind === 'contact' ? 0.9 : 2.4)) return
     const index = ((previous?.index ?? -1) + 1) % lines.length
     this.said.set(kind, { at: now, index })
     this.last = now

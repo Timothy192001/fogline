@@ -142,7 +142,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
     },
     onShot() {
       const gore = goreAmount(settings.gore)
-      if (!soup || !gore) return
+      if (!soup || !gore || state.roundStopped) return
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(v).toArray() as unknown as Vec
       const way = camera.getWorldDirection(v).toArray() as unknown as Vec

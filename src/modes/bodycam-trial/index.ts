@@ -36,7 +36,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
     position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, pitch: 0,
     speed: 0, stride: 0, height: 1.46, down: false,
   }
-  const state: BodycamState = { time: 0, player, camera, weapon, zombies: [], lights: [], dark: false }
+  const state: BodycamState = { time: 0, player, camera, weapon, zombies: [], lights: [], roundStopped: false, dark: false }
   const ctx: BodycamContext = {
     ...host, renderer, scene, camera, state,
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -63,6 +63,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
     weapon.ammo--
     weapon.shots++
     weapon.cooldown = 0.15
+    state.roundStopped = false
     modules.shot()
   }
   function resize() {

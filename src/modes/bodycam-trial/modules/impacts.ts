@@ -230,6 +230,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
       scene.add(kit.group)
     },
     onShot(now) {
+      if (now.roundStopped) return
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
       ray.set(from, way)

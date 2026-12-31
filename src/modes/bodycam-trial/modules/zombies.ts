@@ -18,6 +18,7 @@ interface ZombieState {
   player: { position: THREE.Vector3 }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
+  roundStopped?: boolean
 }
 
 interface ZombieHost {
@@ -321,6 +322,7 @@ export function registerBodycamModule(api: ZombieHost): void {
     },
     onShot() {
       for (const { mind } of actors) hearShot(mind)
+      if (state.roundStopped) return
       // Where the player saw the lens pointing when they pulled the trigger.
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
