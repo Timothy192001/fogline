@@ -60,13 +60,42 @@ export function recognitionBox(view: View, head: Point, chest: Point, feet: Poin
   if (!(w >= 10 && h >= 22 && w < width * 2 && h < height * 4)) return null
   const center = project(chest)
   const offset = Math.hypot(2 * center.x / width - 1, 2 * center.y / height - 1)
-  return { box: { left, top, width: w, height: h }, seeHead, seeChest, offset, depth: -chest.z }
+  // The fisheye leaves the optical axis fixed. Use a small patch inside
+  // each joint's hit radius so peripheral box edges can't steal focus.
+  const aim: Anchor | null = seeHead && Math.hypot(head.x, head.y) <= 0.10 * scale ? 'head'
+    : seeChest && Math.hypot(chest.x, chest.y) <= 0.13 * scale ? 'chest' : null
+  return { box: { left, top, width: w, height: h }, seeHead, seeChest, offset, depth: -chest.z, aim }
 }
 
 /** Prefer the near, central threat. A small lead for the current subject
  * stops two shamblers crossing in the doorway from trading the lock. */
 export function priority(depth: number, offset: number, locked: boolean): number {
   return offset + 0.34 * Math.log(depth) - (locked ? 0.22 : 0)
+}
+
+type Anchor = 'head' | 'chest'
+const holdSeconds = 0.12
+const protectWithin = 1.25 // metres, including the reach of a swipe
+const maxDepthRatio = 1.5
+
+/** A deliberate hold can break a close contest. Keep the usual ranking
+ * during a sweep, against a distant subject or within clawing distance. */
+export function makeTargetPicker<T extends { root: object; depth: number; aim: Anchor | null }>() {
+  let held: object | undefined, elapsed = 0
+  return (ranked: readonly T[], dt: number, clear: (target: T, joint: Anchor) => boolean) => {
+    const best = ranked.find(t => clear(t, 'chest') || clear(t, 'head'))
+    let focus: T | undefined
+    if (best && best.depth > protectWithin && ranked.length > 1) {
+      for (const t of ranked) {
+        if (t.aim && t.depth <= maxDepthRatio * best.depth && (!focus || t.depth < focus.depth)) focus = t
+      }
+    }
+    // A visible chest doesn't establish sight of a head behind cover.
+    if (focus === best || (focus?.aim && !clear(focus, focus.aim))) focus = undefined
+    elapsed = focus && held === focus.root && dt >= 0 && dt <= 0.15 ? elapsed + dt : 0
+    held = focus?.root
+    return elapsed >= holdSeconds ? focus : best
+  }
 }
 
 /** New subjects acquire in one frame. Damp small pose noise more strongly
