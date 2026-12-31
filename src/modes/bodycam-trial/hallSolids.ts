@@ -36,10 +36,13 @@ export function hallSolids(): Solid[] {
   return solids
 }
 
+export interface WallHit { x: number; y: number; z: number; speed: number }
+
 /** Move every point out of the solids by the shortest way. `now` and `last`
  * are xyz positions one step apart, so the difference is the velocity: what
  * went into the surface is lost, and the rest drags along it. */
-export function settle(now: Float32Array, last: Float32Array, solids: readonly Solid[]): void {
+export function settle(now: Float32Array, last: Float32Array, solids: readonly Solid[]): WallHit | undefined {
+  let hit: WallHit | undefined
   for (let i = 0; i < now.length; i += 3) {
     const r = i < TRUNK * 3 ? TRUNK_RADIUS : LIMB_RADIUS
     for (const s of solids) {
@@ -49,9 +52,23 @@ export function settle(now: Float32Array, last: Float32Array, solids: readonly S
       let k = 0
       for (let n = 1; n < 4; n++) if (Math.abs(out[n]) < Math.abs(out[k])) k = n
       const axis = k < 2 ? 0 : 2
+      // Read the incoming normal speed before the solver cancels it. Verlet
+      // positions are one fixed 60 Hz step apart even on slow render frames.
+      if (i < TRUNK * 3) {
+        const inward = (now[i + axis] - last[i + axis]) * (k % 2 ? -1 : 1)
+        // A point already pressed against the face can slide or be pushed
+        // back inside by a joint constraint. Only count a fresh crossing.
+        if (inward > Math.abs(out[k]) + 1e-5 && inward * 60 > (hit?.speed ?? 0.85)) {
+          hit = {
+            x: Math.max(s.x0, Math.min(s.x1, x)), y,
+            z: Math.max(s.z0, Math.min(s.z1, z)), speed: inward * 60,
+          }
+        }
+      }
       now[i + axis] += out[k]
       last[i + axis] = now[i + axis]
       for (const along of [1, 2 - axis]) last[i + along] = now[i + along] - (now[i + along] - last[i + along]) * SLIDE
     }
   }
+  return hit
 }

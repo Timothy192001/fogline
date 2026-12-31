@@ -187,6 +187,23 @@ export function pistolBurst(sr: number, seed: number): Float32Array {
   return level(d, 0.95)
 }
 
+/** A padded blow against the wall, followed by a brief fabric scrape.
+ * The microphone supplies the room tail separately. */
+export function wallThump(sr: number, seed: number) {
+  const random = seeded(seed), d = seconds(sr, 0.22)
+  const knock = band(random, sr, 180, 1100), cloth = band(random, sr, 650, 3400)
+  const pitch = 85 + 25 * random()
+  for (let i = 0; i < d.length; i++) {
+    const t = i / sr
+    const phase = 2 * Math.PI * pitch * (t + 0.009 * (1 - Math.exp(-t / 0.014)))
+    const scrape = Math.max(0, t - 0.018) / 0.032
+    d[i] = 0.6 * Math.sin(phase) * Math.exp(-t / 0.035)
+      + 1.8 * knock() * Math.exp(-t / 0.021)
+      + 0.42 * cloth() * scrape * Math.exp(-scrape)
+  }
+  return level(d, 0.85)
+}
+
 /** A boot on wet, gritty tile: heel, then the sole slapping down, then grit. */
 export function bootStep(sr: number, seed: number): Float32Array {
   const random = seeded(seed), d = seconds(sr, 0.24)
