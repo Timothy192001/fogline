@@ -1,7 +1,8 @@
 // The mount absorbs footfalls and changes of pace. Filter only displacement
 // from the chest so walking into cover never pulls the view through a wall.
-import { addPose, mixPose, pose, type Pose } from '../../shared/arsenal/handling.ts'
+import { addPose, approach, mixPose, pose, type Pose } from '../../shared/arsenal/handling.ts'
 import { CHEST_CAMERA, advanceCamera, blowEnvelope, cameraPose, fireCamera, startCamera } from '../bodycam-trial/cameraMotion.ts'
+import { HOLD } from './hold.ts'
 
 const rest = { yaw: 0, pitch: 0, speed: 0, stride: 0 }
 
@@ -10,10 +11,21 @@ export class TrenchMount {
   private readonly out = pose()
   private lastYaw?: number
   private lastPitch?: number
+  private brace = 0
   private recoil = startCamera(rest)
   private blastAge = Infinity
   private blastStrength = 0
   private bearing = 0
+
+  // The Trial uses speed for footfall amplitude and distance for phase.
+  // Limit only the amplitude before the Trial adds turn lag and harness
+  // motion. A soft ceiling avoids a jump at the walk/run threshold.
+  gaitSpeed(speed: number, aiming: boolean, dt: number) {
+    this.brace = approach(this.brace, Number(aiming), aiming ? HOLD.raise : HOLD.lower, dt)
+    const walk = CHEST_CAMERA.walkSpeed
+    const pace = 0.65 * walk * Math.tanh(speed / walk)
+    return pace * (1 - HOLD.steadyWalk * this.brace)
+  }
 
   fire(round: number) {
     this.recoil = fireCamera(this.recoil, round)
@@ -43,7 +55,7 @@ export class TrenchMount {
     t.yaw = pan
     t.pitch = tilt
     const out = this.out
-    const breath = reduced ? 0 : Math.sin(time * 2 * Math.PI / 4.1)
+    const breath = reduced ? 0 : Math.sin(time * 2 * Math.PI / 4.1) * (1 - HOLD.steadyBreath * this.brace)
     out.x = t.x * 0.32
     out.z = t.z * 0.32
     out.y = t.y * 0.3 + breath * 0.0018

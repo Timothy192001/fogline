@@ -32,7 +32,68 @@ for (const speed of [1.25, 1.85, 3.6]) {
   for (const hz of [30, 60, 144]) measure(speed, hz)
 }
 
+// Drive the Trial and the mount together. Compare with the same mount fed
+// full walking speed, keeping footfall timing and breathing identical.
+function travel(speed: number, hz: number, mode: 'full' | 'carry' | 'aim' | 'reduced') {
+  const mount = new TrenchMount()
+  const dt = 1 / hz, reduced = mode === 'reduced'
+  const rms = pose()
+  let motion = startCamera(still)
+  let lastY = 0, lastRoll = 0, verticalRate = 0, rollRate = 0
+  for (let i = 1; i <= 6 * hz; i++) {
+    const stride = i * dt * speed
+    const pace = mode === 'full' ? speed : mount.gaitSpeed(speed, mode === 'aim', dt)
+    motion = advanceCamera(motion, { ...still, speed: pace, stride }, dt)
+    const raw = cameraPose(motion, stride, reduced)
+    const offset = mount.step(raw, 0, 0, i * dt, dt, reduced)
+    if (i > hz) {
+      for (const axis of axes) rms[axis] += offset[axis] ** 2
+      verticalRate = Math.max(verticalRate, Math.abs(offset.y - lastY) / dt)
+      rollRate = Math.max(rollRate, Math.abs(offset.roll - lastRoll) / dt)
+    }
+    lastY = offset.y
+    lastRoll = offset.roll
+  }
+  for (const axis of axes) rms[axis] = Math.sqrt(rms[axis] / (5 * hz))
+  return { rms, verticalRate, rollRate }
+}
+
+for (const hz of [30, 60, 144]) {
+  for (const speed of [1.85, 3.6]) {
+    const full = travel(speed, hz, 'full')
+    const carry = travel(speed, hz, 'carry')
+    const reduced = travel(speed, hz, 'reduced')
+    for (const axis of axes) {
+      const ratio = carry.rms[axis] / full.rms[axis]
+      assert.ok(ratio > 0.35 && ratio < 0.68, `${axis} at ${speed} m/s, ${hz} Hz: ${ratio}`)
+      assert.ok(reduced.rms[axis] < carry.rms[axis] * 0.2)
+    }
+    // Bound fast changes as well as total travel. A single sharp step
+    // could otherwise disappear in a five-second average.
+    assert.ok(carry.verticalRate < 0.16 && carry.rollRate < 0.1)
+  }
+  const hip = travel(1.25, hz, 'carry')
+  const aimed = travel(1.25, hz, 'aim')
+  for (const axis of axes) assert.ok(aimed.rms[axis] < hip.rms[axis] * 0.75)
+}
+
 const zero = pose()
+// Raising and lowering the rifle must ease both the stride and the
+// breathing without resetting their phase, even after a long frame.
+{
+  const mount = new TrenchMount()
+  const carry = mount.gaitSpeed(1.25, false, 0)
+  const breath = mount.step(zero, 0, 0, 1, 0, false).y
+  const raising = mount.gaitSpeed(1.25, true, 0.075)
+  const steady = mount.gaitSpeed(1.25, true, 1)
+  assert.ok(steady < raising && raising < carry)
+  const held = mount.step(zero, 0, 0, 1, 0, false).y
+  assert.ok(held > 0 && held < breath * 0.5)
+  const lowering = mount.gaitSpeed(1.25, false, 0.075)
+  assert.ok(steady < lowering && lowering < carry)
+  assert.ok(Math.abs(mount.gaitSpeed(1.25, false, 2) - carry) < 0.0001)
+}
+
 {
   const mount = new TrenchMount()
   const breath = mount.step(zero, 0, 0, 1, 1 / 60, false)
