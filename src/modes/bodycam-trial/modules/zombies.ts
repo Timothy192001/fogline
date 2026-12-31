@@ -1,3 +1,5 @@
+import { twoBone } from '../../../engine/gait.ts'
+import { ClawSteps } from '../clawSteps.ts'
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
@@ -57,8 +59,10 @@ const SOLIDS = hallSolids()
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3()
 const side = new THREE.Vector3(), pole = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
+const bootRotation = new THREE.Quaternion(), kneeRotation = new THREE.Quaternion()
 
 class Actor {
+  private readonly steps = new ClawSteps()
   readonly entry: { root: THREE.Object3D; alive: boolean }
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
@@ -104,6 +108,7 @@ class Actor {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
     this.flinch = this.grab = 0
+    this.steps.reset()
     this.stand()
     this.entry.alive = this.character.root.visible = true
   }
@@ -142,6 +147,37 @@ class Actor {
     this.spun = THREE.MathUtils.clamp(((at.x - x) * dz - (at.z - z) * dx) * 9, -1, 1)
   }
 
+  /** Keep the upright clip for the head and arms. Only move the legs,
+   * blending with the same weight as the grab clip on entry and exit. */
+  private shuffle() {
+    if (!this.steps.active) return
+    const { body, mind, steps } = this
+    const idle = body.action('Idle_Loop')
+    if (!idle?.isRunning() || idle.getEffectiveWeight() <= 0) {
+      steps.reset()
+      return
+    }
+    const weight = idle.getEffectiveWeight()
+    axis.set(Math.sin(mind.heading), 0, Math.cos(mind.heading))
+    for (const s of ['l', 'r'] as const) {
+      const step = steps.foot(s)
+      if (!step.forward && !step.up) continue
+      const foot = body.bone(`foot_${s}`), knee = body.bone(`calf_${s}`), hip = body.bone(`thigh_${s}`)
+      if (!foot || !knee || !hip) continue
+      const ankle = foot.getWorldPosition(v), socket = hip.getWorldPosition(w)
+      // Preserve the clip's knee bend direction and the boot's world pitch.
+      side.subVectors(ankle, socket).normalize()
+      knee.getWorldPosition(pole).sub(socket)
+      pole.addScaledVector(side, -pole.dot(side))
+      foot.getWorldQuaternion(bootRotation)
+      ankle.addScaledVector(axis, weight * step.forward)
+      ankle.y += weight * step.up
+      twoBone(body, hip.name, knee.name, foot.name, ankle, pole)
+      body.setLocal(foot, knee.getWorldQuaternion(kneeRotation).invert().multiply(bootRotation))
+      foot.updateMatrixWorld(true)
+    }
+  }
+
   private animate(dt: number) {
     const { body, mind } = this
     if (mind.mode === 'sprint') body.play('Sprint_Loop', 0.16, 0.35 + mind.speed * 0.19)
@@ -151,6 +187,7 @@ class Actor {
     else if (mind.mode === 'shamble') body.play('Zombie_Walk_Fwd_Loop', 0.22, Math.max(0.25, mind.speed * 1.05))
     else body.play('Zombie_Idle_Loop', mind.mode === 'stagger' ? 0.08 : 0.25, mind.mode === 'lurk' ? 0.5 : 1.3)
     body.update(dt)
+    this.shuffle()
 
     // Body.update refreshed the skeleton and the inverse bind transform.
     // Mesh-local Y excludes last frame's lift. Keep the floor origin on
@@ -236,6 +273,10 @@ class Actor {
     if (mind.mode === 'dead') {
       this.fall(dt)
       return
+    }
+    if (mind.mode === 'claw') {
+      const { x, z } = this.character.root.position
+      this.steps.advance((mind.x - x) * Math.sin(mind.heading) + (mind.z - z) * Math.cos(mind.heading), dt)
     }
     this.stand()
     this.animate(dt)
