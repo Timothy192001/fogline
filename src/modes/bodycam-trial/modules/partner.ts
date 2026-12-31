@@ -121,7 +121,7 @@ function join(api: BodycamAPI, c: Character) {
       } else {
         aim.copy(forward).addScaledVector(up, Math.tan(pitch))
       }
-      turn.update(dt, aim.dot(right), aim.y, aim.dot(forward))
+      turn.update(dt, aim.dot(right), aim.y, aim.dot(forward), tracked)
       torch.rotation.set(-turn.pitch, mind.aim - turn.yaw, 0, 'YXZ')
       forward.set(0, 0, 1).applyQuaternion(torch.quaternion)
       torch.position.addScaledVector(forward, 0.082)
