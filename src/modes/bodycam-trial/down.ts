@@ -66,6 +66,16 @@ export function maul(w: Wearer, hands: number, dt: number): boolean {
   return true
 }
 
+/** The chest tips forward as the knees stop, then the harness springs back
+ * a little. Local pitch in radians, settled before the camera hits tile. */
+export function kneePitch(t: number, reduced = false) {
+  const age = t - DOWN.knees
+  if (reduced || age <= 0 || age >= 0.26) return 0
+  const dip = ease(age, 0, 0.055) * (1 - ease(age, 0.055, 0.145))
+  const rebound = ease(age, 0.105, 0.17) * (1 - ease(age, 0.17, 0.26))
+  return -0.055 * dip + 0.014 * rebound
+}
+
 /** `drop` is the share of standing height lost, `turn` how far the view has
  * gone over from standing to lying, `empty` how far the hands have left the
  * frame. Reduced motion lowers the camera smoothly, with no bounce or tugging. */

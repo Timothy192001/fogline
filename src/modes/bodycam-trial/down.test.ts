@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DOWN, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from './down.ts'
+import { DOWN, WEARER, collapse, createFallHands, dark, kneePitch, landing, makeWearer, maul, refuge } from './down.ts'
 import { PISTOL_ROOT, VIEWMODEL_ROOT, createSinglePistolHooks } from './modules/singlePistol.ts'
 import { FOOTPRINT } from './asylum.ts'
 
@@ -39,6 +39,20 @@ assert.equal(timeToFall(0, 60), Infinity)
   assert.equal(maul(w, 1, 0), false)
   assert.equal(maul(w, 1, 60), true)
   assert.equal(maul(w, 3, 60), false)
+}
+
+// A short forward nod and smaller recovery, even on coarse frames.
+for (const dt of [0.075, 1 / 15, 1 / 30, 1 / 60, 1 / 144]) {
+  let dip = 0, rebound = 0
+  for (let t = 0; t <= DOWN.up; t += dt) {
+    const pitch = kneePitch(t)
+    assert.equal(kneePitch(t, true), 0)
+    if (t <= DOWN.knees || t >= DOWN.ground - 0.1) assert.equal(pitch, 0)
+    dip = Math.min(dip, pitch)
+    rebound = Math.max(rebound, pitch)
+  }
+  assert.ok(dip < -0.03 && dip >= -0.055)
+  assert.ok(rebound > 0 && rebound <= 0.014)
 }
 
 for (const reduced of [false, true]) {
