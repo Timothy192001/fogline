@@ -196,9 +196,10 @@ export class Assault {
       const down = clamp((t - 0.84) / 0.16)
       m.y += 0.50 * ease(over) * (1 - ease(down))
       // Carry the trailing boot past the outer face of the bags before they drop.
+      // Keep that lead through the descent: easing it back before the landing
+      // pulled the trailing boot onto the bags.
       const fwd = clamp((t - 0.68) / 0.12)
-      const back = clamp((t - 0.90) / 0.10)
-      m.x -= 0.55 * ease(fwd) * (1 - ease(back))
+      m.x -= 0.55 * ease(fwd)
       m.speed = 1.65
       if (hold && t === 0) { m.stage = 'ready'; m.speed = 0 }
       else if (t === 1) { m.stage = 'cross'; m.age = 0 }
