@@ -7,6 +7,9 @@ import { SHELL_REPORT_EVENT, type Shellfire } from './trench.ts'
 export function registerTrenchModule(api: TrenchAPI) {
   const mount = new TrenchMount()
   const raw = pose()
+  // Keep a separate input for the lens. The rifle, footfalls and movement
+  // all need the player's actual speed, even while the camera is braced.
+  const view = { player: { ...api.state.player }, weapon: api.state.weapon }
   const { camera } = api
   function onShell(event: Event) {
     const { bearing, distance, strength } = (event as CustomEvent<Shellfire>).detail
@@ -24,8 +27,10 @@ export function registerTrenchModule(api: TrenchAPI) {
       },
       onShot({ weapon }) { mount.fire(weapon.shots) },
       onUpdate(dt, state) {
-        trial.onUpdate(dt, state)
         const { player: p } = state
+        Object.assign(view.player, p)
+        view.player.speed = mount.gaitSpeed(p.speed, p.aiming, dt)
+        trial.onUpdate(dt, view)
         raw.x = camera.position.x - p.position.x
         raw.y = camera.position.y - p.position.y - p.height
         raw.z = camera.position.z - p.position.z
