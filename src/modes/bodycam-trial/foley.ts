@@ -8,6 +8,33 @@ export const FOLEY = {
   runStep: 1.05,
 } as const
 
+interface Voice { stop(): void }
+
+/** A recorded pistol report lasts 1.4 s. Keep the two newest reports
+ * intact and allow one more slot for a 120 ms fade between 150 ms shots.
+ * A fading source still counts until Web Audio sends its ended event. */
+export function makeFoleyVoices() {
+  const limit = 28, keep = 2
+  const reports: Voice[] = []
+  let playing = 0
+  return {
+    available(pistol = false) {
+      return playing < limit && (pistol || playing - reports.length < limit - keep - 1)
+    },
+    start(voice: Voice, pistol: boolean) {
+      playing++
+      if (!pistol) return
+      reports.push(voice)
+      if (reports.length > keep) reports.shift()!.stop()
+    },
+    end(voice: Voice) {
+      playing--
+      const index = reports.indexOf(voice)
+      if (index >= 0) reports.splice(index, 1)
+    },
+  }
+}
+
 type Random = () => number
 
 export function seeded(seed: number): Random {

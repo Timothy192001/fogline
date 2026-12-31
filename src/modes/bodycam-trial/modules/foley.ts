@@ -4,7 +4,7 @@ import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
-  BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
+  BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeFoleyVoices, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
   bodyLanding,
 } from '../foley.ts'
@@ -56,7 +56,6 @@ const BODY: [from: string, to: string, radius: number, part: 'head' | 'body'][] 
   ]),
 ]
 
-const MAX_SOUNDS = 28
 const SHOT = 3.2
 const DRAUGHT = 0.07
 /** Turning this far (radians) drags the harness across the microphone. */
@@ -77,7 +76,8 @@ export function registerBodycamModule(api: FoleyHost): void {
   const mouths = new Map<FoleyState['zombies'][number], Mouth>()
   let ctx: AudioContext | undefined
   let mic: ReturnType<typeof makeMic>
-  let awake = false, sounding = 0
+  const voices = makeFoleyVoices()
+  let awake = false
   let stride = 0, yaw = 0, twist = 0
   let reload = 0, dry = false
   let drop = 3
@@ -135,7 +135,9 @@ export function registerBodycamModule(api: FoleyHost): void {
   /** `echo` is how much goes down the hall. Sounds on the body have no place. */
   function play(name: string, o: { volume?: number; rate?: number; echo?: number; delay?: number; out?: Out } = {}): Playing | undefined {
     const list = bank.get(name)
-    if (!ctx || !awake || !list || sounding >= MAX_SOUNDS) return
+    if (!ctx || !awake || !list) return
+    const pistol = o.out === mic.pistol
+    if (!voices.available(pistol)) return
     const { volume = 1, rate = 1, echo = 0.25, delay = 0, out = mic.effects } = o
     const source = new AudioBufferSourceNode(ctx, { buffer: list[Math.floor(Math.random() * list.length)], playbackRate: rate * vary(0.04) })
     const gain = new GainNode(ctx, { gain: volume * vary(0.08) })
@@ -145,31 +147,32 @@ export function registerBodycamModule(api: FoleyHost): void {
     gain.connect(send).connect(out.wet)
     const start = ctx.currentTime + delay
     let attack: GainNode | undefined
-    if (out === mic.pistol) {
+    if (pistol) {
       camera.getWorldPosition(v)
       w.setFromMatrixColumn(camera.matrixWorld, 0)
       attack = mic.reflect(gain, start, v, w, api.scene.children.some(o => o.name === 'Asylum corridor'))
     }
-    sounding++
+    const voice = {
+      stop() {
+        const t = source.context.currentTime
+        gain.gain.setTargetAtTime(0, t, 0.018)
+        source.stop(t + 0.12)
+      },
+    }
     source.onended = () => {
-      sounding--
+      voices.end(voice)
       gain.disconnect()
       send.disconnect()
       attack?.disconnect()
     }
     source.start(start)
-    return {
-      stop() {
-        const t = ctx!.currentTime
-        gain.gain.setTargetAtTime(0, t, 0.018)
-        source.stop(t + 0.12)
-      },
-    }
+    voices.start(voice, pistol)
+    return voice
   }
 
   /** One-off sound at a point, whose place in the hall is dropped with it. */
   function playAt(at: THREE.Vector3, name: string, o: Parameters<typeof play>[1] = {}, group: Group = 'effects') {
-    if (!ctx || !awake || !bank.has(name) || sounding >= MAX_SOUNDS) return
+    if (!ctx || !awake || !bank.has(name) || !voices.available()) return
     const out = place(at, group)
     play(name, { ...o, out })
     setTimeout(() => {
@@ -244,7 +247,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   // Trace only a missed shot, using the same pre-recoil aim as struck().
   // Only the active corridor can answer, never a hand, actor or light cone.
   function hitHall(firedAt: number) {
-    if (!ctx || !awake || sounding >= MAX_SOUNDS) return
+    if (!ctx || !awake || !voices.available()) return
     const hall = api.scene.children.find(o => o.visible && o.name === 'Asylum corridor')
       ?? api.scene.children.find(o => o.visible && o.name === 'Trial corridor')
     if (!hall) return

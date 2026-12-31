@@ -1,7 +1,35 @@
 import assert from 'node:assert/strict'
 import {
-  FOLEY, bodyLanding, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle, seeded,
+  FOLEY, bodyLanding, bootStep, drip, footfalls, hallEcho, hearZombie, makeFoleyVoices, makeThroat, pistolBurst, rayNear, reloadCues, rustle, seeded,
 } from './foley.ts'
+
+// Fill the mix with footfalls, impacts and voices, then fire a full magazine.
+{
+  const mix = makeFoleyVoices(), faded: number[] = []
+  const boot = { stop() { throw new Error('a pistol shot cut off a footstep') } }
+  for (let i = 0; i < 25; i++) {
+    assert.ok(mix.available())
+    mix.start(boot, false)
+  }
+  const shots = Array.from({ length: 12 }, (_, i) => ({ stop() { faded.push(i) } }))
+  for (const [i, shot] of shots.entries()) {
+    assert.ok(!mix.available())
+    assert.ok(mix.available(true))
+    mix.start(shot, true)
+    if (i < 2) assert.deepEqual(faded, [])
+    else {
+      assert.equal(faded.at(-1), i - 2)
+      assert.ok(!mix.available(true), 'the fading tail still occupies the 28th slot')
+      mix.end(shots[i - 2])
+    }
+  }
+  mix.end(shots[11])
+  mix.end(shots[10])
+  mix.start(shots[0], true)
+  assert.deepEqual(faded, shots.slice(0, 10).map((_, i) => i), 'finished reports are never stopped again')
+  mix.end(boot)
+  assert.ok(mix.available())
+}
 
 // Feet land at the bottom of the camera's bob, left then right.
 const { strideLength } = FOLEY
