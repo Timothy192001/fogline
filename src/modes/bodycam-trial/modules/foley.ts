@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
-import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
+import { STRIKES, glassDropDelay, glassFragments, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
@@ -253,6 +253,12 @@ export function registerBodycamModule(api: FoleyHost): void {
     if (!hit) return
     const { sound, volume, delay } = surfaceStrike(hit.object.name, hit.distance)
     playAt(hit.point, sound, { delay: Math.max(0, firedAt + delay - ctx.currentTime), volume, echo: 0.65 })
+    if (sound === 'glass') {
+      const floor = state.player.position.y
+      const landing = w.copy(hit.point).setY(floor + 0.02)
+      const drop = glassDropDelay(hit.distance, hit.point.y - floor, ray.ray.origin.distanceTo(landing))
+      playAt(landing, 'glassFragments', { delay: Math.max(0, firedAt + drop - ctx.currentTime), volume: 0.48, echo: 0.5 })
+    }
   }
 
   function listen() {
@@ -295,6 +301,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const material of Object.keys(STRIKES) as (keyof typeof STRIKES)[]) {
         define(material, 3, (sr, seed) => strikeSound(sr, seed, material))
       }
+      define('glassFragments', 3, glassFragments)
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
