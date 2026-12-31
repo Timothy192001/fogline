@@ -15,6 +15,8 @@ export class Patrol {
   lead = 1.6
   pitch = -0.1
   look = 0 // model yaw, +Z forward
+  /** Point on the wall for the hand torch during a doorway check. */
+  doorAim?: Point
   private radio = new PartnerRadio()
   private door?: Door
   private checked?: Door
@@ -32,6 +34,7 @@ export class Patrol {
     this.line = undefined
 
     if (threat) {
+      this.doorAim = undefined
       this.mode = 'engage'
       this.lead = 1.6
       if (acquired && !player.down) {
@@ -59,11 +62,15 @@ export class Patrol {
         // Sweep between the jambs in travel order, then settle just inside.
         const t = Math.min(1, elapsed / (checkTime * 0.8))
         const slice = 0.5 - t * t * (3 - 2 * t) + 0.16 * Math.max(0, elapsed / checkTime * 5 - 4)
-        const at = this.door.at + this.door.width * slice * Math.sign(c)
-        this.look = Math.atan2(this.door.side * HALL.wall - mate.x, at - mate.z)
+        // Leave an eighth of the opening clear at each jamb for the
+        // projecting trim and the time the wrist takes to follow the turn.
+        this.doorAim ??= { x: this.door.side * HALL.wall, z: this.door.at }
+        this.doorAim.z = this.door.at + 0.75 * this.door.width * slice * Math.sign(c)
+        this.look = Math.atan2(this.doorAim.x - mate.x, this.doorAim.z - mate.z)
         this.pitch = -0.07 + 0.05 * Math.sin(elapsed * 6 / checkTime)
         return
       }
+      this.doorAim = undefined
       this.checked = this.door
       this.mode = 'lead'
     }
