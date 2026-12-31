@@ -94,6 +94,7 @@ export class Hold {
   private readonly a = pose()
   private readonly b = pose()
   private readonly sway = pose()
+  private readonly swing = pose()
 
   step(dt: number, i: HoldInput): Pose {
     const running = i.speed > WEAPON.sprintSpeed ? 1 : 0
@@ -110,9 +111,10 @@ export class Hold {
     addPose(o, OFFSET.port, smoothstep(this.port))
 
     const motion = i.reducedMotion ? 0.3 : 1
-    addPose(o, breathSway(i.time, this.sway), motion * (1 - HOLD.steadyBreath * this.aim))
+    addPose(o, breathSway(i.time, this.sway), motion * 0.6 * (1 - HOLD.steadyBreath * this.aim))
     const walking = Math.min(1.6, i.speed / WEAPON.walkSpeed)
-    addPose(o, walkSway(i.stride, walking, this.a), motion * (1 - HOLD.steadyWalk * this.aim))
+    mixPose(this.swing, this.swing, walkSway(i.stride, walking, this.a), -Math.expm1(-18 * dt))
+    addPose(o, this.swing, motion * 0.42 * (1 - HOLD.steadyWalk * this.aim))
     addPose(o, this.lag.step(dt, i.yaw, i.pitch, this.b), motion)
     return o
   }

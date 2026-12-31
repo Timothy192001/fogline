@@ -1,4 +1,4 @@
-// The trench segment: a WW1 fire trench at night, two bays and a traverse
+// The trench segment: a WW1 fire trench under low cloud, two bays and a traverse
 // (layout.ts), cut into wet ground, revetted with planks, posts and iron,
 // sandbagged along the parapet, with duckboards over the mud, standing water,
 // two hurricane lamps and distant shellfire on the horizon. Replaces the
@@ -16,6 +16,7 @@ import { createTrenchMaterials, type TrenchMaterials } from '../trenchMaterials.
 /** Distant guns: a flash on the horizon, then (audio) a rumble after the sound's travel time. */
 export const SHELLFIRE_EVENT = 'bodycam-trench:shellfire'
 export interface Shellfire { bearing: number; distance: number; strength: number }
+export const SHELL_REPORT_EVENT = 'bodycam-trench:shell-report'
 
 const MUD_TILE = 1.6
 const PLANK_TOP = 1.45
@@ -113,15 +114,20 @@ function sandbagGeometry(lite: boolean): THREE.BufferGeometry {
   const L = 0.46, H = 0.13, D = 0.27
   const g = new THREE.BoxGeometry(L, H, D, lite ? 3 : 6, 2, lite ? 2 : 3)
   const p = g.getAttribute('position')
+  const shade = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3)
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i) / (L / 2), y = p.getY(i) / (H / 2), z = p.getZ(i) / (D / 2)
     // Round off the edges, belly out the long faces, pinch toward the ends.
     const end = Math.abs(x) ** 3
+    // Occlusion at seams between courses. Keep the exposed belly light.
+    const light = (1 - 0.47 * end) * (1 - 0.56 * y * y)
+    shade.setXYZ(i, light, light, light)
     const belly = 1 + 0.16 * (1 - x * x) * (1 - y * y)
     p.setX(i, p.getX(i) * (1 - 0.06 * Math.abs(y) * Math.abs(z)))
     p.setY(i, p.getY(i) * (1 - 0.32 * end) * (1 - 0.12 * Math.abs(z) ** 4) + (y < 0 ? 0.012 * (1 - Math.abs(z)) : 0))
     p.setZ(i, p.getZ(i) * belly * (1 - 0.22 * end))
   }
+  g.setAttribute('color', shade)
   g.computeVertexNormals()
   return g
 }
@@ -169,6 +175,7 @@ function buildTrench(ctx: TrenchContext) {
   root.name = 'Trench segment'
   const geometries: THREE.BufferGeometry[] = []
   const rand = random(1917)
+  const weather = random(1918) // Keep patina independent of placement and shell timing.
   const keep = <T extends THREE.BufferGeometry>(g: T) => { geometries.push(g); return g }
   function add(g: THREE.BufferGeometry, m: THREE.Material, cast = false, name = '') {
     const mesh = new THREE.Mesh(keep(g), m)
@@ -198,6 +205,18 @@ function buildTrench(ctx: TrenchContext) {
         p.setXYZ(i, x, TRENCH.mud + 0.025 * smoothNoise(x * 2.2, z * 1.7), z)
         uv.setXY(i, x / MUD_TILE, z / MUD_TILE)
       }
+      // Less skylight reaches the mud beneath the walkway and runners.
+      const shade = new THREE.BufferAttribute(new Float32Array(p.count * 3), 3)
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i)
+        let light = 1
+        for (const d of DUCKBOARDS) {
+          const edge = Math.max(d.x0 - x, x - d.x1, d.z0 - z, z - d.z1)
+          light = Math.min(light, 0.19 + 0.81 * THREE.MathUtils.smoothstep(edge, -0.12, 0.17))
+        }
+        shade.setXYZ(i, light, light, light)
+      }
+      g.setAttribute('color', shade)
       g.computeVertexNormals()
       list.push(g)
     }
@@ -215,6 +234,12 @@ function buildTrench(ctx: TrenchContext) {
   // ---- duckboards: slats across two runners, a few missing or sunk
   {
     const slat = new THREE.BoxGeometry(1, 0.028, 0.085)
+    // Cut a single board from the vertical plank photo. Run its grain
+    // across the walkway, keeping the top and sides at the same scale.
+    const slatUV = slat.getAttribute('uv')
+    for (let i = 0; i < slatUV.count; i++) {
+      slatUV.setXY(i, 0.187 + 0.084 * slatUV.getY(i), slatUV.getX(i))
+    }
     const runner = new THREE.BoxGeometry(0.06, 0.07, 1)
     const slats: THREE.Matrix4[] = [], runners: THREE.Matrix4[] = []
     const o = new THREE.Object3D()
@@ -242,7 +267,10 @@ function buildTrench(ctx: TrenchContext) {
     }
     for (const [g, list, name] of [[slat, slats, 'Duckboard slats'], [runner, runners, 'Duckboard runners']] as const) {
       const mesh = new THREE.InstancedMesh(keep(g), M.duckboard, list.length)
-      list.forEach((m, i) => mesh.setMatrixAt(i, m))
+      list.forEach((m, i) => {
+        mesh.setMatrixAt(i, m)
+        mesh.setColorAt(i, new THREE.Color().setScalar(g === slat ? 0.54 + 0.5 * weather() : 0.32))
+      })
       mesh.castShadow = mesh.receiveShadow = true
       mesh.name = name
       root.add(mesh)
@@ -300,6 +328,7 @@ function buildTrench(ctx: TrenchContext) {
       o.scale.setScalar(b.scale)
       o.updateMatrix()
       mesh.setMatrixAt(i, o.matrix)
+      mesh.setColorAt(i, new THREE.Color().setScalar((0.65 + 0.43 * weather()) * (0.65 + 0.35 * Math.min(1, b.y / TRENCH.ground))))
     })
     mesh.castShadow = mesh.receiveShadow = true
     mesh.name = 'Sandbags'
@@ -313,6 +342,14 @@ function buildTrench(ctx: TrenchContext) {
     const length = s.z1 - s.z0, n = Math.ceil(length / 0.19)
     for (let i = 0; i < n; i++) {
       const g = new THREE.BoxGeometry(s.x1 - s.x0 + 0.1, 0.05, length / n - 0.005)
+      // Cut each tread across the step, before its placement and rotation.
+      // Sample a different stretch of grain without consuming placement RNG.
+      const p = g.getAttribute('position'), uv = g.getAttribute('uv')
+      const start = weather()
+      for (let j = 0; j < p.count; j++) {
+        const x = p.getX(j), y = p.getY(j), z = p.getZ(j)
+        uv.setXY(j, 0.23 + (z + y) / MUD_TILE, start + (x + y) / MUD_TILE)
+      }
       g.rotateY(0.012 * (rand() - 0.5))
       boards.push(g.translate((s.x0 + s.x1) * 0.5 - 0.025, h - 0.025, s.z0 + (i + 0.5) * length / n))
     }
@@ -324,7 +361,9 @@ function buildTrench(ctx: TrenchContext) {
     add(merged(battens), M.post, true, 'Step posts')
     const front = new THREE.PlaneGeometry(length, h - TRENCH.mud, n, 2).rotateY(Math.PI / 2)
     const uv = front.getAttribute('uv')
-    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * length / 1.6)
+    for (let i = 0; i < uv.count; i++) {
+      uv.setXY(i, uv.getX(i) * length / MUD_TILE, uv.getY(i) * (h - TRENCH.mud) / MUD_TILE)
+    }
     front.translate(s.x1, (h + TRENCH.mud) / 2, (s.z0 + s.z1) / 2)
     add(front, M.planks, true, 'Fire step board')
     for (const [z, dir] of [[s.z0, -1], [s.z1, 1]] as const) {
@@ -335,7 +374,7 @@ function buildTrench(ctx: TrenchContext) {
     }
   }
 
-  // ---- the ground above, out to the dark
+  // ---- the ground above, out to the horizon
   {
     // Keep the close grid inside the fight. The outer strips need only a
     // handful of rows, with matching vertices where they join the field.
@@ -487,11 +526,11 @@ function buildTrench(ctx: TrenchContext) {
   lamp(2.72, 1.55, -11.6, 1.3, 2.1)
   lamp(0.8, 1.6, -21.3, 1.1, 4.4)
 
-  // ---- night sky: low overcast, a dull glow of fires along the horizon
+  // ---- stratified overcast with a brighter, hazy horizon
   const flash = { value: 0 }, flashDir = { value: new THREE.Vector3(-1, 0.05, -0.3).normalize() }
   const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(90, 32, 16)), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { flash, flashDir },
+    uniforms: { flash, flashDir, time: { value: 0 } },
     vertexShader: /* glsl */ `
       varying vec3 dir;
       void main() {
@@ -502,7 +541,7 @@ function buildTrench(ctx: TrenchContext) {
       }`,
     fragmentShader: /* glsl */ `
       varying vec3 dir;
-      uniform float flash;
+      uniform float flash, time;
       uniform vec3 flashDir;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
@@ -511,42 +550,60 @@ function buildTrench(ctx: TrenchContext) {
         return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
       }
       void main() {
-        float h = max(dir.y, 0.0);
-        vec2 p = dir.xz / (0.25 + h) * 1.6;
-        float cloud = noise(p) * 0.6 + noise(p * 2.3 + 4.0) * 0.3 + noise(p * 5.1) * 0.1;
-        vec3 zenith = vec3(0.010, 0.011, 0.014);
-        vec3 horizon = vec3(0.052, 0.042, 0.034);
-        vec3 c = mix(horizon, zenith, smoothstep(0.0, 0.5, h));
-        c *= 0.75 + 0.5 * cloud;
+        vec3 ray = normalize(dir);
+        float h = max(ray.y, 0.0);
+        vec2 p = ray.xz / (0.19 + h) * 2.6 + time * vec2(0.012, 0.003);
+        // Ragged layers of stratus lit through thinner patches. Lose detail
+        // toward the horizon as the sightline through the haze lengthens.
+        float cloud = 0.5 * noise(p) + 0.26 * noise(p * 2.3 + 4.0)
+          + 0.14 * noise(p * 5.1) + 0.07 * noise(p * 10.3) + 0.03 * noise(p * 21.0);
+        vec3 grey = mix(vec3(0.38, 0.46, 0.55), vec3(1.7, 1.82, 1.88), smoothstep(0.18, 0.8, cloud));
+        vec3 c = mix(vec3(1.95, 1.94, 1.87), grey, smoothstep(0.0, 0.65, h));
         // Shellfire behind the clouds: a wide warm glow toward its bearing.
         float toward = pow(max(dot(normalize(vec3(dir.x, 0.0, dir.z)), normalize(vec3(flashDir.x, 0.0, flashDir.z))), 0.0), 6.0);
-        c += vec3(0.55, 0.36, 0.2) * flash * toward * (1.0 - smoothstep(0.0, 0.45, h)) * (0.6 + 0.6 * cloud);
+        c += vec3(1.7, 0.8, 0.28) * flash * toward * (1.0 - smoothstep(0.0, 0.45, h)) * (0.6 + 0.6 * cloud);
         gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   }))
-  sky.name = 'Night sky'
+  sky.name = 'Overcast sky'
   sky.renderOrder = -10
   sky.frustumCulled = false
   root.add(sky)
 
-  // A whisper of moonlight through the overcast, and the shellfire's spill.
-  const moon = new THREE.DirectionalLight(0x8a96b0, 0.06)
-  moon.position.set(-8, 20, -6)
+  // Broad cool fill from above, warm earth bounce underneath. Only the
+  // brightest part of the cloud deck casts a shadow. The set is static,
+  // so cache the whole trench in one map instead of following the player.
+  const fill = new THREE.HemisphereLight(0xe1edff, 0xa58c76, 5.2)
+  const daylight = new THREE.DirectionalLight(0xfff4df, 2.65)
+  daylight.target.position.set(1, 0, -10)
+  daylight.position.set(-6, 20, -15)
+  daylight.castShadow = !lite
+  daylight.shadow.mapSize.set(1024, 1024)
+  Object.assign(daylight.shadow.camera, { left: -15, right: 15, top: 13, bottom: -13, near: 1, far: 42 })
+  daylight.shadow.camera.updateProjectionMatrix()
+  daylight.shadow.normalBias = 0.018
+  daylight.shadow.bias = -0.0002
+  daylight.shadow.autoUpdate = false
+  daylight.shadow.needsUpdate = true
   const glow = new THREE.DirectionalLight(0xffb070, 0)
-  root.add(moon, glow)
-  ctx.state.lights.push(moon, glow)
+  root.add(fill, daylight, daylight.target, glow)
+  ctx.state.lights.push(fill, daylight, glow)
 
   const previousFog = scene.fog
   const previousBackground = scene.background
-  scene.fog = new THREE.FogExp2(0x0c0c0d, lite ? 0.06 : 0.05)
-  scene.background = new THREE.Color(0x020203)
+  scene.fog = new THREE.FogExp2(0xc5c9c9, 0.02)
+  scene.background = new THREE.Color(0xdfe4e6)
   scene.add(root)
 
+  const reports = new Set<ReturnType<typeof setTimeout>>()
   let nextShell = 3 + rand() * 5, shellAge = Infinity, shellStrength = 0
   const shellDir = new THREE.Vector3()
   return {
     update(dt: number, time: number) {
+      sky.position.copy(ctx.state.player.position)
+      sky.material.uniforms.time.value = time
       for (const l of lamps) {
         // A wick in a draught: slow breathing plus a quick gutter now and then.
         const t = time + l.phase
@@ -564,6 +621,12 @@ function buildTrench(ctx: TrenchContext) {
         flashDir.value.copy(shellDir)
         const detail: Shellfire = { bearing, distance: 1200 + rand() * 3500, strength: shellStrength }
         dispatchEvent(new CustomEvent(SHELLFIRE_EVENT, { detail }))
+        // The report and the pressure wave reach the wearer together.
+        const timer = setTimeout(() => {
+          reports.delete(timer)
+          dispatchEvent(new CustomEvent(SHELL_REPORT_EVENT, { detail }))
+        }, Math.min(6, detail.distance / 343) * 1000)
+        reports.add(timer)
       }
       if (Number.isFinite(shellAge)) {
         shellAge += dt
@@ -589,10 +652,12 @@ function buildTrench(ctx: TrenchContext) {
         mat.roughnessMap?.dispose()
         mat.dispose()
       }
+      for (const timer of reports) clearTimeout(timer)
+      reports.clear()
       scene.remove(root)
       scene.fog = previousFog
       scene.background = previousBackground
-      for (const light of [...lamps.map(l => l.light), moon, glow]) {
+      for (const light of [...lamps.map(l => l.light), fill, daylight, glow]) {
         const i = ctx.state.lights.indexOf(light)
         if (i >= 0) ctx.state.lights.splice(i, 1)
         light.dispose()
