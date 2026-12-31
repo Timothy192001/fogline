@@ -8,6 +8,7 @@ import {
   type ReloadCue, type Throat, type ThroatCue, type Vec,
   bodyLanding,
 } from '../foley.ts'
+import { flySound } from '../flySound.ts'
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
@@ -81,6 +82,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   let stride = 0, yaw = 0, twist = 0
   let reload = 0, dry = false
   let drop = 3
+  let flies: ReturnType<typeof flySound> | undefined
 
   /** Sounds only leave the page after a tap or key, and not from a hidden tab.
    * Resuming takes a moment, so a first shot is queued rather than lost. */
@@ -393,6 +395,8 @@ export function registerBodycamModule(api: FoleyHost): void {
         mouths.delete(entry)
       }
 
+      flies ??= flySound(ctx, api.scene, place)
+      flies()
       drop -= dt
       if (drop <= 0) {
         drop = 3.5 + 8 * Math.random()
