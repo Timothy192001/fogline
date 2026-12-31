@@ -288,6 +288,32 @@ export class LookLag {
 }
 const ZERO = pose()
 
+/** The hands trail a lateral push and carry on briefly as the chest stops. */
+class StrafeLag {
+  private sway = new Spring(25, 0.78)
+  private vx = 0
+  private vz = 0
+  private primed = false
+
+  step(dt: number, { velocity, yaw, reducedMotion }: WeaponInput): number {
+    if (!velocity || reducedMotion) {
+      this.primed = false
+      this.sway.reset()
+      return 0
+    }
+    if (this.primed && dt > 0) {
+      // Difference in world space first so turning alone adds no lateral kick.
+      const dv = (velocity.x - this.vx) * Math.cos(yaw) - (velocity.z - this.vz) * Math.sin(yaw)
+      this.sway.step(dt, -0.0008 * dv / dt)
+    }
+    this.primed = true
+    this.vx = velocity.x
+    this.vz = velocity.z
+    // Keep even a sudden wall stop or reversal within 16 mm of the normal grip.
+    return 0.016 * Math.tanh(this.sway.x / 0.016)
+  }
+}
+
 // ---------------------------------------------------------------- keyframe tracks
 
 /** A key: normalised time, values, and whether motion stops dead there (a contact). */
@@ -537,6 +563,8 @@ export interface WeaponInput {
   /** Ground speed (m/s) and distance walked (m). */
   speed: number
   stride: number
+  /** World velocity in m/s, when available from the host. */
+  velocity?: { x: number; z: number }
   /** Look angles, radians. */
   yaw: number
   pitch: number
@@ -576,6 +604,7 @@ export interface WeaponFrame {
 export class WeaponAnimator {
   readonly recoil = new Recoil()
   private look = new LookLag()
+  private strafe = new StrafeLag()
   private random: () => number
   private time = 0
   private sinceShot = -1
@@ -665,6 +694,11 @@ export class WeaponAnimator {
     addPose(gun, breathSway(this.time, b), motion * steadiness)
     addPose(gun, walkSway(input.stride, w.move, b), motion * (1 - 0.35 * w.extend) * (rf ? 0.5 : 1))
     addPose(gun, this.look.step(dt, input.yaw, input.pitch, c), motion)
+    // Braced arms resist drift. Hand over to the reload track as the magwell turns up.
+    const drift = this.strafe.step(dt, input) * (1 - 0.7 * w.extend) * (1 - (rf?.stance ?? 0))
+    gun.x += drift
+    gun.yaw -= 2 * drift
+    gun.roll -= 3.5 * drift
     const k = this.recoil.step(dt, b)
     addPose(gun, k, 1)
 
