@@ -12,7 +12,15 @@
 //   flashlight.ts  the trial's body lamp with its dusty beam and muzzle light
 //   rifle.ts       period arms, hands, the MG post, grenades and impacts
 //   postfx.ts      the daylight recording grade: vignette, fringes, grain
-//   audio.ts       the trench game's mixer and sounds
+//   battle.ts      the war round the line: shells, machine guns, whistles, flares
+//   flares.ts      signal Very lights: a small star and a smoke trail by day
+//   shellfall.ts   near bursts: a brief flash and earth coming down (no camera kick)
+//   rain.ts        drizzle streaks, splashes and rings on the standing water
+//   smoke.ts       thin drifting banks, bay haze, sandbag dust, shell columns
+//   audio.ts       the trench game's mixer and sounds through the chest mic
+//
+// The weather and battle modules only add to the overcast daylight that
+// trench.ts and postfx.ts set; none of them dims the day.
 //
 // &skip=postfx,camera in the address leaves modules out for comparisons.
 import * as THREE from 'three'
