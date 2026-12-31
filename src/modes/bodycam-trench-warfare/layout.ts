@@ -1,3 +1,4 @@
+import { netWalls } from '../../game/rules/trenchnet.ts'
 // The first trench segment: plain numbers, no three, so node can test them.
 //
 // Metres. Y up, the duckboards' top is y = 0, forward is -Z at yaw 0, the enemy
@@ -69,20 +70,28 @@ export const DUCKBOARDS: readonly (Rect & { along: 'x' | 'z' })[] = [
 ]
 
 /** Every wall at floor level, walked round the outline. */
-export const WALLS: readonly Wall[] = [
-  { x0: -0.95, z0: 4, x1: -0.95, z1: -8, nx: 1, nz: 0, kind: 'front' },
-  { x0: -0.95, z0: -8, x1: 0.95, z1: -8, nx: 0, nz: 1, kind: 'traverse' },
-  { x0: 0.95, z0: -8, x1: 0.95, z1: -12, nx: 1, nz: 0, kind: 'traverse' },
-  { x0: 0.95, z0: -12, x1: -0.95, z1: -12, nx: 0, nz: -1, kind: 'traverse' },
-  { x0: -0.95, z0: -12, x1: -0.95, z1: -24, nx: 1, nz: 0, kind: 'front' },
-  { x0: -0.95, z0: -24, x1: 0.95, z1: -24, nx: 0, nz: 1, kind: 'end' },
-  { x0: 0.95, z0: -24, x1: 0.95, z1: -13.8, nx: -1, nz: 0, kind: 'rear' },
-  { x0: 0.95, z0: -13.8, x1: 2.85, z1: -13.8, nx: 0, nz: 1, kind: 'rear' },
-  { x0: 2.85, z0: -13.8, x1: 2.85, z1: -6.2, nx: -1, nz: 0, kind: 'rear' },
-  { x0: 2.85, z0: -6.2, x1: 0.95, z1: -6.2, nx: 0, nz: -1, kind: 'rear' },
-  { x0: 0.95, z0: -6.2, x1: 0.95, z1: 4, nx: -1, nz: 0, kind: 'rear' },
-  { x0: 0.95, z0: 4, x1: -0.95, z1: 4, nx: 0, nz: -1, kind: 'end' },
-]
+function perimeter(): Wall[] {
+  const edges = netWalls([...WALKWAY]).map(({ x0, x1, z0, z1, outX, outZ }): Wall => {
+    // Orient the WW1 network edges with the walkway on the same side,
+    // then chain them so the revetment can mitre consecutive corners.
+    const nx = -outX, nz = -outZ
+    const kind = nx === 1 && x0 < 0 ? 'front' : z0 === z1 && (z0 === 4 || z0 === -24) ? 'end'
+      : nx === -1 || (nz && x0 > 0) ? 'rear' : 'traverse'
+    return nx > 0 || nz < 0 ? { x0: x1, x1: x0, z0: z1, z1: z0, nx, nz, kind } : { x0, x1, z0, z1, nx, nz, kind }
+  })
+  const walls: Wall[] = []
+  let x = WALKWAY[0].x0, z = WALKWAY[0].z1
+  while (edges.length) {
+    const i = edges.findIndex(w => w.x0 === x && w.z0 === z)
+    if (i < 0) throw new Error('Open trench perimeter')
+    const [w] = edges.splice(i, 1)
+    walls.push(w)
+    x = w.x1
+    z = w.z1
+  }
+  return walls
+}
+export const WALLS: readonly Wall[] = perimeter()
 
 /** Where the wearer stands at the start, looking down bay 1 toward the traverse. */
 export const START = { x: 0.21, z: 2.6, yaw: 0 } as const
