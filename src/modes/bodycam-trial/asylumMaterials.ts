@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { addWaterLight, waterUniforms, type WaterUniforms } from './waterLight.ts'
 import type { Surface } from './asylum.ts'
 import { PUDDLES, mirrorPars, mirrorRipple, mirrorSurface } from './puddles.ts'
 
@@ -202,6 +203,16 @@ function reflective(material: THREE.MeshStandardMaterial) {
   return material
 }
 
+/** Catch the light that modules/waterLight.ts sends up off the wet floor. */
+function splashed(material: THREE.MeshStandardMaterial, uniforms: WaterUniforms) {
+  const compile = material.onBeforeCompile
+  material.userData.waterLight = uniforms
+  material.onBeforeCompile = (shader, renderer) => {
+    compile(shader, renderer)
+    addWaterLight(shader, uniforms)
+  }
+}
+
 /** Colours are linear reflectance. */
 export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<Surface, THREE.MeshStandardMaterial> {
   const scan = { map: maps.plaster, normalMap: maps.plasterNormal }
@@ -213,7 +224,7 @@ export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<
     material.onBeforeCompile = shader => { shader.fragmentShader = meterBeam(shader.fragmentShader) }
     return material
   }
-  return {
+  const materials = {
     wall: surface('wall', scan, noise, plaster, plasterSurface, { normal: 0.9 }),
     ceiling: surface('ceiling', scan, noise, plaster, plasterSurface, { normal: 0.9, overhead: true }),
     floor: reflective(surface('floor', scan, noise, tiles, tileSurface, { normal: 0.35 })),
@@ -222,4 +233,7 @@ export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<
     glass: plain(0.012, 0.014, 0.013, 0.14),
     paper: plain(0.26, 0.235, 0.175, 0.95),
   }
+  const water = waterUniforms()
+  for (const material of [materials.wall, materials.ceiling, materials.wood]) splashed(material, water)
+  return materials
 }
