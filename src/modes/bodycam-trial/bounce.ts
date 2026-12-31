@@ -16,8 +16,10 @@ export const BOUNCE = {
 } as const
 
 export type Vec = readonly [number, number, number]
-/** Somebody in the way, as an upright cylinder. */
-export interface Figure { x: number; z: number }
+interface Point { x: number; y: number; z: number }
+interface Capsule { a: Point; b: Point; radius: number }
+/** A posed body segment, or the upright fallback for a figure without joints. */
+export type Figure = Capsule | { x: number; z: number }
 export interface Hit { distance: number; normal: Vec; tint: Vec }
 export interface Glow { position: Vec; normal: Vec; color: Vec; intensity: number }
 
@@ -46,7 +48,7 @@ function leave(from: Vec, way: Vec, { low, high }: Room) {
   return { distance: Math.max(0, distance), axis }
 }
 
-function figureAt(from: Vec, way: Vec, { x, z }: Figure): Hit | null {
+function uprightAt(from: Vec, way: Vec, { x, z }: { x: number; z: number }): Hit | null {
   const dx = from[0] - x, dz = from[2] - z
   const a = way[0] ** 2 + way[2] ** 2, b = dx * way[0] + dz * way[2]
   const root = b * b - a * (dx * dx + dz * dz - FIGURE.radius ** 2)
@@ -55,6 +57,46 @@ function figureAt(from: Vec, way: Vec, { x, z }: Figure): Hit | null {
   const y = from[1] + distance * way[1]
   if (distance <= 0 || y < 0 || y > FIGURE.height) return null
   const normal: Vec = [(dx + distance * way[0]) / FIGURE.radius, 0, (dz + distance * way[2]) / FIGURE.radius]
+  return { distance, normal, tint: CLOTH }
+}
+
+/** First surface of a posed capsule. The light needs the actual surface
+ * normal, including the rounded ends when looking down at a fallen body. */
+function capsuleAt(from: Vec, way: Vec, { a, b, radius }: Capsule): Hit | null {
+  const x = from[0] - a.x, y = from[1] - a.y, z = from[2] - a.z
+  const u = b.x - a.x, v = b.y - a.y, w = b.z - a.z
+  const length2 = u * u + v * v + w * w
+  const along = x * u + y * v + z * w
+  const slope = way[0] * u + way[1] * v + way[2] * w
+  const dot = x * way[0] + y * way[1] + z * way[2]
+  const gap = x * x + y * y + z * z - radius * radius
+
+  // Solve the cylinder in the plane perpendicular to its axis.
+  const A = length2 - slope * slope
+  const B = length2 * dot - along * slope
+  const C = length2 * gap - along * along
+  let distance = 0, t = slope < 0 ? 1 : 0
+  if (A > 1e-10) {
+    const disc = B * B - A * C
+    if (disc < 0) return null
+    distance = (-B - Math.sqrt(disc)) / A
+    t = (along + distance * slope) / length2
+  }
+  // Beyond the segment, or parallel to it, intersect the nearer end cap.
+  // A collapsed segment is just one sphere.
+  if (A <= 1e-10 || t < 0 || t > 1) {
+    t = t > 0 ? 1 : 0
+    const d = dot - t * slope
+    const disc = d * d - (gap + t * (length2 - 2 * along))
+    if (disc < 0) return null
+    distance = -d - Math.sqrt(disc)
+  }
+  if (distance <= 0) return null
+  const normal: Vec = [
+    (x + distance * way[0] - t * u) / radius,
+    (y + distance * way[1] - t * v) / radius,
+    (z + distance * way[2] - t * w) / radius,
+  ]
   return { distance, normal, tint: CLOTH }
 }
 
@@ -76,7 +118,7 @@ export function castHall(from: Vec, way: Vec, figures: readonly Figure[] = []): 
     tint: axis === 1 ? (way[1] < 0 ? TILE : PLASTER) : door || panelled ? WOOD : PLASTER,
   }
   for (const figure of figures) {
-    const near = figureAt(from, way, figure)
+    const near = 'a' in figure ? capsuleAt(from, way, figure) : uprightAt(from, way, figure)
     if (near && near.distance < hit.distance) hit = near
   }
   return hit

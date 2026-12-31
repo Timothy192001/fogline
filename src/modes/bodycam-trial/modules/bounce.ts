@@ -1,9 +1,10 @@
 import * as THREE from 'three'
+import { FALLEN } from '../contacts.ts'
 import { BOUNCE, bounceFrom, follow, type Figure, type Vec } from '../bounce.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface BounceState {
-  zombies: { root: THREE.Object3D }[]
+  zombies: { root: THREE.Object3D; alive?: boolean }[]
   lights: THREE.Light[]
 }
 
@@ -19,6 +20,18 @@ interface BounceHost {
   }): void
 }
 
+// Reuse the floor contact rig through the whole fall. The actor root stays
+// at the kill site even as the ragdoll moves out of the beam.
+function bind(root: THREE.Object3D) {
+  const parts = []
+  for (const [from, to, radius] of [...FALLEN, ['upperarm_l', 'upperarm_r', 0.09] as const]) {
+    const start = root.getObjectByName(from), end = root.getObjectByName(to)
+    if (!start || !end) continue
+    parts.push({ start, end, radius, a: new THREE.Vector3(), b: new THREE.Vector3() })
+  }
+  return parts
+}
+
 export function registerBodycamModule(api: BounceHost): void {
   const { scene, state } = api
   // A half sphere facing off the surface: nothing leaks behind the wall, and
@@ -28,6 +41,8 @@ export function registerBodycamModule(api: BounceHost): void {
   lamp.name = 'Flashlight bounce'
   const place = new THREE.Vector3(), normal = new THREE.Vector3(), way = new THREE.Vector3()
   const tint = new THREE.Color()
+  const rigs = new WeakMap<THREE.Object3D, ReturnType<typeof bind>>()
+  const figures: Figure[] = []
   let elapsed = 0, lit = false
 
   api.register({
@@ -44,10 +59,25 @@ export function registerBodycamModule(api: BounceHost): void {
         lit = false
         return
       }
-      const figures: Figure[] = []
-      // Bodies on the floor are left out: the beam passes over them.
-      for (const entry of zombies as { root: THREE.Object3D; alive?: boolean }[]) {
-        if (entry.alive) figures.push(entry.root.position)
+      figures.length = 0
+      for (const { root, alive } of zombies) {
+        if (!root.visible || root.parent !== scene) continue
+        let parts = rigs.get(root)
+        if (!parts) {
+          parts = bind(root)
+          rigs.set(root, parts)
+        }
+        if (!parts.length) {
+          if (alive) figures.push(root.position)
+          continue
+        }
+        root.updateWorldMatrix(true, true)
+        for (const part of parts) {
+          part.a.setFromMatrixPosition(part.start.matrixWorld)
+          part.b.setFromMatrixPosition(part.end.matrixWorld)
+          if (part.end.name === 'Head') part.b.lerp(part.a, -1)
+          figures.push(part)
+        }
       }
       const partner = scene.getObjectByName('Flashlight partner')
       if (partner) figures.push(partner.position)
