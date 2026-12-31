@@ -5,10 +5,12 @@
 // host's flat blockout while it stays healthy.
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { fieldPose, placeField, type FieldProp } from '../../../engine/fieldkit.ts'
 import type { TrenchAPI, TrenchContext } from '../registry.ts'
 import {
-  DUCKBOARDS, STEPS, TRENCH, WALLS, groundCells, wallFace, type Rect, type Wall,
+  DUCKBOARDS, MOUTH, STEPS, TRENCH, WALLS, groundCells, wallFace, type Rect, type Wall,
 } from '../layout.ts'
+import { fieldHeight, wireGap } from '../battlefield.ts'
 import { createTrenchMaterials, type TrenchMaterials } from '../trenchMaterials.ts'
 
 /** Distant guns: a flash on the horizon, then (audio) a rumble after the sound's travel time. */
@@ -307,10 +309,22 @@ function buildTrench(ctx: TrenchContext) {
   // ---- fire steps: an earth bank fronted with a board, planked on top
   for (const s of STEPS) {
     const h = TRENCH.stepHeight
-    const top = new THREE.PlaneGeometry(s.x1 - s.x0 + 0.05, s.z1 - s.z0).rotateX(-Math.PI / 2)
-    top.translate((s.x0 + s.x1) / 2 - 0.025, h, (s.z0 + s.z1) / 2)
-    add(top, M.duckboard, false, 'Fire step')
-    const front = new THREE.PlaneGeometry(s.z1 - s.z0, h - TRENCH.mud).rotateY(Math.PI / 2)
+    const boards: THREE.BufferGeometry[] = [], battens: THREE.BufferGeometry[] = []
+    const length = s.z1 - s.z0, n = Math.ceil(length / 0.19)
+    for (let i = 0; i < n; i++) {
+      const g = new THREE.BoxGeometry(s.x1 - s.x0 + 0.1, 0.05, length / n - 0.005)
+      g.rotateY(0.012 * (rand() - 0.5))
+      boards.push(g.translate((s.x0 + s.x1) * 0.5 - 0.025, h - 0.025, s.z0 + (i + 0.5) * length / n))
+    }
+    for (let z = s.z0 + 0.15; z < s.z1; z += 1.1) {
+      battens.push(new THREE.BoxGeometry(0.065, h - TRENCH.mud - 0.07, 0.09)
+        .translate(s.x1 + 0.026, (h + TRENCH.mud - 0.07) / 2, z))
+    }
+    add(merged(boards), M.duckboard, true, 'Fire step')
+    add(merged(battens), M.post, true, 'Step posts')
+    const front = new THREE.PlaneGeometry(length, h - TRENCH.mud, n, 2).rotateY(Math.PI / 2)
+    const uv = front.getAttribute('uv')
+    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * length / 1.6)
     front.translate(s.x1, (h + TRENCH.mud) / 2, (s.z0 + s.z1) / 2)
     add(front, M.planks, true, 'Fire step board')
     for (const [z, dir] of [[s.z0, -1], [s.z1, 1]] as const) {
@@ -323,15 +337,33 @@ function buildTrench(ctx: TrenchContext) {
 
   // ---- the ground above, out to the dark
   {
-    const list = groundCells().map(r => {
+    // Keep the close grid inside the fight. The outer strips need only a
+    // handful of rows, with matching vertices where they join the field.
+    const edge = MOUTH[0].x0
+    const cells: Rect[] = []
+    for (const r of groundCells()) {
+      if (r.x1 > edge) { cells.push(r); continue }
+      const xs = [r.x0, -28, r.x1]
+      const zs = [r.z0, ...[-27, 7].filter(z => z > r.z0 && z < r.z1), r.z1]
+      for (let i = 1; i < xs.length; i++) {
+        for (let j = 1; j < zs.length; j++) {
+          cells.push({ x0: xs[i - 1], x1: xs[i], z0: zs[j - 1], z1: zs[j] })
+        }
+      }
+    }
+    const list = cells.map(r => {
       const w = r.x1 - r.x0, d = r.z1 - r.z0
-      const g = new THREE.PlaneGeometry(w, d, Math.min(24, Math.ceil(w / 2)), Math.min(24, Math.ceil(d / 2))).rotateX(-Math.PI / 2)
+      const field = r.x1 <= edge
+      const spacing = lite ? 0.35 : 0.24
+      const g = new THREE.PlaneGeometry(w, d,
+        field && r.x0 >= -28 ? Math.ceil(w / spacing) : Math.min(24, Math.ceil(w / 2)),
+        field && r.z0 >= -27 && r.z1 <= 7 ? Math.ceil(d / spacing) : Math.min(24, Math.ceil(d / 2))).rotateX(-Math.PI / 2)
       const p = g.getAttribute('position'), uv = g.getAttribute('uv')
       for (let i = 0; i < p.count; i++) {
         const x = p.getX(i) + (r.x0 + r.x1) / 2, z = p.getZ(i) + (r.z0 + r.z1) / 2
         // Shell-torn further out, level at the lip so the walls meet it.
         const far = Math.min(1, Math.max(0, (Math.min(Math.abs(x + 0.2), Math.abs(x - 1.9)) - 2) / 6))
-        p.setXYZ(i, x, TRENCH.ground + far * 0.35 * smoothNoise(x * 0.35, z * 0.3), z)
+        p.setXYZ(i, x, field ? fieldHeight(Math.min(x, edge), z) : TRENCH.ground + far * 0.35 * smoothNoise(x * 0.35, z * 0.3), z)
         uv.setXY(i, x / MUD_TILE, z / MUD_TILE)
       }
       return g
@@ -389,6 +421,7 @@ function buildTrench(ctx: TrenchContext) {
     for (let z = 5; z > -28; z -= 2.6) {
       for (const x of [-4.2, -6.3]) {
         const px = x + (rand() - 0.5) * 0.5, pz = z + (rand() - 0.5) * 0.6
+        if (wireGap(pz)) continue
         const h = 0.9 + rand() * 0.4
         pickets.push(new THREE.CylinderGeometry(0.02, 0.025, h, 5).rotateZ((rand() - 0.5) * 0.3).translate(px, TRENCH.ground + h / 2 - 0.05, pz))
       }
@@ -397,6 +430,7 @@ function buildTrench(ctx: TrenchContext) {
       for (const level of [0.35, 0.7, 1.0]) {
         let prev: [number, number, number] | null = null
         for (let z = 5; z > -28; z -= 0.35) {
+          if (wireGap(z)) { prev = null; continue }
           const sag = 0.08 * Math.sin(((z % 2.6) / 2.6) * Math.PI)
           const p: [number, number, number] = [x + 0.12 * Math.sin(z * 2.1 + level * 5), TRENCH.ground + level - sag + (rand() - 0.5) * 0.04, z]
           if (prev) wire.push(...prev, ...p)
@@ -411,6 +445,24 @@ function buildTrench(ctx: TrenchContext) {
     lines.name = 'Barbed wire'
     root.add(lines)
   }
+
+  // The shattered tree line silhouettes the far trench. Keep the trunks
+  // behind the rifles or outside the sector so they cannot interrupt a rush.
+  let active = true
+  const skyline: [FieldProp, THREE.Matrix4][] = []
+  const grove = random(318)
+  for (let i = 0; i < (lite ? 11 : 22); i++) {
+    const x = -26.2 - grove() * 6, z = grove() * 54 - 37
+    skyline.push([i % 3 === 0 ? 'snag_a' : i % 3 === 1 ? 'snag_b' : 'snag_c',
+      fieldPose(x, fieldHeight(x, z) - 0.3, z, grove() * 6, 0.56 + grove() * 0.61, grove() * 0.2 - 0.1)])
+  }
+  for (const [x, z] of [[-11, 6], [-18, 9], [-13, -28], [-9, -31]]) {
+    skyline.push(['snag_b', fieldPose(x, fieldHeight(x, z) - 0.32, z, grove() * 6, 0.83)])
+  }
+  if (!lite) skyline.push(['ruin_a', fieldPose(-34, 1.7, -7, -0.4, 0.9)])
+  const backdrop = new THREE.Group()
+  root.add(backdrop)
+  void placeField(backdrop, skyline, { tint: 0x766b60, alive: () => active })
 
   // ---- hurricane lamps hung on the revetment posts
   const lamps: Lamp[] = []
@@ -527,6 +579,16 @@ function buildTrench(ctx: TrenchContext) {
       }
     },
     dispose() {
+      active = false
+      for (const mesh of backdrop.children) {
+        if (!(mesh instanceof THREE.Mesh)) continue
+        mesh.geometry.dispose()
+        const mat = mesh.material as THREE.MeshStandardMaterial
+        mat.map?.dispose()
+        mat.normalMap?.dispose()
+        mat.roughnessMap?.dispose()
+        mat.dispose()
+      }
       scene.remove(root)
       scene.fog = previousFog
       scene.background = previousBackground
