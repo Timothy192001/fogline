@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import type { Body } from '../../engine/body.ts'
-import { poseHands } from '../../engine/hands.ts'
-import { chargePose, chargeWeight, type Way } from './charge.ts'
+import { HANDS, handsOf } from '../../engine/hands.ts'
+import { chargeHands, chargePose, chargeWeight, type Way } from './charge.ts'
+import type { Mode } from './zombieBrain.ts'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const ahead = new THREE.Vector3(), right = new THREE.Vector3(), way = new THREE.Vector3()
@@ -20,8 +21,17 @@ export class Charge {
     this.lead = Math.floor(this.seed) % 2 ? 1 : -1
   }
 
-  pose(body: Body, running: boolean, heading: number, distance: number, dt: number) {
-    this.weight = chargeWeight(this.weight, running, dt)
+  pose(body: Body, mode: Mode, heading: number, distance: number, dt: number) {
+    // Advance the finger springs once, including while the arms blend out.
+    // Only twitch when both hands reach, regardless of which one leads.
+    if (distance <= HANDS.range) {
+      const hands = handsOf(body)
+      const [left, right] = chargeHands(mode, distance, this.lead)
+      hands.set(left, right)
+      hands.restless = left === 'claw' && right === 'claw' ? HANDS.restless : 0
+      hands.pose(dt)
+    }
+    this.weight = chargeWeight(this.weight, mode === 'sprint', dt)
     this.time += dt
     const k = this.weight
     if (!k) return
@@ -45,7 +55,5 @@ export class Charge {
       body.aim(`upperarm_${s}`, `lowerarm_${s}`, aim(arm.upper), k)
       body.aim(`lowerarm_${s}`, `hand_${s}`, aim(arm.fore), k)
     }
-    // Open hands. The sprint clip runs with its fists closed.
-    poseHands(body, dt, distance, 'claw')
   }
 }

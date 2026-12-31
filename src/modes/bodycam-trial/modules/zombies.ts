@@ -4,7 +4,7 @@ import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
-import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
+import { reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
@@ -202,8 +202,6 @@ class Actor {
     const { body, mind, lens } = this
     const on = mind.mode === 'claw'
     this.grab += ((on ? 1 : 0) - this.grab) * (1 - Math.exp(-(on ? 11 : 7) * dt))
-    const near = lens.distanceTo(this.character.root.position)
-    poseHands(body, dt, near, on ? 'grab' : 'relaxed')
     if (this.grab < 0.02) return
     const { out, up: height, weight } = swipeArc(mind.swipe)
     side.set(-axis.z, 0, axis.x) // its right
@@ -239,7 +237,7 @@ class Actor {
     }
     this.stand()
     this.animate(dt)
-    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
+    this.charge.pose(this.body, mind.mode, mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
     this.ragdoll.track(dt)
   }
 
