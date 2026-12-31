@@ -1,4 +1,4 @@
-// The period service rifle in the wearer's hands, seen from the chest camera.
+// Period arms in the wearer's hands, seen from the chest camera.
 //
 // Reused, not rebuilt:
 //  - the model is the WW1 trench game's own bolt-action rifle (src/game/guns.ts),
@@ -12,7 +12,16 @@
 // bolt and charger choreography (rifleAction.ts), and where the rounds land.
 import * as THREE from 'three'
 import { buildGun, caseGeometry, gunMats, type GunModel } from '../../../game/guns.ts'
-import '../../../game/trenchArsenal/guns/rifle.ts' // registers the rifle's base profile
+import '../../../game/trenchArsenal/guns/rifle.ts'
+import '../../../game/trenchArsenal/guns/mg.ts'
+import '../../../game/trenchArsenal/guns/pistol.ts'
+import '../../../game/trenchArsenal/guns/shotgun.ts'
+import { GUNS, gunDamage } from '../../../game/rules/guns.ts'
+import { grenadeModel } from '../../../game/grenades.ts'
+import { MOUNT, THROW, smooth, type Arm } from '../loadout.ts'
+import { emplacement } from '../emplacement.ts'
+import { HIT_EVENT, ordnance } from '../ordnance.ts'
+import { spent } from '../spent.ts'
 import { trenchGuns } from '../../../game/trenchArsenal/registry.ts'
 import { ROLES, type Role } from '../../../game/trenchArsenal/profiles.ts'
 import { ShoulderRecoil } from '../../../game/trenchArsenal/recoil.ts'
@@ -98,28 +107,40 @@ function handBasis(out: THREE.Matrix4, at: THREE.Vector3, fingers: THREE.Vector3
 
 interface Impact { at: THREE.Vector3; v: THREE.Vector3; age: number; life: number; spin: number; size: number }
 
-function createRifle(ctx: TrenchContext) {
+function createArsenal(ctx: TrenchContext) {
   const { camera, scene, settings } = ctx
   const q = toQuality(settings.quality)
   const random = rng(1916)
-  const profile = trenchGuns.profile('rifle')
-  if (!profile) throw new Error('The trench arsenal has no rifle profile')
+  const post = emplacement(ctx)
+  const grenades = ordnance(ctx)
+  const { loadout } = ctx.state
 
   // ---- the hands and the rifle, in a rig carried by the camera
   const look = createLook()
-  look.fill.value.setRGB(0.42, 0.4, 0.37)
+  look.fill.value.setRGB(0.57, 0.56, 0.53)
   const kit: Kit = createKit(look)
   kit.glove.color.setHex(DYE.glove)
   kit.armour.color.setHex(DYE.patch)
   kit.sleeve.color.setHex(DYE.sleeve)
 
   const rig = new THREE.Group()
-  rig.name = 'Rifle rig'
+  rig.name = 'Period arms'
   const rifle = new THREE.Group()
   rifle.rotation.order = 'YXZ'
   rig.add(rifle)
-  const model: GunModel = buildGun('rifle')
-  rifle.add(model.root)
+  const models: Record<Arm, GunModel> = {
+    rifle: buildGun('rifle'), pistol: buildGun('pistol'), shotgun: buildGun('shotgun'), mg: buildGun('mg'),
+  }
+  const frag = grenadeModel('frag')
+  frag.visible = false
+  rifle.add(frag)
+  const loader = models.pistol.parts.shells
+  for (let i = 0; i < 6; i++) {
+    const round = new THREE.Mesh(caseGeometry(false), gunMats().brass)
+    round.position.set(0.011 * Math.cos(i * Math.PI / 3), 0.011 * Math.sin(i * Math.PI / 3), 0)
+    loader.add(round)
+  }
+  loader.visible = false
 
   // Lay the trench arsenal's wear over a private copy of each stock material.
   const textures: THREE.Texture[] = []
@@ -127,14 +148,15 @@ function createRifle(ctx: TrenchContext) {
   const stock = gunMats() as unknown as Record<string, THREE.Material>
   const roleOf = new Map<THREE.Material, Role>()
   for (const role of ROLES) roleOf.set(stock[role], role)
-  const copies = new Map<THREE.Material, THREE.Material>()
-  function copyOf(m: THREE.Material): THREE.Material {
-    let c = copies.get(m)
-    if (c) return c
-    if (!(m instanceof THREE.MeshStandardMaterial)) { copies.set(m, m); return m }
-    const mine = m.clone()
+  const copies = new Map<string, THREE.Material>()
+  function copyOf(m: THREE.Material, id: Arm): THREE.Material {
+    if (!(m instanceof THREE.MeshStandardMaterial)) return m
     const role = roleOf.get(m)
-    const wear = role && profile!.wear[role]
+    const wear = role && trenchGuns.profile(id)?.wear[role]
+    const key = m.uuid + JSON.stringify(wear)
+    const existing = copies.get(key)
+    if (existing) return existing
+    const mine = m.clone()
     if (wear) {
       const tile = wearTile(wear, q, m)
       const relief = new THREE.DataTexture(tile.surface as Uint8Array<ArrayBuffer>, tile.side, tile.side)
@@ -155,14 +177,20 @@ function createRifle(ctx: TrenchContext) {
     }
     liftForLens(mine, look)
     owned.push(mine)
-    copies.set(m, mine)
+    copies.set(key, mine)
     return mine
   }
-  model.root.traverse(o => {
-    const mesh = o as THREE.Mesh
-    if (!mesh.isMesh) return
-    if (!Array.isArray(mesh.material)) mesh.material = copyOf(mesh.material)
-    mesh.castShadow = mesh.receiveShadow = false
+  for (const id of Object.keys(models) as Arm[]) {
+    const root = models[id].root
+    root.name = GUNS[id].name
+    root.traverse(o => {
+      const mesh = o as THREE.Mesh
+      if (mesh.isMesh && !Array.isArray(mesh.material)) mesh.material = copyOf(mesh.material, id)
+    })
+    rifle.add(root)
+  }
+  frag.traverse(o => {
+    if (o instanceof THREE.Mesh) o.material = copyOf(o.material, 'rifle')
   })
 
   const left: Hand = buildHand(kit, 1, true, GRIP.left.curl, GRIP.left.thumb)
@@ -177,6 +205,10 @@ function createRifle(ctx: TrenchContext) {
   // ---- report: the trench arsenal's flash on the gun, the shared smoke and brass in the world
   const flash = createMuzzleFlash(rng(37), ctx.reducedMotion)
   const shoulder = new ShoulderRecoil(31)
+  function landed(x: number, y: number, z: number) {
+    dispatchEvent(new CustomEvent(ACTION_EVENT, { detail: { beat: 'brass', x, y, z } }))
+  }
+  const cases = spent(scene, random, landed)
   const effects = createEffects({
     scene, camera, quality: q, reducedMotion: ctx.reducedMotion, seed: 43,
     floorAt: (x, _y, z) => floorAt(x, z),
@@ -185,9 +217,7 @@ function createRifle(ctx: TrenchContext) {
         look.glow.value = glow * 2.2
         look.glowPos.value.copy(position).applyMatrix4(camera.matrixWorldInverse)
       },
-      landed(x, y, z) {
-        dispatchEvent(new CustomEvent(ACTION_EVENT, { detail: { beat: 'brass', x, y, z } }))
-      },
+      landed,
     },
   })
   // Rifle brass, not pistol brass: swap the shared case for the trench game's bottle-necked one.
@@ -224,7 +254,7 @@ function createRifle(ctx: TrenchContext) {
   }
   const blendA = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }
   const blendB = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }
-  const P = model.parts
+  const P = models.rifle.parts
 
   function blend(out: THREE.Matrix4, a: THREE.Matrix4, b: THREE.Matrix4, t: number) {
     a.decompose(blendA.p, blendA.q, blendA.s)
@@ -234,7 +264,7 @@ function createRifle(ctx: TrenchContext) {
     return out.compose(blendA.p, blendA.q, blendA.s.set(1, 1, 1))
   }
 
-  function poseHands(s: TrenchState) {
+  function poseRifle(s: TrenchState) {
     const f = s.rifle.frame
     // The bolt: handle turns up, then the bolt slides back (trench game's travel).
     P.handle.rotation.z = f.lift * 1.1
@@ -264,6 +294,81 @@ function createRifle(ctx: TrenchContext) {
     left.root.matrixWorldNeedsUpdate = right.root.matrixWorldNeedsUpdate = true
   }
 
+  const work = new THREE.Vector3()
+  const support = new THREE.Matrix4()
+  const trigger = new THREE.Matrix4()
+  function poseHands(s: TrenchState) {
+    const id = loadout.active
+    const u = loadout.progress
+    const t = loadout.sinceShot
+    const model = models[id]
+    const parts = model.parts
+    if (id === 'rifle') poseRifle(s)
+    else {
+      const kick = Math.exp(-t * 16)
+      work.copy(model.gripR).add(v([0.048, 0.042, 0.036]))
+      handBasis(trigger, work, v(GRIP.right.fingers), v(GRIP.right.back))
+      right.root.matrix.copy(trigger)
+      right.pose(0.72, 0.6, 0.28 + 0.56 * kick)
+      work.copy(model.gripL).add(v([-0.044, -0.033, 0.012]))
+      let reach = 0
+      if (id === 'shotgun') {
+        const pump = loadout.pumping
+        const slide = smooth(pump, 0.03, 0.4) - smooth(pump, 0.54, 0.91)
+        parts.pump.position.z = slide * 0.085
+        parts.hammer.rotation.x = -slide * 0.46
+        work.z += parts.pump.position.z
+        const a = loadout.shellTime % 1
+        const loading = loadout.reloadTime > 0 && loadout.inserting
+        const push = smooth(a, 0.22, 0.78)
+        parts.shell.visible = loading && a > 0.22 && a < 0.84
+        parts.shell.position.set(-0.14 * (1 - push), -0.04 - 0.16 * (1 - push), 0.072 - 0.06 * push)
+        parts.shell.rotation.x = -Math.PI / 2
+        if (loading) {
+          reach = smooth(a, 0, 0.24) - smooth(a, 0.86, 1)
+          work.lerp(knob.copy(parts.shell.position).add(v([-0.028, -0.042, 0.061])), reach)
+        }
+      } else if (id === 'pistol') {
+        const open = smooth(u, 0.08, 0.26) - smooth(u, 0.78, 0.89)
+        parts.top.rotation.x = -0.88 * open
+        parts.hammer.rotation.x = 0.54 * kick
+        parts.cyl.rotation.z = (GUNS.pistol.mag - loadout.ammo - kick) * Math.PI / 3
+        parts.cyl.children[2].visible = u < 0.258 || u >= 0.72
+        loader.visible = u > 0.43 && u < 0.72
+        const seat = smooth(u, 0.43, 0.72)
+        loader.position.set(-0.23 * (1 - seat), 0.054 + 0.07 * (1 - seat), -0.012 + 0.036 * (1 - seat))
+        loader.rotation.x = -0.88
+        reach = smooth(u, 0.22, 0.43) - smooth(u, 0.72, 0.9)
+        work.lerp(knob.copy(loader.position).add(v([-0.046, 0.04, 0.06])), reach)
+      } else {
+        const off = smooth(u, 0.12, 0.27) - smooth(u, 0.54, 0.72)
+        parts.pan.position.set(-0.26 * off, 0.04 + off * 0.15, off * 0.04)
+        parts.pan.visible = u < 0.27 || u > 0.54
+        parts.pan.rotation.y = (GUNS.mg.mag - loadout.ammo - Math.exp(-t * 33)) * 2 * Math.PI / GUNS.mg.mag
+        reach = smooth(u, 0, 0.13) - smooth(u, 0.76, 0.97)
+        work.lerp(knob.copy(parts.pan.position).add(v([-0.12, 0, 0.05])), reach)
+        work.y -= 0.35 * (smooth(u, 0.27, 0.36) - smooth(u, 0.46, 0.54))
+      }
+      handBasis(support, work, v(GRIP.left.fingers), v(GRIP.left.back))
+      left.root.matrix.copy(support)
+      left.pose(0.62 - 0.19 * reach, 0.37)
+    }
+    frag.visible = loadout.throwing && loadout.throwTime > 0.1 && loadout.throwTime < THROW.release
+    if (loadout.throwing) {
+      const a = loadout.throwTime
+      const reach = smooth(a, 0, 0.19) - smooth(a, 0.64, THROW.length)
+      const fling = smooth(a, 0.38, 0.6)
+      // The support hand leaves the stock, draws, then casts over the lowered gun.
+      frag.position.set(-0.15 + 0.1 * fling, -0.145 + 0.1 * fling, -0.32 - 0.34 * fling)
+      frag.position.applyMatrix4(m4.copy(rifle.matrix).invert())
+      frag.rotation.z = 0.44 - fling
+      handBasis(support, work.copy(frag.position).add(v([-0.055, -0.032, 0.048])), v([0.8, 0.55, -0.6]), v([-0.65, -0.7, 0.25]))
+      blend(left.root.matrix, left.root.matrix, support, reach)
+      left.pose(0.74 - fling * 0.56, 0.48)
+    }
+    left.root.matrixWorldNeedsUpdate = right.root.matrixWorldNeedsUpdate = true
+  }
+
   function laySleeve(sleeve: Sleeve, hand: Hand, bias: readonly number[]) {
     // The glove's own axes in rig space, from a little way up its cuff.
     m4.multiplyMatrices(rifle.matrix, hand.root.matrix).extractBasis(wrist.right, wrist.up, wrist.back)
@@ -288,71 +393,132 @@ function createRifle(ctx: TrenchContext) {
     dispatchEvent(new CustomEvent(IMPACT_EVENT, { detail: { x: point.x, y: point.y, z: point.z, kind } }))
   }
 
+  const up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3()
+  const direction = new THREE.Vector3()
   function fire(s: TrenchState) {
+    const id = loadout.active
+    const model = models[id], def = GUNS[id]
+    const profile = trenchGuns.profile(id)!
     rifle.updateMatrixWorld(true)
-    shoulder.fire(profile!.recoil, hold.aim * 0.6, 1)
-    flash.fire(model.root, model.muzzle, profile!.flash?.size ?? 0.24)
-    // A bolt action is shut when it fires: all the smoke leaves the muzzle.
-    effects.fire({ matrix: model.root.matrixWorld, muzzle: model.muzzle, ejector: model.muzzle, size: 0 })
-    // Down the barrel, from the muzzle unless it is in the wall (then from the chest).
-    muzzle.copy(model.muzzle).applyMatrix4(model.root.matrixWorld)
-    forward.set(0, 0, -1).transformDirection(model.root.matrixWorld)
+    shoulder.fire(profile.recoil, loadout.mounted ? 1 : hold.aim * 0.6, ctx.reducedMotion ? 0.52 : 1)
+    flash.fire(model.root, model.muzzle, profile.flash?.size ?? 0.24)
+    const matrix = model.root.matrixWorld
+    effects.fire({ matrix, muzzle: model.muzzle, ejector: id === 'mg' ? model.ejector : model.muzzle, size: 0 })
+    if (id === 'mg') effects.eject({ matrix, muzzle: model.muzzle, ejector: model.ejector })
+    muzzle.copy(model.muzzle).applyMatrix4(matrix)
+    forward.set(0, 0, -1).transformDirection(matrix)
+    side.crossVectors(forward, up).normalize()
     camera.getWorldPosition(eye)
-    const from = inTrench(muzzle.x, muzzle.z) && muzzle.y < TRENCH.parapet ? muzzle : eye
-    const cone = spread(hold.aim, s.player.speed)
-    const off = scatter(cone, random(), random())
-    forward.applyAxisAngle(new THREE.Vector3(0, 1, 0), off.yaw)
-    const side = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize()
-    if (side.lengthSq() > 0) forward.applyAxisAngle(side, off.pitch)
-    ray.set(from, forward.normalize())
-    // Only solid surfaces stop a round: not the lamp's haze, the dust or the sky.
+    const from = loadout.mounted || (inTrench(muzzle.x, muzzle.z) && muzzle.y < TRENCH.parapet) ? muzzle : eye
+    const cone = spread(loadout.mounted ? 1 : hold.aim, s.player.speed, id)
     const world = scene.getObjectByName('Trench segment') ?? scene.getObjectByName('Trench blockout')
-    const hit = world && ray.intersectObject(world, true).find(h => {
-      const mesh = h.object as THREE.Mesh
-      return mesh.isMesh && mesh.material instanceof THREE.MeshStandardMaterial && mesh.name !== 'Night sky'
-    })
-    const section = s.infantry
-    if (section) {
-      const contact = firstHit(section.men, from, ray.ray.direction, hit?.distance ?? ray.far)
+    ray.far = def.range
+    for (let i = 0; i < (def.pellets ?? 1); i++) {
+      const off = scatter(cone, random(), random())
+      direction.copy(forward).applyAxisAngle(up, off.yaw).applyAxisAngle(side, off.pitch)
+      ray.set(from, direction)
+      const hit = world && ray.intersectObject(world, true).find(h => {
+        const mesh = h.object as THREE.Mesh
+        return mesh.isMesh && mesh.material instanceof THREE.MeshStandardMaterial && mesh.name !== 'Night sky'
+      })
+      let distance = hit?.distance ?? def.range
+      let actor
+      for (const target of s.zombies) {
+        if (!target.alive) continue
+        const contact = ray.intersectObject(target.root, true).find(h => h.object instanceof THREE.Mesh)
+        if (contact && contact.distance < distance) {
+          actor = { target, contact }
+          distance = contact.distance
+        }
+      }
+      const contact = s.infantry && firstHit(s.infantry.men, from, direction, distance)
       if (contact) {
-        // Friendly bodies stop fire. Never throw dirt from a soldier or a wall behind him.
-        const { man, distance } = contact
-        const point = ray.ray.at(distance, new THREE.Vector3())
-        if (man.role !== 'squad') section.hurt(man, point.y < man.y + 0.78 - man.duck * 0.3 ? 60 : 110)
+        // Bodies stop fire, the squad's too. Never throw dirt from a soldier or a wall behind him.
+        const { man } = contact
+        const point = ray.ray.at(contact.distance, new THREE.Vector3())
+        const low = point.y < man.y + 0.78 - man.duck * 0.3
+        if (man.role !== 'squad') s.infantry!.hurt(man, gunDamage(def, low ? 'limb' : 'torso', contact.distance))
         dispatchEvent(new CustomEvent(IMPACT_EVENT, { detail: { x: point.x, y: point.y, z: point.z, kind: 'cloth' } }))
-        return
+      } else if (actor) {
+        const { target, contact } = actor
+        const part = /head|helmet/i.test(contact.object.name) ? 'head' : 'torso'
+        const damage = gunDamage(def, part, distance)
+        dispatchEvent(new CustomEvent(HIT_EVENT, { detail: { target, damage, weapon: id, point: contact.point } }))
+      } else if (hit) {
+        const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate()
+        strike(hit.point, normal, hit.object.name)
       }
     }
-    if (hit) {
-      const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate()
-      strike(hit.point, normal, hit.object.name)
+  }
+
+  const mg = models.mg.root
+  const pivot = new THREE.Vector3(MOUNT.x, MOUNT.y, MOUNT.z)
+  const pose = new THREE.Object3D()
+  function positionGun(s: TrenchState, dt: number) {
+    const id = loadout.active
+    const f = s.rifle.frame
+    // Up on the fire step the gun rests on the parapet sandbags: pointed, and clear of the wall.
+    const braced = !loadout.mounted && (s.infantry?.lift ?? 0) > 0.82
+    const room = braced ? 2 : clearance(eye.x, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw))
+    const u = loadout.progress
+    const reload = id === 'rifle' ? f.reloading : smooth(u, 0, 0.14) - smooth(u, 0.85, 1)
+    const p = hold.step(dt, {
+      time: s.time, aiming: s.player.aiming || braced, speed: s.player.speed, stride: s.player.stride,
+      yaw: s.player.yaw, pitch: s.player.pitch, clearance: room + (id === 'pistol' ? 0.48 : id === 'shotgun' ? 0.18 : 0),
+      working: id === 'rifle' ? f.working : 0, reloading: reload, reducedMotion: ctx.reducedMotion,
+    })
+    const r = shoulder.step(dt)
+    models.rifle.root.visible = id === 'rifle'
+    models.pistol.root.visible = id === 'pistol'
+    models.shotgun.root.visible = id === 'shotgun'
+    if (loadout.mounted) {
+      if (mg.parent !== rifle) {
+        rifle.add(mg)
+        mg.position.set(0, 0, 0)
+        mg.rotation.set(0, 0, 0)
+      }
+      pose.rotation.set(s.player.pitch + r.pitch, s.player.yaw + r.yaw, r.roll, 'YXZ')
+      pose.position.set(r.x, r.y, 0.29 + r.z).applyQuaternion(pose.quaternion).add(pivot)
+      pose.updateMatrix()
+      m4.multiplyMatrices(camera.matrixWorldInverse, pose.matrix).decompose(rifle.position, rifle.quaternion, rifle.scale)
+    } else {
+      if (mg.parent !== scene) {
+        scene.add(mg)
+        mg.position.copy(pivot)
+        mg.position.x += 0.29
+        mg.rotation.set(0, MOUNT.yaw, 0)
+      }
+      const pistol = id === 'pistol'
+      const a = loadout.throwTime
+      const drop = loadout.lowered + (smooth(a, 0, 0.23) - smooth(a, 0.62, THROW.length)) * 0.72
+      rifle.position.set(p.x + r.x - (pistol ? 0.062 : 0) + drop * 0.14,
+        p.y + r.y + (pistol ? 0.048 : 0) + (id === 'shotgun' ? 0.023 : 0) - drop * 0.33, p.z + r.z * 0.8 - (pistol ? 0.19 : 0.052))
+      rifle.rotation.set(p.pitch + r.pitch * 0.75 - drop * 0.86, p.yaw + r.yaw - (pistol ? 0.058 * (1 - hold.aim) : 0) - (braced ? 0.08 * hold.aim : 0),
+        p.roll + r.roll - (id === 'shotgun' ? reload * 0.95 : 0))
     }
   }
 
   function step(dt: number, s: TrenchState) {
-    const f = s.rifle.frame
-    for (const beat of s.rifle.events) {
-      if (beat === 'eject' || beat === 'eject_live') {
-        rifle.updateMatrixWorld(true)
-        effects.eject({ matrix: model.root.matrixWorld, muzzle: model.muzzle, ejector: model.ejector, velocity: { x: s.player.velocity.x, z: s.player.velocity.z } })
-      }
-    }
+    const model = models[loadout.active]
     camera.getWorldPosition(eye)
-    const braced = (s.infantry?.lift ?? 0) > 0.82
-    const room = braced ? 2 : clearance(eye.x, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw))
-    const p = hold.step(dt, {
-      time: s.time, aiming: s.player.aiming || braced, speed: s.player.speed, stride: s.player.stride,
-      yaw: s.player.yaw, pitch: s.player.pitch, clearance: room,
-      working: f.working, reloading: f.reloading, reducedMotion: ctx.reducedMotion,
-    })
-    const r = shoulder.step(dt)
-    // A hip-held rifle bucks: the shove drives it back past the hip, the flip lifts the muzzle.
-    rifle.position.set(p.x + r.x, p.y + r.y, p.z + r.z * 0.8)
-    rifle.rotation.set(p.pitch + r.pitch * 0.75, p.yaw + r.yaw - (braced ? 0.08 * hold.aim : 0), p.roll + r.roll)
+    positionGun(s, dt)
     rifle.updateMatrix()
     rig.updateMatrixWorld(true)
     poseHands(s)
     rifle.updateMatrixWorld(true)
+    for (const beat of loadout.beats) {
+      if (beat === 'eject' || beat === 'eject_live') {
+        effects.eject({ matrix: model.root.matrixWorld, muzzle: model.muzzle, ejector: model.ejector, velocity: s.player.velocity })
+      } else if (beat === 'hull') {
+        cases.eject(model.root.matrixWorld, model.ejector, true, s.player.velocity)
+      } else if (beat === 'cases') {
+        for (let i = 0; i < GUNS.pistol.mag; i++) {
+          cases.eject(model.parts.cyl.matrixWorld, work.set(0, 0, 0.057), false, s.player.velocity)
+        }
+      }
+    }
+    cases.step(dt)
+    grenades.step(dt)
     laySleeve(sleeves[0], left, ELBOW.left)
     laySleeve(sleeves[1], right, ELBOW.right)
     rig.visible = !s.dark
@@ -377,19 +543,46 @@ function createRifle(ctx: TrenchContext) {
     if (n) debris.instanceMatrix.needsUpdate = true
   }
 
+  const pulse = scene.getObjectByName('Muzzle flash') as THREE.PointLight | undefined
+  const exposure = ctx.renderer.toneMappingExposure
+  let lastShot = 0, age = Infinity
   return {
-    hold,
+    beforeRender(dt: number) {
+      // Keep the flash at the actual bore as the harness recoils away.
+      const def = GUNS[loadout.active]
+      if (lastShot !== loadout.shots) {
+        age = 0
+        lastShot = loadout.shots
+        if (pulse) pulse.position.copy(muzzle)
+      }
+      if (pulse) pulse.intensity *= def.fx.flash / GUNS.rifle.fx.flash
+      if (Number.isFinite(age)) {
+        // A clipped frame, followed by the brief stop-down of the lens.
+        const gain = ctx.reducedMotion ? 0.18 : def.fx.flash / 45
+        const response = 1.15 * Math.exp(-age * 45) - 0.38 * Math.exp(-age * 6)
+        ctx.renderer.toneMappingExposure = exposure * (1 + gain * response)
+        if (age > 1) {
+          ctx.renderer.toneMappingExposure = exposure
+          age = Infinity
+        } else age += dt
+      }
+    },
     fire,
     step,
     dispose() {
+      ctx.renderer.toneMappingExposure = exposure
       camera.remove(rig)
       flash.dispose()
       effects.dispose()
+      cases.dispose()
+      post.dispose()
+      grenades.dispose()
+      models.mg.root.removeFromParent()
       scene.remove(debris)
       debris.geometry.dispose()
       ;(debris.material as THREE.Material).dispose()
       debris.dispose()
-      model.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose() })
+      for (const model of Object.values(models)) model.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose() })
       for (const h of [left, right]) h.root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose() })
       for (const s of sleeves) s.mesh.geometry.dispose()
       for (const m of owned) m.dispose()
@@ -401,12 +594,14 @@ function createRifle(ctx: TrenchContext) {
 }
 
 export function registerTrenchModule(api: TrenchAPI) {
-  let gun: ReturnType<typeof createRifle> | undefined
+  let gun: ReturnType<typeof createArsenal> | undefined
+  let delta = 0
   api.register({
-    order: 30, // after the chest camera has its final pose
-    onInit(ctx) { gun = createRifle(ctx) },
+    order: 45, // after the chest camera has its final pose
+    onInit(ctx) { gun = createArsenal(ctx) },
     onShot(state) { gun?.fire(state) },
-    onUpdate(dt, state) { gun?.step(dt, state) },
+    onUpdate(dt, state) { delta = dt; gun?.step(dt, state) },
+    onBeforeRender() { gun?.beforeRender(delta) },
     dispose() {
       gun?.dispose()
       gun = undefined

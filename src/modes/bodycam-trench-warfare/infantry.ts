@@ -2,6 +2,15 @@ import { atStep, clearLine, CREST, ENEMY_LINE, fieldHeight, LANES, LIP, POSTS, s
 import { TRENCH } from './layout.ts'
 
 export type Order = 'hold' | 'advance'
+
+/** Shouted orders on the keyboard: H holds the step, Y sends the section over.
+ * G is the kit's grenade, so it never doubles as an order. A key the player
+ * has bound to a game action keeps only that action. */
+export const ORDER_KEYS: Readonly<Record<string, Order>> = { KeyH: 'hold', KeyY: 'advance' }
+export function orderFor(code: string, bound: (code: string) => boolean): Order | undefined {
+  const order = ORDER_KEYS[code]
+  return order && !bound(code) ? order : undefined
+}
 type Role = 'squad' | 'support' | 'assault'
 type Stage = 'line' | 'rush' | 'cover' | 'wire' | 'fallen'
 type Spot = { x: number; z: number }

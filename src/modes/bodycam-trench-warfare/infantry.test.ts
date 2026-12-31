@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { atStep, clearLine, CRATERS, ENEMY_LINE, fieldHeight, LANES, wireGap } from './battlefield.ts'
-import { chest, Engagement, firstHit, type Action, type Man } from './infantry.ts'
+import { chest, Engagement, firstHit, orderFor, type Action, type Man } from './infantry.ts'
 import { TRENCH } from './layout.ts'
 
 const p = { x: 0, z: 1.8, y: 0, speed: 0, yaw: Math.PI / 2 }
@@ -104,4 +104,11 @@ assert.ok(danger.down > 0 && strikes === 2)
 for (let i = 0; i < 100; i++) danger.step(0.05, { ...p, yaw: 0 })
 assert.equal(danger.down, 0)
 assert.ok(danger.lift < 0.01)
+// Orders never steal the grenade key, and a rebound key keeps only its action.
+const unbound = () => false
+assert.equal(orderFor('KeyH', unbound), 'hold')
+assert.equal(orderFor('KeyY', unbound), 'advance')
+assert.equal(orderFor('KeyG', unbound), undefined)
+assert.equal(orderFor('KeyY', code => code === 'KeyY'), undefined)
+assert.equal(orderFor('KeyH', code => code === 'KeyY'), 'hold')
 console.log('Bodycam Trench Warfare infantry tests passed')

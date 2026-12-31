@@ -7,12 +7,14 @@ import * as THREE from 'three'
 import { Audio } from '../../../engine/audio.ts'
 import { LOOPS, RECORDED, SFX } from '../../../engine/sfx.ts'
 import type { TrenchAPI, TrenchContext, TrenchState } from '../registry.ts'
+import { GUNS } from '../../../game/rules/guns.ts'
+import { BLAST_EVENT } from '../ordnance.ts'
 import { WEAPON } from '../../../shared/arsenal/handling.ts'
 import { DUCKBOARDS, inside } from '../layout.ts'
 import { ACTION_EVENT, IMPACT_EVENT } from './rifle.ts'
 import { SHELLFIRE_EVENT, type Shellfire } from './trench.ts'
 
-const SOUNDS = ['rifle', 'rifle_far', 'mg_far', 'boom', 'bolt_up', 'bolt_back', 'bolt_fwd', 'bolt_down', 'clip', 'dry',
+const SOUNDS = ['rifle', 'mg', 'pistol', 'shotgun', 'pump_back', 'pump_fwd', 'shell_in', 'revolver_open', 'revolver_close', 'rifle_far', 'mg_far', 'boom', 'bolt_up', 'bolt_back', 'bolt_fwd', 'bolt_down', 'clip', 'dry',
   'shell', 'step', 'step_wood', 'thud', 'thud_wood', 'wind', 'shout'] as const
 
 /** A footfall every half stride (the chest camera's stride). */
@@ -20,6 +22,10 @@ const FOOTFALL = WEAPON.strideLength / 2
 
 const BEAT_SOUND: Record<string, [name: string, volume: number, rate?: number]> = {
   bolt_up: ['bolt_up', 0.7], bolt_back: ['bolt_back', 0.75], bolt_fwd: ['bolt_fwd', 0.75], bolt_down: ['bolt_down', 0.7],
+  draw: ['clip', 0.4, 0.65], pin: ['revolver_open', 0.75, 1.3],
+  revolver_open: ['revolver_open', 0.8], loader: ['clip', 0.6, 1.25], revolver_close: ['revolver_close', 0.8],
+  pump_back: ['pump_back', 0.87], pump_fwd: ['pump_fwd', 0.87], shell_in: ['shell_in', 0.78],
+  pan_off: ['bolt_back', 0.85, 0.7], pan_on: ['clip', 0.95, 0.6],
   clip: ['clip', 0.8], strip: ['clip', 0.55, 0.82],
 }
 
@@ -66,6 +72,11 @@ function createSound(ctx: TrenchContext) {
       volume: sound === 'step' ? 0.38 : 0.78, reverb: sound === 'rifle' ? 0.48 : 0.1, rate: 0.92 + Math.random() * 0.13 })
   }
   addEventListener('bodycam-trench:infantry', onInfantry)
+  const onBlast = (event: Event) => {
+    const { x, y, z } = (event as CustomEvent<THREE.Vector3>).detail
+    audio.play('boom', { at: new THREE.Vector3(x, y, z), volume: 1, ref: 6, reverb: 0.86 })
+  }
+  addEventListener(BLAST_EVENT, onBlast)
   addEventListener(SHELLFIRE_EVENT, onShellfire)
   addEventListener(IMPACT_EVENT, onImpact)
   addEventListener(ACTION_EVENT, onAction)
@@ -75,7 +86,8 @@ function createSound(ctx: TrenchContext) {
   let nextFar = 4
   return {
     shot() {
-      audio.play('rifle', { volume: 1, reverb: 0.55 })
+      const def = GUNS[ctx.state.loadout.active]
+      audio.play(def.sound, { volume: def.fx.volume, reverb: def.auto ? 0.31 : 0.55 })
     },
     update(dt: number, s: TrenchState) {
       audio.setListener(ctx.camera)
@@ -104,6 +116,7 @@ function createSound(ctx: TrenchContext) {
     },
     dispose() {
       removeEventListener('bodycam-trench:infantry', onInfantry)
+      removeEventListener(BLAST_EVENT, onBlast)
       removeEventListener(SHELLFIRE_EVENT, onShellfire)
       removeEventListener(IMPACT_EVENT, onImpact)
       removeEventListener(ACTION_EVENT, onAction)

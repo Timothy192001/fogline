@@ -32,7 +32,7 @@ export const ACTION = {
   trigger: 0.07,
 } as const
 
-export type Phase = 'ready' | 'settle' | 'cycle' | 'open' | 'reload'
+export type Phase = 'ready' | 'spent' | 'settle' | 'cycle' | 'open' | 'reload'
 export type ActionEvent = 'bolt_up' | 'bolt_back' | 'eject' | 'eject_live' | 'bolt_fwd' | 'bolt_down' | 'clip' | 'strip' | 'chamber'
 export type Pull = 'fired' | 'empty' | 'busy'
 
@@ -70,6 +70,7 @@ export class RifleAction {
   /** Seconds into the current phase. */
   time = 0
   sinceShot = Infinity
+  private requested = false
   private plan = { open: 0, chargers: 0 }
 
   get capacity() { return ACTION.capacity }
@@ -80,6 +81,7 @@ export class RifleAction {
       case 'settle': return ACTION.settle - this.time + ACTION.cycle
       case 'cycle': return ACTION.cycle - this.time
       case 'reload': return this.reloadLength - this.time
+      case 'spent':
       case 'open': return Infinity
       default: return 0
     }
@@ -106,9 +108,20 @@ export class RifleAction {
     return 'fired'
   }
 
+  /** A second press can arrive while the stock is still kicking back. */
+  cycle(): boolean {
+    if (this.phase === 'settle' && !this.requested) {
+      this.requested = true
+      return true
+    }
+    if (this.phase !== 'spent') return false
+    this.enter('cycle')
+    return true
+  }
+
   /** Start refilling the magazine. False if busy or already full. */
   reload(): boolean {
-    if (this.phase !== 'ready' && this.phase !== 'open') return false
+    if (this.phase !== 'ready' && this.phase !== 'spent' && this.phase !== 'open') return false
     if (this.ammo >= ACTION.capacity) return false
     const open = this.phase === 'open'
     // Opening a loaded rifle throws the chambered round out: count it gone.
@@ -148,14 +161,11 @@ export class RifleAction {
       working: 0, reloading: 0,
     }
     const t = this.time
-    if (this.phase === 'settle') {
-      f.toBolt = ease(clamp01((t - 0.08) / (ACTION.settle - 0.08)))
-      f.working = f.toBolt
-    } else if (this.phase === 'cycle') {
+    if (this.phase === 'cycle') {
       const u = t / ACTION.cycle, b = ACTION.beats
       f.lift = ease(span(u, b.up)) * (1 - ease(span(u, b.down)))
       f.travel = ease(span(u, b.back)) * (1 - ease(span(u, b.forward)))
-      f.toBolt = 1 - ease(span(u, [b.down[1], 1]))
+      f.toBolt = ease(span(u, [0, 0.13])) * (1 - ease(span(u, [b.down[1], 1])))
       f.working = f.toBolt
     } else if (this.phase === 'open') {
       f.lift = f.travel = 1
@@ -218,10 +228,10 @@ export class RifleAction {
       if (open > 0) {
         if (crossed(from, to, open * 0.3)) events.push('bolt_up')
         if (crossed(from, to, open * 0.6)) events.push('bolt_back')
-        if (crossed(from, to, open * 0.9) && this.chambered) {
+        if (crossed(from, to, open * 0.9)) {
+          events.push(this.chambered ? 'eject_live' : 'eject')
+          if (this.chambered) this.ammo--
           this.chambered = false
-          this.ammo--
-          events.push('eject_live')
         }
       }
       for (let i = 0; i < chargers; i++) {
@@ -243,7 +253,10 @@ export class RifleAction {
 
   private finish() {
     switch (this.phase) {
-      case 'settle': this.enter('cycle'); break
+      case 'settle':
+        this.enter(this.requested ? 'cycle' : 'spent')
+        this.requested = false
+        break
       case 'cycle': this.enter(this.ammo > 0 ? 'ready' : 'open'); break
       case 'reload': this.enter(this.chambered ? 'ready' : 'open'); break
       default: break

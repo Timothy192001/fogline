@@ -1,10 +1,11 @@
 import * as THREE from 'three'
 import { setCharacterStyle } from '../../../engine/character.ts'
+import { codeTable, resolveKeys } from '../../../engine/keymap.ts'
 import { buildGun } from '../../../game/guns.ts'
 import { stylePeople } from '../../../game/look-people.ts'
 import { haloTexture, smokeTexture } from '../../../shared/arsenal/sprites.ts'
 import { type Point } from '../battlefield.ts'
-import { Engagement, chest, type Man, type Action } from '../infantry.ts'
+import { Engagement, chest, orderFor, type Man, type Action } from '../infantry.ts'
 import { TRENCH } from '../layout.ts'
 import type { TrenchAPI, TrenchContext } from '../registry.ts'
 import { recruit, release, rigSoldier } from '../soldier.ts'
@@ -153,9 +154,11 @@ function deploy(ctx: TrenchContext) {
     state.infantry = combat
   })
   const player = state.player
+  const keys = codeTable(resolveKeys(settings.keys))
   window.addEventListener('keydown', e => {
     if (e.repeat || e.altKey || e.ctrlKey || e.metaKey) return
-    if (e.code === 'KeyH' || e.code === 'KeyG') combat.command(e.code === 'KeyH' ? 'hold' : 'advance', player.position)
+    const order = orderFor(e.code, code => keys.has(code))
+    if (order) combat.command(order, player.position)
   }, { signal })
   // Double-tap on the movement side only. Never turn a look-side shot or a
   // sustained stick drag into an order.
