@@ -13,6 +13,7 @@ import { softClip } from '../../../engine/mix.ts'
 import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
+import { makeRadioChannel } from '../radioChannel.ts'
 import { modulePaths } from '../lifecycle.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
@@ -104,6 +105,7 @@ export function registerBodycamModule(api: AudioHost): void {
   const bank = new Map<string, AudioBuffer[]>()
   const jobs: (() => void)[] = []
   const mouths = new Map<AudioState['zombies'][number], Mouth>()
+  const channel = makeRadioChannel()
   const heard = new Map<string, number>() // radio lines already keyed up, by text
   let ctx: AudioContext | undefined
   let buses: Record<Group, Bus> | undefined
@@ -411,7 +413,9 @@ export function registerBodycamModule(api: AudioHost): void {
       for (const send of sends) send.disconnect()
       out.release?.()
     }
-    source.start(ctx.currentTime + delay)
+    const start = ctx.currentTime + delay
+    source.start(start)
+    if (group === 'voice') channel.track(source, gain.gain, start)
     return {
       stop() {
         if (!ctx) return
@@ -447,8 +451,10 @@ export function registerBodycamModule(api: AudioHost): void {
       return last === undefined || now - last > 6
     })
     for (const line of lines) heard.set(line.text.toLowerCase(), now + line.start)
-    if (!lines.length || !ctx || !buses || !wanted || ctx.state !== 'running') return
+    if (!lines.length || !ctx || !buses || !hiss || !wanted || ctx.state !== 'running') return
     const t0 = ctx.currentTime
+    // A distinct call takes the channel once, including all lines of an exchange.
+    channel.interrupt(t0, hiss.gain)
     for (const line of lines) {
       const start = t0 + Math.max(0, line.start - RADIO.lead)
       play('open', { group: 'voice', volume: LEVEL.squelch, echo: 0, delay: start - t0 })
@@ -462,10 +468,12 @@ export function registerBodycamModule(api: AudioHost): void {
         gain.gain.value = LEVEL.murmur
         source.connect(gain).connect(buses.voice.dry)
         source.onended = () => gain.disconnect()
-        source.start(t0 + line.start + 0.03)
+        const speech = t0 + line.start + 0.03
+        source.start(speech)
+        channel.track(source, gain.gain, speech, t0 + line.end)
       }
-      hiss!.gain.setTargetAtTime(LEVEL.hiss, start + 0.02, 0.01)
-      hiss!.gain.setTargetAtTime(0, t0 + line.end + 0.18, 0.01)
+      hiss.gain.setTargetAtTime(LEVEL.hiss, start + 0.02, 0.01)
+      hiss.gain.setTargetAtTime(0, t0 + line.end + 0.18, 0.01)
       play('close', { group: 'voice', volume: LEVEL.squelch, echo: 0, delay: t0 + line.end - ctx.currentTime })
     }
     lastRadio = now
@@ -679,6 +687,7 @@ export function registerBodycamModule(api: AudioHost): void {
       off.abort()
       clearTimeout(pumping)
       wanted = false
+      if (ctx && hiss) channel.interrupt(ctx.currentTime, hiss.gain)
       for (const m of mouths.values()) m.out.release?.()
       mouths.clear()
       bank.clear()
