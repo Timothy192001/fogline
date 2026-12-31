@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { ceilingLight, ceilingPatch } from '../flashBounce.ts'
 import { sconceGeometry } from '../sconce.ts'
 import { HALL, LAMPS, buildAsylum, confine, decayNoise, flicker, type Surface } from '../asylum.ts'
 import { fallbackScans, upgradeScan } from '../asylumFallback.ts'
@@ -26,7 +27,7 @@ interface AsylumHost {
   settings: { quality: string }
   reducedMotion: boolean
   state: AsylumState
-  register(hooks: AsylumHooks): void
+  register(hooks: AsylumHooks | { order: number; onBeforeRender(): void }): void
 }
 
 const LAMP_COLOR = 0xffbf78
@@ -59,6 +60,33 @@ function initialMaps(anisotropy: number): AsylumMaps {
   return {
     plaster: make('plaster'), plasterNormal: make('plasterNormal'),
     timber: make('timber'), timberNormal: make('timberNormal'),
+  }
+}
+
+/** Share the reflected pulse across the hall's materials. No extra lights,
+ * shadow maps or shader variants when a shot goes off. */
+function flashBounce(materials: ReturnType<typeof asylumMaterials>) {
+  const patchPosition = { value: new THREE.Vector3() }
+  const patchPower = { value: new THREE.Color(0) }
+  const plaster = new THREE.Color().setRGB(0.17, 0.15, 0.105)
+  for (const material of Object.values(materials)) {
+    if (material === materials.ceiling) continue
+    const compile = material.onBeforeCompile
+    material.onBeforeCompile = (shader, renderer) => {
+      compile.call(material, shader, renderer)
+      Object.assign(shader.uniforms, { patchPosition, patchPower })
+      shader.fragmentShader = 'uniform vec3 patchPosition, patchPower;\n' + shader.fragmentShader
+        .replace('#include <lights_fragment_end>', `${ceilingLight}\n#include <lights_fragment_end>`)
+    }
+  }
+  return (flash?: THREE.Light) => {
+    if (!flash?.visible || flash.intensity <= 0) {
+      patchPower.value.setScalar(0)
+      return
+    }
+    const patch = ceilingPatch(flash.getWorldPosition(patchPosition.value))
+    patchPosition.value.set(patch.x, patch.y, patch.z)
+    patchPower.value.copy(flash.color).multiply(plaster).multiplyScalar(flash.intensity * patch.gain)
   }
 }
 
@@ -103,7 +131,7 @@ function build(maps: AsylumMaps) {
     return { glow, light, power, faulty }
   })
   return {
-    root, lamps,
+    root, lamps, bounce: flashBounce(materials),
     replace(slot: Slot, map: THREE.Texture) {
       const previous = maps[slot]
       for (const material of Object.values(materials)) {
@@ -196,4 +224,10 @@ export function registerBodycamModule(api: AsylumHost): void {
     },
   }
   api.register(hooks)
+  api.register({
+    order: 90, // after the muzzle light, before puddle reflections
+    onBeforeRender() {
+      if (hooks.replaces) asylum?.bounce(state.lights.find(light => light.name === 'Muzzle flash'))
+    },
+  })
 }
