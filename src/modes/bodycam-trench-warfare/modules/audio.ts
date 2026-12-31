@@ -2,7 +2,9 @@
 // sounds (src/engine/sfx.ts: CC0 recordings in public/audio with code-made
 // stand-ins): the rifle's report slapping off the trench walls, the bolt and
 // the chargers, boots on duckboards and in mud, cases landing, rounds striking
-// earth, and the war carrying on beyond the parapet.
+// earth, and the war carrying on beyond the parapet. The day's script
+// (modules/mission.ts, barrage.ts, signals.ts) asks for its own through
+// SOUND_EVENT: whistles taken up down the line, shells screaming in, rockets.
 import * as THREE from 'three'
 import { Audio } from '../../../engine/audio.ts'
 import { LOOPS, RECORDED, SFX } from '../../../engine/sfx.ts'
@@ -14,10 +16,13 @@ import { localX, type Action } from '../assault.ts'
 import { DUCKBOARDS, inside } from '../layout.ts'
 import { ACTION_EVENT, IMPACT_EVENT } from './rifle.ts'
 import { SHELL_REPORT_EVENT, type Shellfire } from './trench.ts'
+import { SOUND_EVENT, type SoundRequest } from '../mission.ts'
 
 const SOUNDS = ['rifle', 'mg', 'pistol', 'shotgun', 'pump_back', 'pump_fwd', 'shell_in', 'revolver_open', 'revolver_close',
   'rifle_far', 'mg_far', 'boom', 'bolt_up', 'bolt_back', 'bolt_fwd', 'bolt_down', 'clip', 'dry',
-  'shell', 'step', 'step_wood', 'thud', 'thud_wood', 'wind', 'shout', 'wire', 'whistle', 'flesh'] as const
+  'shell', 'step', 'step_wood', 'thud', 'thud_wood', 'wind', 'shout', 'wire', 'whistle', 'flesh',
+  // The day's script: rounds of their barrage coming in, signal rockets, a heart labouring after wounds.
+  'whoosh', 'flare_up', 'heartbeat', 'breath'] as const
 
 /** A footfall every half stride (the chest camera's stride). */
 const FOOTFALL = WEAPON.strideLength / 2
@@ -65,6 +70,20 @@ function createSound(ctx: TrenchContext) {
     audio.play(sound, { at, ref: voice ? 7 : 3, group: voice ? 'voice' : 'effects',
       volume: sound === 'step' ? 0.38 : 0.78, reverb: sound === 'rifle' ? 0.48 : 0.1, rate: 0.92 + Math.random() * 0.13 })
   }
+  // Some come a moment later (a whistle taken up down the line, a shell still falling).
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  const onSound = (e: Event) => {
+    const d = (e as CustomEvent<SoundRequest>).detail
+    if (!d || typeof d.name !== 'string') return
+    const run = () => audio.play(d.name, {
+      at: d.at ? new THREE.Vector3(d.at[0], d.at[1], d.at[2]) : undefined, volume: d.volume ?? 1, rate: d.rate,
+      ref: d.ref, group: d.ambience ? 'ambience' : undefined, reverb: d.at ? 0.35 : undefined,
+    })
+    if (!d.delay || d.delay <= 0) { run(); return }
+    const t = setTimeout(() => { timers.delete(t); run() }, Math.min(8, d.delay) * 1000)
+    timers.add(t)
+  }
+  addEventListener(SOUND_EVENT, onSound)
   addEventListener('bodycam-trench:infantry', onInfantry)
   const onBlast = (event: Event) => {
     const { x, y, z } = (event as CustomEvent<THREE.Vector3>).detail
@@ -80,6 +99,7 @@ function createSound(ctx: TrenchContext) {
   let nextFar = 4
   let pending = false
   let wire = 0
+  let beat = 0
   const signal = (e: Event) => {
     const { kind, at: p } = (e as CustomEvent<Action>).detail
     at.copy(p)
@@ -105,6 +125,14 @@ function createSound(ctx: TrenchContext) {
         wire = 0.65
       }
       wind ??= audio.play('wind', { loop: true, group: 'ambience', volume: 0.3 })
+      // Badly hurt, his own heart and breath come up under everything else.
+      const { health, phase } = s.assault
+      beat -= dt
+      if (beat <= 0 && health < 45 && (phase === 'forming' || phase === 'advance')) {
+        audio.play('heartbeat', { volume: 0.3 + 0.4 * (1 - health / 45) })
+        if (Math.random() < 0.3) audio.play('breath', { volume: 0.45, rate: 0.9 + Math.random() * 0.15 })
+        beat = 0.75 + health / 90
+      }
       for (const beat of s.rifle.events) {
         const b = BEAT_SOUND[beat]
         if (b) audio.play(b[0], { volume: b[1], rate: b[2] })
@@ -128,6 +156,9 @@ function createSound(ctx: TrenchContext) {
       }
     },
     dispose() {
+      removeEventListener(SOUND_EVENT, onSound)
+      for (const t of timers) clearTimeout(t)
+      timers.clear()
       removeEventListener('trench:action', signal)
       removeEventListener('bodycam-trench:infantry', onInfantry)
       removeEventListener(BLAST_EVENT, onBlast)
