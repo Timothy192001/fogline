@@ -150,5 +150,25 @@ assert.equal(rayCapsule([0.13, 1.65, 0], [0, 0, -1], head), null)
 assert.equal(rayCapsule([0, 1.65, 0], [0, 0, 1], head), null)
 assert.ok(rayCapsule([0, 0, -4], [0, 1, 0], head) !== null)
 assert.equal(firstHit([0, 1.65, 0], [0, 0, -1], [head])!.part, 'head')
-assert.equal(firstHit([0, 1.65, 0], [0, 0, -1], [head, arm])!.part, 'limb')
+// Through the arm and on into what is behind it, in either order. It is worth one
+// body shot: more than the arm alone, and less than a clean one to the head.
+const chest: Capsule = { a: [0, 1, -4], b: [0, 1.4, -4], radius: 0.165, part: 'torso' }
+const guard: Capsule = { a: [-0.3, 1.2, -3.6], b: [0.6, 1.2, -3.6], radius: 0.055, part: 'limb' }
+for (const [y, body] of [[1.65, [head, arm]], [1.65, [arm, head]], [1.2, [guard, chest]], [1.2, [chest, guard]]] as const) {
+  const hit = firstHit([0, y, 0], [0, 0, -1], body)!
+  assert.equal(hit.part, 'torso')
+  assert.ok(hit.distance < 3.55 && hit.depth > 3.8)
+}
+{
+  // The same arm out to the side, or behind the chest, changes nothing.
+  assert.deepEqual(firstHit([0.4, 1.2, 0], [0, 0, -1], [guard, chest]), { distance: 3.545, depth: 3.545, part: 'limb' })
+  const clean = firstHit([0, 1.2, 0], [0, 0, -1], [chest])!
+  assert.equal(clean.depth, clean.distance)
+  assert.deepEqual(firstHit([0, 1.2, -8], [0, 0, 1], [guard, chest]), firstHit([0, 1.2, -8], [0, 0, 1], [chest]))
+  // Three rounds through a guarding arm put it down, not six.
+  const o = makeZombie(5)
+  place(o, 0, -4, 0, 'shamble')
+  const shots = [1, 2, 3].map(() => strike(o, firstHit([0, 1.2, 0], [0, 0, -1], [guard, chest])!.part, 0, -1))
+  assert.deepEqual(shots, [false, false, true])
+}
 assert.equal(firstHit([0, 3, 0], [0, 0, -1], [head, arm]), null)

@@ -5,7 +5,7 @@ import {
   Wounds, trace, wound, woundBody, woundHead, woundNormal, woundVertex, woundVertexHead,
   type Hide, type Ray, type Track, type Vec,
 } from '../wounds.ts'
-import { firstHit, type Capsule } from '../zombieBrain.ts'
+import { firstHit, type Capsule, type Hit } from '../zombieBrain.ts'
 import { BODY } from './zombies.ts'
 
 type Entry = BodycamState['zombies'][number]
@@ -124,17 +124,17 @@ export function registerBodycamModule({ camera, settings, state, register }: Bod
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
       const start = from.toArray(), line = way.toArray()
-      let struck: Patient | undefined, nearest = Infinity
+      let struck: Patient | undefined, shot: Hit | undefined
       for (const entry of state.zombies) {
         const patient = ward.get(entry)
         if (!patient || !entry.alive) continue
         entry.root.updateWorldMatrix(true, true)
         const hit = firstHit(start, line, capsules(patient))
-        if (!hit || hit.distance >= nearest) continue
-        nearest = hit.distance
+        if (!hit || (shot && hit.distance >= shot.distance)) continue
+        shot = hit
         struck = patient
       }
-      if (!struck) return
+      if (!struck || !shot) return
       const { wounds, count, meshes } = struck
       let best: { mesh: THREE.SkinnedMesh; track: Track } | undefined
       for (const mesh of meshes) {
@@ -145,9 +145,19 @@ export function registerBodycamModule({ camera, settings, state, register }: Bod
         if (closer === true || closer < 0) best = { mesh, track }
       }
       if (!best) return
-      const { mesh, track: { entry, exit } } = best
-      wounds.add(wound(entry, down(mesh, entry.bone), false, gore, random))
-      if (exit && gore === 1) wounds.add(wound(exit, down(mesh, exit.bone), true, gore, random))
+      const { mesh, track } = best
+      const mark = ({ entry, exit }: Track) => {
+        wounds.add(wound(entry, down(mesh, entry.bone), false, gore, random))
+        if (exit && gore === 1) wounds.add(wound(exit, down(mesh, exit.bone), true, gore, random))
+      }
+      mark(track)
+      // Through an arm or a leg and on into the body behind it. At the shoulder the
+      // far side can belong to another bone, which leaves no way out to go on from.
+      const { entry, exit } = track
+      if (shot.depth > shot.distance && shot.depth > entry.distance + 0.05) {
+        const on = trace(hide(mesh), aim(mesh, from, way), (exit?.distance ?? entry.distance + 0.06) + 0.01)
+        if (on && Math.abs(on.entry.distance - shot.depth) < 0.2) mark(on)
+      }
       count.value = wounds.list.length
     },
   })
