@@ -1,3 +1,5 @@
+import { Kicks, shoveCase } from '../kick.ts'
+import { BootRig, kicked, type Walkers } from '../kickRig.ts'
 import * as THREE from 'three'
 import { decayNoise } from '../asylum.ts'
 import { meterBeam } from '../asylumMaterials.ts'
@@ -7,9 +9,7 @@ import {
 } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
-interface DischargeState {
-  player: { position: THREE.Vector3; velocity: THREE.Vector3 }
-}
+type DischargeState = Walkers
 
 interface DischargeHost {
   scene: THREE.Scene
@@ -162,6 +162,7 @@ function createDischarge({ scene, camera, settings, state }: DischargeHost) {
   brass.frustumCulled = false
   scene.add(brass, smoke.mesh)
 
+  const boots = new BootRig(scene), kicks = new Kicks<Case>()
   let next = 0, fired = false, heat = 0, wait = 0
   const v = new THREE.Vector3()
   const right = new THREE.Vector3(), up = new THREE.Vector3(), back = new THREE.Vector3()
@@ -202,6 +203,13 @@ function createDischarge({ scene, camera, settings, state }: DischargeHost) {
 
   function drawBrass(dt: number) {
     let moved = false
+    const down = cases.filter(c => c.resting)
+    if (down.length) {
+      kicks.step(down, ({ at }) => ({ x: at[0], z: at[2] }), BRASS.radius, boots.update(state), dt, (c, push) => {
+        shoveCase(c, push)
+        kicked(c.at, 'case', push.speed)
+      })
+    }
     cases.forEach((c, i) => {
       if (c.resting) return
       advanceCase(c, state.player.position.y, dt)
