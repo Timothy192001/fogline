@@ -35,13 +35,16 @@ import {
 import { createMic, type Mic } from '../micChain.ts'
 import { ACTION_EVENT, IMPACT_EVENT } from './rifle.ts'
 import { SHELL_REPORT_EVENT, type Shellfire } from './trench.ts'
+import { SOUND_EVENT, type SoundRequest } from '../mission.ts'
 
 /** The trench game's sounds this mode uses (recordings where it has them):
  * the period arsenal's reports and actions, then the trench and the field. */
 const ENGINE = ['rifle', 'mg', 'pistol', 'shotgun', 'pump_back', 'pump_fwd', 'shell_in', 'revolver_open', 'revolver_close',
   'rifle_far', 'mg_far', 'boom', 'bolt_up', 'bolt_back', 'bolt_fwd', 'bolt_down', 'clip', 'dry',
   'shell', 'step', 'step_wood', 'thud', 'thud_wood', 'wind', 'rain', 'ricochet', 'shout', 'wire', 'whistle',
-  'whistle_short', 'flesh'] as const
+  'whistle_short', 'flesh',
+  // The day's script: rounds of their barrage coming in.
+  'whoosh'] as const
 /** Recordings with no code-made sound in sfx.ts: this mode makes their stand-ins. */
 const RECORDED_ONLY = ['flare_up'] as const
 
@@ -264,6 +267,20 @@ function createSound(ctx: TrenchContext) {
     audio.play(sound, { at, ref: voice ? 7 : 3, group: voice ? 'voice' : 'effects',
       volume: sound === 'step' ? 0.38 : 0.78, reverb: sound === 'rifle' ? 0.48 : 0.1, rate: 0.92 + Math.random() * 0.13 })
   }
+  // Some come a moment later (a whistle taken up down the line, a shell still falling).
+  const cueTimers = new Set<ReturnType<typeof setTimeout>>()
+  const onSound = (e: Event) => {
+    const d = (e as CustomEvent<SoundRequest>).detail
+    if (!d || typeof d.name !== 'string') return
+    const run = () => audio.play(d.name, {
+      at: d.at ? new THREE.Vector3(d.at[0], d.at[1], d.at[2]) : undefined, volume: d.volume ?? 1, rate: d.rate,
+      ref: d.ref, group: d.ambience ? 'ambience' : undefined, reverb: d.at ? 0.35 : undefined,
+    })
+    if (!d.delay || d.delay <= 0) { run(); return }
+    const t = setTimeout(() => { cueTimers.delete(t); run() }, Math.min(8, d.delay) * 1000)
+    cueTimers.add(t)
+  }
+  addEventListener(SOUND_EVENT, onSound)
   addEventListener('bodycam-trench:infantry', onInfantry)
   // The wearer's own bombs (ordnance.ts): the burst, the crump of the charge
   // and, close enough, the shock on the mic and the earth coming down.
@@ -415,6 +432,9 @@ function createSound(ctx: TrenchContext) {
     dispose() {
       disposed = true
       for (const g of gestures) removeEventListener(g, hook)
+      removeEventListener(SOUND_EVENT, onSound)
+      for (const t of cueTimers) clearTimeout(t)
+      cueTimers.clear()
       removeEventListener('trench:action', signal)
       removeEventListener('bodycam-trench:infantry', onInfantry)
       removeEventListener(BLAST_EVENT, onBlast)

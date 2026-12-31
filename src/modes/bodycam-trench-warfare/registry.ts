@@ -11,6 +11,7 @@ import type * as THREE from 'three'
 import type { Settings } from '../../engine/settings.ts'
 import type { Loadout } from './loadout.ts'
 import type { ActionFrame, Phase } from './rifleAction.ts'
+import type { Cue, Phase as MissionPhase } from './mission.ts'
 
 export interface TrenchCtx {
   canvas: HTMLCanvasElement
@@ -62,6 +63,16 @@ export interface TrenchState {
   }
   /** Active only after the squad's models have loaded. */
   infantry?: import('./infantry.ts').Engagement
+  /** The day's script over the current section (mission.ts), kept by modules/mission.ts. */
+  mission: {
+    /** The script is playing. Without it the front rolls on as before: no stand-to, a quick whistle. */
+    running: boolean
+    phase: MissionPhase
+    /** Seconds into the phase. */
+    clock: number
+    /** Cues the script gave this frame (shells, rockets), for the modules that stage them. */
+    cues: Cue[]
+  }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
   /** The recording has cut out. Nothing drawn from the picture should show. */

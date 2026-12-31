@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { Puffs } from '../../../game/effects.ts'
 import { READY_YAW, type Action } from '../assault.ts'
 import { TRENCH } from '../layout.ts'
+import { RADIO_EVENT, type RadioLine } from '../mission.ts'
 import type { TrenchAPI } from '../registry.ts'
 
 export function registerTrenchModule(api: TrenchAPI) {
@@ -21,6 +22,11 @@ export function registerTrenchModule(api: TrenchAPI) {
   function say(text: string, time = 2.7) {
     caption.textContent = '>> ' + text
     until = state.time + time
+  }
+  // The day's script (modules/mission.ts) speaks on the same radio.
+  function heard(e: Event) {
+    const line = (e as CustomEvent<RadioLine>).detail
+    if (line?.text) say(line.text, line.time)
   }
   function action(signal: Action) {
     const { kind, at, shooter } = signal
@@ -45,7 +51,7 @@ export function registerTrenchModule(api: TrenchAPI) {
       }
     } else if (kind === 'hurt') {
       pain = 1
-      if (!assault.health) say('Man down! Fall back!')
+      if (!assault.health && assault.lost === 'killed') say('Man down! Fall back!')
     } else if (kind === 'kill') {
       dest.y += 1.28
       puffs.burst(dest, up, { count: 5, speed: 1.8, grav: -3, life: 0.35, size: [0.08, 0.4], color: 0x60554a })
@@ -65,6 +71,7 @@ export function registerTrenchModule(api: TrenchAPI) {
       scene.add(light, tracer)
       tracer.visible = false
       assault.emit = action
+      addEventListener(RADIO_EVENT, heard)
     },
     onUpdate(dt) {
       if (!state.infantry) return
@@ -97,6 +104,7 @@ export function registerTrenchModule(api: TrenchAPI) {
       puffs.update(dt, scene.fog instanceof THREE.FogExp2 ? scene.fog : null)
     },
     dispose() {
+      removeEventListener(RADIO_EVENT, heard)
       assault.emit = () => {}
       scene.remove(light, tracer, puffs.mesh)
       light.dispose()
