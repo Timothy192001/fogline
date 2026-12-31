@@ -1,5 +1,7 @@
 // When each trial sound happens, and the ones made by code. Metres, seconds
 // and radians. No three or Web Audio import, so node can test it.
+import { reloadBeats } from './reloadBody.ts'
+
 export const FOLEY = {
   strideLength: 1.8, // one left + right cycle, as the chest camera's walk bob
   sprintAt: 2.1, // faster than any shamble, slower than any run
@@ -31,16 +33,16 @@ export function footfalls(from: number, to: number): number[] {
 
 export type ReloadCue = 'reach' | 'release' | 'clatter' | 'seat' | 'slide'
 
-/** Fractions of the reload, matched to the pistol's hands: the magazine
- * starts to move at 0.16, reaches the floor by 0.5, the next seats by 0.72,
- * and the slide runs home at 0.76. */
-const RELOAD: [at: number, cue: ReloadCue][] = [
-  [0.03, 'reach'], [0.16, 'release'], [0.5, 'clatter'], [0.7, 'seat'], [0.77, 'slide'],
-]
-
 /** Cues in (from, to]. The slide only runs if the pistol was shot dry. */
-export function reloadCues(from: number, to: number, empty: boolean): ReloadCue[] {
-  return RELOAD.filter(([at, cue]) => at > from && at <= to && (empty || cue !== 'slide')).map(([, cue]) => cue)
+export function reloadCues(from: number, to: number, empty: boolean, viewmodel = true): ReloadCue[] {
+  const beats = reloadBeats(empty, viewmodel)
+  const cues: ReloadCue[] = []
+  if (from < 0.03 && to >= 0.03) cues.push('reach')
+  if (from < beats.catch && to >= beats.catch) cues.push('release')
+  if (from < 0.5 && to >= 0.5) cues.push('clatter')
+  if (from < beats.seat && to >= beats.seat) cues.push('seat')
+  if (empty && from < beats.slide && to >= beats.slide) cues.push('slide')
+  return cues
 }
 
 export type Cry = 'idle' | 'groan' | 'screech' | 'attack' | 'pain' | 'die'

@@ -8,6 +8,7 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import { findRigs } from './singlePistol.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
 import {
@@ -113,7 +114,7 @@ export function registerBodycamModule(api: AudioHost): void {
   let levelNodes: GainNode[] = []
   let levels: Levels = mixLevels(settings)
   let wanted = false, ambienceStarted = false, voices = 0, total = 0
-  let stride = 0, yaw = 0, twist = 0, reload = 0, dry = false
+  let stride = 0, yaw = 0, twist = 0, reload = 0, dry = false, viewmodel = false
   let distant = 6, settle = 4, drop = 5, lastRadio = -Infinity
   let diagnostics: Window['bodycamTrialAudio']
   let pumping: ReturnType<typeof setTimeout> | undefined
@@ -637,6 +638,7 @@ export function registerBodycamModule(api: AudioHost): void {
     },
     onReload({ weapon }) {
       dry = weapon.ammo === 0
+      viewmodel = !!findRigs(camera).viewmodel
       reload = 0
     },
     onUpdate(dt, { player, weapon, zombies: list }) {
@@ -667,7 +669,7 @@ export function registerBodycamModule(api: AudioHost): void {
           play('cloth', { volume: 0.4, rate: 0.85, echo: 0.04 })
         }
         const done = weapon.reloadRemaining > 0 ? 1 - weapon.reloadRemaining / weapon.reloadTime : reload > 0 ? 1 : 0
-        reloadCues(reload, done, dry).forEach(handleReload)
+        reloadCues(reload, done, dry, viewmodel).forEach(handleReload)
         reload = weapon.reloadRemaining > 0 ? done : 0
         zombies(dt, list)
       }

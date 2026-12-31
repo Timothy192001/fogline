@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { findRigs } from './singlePistol.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
@@ -79,7 +80,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   let mic: ReturnType<typeof makeMic>
   let awake = false, sounding = 0
   let stride = 0, yaw = 0, twist = 0
-  let reload = 0, dry = false
+  let reload = 0, dry = false, viewmodel = false
   let drop = 3
 
   /** Sounds only leave the page after a tap or key, and not from a hidden tab.
@@ -335,6 +336,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     },
     onReload({ weapon }) {
       dry = weapon.ammo === 0
+      viewmodel = !!findRigs(camera).viewmodel
       reload = 0
     },
     onUpdate(dt, { player, weapon, zombies }) {
@@ -358,7 +360,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       }
 
       const done = weapon.reloadRemaining > 0 ? 1 - weapon.reloadRemaining / weapon.reloadTime : reload > 0 ? 1 : 0
-      reloadCues(reload, done, dry).forEach(handle)
+      reloadCues(reload, done, dry, viewmodel).forEach(handle)
       reload = weapon.reloadRemaining > 0 ? done : 0
 
       for (const entry of zombies) {
