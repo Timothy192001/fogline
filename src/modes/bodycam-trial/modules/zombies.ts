@@ -6,6 +6,7 @@ import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
+import { failLegs, lastLegs, type LastLegs } from '../lastLegs.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
@@ -63,6 +64,8 @@ class Actor {
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
+  /** What still holds a dying body up. A head shot leaves nothing. */
+  private legs: LastLegs | null = null
   private readonly charge: Charge
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
@@ -130,9 +133,11 @@ class Actor {
     const dx = way.x / flat, dz = way.z / flat
     if (strike(this.mind, part, dx, dz)) {
       this.entry.alive = false
-      // Drop from the running pose with its momentum. A head shot folds, a body shot throws.
-      const force = part === 'head' ? 1.1 : 1.9
+      // Drop from the running pose with its momentum. A head shot folds on the
+      // spot. After a body shot the legs hold for a moment, then give.
+      const force = part === 'head' ? 1.1 : 1
       this.ragdoll.start(v.set(dx * force, 0.25, dz * force))
+      this.legs = part === 'head' ? null : lastLegs(this.ragdoll['p'], this.mind.heading, this.mind.random)
       return
     }
     this.flinch = 1
@@ -247,6 +252,7 @@ class Actor {
   private fall(dt: number) {
     const { ragdoll } = this
     for (let left = dt; left > 0 && ragdoll.running; left -= 1 / 60) {
+      if (this.legs && !failLegs(this.legs, ragdoll['p'], ragdoll['o'], this.state.player.position.y, Math.min(left, 1 / 60))) this.legs = null
       ragdoll.update(Math.min(left, 1 / 60))
       settle(ragdoll['p'], ragdoll['o'], SOLIDS)
     }
