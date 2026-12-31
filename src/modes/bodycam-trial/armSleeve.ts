@@ -32,6 +32,16 @@ const rings = SLEEVE.gatheredRings + SLEEVE.plainRings + 1
 const stride = SLEEVE.sides + 1 // the seam is doubled, so the cloth can meet itself
 export const SLEEVE_VERTICES = rings * stride
 
+/** How the cloth gathers along the forearm. Bodycam Trial keeps its own
+ * close folds; a mode can pass a looser cut of the same tube. */
+export interface SleeveCloth {
+  /** Radians of ripple per metre up the sleeve. Lower means broader folds. */
+  ripple: number
+  /** Scales the fold height. */
+  depth: number
+}
+export const SERGE: SleeveCloth = { ripple: 1, depth: 1 }
+
 const step = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return t * t * (3 - 2 * t)
@@ -75,14 +85,15 @@ export function sleeveGrain(): Float32Array {
 }
 
 /** Ripples that run part of the way round and never quite line up. -1..1 */
-function ripple(s: number, a: number) {
-  return 0.62 * Math.sin(330 * s + 1.7 * Math.sin(a + 0.6)) + 0.38 * Math.sin(530 * s + 2.2 * Math.sin(2 * a - 1.1) + 1.3)
+function ripple(s: number, a: number, k = 1) {
+  return 0.62 * Math.sin(330 * k * s + 1.7 * Math.sin(a + 0.6)) + 0.38 * Math.sin(530 * k * s + 2.2 * Math.sin(2 * a - 1.1) + 1.3)
 }
 
 /** Fill a sleeve from the wrist to the elbow. `fold` is how far each point sits
  * down in a crease (-1) or up on a ridge (1), for the shading between folds. */
 export function layoutSleeve(
   wrist: Wrist, elbow: Vec, position: Float32Array, normal: Float32Array, fold: Float32Array,
+  cloth: SleeveCloth = SERGE,
 ): void {
   const back = unit(wrist.back)
   const reach = { x: elbow.x - wrist.at.x, y: elbow.y - wrist.at.y, z: elbow.z - wrist.at.z }
@@ -117,8 +128,8 @@ export function layoutSleeve(
       const a = 2 * Math.PI * (j % SLEEVE.sides) / SLEEVE.sides
       const c = Math.cos(a), d = Math.sin(a)
       const inner = Math.max(0, (iu * c + iv * d) / il)
-      const height = SLEEVE.fold * loose * (1 - 0.7 * step(0.12, 0.2, s)) + SLEEVE.pinch * gather * inner
-      const wave = ripple(s, a)
+      const height = SLEEVE.fold * cloth.depth * loose * (1 - 0.7 * step(0.12, 0.2, s)) + SLEEVE.pinch * gather * inner
+      const wave = ripple(s, a, cloth.ripple)
       const r = bandEdge + wave * height
       fold[i * stride + j] = wave * Math.min(1, height / 0.004)
       const x = (wide + r) * c, y = (deep + r) * d, n = (i * stride + j) * 3

@@ -19,7 +19,8 @@ import { ShoulderRecoil } from '../../../game/trenchArsenal/recoil.ts'
 import { createMuzzleFlash } from '../../../game/trenchArsenal/flash.ts'
 import { quality as toQuality, wearTile } from '../../../game/trenchArsenal/surface.ts'
 import { createEffects, rng } from '../../../shared/arsenal/index.ts'
-import { buildHand, buildSleeve, createKit, createLook, type Hand, type Kit, type Sleeve, type ViewmodelLook } from '../../bodycam-trial/weaponModel.ts'
+import { buildTrenchSleeve } from '../sleeveCloth.ts'
+import { buildHand, createKit, createLook, type Hand, type Kit, type Sleeve, type ViewmodelLook } from '../../bodycam-trial/weaponModel.ts'
 import type { TrenchAPI, TrenchContext, TrenchState } from '../registry.ts'
 import { Hold, scatter, spread } from '../hold.ts'
 import { localX } from '../assault.ts'
@@ -169,7 +170,7 @@ function createRifle(ctx: TrenchContext) {
   const right: Hand = buildHand(kit, -1, true, GRIP.right.curl, GRIP.right.thumb)
   rifle.add(left.root, right.root)
   for (const h of [left, right]) h.root.matrixAutoUpdate = false
-  const sleeves: Sleeve[] = [buildSleeve(kit), buildSleeve(kit)]
+  const sleeves = [buildTrenchSleeve(kit), buildTrenchSleeve(kit)]
   rig.add(...sleeves.map(s => s.mesh))
   rig.traverse(o => { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false })
   camera.add(rig)
