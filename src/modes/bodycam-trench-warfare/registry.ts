@@ -8,6 +8,7 @@
 import { createRegistry } from './lifecycle.ts'
 import type * as THREE from 'three'
 import type { Settings } from '../../engine/settings.ts'
+import type { Loadout } from './loadout.ts'
 import type { ActionFrame, Phase } from './rifleAction.ts'
 
 export interface TrenchCtx {
@@ -38,7 +39,8 @@ export interface TrenchState {
     sprinting: boolean
   }
   camera: THREE.PerspectiveCamera
-  /** Bodycam Trial compatible view of the rifle. The host owns the timing. */
+  loadout: Loadout
+  /** Bodycam Trial compatible view of the current gun. The host owns the timing. */
   weapon: {
     ammo: number
     capacity: number
