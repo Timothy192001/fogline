@@ -45,6 +45,47 @@ assert.ok(count(run, 'run') >= 2)
 assert.ok(count(follow(0, 20, 5).cues, 'idle') >= 2)
 assert.ok(count(follow(0, 6, 1).cues, 'attack') >= 3)
 
+// The sprint clip starts even when the zombie has to turn in place.
+// Acceleration, a blocked path, and a second burst of speed are one cry.
+for (const fps of [15, 30, 60, 144]) {
+  const throat = makeThroat(), random = seeded(37)
+  const now = { x: 0, z: 0, alive: true, sprinting: false }
+  const tick = (dt = 1 / fps) => hearZombie(throat, now, 4, dt, random)
+  assert.deepEqual(tick(), [])
+  now.sprinting = true
+  assert.deepEqual(tick(0), [])
+  assert.deepEqual(tick(), ['screech'])
+  assert.equal(throat.running, false)
+  const steps = []
+  for (let i = 0; i < 3 * fps; i++) {
+    if (i < fps || i >= 2 * fps) now.z += 3.7 / fps
+    steps.push(...tick())
+  }
+  assert.ok(steps.includes('run'))
+  assert.ok(steps.every(c => ['step', 'drag', 'run'].includes(c)))
+
+  // A fast displacement outside the sprint clip is no new charge.
+  now.sprinting = false
+  for (let i = 0; i < fps; i++) tick()
+  now.x += 0.6
+  assert.ok(!tick().includes('screech'))
+  assert.ok(throat.running)
+  now.sprinting = true
+  assert.deepEqual(tick(), ['screech'])
+  now.sprinting = false
+  tick()
+  now.sprinting = true
+  throat.hit = 'body'
+  assert.deepEqual(tick(), ['pain'])
+  assert.deepEqual(tick(), [])
+  now.alive = false
+  assert.deepEqual(tick(), ['die', 'fall'])
+  now.z = -6
+  now.alive = true
+  assert.deepEqual(tick(), ['screech'])
+  assert.equal(throat.ground, 0)
+}
+
 // Deaths. A head shot is silent but for the body landing, and the dead say nothing.
 for (const [part, expected] of [['head', ['fall']], ['body', ['die', 'fall']], [null, ['die', 'fall']]] as const) {
   const { o } = follow(1, 1, 5)

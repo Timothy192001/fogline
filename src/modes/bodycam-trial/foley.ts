@@ -52,7 +52,9 @@ export interface Throat {
   x: number
   z: number
   speed: number
+  /** Speed controls footsteps. The animation can start while still turning. */
   running: boolean
+  sprinting?: boolean
   ground: number
   foot: number
   /** Seconds until it next feels like making a noise. */
@@ -66,7 +68,7 @@ export interface Throat {
 export const makeThroat = (): Throat =>
   ({ alive: false, x: 0, z: 0, speed: 0, running: false, ground: 0, foot: 0, wait: 1, hit: null })
 
-export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolean }, distance: number,
+export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolean; sprinting?: boolean }, distance: number,
   dt: number, random: Random): ThroatCue[] {
   if (dt <= 0) return []
   const cues: ThroatCue[] = []
@@ -74,11 +76,13 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
   const arrived = now.alive && (!o.alive || moved > 1) // stood up again somewhere else
   const died = o.alive && !now.alive
   const hit = o.hit
+  const startedSprint = now.sprinting && (!o.alive || !o.sprinting)
+  o.sprinting = now.sprinting
   Object.assign(o, { x: now.x, z: now.z, alive: now.alive, hit: null })
   if (arrived) {
     o.fallAge = undefined
     Object.assign(o, { speed: 0, running: false, ground: 0, wait: 0.6 + 2 * random() })
-    return cues
+    if (!startedSprint) return cues
   }
   // A head shot ends it without a sound but the body landing.
   if (died) {
@@ -87,8 +91,10 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
   }
   if (!now.alive) return cues
 
-  o.speed += (moved / dt - o.speed) * (1 - Math.exp(-14 * dt))
-  o.ground += moved
+  if (!arrived) {
+    o.speed += (moved / dt - o.speed) * (1 - Math.exp(-14 * dt))
+    o.ground += moved
+  }
   o.wait -= dt
   if (o.ground >= (o.running ? FOLEY.runStep : FOLEY.dragStep)) {
     o.ground = 0
@@ -96,8 +102,10 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
     cues.push(o.running ? 'run' : o.foot ? 'step' : 'drag') // one good leg
   }
 
-  const charged = !o.running && o.speed > FOLEY.sprintAt
-  if (charged) o.running = true
+  // A shove can be fast, and a committed charge can start with a pivot.
+  // Infer a charge from speed only for actors without animation state.
+  const charged = now.sprinting === undefined ? !o.running && o.speed > FOLEY.sprintAt : startedSprint
+  if (o.speed > FOLEY.sprintAt) o.running = true
   else if (o.speed < FOLEY.sprintAt * 0.6) o.running = false
   if (hit) {
     cues.push('pain')
@@ -105,9 +113,10 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
   } else if (charged) {
     cues.push('screech')
     o.wait = 1.2 + random()
-  } else if (o.wait <= 0) {
+  } else if (o.wait <= 0 && !now.sprinting) {
     const close = distance < FOLEY.clawAt, still = o.speed < 0.12
-    cues.push(close ? 'attack' : o.running ? 'screech' : still ? 'idle' : 'groan')
+    const inferredRun = now.sprinting === undefined && o.running
+    cues.push(close ? 'attack' : inferredRun ? 'screech' : still ? 'idle' : 'groan')
     o.wait = close ? 0.7 + 0.7 * random() : (still ? 4.5 : 2.6) + 3 * random()
   }
   return cues
