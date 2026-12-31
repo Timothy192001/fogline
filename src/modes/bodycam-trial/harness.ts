@@ -1,3 +1,5 @@
+import { footfalls } from './foley.ts'
+
 // The vest trails the wearer's acceleration and pitches forward on braking.
 // Work in world space so turning the lens cannot kick a stationary mount.
 interface Velocity { x: number; z: number }
@@ -33,5 +35,34 @@ export function makeHarness(initial: Velocity) {
     // Resolve the lag along the camera's back and right axes. The harness
     // gives a little more sideways than along the line of aim.
     return { x, z, pitch: 0.8 * (x * s + z * c), roll: -1.15 * (x * c - z * s) }
+  }
+}
+
+const still = { y: 0, pitch: 0, roll: 0 }
+
+/** A planted boot checks the body's descent. The camera keeps travelling
+ * down on its straps, rolls toward that foot and rebounds once. */
+export function makeHeelStrike(initialStride: number, reducedMotion: boolean) {
+  let previous = initialStride, age = Infinity, strength = 0, side = 0
+  return (stride: number, dt: number) => {
+    if (reducedMotion) return still
+    if (dt > 0) {
+      const distance = stride - previous
+      const foot = distance > 0 ? footfalls(previous, stride).at(-1) : undefined
+      previous = stride
+      if (foot !== undefined) {
+        // Catch the first dip even on a long frame. Capture the pace here
+        // so braking after contact doesn't cut the rebound short.
+        age = Math.min(dt, 0.033)
+        strength = Math.min(1, distance / dt / 3.6)
+        side = foot === 0 ? -1 : 1
+      } else age += dt
+    }
+
+    // Settle before the next boot, even at a sprint (250 ms apart).
+    const t = age / 0.18
+    if (t >= 1) return still
+    const dip = strength * 1.65 * (1 - t) ** 2 * Math.sin(2 * Math.PI * t)
+    return { y: -0.012 * dip, pitch: -0.011 * dip, roll: side * 0.008 * dip }
   }
 }

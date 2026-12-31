@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { fitFov } from '../../../engine/orient.ts'
-import { makeHarness } from '../harness.ts'
+import { makeHarness, makeHeelStrike } from '../harness.ts'
 import {
   CHEST_CAMERA, advanceCamera, cameraPose, fireCamera, startCamera, strikeCamera, type CameraInput,
 } from '../cameraMotion.ts'
@@ -103,6 +103,7 @@ export function registerBodycamModule(api: CameraHost): void {
   const { camera } = api
   const originalFov = camera.fov
   const harness = makeHarness(api.state.player.velocity)
+  const heel = makeHeelStrike(api.state.player.stride, api.reducedMotion)
   const lens = new ChestLens()
   let motion = startCamera(api.state.player)
 
@@ -136,10 +137,11 @@ export function registerBodycamModule(api: CameraHost): void {
       motion = advanceCamera(motion, player, dt)
       const pose = cameraPose(motion, player.stride, api.reducedMotion)
       const lag = harness(player.velocity, dt, pose.yaw, api.reducedMotion)
-      camera.position.set(player.position.x + pose.x + lag.x, player.position.y + player.height + pose.y,
+      const strike = heel(player.stride, dt)
+      camera.position.set(player.position.x + pose.x + lag.x, player.position.y + player.height + pose.y + strike.y,
         player.position.z + pose.z + lag.z)
-      const pitch = THREE.MathUtils.clamp(pose.pitch + lag.pitch, -1.54, 1.54)
-      camera.rotation.set(pitch, pose.yaw, pose.roll + lag.roll, 'YXZ')
+      const pitch = THREE.MathUtils.clamp(pose.pitch + lag.pitch + strike.pitch, -1.54, 1.54)
+      camera.rotation.set(pitch, pose.yaw, pose.roll + lag.roll + strike.roll, 'YXZ')
       camera.updateMatrixWorld()
     },
     onAfterRender: () => lens.draw(api.renderer),
