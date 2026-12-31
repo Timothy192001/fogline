@@ -12,6 +12,8 @@ import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
 
+import { RICOCHET, ricochetDelays, ricochetWhine, type Ricochet } from '../ricochet.ts'
+
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
@@ -197,6 +199,17 @@ export function registerBodycamModule(api: FoleyHost): void {
     source.start(0, start)
   }
 
+  /** The slug sings off down the hall, then slaps into whatever stops it. */
+  function whine(event: Event) {
+    const { from, to, mesh, keep, age } = (event as CustomEvent<Ricochet>).detail
+    const lens = camera.getWorldPosition(new THREE.Vector3()), end = new THREE.Vector3(...to)
+    v.set(...from)
+    const at = ricochetDelays(lens.distanceTo(v), v.distanceTo(end), lens.distanceTo(end), keep, age)
+    playAt(v.lerp(end, 0.4), 'whine', { ...RICOCHET.whine, delay: at.whine })
+    const { sound, volume } = surfaceStrike(mesh, 0)
+    playAt(end, sound, { delay: at.land, volume: volume * keep, echo: 0.8 })
+  }
+
   function handle(cue: ReloadCue) {
     const { position } = state.player
     if (cue === 'reach') play('rustle', { volume: 0.5, echo: 0.05 })
@@ -299,6 +312,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       define('rustle', 5, rustle)
       define('drip', 4, drip)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
+      define('whine', 5, ricochetWhine)
+      window.addEventListener('bodycam:ricochet', whine, { signal })
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
       for (const [name, count] of Object.entries(RECORDINGS)) {
         load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })
