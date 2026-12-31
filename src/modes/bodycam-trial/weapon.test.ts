@@ -241,6 +241,32 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   assert.equal(pressTrigger(w), 'shot')
 }
 
+// Keep tracking the requested hold behind the exchange. On the frame the
+// magazine refills, the grip should match an uninterrupted run or aim.
+for (const fps of [15, 60, 144]) for (const ammo of [0, 5]) {
+  for (const change of ['hold', 'run', 'raise', 'release', 'stop']) {
+    const w = weapon({ ammo }), ref = weapon()
+    const actual = new WeaponAnimator(), expected = new WeaponAnimator()
+    const dt = 1 / fps
+    let stride = 0
+    for (let i = -fps; i < fps * 1.5; i++) {
+      if (i === 0) assert.ok(startReload(w))
+      tickWeapon(w, dt)
+      const late = i >= 0.9 * fps
+      const extend = change === 'hold' || (change === 'raise' && late) || (change === 'release' && !late)
+      const speed = change === 'run' || (change === 'stop' && !late) ? 3.6 : 1.85
+      stride += speed * dt
+      const move = { extend, speed, stride, fov: 95, reducedMotion: fps === 15 }
+      const frame = actual.update(dt, input(w, move))
+      const normal = expected.update(dt, input(ref, move))
+      if (i >= 0 && !w.reloadRemaining) {
+        assert.deepEqual(frame.gun, normal.gun, `${change} at ${fps} Hz, ${ammo} rounds, frame ${i}`)
+        assert.equal(frame.slide, 0)
+      }
+    }
+  }
+}
+
 // Standalone weapon rules mirror the host.
 {
   const w = weapon({ ammo: 1 })
