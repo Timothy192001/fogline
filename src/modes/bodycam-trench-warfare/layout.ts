@@ -39,8 +39,8 @@ export const TRENCH = {
   /** Walls are cut leaning back this far at ground level. */
   batter: 0.14,
   /** Fire step: a bank of earth along the front wall to stand on and shoot over. */
-  stepHeight: 0.46,
-  stepDepth: 0.45,
+  stepHeight: 1.29,
+  stepDepth: 0.59,
   /** The wearer's body, for keeping the chest out of the walls (m). */
   radius: 0.28,
   /** Chest-mounted camera height above the duckboards (as Bodycam Trial). */

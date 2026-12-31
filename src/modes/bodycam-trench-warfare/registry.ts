@@ -56,6 +56,8 @@ export interface TrenchState {
     /** Beats crossed this frame (bolt_up, eject, clip, ...), in order. */
     events: string[]
   }
+  /** Active only after the squad's models have loaded. */
+  infantry?: import('./infantry.ts').Engagement
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
   /** The recording has cut out. Nothing drawn from the picture should show. */

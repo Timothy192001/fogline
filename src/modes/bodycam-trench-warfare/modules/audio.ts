@@ -13,7 +13,7 @@ import { ACTION_EVENT, IMPACT_EVENT } from './rifle.ts'
 import { SHELLFIRE_EVENT, type Shellfire } from './trench.ts'
 
 const SOUNDS = ['rifle', 'rifle_far', 'mg_far', 'boom', 'bolt_up', 'bolt_back', 'bolt_fwd', 'bolt_down', 'clip', 'dry',
-  'shell', 'step', 'step_wood', 'thud', 'thud_wood', 'wind'] as const
+  'shell', 'step', 'step_wood', 'thud', 'thud_wood', 'wind', 'shout'] as const
 
 /** A footfall every half stride (the chest camera's stride). */
 const FOOTFALL = WEAPON.strideLength / 2
@@ -59,6 +59,13 @@ function createSound(ctx: TrenchContext) {
     const d = (e as CustomEvent<{ beat: string; x: number; y: number; z: number }>).detail
     if (d.beat === 'brass') audio.play('shell', { at: new THREE.Vector3(d.x, d.y, d.z), volume: 0.55, rate: 0.85, ref: 1.5 })
   }
+  const onInfantry = (e: Event) => {
+    const { at, sound } = (e as CustomEvent<{ at: THREE.Vector3; sound: 'shout' | 'rifle' | 'step' }>).detail
+    const voice = sound === 'shout'
+    audio.play(sound, { at, ref: voice ? 7 : 3, group: voice ? 'voice' : 'effects',
+      volume: sound === 'step' ? 0.38 : 0.78, reverb: sound === 'rifle' ? 0.48 : 0.1, rate: 0.92 + Math.random() * 0.13 })
+  }
+  addEventListener('bodycam-trench:infantry', onInfantry)
   addEventListener(SHELLFIRE_EVENT, onShellfire)
   addEventListener(IMPACT_EVENT, onImpact)
   addEventListener(ACTION_EVENT, onAction)
@@ -96,6 +103,7 @@ function createSound(ctx: TrenchContext) {
       }
     },
     dispose() {
+      removeEventListener('bodycam-trench:infantry', onInfantry)
       removeEventListener(SHELLFIRE_EVENT, onShellfire)
       removeEventListener(IMPACT_EVENT, onImpact)
       removeEventListener(ACTION_EVENT, onAction)

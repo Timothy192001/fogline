@@ -21,6 +21,7 @@ import { quality as toQuality, wearTile } from '../../../game/trenchArsenal/surf
 import { createEffects, rng } from '../../../shared/arsenal/index.ts'
 import { buildHand, buildSleeve, createKit, createLook, type Hand, type Kit, type Sleeve, type ViewmodelLook } from '../../bodycam-trial/weaponModel.ts'
 import type { TrenchAPI, TrenchContext, TrenchState } from '../registry.ts'
+import { firstHit } from '../infantry.ts'
 import { Hold, scatter, spread } from '../hold.ts'
 import { clearance, floorAt, inTrench, TRENCH } from '../layout.ts'
 
@@ -310,6 +311,18 @@ function createRifle(ctx: TrenchContext) {
       const mesh = h.object as THREE.Mesh
       return mesh.isMesh && mesh.material instanceof THREE.MeshStandardMaterial && mesh.name !== 'Night sky'
     })
+    const section = s.infantry
+    if (section) {
+      const contact = firstHit(section.men, from, ray.ray.direction, hit?.distance ?? ray.far)
+      if (contact) {
+        // Friendly bodies stop fire. Never throw dirt from a soldier or a wall behind him.
+        const { man, distance } = contact
+        const point = ray.ray.at(distance, new THREE.Vector3())
+        if (man.role !== 'squad') section.hurt(man, point.y < man.y + 0.78 - man.duck * 0.3 ? 60 : 110)
+        dispatchEvent(new CustomEvent(IMPACT_EVENT, { detail: { x: point.x, y: point.y, z: point.z, kind: 'cloth' } }))
+        return
+      }
+    }
     if (hit) {
       const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : forward.clone().negate()
       strike(hit.point, normal, hit.object.name)
@@ -325,16 +338,17 @@ function createRifle(ctx: TrenchContext) {
       }
     }
     camera.getWorldPosition(eye)
-    const room = clearance(eye.x, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw))
+    const braced = (s.infantry?.lift ?? 0) > 0.82
+    const room = braced ? 2 : clearance(eye.x, eye.z, -Math.sin(s.player.yaw), -Math.cos(s.player.yaw))
     const p = hold.step(dt, {
-      time: s.time, aiming: s.player.aiming, speed: s.player.speed, stride: s.player.stride,
+      time: s.time, aiming: s.player.aiming || braced, speed: s.player.speed, stride: s.player.stride,
       yaw: s.player.yaw, pitch: s.player.pitch, clearance: room,
       working: f.working, reloading: f.reloading, reducedMotion: ctx.reducedMotion,
     })
     const r = shoulder.step(dt)
     // A hip-held rifle bucks: the shove drives it back past the hip, the flip lifts the muzzle.
     rifle.position.set(p.x + r.x, p.y + r.y, p.z + r.z * 0.8)
-    rifle.rotation.set(p.pitch + r.pitch * 0.75, p.yaw + r.yaw, p.roll + r.roll)
+    rifle.rotation.set(p.pitch + r.pitch * 0.75, p.yaw + r.yaw - (braced ? 0.08 * hold.aim : 0), p.roll + r.roll)
     rifle.updateMatrix()
     rig.updateMatrixWorld(true)
     poseHands(s)
