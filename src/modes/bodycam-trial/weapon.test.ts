@@ -1,6 +1,7 @@
 // Pure animation curves for the Bodycam Trial pistol (weaponAnim.ts). No three, no page.
 import assert from 'node:assert/strict'
 import { reloadCues } from './foley.ts'
+import { listenForPouch } from './pouchFoley.ts'
 import { BEAT } from './reloadBody.ts'
 import {
   GRIP, RELOAD, STANCES, SUPPORT, TACTICAL, WEAPON, Recoil, Spring, WeaponAnimator, breathSway, flashCurve, framedDepth,
@@ -15,6 +16,33 @@ const input = (w: WeaponState, patch: Partial<WeaponInput> = {}): WeaponInput =>
   ({ speed: 0, stride: 0, yaw: 0, pitch: 0, extend: false, weapon: w, fov: 68, aspect: 16 / 9, ...patch })
 /** Screen-space y (NDC) of a camera-space point. */
 const ndcY = (y: number, z: number, fov: number) => y / (-z * Math.tan((fov * Math.PI) / 360))
+
+// Listen to the real animation beats, including frames that skip past the
+// handoff. The sound must coincide with the fresh magazine's first frame.
+for (const ammo of [0, 5]) for (const dt of [1 / 144, 1 / 30, 0.075]) {
+  const w = weapon({ ammo }), animator = new WeaponAnimator()
+  const events = new EventTarget(), off = new AbortController()
+  const grip = { name: 'Grip', visible: true, children: [] }
+  const camera = { children: [{ name: 'Bodycam viewmodel', visible: true, children: [grip] }] }
+  const heard: number[] = []
+  listenForPouch(events, camera, off.signal, () => heard.push(w.reloadRemaining))
+  const emit = (beat: string) => events.dispatchEvent(new CustomEvent('bodycam-weapon', { detail: { beat } }))
+  startReload(w)
+  let first = 0
+  while (w.reloadRemaining > 0) {
+    tickWeapon(w, dt)
+    const f = animator.update(dt, input(w))
+    if (f.mag && !first) first = w.reloadRemaining
+    f.events.forEach(emit)
+  }
+  assert.ok(first > 0)
+  grip.visible = false
+  emit('pouch')
+  grip.visible = true
+  off.abort()
+  emit('pouch')
+  assert.deepEqual(heard, [first])
+}
 
 // Framing: the grip lands where the stance says, whatever the lens.
 {

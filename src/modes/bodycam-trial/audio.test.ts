@@ -73,6 +73,16 @@ for (const kind of ['reach', 'release', 'clatter', 'seat', 'slide'] as ReloadSou
   sane(reloadSound(SR, kind, 2), 0.85, kind)
 }
 {
+  // Cloth is still sliding after the last fastener, then clears before
+  // the magazine seats even on the shorter empty-pistol exchange.
+  for (const rate of [SR, 44100, 48000]) {
+    const pouch = reloadSound(rate, 'reach', 31)
+    sane(pouch, 0.55, 'pouch')
+    assert.ok(energy(pouch, Math.floor(rate * 0.19)) > 0)
+    assert.equal(energy(pouch, Math.ceil(rate * 0.24)), 0)
+  }
+}
+{
   // The clatter keeps sounding after the first strike: it bounces.
   const clatter = reloadSound(SR, 'clatter', 9)
   assert.ok(energy(clatter, SR * 0.06, SR * 0.3) > 0.02 * energy(clatter))
