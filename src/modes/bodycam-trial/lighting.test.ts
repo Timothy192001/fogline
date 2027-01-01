@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { FOOTPRINT, HALL } from './asylum.ts'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from './lighting.ts'
+import { FLASHLIGHT, HallwayFlash, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from './lighting.ts'
 
 const pulse = new MuzzlePulse()
 assert.equal(pulse.advance(0), 0)
@@ -24,6 +24,38 @@ function flashFrames(hz: number) {
 assert.equal(flashFrames(30), 2)
 assert.equal(flashFrames(60), 4)
 assert.equal(flashFrames(120), 8)
+
+// Compare integrated light, including the dark portion of the last frame.
+const hall = new HallwayFlash()
+assert.equal(hall.advance(0), 0)
+function exposure(steps: number[]) {
+  hall.fire()
+  let total = 0, elapsed = 0, previous = 1
+  for (const dt of steps) {
+    const fraction = hall.advance(dt) / FLASHLIGHT.muzzleIntensity
+    assert.ok(fraction > 0 && fraction <= 1 && fraction <= previous + 1e-12)
+    previous = fraction
+    elapsed += dt
+    total += fraction * dt
+  }
+  assert.ok(elapsed >= FLASHLIGHT.flashDuration)
+  assert.equal(hall.advance(1 / 60), 0)
+  return total
+}
+const reference = exposure([0.075])
+assert.ok(Math.abs(reference - 0.02565) < 0.0003)
+for (const hz of [15, 20, 24, 30, 60, 90, 120, 144, 240]) {
+  const frames = Math.ceil(FLASHLIGHT.flashDuration * hz)
+  assert.ok(Math.abs(exposure(Array(frames).fill(1 / hz)) - reference) < 1e-12)
+}
+assert.ok(Math.abs(exposure([0, 0.008, 0.031, 0.004, 0.075]) - reference) < 1e-12)
+hall.fire()
+assert.equal(hall.advance(0), FLASHLIGHT.muzzleIntensity)
+const first = hall.advance(1 / 60)
+assert.ok(first > FLASHLIGHT.muzzleIntensity * 0.99)
+assert.ok(hall.advance(1 / 60) < first * 0.5)
+hall.fire()
+assert.equal(hall.advance(1 / 60), first)
 
 assert.equal(aimBlend(0, 1), 0)
 assert.equal(aimBlend(0, -1), 1)

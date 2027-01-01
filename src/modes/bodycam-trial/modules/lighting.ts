@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
+import { FLASHLIGHT, HallwayFlash, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
 
 // Structural subset of the trial registry so this module can run in isolation.
 interface LightingContext {
@@ -157,7 +157,7 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
   return { haze, dust, uniforms }
 }
 
-function createLighting({ scene, camera, renderer, settings, state, reducedMotion }: LightingContext) {
+function createLighting({ scene, camera, renderer, settings, state, reducedMotion }: LightingContext, pulse: MuzzlePulse | HallwayFlash) {
   const budget = lightingBudget(settings.quality)
   const beam = new THREE.SpotLight(0xe4efff, FLASHLIGHT.intensity, FLASHLIGHT.range, FLASHLIGHT.angle, 0.78, 1.3)
   beam.name = 'Body flashlight'
@@ -195,7 +195,6 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
   scene.add(...lights, beam.target, haze, dust)
   state.lights.push(...lights)
 
-  const pulse = new MuzzlePulse()
   const direction = new THREE.Vector3()
   const desired = new THREE.Vector3()
   const eye = new THREE.Vector3()
@@ -269,12 +268,16 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
   }
 }
 
-export function registerBodycamModule(api: { register(hooks: LightingHooks): void }) {
+export function registerBodycamModule(api: { mode?: string; register(hooks: LightingHooks): void }) {
   let rig: ReturnType<typeof createLighting> | undefined
   api.register({
     order: 40,
     replaces: 'flashlight',
-    onInit(ctx) { rig = createLighting(ctx) },
+    onInit(ctx) {
+      // Trench Warfare imports this rig through a register-only adapter.
+      const pulse = api.mode === 'bodycam-trial' ? new HallwayFlash() : new MuzzlePulse()
+      rig = createLighting(ctx, pulse)
+    },
     onShot() { rig?.onShot() },
     onUpdate(dt) { rig?.onUpdate(dt) },
     onBeforeRender() { rig?.onBeforeRender() },
