@@ -95,15 +95,17 @@ function strip(slot: number, M: TrenchMaterials, iron: THREE.Material, lite: boo
 }
 
 // Each captured fire bay has the same firing shelves and assault ladders.
-export function timber(root: THREE.Group, M: TrenchMaterials) {
+export function timber(root: THREE.Group, M: TrenchMaterials, shelf = true) {
   const boards: THREE.BufferGeometry[] = []
   for (const z of [...LANES, 2.65, -16.6, -21]) {
     for (const side of [-1, 1]) boards.push(boxAt(0.065, 2.1, 0.06, -0.82, 1.47, z + side * 0.235))
     for (let k = 0; k < 7; k++) boards.push(boxAt(0.07, 0.055, 0.52, -0.77, 0.68 + k * 0.28, z))
   }
   // Narrow shelves against the rear wall for the defenders to fire over.
-  boards.push(boxAt(0.46, 0.08, 9.8, 0.76, RACK - 0.04, -1.4))
-  for (let i = 0; i < 9; i++) boards.push(boxAt(0.12, RACK, 0.09, 0.64, RACK / 2, 3.25 - i * 1.17))
+  if (shelf) {
+    boards.push(boxAt(0.46, 0.08, 9.8, 0.76, RACK - 0.04, -1.4))
+    for (let i = 0; i < 9; i++) boards.push(boxAt(0.12, RACK, 0.09, 0.64, RACK / 2, 3.25 - i * 1.17))
+  }
   const mesh = new THREE.Mesh(mergeGeometries(boards)!, M.crate)
   mesh.castShadow = mesh.receiveShadow = true
   mesh.name = 'Assault ladders and firing shelf'

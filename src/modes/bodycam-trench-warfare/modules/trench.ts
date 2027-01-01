@@ -412,7 +412,7 @@ function buildTrench(ctx: TrenchContext) {
     root.add(mesh)
   }
 
-  keep(timber(root, M))
+  keep(timber(root, M, !ctx.infected))
   const ring = sectors(world, root, M, lite, rand)
   // The front copies the finished line for the sections either side.
   const lines = world.children.filter(o => o.name === root.name)
