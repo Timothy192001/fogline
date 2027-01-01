@@ -146,7 +146,7 @@ export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
 }
 
 /** Returns true on the step a swipe reaches the player. */
-export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: number): boolean {
+export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: number, field?: import('./daybreak.ts').Daybreak): boolean {
   if (dt <= 0 || o.mode === 'waiting') return false
   if (o.mode === 'dead') {
     o.timer += dt
@@ -194,7 +194,10 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   if (o.mode !== 'lurk' && o.mode !== 'stagger') {
     // Pick the short turn before adding the weave. Otherwise a small sway
     // can reverse a half-turn when the player is directly behind us.
-    const error = wrap(Math.atan2(v.x - o.x, v.z - o.z) - o.heading)
+    // A waypoint only directs the feet. Swipe range still measures
+    // the real wearer, so a junction can never take a hit.
+    const goal = field?.steer(o, v) ?? v
+    const error = wrap(Math.atan2(goal.x - o.x, goal.z - o.z) - o.heading)
     const stray = clamp((distance - 1) / 3, 0, 1) * (running ? 0.3 : 0.55) * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
     const turn = error + stray * clamp(1.6 * Math.cos(error), 0, 1)
     const most = (running ? ZOMBIE.sprintTurn : ZOMBIE.walkTurn) * dt
@@ -228,8 +231,11 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     if (other !== o && other.mode !== 'dead' && other.mode !== 'waiting') clear(other.x, other.z, ZOMBIE.space)
   }
   clear(v.x, v.z, ZOMBIE.hold)
-  o.x = clamp(o.x, -HALL.x, HALL.x)
-  o.z = clamp(o.z, HALL.far, HALL.near)
+  if (field) field.constrain(o)
+  else {
+    o.x = clamp(o.x, -HALL.x, HALL.x)
+    o.z = clamp(o.z, HALL.far, HALL.near)
+  }
   return landed
 }
 

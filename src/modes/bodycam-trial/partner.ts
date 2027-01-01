@@ -8,8 +8,7 @@ const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
 // Feet stay inside the same lane as the player, inset for the reaching arm.
-const side = FOOTPRINT.x - 0.22
-const far = FOOTPRINT.far + 0.22, near = FOOTPRINT.near - 0.22
+const hall = { side: FOOTPRINT.x - 0.22, far: FOOTPRINT.far + 0.22, near: FOOTPRINT.near - 0.22 }
 
 /** Player yaw zero looks down -Z. The character clips face +Z. */
 export class Partner {
@@ -25,7 +24,9 @@ export class Partner {
   private goalX = 0
   private goalZ = 0
 
-  constructor(player: Player) {
+  private readonly field?: import('./daybreak.ts').Daybreak
+  constructor(player: Player, field?: import('./daybreak.ts').Daybreak) {
+    this.field = field
     this.formation(player, [])
     this.x = this.goalX
     this.z = this.goalZ
@@ -35,6 +36,7 @@ export class Partner {
   // Score both shoulders and a trailing position. Prefer the current side
   // until a wall, a closing zombie or the player's firing line displaces us.
   private formation({ position: p, yaw }: Player, contacts: readonly Contact[]) {
+    const { side, far, near } = this.field?.bounds ?? hall
     const c = Math.cos(yaw), s = Math.sin(yaw)
     let best = Infinity, chosen = this.flank
     for (const lead of [this.patrol.lead, -1.15]) {
@@ -65,6 +67,7 @@ export class Partner {
   // path through the sights. Drop back on this side, cross behind the player
   // and only then move up. Re-evaluate in the player's frame on every step.
   private passBehind(p: Point, s: number, c: number) {
+    const { side, far, near } = this.field?.bounds ?? hall
     const across = (this.x - p.x) * c - (this.z - p.z) * s
     const back = (this.x - p.x) * s + (this.z - p.z) * c
     const goal = (this.goalX - p.x) * c - (this.goalZ - p.z) * s
@@ -95,6 +98,7 @@ export class Partner {
   /** Follow the player without pushing their camera. Returns true once on
    * acquiring a rear threat, with a radio cooldown across rapid retargets. */
   update(dt: number, player: Player, contacts: readonly Contact[], time: number, asylum = true) {
+    const { side, far, near } = this.field?.bounds ?? hall
     const p = player.position, sx = Math.sin(player.yaw), cz = Math.cos(player.yaw)
     const previous = this.target
     let best = Infinity, behind = false, downrange = false
@@ -107,7 +111,7 @@ export class Partner {
       const back = dx * sx + dz * cz
       const rear = back > range * 0.35
       // Distant arrivals behind us stay unnoticed until they close in.
-      if (range > (rear ? 3.4 : 8.5)) continue
+      if (range > (rear ? 3.4 : 8.5) || (this.field && !this.field.clear(this, root.position))) continue
       if (back < -0.9 * range) downrange = true
       // A flanker right on the torch arm is an immediate threat to the pair.
       const gap = Math.hypot(root.position.x - this.x, root.position.z - this.z)
@@ -139,7 +143,8 @@ export class Partner {
       }
       if (downrange) this.passBehind(p, sx, cz)
     }
-    const dx = this.goalX - this.x, dz = this.goalZ - this.z
+    const goal = this.field?.steer(this, this.field.constrain({ x: this.goalX, z: this.goalZ }))
+    const dx = (goal?.x ?? this.goalX) - this.x, dz = (goal?.z ?? this.goalZ) - this.z
     const distance = Math.hypot(dx, dz)
     const step = Math.min(4.15 * dt, distance * (1 - Math.exp(-4.5 * dt)))
     let x = this.x + dx * step / (distance || 1)
@@ -166,6 +171,11 @@ export class Partner {
     }
     x = clamp(x, -side, side)
     z = clamp(z, far, near)
+    if (this.field) {
+      const point = this.field.constrain({ x, z })
+      x = point.x
+      z = point.z
+    }
     const moved = Math.hypot(x - this.x, z - this.z)
     this.speed = dt > 0 ? moved / dt : 0
     const look = threat ? Math.atan2(threat.x - x, threat.z - z)
