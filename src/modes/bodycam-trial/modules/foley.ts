@@ -291,6 +291,12 @@ export function registerBodycamModule(api: FoleyHost): void {
         play('bodyfall', { volume: 1.2, rate: 0.85, echo: 0.3 })
         play('rustle', { volume: 1, rate: 0.75, echo: 0.03 })
       }, { signal })
+      // A zombie's shoulder into the wall, lathe and plaster booming behind it.
+      window.addEventListener('bodycam:wall-slam', event => {
+        const { at, force } = (event as CustomEvent<import('../careenRig.ts').WallSlam>).detail
+        playAt(at, 'bodyfall', { volume: 1.3 * force, rate: 1.15, echo: 0.9 })
+        playAt(at, 'plaster', { volume: 0.5 * force, rate: 0.7, echo: 0.6 })
+      }, { signal })
       // load() replaces this bank only when at least one MP3 decodes.
       define('pistol', 2, pistolBurst)
       for (const material of Object.keys(STRIKES) as (keyof typeof STRIKES)[]) {

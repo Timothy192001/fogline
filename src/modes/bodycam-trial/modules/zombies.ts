@@ -1,6 +1,7 @@
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
+import { CareenRig } from '../careenRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
@@ -63,6 +64,7 @@ class Actor {
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
+  private readonly careen: CareenRig
   private readonly charge: Charge
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
@@ -81,6 +83,7 @@ class Actor {
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
     this.charge = new Charge(mind.pace)
+    this.careen = new CareenRig(mind.pace)
     character.root.visible = false
     const { detail } = character
     this.soles = detail[detail.level].map(mesh => ({ mesh, samples: soleSamples(mesh.geometry.attributes.position) }))
@@ -230,7 +233,7 @@ class Actor {
   update(dt: number, viewer: Viewer, others: Zombie[]) {
     const { mind } = this
     if (mind.mode === 'waiting') return
-    if (advance(mind, viewer, others, dt)) {
+    if (advance(mind, this.careen.goal(mind, viewer), others, dt)) {
       window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
     }
     if (mind.mode === 'dead') {
@@ -238,8 +241,10 @@ class Actor {
       return
     }
     this.stand()
+    this.careen.move(this.character.root, mind, dt)
     this.animate(dt)
     this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
+    this.careen.pose(this.body, this.character.root, mind.heading)
     this.ragdoll.track(dt)
   }
 
