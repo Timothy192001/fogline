@@ -26,3 +26,27 @@ export function soleLift(gap: number, sprintWeight: number) {
   if (!Number.isFinite(gap)) return 0
   return Math.min(0.08, Math.max(-0.08 + 0.068 * sprintWeight, -gap))
 }
+
+/** At 1x playback the planted soles of Sprint_Loop travel backwards at
+ * 7.8–8.5 m/s on the three trial rigs. Match that sweep to the charge,
+ * then let the trailing leg recover quickly while the foot is airborne.
+ * Keep a small shuffle when pivoting or gathering speed. */
+export function sprintRate(time: number, duration: number, speed: number, dt: number) {
+  const plant = Math.max(0.18, speed / 8.2)
+  const recover = 0.35 + 0.27 * speed
+  function rate(t: number) {
+    // Contact spans in the 20-frame clip, measured from the skinned shoes.
+    const frame = 20 * ((t / duration) % 1)
+    const edge = Math.max(Math.min(frame - 1, 4 - frame), Math.min(frame - 12, 14.5 - frame))
+    const blend = Math.min(1, Math.max(0, 1 + edge / 0.6))
+    return recover + (plant - recover) * blend * blend * (3 - 2 * blend)
+  }
+
+  // A slow frame can cross a landing or lift-off. Integrate the clip clock
+  // in small steps, leaving the actual pose and cross-fade to one mixer tick.
+  if (dt <= 0) return rate(time)
+  const steps = Math.ceil(dt * 240), step = dt / steps
+  let t = time
+  for (let i = 0; i < steps; i++) t += step * rate(t + 0.5 * step * rate(t))
+  return (t - time) / dt
+}

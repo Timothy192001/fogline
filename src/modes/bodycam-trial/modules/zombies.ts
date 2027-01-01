@@ -1,4 +1,4 @@
-import { soleLift, soleSamples } from '../zombieSoles.ts'
+import { soleLift, soleSamples, sprintRate } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
@@ -144,7 +144,18 @@ class Actor {
 
   private animate(dt: number) {
     const { body, mind } = this
-    if (mind.mode === 'sprint') body.play('Sprint_Loop', 0.16, 0.35 + mind.speed * 0.19)
+    const sprint = body.action('Sprint_Loop')
+    if (mind.mode === 'sprint') {
+      // On entry Body.play inherits the previous gait's phase. Only sample
+      // Sprint_Loop once that phase has been established.
+      let rate = 0.35 + mind.speed * 0.19
+      if (sprint && body.current === 'Sprint_Loop') {
+        // Bypass Body's speed easing so it doesn't smear the short plants.
+        rate = sprintRate(sprint.time, sprint.getClip().duration, mind.speed, dt)
+        sprint.timeScale = rate
+      }
+      body.play('Sprint_Loop', 0.16, rate)
+    }
     // It rears up out of its hunch. Every zombie clip stoops below a chest camera's
     // sight at this range. The arms are grapple()'s.
     else if (mind.mode === 'claw') body.play('Idle_Loop', 0.22, 1.6)
@@ -160,7 +171,6 @@ class Actor {
       for (const index of samples) low = Math.min(low, mesh.getVertexPosition(index, v).y)
     }
     const { model } = this.character
-    const sprint = body.action('Sprint_Loop')
     model.position.y = soleLift(low * model.scale.y, sprint?.isRunning() ? sprint.getEffectiveWeight() : 0)
 
     const calm = mind.mode === 'lurk'
