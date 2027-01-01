@@ -1,3 +1,4 @@
+import { fallenHand } from '../fallenHand.ts'
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
@@ -63,6 +64,7 @@ class Actor {
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
+  private readonly hands
   private readonly charge: Charge
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
@@ -78,6 +80,7 @@ class Actor {
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
     private readonly lens: THREE.Vector3) {
     this.body = new Body(character)
+    this.hands = [fallenHand(character.bones, 'l'), fallenHand(character.bones, 'r')]
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
     this.charge = new Charge(mind.pace)
@@ -103,6 +106,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
+    for (const hand of this.hands) hand?.reset()
     this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
@@ -247,8 +251,10 @@ class Actor {
   private fall(dt: number) {
     const { ragdoll } = this
     for (let left = dt; left > 0 && ragdoll.running; left -= 1 / 60) {
-      ragdoll.update(Math.min(left, 1 / 60))
+      const step = Math.min(left, 1 / 60)
+      ragdoll.update(step)
       settle(ragdoll['p'], ragdoll['o'], SOLIDS)
+      for (const hand of this.hands) hand?.settle(this.state.player.position.y, step)
     }
   }
 
