@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { hearStumble, toeScuff } from '../stumbleFoley.ts'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
@@ -298,6 +299,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       }
       listenForRise(signal, playAt)
       for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, (sr, seed) => riseSound(sr, seed, sound))
+      define('toeScuff', 3, toeScuff)
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
@@ -367,7 +369,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const entry of zombies) {
         const m = mouth(entry), { root } = entry
         const at = root.position
-        const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
+        const stumbling = hearStumble(entry, playAt)
+        const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive, stumbling }, at.distanceTo(player.position), dt, Math.random)
         if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
         for (const cue of cues) {
           const [name, volume, rate] = THROAT[cue]

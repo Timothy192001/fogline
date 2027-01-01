@@ -8,6 +8,7 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import { hearStumble, toeScuff } from '../stumbleFoley.ts'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
@@ -166,6 +167,7 @@ export function registerBodycamModule(api: AudioHost): void {
     }
     if (full) {
       for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, seed => riseSound(SR, seed, sound))
+      define('toeScuff', 3, seed => toeScuff(SR, seed))
       define('boot', 8, seed => heavyBoot(SR, seed))
       define('cloth', 5, seed => rustle(SR, seed))
       for (const kind of ['release', 'clatter', 'seat', 'slide', 'reach'] as ReloadCue[]) define(kind, 2, seed => reloadSound(SR, kind, seed))
@@ -522,7 +524,8 @@ export function registerBodycamModule(api: AudioHost): void {
   function zombies(dt: number, list: AudioState['zombies']) {
     for (const entry of list) {
       const m = mouth(entry), at = entry.root.position
-      const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(state.player.position), dt, Math.random)
+      const stumbling = hearStumble(entry, playAt)
+      const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive, stumbling }, at.distanceTo(state.player.position), dt, Math.random)
       move(m.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
       for (const cue of cues) {
         const [name, volume, rate] = THROAT[cue]
