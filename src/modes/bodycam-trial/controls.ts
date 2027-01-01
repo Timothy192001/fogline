@@ -22,7 +22,7 @@ export function touchSpeedLimit(side: number, forward: number) {
 
 /** Mouse lock is optional. Captured drags also work in embedded browsers.
  * A touch on the stick half moves, a drag on the other half looks, a tap fires. */
-export function bindControls(ctx: BodycamContext, shot: () => void, reload: () => void) {
+export function bindControls(ctx: BodycamContext, shot: () => void, reload: () => void, cancelShot: () => void) {
   const { canvas, ui, settings, state: { player } } = ctx
   const listeners = new AbortController()
   const { signal } = listeners
@@ -50,11 +50,13 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   let aim: { id: number; x: number; y: number; travel: number; start: number } | undefined
   let side = 0, forward = 0
   function clear() {
+    cancelShot()
     held.clear()
     aim = stick = undefined
     side = forward = 0
   }
   window.addEventListener('blur', clear, { signal })
+  document.addEventListener('visibilitychange', cancelShot, { signal })
   window.addEventListener('keydown', e => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
     if (e.code === 'Escape') return ctx.quit()

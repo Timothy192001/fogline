@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { BodycamContext, BodycamCtx, BodycamState } from './registry.ts'
 import { bindControls } from './controls.ts'
+import { makeFollowUp } from './followUp.ts'
 import { blockout } from './corridor.ts'
 import { createRegistry } from './lifecycle.ts'
 
@@ -50,15 +51,18 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
   let disposed = false, frame = 0, previous = 0
   const fallback = blockout(scene, state)
   const modules = registry?.registerModules(ctx, location.search) ?? createRegistry(ctx, {}, '')
-  const controls = bindControls(ctx, shot, reload)
+  const followUp = makeFollowUp(state)
+  const controls = bindControls(ctx, shot, reload, followUp.clear)
 
   function reload() {
     if (disposed || player.down || weapon.reloadRemaining > 0 || weapon.ammo === weapon.capacity) return
+    followUp.clear()
     weapon.reloadRemaining = weapon.reloadTime
     modules.reload()
   }
   function shot() {
-    if (disposed || player.down || weapon.cooldown > 0 || weapon.reloadRemaining > 0) return
+    if (disposed || player.down || weapon.reloadRemaining > 0) return
+    if (weapon.cooldown > 0) return followUp.queue()
     if (!weapon.ammo) return reload()
     weapon.ammo--
     weapon.shots++
@@ -88,6 +92,8 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
       weapon.reloadRemaining = Math.max(0, weapon.reloadRemaining - dt)
       if (!weapon.reloadRemaining) weapon.ammo = weapon.capacity
     }
+    // Use the last displayed camera pose, just like an immediate tap.
+    if (followUp.take()) shot()
     if (player.down) player.velocity.set(0, 0, 0)
     else controls.move(dt)
     const corridor = !modules.replaces('corridor')
