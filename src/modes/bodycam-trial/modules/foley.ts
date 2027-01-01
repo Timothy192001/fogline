@@ -18,6 +18,7 @@ interface FoleyState {
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
+  roundStopped?: boolean
 }
 
 interface FoleyHost {
@@ -187,6 +188,13 @@ export function registerBodycamModule(api: FoleyHost): void {
     playAt(at, 'boot', { volume: 0.32 + 0.43 * pace, rate: 1.1, echo: 0.55 })
   }
 
+  /** A round into a vest plate: a flat slap, and the kit thrown about under it. */
+  function partnerShot(event: Event) {
+    const { at } = (event as CustomEvent<{ at: THREE.Vector3 }>).detail
+    playAt(at, 'bodyfall', { volume: 0.95, rate: 1.7, echo: 0.45, delay: 0.02 })
+    playAt(at, 'rustle', { volume: 0.8, rate: 0.9, echo: 0.2, delay: 0.05 })
+  }
+
   /** Cold air moving through the wing, under everything else. */
   function draught() {
     const [start, end] = LOOPS.wind_1
@@ -321,6 +329,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         void ctx?.suspend().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
+      window.addEventListener('bodycam:partner-shot', partnerShot, { signal })
       stride = state.player.stride
       yaw = state.player.yaw
     },
@@ -331,6 +340,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       camera.getWorldDirection(w)
       const { x, y, z } = state.player.position
       playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.55, rate: 1.1, echo: 0.7, delay: THREE.MathUtils.lerp(...BRASS.lands, Math.random()) })
+      if (state.roundStopped) return
       const hit = struck()
       if (!hit) return hitHall(firedAt)
       hit.mouth.mind.hit = hit.part

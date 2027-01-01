@@ -27,6 +27,7 @@ interface AudioState {
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
+  roundStopped?: boolean
 }
 
 interface AudioHost {
@@ -623,6 +624,7 @@ export function registerBodycamModule(api: AudioHost): void {
         camera.getWorldDirection(w)
         const { x, y, z } = player.position
         playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.5, echo: 0.6, delay: 0.36 + 0.15 * Math.random() })
+        if (state.roundStopped) return
         camera.getWorldPosition(v)
         const living = state.zombies.filter(z => z.alive)
         const hit = aimedAt(v.toArray(), w.toArray(), living.map(z => z.root.position.toArray()))

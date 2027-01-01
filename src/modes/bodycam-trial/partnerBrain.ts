@@ -21,6 +21,11 @@ export class Patrol {
   private since = 0
   private called = false
 
+  /** The wearer has just shot them. */
+  shot(time: number) {
+    return this.radio.say('hit', time)
+  }
+
   update(dt: number, time: number, mate: Point, player: Player, threat: Point | undefined,
     acquired: boolean, rear: boolean, asylum: boolean) {
     const { position: p, velocity, yaw } = player

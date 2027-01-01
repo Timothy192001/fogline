@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { Body } from '../../../engine/body.ts'
+import { partnerShot } from '../partnerShot.ts'
+import { VEST, VestHit } from '../partnerVest.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
@@ -34,6 +36,7 @@ function dress(c: Character) {
 function join(api: BodycamAPI, c: Character) {
   const { scene, state, settings } = api
   const mind = new Partner(state.player)
+  const vest = new VestHit()
   const body = new Body(c)
   const boots = [c.bones.get('foot_l'), c.bones.get('foot_r')]
   const landed = makePartnerSteps()
@@ -71,6 +74,18 @@ function join(api: BodycamAPI, c: Character) {
   state.lights.push(beam)
 
   return {
+    /** True if the round just fired stops here. */
+    shot() {
+      const hit = partnerShot(scene, api.camera, c.root, state.zombies)
+      if (!hit) return false
+      const { at, way } = hit
+      const flat = Math.hypot(way.x, way.z) || 1
+      vest.hit(way.x, way.z, ((at.z - mind.z) * way.x - (at.x - mind.x) * way.z) / flat)
+      const line = mind.patrol.shot(state.time)
+      if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))
+      window.dispatchEvent(new CustomEvent('bodycam:partner-shot', { detail: { at } }))
+      return true
+    },
     update(dt: number) {
       // The asylum can finish compiling after the character has joined.
       const asylum = scene.children.some(child => child.name === 'Asylum corridor')
@@ -101,6 +116,16 @@ function join(api: BodycamAPI, c: Character) {
       const twist = Math.atan2(Math.sin(mind.aim - heading), Math.cos(mind.aim - heading))
       body.twist('spine_02', up, 0.42 * twist)
       body.twist('neck_01', up, 0.43 * twist)
+      vest.update(dt, Math.atan2(state.player.position.x - x, state.player.position.z - z) - heading - 0.85 * twist)
+      const { jolt, spin, glance } = vest
+      if (jolt > 0.001) {
+        pole.set(vest.x, 0, vest.z)
+        body.twist('spine_01', pole, 0.35 * VEST.fold * jolt)
+        body.twist('spine_02', up, VEST.spin * spin * jolt)
+        body.twist('spine_03', pole, 0.65 * VEST.fold * jolt)
+        body.twist('neck_01', pole, -0.5 * VEST.fold * jolt) // the head is left behind
+      }
+      if (Math.abs(glance) > 0.001) body.twist('neck_01', up, glance)
       forward.set(Math.sin(mind.aim), 0, Math.cos(mind.aim))
       right.crossVectors(forward, up)
       shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38).addScaledVector(up, -0.1)
@@ -122,7 +147,7 @@ function join(api: BodycamAPI, c: Character) {
         aim.copy(forward).addScaledVector(up, Math.tan(pitch))
       }
       turn.update(dt, aim.dot(right), aim.y, aim.dot(forward))
-      torch.rotation.set(-turn.pitch, mind.aim - turn.yaw, 0, 'YXZ')
+      torch.rotation.set(VEST.torch * jolt - turn.pitch, mind.aim - turn.yaw, 0, 'YXZ')
       forward.set(0, 0, 1).applyQuaternion(torch.quaternion)
       torch.position.addScaledVector(forward, 0.082)
       turnHand(body, 'r', forward, pole.copy(up).negate())
@@ -156,6 +181,11 @@ export function registerBodycamModule(api: BodycamAPI) {
     if (low) setDetail(c, 'low')
     partner = join(api, c)
   }
+  // Ahead of everything that looks for what the round has hit.
+  api.register({
+    order: -200,
+    onShot(state) { state.roundStopped = partner?.shot() ?? false },
+  })
   api.register({
     order: 15, // after the zombies publish this frame's poses
     onInit() { void load().catch(error => { if (!gone) console.warn('Partner unavailable', error) }) },

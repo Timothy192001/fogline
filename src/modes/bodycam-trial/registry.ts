@@ -37,6 +37,9 @@ export interface BodycamState {
   }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
+  /** Set during onShot when the partner's vest has taken the round. Nothing
+   * further down the hall may answer it. */
+  roundStopped?: boolean
   /** The recording has cut out. Nothing drawn from the picture should show. */
   dark: boolean
 }

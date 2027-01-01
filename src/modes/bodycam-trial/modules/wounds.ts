@@ -121,6 +121,7 @@ export function registerBodycamModule({ camera, settings, state, register }: Bod
   register({
     order: 5, // before the zombies answer the shot, while its target still stands
     onShot() {
+      if (state.roundStopped) return
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
       const start = from.toArray(), line = way.toArray()
