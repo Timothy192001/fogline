@@ -2,10 +2,11 @@ import * as THREE from 'three'
 import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
-import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
+import { plantFeet, playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
 import { Partner } from '../partner.ts'
+import { DUCK, PartnerDuck } from '../partnerDuck.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
 import { TorchWrist } from '../partnerTorch.ts'
@@ -41,6 +42,7 @@ function join(api: BodycamAPI, c: Character) {
   const shoulder = c.bones.get('upperarm_r')!, hand = c.bones.get('hand_r')!
   c.root.name = 'Flashlight partner'
   body.play('Idle_Loop', 0)
+  const duck = new PartnerDuck(), eye = new THREE.Vector3(), sight = new THREE.Vector3()
 
   const torch = new THREE.Group()
   const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.018, 0.19, 12),
@@ -85,6 +87,23 @@ function join(api: BodycamAPI, c: Character) {
       if (stride) playStride(body, stride.clip, 0.17, mind.backpedal ? -stride.ts : stride.ts)
       body.update(dt)
       if (!stride) standGait(body, heading, dt)
+
+      // The chest camera has settled by now, and a round follows its line.
+      api.camera.getWorldPosition(eye)
+      api.camera.getWorldDirection(sight)
+      const { position: { y: floor }, down } = state.player
+      const dodge = duck.update(dt, eye, sight, mind, floor, state.zombies, down)
+      const warning = dodge && !line && mind.patrol.radio.say(dodge, state.time)
+      if (warning) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: warning }))
+      if (duck.amount || c.model.position.y) {
+        // Bend the knees under the clip, so the boots stay where they were.
+        plantFeet(body, () => floor, floor, -DUCK.hips * duck.amount, 1, dt)
+        // A jog already leans, and folding it as far would put their nose on the tiles.
+        const fold = DUCK.fold * (1 - 0.6 * Math.min(1, speed / 3.4))
+        right.set(-Math.cos(mind.aim), 0, Math.sin(mind.aim))
+        body.twist('spine_01', right, -fold * duck.amount)
+        body.twist('neck_01', right, 0.3 * duck.amount) // eyes stay up on the threat
+      }
 
       for (let foot = 0; foot < boots.length; foot++) {
         const bone = boots[foot]

@@ -1,5 +1,7 @@
 // Front contacts, kills and reloads already belong to the trial's spotter.
 const calls = {
+  under: { rest: 7, lines: ['I’m low. Take it!', 'Clear over me!', 'Shoot over me!'] },
+  muzzle: { rest: 14, lines: ['Watch your muzzle.', 'I’m in front of you.', 'Point that past me.'] },
   corner: { rest: 9, lines: ['Checking {dir}.', 'Opening on the {dir}.', 'Door, {dir} side.'] },
   waiting: { rest: 14, lines: ['Holding here. Come up on me.', 'Waiting on you.', 'You good back there?'] },
   moving: { rest: 24, lines: ['Moving up.', 'Stay on my light.', 'Keep close.'] },
