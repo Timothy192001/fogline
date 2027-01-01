@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { dress as equip } from '../../../game/gear.ts'
+import type { SquadSoldier } from '../squad.ts'
 import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
@@ -13,7 +13,7 @@ import { TorchWrist } from '../partnerTorch.ts'
 
 // The loader shares geometry and texture maps. Only the skeleton and cloned
 // materials belong to this instance, including the lower-detail variants.
-function release(c: Character) {
+export function release(c: Character) {
   c.root.removeFromParent()
   const skeletons = new Set<THREE.Skeleton>()
   for (const mesh of [...c.detail.high, ...c.detail.low, ...c.detail.far]) {
@@ -32,12 +32,11 @@ function dress(c: Character) {
   }
 }
 
-function join(api: BodycamAPI, c: Character) {
+export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
   const { scene, state, settings } = api
-  const mind = new Partner(state.player, api.field)
-  // The same partner wears olive wool and a deeper steel shell outdoors.
-  const helmet = api.field ? equip(c, { helmet: true })[0] : undefined
-  helmet?.scale.multiply(new THREE.Vector3(0.91, 1.15, 0.91))
+  const leader = soldier ? undefined : new Partner(state.player, api.field)
+  const mind = soldier ?? leader!
+  dress(c)
   const body = new Body(c)
   const boots = [c.bones.get('foot_l'), c.bones.get('foot_r')]
   const landed = makePartnerSteps()
@@ -65,7 +64,7 @@ function join(api: BodycamAPI, c: Character) {
   beam.shadow.bias = -0.0001
   beam.position.set(0, 0, 0.1)
   beam.target.position.set(0, 0, 1)
-  torch.add(beam, beam.target)
+  if (!soldier) torch.add(beam, beam.target)
   const disposeHaze = api.field ? () => {} : makePartnerHaze(beam, settings.quality)
   const up = new THREE.Vector3(0, 1, 0)
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
@@ -73,19 +72,24 @@ function join(api: BodycamAPI, c: Character) {
   const turn = new TorchWrist()
   let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
-  state.lights.push(beam)
+  if (!soldier) state.lights.push(beam)
 
   return {
+    torch,
     update(dt: number) {
-      // The asylum can finish compiling after the character has joined.
-      const asylum = scene.children.some(child => child.name === 'Asylum corridor')
-      if (api.field && state.dark && Math.hypot(mind.x - state.player.position.x, mind.z - state.player.position.z) > 6) {
-        mind.x = state.player.position.x - 1.2
-        mind.z = state.player.position.z - 1
+      let pitch = 0
+      if (leader) {
+        // The asylum can finish compiling after the character has joined.
+        const asylum = scene.children.some(child => child.name === 'Asylum corridor')
+        if (api.field && state.dark && Math.hypot(leader.x - state.player.position.x, leader.z - state.player.position.z) > 6) {
+          leader.x = state.player.position.x - 1.2
+          leader.z = state.player.position.z - 1
+        }
+        leader.update(dt, state.player, state.zombies, state.time, asylum)
+        pitch = leader.patrol.pitch
+        const { line } = leader.patrol
+        if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))
       }
-      mind.update(dt, state.player, state.zombies, state.time, asylum)
-      const { line, pitch } = mind.patrol
-      if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))
       const { x, z, speed, heading } = mind
       c.root.position.set(x, state.player.position.y, z)
       c.root.rotation.y = heading
@@ -95,7 +99,7 @@ function join(api: BodycamAPI, c: Character) {
       body.update(dt)
       if (!stride) standGait(body, heading, dt)
 
-      for (let foot = 0; foot < boots.length; foot++) {
+      for (let foot = 0; leader && foot < boots.length; foot++) {
         const bone = boots[foot]
         if (!bone) continue
         bone.getWorldPosition(ankle)
@@ -118,7 +122,7 @@ function join(api: BodycamAPI, c: Character) {
 
       // Sample the current pose after the zombie update. Unrigged contacts
       // retain the standing aim point, and an empty hall gets a slow sweep.
-      const target = mind.target?.root
+      const target = soldier ? state.zombies[soldier.targetIndex]?.root : leader?.target?.root
       if (target !== tracked) {
         tracked = target instanceof THREE.Object3D ? target : undefined
         chest = tracked?.getObjectByName('spine_03')
@@ -139,9 +143,6 @@ function join(api: BodycamAPI, c: Character) {
     },
     dispose() {
       body.mixer.stopAllAction()
-      for (const strap of helmet?.children ?? []) {
-        if (strap instanceof THREE.Mesh) { strap.geometry.dispose(); strap.material.dispose() }
-      }
       release(c)
       torch.removeFromParent()
       const i = state.lights.indexOf(beam)
@@ -164,12 +165,6 @@ export function registerBodycamModule(api: BodycamAPI) {
     const c = await loadCharacter(import.meta.env.BASE_URL + PARTNER_MODEL, { lod: low })
     await c.detail.loaded
     if (gone || !c.bones.has('hand_r') || !c.bones.has('upperarm_r')) return release(c)
-    if (api.field) {
-      for (const mesh of [...c.detail.high, ...c.detail.low, ...c.detail.far]) {
-        const m = mesh.material as THREE.MeshStandardMaterial
-        if (m.name === 'mh_outfit') m.color.setRGB(0.74, 1.02, 0.91)
-      }
-    } else dress(c)
     if (low) setDetail(c, 'low')
     partner = join(api, c)
   }
