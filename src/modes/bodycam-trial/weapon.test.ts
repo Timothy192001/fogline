@@ -241,6 +241,38 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   assert.equal(pressTrigger(w), 'shot')
 }
 
+// Reload can arrive on the shot frame or while the slide is still travelling.
+// Compare against the same shot without a reload until the hand takes over.
+for (const ammo of [1, 5]) {
+  for (const dt of [1 / 144, 1 / 60, 1 / 30, 0.075]) {
+    for (const delay of [0, 1]) {
+      const w = weapon({ ammo }), control = weapon({ ammo })
+      const gun = new WeaponAnimator(), reference = new WeaponAnimator()
+      gun.update(0, input(w))
+      reference.update(0, input(control))
+      pressTrigger(w)
+      pressTrigger(control)
+      const events: string[] = []
+      for (let i = 0; i <= delay || w.reloadRemaining > 0; i++) {
+        if (i === delay) assert.ok(startReload(w))
+        tickWeapon(w, dt)
+        tickWeapon(control, dt)
+        const f = gun.update(dt, input(w))
+        const shot = reference.update(dt, input(control))
+        const u = 1 - w.reloadRemaining / w.reloadTime
+        if (i < delay || u < RELOAD.grab) {
+          near(f.slide, shot.slide, 1e-9, 'reload interrupted the slide cycle')
+        } else {
+          near(f.slide, reloadFrame(u, ammo === 1, w.reloadTime).slide)
+        }
+        events.push(...f.events)
+      }
+      assert.deepEqual(events, ['shot', ...reloadEvents(0, 1, ammo === 1)])
+      assert.equal(w.ammo, w.capacity)
+    }
+  }
+}
+
 // Standalone weapon rules mirror the host.
 {
   const w = weapon({ ammo: 1 })

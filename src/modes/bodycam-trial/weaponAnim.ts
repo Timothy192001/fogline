@@ -669,9 +669,11 @@ export class WeaponAnimator {
     addPose(gun, k, 1)
 
     // Per-shot pieces.
-    const locked = wpn.ammo === 0 && !f.reloading
     const st = this.sinceShot
-    f.slide = rf && f.reloading ? rf.slide : slideCycle(st, locked)
+    // Starting a magazine change doesn't stop the slide mid-stroke.
+    // Only the support hand grabbing the locked slide takes over its motion.
+    const racking = f.reloading && R0?.empty && R0.u >= RELOAD.grab
+    f.slide = rf && racking ? rf.slide : slideCycle(st, wpn.ammo === 0)
     f.trigger = triggerPull(st)
     f.flash = flashCurve(st)
     f.glow = glowCurve(st)
