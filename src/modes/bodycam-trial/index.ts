@@ -50,7 +50,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
   let disposed = false, frame = 0, previous = 0
   const fallback = blockout(scene, state)
   const modules = registry?.registerModules(ctx, location.search) ?? createRegistry(ctx, {}, '')
-  const controls = bindControls(ctx, shot, reload)
+  const controls = bindControls(ctx, shot, reload, { steadyTap: true })
 
   function reload() {
     if (disposed || player.down || weapon.reloadRemaining > 0 || weapon.ammo === weapon.capacity) return

@@ -20,9 +20,38 @@ export function touchSpeedLimit(side: number, forward: number) {
   return walk + (sprint - walk) * reach * heading
 }
 
+/** On the look half, small movements can still be a tap to fire. Hold
+ * those pixels until the gesture becomes a drag, then deliver the full
+ * displacement once. Count path length, even when the thumb doubles back. */
+export function beginAim(x: number, y: number, start: number, steadyTap: boolean,
+  look: (dx: number, dy: number) => void) {
+  let appliedX = x, appliedY = y, travel = 0
+  // A queued pointerup may predate the frame that committed a held drag.
+  let committed = false
+  const isTap = (now: number) => !committed && travel < 10 && now - start < 300
+  function flush(now: number) {
+    if (x === appliedX && y === appliedY) return
+    if (steadyTap && isTap(now)) return
+    committed = steadyTap
+    look(x - appliedX, y - appliedY)
+    appliedX = x
+    appliedY = y
+  }
+  return {
+    move(nextX: number, nextY: number, now: number) {
+      travel += Math.hypot(nextX - x, nextY - y)
+      x = nextX
+      y = nextY
+      flush(now)
+    },
+    flush,
+    isTap,
+  }
+}
+
 /** Mouse lock is optional. Captured drags also work in embedded browsers.
  * A touch on the stick half moves, a drag on the other half looks, a tap fires. */
-export function bindControls(ctx: BodycamContext, shot: () => void, reload: () => void) {
+export function bindControls(ctx: BodycamContext, shot: () => void, reload: () => void, { steadyTap = false } = {}) {
   const { canvas, ui, settings, state: { player } } = ctx
   const listeners = new AbortController()
   const { signal } = listeners
@@ -47,7 +76,7 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   mag.hidden = !matchMedia('(pointer: coarse)').matches
 
   let stick: { id: number; x: number; y: number } | undefined
-  let aim: { id: number; x: number; y: number; travel: number; start: number } | undefined
+  let aim: { id: number; gesture: ReturnType<typeof beginAim> } | undefined
   let side = 0, forward = 0
   function clear() {
     held.clear()
@@ -98,7 +127,10 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
     if (!mouse && (point.x < canvas.clientWidth / 2) !== settings.stickRight) {
       stick ??= point
     } else {
-      aim ??= { ...point, travel: 0, start: e.timeStamp }
+      aim ??= {
+        id: point.id,
+        gesture: beginAim(point.x, point.y, e.timeStamp, steadyTap && !mouse, (x, y) => look(x, y, !mouse)),
+      }
     }
     if (mouse) {
       // Embedded browsers may decline synchronously or via the promise.
@@ -111,11 +143,7 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
       side = (e.clientX - stick.x) / stickRadius
       forward = (stick.y - e.clientY) / stickRadius
     } else if (aim?.id === e.pointerId && document.pointerLockElement !== canvas) {
-      const x = e.clientX - aim.x, y = e.clientY - aim.y
-      aim.travel += Math.hypot(x, y)
-      aim.x = e.clientX
-      aim.y = e.clientY
-      look(x, y, e.pointerType !== 'mouse')
+      aim.gesture.move(e.clientX, e.clientY, e.timeStamp)
     }
   }, { signal })
   function release(e: PointerEvent) {
@@ -124,7 +152,10 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
       side = forward = 0
     }
     if (aim?.id === e.pointerId) {
-      if (e.type === 'pointerup' && e.pointerType !== 'mouse' && aim.travel < 10 && e.timeStamp - aim.start < 300) shot()
+      if (e.type === 'pointerup' && e.pointerType !== 'mouse') {
+        if (aim.gesture.isTap(e.timeStamp)) shot()
+        else aim.gesture.flush(e.timeStamp)
+      }
       aim = undefined
     }
   }
@@ -134,6 +165,9 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
 
   return {
     move(dt: number) {
+      // A fine correction held still can outlast the tap window without
+      // another pointermove. Apply it before the chest follows this frame.
+      if (steadyTap && aim) aim.gesture.flush(performance.now())
       const x = side + down('right') - down('left')
       const z = down('back') - down('forward') - forward
       const limit = down('sprint') ? sprint : touchSpeedLimit(side, forward)
