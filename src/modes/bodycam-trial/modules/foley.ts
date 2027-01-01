@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
+import { thunder, type thunderclap } from '../storm.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
@@ -279,6 +280,12 @@ export function registerBodycamModule(api: FoleyHost): void {
     })
   }
 
+  /** The whole building hears it, so it comes from nowhere in particular. */
+  function roll(event: Event) {
+    const { volume, rate } = (event as CustomEvent<ReturnType<typeof thunderclap>>).detail
+    play('thunder', { volume: 0.8 * volume, rate, echo: 0.3, out: mic.ambience })
+  }
+
   api.register({
     order: 30, // after the camera has settled and the zombies have moved
     onInit() {
@@ -300,6 +307,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       define('drip', 4, drip)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
+      define('thunder', 2, thunder)
+      window.addEventListener('bodycam:thunder', roll, { signal })
       for (const [name, count] of Object.entries(RECORDINGS)) {
         load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })
       }
