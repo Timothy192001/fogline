@@ -64,6 +64,37 @@ const rest = startCamera(idle)
   assert.ok(seam.velocity > 0 && seam.offset > -0.02 && seam.offset < 0)
 }
 
+// A long frame can collect more than half a turn of mouse or touch input.
+// Splitting the same drag across frames must give the same lag and bank.
+for (const sign of [-1, 1]) for (const degrees of [179, 181, 270, 360]) {
+  const end = sign * degrees * Math.PI / 180
+  const drag = { ...idle, continuousYaw: true, yaw: end }
+  const single = advanceCamera(rest, drag, 0.075)
+  let split = rest
+  for (let i = 1; i <= 9; i++) {
+    split = advanceCamera(split, { ...drag, yaw: end * i / 9 }, 0.075 / 9)
+  }
+  close(single.yaw.offset, split.yaw.offset)
+  close(single.yaw.velocity, split.yaw.velocity)
+  for (const reduced of [false, true]) {
+    const pose = cameraPose(single, 0, reduced)
+    assert.ok(sign * pose.roll > 0 && Math.abs(pose.roll) <= C.maxBank)
+    assert.ok(sign * (end - pose.yaw) > 0 && Math.abs(end - pose.yaw) <= C.maxYawLag + 1e-9)
+    const settled = cameraPose(advanceCamera(single, drag, 1), 0, reduced)
+    close(settled.yaw, end, 1e-6)
+    close(settled.roll, 0, 1e-6)
+  }
+}
+
+// Hosts that supply absolute headings still take the short arc at the seam.
+{
+  const from = startCamera({ ...idle, yaw: Math.PI - 0.01 })
+  const to = { ...idle, yaw: -Math.PI + 0.01 }
+  const wrapped = advanceCamera(from, to, 0.02)
+  assert.ok(wrapped.yaw.velocity > 0 && wrapped.yaw.offset > -0.02)
+  assert.deepEqual(advanceCamera(from, { ...to, continuousYaw: false }, 0.02), wrapped)
+}
+
 // The first impact punches up, rattles, then leaves only the slower return.
 {
   close(recoilEnvelope(0).kick, 0)

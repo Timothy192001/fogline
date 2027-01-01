@@ -58,11 +58,12 @@ export interface Spring {
 
 /** Exact solution of x'' + 2w x' + w²(x - target) = 0. Interpolate look
  * input over the frame so a steady pan has the same lag at 30 and 144 Hz.
- * Work relative to the shortest arc, including on crossing +/- pi. */
-export function turnSpring(s: Spring, target: number, dt: number, w: number): Spring {
+ * Absolute headings take the shortest arc across +/- pi. Accumulated input
+ * already encodes the direction, even for a drag past half a turn. */
+export function turnSpring(s: Spring, target: number, dt: number, w: number, continuous = false): Spring {
   if (dt <= 0) return s
   const delta = target - s.target
-  const rate = Math.atan2(Math.sin(delta), Math.cos(delta)) / dt
+  const rate = (continuous ? delta : Math.atan2(Math.sin(delta), Math.cos(delta))) / dt
   const decay = Math.exp(-w * dt)
   const b = s.velocity + rate + w * s.offset
   return {
@@ -87,6 +88,7 @@ export const blowEnvelope = (age: number) => impact(age, C.blowAttack, C.blowRec
 
 export interface CameraInput {
   yaw: number
+  readonly continuousYaw?: boolean
   pitch: number
   speed: number
   stride: number
@@ -128,7 +130,7 @@ export function strikeCamera(motion: CameraMotion, x: number, z: number, across:
 export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number): CameraMotion {
   if (dt <= 0) return m
   return {
-    yaw: turnSpring(m.yaw, player.yaw, dt, C.yawFrequency),
+    yaw: turnSpring(m.yaw, player.yaw, dt, C.yawFrequency, player.continuousYaw),
     pitch: turnSpring(m.pitch, player.pitch, dt, C.pitchFrequency),
     speed: m.speed + (player.speed - m.speed) * (1 - Math.exp(-18 * dt)),
     // A long frame must still show the first impact.
