@@ -11,6 +11,7 @@ import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
+import { CLEAR_TIME, outsideFrame } from '../corpseSight.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -54,6 +55,8 @@ export const BODY: [from: string, to: string, radius: number, part: Part][] = [
 ]
 
 const SOLIDS = hallSolids()
+const JOINTS = BODY.flatMap(([a, b]) => [a, b]).concat('ball_l', 'ball_r')
+const points = JOINTS.map(() => new THREE.Vector3())
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3()
 const side = new THREE.Vector3(), pole = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
@@ -64,6 +67,7 @@ class Actor {
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
   private readonly charge: Charge
+  private hiddenFor = 0
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
   private spun = 0
@@ -103,7 +107,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
-    this.flinch = this.grab = 0
+    this.hiddenFor = this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
   }
@@ -112,6 +116,23 @@ class Actor {
     const { mind, character: { root } } = this
     root.position.set(mind.x, this.state.player.position.y, mind.z)
     root.rotation.y = mind.heading
+  }
+
+  canRecycle(dt: number, view: THREE.Frustum, from: Viewer) {
+    // Keep the original forward guard. Once past the death spot, check
+    // the fallen pose too. Its matrices are current from the last draw.
+    if (sighting(this.mind, from).facing > 0.1) {
+      this.hiddenFor = 0
+      return false
+    }
+    for (let i = 0; i < JOINTS.length; i++) {
+      const bone = this.character.bones.get(JOINTS[i])
+      if (bone) points[i].setFromMatrixPosition(bone.matrixWorld)
+      else points[i].copy(this.character.root.position)
+    }
+    // A quick pan away and back should not make the body vanish.
+    this.hiddenFor = outsideFrame(view.planes, points) ? this.hiddenFor + dt : 0
+    return this.mind.timer > ZOMBIE.corpse && this.hiddenFor >= CLEAR_TIME
   }
 
   capsules(): Capsule[] {
@@ -272,6 +293,7 @@ export function registerBodycamModule(api: ZombieHost): void {
   const random = makeZombie(77).random
   const wasLimp = RAGDOLL.on
   const lens = new THREE.Vector3()
+  const view = new THREE.Frustum(), projection = new THREE.Matrix4()
   // At arm's length the chest lamp only reaches a zombie's shirt. The shirt
   // throws it back up under the chin. Always in the scene, usually at zero:
   // a change in the number of lights would recompile every material.
@@ -339,13 +361,19 @@ export function registerBodycamModule(api: ZombieHost): void {
       clock += dt
       camera.getWorldPosition(lens)
       const from = viewer(), minds = actors.map(a => a.mind)
+      let framed = false
       for (const actor of actors) {
         const { mind } = actor
         if (mind.mode === 'waiting') mind.timer += dt
-        const ready = mind.mode === 'waiting' ? mind.timer >= 0 : mind.mode === 'dead' && mind.timer > ZOMBIE.corpse
-        // Bodies are only cleared, and new ones only arrive, out of sight.
-        const seen = mind.mode === 'dead' && sighting(mind, from).facing > 0.1
-        const spot = ready && !seen ? spawnPoint(from, random) : null
+        let ready = mind.mode === 'waiting' && mind.timer >= 0
+        if (mind.mode === 'dead' && mind.timer >= ZOMBIE.corpse - CLEAR_TIME) {
+          if (!framed) {
+            view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+            framed = true
+          }
+          ready = actor.canRecycle(dt, view, from)
+        }
+        const spot = ready ? spawnPoint(from, random) : null
         if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
         actor.update(dt, from, minds)
       }
