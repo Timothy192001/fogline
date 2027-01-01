@@ -1,4 +1,5 @@
 import { BAYS, SHELTERS } from './line.ts'
+import { CAPTURE, MUSTER, POSTS, ranks } from './front.ts'
 import { START } from './layout.ts'
 import { strike, ZOMBIE, type Zombie, type Part } from '../bodycam-trial/zombieBrain.ts'
 
@@ -28,7 +29,27 @@ export function wound(o: Zombie, part: Part, damage: number, dx: number, dz: num
 export class Reclamation {
   secured = 0
   health = 100
-  remaining = strength(0)
+  post: number
+  remaining: number
+  vaultTime = 0
+  takeoffZ = 0
+
+  constructor(field = false) {
+    this.post = field ? 0 : POSTS.length + 1
+    this.remaining = this.size
+  }
+
+  get outside() { return this.post <= POSTS.length }
+  get crossing() { return this.post === POSTS.length }
+  get size() { return this.crossing ? 0 : this.outside ? ranks(this.post) : strength(this.secured) }
+
+  land() {
+    this.post = POSTS.length + 1
+    this.vaultTime = 0
+    this.remaining = this.size
+    this.phase = 'ready'
+  }
+
   phase: 'loading' | 'ready' | 'fighting' | 'down' | 'won' = 'loading'
   private recover = 0
   private sinceHit = Infinity
@@ -38,6 +59,7 @@ export class Reclamation {
   // deploying the next garrison. Never spawn a rank on top of the player.
   pastBay(z: number) { return z < this.objective - 4 }
   get checkpoint() {
+    if (this.outside) return this.post ? POSTS[this.post - 1] : MUSTER
     return this.secured ? { x: 0.3, z: BAYS[this.secured - 1] - 4 } : START
   }
 
@@ -52,7 +74,7 @@ export class Reclamation {
   }
   hurt(damage: number) {
     // Several arms can reach the chest on the same frame.
-    if (this.phase !== 'fighting' || this.sinceHit < 0.72 || damage <= 0) return false
+    if (this.crossing || this.phase !== 'fighting' || this.sinceHit < 0.72 || damage <= 0) return false
     this.sinceHit = 0
     this.health = Math.max(0, this.health - damage)
     if (!this.health) {
@@ -64,24 +86,33 @@ export class Reclamation {
   kill() {
     if (this.phase === 'fighting' && this.remaining) this.remaining--
   }
-  update(dt: number, z: number): 'retry' | 'captured' | 'won' | undefined {
+  update(dt: number, z: number, x = 0): 'post' | 'retry' | 'captured' | 'won' | undefined {
     this.sinceHit += dt
     if (this.phase === 'down') {
       this.recover -= dt
       if (this.recover > 0) return
       this.health = 100
-      this.remaining = strength(this.secured)
+      this.remaining = this.size
       this.phase = 'ready'
       return 'retry'
     }
     if (this.phase !== 'fighting') return
     if (this.sinceHit > 6) this.health = Math.min(100, this.health + 5 * dt)
+    if (this.outside) {
+      if (this.remaining || this.crossing) return
+      const post = POSTS[this.post]
+      if (Math.hypot(x - post.x, z - post.z) > CAPTURE) return
+      this.post++
+      this.remaining = this.size
+      this.health = 100
+      return 'post'
+    }
     if (this.remaining || z > this.objective || this.pastBay(z)) return
     if (++this.secured === BAYS.length) {
       this.phase = 'won'
       return 'won'
     }
-    this.remaining = strength(this.secured)
+    this.remaining = this.size
     this.health = 100
     return 'captured'
   }

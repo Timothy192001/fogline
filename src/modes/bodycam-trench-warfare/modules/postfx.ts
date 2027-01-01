@@ -1,11 +1,13 @@
-// Short daylight exposure. Keep the Trial's lens falloff and colour fringing
-// at lower strength. A single composite leaves the moving boards sharp.
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { BODYCAM_POSTFX } from '../../bodycam-trial/modules/postfx.ts'
+import { BODYCAM_POSTFX, registerBodycamModule as trialPostFX } from '../../bodycam-trial/modules/postfx.ts'
+import { DAYLIGHT } from '../daylight.ts'
 import type { TrenchAPI } from '../registry.ts'
 
 export function registerTrenchModule(api: TrenchAPI) {
+  if (api.infected) return trialPostFX(api, DAYLIGHT)
+
+  // The original trench uses a single composite and no shutter smear.
   const { renderer, scene, camera } = api
   const hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')
   const glow = hdr && api.settings.quality !== 'low'

@@ -80,10 +80,10 @@ export class InfectedRig {
   private falling = 0
   private walls: Solid[] = []
 
-  constructor(private readonly c: Character, index: number, private readonly lite: boolean) {
+  constructor(private readonly c: Character, index: number, private readonly lite: boolean, ground: typeof standingHeight) {
     this.root = c.root
     this.root.visible = false
-    this.rag = new Ragdoll(c, standingHeight)
+    this.rag = new Ragdoll(c, ground)
     if (index % 4 !== 0) {
       const [helmet] = dress(c, { helmet: true })
       this.helmet = helmet
@@ -175,7 +175,7 @@ export class InfectedRig {
   }
 }
 
-export async function loadInfected(index: number, lite: boolean): Promise<InfectedRig> {
+export async function loadInfected(index: number, lite: boolean, ground = standingHeight): Promise<InfectedRig> {
   const load = async (id: string) => {
     const character = await loadCharacter('models/' + id + '.json', { lod: true })
     await character.detail.loaded
@@ -185,7 +185,7 @@ export async function loadInfected(index: number, lite: boolean): Promise<Infect
   try {
     const kit = await load(COATS[lite ? 0 : (index + Math.floor(index / 3)) % COATS.length])
     try { uniform(c, kit, index) } finally { release(kit) }
-    return new InfectedRig(c, index, lite)
+    return new InfectedRig(c, index, lite, ground)
   } catch (error) {
     release(c)
     throw error

@@ -208,6 +208,10 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     if (player.down) { player.velocity.set(0, 0, 0); return }
     const p = player.position
     const fromX = p.x, fromZ = p.z
+    if (state.reclaim?.vaultTime) {
+      player.velocity.setScalar(0)
+      return
+    }
     controls.move(dt)
     // Pointed, the feet slow to a careful walk.
     const pace = Math.hypot(player.velocity.x, player.velocity.z)
@@ -217,6 +221,9 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
       player.velocity.z *= k
       p.x = fromX + (p.x - fromX) * k
       p.z = fromZ + (p.z - fromZ) * k
+    }
+    if (mission && state.reclaim?.outside) {
+      return mission.walkFront(state, fromX, fromZ, dt)
     }
     if (state.infantry && modules.replaces('trench')) {
       const dx = p.x - fromX, dz = p.z - fromZ
@@ -252,8 +259,8 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     state.rifle.events = loadout.beats
     mirror()
     if (fired) modules.shot()
-    walk(dt)
-    player.speed = Math.hypot(player.velocity.x, player.velocity.z)
+    // Count actual ground covered through wire for footfalls and chest bob.
+    player.speed = walk(dt) ?? Math.hypot(player.velocity.x, player.velocity.z)
     player.sprinting = player.speed > 2.6
     player.stride += player.speed * dt
     poseCamera()

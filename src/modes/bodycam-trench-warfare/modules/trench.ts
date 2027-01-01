@@ -447,11 +447,17 @@ function buildTrench(ctx: TrenchContext) {
   const flash = { value: 0 }, flashDir = { value: new THREE.Vector3(-1, 0.05, -0.3).normalize() }
   const sky = new THREE.Mesh(keep(new THREE.SphereGeometry(90, 32, 16)), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
+    defines: ctx.infected ? { FIELD_HORIZON: 1 } : {},
     uniforms: { flash, flashDir, time: { value: 0 } },
     vertexShader: /* glsl */ `
       varying vec3 dir;
       void main() {
-        dir = normalize(position);
+        #ifdef FIELD_HORIZON
+          // The dome follows the feet. Measure the horizon from the lens.
+          dir = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition;
+        #else
+          dir = normalize(position);
+        #endif
         vec4 p = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * p;
         gl_Position.z = gl_Position.w; // always at the back
@@ -483,6 +489,12 @@ function buildTrench(ctx: TrenchContext) {
         // Shellfire behind the clouds: a wide warm glow toward its bearing.
         float toward = pow(max(dot(normalize(vec3(dir.x, 0.0, dir.z)), normalize(vec3(flashDir.x, 0.0, flashDir.z))), 0.0), 6.0);
         c += vec3(1.7, 0.8, 0.28) * flash * toward * (1.0 - smoothstep(0.0, 0.45, h)) * (0.6 + 0.6 * cloud);
+        #ifdef FIELD_HORIZON
+          // Seen from above the parapet, distant cuts lose their floor and
+          // walls to LOD. Continue the mud into the fog below the skyline.
+          vec3 earth = mix(vec3(0.14, 0.11, 0.08), vec3(0.56, 0.584, 0.584), smoothstep(-0.065, -0.014, ray.y));
+          c = mix(earth, c, smoothstep(-0.012, 0.1, ray.y));
+        #endif
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

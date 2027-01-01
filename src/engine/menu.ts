@@ -223,7 +223,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
         <button data-a="credits">Credits</button>
         ${o.onMode ? `<button data-a="mode-blight" class="mode-card blight"><b>Blighthold</b><span>Hold Thornwick through the plague night</span></button>` : ''}
         ${o.onMode ? `<button data-a="mode-bodycam-trial" class="mode-card bodycam-trial"><b>Bodycam Trial</b><span>Explore a dark asylum through a body camera</span></button>` : ''}
-        ${o.onMode ? `<button data-a="mode-bodycam-trench-zombies" class="mode-card bodycam-trench-warfare"><b>Bodycam Trench Zombies</b><span>Retake seven fire bays from the infected</span></button>` : ''}
+        ${o.onMode ? `<button data-a="mode-bodycam-trench-zombies" class="mode-card bodycam-trench-warfare"><b>Bodycam Trench Zombies</b><span>Cross no man’s land with your squad. Retake seven infected bays.</span></button>` : ''}
         ${o.onMode ? `<button data-a="mode-bodycam-trench-warfare" class="mode-card bodycam-trench-warfare"><b>Bodycam Trench Warfare</b><span>Hold a WW1 trench at night through a body camera</span></button>` : ''}
         ${o.onMode ? (o.genreCards ?? []).map((c) => `<button data-a="mode-genre" data-id="${c.id}" class="mode-card genre"><b>${c.title}</b><span>${c.blurb}${c.early ? ' (early)' : ''}</span></button>`).join('') : ''}
       </div>
