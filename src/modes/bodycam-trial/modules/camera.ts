@@ -18,6 +18,8 @@ interface CameraHost {
   camera: THREE.PerspectiveCamera
   state: CameraState
   reducedMotion: boolean
+  // Other hosts reuse the lens with their own stabilisation.
+  turnRollAxis?: 'chest' | 'lens'
   register(hooks: {
     order: number
     onInit(): void
@@ -134,7 +136,7 @@ export function registerBodycamModule(api: CameraHost): void {
     },
     onUpdate(dt, { player }) {
       motion = advanceCamera(motion, player, dt)
-      const pose = cameraPose(motion, player.stride, api.reducedMotion)
+      const pose = cameraPose(motion, player.stride, api.reducedMotion, api.turnRollAxis)
       const lag = harness(player.velocity, dt, pose.yaw, api.reducedMotion)
       camera.position.set(player.position.x + pose.x + lag.x, player.position.y + player.height + pose.y,
         player.position.z + pose.z + lag.z)

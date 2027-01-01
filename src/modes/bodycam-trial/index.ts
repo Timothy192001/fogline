@@ -39,6 +39,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
   const state: BodycamState = { time: 0, player, camera, weapon, zombies: [], lights: [], dark: false }
   const ctx: BodycamContext = {
     ...host, renderer, scene, camera, state,
+    turnRollAxis: 'chest',
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     quit() {
       if (disposed) return

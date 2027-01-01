@@ -15,7 +15,7 @@ export interface Lead { yaw: number; pitch: number; roll: number }
 /** How far the aim is ahead of the chest. Asks the camera's own pose, with
  * its steps and recoil left out, so the two always meet when a turn ends. */
 export function aimLead(motion: CameraMotion, reducedMotion: boolean): Lead {
-  const chest = cameraPose({ ...motion, speed: 0, shots: [] }, 0, reducedMotion)
+  const chest = cameraPose({ ...motion, speed: 0, shots: [] }, 0, reducedMotion, 'chest')
   return {
     yaw: motion.yaw.target - chest.yaw,
     pitch: motion.pitch.target - chest.pitch,
