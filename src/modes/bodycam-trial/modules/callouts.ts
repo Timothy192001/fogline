@@ -15,7 +15,8 @@ export function registerBodycamModule({ camera, state, register }: BodycamAPI): 
       const { cues, calm } = spot({
         time, ammo: weapon.ammo, reloading: weapon.reloadRemaining > 0,
         player: { x: position.x, z: position.z, fx: ahead.x / flat, fz: ahead.z / flat },
-        contacts: zombies.map(id => ({ id, alive: id.alive, x: id.root.position.x, z: id.root.position.z })),
+        // The partner calls for help themselves.
+        contacts: zombies.filter(z => z !== state.partner?.held).map(id => ({ id, alive: id.alive, x: id.root.position.x, z: id.root.position.z })),
       }, dt)
       cues.forEach(voice.say)
       const text = voice.step(dt, calm)

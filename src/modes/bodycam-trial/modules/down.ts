@@ -27,7 +27,8 @@ export function registerBodycamModule(api: BodycamAPI): void {
 
   function touching() {
     const p = player.position
-    return state.zombies.filter(({ alive, root }) => alive && root.visible &&
+    // One with its hands full of the partner has none on the wearer.
+    return state.zombies.filter(z => z !== state.partner?.held).filter(({ alive, root }) => alive && root.visible &&
       Math.hypot(root.position.x - p.x, root.position.z - p.z) < WEARER.touch)
   }
 

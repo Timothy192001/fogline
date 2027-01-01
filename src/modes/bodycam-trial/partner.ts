@@ -1,4 +1,5 @@
 import { FOOTPRINT } from './asylum.ts'
+import type { Holder, Mate } from './partnerGrab.ts'
 import { Patrol, type Player } from './partnerBrain.ts'
 
 interface Point { x: number; z: number }
@@ -12,13 +13,18 @@ const side = FOOTPRINT.x - 0.22
 const far = FOOTPRINT.far + 0.22, near = FOOTPRINT.near - 0.22
 
 /** Player yaw zero looks down -Z. The character clips face +Z. */
-export class Partner {
+export class Partner implements Mate {
   x = 0
   z = 0
   heading = 0
   aim = 0
   speed = 0
   target: Contact | null = null
+  held: Holder | null = null
+  struck: 1 | -1 | 0 = 0
+  /** When they were last grabbed or let go, and still have something to say about it. */
+  private grabbed = false
+  private thanks = Infinity
   private flank = -1
   readonly patrol = new Patrol()
   backpedal = false
@@ -92,6 +98,31 @@ export class Partner {
     }
   }
 
+  /** Rocked back a step by the impact, then rooted until something gives. */
+  private brace() {
+    if (this.grabbed) return
+    this.grabbed = true
+    const { x, z } = this.held!.root.position
+    const range = Math.hypot(this.x - x, this.z - z) || 1
+    this.goalX = clamp(this.x + 0.32 * (this.x - x) / range, -side, side)
+    this.goalZ = clamp(this.z + 0.32 * (this.z - z) / range, far, near)
+  }
+
+  /** Shout once on being caught. Get a breath back before saying thanks. */
+  private cry(time: number, down: boolean) {
+    const { patrol } = this
+    if (this.held) {
+      if (!this.grabbed) patrol.line = patrol.radio.say('grabbed', time)
+      this.thanks = Infinity
+    } else if (this.grabbed) {
+      this.grabbed = false
+      this.thanks = down ? Infinity : time + 0.9
+    }
+    if (time < this.thanks || patrol.line) return
+    this.thanks = Infinity
+    patrol.line = patrol.radio.say('freed', time)
+  }
+
   /** Follow the player without pushing their camera. Returns true once on
    * acquiring a rear threat, with a radio cooldown across rapid retargets. */
   update(dt: number, player: Player, contacts: readonly Contact[], time: number, asylum = true) {
@@ -119,9 +150,16 @@ export class Partner {
       }
     }
 
+    // Nothing further off matters to somebody being clawed at.
+    if (this.held) {
+      this.target = this.held
+      behind = downrange = false
+    }
     const threat = this.target?.root.position
-    this.patrol.update(dt, time, this, player, threat, previous !== this.target, behind, asylum)
-    if (this.patrol.mode === 'check' || this.patrol.mode === 'wait') {
+    this.patrol.update(dt, time, this, player, threat, previous !== this.target && !this.held, behind, asylum)
+    this.cry(time, !!player.down)
+    if (this.held) this.brace()
+    else if (this.patrol.mode === 'check' || this.patrol.mode === 'wait') {
       this.goalX = this.x
       this.goalZ = this.z
     } else {

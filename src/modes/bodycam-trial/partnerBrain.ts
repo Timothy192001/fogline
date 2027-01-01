@@ -15,7 +15,7 @@ export class Patrol {
   lead = 1.6
   pitch = -0.1
   look = 0 // model yaw, +Z forward
-  private radio = new PartnerRadio()
+  readonly radio = new PartnerRadio()
   private door?: Door
   private checked?: Door
   private since = 0

@@ -233,6 +233,15 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   return landed
 }
 
+/** advance() only keeps a zombie clear of whoever it is after. While that is
+ * the partner, this keeps it from walking through the player. */
+export function keepOff(o: Zombie, v: { x: number; z: number }) {
+  const dx = o.x - v.x, dz = o.z - v.z, d = Math.hypot(dx, dz)
+  if (d >= ZOMBIE.hold || d < 1e-5) return
+  o.x = clamp(v.x + dx / d * ZOMBIE.hold, -HALL.x, HALL.x)
+  o.z = clamp(v.z + dz / d * ZOMBIE.hold, HALL.far, HALL.near)
+}
+
 export type Vec = readonly [number, number, number]
 export interface Capsule { a: Vec; b: Vec; radius: number; part: Part }
 

@@ -8,6 +8,7 @@ import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
 import { Partner } from '../partner.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
+import { Struggle } from '../partnerGrab.ts'
 import { TorchWrist } from '../partnerTorch.ts'
 
 // The loader shares geometry and texture maps. Only the skeleton and cloned
@@ -32,7 +33,7 @@ function dress(c: Character) {
 }
 
 function join(api: BodycamAPI, c: Character) {
-  const { scene, state, settings } = api
+  const { scene, state, settings, reducedMotion } = api
   const mind = new Partner(state.player)
   const body = new Body(c)
   const boots = [c.bones.get('foot_l'), c.bones.get('foot_r')]
@@ -66,9 +67,11 @@ function join(api: BodycamAPI, c: Character) {
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
   const turn = new TorchWrist()
+  const struggle = new Struggle()
   let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
   state.lights.push(beam)
+  state.partner = mind
 
   return {
     update(dt: number) {
@@ -76,6 +79,8 @@ function join(api: BodycamAPI, c: Character) {
       const asylum = scene.children.some(child => child.name === 'Asylum corridor')
       mind.update(dt, state.player, state.zombies, state.time, asylum)
       const { line, pitch } = mind.patrol
+      struggle.update(dt, mind)
+      mind.struck = 0
       if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))
       const { x, z, speed, heading } = mind
       c.root.position.set(x, state.player.position.y, z)
@@ -103,7 +108,18 @@ function join(api: BodycamAPI, c: Character) {
       body.twist('neck_01', up, 0.43 * twist)
       forward.set(Math.sin(mind.aim), 0, Math.cos(mind.aim))
       right.crossVectors(forward, up)
-      shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38).addScaledVector(up, -0.1)
+      // Bent back off a zombie that has hold of them, and thrown by each blow.
+      const fight = struggle.pose()
+      if (struggle.weight) {
+        body.twist('spine_01', right, 0.5 * fight.lean)
+        body.twist('spine_03', right, 0.5 * fight.lean)
+        body.twist('spine_01', forward, fight.roll)
+        body.twist('spine_02', up, fight.turn)
+        body.twist('neck_01', right, 0.35 * fight.lean) // face turned up and away
+      }
+      // At close quarters the lamp is held in and wide, or it would go through the zombie.
+      shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38 - 0.26 * struggle.weight).addScaledVector(up, -0.1)
+        .addScaledVector(right, 0.24 * struggle.weight)
       reach(body, 'r', wrist, pole.copy(right).multiplyScalar(0.4).sub(up))
       hand.getWorldPosition(torch.position).addScaledVector(up, -0.032)
 
@@ -122,13 +138,29 @@ function join(api: BodycamAPI, c: Character) {
         aim.copy(forward).addScaledVector(up, Math.tan(pitch))
       }
       turn.update(dt, aim.dot(right), aim.y, aim.dot(forward))
-      torch.rotation.set(-turn.pitch, mind.aim - turn.yaw, 0, 'YXZ')
+      const wild = reducedMotion ? 0.3 : 1
+      torch.rotation.set(-turn.pitch - wild * fight.lampPitch, mind.aim - turn.yaw + wild * fight.lampYaw, 0, 'YXZ')
       forward.set(0, 0, 1).applyQuaternion(torch.quaternion)
       torch.position.addScaledVector(forward, 0.082)
       turnHand(body, 'r', forward, pole.copy(up).negate())
-      poseHands(body, dt, c.root.position.distanceTo(state.player.position), 'loose', 'grip')
+      if (struggle.weight && target) {
+        // The free arm is all that keeps its teeth off them.
+        const shoulderL = c.bones.get('upperarm_l'), handL = c.bones.get('hand_l')
+        if (shoulderL && handL) {
+          if (chest) chest.getWorldPosition(aim)
+          else aim.copy(target.position).addScaledVector(up, 1.25)
+          wrist.copy(shoulderL.getWorldPosition(wrist)).sub(aim).setY(0).normalize().multiplyScalar(0.15)
+          aim.add(wrist)
+          handL.getWorldPosition(wrist).lerp(aim, struggle.weight)
+          right.crossVectors(pole.set(Math.sin(mind.aim), 0, Math.cos(mind.aim)), up)
+          reach(body, 'l', wrist, pole.copy(right).multiplyScalar(-0.7).sub(up))
+          if (struggle.weight > 0.5) turnHand(body, 'l', aim.copy(up), pole.set(Math.sin(mind.aim), 0, Math.cos(mind.aim)))
+        }
+      }
+      poseHands(body, dt, c.root.position.distanceTo(state.player.position), struggle.weight > 0.3 ? 'claw' : 'loose', 'grip')
     },
     dispose() {
+      if (state.partner === mind) delete state.partner
       body.mixer.stopAllAction()
       release(c)
       torch.removeFromParent()

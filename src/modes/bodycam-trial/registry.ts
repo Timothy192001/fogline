@@ -1,6 +1,7 @@
 import { createRegistry } from './lifecycle.ts'
 import type * as THREE from 'three'
 import type { Settings } from '../../engine/settings.ts'
+import type { Mate } from './partnerGrab.ts'
 
 export interface BodycamCtx {
   canvas: HTMLCanvasElement
@@ -37,6 +38,8 @@ export interface BodycamState {
   }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
+  /** The flashlight partner, once they have joined. */
+  partner?: Mate
   /** The recording has cut out. Nothing drawn from the picture should show. */
   dark: boolean
 }
