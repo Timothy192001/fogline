@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { BootLanding } from '../zombieRipples.ts'
 import { Pacer, Rings, clipAtFloor, mirrorPose, mirrorScale } from '../puddles.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -22,7 +23,18 @@ interface PuddleHost {
 
 interface Floor {
   mesh: THREE.Mesh
+  waterAt?: (x: number, z: number) => number
   uniforms: { mirror: THREE.IUniform; mirrorLevel: THREE.IUniform; rings: THREE.IUniform }
+}
+
+function bindFeet(root: THREE.Object3D) {
+  const feet = []
+  for (const side of ['l', 'r']) {
+    const ankle = root.getObjectByName('foot_' + side), toe = root.getObjectByName('ball_' + side)
+    if (!ankle || !toe) return new Pacer()
+    feet.push({ ankle, toe, landing: new BootLanding() })
+  }
+  return feet
 }
 
 /** Smoke, haze and dust sheets add up to nothing useful in a puddle, and
@@ -47,7 +59,8 @@ export function registerBodycamModule(api: PuddleHost): void {
   const size = new THREE.Vector2()
   const rings = new Rings()
   const own = new Pacer()
-  const paces = new WeakMap<object, Pacer>()
+  const paces = new WeakMap<object, ReturnType<typeof bindFeet>>()
+  const heel = new THREE.Vector3(), ball = new THREE.Vector3()
   let floor: Floor | undefined
   let wait = 0
 
@@ -65,9 +78,10 @@ export function registerBodycamModule(api: PuddleHost): void {
     if (wait > 0) return
     wait = 0.2
     const mesh = scene.getObjectByName('Asylum floor') as THREE.Mesh | undefined
-    const uniforms = (mesh?.material as THREE.Material | undefined)?.userData.mirror
-    if (!mesh || !uniforms) return
-    floor = { mesh, uniforms }
+    const data = (mesh?.material as THREE.Material | undefined)?.userData
+    if (!mesh || !data?.mirror) return
+    const uniforms = data.mirror
+    floor = { mesh, uniforms, waterAt: data.waterAt }
     uniforms.mirror.value = target.texture
     uniforms.rings.value = rings.data
   }
@@ -80,10 +94,22 @@ export function registerBodycamModule(api: PuddleHost): void {
       const { x, z } = player.position
       step(own, x, z, player.yaw, 0.16 + 0.05 * player.speed)
       for (const { root, alive } of zombies) {
-        if (!alive || !root.visible) continue
-        let pacer = paces.get(root)
-        if (!pacer) paces.set(root, pacer = new Pacer())
-        step(pacer, root.position.x, root.position.z, root.rotation.y, 0.28)
+        if (!floor || !alive || !root.visible) {
+          paces.delete(root)
+          continue
+        }
+        let feet = paces.get(root)
+        if (!feet) paces.set(root, feet = bindFeet(root))
+        if (feet instanceof Pacer) {
+          step(feet, root.position.x, root.position.z, root.rotation.y, 0.28)
+          continue
+        }
+        for (const { ankle, toe, landing } of feet) {
+          const hit = landing.sample(ankle.getWorldPosition(heel), toe.getWorldPosition(ball), root.position.y)
+          if (!hit) continue
+          const wet = floor.waterAt?.(hit.x, hit.z) ?? 1
+          if (wet > 0) rings.add(hit.x, hit.z, wet * hit.strength)
+        }
       }
     },
     onBeforeRender() {

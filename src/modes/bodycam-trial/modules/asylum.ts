@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { floorWater } from '../zombieRipples.ts'
 import { sconceGeometry } from '../sconce.ts'
 import { HALL, LAMPS, buildAsylum, confine, decayNoise, flicker, type Surface } from '../asylum.ts'
 import { fallbackScans, upgradeScan } from '../asylumFallback.ts'
@@ -64,7 +65,8 @@ function initialMaps(anisotropy: number): AsylumMaps {
 
 function build(maps: AsylumMaps) {
   const side = 256
-  const noise = new THREE.DataTexture(decayNoise(side), side, side)
+  const pixels = decayNoise(side)
+  const noise = new THREE.DataTexture(pixels, side, side)
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping
   noise.magFilter = THREE.LinearFilter
   noise.minFilter = THREE.LinearMipmapLinearFilter
@@ -74,6 +76,7 @@ function build(maps: AsylumMaps) {
   const root = new THREE.Group()
   root.name = 'Asylum corridor'
   const materials = asylumMaterials(maps, noise)
+  materials.floor.userData.waterAt = floorWater(pixels, side)
   for (const [surface, sheet] of buildAsylum()) {
     const geometry = new THREE.BufferGeometry()
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) {
