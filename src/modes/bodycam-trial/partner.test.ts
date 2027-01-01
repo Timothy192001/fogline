@@ -227,3 +227,51 @@ for (const hz of [15, 60, 120]) {
   assert.ok(Math.abs(mate.z - start) < 0.01)
   assert.equal(mate.patrol.mode, 'lead')
 }
+
+// Light the rushing flank before it overtakes the nearer walker. The
+// partner still has to turn the lamp and should not flick between them.
+for (const hz of [15, 30, 60, 120]) for (const facing of [1, -1]) {
+  const p = { ...atRest(), yaw: facing === 1 ? 0 : Math.PI }
+  const mate = new Partner(p), walker = contact(-2.5 * facing), runner = contact(-4.7 * facing)
+  walker.root.position.x = 1.3 * facing
+  const at = runner.root.position
+  at.x = -1.1 * facing
+  const dt = 1 / hz, pair = [walker, runner]
+  for (let i = 0; i < hz; i++) mate.update(dt, p, pair, i * dt)
+  assert.equal(mate.target, walker)
+  let switched = false
+  for (let i = 1; i <= hz; i++) {
+    const scale = 1 - i * dt * 3.7 / Math.hypot(1.1, 4.7)
+    at.x = -1.1 * facing * scale
+    at.z = -4.7 * facing * scale
+    const before = mate.aim
+    mate.update(dt, p, pair, 1 + i * dt)
+    assert.ok(Math.abs(mate.aim - before) <= 6.201 * dt)
+    if (switched || i * dt >= 0.25) assert.equal(mate.target, runner)
+    switched = mate.target === runner
+  }
+  runner.alive = false
+  mate.update(dt, p, pair, 2 + dt)
+  assert.equal(mate.target, walker)
+  runner.alive = true
+  at.z = -4 * facing
+  mate.update(dt, p, pair, 2 + 2 * dt)
+  assert.equal(mate.target, walker, 'no inherited speed on respawn')
+}
+
+// A charge cannot pull the light off a grab. Crossing the hall, a jump
+// between positions, and the player's own sprint are not charges.
+for (const scene of ['grab', 'cross', 'jump', 'sprint']) {
+  const p = atRest(), mate = new Partner(p)
+  const walker = contact(scene === 'grab' ? -0.8 : -2.6), other = contact(-4.4)
+  const at = other.root.position
+  for (let i = 0; i <= 30; i++) {
+    const d = 3.7 * i / 60
+    if (scene === 'grab') at.z = -4.4 + d
+    if (scene === 'cross') at.x = 1.2 - d
+    if (scene === 'jump' && i === 1) at.z = -3
+    if (scene === 'sprint') p.position.z = -d
+    mate.update(1 / 60, p, [walker, other], i / 60)
+    assert.equal(mate.target, walker, scene)
+  }
+}
