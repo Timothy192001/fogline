@@ -245,6 +245,23 @@ export function drip(sr: number, seed: number): Float32Array {
   return level(d, 0.6)
 }
 
+/** A sole losing its grip in standing water: the slap, a wet hiss as it slides
+ * away, and a rubber squeak that stutters as it grabs and lets go. */
+export function skid(sr: number, seed: number): Float32Array {
+  const random = seeded(seed), d = seconds(sr, 0.5)
+  const slap = band(random, sr, 350, 3200), hiss = band(random, sr, 1400, 6800)
+  const pitch = 820 + 260 * random(), judder = 34 + 14 * random(), length = 0.24 + 0.07 * random()
+  let phase = 0
+  for (let i = 0; i < d.length; i++) {
+    const t = i / sr, slide = Math.min(1, t / 0.03) * Math.exp(-((t / length) ** 3))
+    phase += 2 * Math.PI * pitch * (1 - 0.9 * t) / sr
+    const grab = Math.max(0, Math.sin(2 * Math.PI * judder * t)) ** 2
+    d[i] = 2.2 * slap() * Math.exp(-t / 0.018) + 1.1 * hiss() * slide
+      + 0.16 * slide * grab * (Math.sin(phase) + 0.45 * Math.sin(2.02 * phase))
+  }
+  return level(d, 0.8)
+}
+
 /** Echo of a hard, narrow corridor: walls slapping back and forth a few
  * metres apart, the far doors answering, and a tail that dulls as it dies. */
 export function hallEcho(sr: number, seed: number, length = 1.7): Float32Array {
