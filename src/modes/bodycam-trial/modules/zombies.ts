@@ -1,5 +1,6 @@
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
+import { SpasmRig } from '../spasmRig.ts'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
@@ -71,6 +72,7 @@ class Actor {
   private grab = 0
   private twitch = 0
   private readonly stumble = new StumbleRig()
+  private readonly spasm: SpasmRig
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
@@ -81,6 +83,7 @@ class Actor {
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
     this.charge = new Charge(mind.pace)
+    this.spasm = new SpasmRig(1e6 * mind.pace)
     character.root.visible = false
     const { detail } = character
     this.soles = detail[detail.level].map(mesh => ({ mesh, samples: soleSamples(mesh.geometry.attributes.position) }))
@@ -104,6 +107,7 @@ class Actor {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
     this.flinch = this.grab = 0
+    this.spasm.reset()
     this.stand()
     this.entry.alive = this.character.root.visible = true
   }
@@ -177,6 +181,7 @@ class Actor {
     body.twist('neck_01', axis, this.twitch - this.crook)
     if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
     this.stumble.update(body, mind, this.state.zombies, this.state.player.position.y, dt)
+    this.spasm.update(body, mind, dt)
 
     // Turn the face first. The neck inherits the shoulders' share of the yaw.
     if (Math.abs(mind.turnLead) > 0.001) {
