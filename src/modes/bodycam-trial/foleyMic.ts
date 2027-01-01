@@ -1,3 +1,6 @@
+import { Vector3, type Matrix4 } from 'three'
+import { FLASHLIGHT, muzzleReach } from './lighting.ts'
+import { verticalReflections } from './verticalReflections.ts'
 import { groupLevel, softClip, type MixVolumes } from '../../engine/mix.ts'
 import { hallEcho } from './foley.ts'
 import { shotReflections } from './shotReflections.ts'
@@ -11,7 +14,7 @@ const BLAST = 0.55
 /** What is worn on the chest is not a studio microphone: a small capsule
  * behind a grille, with automatic gain that a gunshot slams shut. The room
  * drops away after each shot, then swells back. */
-export function makeMic(ctx: BaseAudioContext, volumes: MixVolumes) {
+export function makeMic(ctx: BaseAudioContext, volumes: MixVolumes, cameraWorld: Matrix4) {
   const chain: AudioNode[] = []
   const filter = (type: BiquadFilterType, frequency: number, q: number, gain = 0) => {
     const f = ctx.createBiquadFilter()
@@ -63,19 +66,22 @@ export function makeMic(ctx: BaseAudioContext, volumes: MixVolumes) {
   clip.gain.value = groupLevel(volumes, 'effects', false) * BLAST
   blast.connect(effects.dry)
   blast.connect(clip).connect(overload)
-  const reflect = makeReflections(ctx, effects.dry)
+  const reflect = makeReflections(ctx, effects.dry, cameraWorld)
   return { effects, ambience: group('ambience'), pistol: { dry: blast, wet: effects.wet }, reflect }
 }
 
 // One shared set of early returns into the effects bus. The latest return
 // clears in 55 + 72 ms, before the pistol can fire again at 150 ms.
-function makeReflections(ctx: BaseAudioContext, output: AudioNode) {
-  const plaster = new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 5100, Q: -3 })
-  const taps = Array.from({ length: 4 }, () => {
+function makeReflections(ctx: BaseAudioContext, output: AudioNode, cameraWorld: Matrix4) {
+  const at = new Vector3(), right = new Vector3(), tip = new Vector3()
+  const surface = (frequency: number) => new BiquadFilterNode(ctx, { type: 'lowpass', frequency, Q: -3 })
+  // Tile keeps more of the snap than the plaster overhead.
+  const wall = surface(5100), tile = surface(7500), ceiling = surface(3600)
+  const taps = [wall, wall, wall, wall, tile, ceiling].map(filter => {
     const delay = new DelayNode(ctx, { maxDelayTime: 0.08 })
     const level = ctx.createGain()
     const pan = ctx.createStereoPanner()
-    plaster.connect(delay).connect(level).connect(pan).connect(output)
+    filter.connect(delay).connect(level).connect(pan).connect(output)
     return { delay, level, pan }
   })
 
@@ -85,8 +91,17 @@ function makeReflections(ctx: BaseAudioContext, output: AudioNode) {
     const attack = ctx.createGain()
     attack.gain.setValueAtTime(1, start + 0.018)
     attack.gain.linearRampToValueAtTime(0, start + 0.055)
-    source.connect(attack).connect(plaster)
-    shotReflections(...pose).forEach(({ delay, gain, pan }, i) => {
+    source.connect(attack)
+    attack.connect(wall)
+    attack.connect(tile)
+    attack.connect(ceiling)
+
+    at.setFromMatrixPosition(cameraWorld)
+    right.setFromMatrixColumn(cameraWorld, 0)
+    tip.set(...FLASHLIGHT.muzzleOffset).applyMatrix4(cameraWorld)
+    tip.lerpVectors(at, tip, muzzleReach(at, tip))
+    const returns = [...shotReflections(...pose), ...verticalReflections(at, right, tip)]
+    returns.forEach(({ delay, gain, pan }, i) => {
       const tap = taps[i]
       tap.delay.delayTime.setValueAtTime(delay, start)
       tap.level.gain.setValueAtTime(gain, start)

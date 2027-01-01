@@ -285,7 +285,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     onInit() {
       const { signal } = off
       ctx = new AudioContext({ latencyHint: 'interactive' })
-      mic = makeMic(ctx, settings)
+      mic = makeMic(ctx, settings, camera.matrixWorld)
       // The wearer hits the tiles with the microphone still clipped on.
       window.addEventListener('bodycam:grounded', () => {
         play('bodyfall', { volume: 1.2, rate: 0.85, echo: 0.3 })
