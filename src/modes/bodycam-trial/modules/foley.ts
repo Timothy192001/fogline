@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
-import { STEAM, steamHiss } from '../steam.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
@@ -10,6 +9,7 @@ import {
   bodyLanding,
 } from '../foley.ts'
 import type { Gasp } from '../breath.ts'
+import { STEAM, steamHiss } from '../steam.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
 
