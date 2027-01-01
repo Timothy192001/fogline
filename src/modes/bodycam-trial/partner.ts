@@ -10,6 +10,8 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 // Feet stay inside the same lane as the player, inset for the reaching arm.
 const side = FOOTPRINT.x - 0.22
 const far = FOOTPRINT.far + 0.22, near = FOOTPRINT.near - 0.22
+const firingClearance = 0.95
+const holdAngle = 0.15 // ~8.6 degrees, leaving 0.98 m clear at the normal lead
 
 /** Player yaw zero looks down -Z. The character clips face +Z. */
 export class Partner {
@@ -20,12 +22,14 @@ export class Partner {
   speed = 0
   target: Contact | null = null
   private flank = -1
+  private formationYaw: number
   readonly patrol = new Patrol()
   backpedal = false
   private goalX = 0
   private goalZ = 0
 
   constructor(player: Player) {
+    this.formationYaw = player.yaw
     this.formation(player, [])
     this.x = this.goalX
     this.z = this.goalZ
@@ -34,18 +38,29 @@ export class Partner {
 
   // Score both shoulders and a trailing position. Prefer the current side
   // until a wall, a closing zombie or the player's firing line displaces us.
-  private formation({ position: p, yaw }: Player, contacts: readonly Contact[]) {
+  private formation({ position: p, velocity, yaw }: Player, contacts: readonly Contact[]) {
     const c = Math.cos(yaw), s = Math.sin(yaw)
+    // Once both people settle, small sight corrections shouldn't make the
+    // partner pace around the player. Measure from the last formation, so
+    // even a slow deliberate turn eventually moves the shoulder slots.
+    const px = this.x - p.x, pz = this.z - p.z
+    const inSights = px * s + pz * c < 0 && Math.abs(px * c - pz * s) < firingClearance
+    if (inSights || this.speed >= 0.15 || Math.hypot(velocity.x, velocity.z) > 0.05 ||
+        Math.abs(wrap(yaw - this.formationYaw)) > holdAngle) {
+      this.formationYaw = yaw
+    }
+    // Only the slots hold still. Score clearance against the live aim.
+    const cos = Math.cos(this.formationYaw), sin = Math.sin(this.formationYaw)
     let best = Infinity, chosen = this.flank
     for (const lead of [this.patrol.lead, -1.15]) {
       for (const sign of [-1, 1]) {
-        const x = clamp(p.x + sign * 1.23 * c - lead * s, -side, side)
-        const z = clamp(p.z - sign * 1.23 * s - lead * c, far, near)
+        const x = clamp(p.x + sign * 1.23 * cos - lead * sin, -side, side)
+        const z = clamp(p.z - sign * 1.23 * sin - lead * cos, far, near)
         const dx = x - p.x, dz = z - p.z
         const across = Math.abs(c * dx - s * dz)
         let cost = (lead < 0 ? 0.9 : 0) + (sign === this.flank ? 0 : 0.6)
         cost += 4 * Math.max(0, 1.1 - Math.hypot(dx, dz))
-        if (dx * s + dz * c < 0) cost += 4 * Math.max(0, 0.95 - across)
+        if (dx * s + dz * c < 0) cost += 4 * Math.max(0, firingClearance - across)
         for (const { alive, root } of contacts) {
           if (!alive || !root.visible) continue
           cost += 2 * Math.max(0, 1.3 - Math.hypot(x - root.position.x, z - root.position.z))

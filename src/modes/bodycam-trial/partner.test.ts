@@ -33,6 +33,40 @@ function contact(z: number) { return { alive: true, root: { visible: true, posit
   assert.equal(mate.target, null)
 }
 
+// Small sight corrections leave the feet planted through patrol and
+// acquisition, including sweeps across the yaw wrap on the return trip.
+for (const hz of [15, 60, 120]) for (const yaw of [0, Math.PI]) {
+  const p = { ...atRest(), yaw }, mate = new Partner(p)
+  const { x, z } = mate
+  const walker = contact(-5 * Math.cos(yaw))
+  for (let n = 1; n <= 4 * hz; n++) {
+    const angle = yaw + 8 * Math.PI / 180 * Math.sin(Math.PI * n / hz)
+    p.yaw = Math.atan2(Math.sin(angle), Math.cos(angle))
+    mate.update(1 / hz, p, n <= 2 * hz ? [] : [walker], n / hz, false)
+    assert.equal(mate.speed, 0)
+  }
+  assert.equal(mate.target, walker)
+  assert.ok(Math.cos(mate.aim - Math.atan2(-x, walker.root.position.z - z)) > 0.999)
+
+  // A slow turn accumulates even when every frame is inside the hold angle.
+  for (let n = 1; n <= 2 * hz; n++) {
+    p.yaw = yaw + 0.35 * Math.min(1, n / hz)
+    mate.update(1 / hz, p, [walker], 4 + n / hz, false)
+  }
+  assert.ok(Math.hypot(mate.x - x, mate.z - z) > 0.3)
+}
+
+// Against a wall even a small correction can put the partner in the
+// sights. Start making room immediately despite the stationary player.
+{
+  const p = atRest()
+  p.position.x = -0.38
+  const mate = new Partner(p), start = mate.z
+  p.yaw = 0.14
+  mate.update(1 / 60, p, [], 0, false)
+  assert.ok(mate.z > start)
+}
+
 // No advance warning for a distant spawn. A close contact earns one call,
 // even if the nearest threat changes several times in the next second.
 {
