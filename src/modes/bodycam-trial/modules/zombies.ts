@@ -12,6 +12,7 @@ import {
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
+import { LurchRig } from '../lurchRig.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
@@ -74,11 +75,13 @@ class Actor {
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
+  private readonly lurch: LurchRig
 
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
     private readonly lens: THREE.Vector3) {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
+    this.lurch = new LurchRig(mind.pace)
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
     this.charge = new Charge(mind.pace)
     character.root.visible = false
@@ -103,6 +106,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
+    this.lurch.reset()
     this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
@@ -162,6 +166,7 @@ class Actor {
     const { model } = this.character
     const sprint = body.action('Sprint_Loop')
     model.position.y = soleLift(low * model.scale.y, sprint?.isRunning() ? sprint.getEffectiveWeight() : 0)
+    this.lurch.update(body, model, mind, Math.hypot(this.lens.x - mind.x, this.lens.z - mind.z), dt)
 
     const calm = mind.mode === 'lurk'
     // The neck jerks to a new angle and holds it.
