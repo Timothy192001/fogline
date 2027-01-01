@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
+import { VIEWMODEL_ROOT } from './singlePistol.ts'
 export { BODYCAM_POSTFX }
 
 const vertexShader = /* glsl */ `
@@ -35,7 +36,9 @@ const smearShader = /* glsl */ `
     float aspect = size.x / size.y;
     float reach = length(path * vec2(aspect, 1.0));
     path *= min(1.0, limit / max(reach, 0.0001));
-    if (amount <= 0.0 || reach * size.y < 0.5) {
+    // The extended pistol can reach past the near cutoff. Its opaque
+    // materials write zero alpha so the hall's motion never drags the sights.
+    if (sharp.a < 0.99 || amount <= 0.0 || reach * size.y < 0.5) {
       gl_FragColor = sharp;
       return;
     }
@@ -46,7 +49,10 @@ const smearShader = /* glsl */ `
     vec4 sum = vec4(sharp.rgb, 1.0) * 0.001;
     for (int i = 0; i < TAPS; i++) {
       vec2 p = vUv + path * ((float(i) + start) / float(TAPS) - 0.5);
-      sum += vec4(texture2D(tSharp, p).rgb, 1.0) * loose(p);
+      // The colour lookup is bilinear, unlike depth. Reject mixed taps
+      // too, or the bright sight leaks into adjacent background pixels.
+      vec4 tap = texture2D(tSharp, p);
+      sum += vec4(tap.rgb, 1.0) * (loose(p) * step(0.99, tap.a));
     }
     gl_FragColor = vec4(mix(sharp.rgb, sum.rgb / sum.a, amount), 1.0);
   }
@@ -332,15 +338,42 @@ interface PostFXHost {
   camera: THREE.PerspectiveCamera
   settings: { quality: string }
   reducedMotion: boolean
-  register(hooks: { onUpdate(dt: number): void; onRender(): void; dispose(): void }): void
+  register(hooks: { order: number; onInit(): void; onUpdate(dt: number): void; onRender(): void; dispose(): void }): void
 }
 
 export function registerBodycamModule(api: PostFXHost): void {
   const fx = new BodycamPostFX(api.renderer, api.settings.quality)
+  const masked = new Set<THREE.Material>()
   let elapsed = 0
   api.register({
+    order: 31, // the point-shooting rig attaches at 30
+    onInit() {
+      if (api.reducedMotion) return
+      // NoBlending keeps the usual opaque colour and depth writes but
+      // lets us use the scene target's spare alpha for camera-mounted kit.
+      // Leave transparent muzzle effects and the shared weapon factory alone.
+      api.camera.getObjectByName(VIEWMODEL_ROOT)?.traverse(node => {
+        if (!(node instanceof THREE.Mesh)) return
+        for (const m of Array.isArray(node.material) ? node.material : [node.material]) {
+          if (m.transparent || m.blending !== THREE.NormalBlending || m.opacity !== 1) continue
+          masked.add(m)
+          m.blending = THREE.NoBlending
+          m.opacity = 0
+          m.needsUpdate = true
+        }
+      })
+    },
     onUpdate(dt) { elapsed = dt },
     onRender: () => fx.draw(api.scene, api.camera, api.reducedMotion ? undefined : elapsed),
-    dispose: () => fx.dispose(),
+    dispose() {
+      // The host can retire this pass and resume drawing directly.
+      for (const m of masked) {
+        m.blending = THREE.NormalBlending
+        m.opacity = 1
+        m.needsUpdate = true
+      }
+      masked.clear()
+      fx.dispose()
+    },
   })
 }
