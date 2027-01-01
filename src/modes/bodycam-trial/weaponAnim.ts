@@ -272,10 +272,11 @@ export class LookLag {
     const dy = Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw))
     const dp = pitch - this.lastPitch
     this.lastYaw = yaw; this.lastPitch = pitch
-    const cap = (v: number, m: number) => Math.max(-m, Math.min(m, v))
-    // Target lag proportional to angular rate, capped so a flick can't throw the gun off screen.
-    const ly = this.yaw.step(dt, cap(dy / dt, 7) * 0.012)
-    const lp = this.pitch.step(dt, cap(dp / dt, 6) * 0.01)
+    // Give the springs the entire turn. Capping the input rate discarded
+    // more of a flick the shorter the frame. Ease into the wrist limits
+    // after integration so small corrections keep their original response.
+    const ly = wristLimit(this.yaw.step(dt, dy / dt * 0.012), 7 * 0.012)
+    const lp = wristLimit(this.pitch.step(dt, dp / dt * 0.01), 6 * 0.01)
     // Turning left (yaw rising) leaves the gun to the right, pointing right of the view.
     out.x = ly * 0.42
     out.y = -lp * 0.38
@@ -286,6 +287,13 @@ export class LookLag {
     return out
   }
 }
+
+function wristLimit(angle: number, limit: number) {
+  const half = limit / 2
+  if (Math.abs(angle) <= half) return angle
+  return Math.sign(angle) * half * (1 + Math.tanh((Math.abs(angle) - half) / half))
+}
+
 const ZERO = pose()
 
 // ---------------------------------------------------------------- keyframe tracks

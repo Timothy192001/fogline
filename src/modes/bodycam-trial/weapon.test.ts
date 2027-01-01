@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { reloadCues } from './foley.ts'
 import { BEAT } from './reloadBody.ts'
 import {
-  GRIP, RELOAD, STANCES, SUPPORT, TACTICAL, WEAPON, Recoil, Spring, WeaponAnimator, breathSway, flashCurve, framedDepth,
+  GRIP, RELOAD, STANCES, SUPPORT, TACTICAL, WEAPON, LookLag, Recoil, Spring, WeaponAnimator, breathSway, flashCurve, framedDepth,
   glowCurve, gripAxis, magDrop, pose, pressTrigger, reloadEvents, reloadFrame, rng, sampleTrack, slideCycle,
   stancePose, startReload, tickWeapon, triggerPull, viewPoint, walkSway, type WeaponInput, type WeaponState,
 } from './weaponAnim.ts'
@@ -315,6 +315,42 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   assert.ok(x > base + 0.002, 'turning left leaves the gun trailing to the right')
   for (let i = 0; i < 120; i++) x = c.update(1 / 60, input(weapon(), { yaw: 0.5 })).gun.x
   near(x, base, 0.003)
+}
+
+// The same turn can arrive in a single input packet or across several
+// frames. Measure actual grip travel independently of breathing and bob.
+{
+  function flick(hz: number, frames: number, direction: number) {
+    const lag = new LookLag(), p = pose()
+    lag.step(0, 0, 0, p)
+    let side = 0, dip = 0
+    for (let i = 1; i <= hz; i++) {
+      const travel = direction * Math.min(1, i / frames)
+      lag.step(1 / hz, travel * Math.PI / 2, travel, p)
+      assert.ok(Math.abs(p.x) <= 0.035281 && Math.abs(p.y) <= 0.022801)
+      side = Math.max(side, direction * p.x)
+      dip = Math.max(dip, -direction * p.y)
+    }
+    near(p.x, 0, 0.00001)
+    near(p.y, 0, 0.00001)
+    return { side, dip }
+  }
+  const ref = flick(60, 1, 1)
+  assert.ok(ref.side > 0.03 && ref.dip > 0.018)
+  for (const hz of [15, 30, 60, 90, 144, 240]) {
+    for (const frames of [1, Math.max(1, Math.round(hz / 30))]) {
+      for (const direction of [1, -1]) {
+        const peak = flick(hz, frames, direction)
+        near(peak.side, ref.side, 0.001)
+        near(peak.dip, ref.dip, 0.0015)
+      }
+    }
+  }
+  // Crossing the heading seam is still a tiny adjustment.
+  const lag = new LookLag(), p = pose()
+  lag.step(0, Math.PI - 0.01, 0, p)
+  lag.step(1 / 60, -Math.PI + 0.01, 0, p)
+  assert.ok(p.x > 0 && p.x < 0.001)
 }
 
 // Deterministic randomness.
