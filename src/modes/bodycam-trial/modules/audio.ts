@@ -8,6 +8,7 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
 import {
@@ -164,6 +165,7 @@ export function registerBodycamModule(api: AudioHost): void {
       })
     }
     if (full) {
+      for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, seed => riseSound(SR, seed, sound))
       define('boot', 8, seed => heavyBoot(SR, seed))
       define('cloth', 5, seed => rustle(SR, seed))
       for (const kind of ['release', 'clatter', 'seat', 'slide', 'reach'] as ReloadCue[]) define(kind, 2, seed => reloadSound(SR, kind, seed))
@@ -583,6 +585,7 @@ export function registerBodycamModule(api: AudioHost): void {
     order: 31, // after the camera, the zombies and the foley module
     onInit() {
       const { signal } = off
+      if (full) listenForRise(signal, playAt)
       prepare()
       warm()
       for (const type of ['pointerdown', 'mousedown', 'touchend', 'keydown']) {
