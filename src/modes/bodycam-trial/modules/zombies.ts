@@ -11,6 +11,7 @@ import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
+import { bearsWeight, bodyHeight } from '../bodySupport.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -63,6 +64,7 @@ class Actor {
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
+  readonly below = new Set<Actor>()
   private readonly charge: Charge
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
@@ -79,7 +81,14 @@ class Actor {
     private readonly lens: THREE.Vector3) {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
-    this.ragdoll = new Ragdoll(character, () => state.player.position.y)
+    this.ragdoll = new Ragdoll(character, (x, z) => {
+      const floor = state.player.position.y
+      let lift = 0
+      for (const other of this.below) {
+        lift = Math.max(lift, bodyHeight(other.ragdoll['p'], x, z, floor, this.ragdoll.t))
+      }
+      return floor + lift
+    })
     this.charge = new Charge(mind.pace)
     character.root.visible = false
     const { detail } = character
@@ -102,6 +111,7 @@ class Actor {
 
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
+    this.below.clear()
     this.ragdoll.reset()
     this.flinch = this.grab = 0
     this.stand()
@@ -125,14 +135,25 @@ class Actor {
     })
   }
 
-  hit(part: Part, at: THREE.Vector3, way: THREE.Vector3) {
+  // Only already settled bodies can support a new fall, so a stack
+  // always releases from the top and two falls can never hold each other.
+  supports(other: Actor) {
+    return other.below.has(this) &&
+      bearsWeight(this.ragdoll['p'], other.ragdoll['p'], this.state.player.position.y)
+  }
+
+  hit(part: Part, at: THREE.Vector3, way: THREE.Vector3, actors: readonly Actor[]) {
     const flat = Math.hypot(way.x, way.z) || 1
     const dx = way.x / flat, dz = way.z / flat
     if (strike(this.mind, part, dx, dz)) {
       this.entry.alive = false
       // Drop from the running pose with its momentum. A head shot folds, a body shot throws.
       const force = part === 'head' ? 1.1 : 1.9
-      this.ragdoll.start(v.set(dx * force, 0.25, dz * force))
+      if (this.ragdoll.start(v.set(dx * force, 0.25, dz * force))) {
+        for (const other of actors) {
+          if (other.ragdoll.used && !other.ragdoll.running) this.below.add(other)
+        }
+      }
       return
     }
     this.flinch = 1
@@ -333,7 +354,7 @@ export function registerBodycamModule(api: ZombieHost): void {
           target = actor
         }
       }
-      target?.hit(best.part, from.addScaledVector(way, best.distance), way)
+      target?.hit(best.part, from.addScaledVector(way, best.distance), way, actors)
     },
     onUpdate(dt) {
       clock += dt
@@ -345,8 +366,11 @@ export function registerBodycamModule(api: ZombieHost): void {
         const ready = mind.mode === 'waiting' ? mind.timer >= 0 : mind.mode === 'dead' && mind.timer > ZOMBIE.corpse
         // Bodies are only cleared, and new ones only arrive, out of sight.
         const seen = mind.mode === 'dead' && sighting(mind, from).facing > 0.1
-        const spot = ready && !seen ? spawnPoint(from, random) : null
-        if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
+        const spot = ready && !seen && !actors.some(a => actor.supports(a)) ? spawnPoint(from, random) : null
+        if (spot) {
+          for (const other of actors) other.below.delete(actor)
+          actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
+        }
         actor.update(dt, from, minds)
       }
       shine(dt, from)
