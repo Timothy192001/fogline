@@ -136,11 +136,34 @@ pair.forEach((o, i) => place(o, i * 0.3 - 0.15, -5, 0, 'shamble'))
 for (let i = 0; i < 1800; i++) for (const o of pair) advance(o, viewer, pair, 1 / 60)
 assert.ok(Math.hypot(pair[0].x - pair[1].x, pair[0].z - pair[1].z) > 0.5)
 
-// Spawns only behind the player, at a distance.
-assert.equal(spawnPoint(viewer, () => 0.5)!.z, HALL.near)
-assert.equal(spawnPoint(away, () => 0.5)!.z, HALL.far)
-assert.equal(spawnPoint({ ...viewer, z: 4.2 }, () => 0.5), null)
-assert.equal(spawnPoint({ ...viewer, z: 1.5 }, () => 0.5), null)
+// Both scheduled arrivals work even if the wearer never leaves the start
+// or backs up and looks straight at the unplaced actor's coordinates.
+for (const delay of [6, 14]) {
+  const o = makeZombie(delay)
+  const enter = (v: Viewer) => spawnPoint(o, v, () => 0.5)
+  o.timer = -delay
+  assert.equal(enter(viewer), null)
+  o.timer = 0
+  assert.equal(enter({ ...viewer, z: 4.2 }), null)
+  assert.equal(enter({ ...viewer, z: 1.5 }), null)
+  assert.equal(enter({ ...viewer, z: 0.6 })?.z, HALL.near)
+  assert.equal(enter(viewer)?.z, HALL.near)
+  assert.equal(enter(away)?.z, HALL.far)
+}
+
+// A placed actor still has to die, settle and pass out of sight before reuse.
+{
+  const o = makeZombie(7)
+  const enter = (v: Viewer) => spawnPoint(o, v, () => 0.5)
+  place(o, 0, -4, 0, 'shamble')
+  assert.equal(enter(away), null)
+  strike(o, 'head', 0, -1)
+  o.timer = ZOMBIE.corpse
+  assert.equal(enter(away), null)
+  o.timer += 1 / 60
+  assert.equal(enter(viewer), null)
+  assert.equal(enter(away)?.z, HALL.far)
+}
 
 // Hits: through the head, a near miss, behind the gun, along the axis, and an arm in front.
 const head: Capsule = { a: [0, 1.6, -4], b: [0, 1.75, -4], radius: 0.12, part: 'head' }

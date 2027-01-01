@@ -89,9 +89,14 @@ export function sighting(o: { x: number; z: number }, v: Viewer) {
   return { distance, facing: distance < 1e-4 ? 1 : (dx * v.fx + dz * v.fz) / distance }
 }
 
-/** An end of the hall that is behind the player and not on top of them. Null
- * while there is none: a body must never appear in the beam. */
-export function spawnPoint(v: Viewer, random: () => number): { x: number; z: number } | null {
+/** Wait for an unseen end of the hall, far enough behind the player. */
+export function spawnPoint(o: Zombie, v: Viewer, random: () => number): { x: number; z: number } | null {
+  // Only a recycled body has an old position to hide. A waiting actor's
+  // placeholder (0, 0) coincides with the player's starting position.
+  if (o.mode === 'waiting') {
+    if (o.timer < 0) return null
+  } else if (o.mode !== 'dead' || o.timer <= ZOMBIE.corpse || sighting(o, v).facing > 0.1) return null
+
   const spots = [HALL.near, HALL.far].map(z => ({ x: (random() * 2 - 1) * HALL.x * 0.7, z }))
     .filter(spot => { const s = sighting(spot, v); return s.facing < -0.2 && s.distance >= ZOMBIE.spawnRange })
   return spots.sort((a, b) => sighting(b, v).distance - sighting(a, v).distance)[0] ?? null

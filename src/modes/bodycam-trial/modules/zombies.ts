@@ -385,14 +385,14 @@ export function registerBodycamModule(api: ZombieHost): void {
       for (const actor of actors) {
         const { mind } = actor
         if (mind.mode === 'waiting') mind.timer += dt
-        const ready = mind.mode === 'waiting' ? mind.timer >= 0 : mind.mode === 'dead' && mind.timer > ZOMBIE.corpse
-        // Bodies are only cleared, and new ones only arrive, out of sight.
-        const view = sighting(mind, from)
-        const seen = view.facing > 0.1 && (!field || field.clear(from, mind))
-        const distant = field && actor.entry.alive && view.distance > 42
-        const spot = (ready || distant) && !seen
-          ? field ? reinforce(from, minds, random) : spawnPoint(from, random)
-          : null
+        let spot
+        if (field) {
+          const ready = mind.mode === 'waiting' ? mind.timer >= 0 : mind.mode === 'dead' && mind.timer > ZOMBIE.corpse
+          const view = sighting(mind, from)
+          const seen = view.facing > 0.1 && field.clear(from, mind)
+          const distant = actor.entry.alive && view.distance > 42
+          if ((ready || distant) && !seen) spot = reinforce(from, minds, random)
+        } else spot = spawnPoint(mind, from, random)
         if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
         actor.update(dt, from, minds)
       }
