@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { DOWN, FLOOR, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from '../down.ts'
+import type { RiseContact } from '../riseFoley.ts'
+import { DOWN, FLOOR, RISE, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from '../down.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 const radio = (text: string) => window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text } }))
@@ -50,6 +51,17 @@ export function registerBodycamModule(api: BodycamAPI): void {
     weapon.reloadRemaining = 0
   }
 
+  // Keep the contacts on the tiles at the rescue spot, even if the
+  // player turns while getting up. The support hand braces on the left.
+  let riseYaw = 0
+  function plant(sound: RiseContact['sound'], side: number) {
+    const at = player.position.clone()
+    at.x += side * Math.cos(riseYaw)
+    at.z -= side * Math.sin(riseYaw)
+    at.y += 0.02
+    window.dispatchEvent(new CustomEvent<RiseContact>('bodycam:rise', { detail: { at, sound } }))
+  }
+
   function stand() {
     Object.assign(wearer, makeWearer())
     player.down = false
@@ -71,9 +83,12 @@ export function registerBodycamModule(api: BodycamAPI): void {
         if (passed(DOWN.move)) rescue()
         // Anything the player did with the mouse in the dark is where they wake up looking.
         if (passed(DOWN.wake)) {
-          lie(player.position.x, player.position.z, player.yaw)
+          riseYaw = player.yaw
+          lie(player.position.x, player.position.z, riseYaw)
           radio('On your feet. Move!')
         }
+        if (passed(RISE.palm)) plant('palmBrace', -0.32)
+        if (passed(RISE.boot)) plant('bootPlant', 0.18)
         if (to >= DOWN.up) stand()
       }
 
