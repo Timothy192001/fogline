@@ -11,6 +11,7 @@ import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
+import { makeFallPlayback } from '../fallPlayback.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -63,6 +64,7 @@ class Actor {
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
+  private readonly fall: ReturnType<typeof makeFallPlayback>
   private readonly charge: Charge
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
@@ -80,6 +82,12 @@ class Actor {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
+    const { ragdoll } = this
+    const points = ragdoll['p']
+    this.fall = makeFallPlayback(ragdoll, points, () => settle(points, ragdoll['o'], SOLIDS), sample => {
+      ragdoll['p'] = sample
+      try { ragdoll['apply']() } finally { ragdoll['p'] = points }
+    })
     this.charge = new Charge(mind.pace)
     character.root.visible = false
     const { detail } = character
@@ -103,6 +111,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
+    this.fall.reset()
     this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
@@ -234,22 +243,13 @@ class Actor {
       window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
     }
     if (mind.mode === 'dead') {
-      this.fall(dt)
+      this.fall.update(dt)
       return
     }
     this.stand()
     this.animate(dt)
     this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
     this.ragdoll.track(dt)
-  }
-
-  /** One ragdoll step at a time, so a slow frame cannot carry it through a wall. */
-  private fall(dt: number) {
-    const { ragdoll } = this
-    for (let left = dt; left > 0 && ragdoll.running; left -= 1 / 60) {
-      ragdoll.update(Math.min(left, 1 / 60))
-      settle(ragdoll['p'], ragdoll['o'], SOLIDS)
-    }
   }
 
   dispose() {
