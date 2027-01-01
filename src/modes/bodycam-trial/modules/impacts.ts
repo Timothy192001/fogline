@@ -7,9 +7,9 @@ import {
 } from '../impacts.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
 import { rayCapsule } from '../zombieBrain.ts'
+import { TRUNK } from '../zombieHit.ts'
 
 /** A head or trunk stops the round. It goes on through an arm or a leg. */
-const TRUNK = [['neck_01', 'Head', 0.13], ['pelvis', 'spine_03', 0.165]] as const
 const RANGE = 30
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3()
