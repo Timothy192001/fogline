@@ -62,7 +62,7 @@ function initialMaps(anisotropy: number): AsylumMaps {
   }
 }
 
-function build(maps: AsylumMaps) {
+function build(maps: AsylumMaps, high: boolean) {
   const side = 256
   const noise = new THREE.DataTexture(decayNoise(side), side, side)
   noise.wrapS = noise.wrapT = THREE.RepeatWrapping
@@ -73,7 +73,7 @@ function build(maps: AsylumMaps) {
 
   const root = new THREE.Group()
   root.name = 'Asylum corridor'
-  const materials = asylumMaterials(maps, noise)
+  const materials = asylumMaterials(maps, noise, high)
   for (const [surface, sheet] of buildAsylum()) {
     const geometry = new THREE.BufferGeometry()
     for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) {
@@ -134,7 +134,7 @@ export function registerBodycamModule(api: AsylumHost): void {
   const loader = new THREE.TextureLoader()
 
   async function load() {
-    const next = build(initialMaps(anisotropy))
+    const next = build(initialMaps(anisotropy), settings.quality === 'high')
     asylum = next
     // Do not gate the corridor or the other scans on a slow download.
     for (const slot of Object.keys(files) as Slot[]) {

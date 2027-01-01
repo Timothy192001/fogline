@@ -164,7 +164,7 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
   beam.map = beamTexture()
   beam.castShadow = true
   beam.shadow.mapSize.setScalar(budget.shadow)
-  beam.shadow.camera.near = 0.12
+  beam.shadow.camera.near = FLASHLIGHT.shadowNear
   beam.shadow.bias = -0.00008
   beam.shadow.normalBias = 0.008
   const { haze, dust, uniforms } = makeAir(beam, budget)

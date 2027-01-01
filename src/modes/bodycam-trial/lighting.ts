@@ -4,6 +4,8 @@ import { FOOTPRINT } from './asylum.ts'
 // scattering volume so distant bars still catch the hot centre of the beam.
 export const FLASHLIGHT = {
   angle: 0.41,
+  shadowNear: 0.12,
+  sourceRadius: 0.01, // metres
   range: 19,
   intensity: 148,
   muzzleIntensity: 70,
