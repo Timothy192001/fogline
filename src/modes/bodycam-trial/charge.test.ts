@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { CHARGE, chargePose, chargeWeight, type Arm, type Way } from './charge.ts'
+import { advance, makeZombie, place, strike } from './zombieBrain.ts'
+import { CHARGE, ChargeLean, chargePose, chargeWeight, type Arm, type Way } from './charge.ts'
 
 const seeds = [84.7, 95, 101.3, 118.2]
 const frames = (each: (time: number, stride: number, lead: 1 | -1, seed: number) => void) => {
@@ -62,4 +63,45 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   assert.equal(w, 0)
 }
 assert.equal(chargeWeight(0.5, true, 0), 0.5)
+// A runner facing away must turn before throwing its weight forward.
+// Drive the lean with the same speed ramp and braking as a real hit.
+for (const dt of [1 / 144, 1 / 60, 1 / 30, 0.075]) {
+  const walker = makeZombie(10), lean = new ChargeLean()
+  const viewer = { x: 0, z: 0, fx: 0, fz: -1 }
+  place(walker, 0, -6, Math.PI, 'shamble')
+  walker.mode = 'sprint'
+  walker.timer = 4
+  const step = () => {
+    advance(walker, viewer, [], dt)
+    const last = lean.pitch
+    lean.update(walker.mode === 'sprint', walker.speed, dt)
+    assert.ok(Math.abs(lean.pitch - last) < 3 * dt)
+    assert.ok(Math.abs(lean.neck) < 0.08)
+  }
+  let peak = 0, lag = 0
+  for (let t = 0; t < 1.3; t += dt) {
+    step()
+    if (t < 0.3) assert.equal(lean.pitch, 0)
+    peak = Math.max(peak, lean.pitch)
+    lag = Math.min(lag, lean.neck)
+  }
+  assert.ok(peak > 0.22 && peak < 0.245 && lag < -0.02)
+  assert.equal(lean.pitch, 0.22)
+  strike(walker, 'torso', 0, -1)
+  step()
+  assert.ok(lean.pitch > 0 && lean.pitch < 0.22 && lean.neck > 0)
+  for (let t = dt; t < 0.25; t += dt) step()
+  assert.ok(Math.abs(lean.pitch) < 0.02)
+}
+
+// Splitting a frame leaves the same pitch and neck lag. A reused body
+// must not carry either into its new walk, even mid-charge.
+const whole = new ChargeLean(), split = new ChargeLean()
+whole.update(true, 3, 0.075)
+for (let i = 0; i < 9; i++) split.update(true, 3, 1 / 120)
+split.update(false, 0, 0)
+assert.ok(Math.abs(whole.pitch - split.pitch) < 1e-9)
+assert.ok(Math.abs(whole.neck - split.neck) < 1e-9)
+split.reset()
+assert.ok(split.pitch === 0 && split.neck === 0)
 console.log('Bodycam zombie charge tests passed')

@@ -2,6 +2,7 @@ import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
+import { ChargeLean } from '../charge.ts'
 import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
@@ -64,6 +65,7 @@ class Actor {
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
   private readonly charge: Charge
+  private readonly lean = new ChargeLean()
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
   private spun = 0
@@ -103,6 +105,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
+    this.lean.reset()
     this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
@@ -175,7 +178,10 @@ class Actor {
     // Each one carries itself crooked, and sways over the bad leg.
     body.twist('spine_02', axis, this.crook + (mind.mode === 'shamble' ? 0.09 * Math.sin(mind.limp) : 0))
     body.twist('neck_01', axis, this.twitch - this.crook)
-    if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
+    this.lean.update(mind.mode === 'sprint', mind.speed, dt)
+    side.set(axis.z, 0, -axis.x)
+    body.twist('spine_01', side, this.lean.pitch)
+    body.twist('neck_01', side, this.lean.neck)
     this.stumble.update(body, mind, this.state.zombies, this.state.player.position.y, dt)
 
     // Turn the face first. The neck inherits the shoulders' share of the yaw.
