@@ -130,6 +130,42 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   for (const k of ['out', 'up', 'weight'] as const) assert.ok(Math.abs(from[k] - to[k]) < 1e-9)
 }
 
+// Only the striking hand closes, from contact through the downward drag.
+// Let go before the arms swap, even when a frame spans the release.
+for (const dt of [1 / 144, 1 / 30, 0.075]) {
+  const o = makeZombie(11)
+  place(o, 0, -ZOMBIE.hold, 0, 'shamble')
+  for (const arm of [-1, 1]) {
+    for (let t = 0; t < 1.5; t += dt) {
+      if (advance(o, viewer, [], dt)) break
+      assert.equal(o.caught, 0)
+    }
+    assert.equal(o.caught, arm)
+    for (let t = 0; t < 0.6 && o.swipe < 0.8; t += dt) {
+      advance(o, viewer, [], dt)
+      if (o.swipe <= 0.68) assert.equal(o.caught, arm)
+    }
+    assert.equal(o.caught, 0)
+  }
+
+  const away = { ...viewer, z: 0.6 }
+  o.swipe = ZOMBIE.lands - 0.001
+  assert.equal(advance(o, away, [], dt), false)
+  advance(o, viewer, [], dt)
+  assert.equal(o.caught, 0) // back in range after a miss
+  for (const end of ['retreat', 'torso', 'head', 'reuse'] as const) {
+    place(o, 0, -ZOMBIE.hold, 0, 'shamble')
+    advance(o, viewer, [], dt)
+    o.swipe = ZOMBIE.lands - 0.001
+    assert.ok(advance(o, viewer, [], dt))
+    assert.equal(o.caught, o.arm)
+    if (end === 'retreat') advance(o, away, [], dt)
+    else if (end === 'reuse') place(o, 0, -5, 0, 'lurk')
+    else strike(o, end, 0, -1)
+    assert.equal(o.caught, 0)
+  }
+}
+
 // Two bodies do not share a space.
 const pair = [makeZombie(1), makeZombie(2)]
 pair.forEach((o, i) => place(o, i * 0.3 - 0.15, -5, 0, 'shamble'))
