@@ -22,7 +22,7 @@ export const BODYCAM_POSTFX = {
     neutral: 0.14,
     limit: 3.5,
     strength: 0.085,
-    // Gaussian sigma as a fraction of picture height.
+    // Gaussian sigma as a fraction of the shorter side of the picture.
     radius: 0.028,
   },
   smear: {
@@ -57,6 +57,20 @@ export function bloomHeight(height: number, radius = BODYCAM_POSTFX.bloom.radius
   const maxHeight = Math.ceil(height / 4)
   const desired = radius > 0 ? Math.round(2.2 / radius) : maxHeight
   return Math.max(1, Math.min(maxHeight, desired))
+}
+
+/** Keep the same halo in physical pixels when the phone turns. Scale the
+ * working targets with the taps so paired reads still sample adjacent texels. */
+export function bloomLayout(width: number, height: number, radius = BODYCAM_POSTFX.bloom.radius) {
+  const short = Math.min(width, height)
+  const samples = bloomHeight(short, radius)
+  const step = Math.max(0, radius) / 2.2 * short
+  return {
+    width: Math.min(Math.ceil(width / 4), Math.round(samples * width / short)),
+    height: Math.min(Math.ceil(height / 4), Math.round(samples * height / short)),
+    stepX: step / width,
+    stepY: step / height,
+  }
 }
 
 /** How far the last frame's camera movement carries over one exposure. A long

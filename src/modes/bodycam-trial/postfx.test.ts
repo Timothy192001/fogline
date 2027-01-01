@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, shutterScale, smearPixels, smearTaps, vignette,
+  aberrationPixels, bloomHeight, bloomLayout, BODYCAM_POSTFX, lensRadius, shutterScale, smearPixels, smearTaps, vignette,
 } from './postfx.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`)
@@ -45,6 +45,23 @@ assert.equal(bloomHeight(560), bloomHeight(2160))
 assert.ok(Math.abs(2.2 / bloomHeight(560) - config.bloom.radius) < 0.001)
 assert.equal(bloomHeight(560, 0), 140)
 assert.ok(bloomHeight(560, config.bloom.radius * 2) < bloomHeight(560))
+
+// Rotating the phone swaps the two blur axes. A lamp keeps the same
+// spread in pixels, and neither pass outgrows the extracted light texture.
+for (const [w, h] of [[844, 390], [1920, 1080], [641, 361], [640, 301], [117, 117], [3, 1]]) {
+  for (const radius of [0, config.bloom.radius, 0.05]) {
+    const wide = bloomLayout(w, h, radius)
+    const tall = bloomLayout(h, w, radius)
+    assert.equal(wide.width, tall.height)
+    assert.equal(wide.height, tall.width)
+    assert.ok(wide.width >= 1 && wide.width <= Math.ceil(w / 4))
+    assert.ok(wide.height >= 1 && wide.height <= Math.ceil(h / 4))
+    near(wide.stepX, tall.stepY)
+    near(wide.stepY, tall.stepX)
+    near(wide.stepX * w * 2.2, radius * h)
+    near(tall.stepX * h * 2.2, radius * h)
+  }
+}
 
 // The same pan leaves the same streak at any frame rate.
 const pan = (rate: number, fps: number) => smearPixels(rate / fps, 0, 1 / fps, 560, 83)

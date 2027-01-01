@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
+import { BODYCAM_POSTFX, bloomLayout, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
 const vertexShader = /* glsl */ `
@@ -264,19 +264,15 @@ export class BodycamPostFX {
     e.limit.value = b.limit
     this.pass(this.extract, this.lights)
 
-    // Scale the working image to the kernel, keeping the halo proportional
-    // to the view across DPR and window changes.
-    const step = Math.max(0, b.radius) / 2.2
-    const h = bloomHeight(height)
-    const w = Math.max(1, Math.round(h * width / height))
-    this.scratch.setSize(w, h)
-    this.glow.setSize(w, h)
+    const layout = bloomLayout(width, height, b.radius)
+    this.scratch.setSize(layout.width, layout.height)
+    this.glow.setSize(layout.width, layout.height)
     const u = this.blur.uniforms
     u.tLight.value = this.lights.texture
-    u.axis.value.set(step * height / width, 0)
+    u.axis.value.set(layout.stepX, 0)
     this.pass(this.blur, this.scratch)
     u.tLight.value = this.scratch.texture
-    u.axis.value.set(0, step)
+    u.axis.value.set(0, layout.stepY)
     this.pass(this.blur, this.glow)
   }
 
