@@ -143,7 +143,7 @@ export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number):
 
 /** Offsets relative to the host's chest anchor, angles absolute (YXZ).
  * Keep simulation input free of feedback from the spring, steps and recoil. */
-export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boolean) {
+export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boolean, turnRollAxis: 'chest' | 'lens' = 'lens') {
   const bob = walkBob(stride, m.speed)
   const amount = reducedMotion ? 0.16 : 1
   // Feed through some input directly and bound the separation on flicks.
@@ -174,6 +174,11 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
     shakePitch += 0.034 * shock * Math.sin(97 * age)
     shakeRoll += 0.05 * shock * Math.sin(71 * age)
   }
+  // Project the chest's forward axis onto the lens axis. Looking down,
+  // a yaw turn already spins the picture. Only the lean along the lens
+  // adds roll. Use the sprung torso pitch so a flick cannot cut it off.
+  const projection = turnRollAxis === 'chest' ? Math.cos(m.pitch.target + m.pitch.offset) : 1
+  const turnRoll = C.maxBank * bank * projection
   const side = amount * (bob.side - 0.052 * bank)
   const forward = amount * (bob.forward - 0.027 * kick)
   const cos = Math.cos(yaw), sin = Math.sin(yaw)
@@ -183,7 +188,7 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
     z: -side * sin - forward * cos + amount * C.shove * shoveZ,
     yaw: yaw + amount * (bob.yaw + 0.15 * wrench) + shakeYaw,
     pitch: Math.max(-1.54, Math.min(1.54, pitch + amount * (bob.pitch + C.kick * kick + 0.08 * duck) + shakePitch)),
-    roll: amount * (bob.roll + C.maxBank * bank + 0.17 * wrench) + shakeRoll,
+    roll: amount * (bob.roll + turnRoll + 0.17 * wrench) + shakeRoll,
   }
 }
 

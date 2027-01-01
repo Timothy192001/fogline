@@ -168,3 +168,47 @@ for (const aspect of [0.45, 1, 4 / 3]) {
   close(screenX(1) / (ray(1, 83) / 0.76), 1, 0.01)
   assert.ok(screenX(59) < 1 && screenX(61) > 1)
 }
+
+// A torso lean rolls a level lens, but hardly twists one pointed at the
+// tiles. The mount still travels sideways and the centre ray stays put.
+{
+  const sweep = (pitch: number, rate: number, hz: number) => {
+    let m = startCamera({ ...idle, pitch })
+    for (let i = 1; i <= hz; i++) {
+      const yaw = rate * i / hz
+      m = advanceCamera(m, { ...idle, pitch, yaw: Math.atan2(Math.sin(yaw), Math.cos(yaw)) }, 1 / hz)
+    }
+    return m
+  }
+  for (const rate of [-4, 4]) {
+    const level = cameraPose(sweep(0, rate, 60), 0, false, 'chest')
+    assert.ok(level.roll * Math.sign(rate) > 0.15)
+    for (const hz of [15, 30, 60, 144]) {
+      for (const pitch of [-1.48, -Math.PI / 3, Math.PI / 3, 1.48]) {
+        const m = sweep(pitch, rate, hz)
+        const tilted = cameraPose(m, 0, false, 'chest')
+        // Shared camera users keep their existing lens-axis bank by default.
+        close(cameraPose(m, 0, false).roll, level.roll)
+        close(tilted.roll, level.roll * Math.cos(pitch))
+        close(cameraPose(m, 0, true, 'chest').roll, tilted.roll * 0.16)
+        close(tilted.pitch, pitch)
+        close(tilted.yaw, level.yaw)
+        close(tilted.x, level.x)
+        close(tilted.z, level.z)
+      }
+    }
+  }
+
+  // On a sudden tilt the lean follows the delayed torso. Only turn roll
+  // changes. A footfall and a gunshot still shake the same mount.
+  const pan = sweep(0, 4, 60)
+  const tilt = advanceCamera(pan, { ...idle, yaw: 4 + 4 / 60, pitch: -1.48 }, 1 / 60)
+  const before = cameraPose(pan, 0, false, 'chest')
+  assert.ok(cameraPose(tilt, 0, false, 'chest').roll > 0.95 * before.roll)
+  const stepAndFire = (pitch: number) => {
+    const m = advanceCamera(fireCamera(sweep(pitch, 4, 60), 1), { ...idle, yaw: 4, pitch }, C.attack)
+    const walking = { ...m, speed: C.walkSpeed }
+    return cameraPose(walking, 0.45, false, 'chest').roll - cameraPose({ ...m, shots: [] }, 0, false, 'chest').roll
+  }
+  close(stepAndFire(-1.48), stepAndFire(0))
+}

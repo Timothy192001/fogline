@@ -47,6 +47,7 @@ export interface BodycamContext extends BodycamCtx {
   camera: THREE.PerspectiveCamera
   state: BodycamState
   reducedMotion: boolean
+  turnRollAxis?: 'chest' | 'lens'
 }
 
 /**
