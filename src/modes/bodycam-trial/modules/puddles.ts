@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { SlipEvent } from '../slipRig.ts'
 import { Pacer, Rings, clipAtFloor, mirrorPose, mirrorScale } from '../puddles.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -51,6 +52,12 @@ export function registerBodycamModule(api: PuddleHost): void {
   let floor: Floor | undefined
   let wait = 0
 
+  // A heel ploughing through the water, not one set down in it.
+  function slipped(event: Event) {
+    const { x, z } = (event as SlipEvent).detail
+    rings.add(x, z, 0.6)
+  }
+
   function step(pacer: Pacer, x: number, z: number, heading: number, strength: number) {
     if (!pacer.move(x, z)) return
     const side = 0.1 * pacer.foot
@@ -72,6 +79,7 @@ export function registerBodycamModule(api: PuddleHost): void {
     uniforms.rings.value = rings.data
   }
 
+  window.addEventListener('bodycam:slip', slipped)
   api.register({
     order: 95, // once the lights, bodies and camera are where they will be drawn
     onUpdate(dt, { player, zombies }) {
@@ -124,6 +132,7 @@ export function registerBodycamModule(api: PuddleHost): void {
       }
     },
     dispose() {
+      window.removeEventListener('bodycam:slip', slipped)
       if (floor) {
         floor.uniforms.mirrorLevel.value = 0
         floor.uniforms.mirror.value = null

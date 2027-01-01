@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Body } from '../../engine/body.ts'
-import { makeStumble, stumble, stumblePose, type Lying, type Walker } from './stumble.ts'
+import { STUMBLE, makeStumble, stumble, stumblePose, type Lying, type Walker } from './stumble.ts'
 
 interface Contact { root: THREE.Object3D; alive: boolean }
 
@@ -46,6 +46,10 @@ export class StumbleRig {
   private readonly mind = makeStumble()
   private readonly kept = new THREE.Vector3()
   private readonly left = new THREE.Vector3(Infinity)
+
+  get tripping() {
+    return this.mind.age < STUMBLE.recover
+  }
 
   /** Call once the clip has posed the body for this frame. */
   update(body: Body, walker: Walker, contacts: readonly Contact[], floor: number, dt: number) {

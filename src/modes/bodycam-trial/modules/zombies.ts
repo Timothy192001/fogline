@@ -1,6 +1,9 @@
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
+import { SlipRig } from '../slipRig.ts'
+import { waterAt } from '../wetFloor.ts'
+import { decayNoise } from '../asylum.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
@@ -71,12 +74,14 @@ class Actor {
   private grab = 0
   private twitch = 0
   private readonly stumble = new StumbleRig()
+  private readonly slip: SlipRig
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
 
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
-    private readonly lens: THREE.Vector3) {
+    private readonly lens: THREE.Vector3, water: (x: number, z: number) => number) {
+    this.slip = new SlipRig(water)
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
@@ -239,7 +244,10 @@ class Actor {
     }
     this.stand()
     this.animate(dt)
-    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
+    const distance = Math.hypot(viewer.x - mind.x, viewer.z - mind.z), running = mind.mode === 'sprint'
+    this.charge.pose(this.body, running, mind.heading, distance, dt)
+    const busy = mind.mode === 'claw' || mind.mode === 'stagger' || this.stumble.tripping
+    this.slip.update(this.body, mind, running, busy, distance, this.state.player.position.y, dt)
     this.ragdoll.track(dt)
   }
 
@@ -279,6 +287,11 @@ export function registerBodycamModule(api: ZombieHost): void {
   bounce.name = 'Bounce off a close body'
   let gone = false, clock = 0
 
+  // Only the asylum has puddles, and it arrives late. Same noise as its floor.
+  const noise = decayNoise(256)
+  const water = (x: number, z: number) =>
+    scene.children.some(o => o.name === 'Asylum corridor') ? waterAt(noise, 256, x, z) : 0
+
   function viewer(): Viewer {
     camera.getWorldDirection(v)
     const flat = Math.hypot(v.x, v.z) || 1
@@ -302,7 +315,7 @@ export function registerBodycamModule(api: ZombieHost): void {
     if (low) await character.detail.loaded
     if (gone) return
     if (low) setDetail(character, 'low')
-    const actor = new Actor(character, makeZombie(101 + 37 * index), state, lens)
+    const actor = new Actor(character, makeZombie(101 + 37 * index), state, lens, water)
     actors.push(actor)
     state.zombies.push(actor.entry)
     scene.add(character.root)
