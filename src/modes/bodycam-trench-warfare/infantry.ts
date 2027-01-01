@@ -148,6 +148,8 @@ export class Engagement {
 
   command(order: Order, p: Point) {
     if (this.down || this.front?.phase === 'down') return
+    // The day's script has the line standing to: nobody goes before the whistle.
+    if (order === 'advance' && this.front?.held) return
     this.order = order
     if (this.front) this.front.ordered = true
     this.say(order === 'hold' ? 'Hold the step!' : 'Over the top!', p, true)
@@ -231,7 +233,7 @@ export class Engagement {
     }
     if (!friendly(m) && !this.down && (this.lift > 0.78 || this.front?.exposed)) consider('player', player, -1.4)
     for (const other of this.men) {
-      if (!alive(other) || friendly(other) === friendly(m)) continue
+      if (!alive(other) || friendly(other) === friendly(m) || this.front?.quiet(other)) continue
       consider(other, chest(other), other.stage === 'rush' ? -1.25 : 0)
     }
     if (old !== m.target) m.sight = 0
@@ -311,6 +313,8 @@ export class Engagement {
         }
         continue
       }
+      // Their guards keep their heads down until our whistle (assault.ts).
+      if (front?.quiet(m)) continue
       m.kick = Math.max(0, m.kick - dt)
       m.flinch = Math.max(0, m.flinch - dt)
       m.cooldown -= dt
