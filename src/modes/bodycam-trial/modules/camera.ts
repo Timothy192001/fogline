@@ -109,10 +109,13 @@ export function registerBodycamModule(api: CameraHost): void {
   // Sent by whatever lands a blow on the wearer. (x, z) is where it stands,
   // `across` the way its hand travels: 1 to its own left, -1 to its right.
   function struck(event: Event) {
-    const { x, z, across } = (event as CustomEvent<{ x: number; z: number; across: number }>).detail
+    const { x, z, across, heading } = (event as CustomEvent<{
+      x: number; z: number; across: number; heading?: number
+    }>).detail
     const { position } = api.state.player
     const dx = position.x - x, dz = position.z - z, away = Math.hypot(dx, dz) || 1
-    motion = strikeCamera(motion, dx / away, dz / away, across)
+    const swipeAngle = heading === undefined ? undefined : heading - camera.rotation.y
+    motion = strikeCamera(motion, dx / away, dz / away, across, swipeAngle)
   }
 
   function setFov() {

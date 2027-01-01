@@ -231,7 +231,8 @@ class Actor {
     const { mind } = this
     if (mind.mode === 'waiting') return
     if (advance(mind, viewer, others, dt)) {
-      window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
+      const detail = { x: mind.x, z: mind.z, across: mind.arm, heading: mind.heading }
+      window.dispatchEvent(new CustomEvent('bodycam:struck', { detail }))
     }
     if (mind.mode === 'dead') {
       this.fall(dt)
