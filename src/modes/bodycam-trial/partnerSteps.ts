@@ -1,4 +1,5 @@
 import type { Vector3 } from 'three'
+import { strideFor } from '../../engine/gait.ts'
 
 export interface PartnerStep { at: Vector3; speed: number }
 
@@ -21,4 +22,19 @@ export function makePartnerSteps() {
     }
     return false
   }
+}
+
+export const PARTNER_BOOTS = ['partnerWalk', 'partnerJog'] as const
+
+/** Leave each sound on the tile where the ankle landed, even as the
+ * partner passes the camera. Use the same gait switch as the animation. */
+export function listenForPartnerSteps(signal: AbortSignal,
+  playAt: (at: Vector3, sound: string, mix: { volume: number; echo: number }) => void) {
+  window.addEventListener('bodycam:partner-step', event => {
+    const { at, speed } = (event as CustomEvent<PartnerStep>).detail
+    const stride = strideFor(speed)
+    if (!stride) return
+    const pace = Math.min(1, speed / 4.15)
+    playAt(at, stride.clip === 'Walk_Loop' ? 'partnerWalk' : 'partnerJog', { volume: 0.32 + 0.43 * pace, echo: 0.55 })
+  }, { signal })
 }

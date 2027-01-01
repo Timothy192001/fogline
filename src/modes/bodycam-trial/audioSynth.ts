@@ -2,6 +2,7 @@
 // three, no Web Audio. modules/audio.ts turns these into buffers and a graph.
 // Seconds, metres, Hz. Every maker takes a seed so variants are repeatable.
 import { groupLevel, type MixVolumes } from '../../engine/mix.ts'
+import type { PARTNER_BOOTS } from './partnerSteps.ts'
 import { seeded } from './foley.ts'
 
 export type Random = () => number
@@ -161,6 +162,26 @@ export function heavyBoot(sr: number, seed: number): Float32Array {
     })
   }
   return normalize(d, 0.85)
+}
+
+/** The partner's lighter rubber sole rolls onto the tile. A catch-up jog
+ * lands flatter and shakes a loose buckle just after the weight settles.
+ * Bake the whole contact into one voice so all of it stays at the ankle. */
+export function partnerBoot(sr: number, seed: number, sound: typeof PARTNER_BOOTS[number]): Float32Array {
+  const random = seeded(seed), d = seconds(sr, 0.21)
+  const jog = sound === 'partnerJog'
+  const sole = jog ? 0.021 + 0.01 * random() : 0.061 + 0.015 * random()
+  thump(d, sr, 0, 205 + 35 * random(), 107 + 18 * random(), 0.018, 0.76)
+  burst(d, sr, random, { at: 0, length: 0.04, decay: 0.007, low: 850, high: 4600, gain: 0.95 })
+  burst(d, sr, random, { at: 0, length: 0.1, decay: 0.021, low: 170, high: 850, gain: 1.6 })
+  thump(d, sr, sole, 165, 96, 0.016, jog ? 0.59 : 0.4)
+  burst(d, sr, random, { at: sole, length: 0.12, decay: 0.022, low: 650, high: 3200, gain: 0.95, attack: 0.003 })
+  if (jog) {
+    const tick = 0.084 + 0.018 * random()
+    ring(d, sr, tick, [[1870, 0.009, 0.09], [3380, 0.006, 0.065]], random)
+    burst(d, sr, random, { at: tick, length: 0.06, decay: 0.01, low: 450, high: 2100, gain: 0.42 })
+  }
+  return normalize(d, 0.8)
 }
 
 /** Clips, a buckle and the radio clatter against each other on the vest. */

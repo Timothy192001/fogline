@@ -8,6 +8,7 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import { PARTNER_BOOTS, listenForPartnerSteps } from '../partnerSteps.ts'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
@@ -17,7 +18,7 @@ import {
 import { modulePaths } from '../lifecycle.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
-  gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
+  gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, partnerBoot, pistolReport, radioSchedule, reloadSound, roomTone,
   seeded, shellCasing, squelch, synthVoice, voiceParams, zombieFoot, type Levels, type VoiceKind,
 } from '../audioSynth.ts'
 
@@ -167,6 +168,7 @@ export function registerBodycamModule(api: AudioHost): void {
     if (full) {
       for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, seed => riseSound(SR, seed, sound))
       define('boot', 8, seed => heavyBoot(SR, seed))
+      for (const sound of PARTNER_BOOTS) define(sound, 4, seed => partnerBoot(SR, seed, sound))
       define('cloth', 5, seed => rustle(SR, seed))
       for (const kind of ['release', 'clatter', 'seat', 'slide', 'reach'] as ReloadCue[]) define(kind, 2, seed => reloadSound(SR, kind, seed))
       define('shell', 3, seed => shellCasing(SR, seed))
@@ -585,7 +587,10 @@ export function registerBodycamModule(api: AudioHost): void {
     order: 31, // after the camera, the zombies and the foley module
     onInit() {
       const { signal } = off
-      if (full) listenForRise(signal, playAt)
+      if (full) {
+        listenForRise(signal, playAt)
+        listenForPartnerSteps(signal, playAt)
+      }
       prepare()
       warm()
       for (const type of ['pointerdown', 'mousedown', 'touchend', 'keydown']) {
