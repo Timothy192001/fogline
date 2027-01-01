@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { CHARGE, chargePose, chargeWeight, type Arm, type Way } from './charge.ts'
+import { CHARGE, chargeHands, chargePose, chargeWeight, type Arm, type Way } from './charge.ts'
 
 const seeds = [84.7, 95, 101.3, 118.2]
 const frames = (each: (time: number, stride: number, lead: 1 | -1, seed: number) => void) => {
@@ -32,6 +32,25 @@ frames((time, stride, lead, seed) => {
 for (const lead of [1, -1] as const) {
   const reach = Array.from({ length: 60 }, (_, i) => hand(chargePose(i / 60, i / 60, 8, lead, 95)[lead > 0 ? 'left' : 'right'])[2])
   assert.ok(Math.max(...reach) > 0.4 && Math.min(...reach) < -0.25)
+}
+
+// The loose hand joins once as it comes forward. Either side can lead.
+for (const lead of [1, -1] as const) {
+  const first = lead > 0 ? 1 : 0
+  let joined = false
+  for (let distance = 6; distance > 0; distance -= 0.05) {
+    const hands = chargeHands('sprint', distance, lead)
+    assert.equal(hands[first], 'claw')
+    if (distance >= CHARGE.far) assert.equal(hands[1 - first], 'relaxed')
+    if (joined || distance <= (CHARGE.near + CHARGE.far) / 2) assert.equal(hands[1 - first], 'claw')
+    joined = hands[1 - first] === 'claw'
+  }
+  // The fading run must never take the fingers back from the first swipe
+  // or a hit that interrupts it.
+  assert.deepEqual(chargeHands('claw', 0.9, lead), ['grab', 'grab'])
+  for (const mode of ['shamble', 'freeze', 'lurk', 'stagger'] as const) {
+    assert.deepEqual(chargeHands(mode, 0.9, lead), ['relaxed', 'relaxed'])
+  }
 }
 
 // It drops over the leg opposite the reaching arm, once a stride, not evenly.

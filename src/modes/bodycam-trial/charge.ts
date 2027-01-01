@@ -1,3 +1,5 @@
+import type { Mode } from './zombieBrain.ts'
+
 // How a zombie carries itself in a charge. The legs belong to the sprint clip.
 // Everything above the hips is thrown at the player. No three import, so node
 // can test it.
@@ -32,6 +34,18 @@ function smooth(t: number) {
   return x * x * (3 - 2 * x)
 }
 
+const secondReach = (distance: number) => smooth((CHARGE.far - distance) / (CHARGE.far - CHARGE.near))
+
+/** Finger targets in left, right order. Start opening the trailing hand a
+ * quarter of the way into its reach so it has time to uncurl before contact.
+ * A swipe takes both hands immediately, even while the sprint clip fades. */
+export function chargeHands(mode: Mode, distance: number, lead: 1 | -1) {
+  if (mode === 'claw') return ['grab', 'grab'] as const
+  if (mode !== 'sprint') return ['relaxed', 'relaxed'] as const
+  if (secondReach(distance) >= 0.25) return ['claw', 'claw'] as const
+  return lead > 0 ? ['relaxed', 'claw'] as const : ['claw', 'relaxed'] as const
+}
+
 /** Never settles into a beat. Stays within -1 to 1. */
 const jitter = (t: number, seed: number) =>
   0.55 * Math.sin(11.3 * t + seed) + 0.3 * Math.sin(17.9 * t + 2.3 * seed) + 0.15 * Math.sin(29.1 * t + 4.1 * seed)
@@ -64,7 +78,7 @@ function sling(t: number, seed: number, stride: number): Arm {
 /** `stride` runs 0 to 1 over a left and a right step, and `lead` is the arm
  * that reaches first: 1 for the right. The bad leg is on the other side. */
 export function chargePose(time: number, stride: number, distance: number, lead: 1 | -1, seed: number): ChargePose {
-  const close = smooth((CHARGE.far - distance) / (CHARGE.far - CHARGE.near))
+  const close = secondReach(distance)
   const first = grasp(time, seed, -0.2)
   const loose = sling(time, seed + 5, stride + (lead > 0 ? 0.5 : 0))
   const second = grasp(time, seed + 9, -0.5)
