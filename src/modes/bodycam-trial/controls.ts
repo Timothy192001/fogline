@@ -9,14 +9,13 @@ function ease(t: number) {
   return x * x * (3 - 2 * x)
 }
 
-/** Drag beyond the walking radius to run. Feather the transition both
- * along the radius and around the sides so steering never toggles the
- * pistol between walking and sprinting at a single angle. */
-export function touchSpeedLimit(side: number, forward: number) {
-  if (forward <= 0) return walk
-  const distance = Math.hypot(side, forward)
-  const reach = ease((distance - 1) / 0.5)
-  const heading = ease((forward / distance - 0.3) / 0.3)
+/** The run key and a long stick throw both request a sprint. Only the
+ * stick's own travel counts toward that request (W+D is longer than W).
+ * Feather it by the combined heading so strafing keeps the pistol ready. */
+export function movementSpeedLimit(side: number, forward: number, runHeld: boolean, stickTravel = 0) {
+  if (forward <= 0 || (!runHeld && stickTravel <= 1)) return walk
+  const reach = runHeld ? 1 : ease((stickTravel - 1) / 0.5)
+  const heading = ease((forward / Math.hypot(side, forward) - 0.3) / 0.3)
   return walk + (sprint - walk) * reach * heading
 }
 
@@ -136,7 +135,7 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
     move(dt: number) {
       const x = side + down('right') - down('left')
       const z = down('back') - down('forward') - forward
-      const limit = down('sprint') ? sprint : touchSpeedLimit(side, forward)
+      const limit = movementSpeedLimit(x, -z, !!down('sprint'), Math.hypot(side, forward))
       const speed = limit / Math.max(1, Math.hypot(x, z))
       const c = Math.cos(player.yaw), s = Math.sin(player.yaw)
       const v = player.velocity, k = 1 - Math.exp(-13 * dt)
