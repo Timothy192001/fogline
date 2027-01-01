@@ -141,6 +141,15 @@ export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number):
   }
 }
 
+// The straps give freely for one blow, then stiffen. Sum opposing
+// impulses first so they can cancel before the mount runs out of travel.
+function limitBlow(force: number) {
+  const excess = Math.abs(force) - 1
+  if (excess <= 0) return force
+  const reserve = 0.35
+  return Math.sign(force) * (1 + reserve * Math.tanh(excess / reserve))
+}
+
 /** Offsets relative to the host's chest anchor, angles absolute (YXZ).
  * Keep simulation input free of feedback from the spring, steps and recoil. */
 export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boolean) {
@@ -162,6 +171,7 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
   // Shoved off the blow, chin down if it came from in front, and wrenched
   // round after the hand. Aim goes with the view until the feet are set.
   let shoveX = 0, shoveZ = 0, duck = 0, wrench = 0
+  let buzzYaw = 0, buzzPitch = 0, buzzRoll = 0
   for (const { age, x, z, across } of m.blows) {
     const e = blowEnvelope(age)
     const back = x * Math.sin(yaw) + z * Math.cos(yaw) // 1 is straight back
@@ -169,11 +179,30 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
     shoveZ += z * e.kick
     duck -= back * e.kick
     wrench -= across * back * e.kick
-    const shock = e.shake * (reducedMotion ? 0.06 : 1)
-    shakeYaw += 0.03 * shock * Math.sin(83 * age)
-    shakePitch += 0.034 * shock * Math.sin(97 * age)
-    shakeRoll += 0.05 * shock * Math.sin(71 * age)
+    buzzYaw += e.shake * Math.sin(83 * age)
+    buzzPitch += e.shake * Math.sin(97 * age)
+    buzzRoll += e.shake * Math.sin(71 * age)
   }
+  if (m.blows.length > 1) {
+    // Scale both axes together to preserve the shove direction.
+    // Duck follows the same front-to-back force.
+    const force = Math.hypot(shoveX, shoveZ)
+    if (force > 1) {
+      const scale = limitBlow(force) / force
+      shoveX *= scale
+      shoveZ *= scale
+      duck *= scale
+    }
+    wrench = limitBlow(wrench)
+    buzzYaw = limitBlow(buzzYaw)
+    buzzPitch = limitBlow(buzzPitch)
+    buzzRoll = limitBlow(buzzRoll)
+  }
+  // Keep the pistol's own kick independent of the blows.
+  const vibration = reducedMotion ? 0.06 : 1
+  shakeYaw += 0.03 * vibration * buzzYaw
+  shakePitch += 0.034 * vibration * buzzPitch
+  shakeRoll += 0.05 * vibration * buzzRoll
   const side = amount * (bob.side - 0.052 * bank)
   const forward = amount * (bob.forward - 0.027 * kick)
   const cos = Math.cos(yaw), sin = Math.sin(yaw)
