@@ -4,6 +4,7 @@ const calls = {
   waiting: { rest: 14, lines: ['Holding here. Come up on me.', 'Waiting on you.', 'You good back there?'] },
   moving: { rest: 24, lines: ['Moving up.', 'Stay on my light.', 'Keep close.'] },
   contact: { rest: 6, lines: ['Movement, {dir}!', 'Got one, {dir}!', 'Contact, {dir}!'] },
+  cover: { rest: 11, lines: ['Covering.', 'Reload. I’ve got front.', 'On it. Load up.'] },
   behind: { rest: 6, lines: ['Behind you!', 'Check your six!', 'Six o’clock, turn around!'] },
 }
 
@@ -26,7 +27,7 @@ export class PartnerRadio {
     const { lines, rest } = calls[kind]
     const previous = this.said.get(kind)
     if (previous && now - previous.at < rest) return
-    if (kind !== 'behind' && now - this.last < (kind === 'contact' ? 0.9 : 2.4)) return
+    if (kind !== 'behind' && now - this.last < (kind === 'contact' || kind === 'cover' ? 0.9 : 2.4)) return
     const index = ((previous?.index ?? -1) + 1) % lines.length
     this.said.set(kind, { at: now, index })
     this.last = now
