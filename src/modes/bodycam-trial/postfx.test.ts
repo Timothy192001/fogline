@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, shutterScale, smearPixels, smearTaps, vignette,
+  aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, parallaxTolerance, shutterScale, smearPixels, smearTaps, vignette,
 } from './postfx.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`)
@@ -60,6 +60,18 @@ const { smear } = config
 assert.ok(smearPixels(0, 1.85 / 60, 1 / 60, 560, 83) > 5)
 assert.ok(pan(2, 60) > 12 && pan(2, 60) < smear.limit * 560)
 assert.ok(pan(8, 60) > smear.limit * 560)
+// At the shutter edge, a sideways step separates a shoulder from a far lamp
+// by several pixels. Nearby folds on that shoulder still blur together.
+for (const height of [360, 560, 1120]) {
+  const tolerance = parallaxTolerance(height)
+  assert.ok(tolerance >= 1)
+  for (const fps of [30, 60, 144]) {
+    const shift = (metres: number) => smearPixels(0, 1.85 / fps / metres, 1 / fps, height, 83) / 2
+    assert.ok(shift(0.65) - shift(7) > 3 * tolerance)
+    assert.ok(shift(0.65) - shift(0.72) < tolerance)
+  }
+}
+near(parallaxTolerance(1120), 2 * parallaxTolerance(560))
 // The pistol and sleeves end 0.2 m out. Zombies stop 0.6 m away.
 assert.ok(smear.held[0] > 0.2 && smear.held[0] < smear.held[1] && smear.held[1] < 0.6)
 assert.ok(smearTaps('low') < smearTaps('auto'))

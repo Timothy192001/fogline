@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
+import { BODYCAM_POSTFX, bloomHeight, parallaxTolerance, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
 const vertexShader = /* glsl */ `
@@ -19,34 +19,47 @@ const smearShader = /* glsl */ `
   uniform sampler2D tSharp, tDepth;
   uniform mat4 toPrevious;
   uniform vec2 size, clip, held;
-  uniform float exposed, limit, frame;
+  uniform float exposed, limit, frame, tolerance;
 
-  float loose(vec2 p) {
-    float metres = clip.x * clip.y / (clip.y - (clip.y - clip.x) * texture2D(tDepth, p).r);
+  float loose(float depth) {
+    float metres = clip.x * clip.y / (clip.y - (clip.y - clip.x) * depth);
     return smoothstep(held.x, held.y, metres);
   }
 
   void main() {
     vec4 sharp = texture2D(tSharp, vUv);
-    float amount = loose(vUv);
-    vec4 was = toPrevious * vec4(2.0 * vec3(vUv, texture2D(tDepth, vUv).r) - 1.0, 1.0);
+    float depth = texture2D(tDepth, vUv).r;
+    float amount = loose(depth);
+    vec4 was = toPrevious * vec4(2.0 * vec3(vUv, depth) - 1.0, 1.0);
+    vec2 previous = was.xy / max(was.w, 0.0001);
     // Two texture coordinates make up the -1..1 picture. Measure in heights.
-    vec2 path = (vUv - 0.5 - 0.5 * was.xy / max(was.w, 0.0001)) * exposed;
+    vec2 path = (vUv - 0.5 - 0.5 * previous) * exposed;
     float aspect = size.x / size.y;
     float reach = length(path * vec2(aspect, 1.0));
-    path *= min(1.0, limit / max(reach, 0.0001));
+    float scale = min(1.0, limit / max(reach, 0.0001));
+    path *= scale;
     if (amount <= 0.0 || reach * size.y < 0.5) {
       gl_FragColor = sharp;
       return;
     }
+    // A distant lamp shouldn't streak at the speed of a shoulder passing it.
+    // Changing depth on this ray only adds 2 * dz * column 2 to 'was'.
+    // Factor out the shared part of the perspective divide. Pure pans give zero.
+    vec4 column = toPrevious[2];
+    float shear = length((column.xy - previous * column.w) * size) * exposed * scale;
     // Stagger the samples from pixel to pixel. The grain hides what is left.
     vec2 dither = gl_FragCoord.xy + 5.588238 * mod(frame, 64.0);
     float start = fract(52.9829189 * fract(dot(dither, vec2(0.06711056, 0.00583715))));
     // Never pull the sharp pistol out into the hall behind it.
     vec4 sum = vec4(sharp.rgb, 1.0) * 0.001;
     for (int i = 0; i < TAPS; i++) {
-      vec2 p = vUv + path * ((float(i) + start) / float(TAPS) - 0.5);
-      sum += vec4(texture2D(tSharp, p).rgb, 1.0) * loose(p);
+      float t = (float(i) + start) / float(TAPS) - 0.5;
+      vec2 p = vUv + path * t;
+      float sampleDepth = texture2D(tDepth, p).r;
+      float dz = sampleDepth - depth;
+      float slip = abs(t * dz) * shear / max(was.w + 2.0 * dz * column.w, 0.0001);
+      float weight = loose(sampleDepth) * (1.0 - smoothstep(tolerance, 3.0 * tolerance, slip));
+      sum += vec4(texture2D(tSharp, p).rgb, 1.0) * weight;
     }
     gl_FragColor = vec4(mix(sharp.rgb, sum.rgb / sum.a, amount), 1.0);
   }
@@ -195,7 +208,7 @@ export class BodycamPostFX {
       tSharp: { value: this.sceneTarget.texture }, tDepth: { value: this.sceneTarget.depthTexture },
       toPrevious: { value: new THREE.Matrix4() }, size: { value: this.size },
       clip: { value: new THREE.Vector2() }, held: { value: new THREE.Vector2() },
-      exposed: { value: 0 }, limit: { value: 0 }, frame: { value: 0 },
+      exposed: { value: 0 }, limit: { value: 0 }, frame: { value: 0 }, tolerance: { value: 0 },
     })
     this.smear.defines = { TAPS: smearTaps(quality) }
     this.extract = material(extractShader, {
@@ -246,6 +259,7 @@ export class BodycamPostFX {
     u.clip.value.set(camera.near, camera.far)
     u.held.value.fromArray(c.held)
     u.exposed.value = shutterScale(dt)
+    u.tolerance.value = parallaxTolerance(height)
     u.limit.value = c.limit
     u.frame.value = this.frame
     this.smeared.setSize(width, height)
