@@ -102,7 +102,7 @@ export interface CameraMotion {
 
 /** (x, z) is the unit way along the floor that a blow drives the wearer.
  * `across` is 1 when the hand travels to its owner's left, -1 to the right. */
-export interface Blow { age: number; x: number; z: number; across: number }
+export interface Blow { age: number; x: number; z: number; across: number; twist?: number }
 
 export function startCamera(input: CameraInput): CameraMotion {
   return {
@@ -121,8 +121,11 @@ export function fireCamera(motion: CameraMotion, shotNumber: number): CameraMoti
 }
 
 /** Two zombies can land together, so the last few blows overlap too. */
-export function strikeCamera(motion: CameraMotion, x: number, z: number, across: number): CameraMotion {
-  return { ...motion, blows: [...motion.blows.slice(-2), { age: 0, x, z, across }] }
+export function strikeCamera(motion: CameraMotion, x: number, z: number, across: number, swipeAngle?: number): CameraMotion {
+  // Project the hand's sweep onto the lens at contact. Turning afterwards
+  // changes the world-space shove's bearing, but cannot reverse this twist.
+  const twist = swipeAngle === undefined ? undefined : -across * Math.cos(swipeAngle)
+  return { ...motion, blows: [...motion.blows.slice(-2), { age: 0, x, z, across, twist }] }
 }
 
 export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number): CameraMotion {
@@ -162,17 +165,19 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
   // Shoved off the blow, chin down if it came from in front, and wrenched
   // round after the hand. Aim goes with the view until the feet are set.
   let shoveX = 0, shoveZ = 0, duck = 0, wrench = 0
-  for (const { age, x, z, across } of m.blows) {
+  for (const { age, x, z, across, twist } of m.blows) {
     const e = blowEnvelope(age)
     const back = x * Math.sin(yaw) + z * Math.cos(yaw) // 1 is straight back
     shoveX += x * e.kick
     shoveZ += z * e.kick
     duck -= back * e.kick
-    wrench -= across * back * e.kick
+    // Other impacts (including trench blasts) have no swiping hand.
+    wrench += (twist ?? -across * back) * e.kick
     const shock = e.shake * (reducedMotion ? 0.06 : 1)
-    shakeYaw += 0.03 * shock * Math.sin(83 * age)
+    const lateral = shock * (twist ?? 1)
+    shakeYaw += 0.03 * lateral * Math.sin(83 * age)
     shakePitch += 0.034 * shock * Math.sin(97 * age)
-    shakeRoll += 0.05 * shock * Math.sin(71 * age)
+    shakeRoll += 0.05 * lateral * Math.sin(71 * age)
   }
   const side = amount * (bob.side - 0.052 * bank)
   const forward = amount * (bob.forward - 0.027 * kick)

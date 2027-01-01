@@ -113,6 +113,46 @@ const rest = startCamera(idle)
   assert.deepEqual(advanceCamera(advanceCamera(m, idle, 0.01), idle, C.blowRecovery), rest)
 }
 
+// The swipe travels across the lens along the attacker's shoulder line.
+// Both the initial vibration and the slower twist follow the striking arm.
+{
+  const hit = (arm: number, angle: number) => strikeCamera(rest, 0, 1, arm, angle)
+  for (const hz of [15, 30, 60, 144, 240]) {
+    for (const reduced of [false, true]) {
+      const frame = (arm: number, angle = 0) => cameraPose(advanceCamera(hit(arm, angle), idle, 1 / hz), 0, reduced)
+      const right = frame(1), left = frame(-1), oblique = frame(1, Math.PI / 3)
+      assert.ok(right.yaw < 0 && right.roll < 0)
+      close(left.yaw, -right.yaw)
+      close(left.roll, -right.roll)
+      close(left.pitch, right.pitch)
+      close(left.z, right.z)
+      close(oblique.yaw, right.yaw / 2)
+      close(oblique.roll, right.roll / 2)
+      close(frame(1, Math.PI / 2).roll, 0)
+      close(frame(1, Math.PI).yaw, left.yaw)
+    }
+  }
+
+  // Turning after contact must not reverse a twist already in progress.
+  let struck = hit(1, 0), clear = rest
+  for (let i = 1; i <= 42; i++) {
+    const input = { ...idle, yaw: Math.min(Math.PI, i * 0.45) }
+    struck = advanceCamera(struck, input, 1 / 60)
+    clear = advanceCamera(clear, input, 1 / 60)
+    const a = cameraPose(struck, 0, false), b = cameraPose(clear, 0, false)
+    if (i < 37) assert.ok(a.yaw < b.yaw && a.roll < b.roll)
+  }
+  assert.deepEqual(struck, clear)
+
+  const pair = strikeCamera(hit(1, 0), 0, 1, -1, 0)
+  const both = cameraPose(advanceCamera(pair, idle, 1 / 60), 0, false)
+  close(both.yaw, 0)
+  close(both.roll, 0)
+  // A blast without a swipe heading retains the shared camera response.
+  const blast = cameraPose(advanceCamera(strikeCamera(rest, 1, 0, 1), idle, 0.01), 0, false)
+  close(blast.yaw, 0.03 * (1 - 0.01 / C.blowShake) ** 2 * Math.sin(0.83))
+}
+
 // Dampen the spring separation, banking, walk and shot without scaling the aim.
 {
   const input = { yaw: 0.8, pitch: 0.3, speed: 1.85, stride: 0.3 }
