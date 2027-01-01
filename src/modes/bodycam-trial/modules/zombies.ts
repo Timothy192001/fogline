@@ -12,6 +12,7 @@ import {
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
+import { makeRouse } from '../rouse.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
@@ -76,7 +77,7 @@ class Actor {
   private readonly crook: number
 
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
-    private readonly lens: THREE.Vector3) {
+    private readonly lens: THREE.Vector3, private readonly glance: (o: Zombie) => number) {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
@@ -185,6 +186,12 @@ class Actor {
       body.twist('neck_01', up, 0.6 * mind.turnLead)
     }
 
+    const glance = this.glance(mind)
+    if (glance) {
+      body.twist('spine_02', up, 0.3 * glance)
+      body.twist('neck_01', up, 0.7 * glance)
+    }
+
     this.grapple(dt)
 
     if (this.flinch > 0) {
@@ -271,6 +278,7 @@ export function registerBodycamModule(api: ZombieHost): void {
   const actors: Actor[] = []
   const random = makeZombie(77).random
   const wasLimp = RAGDOLL.on
+  const rouse = makeRouse()
   const lens = new THREE.Vector3()
   // At arm's length the chest lamp only reaches a zombie's shirt. The shirt
   // throws it back up under the chin. Always in the scene, usually at zero:
@@ -302,7 +310,7 @@ export function registerBodycamModule(api: ZombieHost): void {
     if (low) await character.detail.loaded
     if (gone) return
     if (low) setDetail(character, 'low')
-    const actor = new Actor(character, makeZombie(101 + 37 * index), state, lens)
+    const actor = new Actor(character, makeZombie(101 + 37 * index), state, lens, rouse.glance)
     actors.push(actor)
     state.zombies.push(actor.entry)
     scene.add(character.root)
@@ -349,6 +357,7 @@ export function registerBodycamModule(api: ZombieHost): void {
         if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
         actor.update(dt, from, minds)
       }
+      rouse.step(minds, dt)
       shine(dt, from)
     },
     dispose() {
