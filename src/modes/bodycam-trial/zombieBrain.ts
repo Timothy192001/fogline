@@ -20,7 +20,7 @@ export const ZOMBIE = {
 /** Walkable part of the scaffold corridor, inset by a body's half width. */
 export const HALL = { x: 1.5, near: 4.35, far: -7.1 } as const
 
-export type Mode = 'waiting' | 'lurk' | 'shamble' | 'freeze' | 'sprint' | 'claw' | 'stagger' | 'dead'
+export type Mode = 'waiting' | 'lurk' | 'shamble' | 'freeze' | 'sprint' | 'claw' | 'stagger' | 'dead' | 'rise'
 export type Part = 'head' | 'torso' | 'limb'
 
 export interface Zombie {
@@ -81,6 +81,12 @@ export function makeZombie(seed: number): Zombie {
 export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
   Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
   o.timer = 1.5 + 3 * o.random()
+}
+
+/** Back up off the floor (rise.ts). It comes straight on, and any hit ends it. */
+export function getUp(o: Zombie, x: number, z: number, heading: number, seconds: number) {
+  Object.assign(o, { x, z, heading, mode: 'rise', turnLead: 0, speed: 0, kx: 0, kz: 0, health: 0.5 })
+  o.timer = seconds
 }
 
 /** Cosine of the angle off the viewer's centre line, and the distance. */
@@ -176,6 +182,9 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     case 'stagger':
       if (o.timer <= 0) enter(o, o.random() < 0.65 ? 'sprint' : 'shamble')
       break
+    case 'rise':
+      if (o.timer <= 0) enter(o, 'sprint')
+      break
     case 'claw': {
       const from = o.swipe
       o.swipe += dt / o.swipeTime
@@ -191,7 +200,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   o.limp += dt * (3.4 + 2 * o.pace)
   const running = o.mode === 'sprint'
   let drive = 1, lead = 0
-  if (o.mode !== 'lurk' && o.mode !== 'stagger') {
+  if (o.mode !== 'lurk' && o.mode !== 'stagger' && o.mode !== 'rise') {
     // Pick the short turn before adding the weave. Otherwise a small sway
     // can reverse a half-turn when the player is directly behind us.
     const error = wrap(Math.atan2(v.x - o.x, v.z - o.z) - o.heading)

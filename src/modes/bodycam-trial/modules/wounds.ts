@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { generator } from '../asylum.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
+import { hasRisen } from '../rise.ts'
 import {
   Wounds, trace, wound, woundBody, woundHead, woundNormal, woundVertex, woundVertexHead,
   type Hide, type Ray, type Track, type Vec,
@@ -157,7 +158,7 @@ export function registerBodycamModule({ camera, settings, state, register }: Bod
       for (const entry of state.zombies) {
         let patient = ward.get(entry)
         if (!patient) ward.set(entry, patient = admit(entry))
-        if (entry.alive && !patient.alive) {
+        if (entry.alive && !patient.alive && !hasRisen(entry.root)) {
           patient.wounds.clear()
           patient.count.value = 0
         }
