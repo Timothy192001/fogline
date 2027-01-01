@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
+import { BODYCAM_POSTFX, aberrationPixels, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
 const vertexShader = /* glsl */ `
@@ -99,7 +99,7 @@ const finishShader = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tScene, tGlow;
   uniform vec2 size;
-  uniform float vignetteStart, vignetteStrength, aberration, aberrationPower;
+  uniform float vignetteStart, vignetteStrength, cornerPixels, aberrationPower;
   uniform float exposure, highlightGain, saturation, bloom, grain, frame;
   uniform vec3 black, midGain;
 
@@ -121,7 +121,7 @@ const finishShader = /* glsl */ `
     float radius = min(1.0, length(p) * 0.70710678);
     vec2 ray = p * size;
     vec2 direction = ray / max(length(ray), 0.0001);
-    vec2 offset = direction * (size.y * aberration * pow(radius, aberrationPower)) / size;
+    vec2 offset = direction * (cornerPixels * pow(radius, aberrationPower)) / size;
     vec3 c = vec3(texture2D(tScene, vUv - offset).r,
                   texture2D(tScene, vUv).g,
                   texture2D(tScene, vUv + offset).b);
@@ -208,7 +208,7 @@ export class BodycamPostFX {
     this.finish = material(finishShader, {
       tScene, tGlow: { value: this.glow.texture }, size: { value: this.size },
       vignetteStart: { value: 0 }, vignetteStrength: { value: 0 },
-      aberration: { value: 0 }, aberrationPower: { value: 0 },
+      cornerPixels: { value: 0 }, aberrationPower: { value: 0 },
       black: { value: new THREE.Vector3() }, midGain: { value: new THREE.Vector3() },
       exposure: { value: 0 }, highlightGain: { value: 0 }, saturation: { value: 0 },
       bloom: { value: 0 }, grain: { value: 0 }, frame: { value: 0 },
@@ -300,7 +300,7 @@ export class BodycamPostFX {
       const u = this.finish.uniforms
       u.vignetteStart.value = c.vignetteStart
       u.vignetteStrength.value = c.vignetteStrength
-      u.aberration.value = c.aberration
+      u.cornerPixels.value = aberrationPixels(1, width, height, c)
       u.aberrationPower.value = c.aberrationPower
       u.black.value.fromArray(c.black)
       u.midGain.value.fromArray(c.midGain)
