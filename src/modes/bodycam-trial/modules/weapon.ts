@@ -9,12 +9,13 @@
 // The host owns the trigger and the reload timer (state.weapon); this module
 // only reads it, so hands always finish exactly when the ammunition refills.
 // Input added here: right mouse holds the arms punched out; on touch, a fire
-// button (hold to keep the arms up, drag down off it to reload). Fire,
+// button (hold to track a target, swipe straight down to reload). Fire,
 // reload (R / the touch Reload button) and look stay the host's.
 //
 // Beats are broadcast as `bodycam-weapon` window events ({ detail: { beat } })
 // so a sound or haptics module can follow without importing this one.
 import * as THREE from 'three'
+import { applyLook, fireDrag, type LookSettings } from '../aimInput.ts'
 import {
   WeaponAnimator, gripAxis, magDrop, pressTrigger, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
 } from '../weaponAnim.ts'
@@ -30,7 +31,7 @@ export interface WeaponContext {
   camera: THREE.PerspectiveCamera
   canvas?: HTMLCanvasElement
   ui?: HTMLElement
-  settings?: { stickRight?: boolean }
+  settings?: LookSettings & { stickRight?: boolean }
   reducedMotion?: boolean
   state: WeaponHostState
 }
@@ -120,12 +121,14 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
   function bindInput(c: WeaponContext) {
     const { signal } = listeners
     const canvas = c.canvas
+    let press: { id: number; move: ReturnType<typeof fireDrag> } | undefined
+    const release = () => { extendHeld = false; press = undefined }
     if (canvas) {
       // Right mouse: punch the arms out. Not an aim-down-sights; the gun stays low.
       canvas.addEventListener('mousedown', e => { if (e.button === 2) extendHeld = true }, { signal })
       window.addEventListener('mouseup', e => { if (e.button === 2) extendHeld = false }, { signal })
       canvas.addEventListener('contextmenu', e => e.preventDefault(), { signal })
-      window.addEventListener('blur', () => { extendHeld = false }, { signal })
+      window.addEventListener('blur', release, { signal })
     }
     if (options.standalone) {
       // Without the trial host nothing else listens for the trigger and reload keys.
@@ -142,24 +145,27 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       color:#fffa;font:600 14px system-ui;letter-spacing:.04em;background:#1116;border:1px solid #fff3;
       touch-action:none;user-select:none;-webkit-user-select:none`
     b.hidden = typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches
-    // Tap to fire (hold keeps the arms up); drag down off the button to reload.
-    let pressY = NaN
+    // Only the thumb that fired can steer, reload or end this hold.
     b.addEventListener('pointerdown', e => {
       e.preventDefault()
       e.stopPropagation()
+      if (press) return
       b.setPointerCapture?.(e.pointerId)
+      press = { id: e.pointerId, move: fireDrag(e.clientX, e.clientY, e.pointerType === 'mouse') }
       extendHeld = true
-      pressY = e.clientY
       fire()
     }, { signal })
     b.addEventListener('pointermove', e => {
-      if (e.clientY - pressY > 48) {
-        pressY = NaN
+      if (press?.id !== e.pointerId) return
+      const action = press.move(e.clientX, e.clientY)
+      if (action === 'reload') {
         extendHeld = false
         reload()
+      } else if (action && canvas) {
+        applyLook(c.state.player, c.settings ?? {}, action.dx, action.dy, canvas.clientHeight)
       }
     }, { signal })
-    const up = () => { extendHeld = false; pressY = NaN }
+    const up = (e: PointerEvent) => { if (press?.id === e.pointerId) release() }
     b.addEventListener('pointerup', up, { signal })
     b.addEventListener('pointercancel', up, { signal })
     b.addEventListener('lostpointercapture', up, { signal })
