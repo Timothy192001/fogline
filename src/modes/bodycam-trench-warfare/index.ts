@@ -6,6 +6,7 @@
 // see and hear is a module in ./modules/, found by registry.ts:
 //
 //   trench.ts      the trench segment, lamps, overcast sky, distant shellfire
+//   mission.ts     the day's script: stand to, their barrage and assault, our guns, the whistle
 //   advance.ts     whistle, crossing, capture and regrouping
 //   infantry.ts    squad orders, opposition and combat
 //   camera.ts      the trial's chest camera: lens, bob, lean, recoil snap
@@ -18,11 +19,14 @@
 //   rain.ts        drizzle streaks, splashes and rings on the standing water
 //   smoke.ts       thin drifting banks, bay haze, sandbag dust, shell columns
 //   audio.ts       the trench game's mixer and sounds through the chest mic
+//   barrage.ts     shells bursting, theirs on our line and ours on theirs
+//   signals.ts     signal rockets hanging over no-man's-land
 //
 // The weather and battle modules only add to the overcast daylight that
 // trench.ts and postfx.ts set; none of them dims the day.
 //
-// &skip=postfx,camera in the address leaves modules out for comparisons.
+// &skip=postfx,camera in the address leaves modules out for comparisons, and
+// &phase=bombard (any phase of mission.ts) starts the first section part-way through.
 import * as THREE from 'three'
 import { brightnessGain } from '../../engine/settings.ts'
 import { bindControls } from '../bodycam-trial/controls.ts'
@@ -82,6 +86,7 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     assault: new Assault(Math.random, settings.quality === 'low' ||
       (settings.quality === 'auto' && matchMedia('(pointer: coarse)').matches)), time: 0, player, camera, weapon, loadout,
     rifle: { phase: rifle.phase, chambered: rifle.chambered, sinceShot: rifle.sinceShot, frame: rifle.frame(), events: [] },
+    mission: { running: false, phase: 'standTo', clock: 0, cues: [] },
     zombies: [], lights: [], dark: false,
   }
   const ctx: TrenchContext = {

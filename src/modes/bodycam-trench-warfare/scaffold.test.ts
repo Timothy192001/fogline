@@ -103,7 +103,8 @@ assert.deepEqual(errors, ['broken', 'nan', 'init', 'init', 'lamp', 'shader'].map
 
 // ---------------------------------------------------------------- the modules on disk
 
-const MODULES = ['audio.ts', 'camera.ts', 'flashlight.ts', 'postfx.ts', 'rifle.ts', 'trench.ts']
+const MODULES = ['advance.ts', 'audio.ts', 'barrage.ts', 'camera.ts', 'flashlight.ts', 'infantry.ts', 'mission.ts',
+  'postfx.ts', 'rifle.ts', 'signals.ts', 'trench.ts']
 for (const file of MODULES) {
   assert.ok(existsSync(at(`./modules/${file}`)), `modules/${file} is missing`)
   assert.match(read(`./modules/${file}`), /export function registerTrenchModule\(/, `${file} must export registerTrenchModule`)
@@ -116,6 +117,12 @@ const rifleText = read('./modules/rifle.ts')
 assert.match(rifleText, /buildGun\('rifle'\)/, 'the period rifle comes from the trench game')
 assert.match(rifleText, /game\/trenchArsenal\//, 'its handling comes from the trench arsenal')
 assert.match(rifleText, /shared\/arsenal\//, 'its effects come from the shared arsenal')
+// The day's script stages its shells with the trench game's own lit smoke and
+// earth, and adds nothing to the page: no buttons, no panels, no shades.
+assert.match(read('./modules/barrage.ts'), /from '\.\.\/\.\.\/\.\.\/game\/effects\.ts'/)
+for (const file of ['mission.ts', 'barrage.ts', 'signals.ts']) {
+  assert.ok(!/createElement\('(button|div)'\)|ui\.append/.test(read(`./modules/${file}`)), `${file} adds nothing to the page`)
+}
 
 // ---------------------------------------------------------------- wiring
 
@@ -141,6 +148,7 @@ const banned = new RegExp(`\\b(${['ava' + 'tar', 'be' + 'nd', 'be' + 'nder'].joi
 const OWN = ['index.ts', 'registry.ts', 'lifecycle.ts', 'layout.ts', 'rifleAction.ts', 'hold.ts', 'aim.ts', 'blockout.ts',
   'trenchMaterials.ts', 'mount.ts', 'mount.test.ts', 'scaffold.test.ts', 'layout.test.ts', 'rifleAction.test.ts', 'hold.test.ts',
   'line.ts', 'line.test.ts', 'earthworks.ts', 'fieldScene.ts', 'field.ts',
+  'assault.ts', 'assault.test.ts', 'mission.ts', 'mission.test.ts', 'infantry.ts',
   ...MODULES.map(m => `modules/${m}`)]
 for (const file of OWN) assert.ok(!banned.test(read(`./${file}`)), `${file} uses a word this mode avoids`)
 assert.ok(!banned.test(menu.match(/mode-bodycam-trench-warfare[^\n]*/)![0]), 'nor does its menu entry')
