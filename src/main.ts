@@ -24,17 +24,17 @@ if (mode === 'blight') {
     bar.textContent = 'Blighthold could not load. Tap Back.'
     throw err
   })
-} else if (mode === 'bodycam-trial') {
+} else if (mode === 'bodycam-trial' || mode === 'bodycam-daybreak') {
   boot.hidden = true
   const quit = () => location.replace('?')
   const panel = document.createElement('div')
   panel.className = 'overlay title'
-  panel.innerHTML = `<section class="panel menu"><h1>Bodycam Trial</h1><p class="sub">Entering the asylum…</p><div class="main"><button class="big" disabled style="--p:0">Loading… 0%</button><button data-a="back">Back</button></div></section>`
+  panel.innerHTML = `<section class="panel menu"><h1>Bodycam Trial</h1><p class="sub">${mode === 'bodycam-daybreak' ? 'Entering the daylight trenches…' : 'Entering the asylum…'}</p><div class="main"><button class="big" disabled style="--p:0">Loading… 0%</button><button data-a="back">Back</button></div></section>`
   const bar = panel.querySelector<HTMLButtonElement>('.big')!
   const progress = (f: number) => { bar.textContent = `Loading… ${Math.round(f * 100)}%`; bar.style.setProperty('--p', String(f)) }
   panel.querySelector('[data-a=back]')!.addEventListener('click', quit)
   ui.append(panel)
-  void import('./modes/bodycam-trial/index.ts').then((m) => m.enterBodycamTrial({ canvas, ui, settings, progress, quit })).then(() => panel.remove(), (err) => {
+  void import('./modes/bodycam-trial/index.ts').then((m) => m.enterBodycamTrial({ daybreak: mode === 'bodycam-daybreak', canvas, ui, settings, progress, quit })).then(() => panel.remove(), (err) => {
     bar.textContent = 'Bodycam Trial could not load. Tap Back.'
     console.error(err)
   })

@@ -35,14 +35,17 @@ export function registerBodycamModule(api: BodycamAPI): void {
     const p = player.position
     const range = (o: THREE.Object3D) => Math.hypot(o.position.x - p.x, o.position.z - p.z)
     const { position } = hands.map(z => z.root).sort((a, b) => range(a) - range(b))[0]
-    const spot = landing(p, position)
+    const spot = api.field
+      ? { x: p.x, z: p.z, yaw: Math.atan2(p.x - position.x, p.z - position.z) }
+      : landing(p, position)
     lie(spot.x, spot.z, spot.yaw)
     player.down = true
   }
 
   /** Dragged clear while nothing can be seen, with a fresh magazine. */
   function rescue() {
-    const spot = refuge(state.zombies.filter(z => z.alive && z.root.visible).map(z => z.root.position))
+    const threats = state.zombies.filter(z => z.alive && z.root.visible).map(z => z.root.position)
+    const spot = api.field?.rescue(player.position, threats) ?? refuge(threats)
     player.position.x = spot.x
     player.position.z = spot.z
     player.yaw = spot.yaw

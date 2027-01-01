@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { BodycamContext, BodycamCtx, BodycamState } from './registry.ts'
 import { bindControls } from './controls.ts'
+import { Daybreak } from './daybreak.ts'
 import { blockout } from './corridor.ts'
 import { createRegistry } from './lifecycle.ts'
 
@@ -38,7 +39,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
   }
   const state: BodycamState = { time: 0, player, camera, weapon, zombies: [], lights: [], dark: false }
   const ctx: BodycamContext = {
-    ...host, renderer, scene, camera, state,
+    ...host, field: host.daybreak ? new Daybreak() : undefined, renderer, scene, camera, state,
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     quit() {
       if (disposed) return
@@ -97,6 +98,13 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
       if (p.z < -7.2 || p.z > 4.2) player.velocity.z = 0
       p.x = THREE.MathUtils.clamp(p.x, -1.68, 1.68)
       p.z = THREE.MathUtils.clamp(p.z, -7.2, 4.2)
+    }
+    if (ctx.field) {
+      const p = player.position, x = p.x, z = p.z
+      ctx.field.constrain(p, 0.54)
+      if (x !== p.x) player.velocity.x = 0
+      if (z !== p.z) player.velocity.z = 0
+      ctx.field.update(p)
     }
     player.speed = Math.hypot(player.velocity.x, player.velocity.z)
     player.stride += player.speed * dt

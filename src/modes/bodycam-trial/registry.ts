@@ -3,6 +3,7 @@ import type * as THREE from 'three'
 import type { Settings } from '../../engine/settings.ts'
 
 export interface BodycamCtx {
+  daybreak?: boolean
   canvas: HTMLCanvasElement
   ui: HTMLElement
   settings: Settings
@@ -42,6 +43,7 @@ export interface BodycamState {
 }
 
 export interface BodycamContext extends BodycamCtx {
+  field?: import('./daybreak.ts').Daybreak
   renderer: THREE.WebGLRenderer
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
@@ -94,5 +96,13 @@ export interface BodycamExports {
 export function registerModules(ctx: BodycamContext, search: string,
   files = import.meta.glob('./modules/*.ts', { eager: true }) as Record<string, BodycamExports>,
   report?: (path: string, error: unknown) => void) {
+  if (ctx.field) {
+    // Keep the Trial cast and camera. Omit the indoor set, night lighting
+    // and room-specific reflections without changing the asylum registry.
+    const indoor = 'asylum,bounce,ceilingLamps,closeBeam,coolBeam,fallbackFinish,glare,lampHalos,lighting,phoneHaze,puddles,shadowBalance,statueWaitingChair,stoneFigure,transomRedSpill,wallStains,wardGenerator,wardWarningLamp'
+    const query = new URLSearchParams(search)
+    query.append('skip', indoor)
+    search = query.toString()
+  }
   return createRegistry(ctx, files, search, report)
 }
