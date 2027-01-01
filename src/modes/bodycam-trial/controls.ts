@@ -1,5 +1,6 @@
 import { codeTable, resolveKeys, type KeyAction } from '../../engine/keymap.ts'
 import type { BodycamContext } from './registry.ts'
+import { controlFade, dimControl } from './controlFade.ts'
 
 const stickRadius = 56 // CSS pixels to a full walk
 const walk = 1.85, sprint = 3.6
@@ -45,6 +46,8 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   const edge = settings.stickRight ? 'left' : 'right'
   const mag = button('Reload', `bottom:max(12px,env(safe-area-inset-bottom));${edge}:max(12px,env(safe-area-inset-${edge}))`, reload)
   mag.hidden = !matchMedia('(pointer: coarse)').matches
+  const canHover = matchMedia('(hover: hover)').matches
+  const fade = controlFade()
 
   let stick: { id: number; x: number; y: number } | undefined
   let aim: { id: number; x: number; y: number; travel: number; start: number } | undefined
@@ -134,6 +137,11 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
 
   return {
     move(dt: number) {
+      // Fire belongs to the weapon module, so read the trigger off the
+      // pistol and dim whatever buttons the modules have put on the screen.
+      const { cooldown, reloadRemaining } = ctx.state.weapon
+      const dim = fade(dt, !!(stick || aim || held.size || cooldown || reloadRemaining))
+      for (const b of ui.querySelectorAll<HTMLElement>(':scope > button')) dimControl(b, dim, canHover)
       const x = side + down('right') - down('left')
       const z = down('back') - down('forward') - forward
       const limit = down('sprint') ? sprint : touchSpeedLimit(side, forward)
