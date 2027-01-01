@@ -103,6 +103,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
+    this.charge.reset()
     this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
@@ -230,6 +231,7 @@ class Actor {
   update(dt: number, viewer: Viewer, others: Zombie[]) {
     const { mind } = this
     if (mind.mode === 'waiting') return
+    const previousHeading = mind.heading
     if (advance(mind, viewer, others, dt)) {
       window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
     }
@@ -239,7 +241,7 @@ class Actor {
     }
     this.stand()
     this.animate(dt)
-    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
+    this.charge.pose(this.body, mind, previousHeading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
     this.ragdoll.track(dt)
   }
 

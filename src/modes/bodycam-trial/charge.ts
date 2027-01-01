@@ -8,6 +8,7 @@ export const CHARGE = {
   near: 1.7,
   lurch: 0.17, // radians the trunk drops over the bad leg, once a stride
   wring: 0.2, // and how far the shoulders twist with it
+  bank: 0.24, // maximum extra lean into a turn, radians
   chin: 0.5, // lifted to keep its eyes on the player
 } as const
 
@@ -87,4 +88,16 @@ export function chargePose(time: number, stride: number, distance: number, lead:
 export function chargeWeight(weight: number, running: boolean, dt: number): number {
   const next = weight + ((running ? 1 : 0) - weight) * (1 - Math.exp(-(running ? CHARGE.rise : CHARGE.fall) * dt))
   return !running && next < 0.01 ? 0 : next
+}
+
+/** Lean into the bend as the feet change direction. The sideways component
+ * of forward speed in the previous frame's axes gives lateral acceleration
+ * after dividing by dt. Positive heading turns left, positive roll leans right. */
+export function chargeBank(bank: number, speed: number, turn: number, dt: number): number {
+  if (dt <= 0) return bank
+  const lateral = -speed * Math.sin(turn) / dt
+  // The legs carry much of the lean. Limit the spine's share on tight cuts
+  // and give the shoulders a moment to catch up when the runner doubles back.
+  const target = CHARGE.bank * Math.tanh(lateral / (2 * 9.81 * CHARGE.bank))
+  return bank + (target - bank) * (1 - Math.exp(-12 * dt))
 }
