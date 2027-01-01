@@ -11,6 +11,19 @@ type Cue = keyof typeof calls
 type Side = 'left' | 'right'
 export interface Transmission { text: string; duration: number; kind: Cue; live: true }
 
+/** Raise the free hand on a partner call. An urgent interruption can
+ * reverse the release without restarting the reach from the hip. */
+export function makeRadioGesture() {
+  let remaining = 0, lift = 0
+  return (dt: number, line?: Transmission) => {
+    if (line) remaining = line.duration
+    const up = Math.min(dt, remaining)
+    remaining -= up
+    lift = Math.max(0, Math.min(1, lift + up / 0.34) - (dt - up) / 0.42)
+    return lift * lift * (3 - 2 * lift)
+  }
+}
+
 /** Positive yaw turns left. Report the player's side, even coming back up the hall. */
 export function sideWord(yaw: number, dx: number, dz: number): Side {
   return dx * Math.cos(yaw) - dz * Math.sin(yaw) < 0 ? 'left' : 'right'

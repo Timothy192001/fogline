@@ -1,9 +1,35 @@
 import assert from 'node:assert/strict'
 import { DOORS, FOOTPRINT, HALL } from './asylum.ts'
 import { Partner, partnerHaze } from './partner.ts'
+import { PartnerRadio, makeRadioGesture } from './partnerRadio.ts'
 
 const atRest = () => ({ position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, yaw: 0 })
 function contact(z: number) { return { alive: true, root: { visible: true, position: { x: 0, y: 0, z } } } }
+
+// A call raises the free hand once. A rear warning during the release
+// brings it back to the ear from the current pose, even on slow frames.
+for (const hz of [15, 30, 60, 120]) {
+  const radio = new PartnerRadio(), gesture = makeRadioGesture()
+  const line = radio.say('corner', 0, 'left')!
+  const dt = 1 / hz
+  assert.equal(gesture(dt), 0)
+  let lift = gesture(dt, line)
+  for (let i = 1; i < Math.floor(line.duration * hz); i++) {
+    const next = gesture(dt)
+    assert.ok(next >= lift && next <= 1)
+    if ((i + 1) * dt >= 0.35) assert.equal(next, 1)
+    lift = next
+  }
+  const halfway = gesture(0.21)
+  assert.ok(halfway > 0 && halfway < 1)
+  const urgent = radio.say('behind', line.duration + 0.21)!
+  assert.equal(gesture(0, urgent), halfway)
+  assert.ok(gesture(dt) > halfway)
+  for (let i = 1; i < Math.ceil(urgent.duration * hz); i++) gesture(dt)
+  assert.ok(gesture(0) > 0.9)
+  for (let i = 0; i < hz; i++) gesture(dt)
+  assert.equal(gesture(dt, radio.say('behind', line.duration + 2)), 0)
+}
 
 // Start off the sight line. The light searches independently of a still camera.
 {
