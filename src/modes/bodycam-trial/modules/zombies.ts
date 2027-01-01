@@ -1,3 +1,4 @@
+import { ArmRoll } from '../armRollRig.ts'
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
@@ -57,6 +58,7 @@ const SOLIDS = hallSolids()
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3()
 const side = new THREE.Vector3(), pole = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
+const wrist = new THREE.Quaternion(), palm = new THREE.Quaternion()
 
 class Actor {
   readonly entry: { root: THREE.Object3D; alive: boolean }
@@ -64,6 +66,7 @@ class Actor {
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
   private readonly charge: Charge
+  private readonly arms: ArmRoll
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
   private spun = 0
@@ -81,6 +84,7 @@ class Actor {
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
     this.charge = new Charge(mind.pace)
+    this.arms = new ArmRoll(this.body)
     character.root.visible = false
     const { detail } = character
     this.soles = detail[detail.level].map(mesh => ({ mesh, samples: soleSamples(mesh.geometry.attributes.position) }))
@@ -223,7 +227,13 @@ class Actor {
       elbow.getWorldPosition(pole).sub(shoulder.getWorldPosition(w)).normalize().multiplyScalar(1 - this.grab)
         .addScaledVector(side, 0.7 * arm * this.grab).addScaledVector(up, -0.6 * this.grab)
       reach(body, s, v, pole)
-      if (this.grab > 0.5) turnHand(body, s, v.copy(axis).addScaledVector(up, 0.7).normalize(), pole.copy(up).multiplyScalar(-0.7).add(axis).normalize())
+      // Palms to the lens. The whole arm turns them there, not the wrist.
+      body.setLocal(hand, wrist.copy(hand.quaternion))
+      turnHand(body, s, v.copy(axis).addScaledVector(up, 0.7).normalize(), pole.copy(up).multiplyScalar(-0.7).add(axis).normalize())
+      hand.getWorldQuaternion(palm)
+      body.setLocal(hand, wrist)
+      hand.updateMatrixWorld(true)
+      this.arms.settle(s, palm, THREE.MathUtils.smoothstep(this.grab, 0.1, 0.7), dt)
     }
   }
 
