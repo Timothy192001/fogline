@@ -27,7 +27,7 @@ function texture(data: Uint8Array<ArrayBuffer>, width: number, height: number, s
 }
 
 /** Lumpy, soft-edged and white. The light gives it its colour. */
-function dustTexture(side = 64) {
+export function dustTexture(side = 64) {
   const pixels = decayNoise(side)
   for (let i = 0; i < side * side; i++) {
     const r = Math.hypot(2 * (i % side + 0.5) / side - 1, 2 * (Math.floor(i / side) + 0.5) / side - 1)
