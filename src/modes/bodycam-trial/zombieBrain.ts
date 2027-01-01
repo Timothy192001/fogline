@@ -236,6 +236,22 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
 export type Vec = readonly [number, number, number]
 export interface Capsule { a: Vec; b: Vec; radius: number; part: Part }
 
+/** Bone pairs and radii in metres shared by damage, wounds, spatter and foley.
+ * The hand joint is at the wrist. Follow the middle knuckle through the
+ * swipe without filling the gaps between the outstretched fingers. */
+type HitZone = [from: string, to: string, radius: number, part: Part]
+export const BODY: HitZone[] = [
+  ['neck_01', 'Head', 0.13, 'head'],
+  ['pelvis', 'spine_03', 0.165, 'torso'],
+  ...['l', 'r'].flatMap((s): HitZone[] => [
+    [`upperarm_${s}`, `lowerarm_${s}`, 0.06, 'limb'],
+    [`lowerarm_${s}`, `hand_${s}`, 0.055, 'limb'],
+    [`hand_${s}`, `middle_01_${s}`, 0.035, 'limb'],
+    [`thigh_${s}`, `calf_${s}`, 0.095, 'limb'],
+    [`calf_${s}`, `foot_${s}`, 0.07, 'limb'],
+  ]),
+]
+
 /** Distance along a unit ray to a body part, or null for a miss. Uses the
  * closest approach, a few millimetres out at the ends. */
 export function rayCapsule(from: Vec, way: Vec, c: Capsule): number | null {

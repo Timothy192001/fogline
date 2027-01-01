@@ -10,6 +10,7 @@ import {
 } from '../foley.ts'
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
+import { BODY } from '../zombieBrain.ts'
 import { BRASS } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -46,15 +47,6 @@ const THROAT: Record<ThroatCue, [sound: string, volume: number, rate: number]> =
   pain: ['zpain', 0.9, 0.95], die: ['zdie', 0.9, 0.92], drag: ['drag', 0.5, 1.05], step: ['boot', 0.4, 0.82],
   run: ['boot', 0.75, 0.95], fall: ['bodyfall', 1, 0.95],
 }
-
-/** Bones at the ends of each part a bullet can strike, as the zombies' own. */
-const BODY: [from: string, to: string, radius: number, part: 'head' | 'body'][] = [
-  ['neck_01', 'Head', 0.13, 'head'], ['pelvis', 'spine_03', 0.165, 'body'],
-  ...['l', 'r'].flatMap((s): [string, string, number, 'body'][] => [
-    [`upperarm_${s}`, `lowerarm_${s}`, 0.06, 'body'], [`lowerarm_${s}`, `hand_${s}`, 0.055, 'body'],
-    [`thigh_${s}`, `calf_${s}`, 0.095, 'body'], [`calf_${s}`, `foot_${s}`, 0.07, 'body'],
-  ]),
-]
 
 const MAX_SOUNDS = 28
 const SHOT = 3.2
@@ -235,7 +227,9 @@ export function registerBodycamModule(api: FoleyHost): void {
         end.getWorldPosition(w)
         if (part === 'head') w.addScaledVector(up.subVectors(w, v).normalize(), 0.09)
         const distance = rayNear(from, way, v.toArray(), w.toArray(), radius)
-        if (distance !== null && (!best || distance < best.distance)) best = { mouth: m, part, distance }
+        if (distance !== null && (!best || distance < best.distance)) {
+          best = { mouth: m, part: part === 'head' ? 'head' : 'body', distance }
+        }
       }
     }
     return best

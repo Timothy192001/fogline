@@ -8,7 +8,7 @@ import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
-  ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
+  BODY, ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
@@ -43,15 +43,7 @@ const BOUNCE = 0.42
 
 const GRIME = new THREE.Color(0.5, 0.48, 0.44)
 
-/** Bones at the ends of each capsule. The head's runs on past its bone. */
-export const BODY: [from: string, to: string, radius: number, part: Part][] = [
-  ['neck_01', 'Head', 0.13, 'head'],
-  ['pelvis', 'spine_03', 0.165, 'torso'],
-  ...(['l', 'r'] as const).flatMap((s): [string, string, number, Part][] => [
-    ['upperarm', 'lowerarm', 0.06, 'limb'], ['lowerarm', 'hand', 0.055, 'limb'],
-    ['thigh', 'calf', 0.095, 'limb'], ['calf', 'foot', 0.07, 'limb'],
-  ].map(([a, b, r, p]) => [`${a}_${s}`, `${b}_${s}`, r, p] as [string, string, number, Part])),
-]
+export { BODY }
 
 const SOLIDS = hallSolids()
 
@@ -117,12 +109,16 @@ class Actor {
   capsules(): Capsule[] {
     const { root, bones } = this.character
     root.updateWorldMatrix(true, true)
-    return BODY.map(([from, to, radius, part]) => {
-      bones.get(from)!.getWorldPosition(v)
-      bones.get(to)!.getWorldPosition(w)
+    const result: Capsule[] = []
+    for (const [from, to, radius, part] of BODY) {
+      const a = bones.get(from), b = bones.get(to)
+      if (!a || !b) continue
+      a.getWorldPosition(v)
+      b.getWorldPosition(w)
       if (part === 'head') w.addScaledVector(axis.subVectors(w, v).normalize(), 0.09)
-      return { a: v.toArray(), b: w.toArray(), radius, part }
-    })
+      result.push({ a: v.toArray(), b: w.toArray(), radius, part })
+    }
+    return result
   }
 
   hit(part: Part, at: THREE.Vector3, way: THREE.Vector3) {

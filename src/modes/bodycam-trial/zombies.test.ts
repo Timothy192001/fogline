@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  HALL, ZOMBIE, advance, firstHit, hearShot, makeZombie, place, rayCapsule, sighting, spawnPoint, strike, swipeArc,
+  BODY, HALL, ZOMBIE, advance, firstHit, hearShot, makeZombie, place, rayCapsule, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Mode, type Viewer, type Zombie,
 } from './zombieBrain.ts'
 
@@ -152,3 +152,19 @@ assert.ok(rayCapsule([0, 0, -4], [0, 1, 0], head) !== null)
 assert.equal(firstHit([0, 1.65, 0], [0, 0, -1], [head])!.part, 'head')
 assert.equal(firstHit([0, 1.65, 0], [0, 0, -1], [head, arm])!.part, 'limb')
 assert.equal(firstHit([0, 3, 0], [0, 0, -1], [head, arm]), null)
+
+// A bent wrist clears the shot but the palm crosses the face. Once the
+// knuckles swing clear too, the same shot should reach the head again.
+for (const side of ['l', 'r']) {
+  const sign = side === 'l' ? 1 : -1
+  const zone = BODY.find(([from, to]) => from === `hand_${side}` && to === `middle_01_${side}`)
+  if (!zone) throw new Error(`Missing palm hitbox for hand_${side}`)
+  const forearm: Capsule = { ...arm, a: [0.25 * sign, 1.5, -0.45], b: [0.08 * sign, 1.65, -0.25] }
+  const palm: Capsule = { a: forearm.b, b: [-0.01 * sign, 1.65, -0.25], radius: zone[2], part: zone[3] }
+  const shoot = (...parts: Capsule[]) => firstHit([0, 1.65, 0], [0, 0, -1], parts)?.part
+  assert.equal(shoot(head, forearm), 'head')
+  assert.equal(shoot(head, forearm, palm), 'limb')
+  const raised: Capsule = { ...palm, b: [0.08 * sign, 1.74, -0.25] }
+  assert.equal(shoot(head, forearm, raised), 'head')
+  assert.equal(shoot(forearm, raised), undefined)
+}
