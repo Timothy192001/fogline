@@ -28,7 +28,7 @@ export const BODYCAM_POSTFX = {
   smear: {
     // Seconds the shutter stays open. A night exposure, whatever the frame rate.
     shutter: 1 / 48,
-    // Longest streak, as a fraction of picture height. Flicks stay readable.
+    // Longest streak, as a fraction of the shorter edge. Flicks stay readable.
     limit: 0.085,
     // Metres from the lens. The pistol and sleeves ride on the same chest, so
     // everything inside the first distance stays sharp.
@@ -63,6 +63,13 @@ export function bloomHeight(height: number, radius = BODYCAM_POSTFX.bloom.radius
  * frame moved further than the shutter saw, a short one not far enough. */
 export function shutterScale(dt: number, shutter = BODYCAM_POSTFX.smear.shutter): number {
   return dt > 0 ? shutter / dt : 0
+}
+
+/** The shader measures path length in picture heights. Convert only the cap
+ * so rotating a phone preserves the maximum streak in pixels without
+ * shortening the shutter time for ordinary movement. */
+export function smearLimit(width: number, height: number, limit = BODYCAM_POSTFX.smear.limit): number {
+  return limit * Math.min(1, width / height)
 }
 
 /** Rough streak in pixels, for something a metre away in the middle of the

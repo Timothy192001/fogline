@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, shutterScale, smearPixels, smearTaps, vignette,
+  aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, shutterScale, smearLimit, smearPixels, smearTaps, vignette,
 } from './postfx.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`)
@@ -60,6 +60,17 @@ const { smear } = config
 assert.ok(smearPixels(0, 1.85 / 60, 1 / 60, 560, 83) > 5)
 assert.ok(pan(2, 60) > 12 && pan(2, 60) < smear.limit * 560)
 assert.ok(pan(8, 60) > smear.limit * 560)
+
+// Rotating a phone must not let a lamp streak across twice as many pixels.
+// The shader measures both axes in heights, even on a diagonal flick.
+for (const [w, h] of [[844, 390], [641, 361], [560, 560], [1, 1]]) {
+  near(smearLimit(w, h), smear.limit)
+  near(smearLimit(h, w) * w, smearLimit(w, h) * h)
+  near(smearLimit(2 * h, 2 * w), smearLimit(h, w))
+  near(smearLimit(h, w, 0), 0)
+  near(smearLimit(h, w, 0.04) * w, 0.04 * h)
+}
+
 // The pistol and sleeves end 0.2 m out. Zombies stop 0.6 m away.
 assert.ok(smear.held[0] > 0.2 && smear.held[0] < smear.held[1] && smear.held[1] < 0.6)
 assert.ok(smearTaps('low') < smearTaps('auto'))
