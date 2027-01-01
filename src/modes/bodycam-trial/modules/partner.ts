@@ -75,7 +75,7 @@ function join(api: BodycamAPI, c: Character) {
       // The asylum can finish compiling after the character has joined.
       const asylum = scene.children.some(child => child.name === 'Asylum corridor')
       mind.update(dt, state.player, state.zombies, state.time, asylum)
-      const { line, pitch } = mind.patrol
+      const { line, pitch, doorAim } = mind.patrol
       if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))
       const { x, z, speed, heading } = mind
       c.root.position.set(x, state.player.position.y, z)
@@ -118,6 +118,11 @@ function join(api: BodycamAPI, c: Character) {
         if (chest) chest.getWorldPosition(aim)
         else aim.copy(target.position).addScaledVector(up, 1.16)
         aim.sub(torch.position)
+      } else if (doorAim) {
+        // Aim from the grip, not the partner's feet. The barrel and lens
+        // both lie on this ray. Keep the patrol's vertical sweep.
+        aim.set(doorAim.x - torch.position.x, 0, doorAim.z - torch.position.z).normalize()
+        aim.y = Math.tan(pitch)
       } else {
         aim.copy(forward).addScaledVector(up, Math.tan(pitch))
       }

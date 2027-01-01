@@ -134,14 +134,22 @@ for (const hz of [15, 60, 120]) for (const yaw of [0, Math.PI]) {
   const mate = new Partner(p)
   mate.update(1 / hz, p, [], 6, false)
   assert.equal(mate.patrol.mode, 'lead') // fallback hall
+  assert.equal(mate.patrol.doorAim, undefined)
   const lines: string[] = []
   let near = false, far = false
   for (let i = 0; i < 4 * hz; i++) {
     mate.update(1 / hz, p, [], 6 + i / hz)
-    const { mode, line } = mate.patrol
+    const { mode, line, doorAim } = mate.patrol
     if (line) lines.push(line.text)
-    if (mode !== 'check') continue
+    if (mode !== 'check') {
+      assert.equal(doorAim, undefined)
+      continue
+    }
     assert.equal(mate.speed, 0)
+    if (i > 0) {
+      assert.equal(doorAim?.x, opening.side * HALL.wall)
+      assert.ok(doorAim && Math.abs(doorAim.z - opening.at) < opening.width / 2 - 0.1, 'leave room for the trim')
+    }
     const ray = (opening.side * HALL.wall - mate.x) / Math.sin(mate.aim)
     if (ray <= 0) continue
     const offset = (mate.z + ray * Math.cos(mate.aim) - opening.at) * direction
@@ -195,9 +203,12 @@ for (const hz of [15, 60, 120]) {
   const mate = new Partner(p)
   mate.update(0.03, p, [], 8)
   assert.equal(mate.patrol.line?.kind, 'corner')
+  mate.update(0.03, p, [], 8.05)
+  assert.ok(mate.patrol.doorAim)
   const rear = contact(p.position.z + 2)
   assert.equal(mate.update(0.03, p, [rear], 8.1), true)
   assert.equal(mate.patrol.mode, 'engage')
+  assert.equal(mate.patrol.doorAim, undefined)
   assert.equal(mate.patrol.line?.text, 'Behind you!')
   const side = contact(p.position.z)
   side.root.position.x = 1.5
