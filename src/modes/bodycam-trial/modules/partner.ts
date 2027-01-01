@@ -8,6 +8,7 @@ import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
 import { Partner } from '../partner.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
+import { PartnerReflex } from '../partnerReflex.ts'
 import { TorchWrist } from '../partnerTorch.ts'
 
 // The loader shares geometry and texture maps. Only the skeleton and cloned
@@ -66,11 +67,15 @@ function join(api: BodycamAPI, c: Character) {
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
   const turn = new TorchWrist()
+  const reflex = new PartnerReflex()
   let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
   state.lights.push(beam)
 
   return {
+    onShot() {
+      reflex.shot(state.time, c.root.position.distanceTo(state.player.position))
+    },
     update(dt: number) {
       // The asylum can finish compiling after the character has joined.
       const asylum = scene.children.some(child => child.name === 'Asylum corridor')
@@ -100,10 +105,18 @@ function join(api: BodycamAPI, c: Character) {
       // each stride, even when the target moves across the partner's path.
       const twist = Math.atan2(Math.sin(mind.aim - heading), Math.cos(mind.aim - heading))
       body.twist('spine_02', up, 0.42 * twist)
-      body.twist('neck_01', up, 0.43 * twist)
       forward.set(Math.sin(mind.aim), 0, Math.cos(mind.aim))
       right.crossVectors(forward, up)
-      shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38).addScaledVector(up, -0.1)
+      // Fold over the planted hips. The lamp follows the hand a beat
+      // later, leaving the patrol target and wrist tracking undisturbed.
+      const scale = api.reducedMotion ? 0.25 : 1
+      const tuck = scale * reflex.amount(state.time)
+      const dip = scale * reflex.amount(state.time - 0.025)
+      body.twist('spine_02', right, -0.13 * tuck)
+      body.twist('neck_01', up, 0.43 * twist)
+      body.twist('neck_01', right, -0.22 * tuck)
+      shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38 - 0.065 * dip)
+        .addScaledVector(up, -0.1 - 0.05 * dip)
       reach(body, 'r', wrist, pole.copy(right).multiplyScalar(0.4).sub(up))
       hand.getWorldPosition(torch.position).addScaledVector(up, -0.032)
 
@@ -122,7 +135,7 @@ function join(api: BodycamAPI, c: Character) {
         aim.copy(forward).addScaledVector(up, Math.tan(pitch))
       }
       turn.update(dt, aim.dot(right), aim.y, aim.dot(forward))
-      torch.rotation.set(-turn.pitch, mind.aim - turn.yaw, 0, 'YXZ')
+      torch.rotation.set(-turn.pitch + 0.085 * dip, mind.aim - turn.yaw, 0, 'YXZ')
       forward.set(0, 0, 1).applyQuaternion(torch.quaternion)
       torch.position.addScaledVector(forward, 0.082)
       turnHand(body, 'r', forward, pole.copy(up).negate())
@@ -159,6 +172,7 @@ export function registerBodycamModule(api: BodycamAPI) {
   api.register({
     order: 15, // after the zombies publish this frame's poses
     onInit() { void load().catch(error => { if (!gone) console.warn('Partner unavailable', error) }) },
+    onShot() { partner?.onShot() },
     onUpdate(dt) { partner?.update(dt) },
     dispose() {
       gone = true
