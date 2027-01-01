@@ -3,7 +3,7 @@ export const BODYCAM_POSTFX = {
   // Elliptical radius: zero at the optical axis, one at any corner.
   vignetteStart: 0.21,
   vignetteStrength: 0.965,
-  // One channel's displacement at a corner, as a fraction of picture height.
+  // One channel's displacement at a corner, as a fraction of the short edge.
   aberration: 0.012,
   aberrationPower: 3.2,
   // Peak amplitude in display space. Triangular noise has ~41% of this RMS.
@@ -46,9 +46,11 @@ export function vignette(radius: number, config = BODYCAM_POSTFX): number {
   return 1 - config.vignetteStrength * t * t * (3 - 2 * t)
 }
 
-/** Red and blue move by this many physical pixels in opposite directions. */
-export function aberrationPixels(radius: number, height: number, config = BODYCAM_POSTFX): number {
-  return height * config.aberration * Math.pow(Math.min(1, Math.max(0, radius)), config.aberrationPower)
+/** Red and blue move by this many physical pixels in opposite directions.
+ * Keep the same fringe width when the phone rotates. */
+export function aberrationPixels(radius: number, width: number, height: number, config = BODYCAM_POSTFX): number {
+  const corner = Math.min(width, height) * config.aberration
+  return corner * Math.pow(Math.min(1, Math.max(0, radius)), config.aberrationPower)
 }
 
 /** Match the blur's 2.2-texel sigma to the requested screen-space radius.

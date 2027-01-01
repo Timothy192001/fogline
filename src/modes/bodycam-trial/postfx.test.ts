@@ -26,16 +26,23 @@ near(vignette(1.1), vignette(1))
 near(vignette(1, { ...config, vignetteStrength: 0 }), 1)
 
 // Subpixel at the point of aim. Measurable red/blue separation on outer bars.
-near(aberrationPixels(0, 560), 0)
-assert.ok(aberrationPixels(0.25, 560) < 0.1)
-assert.ok(aberrationPixels(Math.SQRT1_2, 560) > 1)
-near(aberrationPixels(1, 560), config.aberration * 560)
-near(aberrationPixels(1, 560, { ...config, aberration: 0 }), 0)
+near(aberrationPixels(0, 960, 560), 0)
+assert.ok(aberrationPixels(0.25, 960, 560) < 0.1)
+assert.ok(aberrationPixels(Math.SQRT1_2, 960, 560) > 1)
+near(aberrationPixels(1, 960, 560), config.aberration * 560)
+near(aberrationPixels(1, 560, 960, { ...config, aberration: 0 }), 0)
+
+// Rotating a phone swaps the axes, including after a resolution change.
+// Landscape and square buffers retain the original height-based curve.
 for (let i = 1; i <= 100; i++) {
   const r = i / 100
   assert.ok(vignette(r) <= vignette(r - 0.01))
-  assert.ok(aberrationPixels(r, 560) > aberrationPixels(r - 0.01, 560))
-  near(aberrationPixels(r, 1120), 2 * aberrationPixels(r, 560))
+  const fringe = aberrationPixels(r, 844, 390)
+  assert.ok(fringe > aberrationPixels(r - 0.01, 844, 390))
+  near(fringe, 390 * config.aberration * r ** config.aberrationPower)
+  near(aberrationPixels(r, 390, 390), fringe)
+  near(aberrationPixels(r, 390, 844), fringe)
+  near(aberrationPixels(r, 780, 1688), 2 * fringe)
 }
 
 // Tiny windows, odd sizes and high-DPR buffers.
