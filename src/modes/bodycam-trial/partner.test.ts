@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DOORS, FOOTPRINT, HALL } from './asylum.ts'
+import { DOORS, FOOTPRINT, HALL, confine } from './asylum.ts'
 import { Partner, partnerHaze } from './partner.ts'
 
 const atRest = () => ({ position: { x: 0, z: 0 }, velocity: { x: 0, z: 0 }, yaw: 0 })
@@ -84,6 +84,32 @@ for (const hz of [15, 60, 120]) for (const yaw of [0, Math.PI]) {
   front.root.visible = false
   for (let i = 0; i < 60; i++) mate.update(1 / 30, p, [front, flank], 3 + i / 30)
   assert.ok(mate.x > 1)
+}
+
+// Sprint towards the far doors as the partner runs out of room. A detour
+// that ends safely behind us must also clear us on the way there.
+for (const hz of [15, 30, 60, 120, 144]) for (const sign of [-1, 1]) {
+  for (const diagonal of [false, true]) {
+    const p = atRest(), dt = 1 / hz
+    p.position.z = -4
+    p.position.x = diagonal ? -0.9 * sign : 0
+    p.yaw = sign * Math.PI / (diagonal ? 18 : 9)
+    const mate = new Partner(p)
+    const angle = p.yaw - (diagonal ? sign * Math.PI / 4 : 0)
+    for (let i = 0; i < 4 * hz; i++) {
+      // Same acceleration and wall stops as the trial controls.
+      const speed = i < 2 * hz ? 3.6 : 0, k = 1 - Math.exp(-13 * dt)
+      p.velocity.x += (-speed * Math.sin(angle) - p.velocity.x) * k
+      p.velocity.z += (-speed * Math.cos(angle) - p.velocity.z) * k
+      p.position.x += p.velocity.x * dt
+      p.position.z += p.velocity.z * dt
+      confine(p.position, p.velocity)
+      mate.update(dt, p, [], i * dt)
+      assert.ok(Math.hypot(mate.x - p.position.x, mate.z - p.position.z) > 0.78)
+      assert.ok(mate.speed <= 4.15 + 1e-9)
+    }
+    assert.ok(mate.speed < 0.05, 'settle after the wearer stops')
+  }
 }
 
 // Traverse the whole playable area while reversing view every two seconds.

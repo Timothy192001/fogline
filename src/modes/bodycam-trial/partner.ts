@@ -10,6 +10,8 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 // Feet stay inside the same lane as the player, inset for the reaching arm.
 const side = FOOTPRINT.x - 0.22
 const far = FOOTPRINT.far + 0.22, near = FOOTPRINT.near - 0.22
+const jog = 4.15 // m/s
+const lookAhead = 0.3 // seconds, enough for a sprint to cover a body width and pass
 
 /** Player yaw zero looks down -Z. The character clips face +Z. */
 export class Partner {
@@ -141,24 +143,31 @@ export class Partner {
     }
     const dx = this.goalX - this.x, dz = this.goalZ - this.z
     const distance = Math.hypot(dx, dz)
-    const step = Math.min(4.15 * dt, distance * (1 - Math.exp(-4.5 * dt)))
+    const step = Math.min(jog * dt, distance * (1 - Math.exp(-4.5 * dt)))
     let x = this.x + dx * step / (distance || 1)
     let z = this.z + dz * step / (distance || 1)
     // When the straight path crosses the player's next step, choose a
     // short detour with room to pass. Constrain the detour to the same
     // speed as a catch-up jog, even if the player lunges into a corner.
-    const px = p.x + player.velocity.x * 0.2, pz = p.z + player.velocity.z * 0.2
+    const px = clamp(p.x + player.velocity.x * lookAhead, -FOOTPRINT.x, FOOTPRINT.x)
+    const pz = clamp(p.z + player.velocity.z * lookAhead, FOOTPRINT.far, FOOTPRINT.near)
     if (Math.hypot(x - px, z - pz) < 1.02 || Math.hypot(x - p.x, z - p.z) < 0.82) {
+      const rx = this.x - p.x, rz = this.z - p.z
+      const stride = jog * lookAhead, scale = Math.min(1, dt / lookAhead)
       let cost = Infinity
       for (let i = 0; i < 16; i++) {
         const angle = i * Math.PI / 8
-        const ax = clamp(this.x + 0.68 * Math.cos(angle), -side, side) - this.x
-        const az = clamp(this.z + 0.68 * Math.sin(angle), far, near) - this.z
+        const ax = clamp(this.x + stride * Math.cos(angle), -side, side) - this.x
+        const az = clamp(this.z + stride * Math.sin(angle), far, near) - this.z
         const gap = Math.hypot(this.x + ax - px, this.z + az - pz)
-        const rank = Math.hypot(dx - ax, dz - az) + 5 * Math.max(0, 1.14 - gap)
+        // A safe endpoint can still mean running straight through the wearer.
+        // Find the closest point on the step relative to the moving player.
+        const vx = ax - (px - p.x), vz = az - (pz - p.z)
+        const t = clamp(-(rx * vx + rz * vz) / (vx * vx + vz * vz || 1), 0, 1)
+        const closest = Math.hypot(rx + vx * t, rz + vz * t)
+        const rank = Math.hypot(dx - ax, dz - az) + 5 * Math.max(0, 1.14 - gap) + 20 * Math.max(0, 0.9 - closest)
         if (rank < cost) {
           cost = rank
-          const scale = Math.min(1, dt * 4.15 / 0.68)
           x = this.x + ax * scale
           z = this.z + az * scale
         }
