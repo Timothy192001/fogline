@@ -57,10 +57,16 @@ export function rng(seed: number): () => number {
 // ---------------------------------------------------------------- tuning
 
 export const WEAPON = {
-  /** Field of view the stances were framed at, and the grip's distance from the
-   * lens there. Wider lenses bring the gun closer so it keeps its size on screen. */
-  refFov: 68,
-  depth: 0.33,
+  /** The grip's distance from the lens in the low hold. A true arm's length
+   * whatever the lens: any nearer and the wide one swells the wrists. */
+  depth: 0.31,
+  /** The bore runs this far past the grip, and the nearest the grip comes back
+   * to the chest to keep it clear of something. */
+  muzzle: 0.165,
+  closest: 0.205,
+  /** Approach rates (1/s) for drawing the pistol in and letting it out again. */
+  drawIn: 18,
+  letOut: 5,
   /** Seconds the arms stay punched out after a shot before relaxing low again. */
   extendHold: 0.85,
   /** Approach rates (1/s) into and out of each stance. */
@@ -94,11 +100,11 @@ export interface Stance { ndcX: number; ndcY: number; depth: number; pitch: numb
 export const STANCES = {
   /** Compressed point-shooting: hands low in the lower middle, wrists locked,
    * slide canted inward, the light doing the aiming. */
-  ready: { ndcX: 0.06, ndcY: -0.44, depth: 1, pitch: 0.05, yaw: 0.05, roll: 0.17 },
+  ready: { ndcX: 0.06, ndcY: -0.46, depth: 1, pitch: 0.05, yaw: 0.05, roll: 0.17 },
   /** Punched out at chest height while shooting. Still well under the eye line. */
-  extend: { ndcX: 0.03, ndcY: -0.3, depth: 1.14, pitch: 0.02, yaw: 0.025, roll: 0.11 },
+  extend: { ndcX: 0.03, ndcY: -0.3, depth: 1.35, pitch: 0.02, yaw: 0.025, roll: 0.11 },
   /** Low ready while running: muzzle dropped, gun tucked toward the chest. */
-  lowered: { ndcX: -0.06, ndcY: -0.95, depth: 0.9, pitch: -0.5, yaw: 0.3, roll: 0.42 },
+  lowered: { ndcX: -0.06, ndcY: -0.7, depth: 0.9, pitch: -0.5, yaw: 0.3, roll: 0.42 },
   /** Turned up and toward the support hand so the magwell meets the fresh magazine. */
   reload: { ndcX: -0.04, ndcY: -0.42, depth: 0.85, pitch: 0.34, yaw: -0.22, roll: -0.5 },
 } as const satisfies Record<string, Stance>
@@ -110,17 +116,10 @@ export function viewPoint(ndcX: number, ndcY: number, depth: number, fovDeg: num
   return { x: ndcX * depth * t * aspect, y: ndcY * depth * t, z: -depth }
 }
 
-/** Distance that keeps the gun the same size on screen as at the reference lens. */
-export function framedDepth(fovDeg: number, base: number = WEAPON.depth): number {
-  const ref = Math.tan((WEAPON.refFov * Math.PI) / 360)
-  const now = Math.tan((Math.min(150, Math.max(10, fovDeg)) * Math.PI) / 360)
-  return (base * ref) / now
-}
-
 /** Turn a stance into a camera-space pose. Very wide or tall screens keep the
  * hands near the middle: horizontal offsets are framed against a 16:9 width. */
 export function stancePose(s: Stance, fovDeg: number, aspect: number, out: Pose = pose()): Pose {
-  const d = framedDepth(fovDeg) * s.depth
+  const d = WEAPON.depth * s.depth
   const p = viewPoint(s.ndcX * Math.min(1, 1.78 / Math.max(0.3, aspect)), s.ndcY, d, fovDeg, aspect)
   out.x = p.x; out.y = p.y; out.z = p.z
   out.pitch = s.pitch; out.yaw = s.yaw; out.roll = s.roll
@@ -542,6 +541,8 @@ export interface WeaponInput {
   pitch: number
   /** Arms punched out (right mouse / held fire button). */
   extend: boolean
+  /** Metres clear ahead of the lens along the bore. Open when left out. */
+  room?: number
   weapon: WeaponState
   fov: number
   aspect: number
@@ -582,6 +583,8 @@ export class WeaponAnimator {
   private shots = -1
   private extendTimer = 0
   private w = { extend: 0, lowered: 0, move: 0 }
+  /** Furthest the grip may be from the lens right now. */
+  private reach: number = WEAPON.depth * 2
   private reload: { empty: boolean; u: number; loaded: boolean } | null = null
   private lastU = 0
   private dropT = -1
@@ -658,6 +661,12 @@ export class WeaponAnimator {
       mixPose(gun, gun, stancePose(STANCES.reload, input.fov, input.aspect, a), rf.stance)
       addPose(gun, rf.gun)
     }
+
+    // Draw straight back to the chest when there is no room. The hands stay as
+    // low as they were, so they sink in the frame instead of filling it.
+    const reach = Math.min(WEAPON.depth * 2, Math.max(WEAPON.closest, (input.room ?? Infinity) - WEAPON.muzzle))
+    this.reach = approach(this.reach, reach, reach < this.reach ? WEAPON.drawIn : WEAPON.letOut, dt)
+    gun.z = Math.max(gun.z, -this.reach)
 
     // Sway: steadier when punched out, looser at a low ready.
     const motion = input.reducedMotion ? 0.35 : 1

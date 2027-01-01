@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { reloadCues } from './foley.ts'
 import { BEAT } from './reloadBody.ts'
 import {
-  GRIP, RELOAD, STANCES, SUPPORT, TACTICAL, WEAPON, Recoil, Spring, WeaponAnimator, breathSway, flashCurve, framedDepth,
+  GRIP, RELOAD, STANCES, SUPPORT, TACTICAL, WEAPON, Recoil, Spring, WeaponAnimator, breathSway, flashCurve,
   glowCurve, gripAxis, magDrop, pose, pressTrigger, reloadEvents, reloadFrame, rng, sampleTrack, slideCycle,
   stancePose, startReload, tickWeapon, triggerPull, viewPoint, walkSway, type WeaponInput, type WeaponState,
 } from './weaponAnim.ts'
@@ -24,11 +24,28 @@ const ndcY = (y: number, z: number, fov: number) => y / (-z * Math.tan((fov * Ma
   for (const fov of [60, 68, 83, 100]) {
     const g = stancePose(STANCES.ready, fov, 16 / 9)
     near(ndcY(g.y, g.z, fov), STANCES.ready.ndcY, 1e-9, `ready grip framed at ${fov}`)
-    // Same size on screen: distance times the lens's half-height is constant.
-    near(-g.z * Math.tan((fov * Math.PI) / 360), WEAPON.depth * Math.tan((WEAPON.refFov * Math.PI) / 360), 1e-9)
+    // A wide lens must not pull the hands in: up close it swells the wrists.
+    near(g.z, -WEAPON.depth, 1e-9, `arm's length at ${fov}`)
   }
-  assert.ok(framedDepth(83) < framedDepth(68), 'a wider lens pulls the gun in')
-  assert.ok(framedDepth(83) > 0.2, 'but never into the near plane')
+}
+
+// Nothing in the way, the arms go right out. Against a wall they come back to
+// the chest without rising in the frame, then ease out again.
+for (const dt of [1 / 144, 1 / 60, 0.075]) {
+  const w = weapon(), a = new WeaponAnimator()
+  const hold = (room: number | undefined, seconds: number) => {
+    let f = a.update(0, input(w, { fov: 95, extend: true, room }))
+    for (let t = 0; t < seconds; t += dt) f = a.update(dt, input(w, { fov: 95, extend: true, room }))
+    return { ...f.gun }
+  }
+  const open = hold(undefined, 1.5)
+  near(-open.z, WEAPON.depth * STANCES.extend.depth, 0.002)
+  const room = 0.42, wall = hold(room, 0.5)
+  assert.ok(-wall.z + WEAPON.muzzle < room + 0.003, `muzzle clear of the wall at ${dt}s`)
+  assert.ok(wall.y < open.y + 0.005 && ndcY(wall.y, wall.z, 95) < ndcY(open.y, open.z, 95))
+  const pressed = hold(0, 1)
+  near(-pressed.z, WEAPON.closest, 0.002, 'never into the lens')
+  near(hold(undefined, 2).z, open.z, 0.003)
 }
 
 // Stances: low in the lower middle, never an iron-sight hold.
