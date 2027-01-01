@@ -11,6 +11,7 @@ import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
+import { fatalImpact } from '../fatalImpact.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -130,9 +131,12 @@ class Actor {
     const dx = way.x / flat, dz = way.z / flat
     if (strike(this.mind, part, dx, dz)) {
       this.entry.alive = false
-      // Drop from the running pose with its momentum. A head shot folds, a body shot throws.
-      const force = part === 'head' ? 1.1 : 1.9
-      this.ragdoll.start(v.set(dx * force, 0.25, dz * force))
+      // A small whole-body push, then the local blow at the actual hit.
+      const push = part === 'torso' ? 0.9 : 0.45
+      const doll = this.ragdoll
+      if (doll.start(v.copy(way).multiplyScalar(push))) {
+        fatalImpact(doll['p'], doll['o'], part, at, way)
+      }
       return
     }
     this.flinch = 1
