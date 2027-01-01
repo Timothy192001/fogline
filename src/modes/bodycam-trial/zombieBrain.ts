@@ -145,6 +145,30 @@ export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
   return false
 }
 
+/** A wall can undo the push away from the wearer. Slide to the nearest
+ * intersection of the hold circle and the hall, leaving room for the lens. */
+function wallSlide(o: Zombie, v: Viewer, startX: number, startZ: number) {
+  const wall = v.x < 0 ? -HALL.x : HALL.x
+  const end = v.z < (HALL.far + HALL.near) / 2 ? HALL.far : HALL.near
+  const along = ZOMBIE.hold ** 2 - (wall - v.x) ** 2
+  const across = ZOMBIE.hold ** 2 - (end - v.z) ** 2
+  // When both walls cut the circle, slide out of the corner. Taking the
+  // shorter way into the pocket would trap the body on the next step.
+  if (along >= 0) {
+    const towardFar = across >= 0 ? end === HALL.near : startZ < v.z
+    o.x = wall
+    o.z = v.z + (towardFar ? -1 : 1) * Math.sqrt(along)
+  }
+  if (across >= 0) {
+    const towardLeft = along >= 0 ? wall > 0 : startX < v.x
+    const x = v.x + (towardLeft ? -1 : 1) * Math.sqrt(across)
+    if (along < 0 || Math.hypot(x - startX, end - startZ) < Math.hypot(o.x - startX, o.z - startZ)) {
+      o.x = x
+      o.z = end
+    }
+  }
+}
+
 /** Returns true on the step a swipe reaches the player. */
 export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: number): boolean {
   if (dt <= 0 || o.mode === 'waiting') return false
@@ -227,9 +251,21 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   for (const other of others) {
     if (other !== o && other.mode !== 'dead' && other.mode !== 'waiting') clear(other.x, other.z, ZOMBIE.space)
   }
+  const x = o.x, z = o.z
   clear(v.x, v.z, ZOMBIE.hold)
   o.x = clamp(o.x, -HALL.x, HALL.x)
   o.z = clamp(o.z, HALL.far, HALL.near)
+  if (Math.min(HALL.x - Math.abs(v.x), v.z - HALL.far, HALL.near - v.z) >= ZOMBIE.hold) return landed
+  if ((o.x - v.x) ** 2 + (o.z - v.z) ** 2 < ZOMBIE.hold ** 2 - 1e-10) wallSlide(o, v, x, z)
+
+  // A corner can demand a full metre of correction. Let the stance compress
+  // briefly, limiting the forced slide to twice the running speed.
+  const slide = 2 * ZOMBIE.sprint * dt
+  const length = Math.hypot(o.x - x, o.z - z)
+  if (length > slide) {
+    o.x = clamp(x + (o.x - x) * slide / length, -HALL.x, HALL.x)
+    o.z = clamp(z + (o.z - z) * slide / length, HALL.far, HALL.near)
+  }
   return landed
 }
 
