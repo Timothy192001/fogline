@@ -76,9 +76,10 @@ class Actor {
   private twitchTo = 0
   private twitchIn = 0
   private readonly crook: number
+  private lodElapsed = 0
 
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
-    private readonly lens: THREE.Vector3, private readonly field?: Daybreak) {
+    private readonly lens: THREE.Vector3, private readonly field?: Daybreak, private readonly phone = false) {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
@@ -240,8 +241,26 @@ class Actor {
       return
     }
     this.stand()
+    const dist = Math.hypot(viewer.x - mind.x, viewer.z - mind.z)
+    if (this.field) {
+      const highCut = this.phone ? 6 : 10
+      const lowCut = this.phone ? 14 : 22
+      setDetail(this.character, dist < highCut ? 'high' : dist < lowCut ? 'low' : 'far')
+      const farCut = this.phone ? 12 : 18
+      if (dist > farCut && mind.mode !== 'claw' && this.flinch <= 0) {
+        this.lodElapsed += dt
+        if (this.lodElapsed < 0.055) return
+        const step = this.lodElapsed
+        this.lodElapsed = 0
+        this.animate(step)
+        this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, dist, step)
+        return
+      }
+      dt += this.lodElapsed
+      this.lodElapsed = 0
+    }
     this.animate(dt)
-    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
+    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, dist, dt)
     this.ragdoll.track(dt)
   }
 
@@ -298,13 +317,16 @@ export function registerBodycamModule(api: ZombieHost): void {
     bounce.position.set(-0.07, -0.3, -0.27).applyMatrix4(camera.matrixWorld)
   }
 
+  const phone = api.settings.quality === 'low' ||
+    (api.settings.quality === 'auto' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+
   async function load(id: string, index: number) {
     const low = api.settings.quality === 'low'
-    const character = await loadCharacter(`models/${id}.json`, { lod: low })
-    if (low) await character.detail.loaded
+    const character = await loadCharacter(`models/${id}.json`, { lod: low || !!field })
+    if (low || field) await character.detail.loaded
     if (gone) return
     if (low) setDetail(character, 'low')
-    const actor = new Actor(character, makeZombie(101 + 37 * index), state, lens, field)
+    const actor = new Actor(character, makeZombie(101 + 37 * index), state, lens, field, phone)
     actors.push(actor)
     state.zombies.push(actor.entry)
     scene.add(character.root)
@@ -316,13 +338,25 @@ export function registerBodycamModule(api: ZombieHost): void {
     else actor.mind.timer = -Math.max(0, ENTRANCE[index] - clock)
   }
 
+  const onSquadHit = (event: Event) => {
+    const detail = (event as CustomEvent<{ root: THREE.Object3D; from: THREE.Vector3; part: Part }>).detail
+    if (!detail) return
+    const actor = actors.find(a => a.entry.root === detail.root && a.entry.alive)
+    if (!actor) return
+    const to = actor.entry.root.position.clone().add(new THREE.Vector3(0, detail.part === 'head' ? 1.52 : 1.15, 0))
+    const dir = to.clone().sub(detail.from).normalize()
+    actor.hit(detail.part, to, dir)
+    for (const { mind } of actors) hearShot(mind)
+  }
+
   api.register({
     order: 10, // after the chest camera, before anything that tracks a target
     onInit() {
       RAGDOLL.on = true
       scene.add(bounce)
       state.lights.push(bounce)
-      const count = field ? (api.settings.quality === 'low' ? 6 : ENTRY.length) : CAST.length
+      if (field) window.addEventListener('bodycam:squad-hit', onSquadHit)
+      const count = field ? Math.min(ENTRY.length, phone ? 18 : 30) : CAST.length
       for (let i = 0; i < count; i++) {
         const id = CAST[i % CAST.length]
         void load(id, i).catch(error => console.warn('Bodycam Trial zombie did not load', id, error))
@@ -366,6 +400,7 @@ export function registerBodycamModule(api: ZombieHost): void {
     },
     dispose() {
       gone = true
+      if (field) window.removeEventListener('bodycam:squad-hit', onSquadHit)
       RAGDOLL.on = wasLimp
       bounce.removeFromParent()
       bounce.dispose()

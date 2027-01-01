@@ -103,16 +103,23 @@ export class Daybreak {
 
 // Open with a few staggered contacts downrange, with the rest entering
 // from the flanks. Recycle a rig only where the player cannot see it.
-export const ENTRY = [
-  [0.8, -11], [-1.2, -18], [1.4, -30], [-16, 0], [14, -22],
-  [-10, -22], [17, 0], [0, -46], [-22, -32],
+export const ENTRY: readonly [number, number][] = [
+  // Immediate horde visible down the centre trench on spawn.
+  [0.7, -11], [-1.2, -14.5], [1.5, -18], [-0.4, -21.5], [1.8, -25],
+  [-1.6, -29], [0.5, -33], [-1.1, -38], [1.3, -43], [-0.6, -48],
+  // Cross-trench contacts on row 1 (z = -22) and start flanks (z = 0).
+  [-9, -22], [-15, -22], [9, -22], [15, -22], [-14, 0], [14, 0],
+  [-21.5, -8], [21.5, -10], [-21.5, -20], [21.5, -24],
+  // Deeper trench lanes and cross-trenches (z = -51, -76, -104).
+  [-10, -51], [10, -51], [-21.5, -36], [21.5, -38],
+  [0.8, -58], [-1.1, -67], [0.4, -76], [-12, -76], [12, -76], [0, -92],
 ]
 export function reinforce(p: Point & { fx: number; fz: number }, others: readonly Point[], random: () => number) {
   const start = Math.floor(random() * junctions.length)
   for (let i = 0; i < junctions.length; i++) {
     const j = junctions[(i + start) % junctions.length]
     const d = distance(j, p)
-    if (d < 10 || d > 36 || others.some(o => distance(o, j) < 2)) continue
+    if (d < 10 || d > 42 || others.some(o => distance(o, j) < 1.4)) continue
     if ((j.x - p.x) * p.fx + (j.z - p.z) * p.fz < -0.2 * d || !clear(p, j)) return j
   }
   return null

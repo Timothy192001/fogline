@@ -222,7 +222,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
         <button data-a="settings">Settings</button>
         <button data-a="credits">Credits</button>
         ${o.onMode ? `<button data-a="mode-blight" class="mode-card blight"><b>Blighthold</b><span>Hold Thornwick through the plague night</span></button>` : ''}
-        ${o.onMode ? `<button data-a="mode-bodycam-daybreak" class="mode-card bodycam-trial"><b>Daybreak Trenches</b><span>Bodycam Trial · Follow the yellow flags with your partner through the infected lines</span></button>` : ''}
+        ${o.onMode ? `<button data-a="mode-bodycam-trench-zombies" class="mode-card bodycam-trial"><b>Bodycam Trench Zombies</b><span>Bodycam Trial movement · Push through daylight trenches with your squad against a horde of zombies</span></button>` : ''}
         ${o.onMode ? `<button data-a="mode-bodycam-trial" class="mode-card bodycam-trial"><b>Bodycam Trial</b><span>Explore a dark asylum through a body camera</span></button>` : ''}
         ${o.onMode ? `<button data-a="mode-bodycam-trench-warfare" class="mode-card bodycam-trench-warfare"><b>Bodycam Trench Warfare</b><span>Hold a WW1 trench at night through a body camera</span></button>` : ''}
         ${o.onMode ? (o.genreCards ?? []).map((c) => `<button data-a="mode-genre" data-id="${c.id}" class="mode-card genre"><b>${c.title}</b><span>${c.blurb}${c.early ? ' (early)' : ''}</span></button>`).join('') : ''}
@@ -281,7 +281,7 @@ export function makeMainMenu(root: HTMLElement, o: { onPlay: (mode: 'hold' | 'st
     if (a === 'how' || a === 'settings' || a === 'credits' || a === 'records') show(a)
     if (a === 'back') show(null)
     if (a === 'mode-blight') o.onMode?.('blight') // Blighthold: other game modes (one line)
-    if (a === 'mode-bodycam-daybreak') o.onMode?.('bodycam-daybreak')
+    if (a === 'mode-bodycam-trench-zombies') o.onMode?.('bodycam-trench-zombies')
     if (a === 'mode-bodycam-trial') o.onMode?.('bodycam-trial')
     if (a === 'mode-bodycam-trench-warfare') o.onMode?.('bodycam-trench-warfare')
     if (a === 'mode-genre') o.onMode?.((e.target as HTMLElement).closest<HTMLElement>('[data-id]')!.dataset.id!) // genre plan A1
