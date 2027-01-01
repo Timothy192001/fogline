@@ -5,6 +5,7 @@ import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
+import { bargePose, makeCrowd, type Knock } from '../barge.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
@@ -69,6 +70,8 @@ class Actor {
   private spun = 0
   /** How far it is into a grab, 0 to 1. */
   private grab = 0
+  /** What another one's shoulder is doing to it. */
+  knock?: Knock
   private twitch = 0
   private readonly stumble = new StumbleRig()
   private twitchTo = 0
@@ -240,7 +243,19 @@ class Actor {
     this.stand()
     this.animate(dt)
     this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
+    if (this.knock) this.barge(this.knock)
     this.ragdoll.track(dt)
+  }
+
+  /** Thrown off its line by another one, or putting a shoulder into it. */
+  private barge(knock: Knock) {
+    const { body } = this, { lean, yaw, head } = bargePose(knock)
+    const tip = v.set(knock.z, 0, -knock.x)
+    body.twist('spine_01', tip, 0.55 * lean)
+    body.twist('spine_02', tip, 0.45 * lean)
+    body.twist('neck_01', tip, -head)
+    body.twist('spine_02', up, yaw)
+    body.twist('neck_01', up, -0.6 * yaw) // it never looks away from the player
   }
 
   /** One ragdoll step at a time, so a slow frame cannot carry it through a wall. */
@@ -268,7 +283,7 @@ class Actor {
 
 export function registerBodycamModule(api: ZombieHost): void {
   const { scene, camera, state } = api
-  const actors: Actor[] = []
+  const actors: Actor[] = [], crowd = makeCrowd()
   const random = makeZombie(77).random
   const wasLimp = RAGDOLL.on
   const lens = new THREE.Vector3()
@@ -339,8 +354,14 @@ export function registerBodycamModule(api: ZombieHost): void {
       clock += dt
       camera.getWorldPosition(lens)
       const from = viewer(), minds = actors.map(a => a.mind)
+      const met = crowd.update(minds, dt)
+      if (met) {
+        const at = new THREE.Vector3(met.x, state.player.position.y + 1.2, met.z)
+        window.dispatchEvent(new CustomEvent('bodycam:barged', { detail: { at, force: met.force } }))
+      }
       for (const actor of actors) {
         const { mind } = actor
+        actor.knock = crowd.knock(mind)
         if (mind.mode === 'waiting') mind.timer += dt
         const ready = mind.mode === 'waiting' ? mind.timer >= 0 : mind.mode === 'dead' && mind.timer > ZOMBIE.corpse
         // Bodies are only cleared, and new ones only arrive, out of sight.
