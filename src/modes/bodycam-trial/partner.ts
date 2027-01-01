@@ -19,6 +19,10 @@ export class Partner {
   aim = 0
   speed = 0
   target: Contact | null = null
+  private falling: Contact | null = null
+  private followUntil = 0
+  get lightTarget() { return this.target ?? this.falling }
+
   private flank = -1
   readonly patrol = new Patrol()
   backpedal = false
@@ -121,6 +125,18 @@ export class Partner {
 
     const threat = this.target?.root.position
     this.patrol.update(dt, time, this, player, threat, previous !== this.target, behind, asylum)
+
+    // Keep the torch on the last chest through the fall and a short
+    // settling beat. Never treat the body as a threat or a radio contact.
+    if (previous && !previous.alive) {
+      this.falling = previous
+      this.followUntil = time + 0.85
+    }
+    if (this.falling && (this.target || this.patrol.mode !== 'lead' || player.down ||
+      time >= this.followUntil || this.falling.alive || !this.falling.root.visible || !contacts.includes(this.falling))) {
+      this.falling = null
+    }
+
     if (this.patrol.mode === 'check' || this.patrol.mode === 'wait') {
       this.goalX = this.x
       this.goalZ = this.z
@@ -168,8 +184,8 @@ export class Partner {
     z = clamp(z, far, near)
     const moved = Math.hypot(x - this.x, z - this.z)
     this.speed = dt > 0 ? moved / dt : 0
-    const look = threat ? Math.atan2(threat.x - x, threat.z - z)
-      : this.patrol.look
+    const focus = this.lightTarget?.root.position
+    const look = focus ? Math.atan2(focus.x - x, focus.z - z) : this.patrol.look
     const travel = Math.atan2(x - this.x, z - this.z)
     this.backpedal = !!threat && this.speed > 0.55 && Math.cos(travel - look) < -0.7
     const face = this.speed > 0.55 ? travel + (this.backpedal ? Math.PI : 0) : look
