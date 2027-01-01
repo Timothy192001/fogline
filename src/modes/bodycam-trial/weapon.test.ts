@@ -1,6 +1,7 @@
 // Pure animation curves for the Bodycam Trial pistol (weaponAnim.ts). No three, no page.
 import assert from 'node:assert/strict'
 import { reloadCues } from './foley.ts'
+import { startPistolReload } from './pistolReload.ts'
 import { BEAT } from './reloadBody.ts'
 import {
   GRIP, RELOAD, STANCES, SUPPORT, TACTICAL, WEAPON, Recoil, Spring, WeaponAnimator, breathSway, flashCurve, framedDepth,
@@ -198,7 +199,9 @@ const ndcY = (y: number, z: number, fov: number) => y / (-z * Math.tan((fov * Ma
 // With rounds left, the hand returns below the slide. The catch and seat
 // match the camera and foley even on a frame that crosses several beats.
 {
-  const at = (u: number) => reloadFrame(u, false, 1.25)
+  const w = weapon({ ammo: 1 })
+  assert.ok(startPistolReload(w))
+  const at = (u: number) => reloadFrame(u, false, w.reloadTime)
   assert.equal(TACTICAL.release, BEAT.catch)
   assert.equal(TACTICAL.seat, BEAT.seat)
   for (const [u, cue] of [[TACTICAL.release, 'release'], [TACTICAL.seat, 'seat']] as const) {
@@ -223,11 +226,35 @@ const ndcY = (y: number, z: number, fov: number) => y / (-z * Math.tan((fov * Ma
   assert.deepEqual(reloadEvents(0, 1, false), ['release', 'pouch', 'seat', 'ready'])
 }
 
+// The same pistol can alternate between tactical and empty reloads. Keep
+// the magazine exchange at the same pace and spend the extra time on the rack.
+{
+  const w = weapon()
+  assert.equal(startPistolReload(w), false)
+  for (const ammo of [11, 0, 1]) {
+    w.ammo = ammo
+    assert.ok(startPistolReload(w))
+    const duration = ammo ? 0.98 : 1.25
+    assert.equal(w.reloadTime, duration)
+    assert.equal(w.reloadRemaining, duration)
+    const beats = ammo ? TACTICAL : RELOAD
+    near(beats.seat * duration, 0.6875, 0.002, 'same time to seat the magazine')
+    tickWeapon(w, duration - 0.001)
+    assert.equal(startPistolReload(w), false)
+    assert.equal(pressTrigger(w), 'none')
+    assert.equal(w.ammo, ammo)
+    near(w.reloadRemaining, 0.001)
+    tickWeapon(w, 0.002)
+    assert.equal(w.ammo, w.capacity)
+    assert.equal(w.reloadRemaining, 0)
+  }
+}
+
 for (const dt of [1 / 144, 1 / 30, 0.075]) {
   const w = weapon({ ammo: 5 })
   const animator = new WeaponAnimator(7)
   const events: string[] = []
-  startReload(w)
+  startPistolReload(w)
   while (w.reloadRemaining > 0) {
     tickWeapon(w, dt)
     const f = animator.update(dt, input(w))
