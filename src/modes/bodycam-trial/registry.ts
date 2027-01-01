@@ -37,6 +37,8 @@ export interface BodycamState {
   }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
+  /** First solid surface along the accepted shot, only during onShot hooks. */
+  shotSurface?: THREE.Intersection<THREE.Mesh>
   /** The recording has cut out. Nothing drawn from the picture should show. */
   dark: boolean
 }

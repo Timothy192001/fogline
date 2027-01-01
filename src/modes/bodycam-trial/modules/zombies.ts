@@ -15,6 +15,7 @@ import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
+  shotSurface?: THREE.Intersection<THREE.Mesh>
   player: { position: THREE.Vector3 }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
@@ -324,7 +325,7 @@ export function registerBodycamModule(api: ZombieHost): void {
       // Where the player saw the lens pointing when they pulled the trigger.
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
-      let target: Actor | undefined, best = { distance: Infinity, part: 'torso' as Part }
+      let target: Actor | undefined, best = { distance: state.shotSurface?.distance ?? Infinity, part: 'torso' as Part }
       for (const actor of actors) {
         if (!actor.entry.alive) continue
         const hit = firstHit(from.toArray() as unknown as Vec, way.toArray() as unknown as Vec, actor.capsules())

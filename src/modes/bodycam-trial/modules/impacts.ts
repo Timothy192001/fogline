@@ -105,7 +105,7 @@ function build(quality: string) {
   }
 }
 
-export function registerBodycamModule({ scene, camera, settings, state, register }: BodycamAPI): void {
+export function registerBodycamModule({ scene, camera, settings, register }: BodycamAPI): void {
   const random = generator(9019)
   const ray = new THREE.Raycaster()
   const color = new THREE.Color()
@@ -115,23 +115,6 @@ export function registerBodycamModule({ scene, camera, settings, state, register
   let moving = false
   /** The set the marks were made on. They go when it does. */
   let marked: THREE.Object3D | undefined
-
-  function solids() {
-    const found: THREE.Mesh[] = []
-    const people = new Set(state.zombies.map(z => z.root))
-    const collect = (node: THREE.Object3D) => {
-      if (!node.visible || node === camera || node.userData.bodycamNoCollide || people.has(node)) return
-      const mesh = node as THREE.Mesh
-      if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) return
-      if (mesh.isMesh) {
-        const { transparent, depthWrite } = [mesh.material].flat()[0]
-        if (!transparent && depthWrite) found.push(mesh)
-      }
-      node.children.forEach(collect)
-    }
-    collect(scene)
-    return found
-  }
 
   /** Distance to the nearest living trunk in the way. */
   function flesh(from: THREE.Vector3, way: THREE.Vector3, { zombies }: BodycamState) {
@@ -230,14 +213,11 @@ export function registerBodycamModule({ scene, camera, settings, state, register
       scene.add(kit.group)
     },
     onShot(now) {
-      camera.updateWorldMatrix(true, false)
+      const hit = now.shotSurface
+      if (!hit || hit.distance > RANGE) return
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
-      ray.set(from, way)
-      ray.near = 0
-      ray.far = Math.min(RANGE, flesh(from, way, now))
-      const hit = ray.intersectObjects(solids(), false).find(h => h.face)
-      if (!hit) return
-      let set = hit.object
+      if (hit.distance > flesh(from, way, now)) return
+      let set: THREE.Object3D = hit.object
       while (set.parent && set.parent !== scene) set = set.parent
       marked = set
       strike(hit, way, now.player.position.y)

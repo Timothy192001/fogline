@@ -148,7 +148,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
       const way = camera.getWorldDirection(v).toArray() as unknown as Vec
       let best: ReturnType<typeof firstHit> = null
       for (const zombie of state.zombies) {
-        const hit = zombie.alive ? firstHit(from, way, capsules(zombie)) : null
+        const hit = zombie.alive ? firstHit(from, way, capsules(zombie), state.shotSurface?.distance) : null
         if (hit && (!best || hit.distance < best.distance)) best = hit
       }
       if (!best) return

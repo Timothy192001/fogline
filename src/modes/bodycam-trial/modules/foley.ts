@@ -15,6 +15,7 @@ import { BRASS } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
+  shotSurface?: THREE.Intersection<THREE.Mesh>
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
@@ -235,23 +236,16 @@ export function registerBodycamModule(api: FoleyHost): void {
         start.getWorldPosition(v)
         end.getWorldPosition(w)
         if (part === 'head') w.addScaledVector(up.subVectors(w, v).normalize(), 0.09)
-        const distance = rayNear(from, way, v.toArray(), w.toArray(), radius)
+        const distance = rayNear(from, way, v.toArray(), w.toArray(), radius, state.shotSurface?.distance)
         if (distance !== null && (!best || distance < best.distance)) best = { mouth: m, part, distance }
       }
     }
     return best
   }
 
-  // Trace only a missed shot, using the same pre-recoil aim as struck().
-  // Only the active corridor can answer, never a hand, actor or light cone.
   function hitHall(firedAt: number) {
-    if (!ctx || !awake || sounding >= MAX_SOUNDS) return
-    const hall = api.scene.children.find(o => o.visible && o.name === 'Asylum corridor')
-      ?? api.scene.children.find(o => o.visible && o.name === 'Trial corridor')
-    if (!hall) return
-    const ray = new THREE.Raycaster(camera.getWorldPosition(v), camera.getWorldDirection(w))
-    const hit = ray.intersectObjects(hall.children, false)[0]
-    if (!hit) return
+    const hit = state.shotSurface
+    if (!hit || !ctx || !awake || sounding >= MAX_SOUNDS) return
     const { sound, volume, delay } = surfaceStrike(hit.object.name, hit.distance)
     playAt(hit.point, sound, { delay: Math.max(0, firedAt + delay - ctx.currentTime), volume, echo: 0.65 })
   }
