@@ -83,7 +83,6 @@ export function registerBodycamModule(api: BodycamAPI) {
     order: 35,
     onInit() { scene.add(mesh) },
     onBeforeRender(state) {
-      mesh.position.y = state.player.position.y
       geometry.instanceCount = 0
       const partner = scene.children.find(child => child.name === 'Flashlight partner')
       if (partner) add(partner, false)

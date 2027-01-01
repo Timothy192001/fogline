@@ -79,7 +79,7 @@ class Actor {
     private readonly lens: THREE.Vector3) {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
-    this.ragdoll = new Ragdoll(character, () => state.player.position.y)
+    this.ragdoll = new Ragdoll(character, () => 0) // Actors patrol the ground-floor corridor.
     this.charge = new Charge(mind.pace)
     character.root.visible = false
     const { detail } = character
@@ -110,7 +110,7 @@ class Actor {
 
   private stand() {
     const { mind, character: { root } } = this
-    root.position.set(mind.x, this.state.player.position.y, mind.z)
+    root.position.set(mind.x, 0, mind.z)
     root.rotation.y = mind.heading
   }
 
@@ -176,7 +176,7 @@ class Actor {
     body.twist('spine_02', axis, this.crook + (mind.mode === 'shamble' ? 0.09 * Math.sin(mind.limp) : 0))
     body.twist('neck_01', axis, this.twitch - this.crook)
     if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
-    this.stumble.update(body, mind, this.state.zombies, this.state.player.position.y, dt)
+    this.stumble.update(body, mind, this.state.zombies, 0, dt)
 
     // Turn the face first. The neck inherits the shoulders' share of the yaw.
     if (Math.abs(mind.turnLead) > 0.001) {
@@ -219,7 +219,7 @@ class Actor {
         .addScaledVector(side, arm * (swiping ? out : 0.2)).addScaledVector(up, swiping ? height : -0.1)
       hand.getWorldPosition(w)
       v.lerpVectors(w, v, this.grab)
-      // Bend the arm where it is already bent, then ease the elbow out and down.
+      // Follow the arm's existing curve, then ease the elbow out and down.
       elbow.getWorldPosition(pole).sub(shoulder.getWorldPosition(w)).normalize().multiplyScalar(1 - this.grab)
         .addScaledVector(side, 0.7 * arm * this.grab).addScaledVector(up, -0.6 * this.grab)
       reach(body, s, v, pole)
