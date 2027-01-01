@@ -281,7 +281,7 @@ export class BodycamPostFX {
   }
 
   /** `dt` is the simulated time since the last draw. Leave it out for no smear. */
-  draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt?: number): void {
+  draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, dt?: number, daylight = false): void {
     const r = this.renderer
     const { x: width, y: height } = r.getDrawingBufferSize(this.size)
     if (width < 1 || height < 1) return
@@ -299,14 +299,14 @@ export class BodycamPostFX {
       if (c.bloom.strength > 0) this.bloom(width, height)
       const u = this.finish.uniforms
       u.vignetteStart.value = c.vignetteStart
-      u.vignetteStrength.value = c.vignetteStrength
-      u.aberration.value = c.aberration
+      u.vignetteStrength.value = daylight ? 0.34 : c.vignetteStrength
+      u.aberration.value = daylight ? 0.004 : c.aberration
       u.aberrationPower.value = c.aberrationPower
       u.black.value.fromArray(c.black)
       u.midGain.value.fromArray(c.midGain)
       u.exposure.value = c.exposure * r.toneMappingExposure
-      u.highlightGain.value = c.highlightGain
-      u.saturation.value = c.saturation
+      u.highlightGain.value = daylight ? 0.24 : c.highlightGain
+      u.saturation.value = daylight ? 0.86 : c.saturation
       u.bloom.value = Math.max(0, c.bloom.strength)
       u.grain.value = c.grain
       this.frame = (this.frame + 1) & 0xffffff
@@ -327,6 +327,7 @@ export class BodycamPostFX {
 
 // Structural subset of BodycamAPI so importing this file never needs the host.
 interface PostFXHost {
+  daybreak?: boolean
   renderer: THREE.WebGLRenderer
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
@@ -340,7 +341,7 @@ export function registerBodycamModule(api: PostFXHost): void {
   let elapsed = 0
   api.register({
     onUpdate(dt) { elapsed = dt },
-    onRender: () => fx.draw(api.scene, api.camera, api.reducedMotion ? undefined : elapsed),
+    onRender: () => fx.draw(api.scene, api.camera, api.reducedMotion || api.daybreak ? undefined : elapsed, api.daybreak),
     dispose: () => fx.dispose(),
   })
 }

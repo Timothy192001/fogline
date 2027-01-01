@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { dress as equip } from '../../../game/gear.ts'
 import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
@@ -33,7 +34,10 @@ function dress(c: Character) {
 
 function join(api: BodycamAPI, c: Character) {
   const { scene, state, settings } = api
-  const mind = new Partner(state.player)
+  const mind = new Partner(state.player, api.field)
+  // The same partner wears olive wool and a deeper steel shell outdoors.
+  const helmet = api.field ? equip(c, { helmet: true })[0] : undefined
+  helmet?.scale.multiply(new THREE.Vector3(0.91, 1.15, 0.91))
   const body = new Body(c)
   const boots = [c.bones.get('foot_l'), c.bones.get('foot_r')]
   const landed = makePartnerSteps()
@@ -54,14 +58,15 @@ function join(api: BodycamAPI, c: Character) {
   // Avoid another full-scene shadow pass on auto and low quality.
   const beam = new THREE.SpotLight(0xfff0d4, 42, 11, 0.31, 0.84, 1.5)
   beam.name = 'Partner flashlight'
-  beam.castShadow = settings.quality === 'high' || settings.quality === 'medium'
+  if (api.field) beam.intensity = 2
+  beam.castShadow = !api.field && (settings.quality === 'high' || settings.quality === 'medium')
   beam.shadow.mapSize.setScalar(256)
   beam.shadow.camera.near = 0.08
   beam.shadow.bias = -0.0001
   beam.position.set(0, 0, 0.1)
   beam.target.position.set(0, 0, 1)
   torch.add(beam, beam.target)
-  const disposeHaze = makePartnerHaze(beam, settings.quality)
+  const disposeHaze = api.field ? () => {} : makePartnerHaze(beam, settings.quality)
   const up = new THREE.Vector3(0, 1, 0)
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
@@ -74,6 +79,10 @@ function join(api: BodycamAPI, c: Character) {
     update(dt: number) {
       // The asylum can finish compiling after the character has joined.
       const asylum = scene.children.some(child => child.name === 'Asylum corridor')
+      if (api.field && state.dark && Math.hypot(mind.x - state.player.position.x, mind.z - state.player.position.z) > 6) {
+        mind.x = state.player.position.x - 1.2
+        mind.z = state.player.position.z - 1
+      }
       mind.update(dt, state.player, state.zombies, state.time, asylum)
       const { line, pitch } = mind.patrol
       if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))
@@ -130,6 +139,9 @@ function join(api: BodycamAPI, c: Character) {
     },
     dispose() {
       body.mixer.stopAllAction()
+      for (const strap of helmet?.children ?? []) {
+        if (strap instanceof THREE.Mesh) { strap.geometry.dispose(); strap.material.dispose() }
+      }
       release(c)
       torch.removeFromParent()
       const i = state.lights.indexOf(beam)
@@ -152,7 +164,12 @@ export function registerBodycamModule(api: BodycamAPI) {
     const c = await loadCharacter(import.meta.env.BASE_URL + PARTNER_MODEL, { lod: low })
     await c.detail.loaded
     if (gone || !c.bones.has('hand_r') || !c.bones.has('upperarm_r')) return release(c)
-    dress(c)
+    if (api.field) {
+      for (const mesh of [...c.detail.high, ...c.detail.low, ...c.detail.far]) {
+        const m = mesh.material as THREE.MeshStandardMaterial
+        if (m.name === 'mh_outfit') m.color.setRGB(0.74, 1.02, 0.91)
+      }
+    } else dress(c)
     if (low) setDetail(c, 'low')
     partner = join(api, c)
   }

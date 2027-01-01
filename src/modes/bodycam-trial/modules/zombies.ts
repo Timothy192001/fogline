@@ -11,6 +11,7 @@ import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
+import { ENTRY, reinforce, type Daybreak } from '../daybreak.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -21,6 +22,7 @@ interface ZombieState {
 }
 
 interface ZombieHost {
+  field?: Daybreak
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   settings: { quality: string }
@@ -76,7 +78,7 @@ class Actor {
   private readonly crook: number
 
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
-    private readonly lens: THREE.Vector3) {
+    private readonly lens: THREE.Vector3, private readonly field?: Daybreak) {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
@@ -230,7 +232,7 @@ class Actor {
   update(dt: number, viewer: Viewer, others: Zombie[]) {
     const { mind } = this
     if (mind.mode === 'waiting') return
-    if (advance(mind, viewer, others, dt)) {
+    if (advance(mind, viewer, others, dt, this.field)) {
       window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
     }
     if (mind.mode === 'dead') {
@@ -248,7 +250,7 @@ class Actor {
     const { ragdoll } = this
     for (let left = dt; left > 0 && ragdoll.running; left -= 1 / 60) {
       ragdoll.update(Math.min(left, 1 / 60))
-      settle(ragdoll['p'], ragdoll['o'], SOLIDS)
+      settle(ragdoll['p'], ragdoll['o'], this.field?.walls ?? SOLIDS)
     }
   }
 
@@ -267,7 +269,7 @@ class Actor {
 }
 
 export function registerBodycamModule(api: ZombieHost): void {
-  const { scene, camera, state } = api
+  const { scene, camera, state, field } = api
   const actors: Actor[] = []
   const random = makeZombie(77).random
   const wasLimp = RAGDOLL.on
@@ -302,12 +304,15 @@ export function registerBodycamModule(api: ZombieHost): void {
     if (low) await character.detail.loaded
     if (gone) return
     if (low) setDetail(character, 'low')
-    const actor = new Actor(character, makeZombie(101 + 37 * index), state, lens)
+    const actor = new Actor(character, makeZombie(101 + 37 * index), state, lens, field)
     actors.push(actor)
     state.zombies.push(actor.entry)
     scene.add(character.root)
     // Back turned, at the far edge of the light.
-    if (index === 0) actor.appear(0.55, -6.3, 2.75, 'lurk')
+    if (field) {
+      const [x, z] = ENTRY[index]
+      actor.appear(x, z, Math.atan2(-x, -z), index === 0 ? 'lurk' : 'shamble')
+    } else if (index === 0) actor.appear(0.55, -6.3, 2.75, 'lurk')
     else actor.mind.timer = -Math.max(0, ENTRANCE[index] - clock)
   }
 
@@ -317,7 +322,11 @@ export function registerBodycamModule(api: ZombieHost): void {
       RAGDOLL.on = true
       scene.add(bounce)
       state.lights.push(bounce)
-      CAST.forEach((id, i) => load(id, i).catch(error => console.warn('Bodycam Trial zombie did not load', id, error)))
+      const count = field ? (api.settings.quality === 'low' ? 6 : ENTRY.length) : CAST.length
+      for (let i = 0; i < count; i++) {
+        const id = CAST[i % CAST.length]
+        void load(id, i).catch(error => console.warn('Bodycam Trial zombie did not load', id, error))
+      }
     },
     onShot() {
       for (const { mind } of actors) hearShot(mind)
@@ -326,7 +335,7 @@ export function registerBodycamModule(api: ZombieHost): void {
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
       let target: Actor | undefined, best = { distance: Infinity, part: 'torso' as Part }
       for (const actor of actors) {
-        if (!actor.entry.alive) continue
+        if (!actor.entry.alive || (field && !field.clear(from, actor.mind))) continue
         const hit = firstHit(from.toArray() as unknown as Vec, way.toArray() as unknown as Vec, actor.capsules())
         if (hit && hit.distance < best.distance) {
           best = hit
@@ -344,8 +353,12 @@ export function registerBodycamModule(api: ZombieHost): void {
         if (mind.mode === 'waiting') mind.timer += dt
         const ready = mind.mode === 'waiting' ? mind.timer >= 0 : mind.mode === 'dead' && mind.timer > ZOMBIE.corpse
         // Bodies are only cleared, and new ones only arrive, out of sight.
-        const seen = mind.mode === 'dead' && sighting(mind, from).facing > 0.1
-        const spot = ready && !seen ? spawnPoint(from, random) : null
+        const view = sighting(mind, from)
+        const seen = view.facing > 0.1 && (!field || field.clear(from, mind))
+        const distant = field && actor.entry.alive && view.distance > 42
+        const spot = (ready || distant) && !seen
+          ? field ? reinforce(from, minds, random) : spawnPoint(from, random)
+          : null
         if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
         actor.update(dt, from, minds)
       }
