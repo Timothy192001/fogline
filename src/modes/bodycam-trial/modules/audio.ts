@@ -14,6 +14,7 @@ import { softClip } from '../../../engine/mix.ts'
 import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
+import { listenForBrass } from '../brassFoley.ts'
 import { modulePaths } from '../lifecycle.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
@@ -597,6 +598,9 @@ export function registerBodycamModule(api: AudioHost): void {
         else if (wanted) void ctx.resume().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:radio', onRadio, { signal })
+      if (full) listenForBrass(camera, signal, (at, delay) => {
+        playAt(v.set(...at), 'shell', { volume: 0.5, echo: 0.6, delay })
+      })
       watchCaptions()
       // The click that opened the trial already counts as a gesture.
       const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation
@@ -616,13 +620,11 @@ export function registerBodycamModule(api: AudioHost): void {
         },
       }
     },
-    onShot({ player }) {
+    onShot() {
       if (!ctx || !buses) return
       if (full) {
         play('report', { volume: LEVEL.shot, echo: LEVEL.shotEcho, far: LEVEL.farShot, out: pistol })
         camera.getWorldDirection(w)
-        const { x, y, z } = player.position
-        playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.5, echo: 0.6, delay: 0.36 + 0.15 * Math.random() })
         camera.getWorldPosition(v)
         const living = state.zombies.filter(z => z.alive)
         const hit = aimedAt(v.toArray(), w.toArray(), living.map(z => z.root.position.toArray()))

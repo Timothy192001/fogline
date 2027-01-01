@@ -5,8 +5,7 @@ import { HALL, generator } from './asylum.ts'
 export const BRASS = {
   radius: 0.005,
   length: 0.019,
-  /** Seconds from the shot to the first knock on the floor. The foley uses
-   * this too, so the ring lands with the case. */
+  /** Typical flight time in seconds from a level, chest-high hold. */
   lands: [0.58, 0.68],
   bounce: 0.34,
   /** Slower than this off the floor and it stops hopping. */
@@ -64,12 +63,9 @@ export function eject(at: Vec, aim: Aim, walk: { x: number; z: number }, random:
   }
 }
 
-function hop(c: Case, floor: number) {
-  const { at, velocity: v } = c
+function fly(at: Vec, v: Vec, floor: number) {
   v[1] -= GRAVITY * STEP
   for (let i = 0; i < 3; i++) at[i] += v[i] * STEP
-  c.heading += c.turn * STEP
-  c.tilt += c.tumble * STEP
   const { x, near, far } = BRASS_ROOM
   if (Math.abs(at[0]) > x) {
     at[0] = clamp(at[0], -x, x)
@@ -80,8 +76,26 @@ function hop(c: Case, floor: number) {
     v[2] *= -BRASS.bounce
   }
   const ground = floor + BRASS.radius
-  if (at[1] > ground) return
+  if (at[1] > ground) return false
   at[1] = ground
+  return true
+}
+
+/** Predict the first tile strike on the same clock as the visible case.
+ * The sound already includes the later bounces. Leave the live case alone. */
+export function firstLanding(launch: Pick<Case, 'at' | 'velocity'>, floor: number) {
+  const at: Vec = [...launch.at], velocity: Vec = [...launch.velocity]
+  // Even a throw from the ceiling lands in under two seconds.
+  for (let step = 1; step <= 2 / STEP; step++) {
+    if (fly(at, velocity, floor)) return { at, delay: step * STEP }
+  }
+}
+
+function hop(c: Case, floor: number) {
+  const { velocity: v } = c
+  c.heading += c.turn * STEP
+  c.tilt += c.tumble * STEP
+  if (!fly(c.at, v, floor)) return
   if (Math.abs(v[1]) * BRASS.bounce > BRASS.settle) {
     v[1] *= -BRASS.bounce
     v[0] *= 0.55
