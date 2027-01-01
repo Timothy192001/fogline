@@ -39,13 +39,25 @@ const smearShader = /* glsl */ `
       gl_FragColor = sharp;
       return;
     }
+    // Clip the exposure to the picture. Otherwise clamp-to-edge repeats
+    // the last lit column of a passing lamp for every off-screen tap.
+    float first = -0.5, span = 1.0;
+    if (any(lessThan(min(vUv, 1.0 - vUv), 0.5 * abs(path)))) {
+      vec2 toward = mix(vUv, 1.0 - vUv, step(vec2(0.0), path));
+      vec2 invSpeed = 1.0 / max(abs(path), vec2(1e-7));
+      vec2 back = (1.0 - toward) * invSpeed;
+      vec2 ahead = toward * invSpeed;
+      first = -min(0.5, min(back.x, back.y));
+      span = min(0.5, min(ahead.x, ahead.y)) - first;
+    }
     // Stagger the samples from pixel to pixel. The grain hides what is left.
     vec2 dither = gl_FragCoord.xy + 5.588238 * mod(frame, 64.0);
     float start = fract(52.9829189 * fract(dot(dither, vec2(0.06711056, 0.00583715))));
     // Never pull the sharp pistol out into the hall behind it.
     vec4 sum = vec4(sharp.rgb, 1.0) * 0.001;
     for (int i = 0; i < TAPS; i++) {
-      vec2 p = vUv + path * ((float(i) + start) / float(TAPS) - 0.5);
+      float t = (float(i) + start) / float(TAPS);
+      vec2 p = vUv + path * (first + span * t);
       sum += vec4(texture2D(tSharp, p).rgb, 1.0) * loose(p);
     }
     gl_FragColor = vec4(mix(sharp.rgb, sum.rgb / sum.a, amount), 1.0);
