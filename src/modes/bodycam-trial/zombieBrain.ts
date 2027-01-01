@@ -1,5 +1,7 @@
 // Metres, seconds and radians on the floor plane. A heading of 0 faces +Z,
 // like the character models. No three import, so node can test it.
+import { CRAWL, heave } from './crawl.ts'
+
 export const ZOMBIE = {
   health: 3,
   reach: 0.95, // stops and claws inside this distance
@@ -20,8 +22,9 @@ export const ZOMBIE = {
 /** Walkable part of the scaffold corridor, inset by a body's half width. */
 export const HALL = { x: 1.5, near: 4.35, far: -7.1 } as const
 
-export type Mode = 'waiting' | 'lurk' | 'shamble' | 'freeze' | 'sprint' | 'claw' | 'stagger' | 'dead'
+export type Mode = 'waiting' | 'lurk' | 'shamble' | 'freeze' | 'sprint' | 'claw' | 'stagger' | 'crawl' | 'slump' | 'dead'
 export type Part = 'head' | 'torso' | 'limb'
+export type Leg = 'l' | 'r'
 
 export interface Zombie {
   mode: Mode
@@ -30,11 +33,13 @@ export interface Zombie {
   heading: number
   /** Signed yaw of the upper body ahead of the hips during a pivot. */
   turnLead: number
+  /** Still on its way in through a doorway: the points it has yet to pass, and the last it did. */
+  route?: { x: number; z: number }[]
   speed: number
   /** Seconds left in this mode, or since death. */
   timer: number
   health: number
-  /** Time the body light has been on a lurker. */
+  /** Accumulated flashlight exposure and gunshot alert, in seconds. */
   lit: number
   /** Knock-back velocity. */
   kx: number
@@ -47,6 +52,12 @@ export interface Zombie {
   swipe: number
   swipeTime: number
   arm: 1 | -1
+  /** Rounds taken in the legs, and the last one hit. */
+  legs: number
+  leg: Leg
+  /** Seconds since the legs gave out, 0 while it is on its feet, and strides crawled. */
+  down: number
+  stride: number
   random: () => number
 }
 
@@ -74,12 +85,14 @@ export function makeZombie(seed: number): Zombie {
   return {
     mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
     kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
-    swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, random,
+    swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, legs: 0, leg: 'r', down: 0, stride: 0, random,
   }
 }
 
-export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
-  Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
+export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble', route?: Zombie['route']) {
+  Object.assign(o, {
+    route, x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health, legs: 0, down: 0, stride: 0,
+  })
   o.timer = 1.5 + 3 * o.random()
 }
 
@@ -87,6 +100,26 @@ export function place(o: Zombie, x: number, z: number, heading: number, mode: 'l
 export function sighting(o: { x: number; z: number }, v: Viewer) {
   const dx = o.x - v.x, dz = o.z - v.z, distance = Math.hypot(dx, dz)
   return { distance, facing: distance < 1e-4 ? 1 : (dx * v.fx + dz * v.fz) / distance }
+}
+
+/** Half the width of the path through a doorway. */
+export const LANE = 0.12
+
+/** Unit vector along the leg it is on, its length, and how far along and to the side it has got. */
+function leg(o: Zombie, [a, b]: { x: number; z: number }[]) {
+  const length = Math.hypot(b.x - a.x, b.z - a.z), x = (b.x - a.x) / length, z = (b.z - a.z) / length
+  return { x, z, length, along: (o.x - a.x) * x + (o.z - a.z) * z, aside: (o.x - a.x) * z - (o.z - a.z) * x }
+}
+
+/** Keep to the path, clear of the jambs and the door leaves. */
+function follow(o: Zombie, route: { x: number; z: number }[]) {
+  const { x, z, length, along, aside } = leg(o, route)
+  // The lane is as wide round a corner, so the turn on to the next leg is no jump.
+  const t = clamp(along, -LANE, length), s = clamp(aside, -LANE, LANE)
+  o.x = route[0].x + t * x + s * z
+  o.z = route[0].z + t * z - s * x
+  if (along >= length) route.shift()
+  if (route.length < 2) o.route = undefined
 }
 
 /** An end of the hall that is behind the player and not on top of them. Null
@@ -118,6 +151,7 @@ export function swipeArc(t: number) {
 
 function enter(o: Zombie, mode: Mode) {
   const r = o.random()
+  if (mode === 'sprint' && o.legs) mode = 'shamble' // not on that leg
   o.mode = mode
   if (mode === 'claw') swing(o, 0)
   o.timer = mode === 'sprint' ? 1.3 + 1.6 * r : mode === 'freeze' ? 0.25 + 0.7 * r : mode === 'claw' ? 0.6 : 1.2 + 2.6 * r
@@ -129,7 +163,7 @@ export function hearShot(o: Zombie) {
 }
 
 /** Returns true if this shot killed it. (dx, dz) is the bullet's way along the floor. */
-export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
+export function strike(o: Zombie, part: Part, dx: number, dz: number, leg?: Leg): boolean {
   if (o.mode === 'dead' || o.mode === 'waiting') return false
   o.health -= part === 'head' ? ZOMBIE.health : part === 'torso' ? 1 : 0.5
   const push = part === 'limb' ? 0.5 : 1.15
@@ -140,8 +174,19 @@ export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
     o.speed = o.timer = 0
     return true
   }
+  if (leg) {
+    o.legs++
+    o.leg = leg
+  }
+  if (o.down || o.legs >= CRAWL.legs) {
+    // There is no getting up from this one.
+    o.mode = 'slump'
+    o.timer = o.down ? 0.22 + 0.2 * o.random() : CRAWL.fall + CRAWL.lie
+    o.down ||= 1e-6
+    return false
+  }
   o.mode = 'stagger'
-  o.timer = (part === 'limb' ? 0.2 : 0.32) + 0.16 * o.random()
+  o.timer = (leg ? 0.45 : part === 'limb' ? 0.2 : 0.32) + 0.16 * o.random()
   return false
 }
 
@@ -152,13 +197,13 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     o.timer += dt
     return false
   }
-  const { distance, facing } = sighting(o, v)
+  const { distance } = sighting(o, v)
   o.timer -= dt
   let landed = false
+  if (o.down) o.down += dt
 
   switch (o.mode) {
     case 'lurk':
-      if (facing > 0.93) o.lit += dt
       if (o.lit > 2.2 || distance < 3) enter(o, 'freeze')
       break
     case 'freeze':
@@ -184,6 +229,16 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
       if (o.timer <= 0 && distance > ZOMBIE.reach + 0.3) enter(o, 'shamble')
       break
     }
+    case 'crawl':
+      // Now and then it gives out and lies there.
+      if (o.timer <= 0) {
+        enter(o, 'slump')
+        o.timer = 0.3 + 0.6 * o.random()
+      }
+      break
+    case 'slump':
+      if (o.timer <= 0) enter(o, 'crawl')
+      break
   }
   if (distance < ZOMBIE.reach && (o.mode === 'shamble' || o.mode === 'sprint' || o.mode === 'freeze')) enter(o, 'claw')
 
@@ -191,25 +246,36 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   o.limp += dt * (3.4 + 2 * o.pace)
   const running = o.mode === 'sprint'
   let drive = 1, lead = 0
-  if (o.mode !== 'lurk' && o.mode !== 'stagger') {
+  if (o.mode !== 'lurk' && o.mode !== 'stagger' && o.mode !== 'slump') {
+    // Head for the player, or along the doorway path while still coming in.
+    let dx = v.x - o.x, dz = v.z - o.z
+    if (o.route) {
+      const { x, z, aside } = leg(o, o.route)
+      dx = x - aside * z
+      dz = z + aside * x
+    }
     // Pick the short turn before adding the weave. Otherwise a small sway
-    // can reverse a half-turn when the player is directly behind us.
-    const error = wrap(Math.atan2(v.x - o.x, v.z - o.z) - o.heading)
-    const stray = clamp((distance - 1) / 3, 0, 1) * (running ? 0.3 : 0.55) * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
+    // can reverse a half-turn when the player is directly behind us. Off the
+    // straight line at range, on it for the last stride and on a doorway path.
+    const error = wrap(Math.atan2(dx, dz) - o.heading)
+    const stray = o.route ? 0 : clamp((distance - 1) / 3, 0, 1) * (running ? 0.3 : 0.55) * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
     const turn = error + stray * clamp(1.6 * Math.cos(error), 0, 1)
-    const most = (running ? ZOMBIE.sprintTurn : ZOMBIE.walkTurn) * dt
+    const most = (running ? ZOMBIE.sprintTurn : o.down ? CRAWL.turn : ZOMBIE.walkTurn) * dt
     const step = clamp(turn, -most, most)
     o.heading = wrap(o.heading + step)
     // Keep the feet turning under the body until they can push toward
     // the player. Sample halfway through the step even on a slow frame.
     if (running || o.mode === 'shamble') drive = ease(Math.cos(error - step / 2), 0, 0.7)
-    lead = clamp(error - step, -0.68, 0.68)
+    // Flat on the tiles the whole body turns at once, chest and hips together.
+    lead = o.down ? 0 : clamp(error - step, -0.68, 0.68)
   }
   o.turnLead += (lead - o.turnLead) * (1 - Math.exp(-14 * dt))
   // One good leg: the walk surges and drags. The sprint is nearly even.
+  // A round through one leg slows the limp. With both gone it hauls itself along.
   const pace = running ? ZOMBIE.sprint * o.pace
-    : o.mode === 'shamble' ? ZOMBIE.walk * o.pace * (1 + 0.55 * Math.sin(o.limp))
-    : o.mode === 'claw' && distance > ZOMBIE.hold + 0.03 ? ZOMBIE.walk : 0 // presses in as it swipes
+    : o.mode === 'shamble' ? ZOMBIE.walk * o.pace * (o.legs ? 0.72 : 1) * (1 + 0.55 * Math.sin(o.limp))
+    : o.mode === 'claw' && distance > ZOMBIE.hold + 0.03 ? ZOMBIE.walk // presses in as it swipes
+    : o.mode === 'crawl' && distance > CRAWL.reach ? CRAWL.speed * o.pace * heave(o.stride) : 0
   const want = pace * drive
   o.speed += (want - o.speed) * (1 - Math.exp(-(want > o.speed ? 5 : 9) * dt))
   const slow = Math.exp(-7 * dt)
@@ -217,6 +283,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   o.z += (Math.cos(o.heading) * o.speed + o.kz) * dt
   o.kx *= slow
   o.kz *= slow
+  if (o.mode === 'crawl') o.stride += o.speed * dt / CRAWL.stride
 
   function clear(x: number, z: number, radius: number) {
     const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz)
@@ -227,14 +294,38 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   for (const other of others) {
     if (other !== o && other.mode !== 'dead' && other.mode !== 'waiting') clear(other.x, other.z, ZOMBIE.space)
   }
-  clear(v.x, v.z, ZOMBIE.hold)
-  o.x = clamp(o.x, -HALL.x, HALL.x)
-  o.z = clamp(o.z, HALL.far, HALL.near)
+  clear(v.x, v.z, o.down ? CRAWL.reach - 0.12 : ZOMBIE.hold)
+  // On a doorway path it keeps to the lane, clear of the jambs. Once it is
+  // through (follow() drops the route), the hall's own bounds take over.
+  if (o.route) follow(o, o.route)
+  if (!o.route) {
+    // Flat out it is longer than it is wide. Keep the head and heels inside too.
+    const flat = Math.min(1, o.down / CRAWL.fall)
+    const fx = flat * Math.sin(o.heading), fz = flat * Math.cos(o.heading)
+    const { ahead, behind } = CRAWL
+    o.x = clamp(o.x, -HALL.x - Math.min(ahead * fx, -behind * fx), HALL.x - Math.max(ahead * fx, -behind * fx))
+    o.z = clamp(o.z, HALL.far - Math.min(ahead * fz, -behind * fz), HALL.near - Math.max(ahead * fz, -behind * fz))
+  }
   return landed
 }
 
 export type Vec = readonly [number, number, number]
-export interface Capsule { a: Vec; b: Vec; radius: number; part: Part }
+/** Which arm a limb capsule belongs to, and whether it is the forearm. */
+export interface Arm { side: 'l' | 'r'; forearm: boolean }
+/** `leg` marks a thigh or shin, `arm` an upper arm or forearm. */
+export interface Capsule { a: Vec; b: Vec; radius: number; part: Part; leg?: Leg; arm?: Arm }
+export interface Hit { distance: number; part: Part; leg?: Leg; arm?: Arm }
+
+/** Angular kick in radians. The moment arm is in metres. The elbow can only
+ * move along its current hinge, from straight to roughly 140 degrees bent. */
+export function armKick(flinch: number, shoulderLever: number, elbowLever: number, bend: number) {
+  const age = 1 - flinch
+  // The elbow snaps first. Hold the shoulder a little longer as it follows.
+  const shoulder = Math.min(0.5, 1.8 * shoulderLever) * flinch ** 2 * Math.min(1, age * 8)
+  const elbow = clamp(elbowLever * 3.5, -Math.min(bend, 0.55), clamp(2.45 - bend, 0, 0.55))
+    * flinch ** 3 * Math.min(1, age * 14)
+  return { shoulder, elbow }
+}
 
 /** Distance along a unit ray to a body part, or null for a miss. Uses the
  * closest approach, a few millimetres out at the ends. */
@@ -252,11 +343,11 @@ export function rayCapsule(from: Vec, way: Vec, c: Capsule): number | null {
 }
 
 /** Nearest part first, so a raised arm can take a bullet meant for the head. */
-export function firstHit(from: Vec, way: Vec, body: readonly Capsule[]): { distance: number; part: Part } | null {
-  let best: { distance: number; part: Part } | null = null
+export function firstHit(from: Vec, way: Vec, body: readonly Capsule[]): Hit | null {
+  let best: Hit | null = null
   for (const c of body) {
     const distance = rayCapsule(from, way, c)
-    if (distance !== null && (!best || distance < best.distance)) best = { distance, part: c.part }
+    if (distance !== null && (!best || distance < best.distance)) best = { distance, part: c.part, leg: c.leg, arm: c.arm }
   }
   return best
 }

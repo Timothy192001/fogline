@@ -5,6 +5,7 @@ import {
   advanceGape, clothBody, clothHead, jawVertexHead, jawWeight, lipHeight, makeGape, skinBody, skinHead, type Gape,
 } from '../deadSkin.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
+import { upright } from '../zombieEntry.ts'
 
 type Entry = BodycamState['zombies'][number]
 interface Corpse { gape: Gape; open: { value: number }; x: number; z: number; speed: number }
@@ -137,7 +138,7 @@ export function registerBodycamModule({ register }: BodycamAPI): void {
         corpse.x = x
         corpse.z = z
         corpse.open.value = advanceGape(corpse.gape, {
-          alive: entry.alive, speed: corpse.speed, distance: Math.hypot(x - player.position.x, z - player.position.z),
+          alive: upright(entry), speed: corpse.speed, distance: Math.hypot(x - player.position.x, z - player.position.z),
         }, dt)
       }
     },

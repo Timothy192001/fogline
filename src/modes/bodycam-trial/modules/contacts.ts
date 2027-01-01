@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { CONTACT_STRIDE, FALLEN, FEET, REACH, writeContact } from '../contacts.ts'
 import type { BodycamAPI } from '../registry.ts'
+import { upright } from '../zombieEntry.ts'
 
 function bind(root: THREE.Object3D) {
   function resolve(profile: typeof FEET | typeof FALLEN) {
@@ -87,7 +88,8 @@ export function registerBodycamModule(api: BodycamAPI) {
       geometry.instanceCount = 0
       const partner = scene.children.find(child => child.name === 'Flashlight partner')
       if (partner) add(partner, false)
-      for (const { root, alive } of state.zombies) add(root, !alive)
+      // One still behind a wall on its way in stands on its feet.
+      for (const entry of state.zombies) add(entry.root, !upright(entry))
       mesh.visible = geometry.instanceCount > 0
       if (mesh.visible) buffer.needsUpdate = true
     },

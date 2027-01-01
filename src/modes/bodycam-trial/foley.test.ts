@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  FOLEY, bodyLanding, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle, seeded,
+  FOLEY, bodyLanding, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, pistolBurst, recordHit, reloadCues, rustle, seeded,
 } from './foley.ts'
 
 // Feet land at the bottom of the camera's bob, left then right.
@@ -95,10 +95,18 @@ hurt.hit = 'body'
 assert.deepEqual(hearZombie(hurt, { x: hurt.x, z: hurt.z, alive: true }, 5, 0, seeded(1)), [])
 assert.equal(hurt.hit, 'body')
 
-assert.ok(Math.abs(rayNear([0, 1, 0], [0, 0, -1], [0, 0, -4], [0, 2, -4], 0.1)! - 4) < 1e-9)
-assert.equal(rayNear([0.2, 1, 0], [0, 0, -1], [0, 0, -4], [0, 2, -4], 0.1), null)
-assert.equal(rayNear([0, 1, 0], [0, 0, 1], [0, 0, -4], [0, 2, -4], 0.1), null) // behind
-assert.equal(rayNear([0, 3, 0], [0, 0, -1], [0, 0, -4], [0, 2, -4], 0.1), null) // over its head
+// A shot can hit an actor before its first audio update. The actual damage
+// result still controls whether it cries out, and is consumed only once.
+for (const head of [false, true]) {
+  const o = makeThroat(), at = { x: 1, z: -6 }
+  recordHit(o, at, head)
+  const dead = { ...at, alive: false }
+  assert.deepEqual(hearZombie(o, dead, 6, 0.016, seeded(1)), head ? ['fall'] : ['die', 'fall'])
+  assert.deepEqual(hearZombie(o, dead, 6, 0.016, seeded(1)), [])
+}
+const fresh = makeThroat()
+recordHit(fresh, { x: 0, z: -5 }, false)
+assert.deepEqual(hearZombie(fresh, { x: 0, z: -5, alive: true }, 5, 0.016, seeded(1)), ['pain'])
 
 // Synthesis: finite, repeatable, varied, never clipped, and silent at the end.
 const energy = (d: Float32Array, from = 0, to = d.length) => d.subarray(from, to).reduce((sum, v) => sum + v * v, 0)

@@ -15,6 +15,7 @@ import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
 import { modulePaths } from '../lifecycle.ts'
+import { upright } from '../zombieEntry.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
   gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
@@ -84,6 +85,7 @@ const THROAT: Record<ThroatCue, [bank: string, volume: number, rate: number]> = 
   idle: ['gurgle', 0.45, 1], groan: ['groan', 0.8, 1], screech: ['screech', 1, 1], attack: ['attack', 1, 1],
   pain: ['pain', 0.9, 1], die: ['die', 0.9, 1], drag: ['zdrag', 0.45, 1], step: ['zstep', 0.4, 0.9],
   run: ['zstep', 0.75, 1.05], fall: ['fall', 1, 1],
+  drop: ['fall', 0.8, 1.08], // the legs shot out from under it
 }
 
 type Group = 'effects' | 'ambience' | 'voice'
@@ -521,14 +523,17 @@ export function registerBodycamModule(api: AudioHost): void {
 
   function zombies(dt: number, list: AudioState['zombies']) {
     for (const entry of list) {
-      const m = mouth(entry), at = entry.root.position
-      const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(state.player.position), dt, Math.random)
-      move(m.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+      // One still behind a wall on its way in is heard dragging its feet.
+      // One with its legs shot out is heard from the tiles.
+      const m = mouth(entry), at = entry.root.position, standing = upright(entry)
+      const down = !!entry.root.userData.bodycamZombie?.down
+      const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: standing, down }, at.distanceTo(state.player.position), dt, Math.random)
+      move(m.panner, v.set(at.x, at.y + (standing && !down ? 1.45 : 0.3), at.z))
       for (const cue of cues) {
         const [name, volume, rate] = THROAT[cue]
-        const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
+        const vocal = !['drag', 'step', 'run', 'fall', 'drop'].includes(cue)
         if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
-        const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, far: vocal ? 0.25 : 0.1, delay: cue === 'fall' ? 0.42 : 0, out: { ...m.out, release: undefined } })
+        const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, far: vocal ? 0.25 : 0.1, delay: cue === 'fall' || cue === 'drop' ? 0.42 : 0, out: { ...m.out, release: undefined } })
         if (vocal) m.cry = sound
       }
     }
