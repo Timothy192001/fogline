@@ -10,6 +10,8 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 // Feet stay inside the same lane as the player, inset for the reaching arm.
 const side = FOOTPRINT.x - 0.22
 const far = FOOTPRINT.far + 0.22, near = FOOTPRINT.near - 0.22
+const rearRange = 3.4, coverSeconds = 1
+export const PARTNER_BEAM_ANGLE = 0.31 // half angle, radians
 
 /** Player yaw zero looks down -Z. The character clips face +Z. */
 export class Partner {
@@ -24,6 +26,8 @@ export class Partner {
   backpedal = false
   private goalX = 0
   private goalZ = 0
+  private coverUntil = -Infinity
+  private coveringRear = false
 
   constructor(player: Player) {
     this.formation(player, [])
@@ -98,6 +102,8 @@ export class Partner {
     const p = player.position, sx = Math.sin(player.yaw), cz = Math.cos(player.yaw)
     const previous = this.target
     let best = Infinity, behind = false, downrange = false
+    let covered: Contact | null = null
+    let watchingAhead = false
     this.target = null
     for (const contact of contacts) {
       const { alive, root } = contact
@@ -106,9 +112,18 @@ export class Partner {
       const range = Math.hypot(dx, dz)
       const back = dx * sx + dz * cz
       const rear = back > range * 0.35
-      // Distant arrivals behind us stay unnoticed until they close in.
-      if (range > (rear ? 3.4 : 8.5)) continue
-      if (back < -0.9 * range) downrange = true
+      if (range > 8.5) continue
+      const ahead = back < -0.9 * range
+      // Keep covering the same walker during a brief look away. Only a
+      // subject already inside the torch's horizontal cone can qualify.
+      if (contact === previous && !ahead && range > rearRange && time < this.coverUntil &&
+          !player.down && Math.hypot(player.velocity.x, player.velocity.z) < 0.25) {
+        const bearing = Math.atan2(root.position.x - this.x, root.position.z - this.z)
+        if (Math.cos(bearing - this.aim) > Math.cos(PARTNER_BEAM_ANGLE)) covered = contact
+      }
+      // A distant rear contact never competes with a newly spotted threat.
+      if (rear && range > rearRange) continue
+      if (ahead) downrange = true
       // A flanker right on the torch arm is an immediate threat to the pair.
       const gap = Math.hypot(root.position.x - this.x, root.position.z - this.z)
       const score = Math.min(range, gap + 1.35) - (contact === previous ? 0.75 : 0) - (rear ? 0.5 : 0)
@@ -116,12 +131,20 @@ export class Partner {
         best = score
         this.target = contact
         behind = rear
+        watchingAhead = ahead
       }
     }
 
+    const hold = covered !== null && (!this.target || this.target === covered)
+    // A covered walker entering rear warning range still needs a call.
+    const warn = this.coveringRear && behind
+    this.coveringRear = hold && !this.target
+    if (hold) this.target = covered
+    else this.coverUntil = watchingAhead ? time + coverSeconds : -Infinity
     const threat = this.target?.root.position
-    this.patrol.update(dt, time, this, player, threat, previous !== this.target, behind, asylum)
-    if (this.patrol.mode === 'check' || this.patrol.mode === 'wait') {
+    const acquired = previous !== this.target || warn
+    this.patrol.update(dt, time, this, player, threat, acquired, behind, asylum)
+    if (hold || this.patrol.mode === 'check' || this.patrol.mode === 'wait') {
       this.goalX = this.x
       this.goalZ = this.z
     } else {

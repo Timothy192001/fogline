@@ -5,7 +5,7 @@ import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
-import { Partner } from '../partner.ts'
+import { PARTNER_BEAM_ANGLE, Partner } from '../partner.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
 import { TorchWrist } from '../partnerTorch.ts'
@@ -52,7 +52,7 @@ function join(api: BodycamAPI, c: Character) {
   torch.add(casing, lens)
   // Narrower and slightly warmer than the player's blue-white chest light.
   // Avoid another full-scene shadow pass on auto and low quality.
-  const beam = new THREE.SpotLight(0xfff0d4, 42, 11, 0.31, 0.84, 1.5)
+  const beam = new THREE.SpotLight(0xfff0d4, 42, 11, PARTNER_BEAM_ANGLE, 0.84, 1.5)
   beam.name = 'Partner flashlight'
   beam.castShadow = settings.quality === 'high' || settings.quality === 'medium'
   beam.shadow.mapSize.setScalar(256)
