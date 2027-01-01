@@ -129,14 +129,15 @@ function findPools(scene: THREE.Scene, out: Pool[]) {
 
 function createSound(ctx: TrenchContext) {
   const audio = new Audio()
-  for (const name of ENGINE) {
+  const sounds = ctx.infected ? [...ENGINE, 'groan', 'screech', 'zpain', 'zattack', 'zdie'] : ENGINE
+  for (const name of sounds) {
     const make = SFX[name]
     if (make) audio.define(name, make)
   }
-  audio.offload(ENGINE.filter(name => SFX[name]))
+  audio.offload(sounds.filter(name => SFX[name]))
   for (const [name, spec] of Object.entries(MADE)) audio.define(name, maker(spec))
   const files: typeof RECORDED = {}
-  for (const name of [...ENGINE, ...RECORDED_ONLY]) if (RECORDED[name]) files[name] = RECORDED[name]
+  for (const name of [...sounds, ...RECORDED_ONLY]) if (RECORDED[name]) files[name] = RECORDED[name]
   audio.useFiles(files, LOOPS)
   // Down in the trench: the player's own shots get the tight slap of the walls.
   audio.enclosed = 0.85
@@ -265,6 +266,11 @@ function createSound(ctx: TrenchContext) {
       volume: sound === 'step' ? 0.38 : 0.78, reverb: sound === 'rifle' ? 0.48 : 0.1, rate: 0.92 + Math.random() * 0.13 })
   }
   addEventListener('bodycam-trench:infantry', onInfantry)
+  const onInfected = (event: Event) => {
+    const { sound, at, rate } = (event as CustomEvent<{ sound: string; at: THREE.Vector3; rate: number }>).detail
+    audio.play(sound, { at, ref: 3, volume: sound === 'step_wood' ? 0.42 : 0.95, reverb: 0.22, rate })
+  }
+  if (ctx.infected) addEventListener('bodycam-trench:infected', onInfected)
   // The wearer's own bombs (ordnance.ts): the burst, the crump of the charge
   // and, close enough, the shock on the mic and the earth coming down.
   const onBlast = (e: Event) => {
@@ -417,6 +423,7 @@ function createSound(ctx: TrenchContext) {
       for (const g of gestures) removeEventListener(g, hook)
       removeEventListener('trench:action', signal)
       removeEventListener('bodycam-trench:infantry', onInfantry)
+      removeEventListener('bodycam-trench:infected', onInfected)
       removeEventListener(BLAST_EVENT, onBlast)
       removeEventListener(BATTLE_EVENT, onBattle)
       removeEventListener(SHELL_REPORT_EVENT, onShellReport)

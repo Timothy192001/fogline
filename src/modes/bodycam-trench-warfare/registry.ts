@@ -13,6 +13,7 @@ import type { Loadout } from './loadout.ts'
 import type { ActionFrame, Phase } from './rifleAction.ts'
 
 export interface TrenchCtx {
+  infected?: boolean
   canvas: HTMLCanvasElement
   ui: HTMLElement
   settings: Settings
@@ -62,7 +63,12 @@ export interface TrenchState {
   }
   /** Active only after the squad's models have loaded. */
   infantry?: import('./infantry.ts').Engagement
-  zombies: { root: THREE.Object3D; alive: boolean }[]
+  reclaim?: import('./reclamation.ts').Reclamation
+  zombies: {
+    root: THREE.Object3D
+    alive: boolean
+    trace?(ray: THREE.Ray): { distance: number; part: 'head' | 'torso' | 'limb' } | null
+  }[]
   lights: THREE.Light[]
   /** The recording has cut out. Nothing drawn from the picture should show. */
   dark: boolean
@@ -123,4 +129,13 @@ export function registerModules(ctx: TrenchContext, search: string,
   files = import.meta.glob('./modules/*.ts', { eager: true }) as Record<string, TrenchExports>,
   report?: (path: string, error: unknown) => void) {
   return createRegistry(ctx, files, search, report)
+}
+
+// Keep the daylight trench, battle ambience and period weapons. The undead
+// take the place of both the rifle squads and their over-the-top orders.
+export function registerReclamation(ctx: TrenchContext, search: string, mission: TrenchExports) {
+  return createRegistry(ctx, {
+    ...import.meta.glob(['./modules/*.ts', '!./modules/infantry.ts', '!./modules/advance.ts'], { eager: true }) as Record<string, TrenchExports>,
+    './infected.ts': mission,
+  }, search)
 }

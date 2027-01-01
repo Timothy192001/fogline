@@ -10,6 +10,8 @@ interface HudHost {
   camera: PerspectiveCamera
   state: { time: number; zombies: { root: Object3D; alive: boolean }[]; dark?: boolean }
   settings: { stickRight: boolean }
+  /** Outdoor maps can test their terrain and cover without tracing every mesh. */
+  canTrack?(from: Vector3, to: Vector3): boolean
   register(hooks: {
     order: number
     onInit(): void
@@ -57,6 +59,7 @@ function createTracker(host: HudHost) {
   }
 
   function clearPath(point: Vector3) {
+    if (host.canTrack) return host.canTrack(eye, point)
     direction.subVectors(point, eye)
     ray.near = camera.near
     ray.far = direction.length() - 0.05
@@ -124,7 +127,7 @@ function createTracker(host: HudHost) {
       // geometry to 20 Hz, while still projecting the lock every frame.
       let sight = visibility.get(target.root)
       if (!sight || sight.until <= state.time) {
-        if (!collected) {
+        if (!collected && !host.canTrack) {
           solids.length = 0
           collect(scene)
           collected = true

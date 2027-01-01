@@ -70,11 +70,12 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
   const camera = new THREE.PerspectiveCamera(68, 1, 0.035, 100)
   scene.add(camera)
 
+  const mission = host.infected ? await import('./infected.ts') : undefined
   const loadout = new Loadout()
   const { rifle } = loadout
   const player: TrenchState['player'] = {
     position: new THREE.Vector3(START.x, TRENCH.floor, START.z), velocity: new THREE.Vector3(),
-    yaw: READY_YAW, pitch: -0.04, speed: 0, stride: 0, height: TRENCH.chest, down: false,
+    yaw: mission ? START.yaw : READY_YAW, pitch: -0.04, speed: 0, stride: 0, height: TRENCH.chest, down: false,
     aiming: false, sprinting: false,
   }
   const weapon = { ammo: rifle.ammo, capacity: rifle.capacity, shots: 0, cooldown: 0, reloadTime: 0, reloadRemaining: 0 }
@@ -82,7 +83,7 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     assault: new Assault(Math.random, settings.quality === 'low' ||
       (settings.quality === 'auto' && matchMedia('(pointer: coarse)').matches)), time: 0, player, camera, weapon, loadout,
     rifle: { phase: rifle.phase, chambered: rifle.chambered, sinceShot: rifle.sinceShot, frame: rifle.frame(), events: [] },
-    zombies: [], lights: [], dark: false,
+    reclaim: mission?.createMission(), zombies: [], lights: [], dark: false,
   }
   const ctx: TrenchContext = {
     ...host, renderer, scene, camera, state,
@@ -96,7 +97,9 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
 
   let disposed = false, frame = 0, previous = 0
   const fallback = blockout(scene, state)
-  const modules = registry?.registerModules(ctx, location.search) ?? createRegistry(ctx, {}, '')
+  const modules = mission && registry
+    ? registry.registerReclamation(ctx, location.search, mission)
+    : registry?.registerModules(ctx, location.search) ?? createRegistry(ctx, {}, '')
   const menu = document.createElement('div')
   menu.hidden = true
   host.ui.append(menu)
@@ -129,6 +132,8 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     const result = loadout.pull()
     if (result === 'empty') reload()
     if (result !== 'fired') return result
+    // Work the bolt automatically between targets in a horde.
+    if (mission) loadout.cycle()
     mirror()
     modules.shot()
     return result
@@ -203,6 +208,10 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     if (player.down) { player.velocity.set(0, 0, 0); return }
     const p = player.position
     const fromX = p.x, fromZ = p.z
+    if (state.reclaim?.vaultTime) {
+      player.velocity.setScalar(0)
+      return
+    }
     controls.move(dt)
     // Pointed, the feet slow to a careful walk.
     const pace = Math.hypot(player.velocity.x, player.velocity.z)
@@ -212,6 +221,9 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
       player.velocity.z *= k
       p.x = fromX + (p.x - fromX) * k
       p.z = fromZ + (p.z - fromZ) * k
+    }
+    if (mission && state.reclaim?.outside) {
+      return mission.walkFront(state, fromX, fromZ, dt)
     }
     if (state.infantry && modules.replaces('trench')) {
       const dx = p.x - fromX, dz = p.z - fromZ
@@ -228,6 +240,11 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     const dx = (p.x - fromX) / steps, dz = (p.z - fromZ) / steps
     let to = move(fromX, fromZ, fromX + dx, fromZ + dz)
     for (let i = 1; i < steps; i++) to = move(to.x, to.z, to.x + dx, to.z + dz)
+    if (mission && state.reclaim) {
+      mission.stopAtContact(to, fromX, fromZ, state)
+      player.velocity.x = dt > 0 ? (to.x - fromX) / dt : 0
+      player.velocity.z = dt > 0 ? (to.z - fromZ) / dt : 0
+    }
     const height = standingHeight(to.x, to.z)
     p.set(to.x, p.y + (height - p.y) * (1 - Math.exp(-15 * dt)), to.z)
     if (to.blockedX) player.velocity.x = 0
@@ -242,8 +259,8 @@ export async function enterBodycamTrenchWarfare(host: TrenchCtx): Promise<void> 
     state.rifle.events = loadout.beats
     mirror()
     if (fired) modules.shot()
-    walk(dt)
-    player.speed = Math.hypot(player.velocity.x, player.velocity.z)
+    // Count actual ground covered through wire for footfalls and chest bob.
+    player.speed = walk(dt) ?? Math.hypot(player.velocity.x, player.velocity.z)
     player.sprinting = player.speed > 2.6
     player.stride += player.speed * dt
     poseCamera()

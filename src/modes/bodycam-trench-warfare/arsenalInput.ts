@@ -12,7 +12,7 @@ export function bindArsenal(ctx: TrenchContext, menu: HTMLElement, reload: () =>
   let trigger: number | undefined
   let edge: { id: number; x: number; y: number } | undefined
   let hide: ReturnType<typeof setTimeout> | undefined
-  const use = () => loadout.use(player.position.x, player.position.z)
+  const use = () => !ctx.infected && loadout.use(player.position.x, player.position.z)
   window.addEventListener('keydown', e => {
     if (e.repeat || e.altKey || e.metaKey || e.ctrlKey || player.down) return
     const actions = keys.get(e.code)

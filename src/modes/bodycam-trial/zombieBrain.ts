@@ -129,9 +129,10 @@ export function hearShot(o: Zombie) {
 }
 
 /** Returns true if this shot killed it. (dx, dz) is the bullet's way along the floor. */
-export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
+export function strike(o: Zombie, part: Part, dx: number, dz: number,
+  damage = part === 'head' ? ZOMBIE.health : part === 'torso' ? 1 : 0.5): boolean {
   if (o.mode === 'dead' || o.mode === 'waiting') return false
-  o.health -= part === 'head' ? ZOMBIE.health : part === 'torso' ? 1 : 0.5
+  o.health -= damage
   const push = part === 'limb' ? 0.5 : 1.15
   o.kx += dx * push
   o.kz += dz * push

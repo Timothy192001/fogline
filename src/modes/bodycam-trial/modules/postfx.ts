@@ -3,6 +3,8 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
+type BodycamGrade = typeof BODYCAM_POSTFX & { reinhard?: boolean }
+
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -131,7 +133,12 @@ const finishShader = /* glsl */ `
     // shoulder so bright peripheral bulbs still punch through dark corners.
     float transmission = 1.0 - vignetteStrength * smoothstep(vignetteStart, 1.0, radius);
     c = max(c, 0.0) * (exposure * transmission);
-    c = 1.0 - exp(-c * (1.0 + highlightGain * c));
+    #ifdef REINHARD
+      // A long shoulder keeps texture in a bright sky above shadowed ground.
+      c = c / (1.0 + c);
+    #else
+      c = 1.0 - exp(-c * (1.0 + highlightGain * c));
+    #endif
     float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
     c = mix(vec3(y), c, saturation);
     c *= mix(midGain, vec3(1.0), smoothstep(0.04, 0.48, y));
@@ -156,6 +163,7 @@ function material(fragmentShader: string, uniforms: Record<string, THREE.IUnifor
  * canvas render, then dispose on exit. The caller owns the renderer. */
 export class BodycamPostFX {
   private readonly renderer: THREE.WebGLRenderer
+  private readonly grade: BodycamGrade
   private readonly size = new THREE.Vector2()
   private readonly sceneTarget: THREE.WebGLRenderTarget
   private readonly lights: THREE.WebGLRenderTarget
@@ -176,8 +184,9 @@ export class BodycamPostFX {
   private readonly rotation = new THREE.Quaternion()
   private frame = 0
 
-  constructor(renderer: THREE.WebGLRenderer, quality = 'auto') {
+  constructor(renderer: THREE.WebGLRenderer, quality = 'auto', grade: BodycamGrade = BODYCAM_POSTFX) {
     this.renderer = renderer
+    this.grade = grade
     // sRGB8 fallback keeps codes available for the very low end on devices
     // without renderable half floats. Texture reads still return linear light.
     const hdr = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float')
@@ -213,6 +222,7 @@ export class BodycamPostFX {
       exposure: { value: 0 }, highlightGain: { value: 0 }, saturation: { value: 0 },
       bloom: { value: 0 }, grain: { value: 0 }, frame: { value: 0 },
     })
+    if (grade.reinhard) this.finish.defines = { REINHARD: 1 }
   }
 
   private pass(shader: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) {
@@ -228,7 +238,8 @@ export class BodycamPostFX {
     position.setFromMatrixPosition(camera.matrixWorld)
     rotation.setFromRotationMatrix(camera.matrixWorld)
     const first = this.frame === 0
-    const pixels = first ? 0 : smearPixels(rotation.angleTo(lastRotation), position.distanceTo(lastPosition), dt, height, camera.fov)
+    const c = this.grade.smear
+    const pixels = first ? 0 : smearPixels(rotation.angleTo(lastRotation), position.distanceTo(lastPosition), dt, height, camera.fov, c.shutter)
     const u = this.smear.uniforms
     // Today's lens on yesterday's view, so a resize never smears.
     if (first) u.toPrevious.value.identity()
@@ -242,10 +253,9 @@ export class BodycamPostFX {
     this.picture.value = this.sceneTarget.texture
     // Draw once at the start, so the first step does not wait for a shader.
     if (pixels < 0.5 && !first) return
-    const c = BODYCAM_POSTFX.smear
     u.clip.value.set(camera.near, camera.far)
     u.held.value.fromArray(c.held)
-    u.exposed.value = shutterScale(dt)
+    u.exposed.value = shutterScale(dt, c.shutter)
     u.limit.value = c.limit
     u.frame.value = this.frame
     this.smeared.setSize(width, height)
@@ -254,7 +264,7 @@ export class BodycamPostFX {
   }
 
   private bloom(width: number, height: number) {
-    const b = BODYCAM_POSTFX.bloom
+    const b = this.grade.bloom
     this.lights.setSize(Math.ceil(width / 4), Math.ceil(height / 4))
     const e = this.extract.uniforms
     e.texel.value.set(1 / width, 1 / height)
@@ -267,7 +277,7 @@ export class BodycamPostFX {
     // Scale the working image to the kernel, keeping the halo proportional
     // to the view across DPR and window changes.
     const step = Math.max(0, b.radius) / 2.2
-    const h = bloomHeight(height)
+    const h = bloomHeight(height, b.radius)
     const w = Math.max(1, Math.round(h * width / height))
     this.scratch.setSize(w, h)
     this.glow.setSize(w, h)
@@ -294,7 +304,7 @@ export class BodycamPostFX {
       r.setRenderTarget(this.sceneTarget)
       r.render(scene, camera)
       r.autoClear = false
-      const c = BODYCAM_POSTFX
+      const c = this.grade
       if (dt !== undefined) this.expose(camera, dt, width, height)
       if (c.bloom.strength > 0) this.bloom(width, height)
       const u = this.finish.uniforms
@@ -335,8 +345,8 @@ interface PostFXHost {
   register(hooks: { onUpdate(dt: number): void; onRender(): void; dispose(): void }): void
 }
 
-export function registerBodycamModule(api: PostFXHost): void {
-  const fx = new BodycamPostFX(api.renderer, api.settings.quality)
+export function registerBodycamModule(api: PostFXHost, grade: BodycamGrade = BODYCAM_POSTFX): void {
+  const fx = new BodycamPostFX(api.renderer, api.settings.quality, grade)
   let elapsed = 0
   api.register({
     onUpdate(dt) { elapsed = dt },

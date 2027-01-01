@@ -5,6 +5,7 @@ import type { TrenchAPI } from '../registry.ts'
 import { SHELL_REPORT_EVENT, type Shellfire } from './trench.ts'
 
 export function registerTrenchModule(api: TrenchAPI) {
+  if (api.infected) return chestCamera(api)
   const mount = new TrenchMount()
   const raw = pose()
   // Keep a separate input for the lens. The rifle, footfalls and movement

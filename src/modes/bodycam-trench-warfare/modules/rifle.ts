@@ -439,12 +439,20 @@ function createArsenal(ctx: TrenchContext) {
       ray.set(from, direction.normalize())
       const hit = ray.intersectObjects(solids, false)[0]
       let distance = hit?.distance ?? def.range
-      let actor
+      let actor: { target: TrenchState['zombies'][number]; part: 'head' | 'torso' | 'limb' } | undefined
       for (const target of s.zombies) {
         if (!target.alive) continue
+        if (target.trace) {
+          const contact = target.trace(ray.ray)
+          if (contact && contact.distance < distance) {
+            actor = { target, part: contact.part }
+            distance = contact.distance
+          }
+          continue
+        }
         const contact = ray.intersectObject(target.root, true).find(h => h.object instanceof THREE.Mesh)
         if (contact && contact.distance < distance) {
-          actor = { target, contact }
+          actor = { target, part: /head|helmet/i.test(contact.object.name) ? 'head' : 'torso' }
           distance = contact.distance
         }
       }
@@ -457,10 +465,10 @@ function createArsenal(ctx: TrenchContext) {
         const point = ray.ray.at(contact.distance, new THREE.Vector3())
         dispatchEvent(new CustomEvent(IMPACT_EVENT, { detail: { x: point.x, y: point.y, z: point.z, kind: 'cloth' } }))
       } else if (actor) {
-        const { target, contact } = actor
-        const part = /head|helmet/i.test(contact.object.name) ? 'head' : 'torso'
+        const { target, part } = actor
+        const point = ray.ray.at(distance, new THREE.Vector3())
         const damage = gunDamage(def, part, distance)
-        dispatchEvent(new CustomEvent(HIT_EVENT, { detail: { target, damage, weapon: id, point: contact.point } }))
+        dispatchEvent(new CustomEvent(HIT_EVENT, { detail: { target, part, damage, weapon: id, point, way: ray.ray.direction.clone() } }))
       } else if (hit) {
         transform.identity()
         if (hit.instanceId !== undefined && hit.object instanceof THREE.InstancedMesh) {

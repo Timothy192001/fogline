@@ -67,8 +67,9 @@ export function shutterScale(dt: number, shutter = BODYCAM_POSTFX.smear.shutter)
 
 /** Rough streak in pixels, for something a metre away in the middle of the
  * picture. Turn in radians and travel in metres since the last frame. */
-export function smearPixels(turn: number, travel: number, dt: number, height: number, fov: number): number {
-  return shutterScale(dt) * (turn + travel) * height / (2 * Math.tan(fov * Math.PI / 360))
+export function smearPixels(turn: number, travel: number, dt: number, height: number, fov: number,
+  shutter = BODYCAM_POSTFX.smear.shutter): number {
+  return shutterScale(dt, shutter) * (turn + travel) * height / (2 * Math.tan(fov * Math.PI / 360))
 }
 
 /** Enough samples to hide the steps at the longest streak. Auto includes phones. */
