@@ -24,6 +24,9 @@ export const DOWN = {
   up: 7.75, // on their feet, with the controls again
 } as const
 
+/** Start of each push off the tiles, shared by the camera and foley. */
+export const RISE = { palm: DOWN.wake + 0.05, boot: DOWN.wake + 0.65 } as const
+
 /** How the lens lies: on its left side, looking back up at what did it. */
 export const FLOOR = { lens: 0.17, roll: 1.32, pitch: 0.3, thrown: 0.55 } as const
 
@@ -72,8 +75,8 @@ export function maul(w: Wearer, hands: number, dt: number): boolean {
 export function collapse(t: number, reduced = false) {
   if (t >= DOWN.wake) {
     // One knee, a breath, then the other leg.
-    const lying = 1 - 0.55 * ease(t, DOWN.wake + 0.05, DOWN.wake + 0.6) - 0.45 * ease(t, DOWN.wake + 0.65, DOWN.up)
-    return { drop: lying, turn: 1 - ease(t, DOWN.wake + 0.05, DOWN.up - 0.25), empty: 1 - ease(t, DOWN.up - 0.55, DOWN.up), tug: 0 }
+    const lying = 1 - 0.55 * ease(t, RISE.palm, DOWN.wake + 0.6) - 0.45 * ease(t, RISE.boot, DOWN.up)
+    return { drop: lying, turn: 1 - ease(t, RISE.palm, DOWN.up - 0.25), empty: 1 - ease(t, DOWN.up - 0.55, DOWN.up), tug: 0 }
   }
   const empty = ease(t, 0.05, 0.4)
   if (reduced) return { drop: ease(t, 0, 1.2), turn: ease(t, 0, 1.2), empty, tug: 0 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
@@ -295,6 +296,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const material of Object.keys(STRIKES) as (keyof typeof STRIKES)[]) {
         define(material, 3, (sr, seed) => strikeSound(sr, seed, material))
       }
+      listenForRise(signal, playAt)
+      for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, (sr, seed) => riseSound(sr, seed, sound))
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
