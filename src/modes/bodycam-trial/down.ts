@@ -128,6 +128,13 @@ export function createFallHands(camera: { children: readonly CameraChild[] }) {
   }
 }
 
+/** The fallen lens faces the attacker. Once the picture returns, give both
+ * ends of the rise the live chest yaw. Otherwise turning past a half turn
+ * can reverse the shortest quaternion arc in the middle of the blend. */
+export function floorPose(t: number, landingYaw: number, chestYaw: number, reduced = false) {
+  return { pitch: FLOOR.pitch, yaw: t < DOWN.wake ? landingYaw : chestYaw, roll: reduced ? 0.25 : FLOOR.roll }
+}
+
 /** The recording drops out once, comes back, then goes. */
 export function dark(t: number, reduced = false): boolean {
   if (t >= DOWN.cut) return t < DOWN.wake

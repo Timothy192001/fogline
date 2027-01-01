@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { DOWN, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from './down.ts'
+import { DOWN, FLOOR, WEARER, collapse, createFallHands, dark, floorPose, landing, makeWearer, maul, refuge } from './down.ts'
 import { PISTOL_ROOT, VIEWMODEL_ROOT, createSinglePistolHooks } from './modules/singlePistol.ts'
 import { FOOTPRINT } from './asylum.ts'
 
@@ -55,6 +55,18 @@ for (const reduced of [false, true]) {
     assert.ok(Math.abs(p.drop - last.drop) < 0.03 && Math.abs(p.turn - last.turn) < 0.03, `jump at ${t}`)
     if (reduced) assert.equal(p.tug, 0)
     last = p
+  }
+}
+
+// The wearer can keep turning through rescue. In YXZ, matching yaw
+// leaves only pitch and roll in the blend, even across the ±π seam.
+for (const reduced of [false, true]) {
+  const landed = 0.7
+  assert.equal(floorPose(DOWN.ground, landed, -2, reduced).yaw, landed)
+  for (const t of [DOWN.wake, DOWN.wake + 0.53, DOWN.up - 0.01]) {
+    for (const yaw of [-3.14, 0, 3.14]) {
+      assert.deepEqual(floorPose(t, landed, yaw, reduced), { pitch: FLOOR.pitch, yaw, roll: reduced ? 0.25 : FLOOR.roll })
+    }
   }
 }
 

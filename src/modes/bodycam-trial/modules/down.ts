@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { RiseContact } from '../riseFoley.ts'
-import { DOWN, FLOOR, RISE, WEARER, collapse, createFallHands, dark, landing, makeWearer, maul, refuge } from '../down.ts'
+import { DOWN, FLOOR, RISE, WEARER, collapse, createFallHands, dark, floorPose, landing, makeWearer, maul, refuge } from '../down.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 const radio = (text: string) => window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text } }))
@@ -20,10 +20,7 @@ export function registerBodycamModule(api: BodycamAPI): void {
   blank.style.cssText = 'position:absolute;inset:0;background:#000;pointer-events:none'
   blank.hidden = true
 
-  function lie(x: number, z: number, yaw: number) {
-    lying.set(x, player.position.y + FLOOR.lens, z)
-    floor.setFromEuler(tilt.set(FLOOR.pitch, yaw, reducedMotion ? 0.25 : FLOOR.roll))
-  }
+  let landingYaw = 0
 
   function touching() {
     const p = player.position
@@ -36,7 +33,8 @@ export function registerBodycamModule(api: BodycamAPI): void {
     const range = (o: THREE.Object3D) => Math.hypot(o.position.x - p.x, o.position.z - p.z)
     const { position } = hands.map(z => z.root).sort((a, b) => range(a) - range(b))[0]
     const spot = landing(p, position)
-    lie(spot.x, spot.z, spot.yaw)
+    lying.set(spot.x, p.y + FLOOR.lens, spot.z)
+    landingYaw = spot.yaw
     player.down = true
   }
 
@@ -84,7 +82,8 @@ export function registerBodycamModule(api: BodycamAPI): void {
         // Anything the player did with the mouse in the dark is where they wake up looking.
         if (passed(DOWN.wake)) {
           riseYaw = player.yaw
-          lie(player.position.x, player.position.z, riseYaw)
+          lying.copy(player.position)
+          lying.y += FLOOR.lens
           radio('On your feet. Move!')
         }
         if (passed(RISE.palm)) plant('palmBrace', -0.32)
@@ -108,6 +107,8 @@ export function registerBodycamModule(api: BodycamAPI): void {
         const standing = camera.position.y
         camera.position.lerp(lying, turn)
         camera.position.y = standing + (lying.y - standing) * drop + 0.02 * tug
+        const { pitch, yaw, roll } = floorPose(t, landingYaw, camera.rotation.y, reducedMotion)
+        floor.setFromEuler(tilt.set(pitch, yaw, roll))
         camera.quaternion.slerp(floor, turn)
           .multiply(extra.setFromEuler(tilt.set(0.035 * tug, -0.05 * tug, 0.06 * tug)))
       }
