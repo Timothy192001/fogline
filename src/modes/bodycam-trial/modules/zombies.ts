@@ -12,6 +12,7 @@ import {
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
+import { jolt } from '../bodyJolt.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
@@ -126,6 +127,7 @@ class Actor {
   }
 
   hit(part: Part, at: THREE.Vector3, way: THREE.Vector3) {
+    if (!this.entry.alive) return this.jolt(at, way)
     const flat = Math.hypot(way.x, way.z) || 1
     const dx = way.x / flat, dz = way.z / flat
     if (strike(this.mind, part, dx, dz)) {
@@ -140,6 +142,21 @@ class Actor {
     // A hit off the centre line turns the shoulders with it.
     const { x, z } = this.mind
     this.spun = THREE.MathUtils.clamp(((at.x - x) * dz - (at.z - z) * dx) * 9, -1, 1)
+  }
+
+  /** A round into the body, falling or already still. */
+  private jolt(at: THREE.Vector3, way: THREE.Vector3) {
+    const { ragdoll } = this
+    if (!ragdoll.used) return // it never went limp, so there is nothing to throw
+    if (!ragdoll.running) {
+      // Wake it where it froze, without the last of its old speed.
+      ragdoll['o'].set(ragdoll['p'])
+      ragdoll['acc'] = 0
+      ragdoll.running = true
+    }
+    ragdoll['still'] = 0
+    ragdoll.t = Math.min(ragdoll.t, RAGDOLL.life - 1)
+    jolt(ragdoll['p'], ragdoll['o'], at.toArray(), way.toArray(), this.state.player.position.y)
   }
 
   private animate(dt: number) {
@@ -326,7 +343,7 @@ export function registerBodycamModule(api: ZombieHost): void {
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
       let target: Actor | undefined, best = { distance: Infinity, part: 'torso' as Part }
       for (const actor of actors) {
-        if (!actor.entry.alive) continue
+        if (!actor.entry.root.visible) continue // the dead still stop a round
         const hit = firstHit(from.toArray() as unknown as Vec, way.toArray() as unknown as Vec, actor.capsules())
         if (hit && hit.distance < best.distance) {
           best = hit

@@ -146,15 +146,21 @@ export function registerBodycamModule({ scene, camera, settings, state, register
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(v).toArray() as unknown as Vec
       const way = camera.getWorldDirection(v).toArray() as unknown as Vec
-      let best: ReturnType<typeof firstHit> = null
+      let best: ReturnType<typeof firstHit> = null, alive = true
       for (const zombie of state.zombies) {
-        const hit = zombie.alive ? firstHit(from, way, capsules(zombie)) : null
-        if (hit && (!best || hit.distance < best.distance)) best = hit
+        const hit = zombie.root.visible ? firstHit(from, way, capsules(zombie)) : null
+        if (!hit || (best && hit.distance >= best.distance)) continue
+        best = hit
+        alive = zombie.alive
       }
       if (!best) return
       const { part, distance } = best, through = distance + (part === 'limb' ? 0.12 : 0.28)
-      const exit = from.map((k, i) => k + way[i] * through) as unknown as Vec
-      for (const landing of bleed(exit, way, part, random, share, state.player.position.y, gore)) {
+      const exit = from.map((k, i) => k + way[i] * through) as [number, number, number]
+      // A body on the tiles is thinner than the round's way through it.
+      const floor = state.player.position.y
+      exit[1] = Math.max(exit[1], floor + 0.03)
+      // Nothing is pumping in the dead.
+      for (const landing of bleed(exit, way, part, random, share, floor, alive ? gore : 0.55 * gore)) {
         falling.push({ ...landing, due: state.time + landing.delay })
       }
     },

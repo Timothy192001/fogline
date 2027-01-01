@@ -133,11 +133,11 @@ export function registerBodycamModule({ scene, camera, settings, state, register
     return found
   }
 
-  /** Distance to the nearest living trunk in the way. */
+  /** Distance to the nearest trunk in the way, standing or fallen. */
   function flesh(from: THREE.Vector3, way: THREE.Vector3, { zombies }: BodycamState) {
     let nearest = Infinity
-    for (const { root, alive } of zombies) {
-      if (!alive || !root.visible) continue
+    for (const { root } of zombies) {
+      if (!root.visible) continue
       root.updateWorldMatrix(true, true)
       for (const [a, b, radius] of TRUNK) {
         const start = root.getObjectByName(a), end = root.getObjectByName(b)
