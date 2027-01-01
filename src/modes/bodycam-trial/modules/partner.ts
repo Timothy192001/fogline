@@ -32,7 +32,7 @@ function dress(c: Character) {
 }
 
 function join(api: BodycamAPI, c: Character) {
-  const { scene, state, settings } = api
+  const { scene, state, settings, reducedMotion } = api
   const mind = new Partner(state.player)
   const body = new Body(c)
   const boots = [c.bones.get('foot_l'), c.bones.get('foot_r')]
@@ -66,6 +66,7 @@ function join(api: BodycamAPI, c: Character) {
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
   const turn = new TorchWrist()
+  const tip = new THREE.Vector3()
   let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
   state.lights.push(beam)
@@ -101,6 +102,18 @@ function join(api: BodycamAPI, c: Character) {
       const twist = Math.atan2(Math.sin(mind.aim - heading), Math.cos(mind.aim - heading))
       body.twist('spine_02', up, 0.42 * twist)
       body.twist('neck_01', up, 0.43 * twist)
+      // Barged by a zombie: the trunk goes with it and the lamp is flung wide.
+      const thrown = mind.jostle.pose(mind.aim), swing = reducedMotion ? 0.3 : 1
+      if (thrown.lean) {
+        tip.set(thrown.z, 0, -thrown.x)
+        body.twist('spine_01', tip, 0.6 * thrown.lean)
+        body.twist('spine_03', tip, 0.4 * thrown.lean)
+        body.twist('neck_01', tip, -0.5 * thrown.lean) // the head is left behind
+      }
+      if (mind.jostle.barged) {
+        const at = new THREE.Vector3(x, state.player.position.y + 1.2, z)
+        window.dispatchEvent(new CustomEvent('bodycam:partner-barged', { detail: { at, force: mind.jostle.barged.force } }))
+      }
       forward.set(Math.sin(mind.aim), 0, Math.cos(mind.aim))
       right.crossVectors(forward, up)
       shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38).addScaledVector(up, -0.1)
@@ -122,7 +135,7 @@ function join(api: BodycamAPI, c: Character) {
         aim.copy(forward).addScaledVector(up, Math.tan(pitch))
       }
       turn.update(dt, aim.dot(right), aim.y, aim.dot(forward))
-      torch.rotation.set(-turn.pitch, mind.aim - turn.yaw, 0, 'YXZ')
+      torch.rotation.set(-turn.pitch - swing * thrown.pitch, mind.aim - turn.yaw + swing * thrown.yaw, 0, 'YXZ')
       forward.set(0, 0, 1).applyQuaternion(torch.quaternion)
       torch.position.addScaledVector(forward, 0.082)
       turnHand(body, 'r', forward, pole.copy(up).negate())

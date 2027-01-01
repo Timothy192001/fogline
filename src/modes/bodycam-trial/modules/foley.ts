@@ -187,6 +187,13 @@ export function registerBodycamModule(api: FoleyHost): void {
     playAt(at, 'boot', { volume: 0.32 + 0.43 * pace, rate: 1.1, echo: 0.55 })
   }
 
+  /** A running zombie shoulders the partner aside, two metres from the microphone. */
+  function partnerBarged(event: Event) {
+    const { at, force } = (event as CustomEvent<{ at: THREE.Vector3; force: number }>).detail
+    playAt(at, 'bodyfall', { volume: 0.3 + 0.45 * force, rate: 1.45, echo: 0.4 })
+    playAt(at, 'rustle', { volume: 0.5 + 0.4 * force, rate: 0.85, echo: 0.2 })
+  }
+
   /** Cold air moving through the wing, under everything else. */
   function draught() {
     const [start, end] = LOOPS.wind_1
@@ -321,6 +328,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         void ctx?.suspend().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
+      window.addEventListener('bodycam:partner-barged', partnerBarged, { signal })
       stride = state.player.stride
       yaw = state.player.yaw
     },
