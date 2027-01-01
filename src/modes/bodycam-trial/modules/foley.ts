@@ -320,6 +320,14 @@ export function registerBodycamModule(api: FoleyHost): void {
         awake = false
         void ctx?.suspend().catch(() => {})
       }, { signal })
+      // The magazine coming out for a look, and going back.
+      window.addEventListener('bodycam-weapon', event => {
+        const { beat } = (event as CustomEvent<{ beat: string }>).detail
+        if (beat === 'check-out') {
+          play('mag_out', { volume: 0.34, rate: 0.92 })
+          play('rustle', { volume: 0.32, echo: 0.04 })
+        } else if (beat === 'check-in') play('mag_in', { volume: 0.5, rate: 0.95 })
+      }, { signal })
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
       stride = state.player.stride
       yaw = state.player.yaw

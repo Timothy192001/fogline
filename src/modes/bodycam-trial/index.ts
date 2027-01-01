@@ -31,7 +31,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(68, 1, 0.035, 100)
   scene.add(camera)
-  const weapon = { ammo: 12, capacity: 12, shots: 0, cooldown: 0, reloadTime: 1.25, reloadRemaining: 0 }
+  const weapon: BodycamState['weapon'] = { ammo: 12, capacity: 12, shots: 0, cooldown: 0, reloadTime: 1.25, reloadRemaining: 0 }
   const player = {
     position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, pitch: 0,
     speed: 0, stride: 0, height: 1.46, down: false,
@@ -88,6 +88,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
       weapon.reloadRemaining = Math.max(0, weapon.reloadRemaining - dt)
       if (!weapon.reloadRemaining) weapon.ammo = weapon.capacity
     }
+    weapon.checking = !player.down && !weapon.reloadRemaining && controls.checking()
     if (player.down) player.velocity.set(0, 0, 0)
     else controls.move(dt)
     const corridor = !modules.replaces('corridor')

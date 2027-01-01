@@ -34,6 +34,8 @@ export interface BodycamState {
     cooldown: number
     reloadTime: number
     reloadRemaining: number
+    /** The wearer is asking to see how many rounds are left. */
+    checking?: boolean
   }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
