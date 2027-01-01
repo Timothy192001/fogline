@@ -31,6 +31,10 @@ function dress(c: Character) {
   }
 }
 
+/** Candela. Without shadows the lamp shines straight through whatever is on top
+ * of a fallen player and out of its open mouth, so it only glows from behind. */
+const LAMP = 42, LAMP_THROUGH = 4
+
 function join(api: BodycamAPI, c: Character) {
   const { scene, state, settings } = api
   const mind = new Partner(state.player)
@@ -52,7 +56,7 @@ function join(api: BodycamAPI, c: Character) {
   torch.add(casing, lens)
   // Narrower and slightly warmer than the player's blue-white chest light.
   // Avoid another full-scene shadow pass on auto and low quality.
-  const beam = new THREE.SpotLight(0xfff0d4, 42, 11, 0.31, 0.84, 1.5)
+  const beam = new THREE.SpotLight(0xfff0d4, LAMP, 11, 0.31, 0.84, 1.5)
   beam.name = 'Partner flashlight'
   beam.castShadow = settings.quality === 'high' || settings.quality === 'medium'
   beam.shadow.mapSize.setScalar(256)
@@ -75,6 +79,8 @@ function join(api: BodycamAPI, c: Character) {
       // The asylum can finish compiling after the character has joined.
       const asylum = scene.children.some(child => child.name === 'Asylum corridor')
       mind.update(dt, state.player, state.zombies, state.time, asylum)
+      const lamp = state.player.down && !beam.castShadow ? LAMP_THROUGH : LAMP
+      beam.intensity += (lamp - beam.intensity) * (1 - Math.exp(-8 * dt))
       const { line, pitch } = mind.patrol
       if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))
       const { x, z, speed, heading } = mind
