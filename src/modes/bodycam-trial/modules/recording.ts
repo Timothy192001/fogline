@@ -17,6 +17,25 @@ const transform = /* glsl */ `
   const int N = ${BLOCK};
 `
 
+// At 4:1 and beyond, one linear read misses the edges of each video pixel.
+// Average non-overlapping 2x2 groups once, before all eight row frequencies
+// need them. Clamp-to-edge extends the last group through the block padding.
+const reduce = /* glsl */ `
+  uniform sampler2D source;
+  uniform int pairs;
+  void main() {
+    vec2 first = floor(gl_FragCoord.xy) * float(pairs) + 0.5;
+    vec2 stepUV = 2.0 / vec2(textureSize(source, 0));
+    vec3 sum = vec3(0.0);
+    for (int y = 0; y < pairs; y++) {
+      for (int x = 0; x < pairs; x++) {
+        sum += texture2D(source, (first + vec2(x, y)) * stepUV).rgb;
+      }
+    }
+    gl_FragColor = vec4(sum / float(pairs * pairs), 1.0);
+  }
+`
+
 // Rows of the finished picture to horizontal frequencies, in BT.709 YCbCr.
 const forwardRows = /* glsl */ `
   ${transform}
@@ -93,6 +112,8 @@ class Recorder {
   private readonly frame = { value: null as THREE.FramebufferTexture | null }
   private readonly targets: THREE.WebGLRenderTarget[]
   private readonly quad = new FullScreenQuad()
+  private readonly prefilter: THREE.ShaderMaterial
+  private readonly rowSource = { value: null as THREE.Texture | null }
   private readonly passes: THREE.ShaderMaterial[]
   private readonly pixel = { value: new THREE.Vector2() }
   private readonly extent = { value: new THREE.Vector2() }
@@ -114,8 +135,9 @@ class Recorder {
         name, vertexShader, fragmentShader, uniforms,
         depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.NoBlending,
       })
+    this.prefilter = pass('ReduceFrame', reduce, { source: this.frame, pairs: { value: 1 } })
     this.passes = [
-      pass('EncodeRows', forwardRows, { source: this.frame, cosines: table, pixel }),
+      pass('EncodeRows', forwardRows, { source: this.rowSource, cosines: table, pixel }),
       pass('EncodeColumns', quantiseColumns, { source: a, cosines: table, steps: this.table, coarse, dead, grain }),
       pass('DecodeColumns', inverse(false), { source: b, cosines: table }),
       pass('DecodeRows', inverse(true), { source: a, cosines: table }),
@@ -135,7 +157,14 @@ class Recorder {
       frame.minFilter = frame.magFilter = THREE.LinearFilter
       this.frame.value = frame
       for (const target of this.targets) target.setSize(video.width, video.height)
-      this.pixel.value.set(video.shrink / w, video.shrink / h)
+      this.prefilter.uniforms.pairs.value = video.pairs
+      if (video.pairs > 1) {
+        this.rowSource.value = b.texture
+        this.pixel.value.set(1 / video.width, 1 / video.height)
+      } else {
+        this.rowSource.value = frame
+        this.pixel.value.set(video.shrink / w, video.shrink / h)
+      }
       this.extent.value.set(w / video.shrink / video.width, h / video.shrink / video.height)
     }
     this.table.value = steps()
@@ -151,6 +180,12 @@ class Recorder {
       r.setRenderTarget(null)
       r.copyFramebufferToTexture(frame)
       r.autoClear = false
+      if (video.pairs > 1) {
+        // B is free until EncodeColumns. Playback still reads the original frame.
+        this.quad.material = this.prefilter
+        r.setRenderTarget(b)
+        this.quad.render(r)
+      }
       for (const [i, into] of [a, b, a, b, null].entries()) {
         this.quad.material = this.passes[i]
         r.setRenderTarget(into)
@@ -165,6 +200,8 @@ class Recorder {
   dispose() {
     this.frame.value?.dispose()
     this.frame.value = null
+    this.rowSource.value = null
+    this.prefilter.dispose()
     for (const target of this.targets) target.dispose()
     for (const pass of this.passes) pass.dispose()
     this.quad.dispose()
