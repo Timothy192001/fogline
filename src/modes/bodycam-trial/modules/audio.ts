@@ -8,6 +8,7 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import { listenForVestImpact, vestImpact } from '../vestImpact.ts'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
@@ -166,6 +167,7 @@ export function registerBodycamModule(api: AudioHost): void {
     }
     if (full) {
       for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, seed => riseSound(SR, seed, sound))
+      define('vestImpact', 4, seed => vestImpact(SR, seed))
       define('boot', 8, seed => heavyBoot(SR, seed))
       define('cloth', 5, seed => rustle(SR, seed))
       for (const kind of ['release', 'clatter', 'seat', 'slide', 'reach'] as ReloadCue[]) define(kind, 2, seed => reloadSound(SR, kind, seed))
@@ -384,7 +386,7 @@ export function registerBodycamModule(api: AudioHost): void {
     } else panner.setPosition(at.x, at.y, at.z)
   }
 
-  interface PlayOptions { volume?: number; rate?: number; echo?: number; far?: number; delay?: number; out?: Out; group?: Group }
+  interface PlayOptions { volume?: number; rate?: number; echo?: number; far?: number; delay?: number; pan?: number; out?: Out; group?: Group }
 
   /** `echo` goes down this corridor, `far` rolls on through the rest of the building. */
   function play(name: string, o: PlayOptions = {}): Playing | undefined {
@@ -397,7 +399,10 @@ export function registerBodycamModule(api: AudioHost): void {
     source.playbackRate.value = rate * vary(0.035)
     const gain = ctx.createGain()
     gain.gain.value = volume * vary(0.08)
-    source.connect(gain).connect(out.dry)
+    source.connect(gain)
+    const pan = o.pan === undefined ? undefined : new StereoPannerNode(ctx, { pan: o.pan })
+    gain.connect(pan ?? out.dry)
+    pan?.connect(out.dry)
     const sends: GainNode[] = []
     for (const [level, to] of [[echo, out.wet], [far, out.far]] as const) {
       if (level <= 0) continue
@@ -410,6 +415,7 @@ export function registerBodycamModule(api: AudioHost): void {
     source.onended = () => {
       voices--
       gain.disconnect()
+      pan?.disconnect()
       for (const send of sends) send.disconnect()
       out.release?.()
     }
@@ -585,7 +591,10 @@ export function registerBodycamModule(api: AudioHost): void {
     order: 31, // after the camera, the zombies and the foley module
     onInit() {
       const { signal } = off
-      if (full) listenForRise(signal, playAt)
+      if (full) {
+        listenForRise(signal, playAt)
+        listenForVestImpact(signal, state.player.position, camera, play)
+      }
       prepare()
       warm()
       for (const type of ['pointerdown', 'mousedown', 'touchend', 'keydown']) {
