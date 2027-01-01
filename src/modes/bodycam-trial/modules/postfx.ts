@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
+import { chestLenses, lensProjection, lensWeights } from '../lensProjection.ts'
 import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
@@ -99,6 +100,7 @@ const finishShader = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tScene, tGlow;
   uniform vec2 size;
+  ${lensProjection}
   uniform float vignetteStart, vignetteStrength, aberration, aberrationPower;
   uniform float exposure, highlightGain, saturation, bloom, grain, frame;
   uniform vec3 black, midGain;
@@ -122,10 +124,13 @@ const finishShader = /* glsl */ `
     vec2 ray = p * size;
     vec2 direction = ray / max(length(ray), 0.0001);
     vec2 offset = direction * (size.y * aberration * pow(radius, aberrationPower)) / size;
-    vec3 c = vec3(texture2D(tScene, vUv - offset).r,
-                  texture2D(tScene, vUv).g,
-                  texture2D(tScene, vUv + offset).b);
-    c += texture2D(tGlow, vUv).rgb * bloom;
+    // Displace the channels in sensor pixels, then trace each through the
+    // lens. The vignette and grain stay fixed to the recorded frame.
+    vec2 centre = sourceUV(vUv);
+    vec3 c = vec3(texture2D(tScene, sourceUV(vUv - offset)).r,
+                  texture2D(tScene, centre).g,
+                  texture2D(tScene, sourceUV(vUv + offset)).b);
+    c += texture2D(tGlow, centre).rgb * bloom;
 
     // The scene target is linear. Apply optical losses *before* the sensor
     // shoulder so bright peripheral bulbs still punch through dark corners.
@@ -206,6 +211,7 @@ export class BodycamPostFX {
       tLight: { value: this.lights.texture }, axis: { value: new THREE.Vector2() },
     })
     this.finish = material(finishShader, {
+      lens: { value: new Float32Array(3) },
       tScene, tGlow: { value: this.glow.texture }, size: { value: this.size },
       vignetteStart: { value: 0 }, vignetteStrength: { value: 0 },
       aberration: { value: 0 }, aberrationPower: { value: 0 },
@@ -297,7 +303,9 @@ export class BodycamPostFX {
       const c = BODYCAM_POSTFX
       if (dt !== undefined) this.expose(camera, dt, width, height)
       if (c.bloom.strength > 0) this.bloom(width, height)
+      const lens = chestLenses.get(camera)
       const u = this.finish.uniforms
+      lensWeights(u.lens.value, width, height, lens?.barrel ?? 0)
       u.vignetteStart.value = c.vignetteStart
       u.vignetteStrength.value = c.vignetteStrength
       u.aberration.value = c.aberration
@@ -312,6 +320,7 @@ export class BodycamPostFX {
       this.frame = (this.frame + 1) & 0xffffff
       u.frame.value = this.frame
       this.pass(this.finish, null)
+      if (lens) lens.applied = true
     } finally {
       r.autoClear = autoClear
       r.setRenderTarget(previous, face, mip)
