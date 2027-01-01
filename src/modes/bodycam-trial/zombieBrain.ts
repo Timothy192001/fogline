@@ -10,6 +10,8 @@ export const ZOMBIE = {
   sprintTurn: 4.6,
   space: 0.62,
   hold: 0.72, // stands this far off the player, and leans in from there
+  windupAngle: Math.PI / 4, // turn within 45 degrees before reaching
+  releaseAngle: Math.PI / 3, // allow some follow-through on a sidestep
   swipe: 0.95, // seconds from one swipe to the next, give or take
   lands: 0.46, // how far through a swipe the hand arrives
   touch: 1.15, // a swipe from further off than this misses
@@ -154,6 +156,8 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   }
   const { distance, facing } = sighting(o, v)
   o.timer -= dt
+  // Attack from the zombie’s heading, independent of where the camera looks.
+  const error = wrap(Math.atan2(v.x - o.x, v.z - o.z) - o.heading)
   let landed = false
 
   switch (o.mode) {
@@ -177,6 +181,12 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
       if (o.timer <= 0) enter(o, o.random() < 0.65 ? 'sprint' : 'shamble')
       break
     case 'claw': {
+      // The hand was aimed at the vest. If the wearer gets around the
+      // shoulder, turn after them and wind up again instead of hitting behind.
+      if (Math.abs(error) > ZOMBIE.releaseAngle) {
+        enter(o, 'shamble')
+        break
+      }
       const from = o.swipe
       o.swipe += dt / o.swipeTime
       landed = from < ZOMBIE.lands && o.swipe >= ZOMBIE.lands && distance < ZOMBIE.touch
@@ -185,7 +195,9 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
       break
     }
   }
-  if (distance < ZOMBIE.reach && (o.mode === 'shamble' || o.mode === 'sprint' || o.mode === 'freeze')) enter(o, 'claw')
+  const inReach = distance < ZOMBIE.reach
+  if (inReach && Math.abs(error) <= ZOMBIE.windupAngle &&
+    (o.mode === 'shamble' || o.mode === 'sprint' || o.mode === 'freeze')) enter(o, 'claw')
 
   o.weave += dt * (o.mode === 'sprint' ? 5.2 : 1.7)
   o.limp += dt * (3.4 + 2 * o.pace)
@@ -194,7 +206,6 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   if (o.mode !== 'lurk' && o.mode !== 'stagger') {
     // Pick the short turn before adding the weave. Otherwise a small sway
     // can reverse a half-turn when the player is directly behind us.
-    const error = wrap(Math.atan2(v.x - o.x, v.z - o.z) - o.heading)
     const stray = clamp((distance - 1) / 3, 0, 1) * (running ? 0.3 : 0.55) * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
     const turn = error + stray * clamp(1.6 * Math.cos(error), 0, 1)
     const most = (running ? ZOMBIE.sprintTurn : ZOMBIE.walkTurn) * dt
@@ -202,7 +213,9 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     o.heading = wrap(o.heading + step)
     // Keep the feet turning under the body until they can push toward
     // the player. Sample halfway through the step even on a slow frame.
-    if (running || o.mode === 'shamble') drive = ease(Math.cos(error - step / 2), 0, 0.7)
+    // Brake at arm's length while lining up a swipe. At full speed the
+    // runner can orbit the wearer faster than its hips can turn.
+    if (running || o.mode === 'shamble') drive = inReach ? 0 : ease(Math.cos(error - step / 2), 0, 0.7)
     lead = clamp(error - step, -0.68, 0.68)
   }
   o.turnLead += (lead - o.turnLead) * (1 - Math.exp(-14 * dt))

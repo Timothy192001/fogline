@@ -122,6 +122,48 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   for (let i = 0; i < 100; i++) assert.equal(advance(o, viewer, [], dt), false)
 }
 
+// Getting close behind a lurker must not start a blind swipe. A runner
+// arriving at an angle should brake and turn, not circle forever.
+for (const dt of [1 / 144, 1 / 30, 0.075]) {
+  for (const side of [-1, 1]) {
+    for (const running of [false, true]) {
+      const o = makeZombie(4)
+      place(o, 0, -0.8, side * (running ? 0.96 : Math.PI - 0.01), 'lurk')
+      if (running) {
+        o.mode = 'sprint'
+        o.speed = ZOMBIE.sprint * o.pace
+      }
+      let landed = false
+      for (let t = 0; t < 2 && !landed; t += dt) {
+        const angle = Math.acos(Math.cos(o.heading - Math.atan2(-o.x, -o.z)))
+        const reaching = o.mode === 'claw'
+        landed = advance(o, away, [], dt)
+        if (!reaching && o.mode === 'claw') assert.ok(angle <= ZOMBIE.windupAngle)
+        if (landed) assert.ok(angle <= ZOMBIE.releaseAngle)
+      }
+      assert.ok(landed, 'turn and strike even when the wearer looks away')
+    }
+  }
+
+  // Stay in range but slip past the shoulder on the impact frame.
+  // A smaller sidestep within the same swing should still be caught.
+  for (const degrees of [50, 75, 180]) {
+    const o = makeZombie(11)
+    place(o, 0, -ZOMBIE.hold, 0, 'shamble')
+    advance(o, viewer, [], dt)
+    o.swipe = ZOMBIE.lands - 0.001
+    const angle = degrees * Math.PI / 180
+    const step = { ...viewer, x: o.x + ZOMBIE.hold * Math.sin(angle), z: o.z + ZOMBIE.hold * Math.cos(angle) }
+    assert.equal(advance(o, step, [], dt), degrees === 50)
+    if (degrees === 50) continue
+    assert.notEqual(o.mode, 'claw')
+    // Returning to the front starts a fresh windup, not the interrupted blow.
+    assert.equal(advance(o, viewer, [], dt), false)
+    assert.equal(o.mode, 'claw')
+    assert.equal(o.swipe, 0)
+  }
+}
+
 // The hand is over the lens as the blow lands, and one swipe runs into the next.
 {
   const over = swipeArc(ZOMBIE.lands), from = swipeArc(0), to = swipeArc(1)
