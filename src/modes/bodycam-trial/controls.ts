@@ -1,5 +1,6 @@
 import { codeTable, resolveKeys, type KeyAction } from '../../engine/keymap.ts'
 import type { BodycamContext } from './registry.ts'
+import { makeStance } from './stance.ts'
 
 const stickRadius = 56 // CSS pixels to a full walk
 const walk = 1.85, sprint = 3.6
@@ -21,7 +22,8 @@ export function touchSpeedLimit(side: number, forward: number) {
 }
 
 /** Mouse lock is optional. Captured drags also work in embedded browsers.
- * A touch on the stick half moves, a drag on the other half looks, a tap fires. */
+ * A touch on the stick half moves, a drag on the other half looks, a tap fires.
+ * Hold the crouch key to stay low. The touch button stays down until tapped again. */
 export function bindControls(ctx: BodycamContext, shot: () => void, reload: () => void) {
   const { canvas, ui, settings, state: { player } } = ctx
   const listeners = new AbortController()
@@ -45,6 +47,17 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   const edge = settings.stickRight ? 'left' : 'right'
   const mag = button('Reload', `bottom:max(12px,env(safe-area-inset-bottom));${edge}:max(12px,env(safe-area-inset-${edge}))`, reload)
   mag.hidden = !matchMedia('(pointer: coarse)').matches
+
+  const stance = makeStance(player.height)
+  let low = false
+  // Above the Fire button from modules/weapon.ts, which sits over Reload.
+  const squat = button('Crouch', `bottom:calc(max(12px,env(safe-area-inset-bottom)) + 150px);${edge}:max(12px,env(safe-area-inset-${edge}))`, () => {
+    low = !low
+    squat.setAttribute('aria-pressed', String(low))
+    squat.style.borderColor = low ? '#fff9' : '#fff2'
+  })
+  squat.setAttribute('aria-pressed', 'false')
+  squat.hidden = mag.hidden
 
   let stick: { id: number; x: number; y: number } | undefined
   let aim: { id: number; x: number; y: number; travel: number; start: number } | undefined
@@ -137,7 +150,8 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
       const x = side + down('right') - down('left')
       const z = down('back') - down('forward') - forward
       const limit = down('sprint') ? sprint : touchSpeedLimit(side, forward)
-      const speed = limit / Math.max(1, Math.hypot(x, z))
+      player.height = stance.step(low || down('crouch') > 0, dt)
+      const speed = stance.limit(limit, x, z) / Math.max(1, Math.hypot(x, z))
       const c = Math.cos(player.yaw), s = Math.sin(player.yaw)
       const v = player.velocity, k = 1 - Math.exp(-13 * dt)
       v.x += ((x * c + z * s) * speed - v.x) * k
@@ -148,6 +162,7 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
       listeners.abort()
       if (document.pointerLockElement === canvas) document.exitPointerLock()
       mag.remove()
+      squat.remove()
       back.remove()
     },
   }
