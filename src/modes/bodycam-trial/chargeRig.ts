@@ -12,15 +12,18 @@ export class Charge {
   private weight = 0
   private time = 0
   private readonly seed: number
-  private readonly lead: 1 | -1
+  private readonly own: 1 | -1
+  private lead: 1 | -1
 
   /** `pace` is this zombie's own, and tells it apart from the others. */
   constructor(pace: number) {
     this.seed = 100 * pace
-    this.lead = Math.floor(this.seed) % 2 ? 1 : -1
+    this.lead = this.own = Math.floor(this.seed) % 2 ? 1 : -1
   }
 
-  pose(body: Body, running: boolean, heading: number, distance: number, dt: number) {
+  /** `lame` is an arm it cannot lift: 1 for the right. It leads with the other. */
+  pose(body: Body, running: boolean, heading: number, distance: number, dt: number, lame: 0 | 1 | -1 = 0) {
+    if (this.weight < 0.15) this.lead = lame ? (lame > 0 ? -1 : 1) : this.own // no change of arms in mid-charge
     this.weight = chargeWeight(this.weight, running, dt)
     this.time += dt
     const k = this.weight

@@ -3,13 +3,14 @@ import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
 import { Charge } from '../chargeRig.ts'
+import { DeadArmRig } from '../deadArmRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
-  ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
-  type Capsule, type Part, type Vec, type Viewer, type Zombie,
+  ZOMBIE, advance, armOf, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
+  type Capsule, type Hit, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
 
@@ -64,6 +65,7 @@ class Actor {
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
   private readonly charge: Charge
+  private readonly deadArm: DeadArmRig
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
   private spun = 0
@@ -81,6 +83,7 @@ class Actor {
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => state.player.position.y)
     this.charge = new Charge(mind.pace)
+    this.deadArm = new DeadArmRig(this.body)
     character.root.visible = false
     const { detail } = character
     this.soles = detail[detail.level].map(mesh => ({ mesh, samples: soleSamples(mesh.geometry.attributes.position) }))
@@ -103,6 +106,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
+    this.deadArm.reset()
     this.flinch = this.grab = 0
     this.stand()
     this.entry.alive = this.character.root.visible = true
@@ -121,20 +125,22 @@ class Actor {
       bones.get(from)!.getWorldPosition(v)
       bones.get(to)!.getWorldPosition(w)
       if (part === 'head') w.addScaledVector(axis.subVectors(w, v).normalize(), 0.09)
-      return { a: v.toArray(), b: w.toArray(), radius, part }
+      return { a: v.toArray(), b: w.toArray(), radius, part, bone: from }
     })
   }
 
-  hit(part: Part, at: THREE.Vector3, way: THREE.Vector3) {
+  hit({ part, bone }: Hit, at: THREE.Vector3, way: THREE.Vector3) {
     const flat = Math.hypot(way.x, way.z) || 1
     const dx = way.x / flat, dz = way.z / flat
-    if (strike(this.mind, part, dx, dz)) {
+    const { lame } = this.mind
+    if (strike(this.mind, part, dx, dz, armOf(bone))) {
       this.entry.alive = false
       // Drop from the running pose with its momentum. A head shot folds, a body shot throws.
       const force = part === 'head' ? 1.1 : 1.9
       this.ragdoll.start(v.set(dx * force, 0.25, dz * force))
       return
     }
+    if (!lame && this.mind.lame) this.deadArm.drop(this.mind.lame, way)
     this.flinch = 1
     this.recoil.set(dz, 0, -dx)
     // A hit off the centre line turns the shoulders with it.
@@ -211,6 +217,7 @@ class Actor {
     body.twist('spine_02', up, this.grab * 0.3 * weight * mind.arm)
     body.twist('neck_01', side, this.grab * 0.12) // eyes stay on the player
     for (const arm of [1, -1] as const) {
+      if (arm === mind.lame) continue
       const s = arm > 0 ? 'r' : 'l', swiping = arm === mind.arm
       const shoulder = body.bone(`upperarm_${s}`), elbow = body.bone(`lowerarm_${s}`), hand = body.bone(`hand_${s}`)
       if (!shoulder || !elbow || !hand) continue
@@ -239,7 +246,8 @@ class Actor {
     }
     this.stand()
     this.animate(dt)
-    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt)
+    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, Math.hypot(viewer.x - mind.x, viewer.z - mind.z), dt, mind.lame)
+    this.deadArm.pose(mind.heading, dt)
     this.ragdoll.track(dt)
   }
 
@@ -324,7 +332,7 @@ export function registerBodycamModule(api: ZombieHost): void {
       // Where the player saw the lens pointing when they pulled the trigger.
       camera.updateWorldMatrix(true, false)
       const from = camera.getWorldPosition(new THREE.Vector3()), way = camera.getWorldDirection(new THREE.Vector3())
-      let target: Actor | undefined, best = { distance: Infinity, part: 'torso' as Part }
+      let target: Actor | undefined, best: Hit = { distance: Infinity, part: 'torso' }
       for (const actor of actors) {
         if (!actor.entry.alive) continue
         const hit = firstHit(from.toArray() as unknown as Vec, way.toArray() as unknown as Vec, actor.capsules())
@@ -333,7 +341,7 @@ export function registerBodycamModule(api: ZombieHost): void {
           target = actor
         }
       }
-      target?.hit(best.part, from.addScaledVector(way, best.distance), way)
+      target?.hit(best, from.addScaledVector(way, best.distance), way)
     },
     onUpdate(dt) {
       clock += dt
