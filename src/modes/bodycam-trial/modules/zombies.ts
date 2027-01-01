@@ -11,12 +11,13 @@ import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
+import type { BodycamState } from '../registry.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
   player: { position: THREE.Vector3 }
-  zombies: { root: THREE.Object3D; alive: boolean }[]
+  zombies: BodycamState['zombies']
   lights: THREE.Light[]
 }
 
@@ -59,7 +60,7 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3
 const side = new THREE.Vector3(), pole = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
 
 class Actor {
-  readonly entry: { root: THREE.Object3D; alive: boolean }
+  readonly entry: ZombieState['zombies'][number]
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
@@ -97,7 +98,10 @@ class Actor {
       }
       material.customProgramCacheKey = () => key + '|bodycam-metered'
     })
-    this.entry = { root: character.root, alive: false }
+    this.entry = {
+      root: character.root, alive: false,
+      get sprintSpeed() { return mind.mode === 'sprint' ? mind.speed : 0 },
+    }
   }
 
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { BREATH, breathPose, breathe, lungs, startBreath, startle, type Gasp } from './breath.ts'
+import { BREATH, breathPose, breathe, facingCharge, lungs, startBreath, startle, type Gasp } from './breath.ts'
 import { BREATH_LENGTH, gasp } from './foley.ts'
 
 function live(speed: number, time: number, dt = 1 / 60, o = startBreath()) {
@@ -53,6 +53,45 @@ assert.equal(shooter.effort, BREATH.nerves)
 const before = run.effort
 startle(run)
 assert.equal(run.effort, before)
+
+// Only a live runner bearing down on the chest camera should quicken a breath.
+const eye = { x: 0, y: 1.46, z: 0 }, ahead = { x: 0, y: 0, z: -1 }
+const root = { position: { x: 0, y: 0, z: -3 }, rotation: { y: 0 }, visible: true }
+const runner = { root, alive: true, sprintSpeed: 3.7 }
+assert.ok(facingCharge(eye, ahead, [runner]))
+assert.ok(!facingCharge(eye, { x: 0, y: 1, z: 0 }, [runner]))
+for (const other of [
+  { ...runner, alive: false }, { root, alive: true }, { ...runner, sprintSpeed: 1 },
+  { ...runner, root: { ...root, visible: false } },
+  { ...runner, root: { ...root, rotation: { y: Math.PI / 2 } } },
+  { ...runner, root: { ...root, rotation: { y: Math.PI } } },
+  { ...runner, root: { ...root, position: { x: 0, y: 0, z: -6 } } },
+  { ...runner, root: { ...root, position: { x: 0, y: 0, z: 2 }, rotation: { y: Math.PI } } },
+]) {
+  assert.ok(!facingCharge(eye, ahead, [other]))
+  assert.ok(facingCharge(eye, ahead, [other, runner]))
+}
+
+// From rest the same breath grows stronger and sounds sooner, then eases
+// back down. Multiple runners must never stack or restart the cycle.
+for (const fps of [30, 60, 144]) {
+  const o = startBreath(), heard: Gasp[] = []
+  const rush = facingCharge(eye, ahead, [runner, runner])
+  for (let i = 0; i < fps; i++) {
+    const g = breathe(o, 0, 1 / fps, rush)
+    if (g) heard.push(g)
+  }
+  assert.deepEqual(heard.map(g => g.way), ['out'])
+  assert.ok(heard[0].effort > 0.5 && o.effort < BREATH.nerves)
+  const resting = live(0, 1, 1 / fps)
+  assert.equal(resting.heard.length, 0)
+  assert.ok(breathPose(o, false).up > breathPose(resting.o, false).up)
+  assert.ok(live(0, 30, 1 / fps, o).o.effort < 0.05)
+}
+const unthreatened = { ...run }, charged = { ...run }
+breathe(unthreatened, 3.6, 0.075)
+breathe(charged, 3.6, 0.075, true)
+assert.deepEqual(charged, unthreatened)
 
 /** Furthest each part of the pose moves over a few breaths. */
 function reach(from: ReturnType<typeof startBreath>, reduced = false) {
