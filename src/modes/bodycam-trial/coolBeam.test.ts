@@ -34,7 +34,7 @@ class Color {
 }
 const lamp = { name: 'Wall lamp', color: new Color(TUNGSTEN) }
 const beam = { name: 'Body flashlight', color: new Color(STOCK) }
-const session = (lights: object[]) => registerModules({ state: { lights } } as unknown as BodycamContext, '', {
+const session = (lights: object[], camera?: object) => registerModules({ state: { lights, camera } } as unknown as BodycamContext, '', {
   './modules/coolBeam.ts': { registerBodycamModule },
   './modules/shadowBalance.ts': { registerBodycamModule: balanceShadows },
 }, (path, error) => { throw new Error(`${path}: ${error}`) })
@@ -70,6 +70,37 @@ trial.dispose()
 assert.deepEqual(beam.color.rgb, STOCK)
 const bare = session([lamp])
 bare.init()
+bare.render(() => {})
 bare.dispose()
 assert.deepEqual(lamp.color.rgb, TUNGSTEN)
+
+// Read the live world-space up axis at draw time, including a bank and a
+// straight-up view where world up would coincide with the beam direction.
+class Axis {
+  xyz = [0, 1, 0]
+  clone() { return new Axis().copy(this) }
+  copy(axis: Axis) { this.xyz = [...axis.xyz]; return this }
+  setFromMatrixColumn(matrix: number[], column: number) {
+    this.xyz = matrix.slice(4 * column, 4 * column + 3)
+    return this
+  }
+  normalize() {
+    const length = Math.hypot(...this.xyz)
+    this.xyz = this.xyz.map(n => n / length)
+    return this
+  }
+}
+const up = new Axis(), partnerUp = new Axis()
+const camera = { matrixWorld: [0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1, 0, 2, 1, 3, 1] }
+const mounted = session([
+  { ...lamp, name: 'Partner torch', shadow: { camera: { up: partnerUp } } },
+  { ...beam, shadow: { camera: { up } } },
+], camera)
+mounted.init()
+mounted.render(() => assert.deepEqual(up.xyz, [-1, 0, 0]))
+camera.matrixWorld = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 2, 1, 3, 1]
+mounted.render(() => assert.deepEqual(up.xyz, [0, 0, 1]))
+assert.deepEqual(partnerUp.xyz, [0, 1, 0])
+mounted.dispose()
+assert.deepEqual(up.xyz, [0, 1, 0])
 console.log('Bodycam cool beam tests passed')
