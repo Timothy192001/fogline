@@ -127,12 +127,22 @@ export function meterBeam(source: string) {
       #if NUM_SPOT_LIGHTS > 0
         void wardSpot(const in SpotLight lamp, const in vec3 p, out IncidentLight light) {
           getSpotLightInfo(lamp, p, light);
+          #ifdef BODYCAM_PARTNER
+            // Pale cloth can clip even down the hall. Limit the on-axis
+            // intensity at this distance, preserving the beam's falloff.
+            float d = distance(lamp.position, p);
+            float peak = max3(lamp.color) * getDistanceAttenuation(d, lamp.distance, lamp.decay);
+            light.color *= 5.0 / (5.0 + peak);
+          #else
           vec3 delta = lamp.position - p;
           float knee = 3.0 + 0.7 * dot(delta, delta);
-          float peak = max3(light.color);
+          // On the lamp's axis. Metering each pixel would lift the cone's soft
+          // edge into a hard disc.
+          float peak = max3(lamp.color) * getDistanceAttenuation(length(delta), lamp.distance, lamp.decay);
           // Unit slope at the knee, smoothly approaching knee + 3.
           float excess = max(peak - knee, 0.0);
           light.color *= (knee + 3.0 * excess / (3.0 + excess)) / max(knee, peak);
+          #endif
         }
       #endif
     `)

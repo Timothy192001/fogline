@@ -1,5 +1,5 @@
 import { DOORS, HALL } from './asylum.ts'
-import { FLASHLIGHT, reflector } from './lighting.ts'
+import { FLASHLIGHT, THROW, beamProfile } from './lighting.ts'
 
 // Light the flashlight throws back off whatever it hits. Metres, radians and
 // candela, linear RGB. No three import, so node can test it.
@@ -91,11 +91,15 @@ export function received(distance: number): number {
   return Math.min(raw, knee) + 3 * excess / (3 + excess)
 }
 
-// Rays across the beam: the core, then two rings. `share` is the solid angle
-// each stands for, times how bright the reflector is there.
-const RAYS = [[0, 0.2, 0, 1], [0.2, 0.5, 0.36, 6], [0.5, 0.9, 0.68, 6]].flatMap(([inner, outer, r, count]) => {
+// Rays across the beam: the core, two rings in the hot cone, then one in the
+// dim spill around it. Radii are fractions of the hot cone. `share` is the
+// solid angle each stands for, times how bright the lamp's cookie is there.
+const SKIRT = 1 / THROW
+const RAYS = [
+  [0, 0.2, 0, 1], [0.2, 0.5, 0.36, 6], [0.5, 0.9, 0.68, 6], [0.9, SKIRT, 0.5 * (1 + SKIRT), 6],
+].flatMap(([inner, outer, r, count]) => {
   const spread = Math.tan(FLASHLIGHT.angle)
-  const share = Math.PI * (outer ** 2 - inner ** 2) * spread ** 2 * reflector(r, 0) / count
+  const share = Math.PI * (outer ** 2 - inner ** 2) * spread ** 2 * beamProfile(r * THROW, 0) / count
   return Array.from({ length: count }, (_, i) => {
     const turn = 2 * Math.PI * (i + r) / count
     return { x: r * spread * Math.cos(turn), y: r * spread * Math.sin(turn), share }

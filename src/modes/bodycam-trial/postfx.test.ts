@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, shutterScale, smearPixels, smearTaps, vignette,
+  aberrationPixels, bloomHeight, BODYCAM_POSTFX, edgeSamples, lensRadius, shutterScale, smearPixels, smearTaps, vignette,
 } from './postfx.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`)
@@ -37,6 +37,15 @@ for (let i = 1; i <= 100; i++) {
   assert.ok(aberrationPixels(r, 560) > aberrationPixels(r - 0.01, 560))
   near(aberrationPixels(r, 1120), 2 * aberrationPixels(r, 560))
 }
+
+// Smooth edges wherever the device can, within what it offers and can hold.
+for (const quality of ['auto', 'medium', 'high']) {
+  assert.equal(edgeSamples(quality, 16, 1920 * 1080), 4)
+  assert.equal(edgeSamples(quality, 16, 3840 * 2160), 2)
+  assert.equal(edgeSamples(quality, 2, 1920 * 1080), 2)
+  assert.equal(edgeSamples(quality, 0, 1920 * 1080), 0)
+}
+assert.equal(edgeSamples('low', 16, 640 * 360), 0)
 
 // Tiny windows, odd sizes and high-DPR buffers.
 assert.equal(bloomHeight(1), 1)

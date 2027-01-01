@@ -1,4 +1,8 @@
-import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
+import {
+  Box3, DataTexture, PointLight, Raycaster, SRGBColorSpace, SpotLight, Vector3,
+  type Light, type Mesh, type Object3D, type PerspectiveCamera, type Scene,
+} from 'three'
+import { cookieLevel, directLight, lockOpacity, spotWeight } from '../trackingLight.ts'
 import { fitFov } from '../../../engine/orient.ts'
 import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
 
@@ -8,7 +12,7 @@ interface HudHost {
   ui: HTMLElement
   scene: Scene
   camera: PerspectiveCamera
-  state: { time: number; zombies: { root: Object3D; alive: boolean }[]; dark?: boolean }
+  state: { time: number; lights: Light[]; zombies: { root: Object3D; alive: boolean }[]; dark?: boolean }
   settings: { stickRight: boolean }
   register(hooks: {
     order: number
@@ -41,9 +45,40 @@ function createTracker(host: HudHost) {
   const lookupRig = makeRigLookup<Object3D>()
   const bounds = new Box3(), ray = new Raycaster()
   const solids: Mesh[] = []
+  const source = new Vector3(), axis = new Vector3(), offset = new Vector3()
+  let lastLit = -Infinity
   let locked: Object3D | null = null
   let box: Box | null = null
-  const visibility = new WeakMap<Object3D, { until: number; clear: boolean }>()
+  const visibility = new WeakMap<Object3D, { until: number; chest?: boolean; head?: boolean }>()
+
+  function illumination(point: Vector3) {
+    let total = 0
+    for (const light of state.lights) {
+      if (!(light instanceof PointLight || light instanceof SpotLight) ||
+        light.intensity <= 0 || !camera.layers.test(light.layers) || !inScene(light, scene)) continue
+      source.setFromMatrixPosition(light.matrixWorld)
+      offset.subVectors(point, source)
+      let amount = directLight(light.intensity, offset.length(), light.distance, light.decay)
+      if (amount === 0) continue
+      if (light instanceof SpotLight) {
+        axis.setFromMatrixPosition(light.target.matrixWorld).sub(source).normalize()
+        amount *= spotWeight(axis.dot(offset.normalize()), light.angle, light.penumbra)
+        // The chest beam's reflector is already on the CPU as an RGBA
+        // texture. Sample its falloff at the same projection as the shader,
+        // decoding the bytes as the GPU does (the cookie is sRGB-encoded so
+        // its dim spill keeps enough steps).
+        if (amount > 0 && light.map instanceof DataTexture) {
+          const { data, width, height } = light.map.image
+          const uv = offset.copy(point).applyMatrix4(light.shadow.matrix)
+          if (uv.x < 0 || uv.x >= 1 || uv.y < 0 || uv.y >= 1) continue
+          const byte = data[4 * (Math.floor(uv.y * height) * width + Math.floor(uv.x * width))]
+          amount *= cookieLevel(byte, light.map.colorSpace === SRGBColorSpace)
+        }
+      }
+      total += amount
+    }
+    return total
+  }
 
   function collect(node: Object3D) {
     if (!node.visible || node === camera || node.userData.bodycamNoCollide ||
@@ -120,23 +155,36 @@ function createTracker(host: HudHost) {
     ray.layers.mask = camera.layers.mask
     let collected = false
     for (const target of candidates) {
-      // Probe in priority order. Limit raycasts against merged corridor
-      // geometry to 20 Hz, while still projecting the lock every frame.
+      const age = locked === target.root ? state.time - lastLit : Infinity
+      let opacity = 0
+      // Only a lit, unobstructed anchor can refresh the lock. Cache the
+      // two sight lines separately so a hidden chest can't light a dark head.
       let sight = visibility.get(target.root)
       if (!sight || sight.until <= state.time) {
-        if (!collected) {
-          solids.length = 0
-          collect(scene)
-          collected = true
-        }
-        const clear = !!((target.chest && clearPath(target.chest)) || (target.head && clearPath(target.head)))
-        sight = { clear, until: state.time + 0.05 }
+        sight = { until: state.time + 0.05 }
         visibility.set(target.root, sight)
       }
-      if (!sight.clear) continue
+      for (const anchor of ['chest', 'head'] as const) {
+        const point = target[anchor]
+        if (!point) continue
+        const alpha = lockOpacity(illumination(point), age)
+        if (alpha <= opacity) continue
+        if (sight[anchor] === undefined) {
+          if (!collected) {
+            solids.length = 0
+            collect(scene)
+            collected = true
+          }
+          sight[anchor] = clearPath(point)
+        }
+        if (sight[anchor]) opacity = alpha
+        if (opacity === 1) break
+      }
+      if (!opacity) continue
+      if (opacity === 1) lastLit = state.time
       box = trackBox(locked === target.root ? box : null, target.box, dt)
       locked = target.root
-      return box
+      return { ...box, opacity }
     }
     locked = box = null
     return null
@@ -225,6 +273,7 @@ export function registerBodycamModule(host: HudHost): void {
       lastTime = now
       frame.hidden = !box
       if (box) {
+        frame.style.opacity = String(box.opacity)
         frame.style.transform = `translate(${box.left}px,${box.top}px)`
         frame.style.width = box.width + 'px'
         frame.style.height = box.height + 'px'
