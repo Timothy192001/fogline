@@ -7,9 +7,11 @@ interface Call { lines: readonly string[]; /** Higher talks over lower. */ rank:
 export const CALLS: Record<Callout, Call> = {
   ahead: { lines: ['Contact, front.', 'Another one. Down the hall.', 'There. In your light.'], rank: 2, rest: 8 },
   running: { lines: ['It’s running!', 'Here it comes!'], rank: 4, rest: 7 },
-  close: { lines: ['Get back!', 'It’s on you. Shoot it!'], rank: 4, rest: 8 },
+  close: { lines: ['Get back!', 'It’s on you. Move!'], rank: 4, rest: 8 },
   down: { lines: ['It’s down.', 'Good hit.', 'That one’s done.'], rank: 2, rest: 3 },
-  dry: { lines: ['You’re out. Reload!', 'You’re empty!'], rank: 3, rest: 5 },
+  // The spotter only raises this once per magazine. Let it cut through
+  // repeated threat calls even if the previous magazine just ran out.
+  dry: { lines: ['You’re out. Reload!', 'You’re empty!'], rank: 4.5, rest: 0 },
   hurry: { lines: ['Hurry. It’s close.', 'Quick. It’s still up.'], rank: 3, rest: 9 },
   quiet: { lines: ['Nothing. Keep moving.', 'Hear that?', 'Take it slow.'], rank: 0, rest: 24 },
 }
