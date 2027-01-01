@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { trackZombieEcho } from '../zombieEcho.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
@@ -63,9 +64,9 @@ const DRAUGHT = 0.07
 const TWIST = 0.7
 
 type Group = 'effects' | 'ambience'
-interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
+interface Out { dry: AudioNode; wet: AudioNode }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
+interface Mouth { echo: ReturnType<typeof trackZombieEcho>; mind: Throat; out: Out & { panner: PannerNode }; cry?: Playing; bones: Map<string, THREE.Object3D> }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
 const vary = (n: number) => 1 - n + 2 * n * Math.random()
@@ -74,6 +75,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   const { camera, state, settings } = api
   const off = new AbortController()
   const bank = new Map<string, AudioBuffer[]>()
+  const listenerPosition = new THREE.Vector3()
   const mouths = new Map<FoleyState['zombies'][number], Mouth>()
   let ctx: AudioContext | undefined
   let mic: ReturnType<typeof makeMic>
@@ -113,7 +115,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   }
 
   /** A point in the hall. The further off it is, the more of it is echo. */
-  function place(at?: THREE.Vector3, group: Group = 'effects'): Out & { panner: PannerNode } {
+  function place(at?: THREE.Vector3, group: Group = 'effects') {
     const panner = new PannerNode(ctx!, {
       panningModel: settings.quality === 'low' ? 'equalpower' : 'HRTF', distanceModel: 'inverse',
       refDistance: 1.3, rolloffFactor: 1.15,
@@ -214,7 +216,9 @@ export function registerBodycamModule(api: FoleyHost): void {
     if (!found) {
       const bones = new Map<string, THREE.Object3D>()
       entry.root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(o.name, o) })
-      found = { mind: makeThroat(), out: place(), bones }
+      const out = place()
+      const echo = trackZombieEcho(out.panner, out.wet.gain)
+      found = { mind: makeThroat(), out, bones, echo }
       mouths.set(entry, found)
     }
     return found
@@ -257,15 +261,15 @@ export function registerBodycamModule(api: FoleyHost): void {
 
   function listen() {
     const l = ctx!.listener
-    camera.getWorldPosition(v)
+    const { x, y, z } = camera.getWorldPosition(listenerPosition)
     camera.getWorldDirection(w)
     up.set(0, 1, 0).transformDirection(camera.matrixWorld)
     if (l.positionX) {
-      l.positionX.value = v.x; l.positionY.value = v.y; l.positionZ.value = v.z
+      l.positionX.value = x; l.positionY.value = y; l.positionZ.value = z
       l.forwardX.value = w.x; l.forwardY.value = w.y; l.forwardZ.value = w.z
       l.upX.value = up.x; l.upY.value = up.y; l.upZ.value = up.z
     } else {
-      l.setPosition(v.x, v.y, v.z)
+      l.setPosition(x, y, z)
       l.setOrientation(w.x, w.y, w.z, up.x, up.y, up.z)
     }
   }
@@ -365,7 +369,9 @@ export function registerBodycamModule(api: FoleyHost): void {
         const m = mouth(entry), { root } = entry
         const at = root.position
         const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
-        if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+        v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z)
+        move(m.out.panner, v)
+        m.echo(v.distanceTo(listenerPosition), ctx.currentTime)
         for (const cue of cues) {
           const [name, volume, rate] = THROAT[cue]
           const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)

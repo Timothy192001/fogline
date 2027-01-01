@@ -8,6 +8,7 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import { trackZombieEcho } from '../zombieEcho.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
 import {
@@ -88,7 +89,7 @@ const THROAT: Record<ThroatCue, [bank: string, volume: number, rate: number]> = 
 type Group = 'effects' | 'ambience' | 'voice'
 interface Out { dry: AudioNode; wet: AudioNode; far: AudioNode; release?: () => void }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; panner: PannerNode; cry?: Playing }
+interface Mouth { echo: ReturnType<typeof trackZombieEcho>; mind: Throat; out: Out; panner: PannerNode; cry?: Playing }
 interface Bus { dry: GainNode; wet: GainNode; far: GainNode }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
@@ -103,6 +104,7 @@ export function registerBodycamModule(api: AudioHost): void {
   const rates = new Map<string, number>()
   const bank = new Map<string, AudioBuffer[]>()
   const jobs: (() => void)[] = []
+  const listenerPosition = new THREE.Vector3()
   const mouths = new Map<AudioState['zombies'][number], Mouth>()
   const heard = new Map<string, number>() // radio lines already keyed up, by text
   let ctx: AudioContext | undefined
@@ -343,7 +345,7 @@ export function registerBodycamModule(api: AudioHost): void {
   }
 
   /** A point in the building. Far ones are dulled by walls and mostly echo. */
-  function place(at: THREE.Vector3, group: Group = 'effects', muffled = false): Out & { panner: PannerNode } {
+  function place(at: THREE.Vector3, group: Group = 'effects', muffled = false) {
     const c = ctx!, b = buses![group]
     const panner = c.createPanner()
     panner.panningModel = settings.quality === 'low' ? 'equalpower' : 'HRTF'
@@ -511,7 +513,8 @@ export function registerBodycamModule(api: AudioHost): void {
     let found = mouths.get(entry)
     if (!found) {
       const out = place(entry.root.position)
-      found = { mind: makeThroat(), out, panner: out.panner }
+      const echo = trackZombieEcho(out.panner, out.wet.gain, out.far.gain)
+      found = { mind: makeThroat(), out, panner: out.panner, echo }
       mouths.set(entry, found)
     }
     return found
@@ -522,6 +525,7 @@ export function registerBodycamModule(api: AudioHost): void {
       const m = mouth(entry), at = entry.root.position
       const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(state.player.position), dt, Math.random)
       move(m.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+      m.echo(v.distanceTo(listenerPosition), ctx!.currentTime)
       for (const cue of cues) {
         const [name, volume, rate] = THROAT[cue]
         const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
@@ -541,15 +545,15 @@ export function registerBodycamModule(api: AudioHost): void {
   function listen() {
     const l = ctx!.listener
     camera.updateWorldMatrix(true, false)
-    camera.getWorldPosition(v)
+    const { x, y, z } = camera.getWorldPosition(listenerPosition)
     camera.getWorldDirection(w)
     up.set(0, 1, 0).transformDirection(camera.matrixWorld)
     if (l.positionX) {
-      l.positionX.value = v.x; l.positionY.value = v.y; l.positionZ.value = v.z
+      l.positionX.value = x; l.positionY.value = y; l.positionZ.value = z
       l.forwardX.value = w.x; l.forwardY.value = w.y; l.forwardZ.value = w.z
       l.upX.value = up.x; l.upY.value = up.y; l.upZ.value = up.z
     } else {
-      l.setPosition(v.x, v.y, v.z)
+      l.setPosition(x, y, z)
       l.setOrientation(w.x, w.y, w.z, up.x, up.y, up.z)
     }
   }
