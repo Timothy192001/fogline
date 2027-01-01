@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {
-  FOLEY, bodyLanding, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle, seeded,
+  FOLEY, bodyLanding, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, makeTurnRustle, pistolBurst, rayNear,
+  reloadCues, rustle, seeded,
 } from './foley.ts'
 
 // Feet land at the bottom of the camera's bob, left then right.
@@ -16,6 +17,48 @@ for (const frame of [0.011, 0.26, 2.3]) {
   assert.deepEqual(heard, footfalls(0, 40))
   assert.ok(heard.every((foot, i) => foot === i % 2))
 }
+
+// Cross pi during a quick half-turn. The vest catches once, even if the
+// wearer keeps spinning. It can sound again after settling or reversing.
+for (const hz of [15, 30, 60, 90, 144, 240]) {
+  const player = { yaw: 3, down: false }
+  const rustle = makeTurnRustle(player.yaw)
+  function sweep(angle: number, seconds: number) {
+    const frames = Math.round(seconds * hz), sounds: number[] = []
+    for (let i = 1; i <= frames; i++) {
+      player.yaw += angle / frames
+      if (rustle(player, seconds / frames)) sounds.push(i * seconds / frames)
+    }
+    return sounds
+  }
+  const turn = sweep(Math.PI, 0.2)
+  assert.equal(turn.length, 1)
+  assert.ok(turn[0] >= 0.04 && turn[0] < 0.05 + 1 / hz)
+  assert.deepEqual(sweep(6, 1), [])
+  assert.equal(sweep(-Math.PI / 2, 0.2).length, 1)
+  assert.deepEqual(sweep(0, 0.5), [])
+  assert.equal(sweep(-Math.PI / 2, 0.2).length, 1)
+  assert.deepEqual(sweep(Math.PI, 0.1), []) // immediate reversal
+}
+
+const wearer = { yaw: 0, down: false }
+const turn = makeTurnRustle(wearer.yaw)
+for (let i = 0; i < 240; i++) {
+  wearer.yaw += i % 2 ? -0.05 : 0.05
+  assert.equal(turn(wearer, 1 / 60), false)
+}
+for (let i = 0; i < 240; i++) {
+  wearer.yaw += 1.5 / 60 // a slow scan
+  assert.equal(turn(wearer, 1 / 60), false)
+}
+wearer.down = true
+wearer.yaw = -Math.PI
+assert.equal(turn(wearer, 1 / 60), false)
+wearer.down = false
+assert.equal(turn(wearer, 1 / 60), false)
+wearer.yaw += 2 * Math.PI
+assert.equal(turn(wearer, 0), false)
+assert.equal(turn(wearer, 0.075), true)
 
 // A reload plays every cue once and in order. Only a dry pistol runs its slide.
 for (const frames of [3, 17, 150]) {

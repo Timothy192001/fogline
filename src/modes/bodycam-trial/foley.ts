@@ -29,6 +29,37 @@ export function footfalls(from: number, to: number): number[] {
   return landed
 }
 
+/** One brush of jacket against mic as a turn pulls the vest taut.
+ * Controls report continuous yaw. Keep its sign so corrections unwind
+ * the fabric, and ignore the heading change when the partner moves us. */
+export function makeTurnRustle(previousYaw: number) {
+  const taut = 0.6, relaxed = 0.2 // radians
+  let twist = 0, side = 0, cooldown = 0
+  return ({ yaw, down }: { yaw: number; down: boolean }, dt: number) => {
+    if (down) {
+      previousYaw = yaw
+      twist = side = cooldown = 0
+      return false
+    }
+    if (dt <= 0) return false
+
+    // Integrate twist' = turn rate - 5 * twist over this frame. A slow
+    // pan settles below the threshold however long the wearer keeps going.
+    const pull = (yaw - previousYaw) / (5 * dt)
+    previousYaw = yaw
+    twist += (pull - twist) * -Math.expm1(-5 * dt)
+    twist = Math.max(-taut, Math.min(taut, twist))
+    cooldown = Math.max(0, cooldown - dt)
+    if (side * twist <= relaxed) side = 0
+    if (side || Math.abs(twist) < taut) return false
+    side = Math.sign(twist)
+    // Even a rapid reversal should not stack two attacks on the microphone.
+    if (cooldown > 0) return false
+    cooldown = 0.24
+    return true
+  }
+}
+
 export type ReloadCue = 'reach' | 'release' | 'clatter' | 'seat' | 'slide'
 
 /** Fractions of the reload, matched to the pistol's hands: the magazine
