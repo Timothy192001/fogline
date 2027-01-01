@@ -13,6 +13,7 @@ import { softClip } from '../../../engine/mix.ts'
 import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
+import { listenForPulls, vestSound } from '../vestFoley.ts'
 import { modulePaths } from '../lifecycle.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
@@ -166,6 +167,7 @@ export function registerBodycamModule(api: AudioHost): void {
     if (full) {
       define('boot', 8, seed => heavyBoot(SR, seed))
       define('cloth', 5, seed => rustle(SR, seed))
+      for (const kind of ['vestGrab', 'vestDrag'] as const) define(kind, 2, seed => vestSound(SR, seed, kind))
       for (const kind of ['release', 'clatter', 'seat', 'slide', 'reach'] as ReloadCue[]) define(kind, 2, seed => reloadSound(SR, kind, seed))
       define('shell', 3, seed => shellCasing(SR, seed))
       define('flesh', 3, seed => fleshHit(SR, seed))
@@ -594,6 +596,7 @@ export function registerBodycamModule(api: AudioHost): void {
         else if (wanted) void ctx.resume().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:radio', onRadio, { signal })
+      if (full) listenForPulls(signal, play)
       watchCaptions()
       // The click that opened the trial already counts as a gesture.
       const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation

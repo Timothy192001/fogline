@@ -16,6 +16,8 @@ export const WEARER = {
 export const DOWN = {
   knees: 0.3,
   ground: 0.72, // the camera hits the tiles
+  tugDelay: 0.55, // after striking the floor
+  tugPeriod: 1.15,
   call: 1.1,
   cut: 4.4, // the picture goes
   drag: 5.1, // the partner is heard
@@ -82,8 +84,8 @@ export function collapse(t: number, reduced = false) {
   const since = t - DOWN.ground
   const bounce = since > 0 && since < 0.2 ? 0.045 * Math.sin(Math.PI * since / 0.2) : 0
   // Something is still pulling at the vest, a little under once a second.
-  const beat = (since - 0.55) % 1.15
-  const tug = since > 0.55 ? Math.min(1, beat / 0.07) * Math.exp(-6.5 * beat) : 0
+  const beat = (since - DOWN.tugDelay) % DOWN.tugPeriod
+  const tug = since > DOWN.tugDelay ? Math.min(1, beat / 0.07) * Math.exp(-6.5 * beat) : 0
   return { drop: 0.32 * knees ** 2 + 0.68 * over ** 2 - bounce, turn: ease(t, 0.14, DOWN.ground), empty, tug }
 }
 
