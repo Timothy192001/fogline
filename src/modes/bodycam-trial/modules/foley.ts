@@ -5,7 +5,7 @@ import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
-  BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
+  bootStep, breathAir, breathCurves, drip, footfalls, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
   bodyLanding,
 } from '../foley.ts'
@@ -134,17 +134,25 @@ export function registerBodycamModule(api: FoleyHost): void {
   }
 
   /** `echo` is how much goes down the hall. Sounds on the body have no place. */
-  function play(name: string, o: { volume?: number; rate?: number; echo?: number; delay?: number; out?: Out } = {}): Playing | undefined {
+  function play(name: string, o: {
+    volume?: number; rate?: number; echo?: number; delay?: number; out?: Out; breath?: Gasp
+  } = {}): Playing | undefined {
     const list = bank.get(name)
     if (!ctx || !awake || !list || sounding >= MAX_SOUNDS) return
     const { volume = 1, rate = 1, echo = 0.25, delay = 0, out = mic.effects } = o
     const source = new AudioBufferSourceNode(ctx, { buffer: list[Math.floor(Math.random() * list.length)], playbackRate: rate * vary(0.04) })
     const gain = new GainNode(ctx, { gain: volume * vary(0.08) })
     const send = new GainNode(ctx, { gain: echo })
-    source.connect(gain)
+    const start = ctx.currentTime + delay
+    // Keep the breath envelope separate from the fade on interruption.
+    let flow: GainNode | undefined
+    if (o.breath) {
+      flow = ctx.createGain()
+      flow.gain.setValueCurveAtTime(breathCurves[o.breath.way], start, o.breath.seconds)
+      source.connect(flow).connect(gain)
+    } else source.connect(gain)
     gain.connect(out.dry)
     gain.connect(send).connect(out.wet)
-    const start = ctx.currentTime + delay
     let attack: GainNode | undefined
     if (out === mic.pistol) {
       camera.getWorldPosition(v)
@@ -157,13 +165,17 @@ export function registerBodycamModule(api: FoleyHost): void {
       gain.disconnect()
       send.disconnect()
       attack?.disconnect()
+      flow?.disconnect()
     }
     source.start(start)
+    const end = o.breath ? start + o.breath.seconds : Infinity
+    if (o.breath) source.stop(end)
     return {
       stop() {
         const t = ctx!.currentTime
+        if (t >= end) return
         gain.gain.setTargetAtTime(0, t, 0.018)
-        source.stop(t + 0.12)
+        source.stop(Math.min(end, t + 0.12))
       },
     }
   }
@@ -271,12 +283,16 @@ export function registerBodycamModule(api: FoleyHost): void {
     }
   }
 
+  let breathing: Playing | undefined
   /** Barely there at rest, close and ragged after a run. */
   function pant(event: Event) {
-    const { way, effort, seconds } = (event as CustomEvent<Gasp>).detail
-    play(`breath_${way}`, {
+    const breath = (event as CustomEvent<Gasp>).detail
+    const { way, effort } = breath
+    // A sprint or shot can bring the next breath forward.
+    breathing?.stop()
+    breathing = play(`breath_${way}`, {
+      breath,
       volume: (0.07 + 0.5 * effort) * (way === 'in' ? 0.75 : 1), echo: 0.04 + 0.1 * effort,
-      rate: Math.min(1.35, Math.max(0.65, BREATH_LENGTH / seconds)),
     })
   }
 
@@ -301,7 +317,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
-      for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
+      for (const way of ['in', 'out'] as const) define(`breath_${way}`, 2, (sr, seed) => breathAir(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
       for (const [name, count] of Object.entries(RECORDINGS)) {
         load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })

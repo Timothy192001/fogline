@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { BREATH, breathPose, breathe, lungs, startBreath, startle, type Gasp } from './breath.ts'
-import { BREATH_LENGTH, gasp } from './foley.ts'
+import { BREATH_LENGTH, breathAir, breathCurves } from './foley.ts'
 
 function live(speed: number, time: number, dt = 1 / 60, o = startBreath()) {
   const heard: Gasp[] = []
@@ -74,12 +74,37 @@ assert.ok(calm.pitch > 0.004 && calm.up > 0.003 && calm.pistol < 0)
 assert.ok(winded.pitch > 1.5 * calm.pitch && winded.up > 1.8 * calm.up)
 assert.ok(reduced.pitch < 0.2 * winded.pitch)
 
-// Each breath is a clean sound that starts and ends on silence.
+// The audio ends at full or empty lungs, even when a frame crosses the
+// boundary late. At rest the remaining pause must stay quiet.
+for (const dt of [0.075, 1 / 30, 1 / 144]) {
+  for (const effort of [0, 1]) {
+    const o = { ...startBreath(), effort }
+    const rate = effort ? BREATH.windedRate : BREATH.restRate
+    let count = 0
+    for (let t = 0; t < 12; t += dt) {
+      const cue = breathe(o, effort ? 3.6 : 0, dt)
+      if (!cue) continue
+      count++
+      assert.ok(cue.seconds > 0 && cue.seconds * 1.04 < BREATH_LENGTH)
+      const phase = o.phase + cue.seconds * rate
+      const full = cue.way === 'in'
+      assert.ok(Math.abs(lungs({ phase, effort }) - Number(full)) < 1e-9)
+      assert.ok(Math.abs(lungs({ phase: phase - 0.01, effort }) - Number(full)) > 1e-5)
+      if (!full) assert.ok(effort ? Math.abs(1 - phase) < 1e-9 : 1 - phase > 0.18)
+    }
+    assert.ok(count >= 5)
+  }
+}
+
+// The gain curve starts and ends on silence, including on a short pant.
 for (const way of ['in', 'out'] as const) {
-  const d = gasp(22050, 31, way)
+  const curve = breathCurves[way]
+  assert.equal(curve[0], 0)
+  assert.equal(curve.at(-1), 0)
+  assert.ok(curve.every(x => x >= 0 && x <= 1) && Math.max(...curve) > 0.8)
+  const d = breathAir(22050, 31, way)
   assert.equal(d.length, Math.ceil(22050 * BREATH_LENGTH))
   assert.ok(d.every(Number.isFinite))
-  assert.ok(Math.abs(d[0]) < 0.01 && d[d.length - 1] === 0)
   assert.ok(d.some(v => Math.abs(v) > 0.4) && d.every(v => Math.abs(v) <= 0.5001))
 }
 
