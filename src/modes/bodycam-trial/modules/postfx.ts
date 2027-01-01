@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
+import { BODYCAM_POSTFX, bloomGrid, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
 const vertexShader = /* glsl */ `
@@ -52,16 +52,14 @@ const smearShader = /* glsl */ `
   }
 `
 
-// Extract before reducing further. A little brass lamp should survive the
-// reduction even when most of its neighbours are black. Cap hot speculars.
+// Threshold and cap each pixel before averaging. Otherwise the same
+// bulb can cross the threshold as it moves between bilinear footprints.
 const extractShader = /* glsl */ `
-  varying vec2 vUv;
   uniform sampler2D tScene;
-  uniform vec2 texel;
   uniform float threshold, knee, neutral, limit;
 
-  vec3 light(vec2 p) {
-    vec3 c = max(texture2D(tScene, p).rgb, 0.0);
+  vec3 light(ivec2 p) {
+    vec3 c = max(texelFetch(tScene, p, 0).rgb, 0.0);
     float peak = max(c.r, max(c.g, c.b));
     float warm = smoothstep(0.0, 0.6, (min(c.r, c.g) - c.b) / max(peak, 0.0001));
     float mask = smoothstep(threshold - knee, threshold + knee, peak);
@@ -69,9 +67,17 @@ const extractShader = /* glsl */ `
   }
 
   void main() {
-    vec2 d = vec2(texel.x, -texel.y);
-    vec3 sum = light(vUv + texel) + light(vUv - texel) + light(vUv + d) + light(vUv - d);
-    gl_FragColor = vec4(0.25 * sum, 1.0);
+    ivec2 base = ivec2(gl_FragCoord.xy) * 4;
+    ivec2 edge = textureSize(tScene, 0) * 2 - 1;
+    vec3 sum = vec3(0.0);
+    for (int y = 0; y < 4; y++) {
+      for (int x = 0; x < 4; x++) {
+        // Mirror the padding so one hot edge pixel cannot fill a whole block.
+        ivec2 p = base + ivec2(x, y);
+        sum += light(max(ivec2(0), min(p, edge - p)));
+      }
+    }
+    gl_FragColor = vec4(sum / 16.0, 1.0);
   }
 `
 
@@ -81,13 +87,17 @@ const extractShader = /* glsl */ `
 const blurShader = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D tLight;
-  uniform vec2 axis;
+  uniform vec2 axis, extent;
+  uniform float level;
+  vec3 sampleLight(vec2 uv) {
+    return textureLod(tLight, uv * extent, level).rgb;
+  }
   vec3 pairAt(float distancePx) {
     vec2 d = axis * distancePx;
-    return texture2D(tLight, vUv + d).rgb + texture2D(tLight, vUv - d).rgb;
+    return sampleLight(vUv + d) + sampleLight(vUv - d);
   }
   void main() {
-    vec3 sum = texture2D(tLight, vUv).rgb * 0.181862
+    vec3 sum = sampleLight(vUv) * 0.181862
              + pairAt(1.423135) * 0.284316
              + pairAt(3.326702) * 0.106598
              + pairAt(5.242989) * 0.018155;
@@ -199,11 +209,12 @@ export class BodycamPostFX {
     })
     this.smear.defines = { TAPS: smearTaps(quality) }
     this.extract = material(extractShader, {
-      tScene, texel: { value: new THREE.Vector2() },
+      tScene,
       threshold: { value: 0 }, knee: { value: 0 }, neutral: { value: 0 }, limit: { value: 0 },
     })
     this.blur = material(blurShader, {
       tLight: { value: this.lights.texture }, axis: { value: new THREE.Vector2() },
+      extent: { value: new THREE.Vector2() }, level: { value: 0 },
     })
     this.finish = material(finishShader, {
       tScene, tGlow: { value: this.glow.texture }, size: { value: this.size },
@@ -255,9 +266,9 @@ export class BodycamPostFX {
 
   private bloom(width: number, height: number) {
     const b = BODYCAM_POSTFX.bloom
-    this.lights.setSize(Math.ceil(width / 4), Math.ceil(height / 4))
+    const { w, h, columns, rows, level } = bloomGrid(width, height, b.radius)
+    this.lights.setSize(columns, rows)
     const e = this.extract.uniforms
-    e.texel.value.set(1 / width, 1 / height)
     e.threshold.value = b.threshold
     e.knee.value = Math.max(0.0001, b.knee)
     e.neutral.value = b.neutral
@@ -267,14 +278,16 @@ export class BodycamPostFX {
     // Scale the working image to the kernel, keeping the halo proportional
     // to the view across DPR and window changes.
     const step = Math.max(0, b.radius) / 2.2
-    const h = bloomHeight(height)
-    const w = Math.max(1, Math.round(h * width / height))
     this.scratch.setSize(w, h)
     this.glow.setSize(w, h)
     const u = this.blur.uniforms
+    u.level.value = level
+    u.extent.value.set(width / (4 * columns), height / (4 * rows))
     u.tLight.value = this.lights.texture
     u.axis.value.set(step * height / width, 0)
     this.pass(this.blur, this.scratch)
+    u.level.value = 0
+    u.extent.value.set(1, 1)
     u.tLight.value = this.scratch.texture
     u.axis.value.set(0, step)
     this.pass(this.blur, this.glow)
