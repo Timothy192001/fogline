@@ -181,10 +181,6 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
 
   function build(c: WeaponContext) {
     kit = createKit(look)
-    if (c.daybreak) {
-      kit.sleeve.color.setHex(0x716f48)
-      kit.glove.color.setHex(0x705039)
-    }
     const k = kit
     disposables.push(k.glove, k.armour, k.sleeve, k.steel, k.polymer, k.dark, k.brass, k.copper, k.tritium, k.lens, ...k.textures)
 
