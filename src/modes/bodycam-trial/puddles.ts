@@ -17,6 +17,44 @@ export function mirrorScale(quality: string): number {
   return quality === 'low' ? 0 : quality === 'high' ? 1 / 2 : 1 / 3
 }
 
+interface ShadowMap {
+  enabled: boolean
+  autoUpdate: boolean
+  needsUpdate: boolean
+}
+
+/** The mirror draws first. Both views have the same layers, and the maps
+ * are rendered from the lights, so one update serves both camera poses. */
+export class MirrorShadows {
+  private shared?: ShadowMap
+
+  reflect(map: ShadowMap, sameCasters: boolean, draw: () => void) {
+    if (!map.enabled) return draw()
+    if (!sameCasters || !map.autoUpdate) {
+      // Keep a manual refresh or a different set of casters for the main
+      // view. Neither a failed reflection nor a flash may consume it.
+      const { autoUpdate, needsUpdate } = map
+      map.autoUpdate = map.needsUpdate = false
+      try { draw() } finally {
+        map.autoUpdate = autoUpdate
+        map.needsUpdate = needsUpdate
+      }
+      return
+    }
+
+    draw()
+    // Only skip the second update after a successful reflection. Leave
+    // individual light policies (notably the one-shot flash) to Three.
+    map.autoUpdate = false
+    this.shared = map
+  }
+
+  restore() {
+    if (this.shared) this.shared.autoUpdate = true
+    this.shared = undefined
+  }
+}
+
 type Matrix = ArrayLike<number>
 
 /** Reflect a camera's column-major world matrix in the floor. Flipping its own

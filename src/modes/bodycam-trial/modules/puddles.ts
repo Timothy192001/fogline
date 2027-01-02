@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { Pacer, Rings, clipAtFloor, mirrorPose, mirrorScale } from '../puddles.ts'
+import { MirrorShadows, Pacer, Rings, clipAtFloor, mirrorPose, mirrorScale } from '../puddles.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface PuddleState {
@@ -16,6 +16,7 @@ interface PuddleHost {
     order: number
     onUpdate(dt: number, state: PuddleState): void
     onBeforeRender(): void
+    onAfterRender(): void
     dispose(): void
   }): void
 }
@@ -32,6 +33,10 @@ function isAir(object: THREE.Object3D) {
   return material?.transparent === true && !material.depthWrite
 }
 
+function castsShadow(object: THREE.Object3D): boolean {
+  return object.visible && (object.castShadow || object.children.some(castsShadow))
+}
+
 export function registerBodycamModule(api: PuddleHost): void {
   const { renderer, scene, camera } = api
   const scale = mirrorScale(api.settings.quality)
@@ -46,6 +51,7 @@ export function registerBodycamModule(api: PuddleHost): void {
   eye.matrixAutoUpdate = eye.matrixWorldAutoUpdate = false
   const size = new THREE.Vector2()
   const rings = new Rings()
+  const shadows = new MirrorShadows()
   const own = new Pacer()
   const paces = new WeakMap<object, Pacer>()
   let floor: Floor | undefined
@@ -108,22 +114,24 @@ export function registerBodycamModule(api: PuddleHost): void {
       const previous = renderer.getRenderTarget()
       const face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel()
       const { autoClear, shadowMap } = renderer
-      const shadows = shadowMap.autoUpdate
+      // The floor receives shadows but does not cast them. Check the
+      // omitted objects as well in case a replacement rig does cast.
+      const sameCasters = shadowMap.type !== THREE.VSMShadowMap && !hidden.some(castsShadow)
       try {
         for (const o of hidden) o.visible = false
         renderer.autoClear = true
-        shadowMap.autoUpdate = false // last frame's will do, and cost nothing
         renderer.setRenderTarget(target)
-        renderer.render(scene, eye)
+        shadows.reflect(shadowMap, sameCasters, () => renderer.render(scene, eye))
         floor.uniforms.mirrorLevel.value = 1
       } finally {
         for (const o of hidden) o.visible = true
         renderer.autoClear = autoClear
-        shadowMap.autoUpdate = shadows
         renderer.setRenderTarget(previous, face, mip)
       }
     },
+    onAfterRender() { shadows.restore() },
     dispose() {
+      shadows.restore()
       if (floor) {
         floor.uniforms.mirrorLevel.value = 0
         floor.uniforms.mirror.value = null
