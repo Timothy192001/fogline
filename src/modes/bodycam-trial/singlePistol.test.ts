@@ -4,7 +4,7 @@ import { createRegistry } from './lifecycle.ts'
 import {
   PISTOL_ROOT, SINGLE_PISTOL_ORDER, VIEWMODEL_GRIP, VIEWMODEL_ROOT,
   attachedTo, createSinglePistolGate, createSinglePistolHooks, findRigs, pistolsToHide, registerBodycamModule,
-  showsGrip, type SceneNode, type SinglePistolHooks,
+  showsGrip, visibleMuzzle, VIEWMODEL_MUZZLE, type SceneNode, type SinglePistolHooks,
 } from './modules/singlePistol.ts'
 
 // Plain stand-ins for Object3D: name, visible, parent and children only.
@@ -37,6 +37,28 @@ const viewmodel = () => node(VIEWMODEL_ROOT, [
 /** Every visible flag under `n`, so tests can prove nothing else was touched. */
 function flags(n: Node): boolean[] {
   return [n.visible, ...n.children.flatMap(flags)]
+}
+
+// The hall flash follows the same grip the player sees. The mount stays
+// useful even after the short-lived sprite has gone out on a slow frame.
+{
+  const rig = viewmodel(), grip = rig.children[0], gun = grip.children[0]
+  const muzzle = node(VIEWMODEL_MUZZLE, [node('flame', [], false)])
+  add(gun, muzzle)
+  const camera = Object.assign(node('camera', [mainPistol(), rig]), {
+    getObjectByName: (name: string) => name === muzzle.name ? muzzle : undefined,
+  })
+  assert.equal(visibleMuzzle(camera), muzzle)
+  for (const part of [rig, grip, gun, muzzle]) {
+    part.visible = false
+    assert.equal(visibleMuzzle(camera), undefined)
+    part.visible = true
+  }
+  remove(rig)
+  assert.equal(visibleMuzzle(camera), undefined)
+  add(camera, rig)
+  assert.equal(visibleMuzzle(camera), muzzle)
+  assert.equal(visibleMuzzle({ ...camera, getObjectByName: () => undefined }), undefined)
 }
 
 // --- Pure inspection -------------------------------------------------------

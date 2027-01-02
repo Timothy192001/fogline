@@ -1,3 +1,4 @@
+import { visibleMuzzle } from './singlePistol.ts'
 import * as THREE from 'three'
 import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
 
@@ -215,10 +216,12 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
       // Low, off-axis mount reveals long silhouettes behind nearby occluders.
       beam.position.set(0.145, -0.21, -0.24).applyMatrix4(camera.matrixWorld)
       if (fired) {
-        // Burnt in where the shot went off, so the shadows stay put on the
-        // walls while the recoil throws the camera about.
+        // Sample the posed barrel once. The light and its shadow map stay
+        // at that world position while the wrists recoil during the tail.
         fired = false
-        flash.position.set(0.085, -0.24, -0.58).applyMatrix4(camera.matrixWorld)
+        const muzzle = visibleMuzzle(camera)
+        if (muzzle) muzzle.getWorldPosition(flash.position)
+        else flash.position.set(0.085, -0.24, -0.58).applyMatrix4(camera.matrixWorld)
         eye.setFromMatrixPosition(camera.matrixWorld)
         flash.position.lerpVectors(eye, flash.position, muzzleReach(eye, flash.position))
         flash.shadow.needsUpdate = true
