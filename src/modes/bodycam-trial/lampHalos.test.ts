@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { haloFalloff, haloRadius, lampGain, shadeCoverage, shadeProfile, visibleHall } from './lampHalos.ts'
+import { haloFalloff, haloRadius, lampGain, shadeCoverage, shadeOf, shadeProfile, visibleHall } from './lampHalos.ts'
 
 const trial = { name: 'Trial corridor', visible: true }
 const hall = { name: 'Asylum corridor', visible: false }
@@ -35,6 +35,22 @@ assert.equal(shadeProfile(hall.name, { ...warm, color: { r: 0.8, g: 0.9, b: 1 } 
 for (const distance of [19, 17, 4.2]) {
   assert.equal(shadeProfile(hall.name, { ...warm, type: 'SpotLight', distance }), undefined)
 }
+
+// The pleated sconces are plain buffer geometry, not cylinders. The lamp must
+// find its own shade whatever it is made of, and never a glow laid over it.
+const at = { x: -1.93, y: 2.13, z: -5.6 }
+const cloth = { isMeshBasicMaterial: true, transparent: false }
+const pleated = { name: 'pleated', isMesh: true, position: { ...at }, material: cloth, geometry: { type: 'BufferGeometry' } }
+const others = [
+  { ...pleated, name: 'light', isMesh: false, material: undefined },
+  { ...pleated, name: 'core', material: { ...cloth, transparent: true } },
+  { ...pleated, name: 'lit wall', material: { transparent: false } },
+  { ...pleated, name: 'next lamp', position: { ...at, z: -3.25 } },
+]
+assert.equal(shadeOf([...others, pleated], at), pleated)
+assert.equal(shadeOf(others, at), undefined)
+const plain = { ...pleated, name: 'plain', geometry: { type: 'CylinderGeometry' } }
+assert.equal(shadeOf([plain], at), plain)
 
 // Starting on a sag must not reset the exposure. No time-smoothed tail on blackout.
 for (const level of [0.25, 1, 0.85, 0, 0.5]) {

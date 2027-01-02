@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { haloFalloff, haloRadius, lampGain, shadeCoverage, shadeProfile, visibleHall } from '../lampHalos.ts'
+import { haloFalloff, haloRadius, lampGain, shadeCoverage, shadeOf, shadeProfile, visibleHall } from '../lampHalos.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 function scatterMap() {
@@ -19,36 +19,38 @@ function scatterMap() {
   return texture
 }
 
+type Points = THREE.BufferAttribute | THREE.InterleavedBufferAttribute
+
 // The static rooms batch thousands of triangles per finish. Bound short
 // runs of adjacent faces once, so each sight line skips most of a batch.
 // Only the room needs this extra test. Ordinary depth testing still clips
 // individual fragments against actors, the weapon, trim and the lamp itself.
-function roomSight(hall: THREE.Object3D) {
+function roomSight(hall: THREE.Object3D, shades: Set<THREE.Object3D | undefined>) {
   const boxes: THREE.Box3[] = []
   // Store a shallow bounding volume hierarchy in visit order. A miss
   // jumps over the whole subtree, with no per-ray stack or allocations.
-  const runs: { bounds: THREE.Box3; skip: number; geometry: THREE.BufferGeometry; start: number; end: number }[] = []
+  const runs: { bounds: THREE.Box3; skip: number; position: Points; index: THREE.BufferAttribute; start: number; end: number }[] = []
   const matrix = new THREE.Matrix4()
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
-  function partition(geometry: THREE.BufferGeometry, start: number, end: number): THREE.Box3 {
+  function partition(position: Points, index: THREE.BufferAttribute, start: number, end: number): THREE.Box3 {
     const bounds = new THREE.Box3()
-    const run = { bounds, geometry, start, end, skip: 0 }
+    const run = { bounds, position, index, start, end, skip: 0 }
     runs.push(run)
     if (end - start <= 12 * 3) {
-      const { position } = geometry.attributes
       for (let i = start; i < end; i++) {
-        bounds.expandByPoint(a.fromBufferAttribute(position, geometry.index!.getX(i)))
+        bounds.expandByPoint(a.fromBufferAttribute(position, index.getX(i)))
       }
     } else {
       const mid = start + 3 * Math.floor((end - start) / 6)
-      bounds.copy(partition(geometry, start, mid)).union(partition(geometry, mid, end))
+      bounds.copy(partition(position, index, start, mid)).union(partition(position, index, mid, end))
     }
     run.skip = runs.length
     return bounds
   }
 
   for (const mesh of hall.children) {
-    if (!(mesh instanceof THREE.Mesh) || !mesh.visible || mesh.material.transparent || !mesh.material.depthWrite) continue
+    if (!(mesh instanceof THREE.Mesh) || shades.has(mesh)) continue
+    if (!mesh.visible || mesh.material.transparent || !mesh.material.depthWrite) continue
     if (mesh instanceof THREE.InstancedMesh) {
       // The trial's instanced joinery consists of axis-aligned unit cubes.
       const cube = new THREE.Box3(a.setScalar(-0.5), b.setScalar(0.5))
@@ -58,11 +60,14 @@ function roomSight(hall: THREE.Object3D) {
       }
       continue
     }
-    // Both asylum builders bake vertices in building coordinates. Individual
-    // lamp cylinders are the only translated meshes and aren't blockers.
-    const geometry: THREE.BufferGeometry = mesh.geometry
-    if (!geometry.index || geometry instanceof THREE.CylinderGeometry) continue
-    partition(geometry, 0, geometry.index.count)
+    // Both asylum builders bake vertices in building coordinates, but props
+    // placed in the hall stand on their own origin. Read those where they are,
+    // or the stone figure blocks the middle of the room instead of its wall.
+    const { index, attributes }: THREE.BufferGeometry = mesh.geometry
+    if (!index) continue
+    if (mesh.matrixAutoUpdate) mesh.updateMatrix()
+    const placed = !mesh.matrix.equals(matrix.identity())
+    partition(placed ? attributes.position.clone().applyMatrix4(mesh.matrix) : attributes.position, index, 0, index.count)
   }
 
   const ray = new THREE.Ray(), hit = new THREE.Vector3()
@@ -77,13 +82,12 @@ function roomSight(hall: THREE.Object3D) {
       if (ray.intersectBox(box, hit) && eye.distanceToSquared(hit) < farSq) return false
     }
     for (let n = 0; n < runs.length;) {
-      const { bounds, geometry, start, end, skip } = runs[n++]
+      const { bounds, position, index, start, end, skip } = runs[n++]
       if (!ray.intersectsBox(bounds) || bounds.distanceToPoint(eye) > far) {
         n = skip
         continue
       }
       if (skip !== n) continue // interior node
-      const index = geometry.index!, position = geometry.attributes.position
       for (let i = start; i < end; i += 3) {
         a.fromBufferAttribute(position, index.getX(i))
         b.fromBufferAttribute(position, index.getX(i + 1))
@@ -99,16 +103,19 @@ const additive = {
   blending: THREE.AdditiveBlending, transparent: true, depthTest: true, depthWrite: false, fog: false,
 } as const
 
+// Pleated shades bake their own radiance. Lift its green and blue towards its
+// red, so the lit cloth clips to cream while the dark hems stay dark.
+const overexposed = new THREE.Color().setRGB(0.55, 1.05, 2.4)
+
+type Shade = THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>
+
 function fixture(hall: THREE.Object3D, light: THREE.PointLight, map: THREE.Texture) {
   const profile = shadeProfile(hall.name, light)
   if (!profile) return
   const { width, power, rise } = profile
-  const shade = hall.children.find((node): node is THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial> =>
-    node instanceof THREE.Mesh && node.geometry instanceof THREE.CylinderGeometry &&
-    node.material instanceof THREE.MeshBasicMaterial && !node.material.transparent &&
-    node.position.distanceToSquared(light.position) < 1e-6)
+  const shade = shadeOf(hall.children, light.position) as Shade | undefined
   if (!shade && hall.name !== 'Asylum') return
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ ...additive, map, color: 0xffdf8c }))
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ ...additive, map, color: 0xffbf78 }))
   sprite.name = 'Shade halo'
   sprite.scale.setScalar(2 * haloRadius * width)
   sprite.raycast = () => {}
@@ -117,7 +124,9 @@ function fixture(hall: THREE.Object3D, light: THREE.PointLight, map: THREE.Textu
   // geometry, never change the material that the corridor animates. The
   // batched ward already supplies an HDR core in its vertex colours.
   const core = shade && new THREE.Mesh(shade.geometry, new THREE.MeshBasicMaterial({
-    ...additive, color: 0xfff0cc, side: shade.material.side, depthFunc: THREE.EqualDepth,
+    ...additive, side: shade.material.side, depthFunc: THREE.EqualDepth,
+    vertexColors: shade.material.vertexColors,
+    color: shade.material.vertexColors ? overexposed : 0xfff0cc,
     forceSinglePass: true,
   }))
   if (core) {
@@ -158,12 +167,13 @@ export function registerBodycamModule({ scene, camera, register }: BodycamAPI) {
         release()
         if (!next) return
         hall = next
-        clear = roomSight(hall)
         for (const node of hall.children.slice()) {
           if (!(node instanceof THREE.PointLight)) continue
           const lamp = fixture(hall, node, map)
           if (lamp) lamps.push(lamp)
         }
+        // The halos themselves are transparent, so they never block a sight line.
+        clear = roomSight(hall, new Set(lamps.map(lamp => lamp.shade)))
       }
       const sight = clear
       if (!hall || !sight) return

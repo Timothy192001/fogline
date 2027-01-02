@@ -39,6 +39,23 @@ export function shadeProfile(layout: string, light: Source) {
   }
 }
 
+interface Point { x: number; y: number; z: number }
+interface Fitting {
+  isMesh?: boolean
+  position: Point
+  material?: unknown
+}
+
+/** The unlit, opaque mesh hung exactly on a lamp's light. Go by that, never by
+ * the kind of geometry: the halls each cut their shades differently. */
+export function shadeOf<T extends Fitting>(nodes: readonly T[], at: Point): T | undefined {
+  return nodes.find(({ isMesh, position: p, material }) => {
+    const m = material as { isMeshBasicMaterial?: boolean; transparent?: boolean } | undefined
+    return isMesh && m?.isMeshBasicMaterial && !m.transparent &&
+      (p.x - at.x) ** 2 + (p.y - at.y) ** 2 + (p.z - at.z) ** 2 < 1e-6
+  })
+}
+
 export function lampGain(intensity: number, nominal: number) {
   return Number.isFinite(intensity) && nominal > 0 ? Math.min(1.25, Math.max(0, intensity / nominal)) : 0
 }
