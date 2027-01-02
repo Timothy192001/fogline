@@ -84,6 +84,7 @@ export interface BodycamModule {
 }
 
 export interface BodycamAPI extends BodycamContext {
+  readonly mode: 'bodycam-trial'
   register(module: BodycamModule): void
 }
 

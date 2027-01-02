@@ -71,6 +71,35 @@ export class MuzzlePulse {
   }
 }
 
+// A 16 ms hot core and a quartic falloff give 25.8 ms at full power,
+// close to the original 60 Hz flash (25.65 ms). Integrate over each frame
+// so a long first draw cannot hold the peak for the whole shot.
+const hot = 0.016
+const tail = FLASHLIGHT.flashDuration - hot
+
+function remainingExposure(age: number): number {
+  if (age < hot) return hot - age + tail / 5
+  return tail / 5 * ((FLASHLIGHT.flashDuration - age) / tail) ** 5
+}
+
+export class HallwayFlash {
+  private age: number = FLASHLIGHT.flashDuration
+
+  fire() { this.age = 0 }
+
+  advance(dt: number): number {
+    const start = this.age
+    if (start >= FLASHLIGHT.flashDuration) return 0
+    if (dt <= 0) {
+      const fraction = Math.min(1, (FLASHLIGHT.flashDuration - start) / tail)
+      return FLASHLIGHT.muzzleIntensity * fraction ** 4
+    }
+    this.age = Math.min(start + dt, FLASHLIGHT.flashDuration)
+    const exposure = remainingExposure(start) - remainingExposure(this.age)
+    return FLASHLIGHT.muzzleIntensity * Math.min(1, exposure / dt)
+  }
+}
+
 /** A short wrist lag on pans. Never let a snap turn leave the beam behind. */
 export function aimBlend(dt: number, alignment: number): number {
   if (alignment < 0.95) return 1

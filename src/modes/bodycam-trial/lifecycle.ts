@@ -30,7 +30,7 @@ export function createRegistry(ctx: BodycamContext, files: Record<string, Bodyca
       entries.push({ path, hooks, order, active: true })
     }
     try {
-      const hooks = files[path].registerBodycamModule?.({ ...ctx, register })
+      const hooks = files[path].registerBodycamModule?.({ ...ctx, mode: 'bodycam-trial', register })
       if (hooks) register(hooks)
     } catch (error) {
       report(path, error)
