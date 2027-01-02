@@ -176,7 +176,7 @@ export class BodycamPostFX {
   private readonly rotation = new THREE.Quaternion()
   private frame = 0
 
-  constructor(renderer: THREE.WebGLRenderer, quality = 'auto') {
+  constructor(renderer: THREE.WebGLRenderer, quality = 'auto', bloomWrap: THREE.Wrapping = THREE.ClampToEdgeWrapping) {
     this.renderer = renderer
     // sRGB8 fallback keeps codes available for the very low end on devices
     // without renderable half floats. Texture reads still return linear light.
@@ -186,9 +186,9 @@ export class BodycamPostFX {
     const options = { ...format, depthBuffer: false }
     this.smeared = new THREE.WebGLRenderTarget(1, 1, options)
     this.lights = new THREE.WebGLRenderTarget(1, 1, {
-      ...options, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
+      ...options, wrapS: bloomWrap, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
     })
-    this.scratch = new THREE.WebGLRenderTarget(1, 1, options)
+    this.scratch = new THREE.WebGLRenderTarget(1, 1, { ...options, wrapT: bloomWrap })
     this.glow = new THREE.WebGLRenderTarget(1, 1, options)
     const tScene = this.picture = { value: this.sceneTarget.texture }
     this.smear = material(smearShader, {
@@ -337,7 +337,10 @@ interface PostFXHost {
 }
 
 export function registerBodycamModule(api: PostFXHost): void {
-  const fx = new BodycamPostFX(api.renderer, api.settings.quality)
+  // Clamping repeats a passing bulb across every blur tap outside the frame.
+  // Mirror just the axis sampled by each pass, keeping daylight as before.
+  const wrap = api.daybreak ? THREE.ClampToEdgeWrapping : THREE.MirroredRepeatWrapping
+  const fx = new BodycamPostFX(api.renderer, api.settings.quality, wrap)
   let elapsed = 0
   api.register({
     onUpdate(dt) { elapsed = dt },
