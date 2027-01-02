@@ -1,6 +1,11 @@
-import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
+import {
+  Box3, Raycaster, Vector3, type Intersection, type Material, type Mesh, type Object3D, type PerspectiveCamera, type Scene,
+} from 'three'
 import { fitFov } from '../../../engine/orient.ts'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
+import {
+  makeRigLookup, makeTrackerSight, priority, radioOpacity, recognitionBox, trackBox, transmit,
+  type Box, type RadioLine, type View,
+} from '../hud.ts'
 
 // Narrow structural subset of the trial registry. The host never constructs
 // Fogline's combat HUD. This module owns just two non-interactive elements.
@@ -43,25 +48,61 @@ function createTracker(host: HudHost) {
   const solids: Mesh[] = []
   let locked: Object3D | null = null
   let box: Box | null = null
-  const visibility = new WeakMap<Object3D, { until: number; clear: boolean }>()
+  let collected = false
+  const hits: Intersection[] = []
+  const canSee = makeTrackerSight(clearHall, clearHands)
+
+  function opaque(m: Material) {
+    return m.visible && !m.transparent && m.depthWrite
+  }
+
+  function solid(node: Object3D): node is Mesh {
+    const mesh = node as Mesh
+    return mesh.isMesh && camera.layers.test(mesh.layers) &&
+      (Array.isArray(mesh.material) ? mesh.material.some(opaque) : opaque(mesh.material))
+  }
 
   function collect(node: Object3D) {
     if (!node.visible || node === camera || node.userData.bodycamNoCollide ||
       state.zombies.some(z => z.root === node)) return
-    const mesh = node as Mesh
-    if (mesh.isMesh && camera.layers.test(mesh.layers)) {
-      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-      if (materials.some(m => m.visible && !m.transparent && m.depthWrite)) solids.push(mesh)
-    }
+    if (solid(node)) solids.push(node)
     for (const child of node.children) collect(child)
   }
 
-  function clearPath(point: Vector3) {
+  function aim(point: Vector3) {
     direction.subVectors(point, eye)
     ray.near = camera.near
     ray.far = direction.length() - 0.05
     ray.set(eye, direction.normalize())
+  }
+
+  function clearHall(point: Vector3) {
+    if (!collected) {
+      solids.length = 0
+      collect(scene)
+      collected = true
+    }
+    aim(point)
     return ray.intersectObjects(solids, false).length === 0
+  }
+
+  // The duplicate pistol is still hidden here, before singlePistol restores
+  // it. Walk visible branches only and stop at the first solid hit.
+  function covered(node: Object3D): boolean {
+    if (!node.visible) return false
+    if (solid(node)) {
+      // Tight local bounds let Three reject long, thin parts before testing triangles.
+      if (!node.geometry.boundingBox) node.geometry.computeBoundingBox()
+      node.raycast(ray, hits)
+      if (hits.length) return true
+    }
+    return node.children.some(covered)
+  }
+
+  function clearHands(point: Vector3) {
+    aim(point)
+    hits.length = 0
+    return !covered(camera)
   }
 
   function measure(root: Object3D, view: View) {
@@ -118,22 +159,9 @@ function createTracker(host: HudHost) {
     candidates.sort((a, b) => a.rank - b.rank)
     eye.setFromMatrixPosition(camera.matrixWorld)
     ray.layers.mask = camera.layers.mask
-    let collected = false
+    collected = false
     for (const target of candidates) {
-      // Probe in priority order. Limit raycasts against merged corridor
-      // geometry to 20 Hz, while still projecting the lock every frame.
-      let sight = visibility.get(target.root)
-      if (!sight || sight.until <= state.time) {
-        if (!collected) {
-          solids.length = 0
-          collect(scene)
-          collected = true
-        }
-        const clear = !!((target.chest && clearPath(target.chest)) || (target.head && clearPath(target.head)))
-        sight = { clear, until: state.time + 0.05 }
-        visibility.set(target.root, sight)
-      }
-      if (!sight.clear) continue
+      if (!canSee(target, state.time)) continue
       box = trackBox(locked === target.root ? box : null, target.box, dt)
       locked = target.root
       return box

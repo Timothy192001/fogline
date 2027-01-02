@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
+import { makeRigLookup, makeTrackerSight, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
 
 function near(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`)
@@ -36,6 +36,33 @@ near(lunging.depth, 2.7)
 assert.equal(searches, 2, 'resolve each joint once per actor')
 assert.equal(lookup({ getObjectByName: name => name === 'Head' ? joints.get(name) : undefined }), null)
 assert.equal(lookup({ getObjectByName: () => undefined }), null)
+
+// The pistol crosses a stationary target faster than the corridor cache
+// expires. Losing and regaining the lock must follow the rendered pose.
+{
+  const head = { wall: false, hand: false }, chest = { wall: false, hand: false }
+  const target = { root: {}, head, chest }
+  const probes: typeof head[] = []
+  const seen = makeTrackerSight<typeof head>(p => { probes.push(p); return !p.wall }, p => !p.hand)
+  assert.ok(seen(target, 0))
+  assert.deepEqual(probes, [chest], 'a clear chest needs no second ray')
+  chest.hand = true
+  assert.ok(seen(target, 0.01), 'head still above the slide')
+  assert.ok(!seen({ ...target, head: null }, 0.015), 'head outside the frame')
+  head.hand = true
+  assert.ok(!seen(target, 0.02), 'both joints covered')
+  chest.hand = false
+  assert.ok(seen(target, 0.03), 'reacquire before the next corridor check')
+  assert.deepEqual(probes, [chest, head])
+
+  chest.wall = true
+  assert.ok(!seen(target, 0.05), 'wall covers chest, glove covers head')
+  assert.ok(seen({ ...target, root: {}, chest: { wall: false, hand: false } }, 0.051),
+    'a second actor has independent sight lines')
+  head.hand = false
+  assert.ok(seen(target, 0.055), 'head clears the glove while chest stays behind cover')
+  assert.equal(probes.length, 4, 'each joint keeps its own 20 Hz deadline')
+}
 
 for (const v of [landscape, portrait]) {
   const { box, seeHead, seeChest } = figure(v)!

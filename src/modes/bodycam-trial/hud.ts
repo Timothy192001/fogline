@@ -29,6 +29,26 @@ export function makeRigLookup<Joint>() {
   }
 }
 
+/** Cache only the hallway. A moving slide or glove can cover and uncover
+ * either joint between corridor probes, even with the camera held still. */
+export function makeTrackerSight<T>(clearHall: (point: T) => boolean, clearHands: (point: T) => boolean) {
+  function joint() {
+    const hall = new WeakMap<object, { until: number; clear: boolean }>()
+    return (root: object, point: T | null, time: number) => {
+      if (point === null) return false
+      let probe = hall.get(root)
+      if (!probe || probe.until <= time) {
+        probe = { clear: clearHall(point), until: time + 0.05 }
+        hall.set(root, probe)
+      }
+      return probe.clear && clearHands(point)
+    }
+  }
+  const chest = joint(), head = joint()
+  return (target: { root: object; chest: T | null; head: T | null }, time: number) =>
+    chest(target.root, target.chest, time) || head(target.root, target.head, time)
+}
+
 /** Camera-space anchors, looking down -Z. Warp the edges separately: a
  * constant pixel offset after a wide lens would overestimate peripheral size. */
 export function recognitionBox(view: View, head: Point, chest: Point, feet: Point, scale: number) {

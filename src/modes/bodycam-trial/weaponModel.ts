@@ -513,6 +513,12 @@ export function buildSleeve(kit: Kit): Sleeve {
     lay(wrist, elbow) {
       layoutSleeve(wrist, elbow, position.array as Float32Array, normal.array as Float32Array, fold.array as Float32Array)
       position.needsUpdate = normal.needsUpdate = fold.needsUpdate = true
+      // Three caches bounds on the first tracker raycast. The next
+      // reload pose can move the cloth outside those bounds.
+      if (geometry.boundingBox) {
+        geometry.computeBoundingBox()
+        if (geometry.boundingSphere) geometry.boundingBox.getBoundingSphere(geometry.boundingSphere)
+      }
     },
   }
 }
