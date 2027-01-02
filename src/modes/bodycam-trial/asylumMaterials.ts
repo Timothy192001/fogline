@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Surface } from './asylum.ts'
+import { softenShadows } from './penumbra.ts'
 import { PUDDLES, mirrorPars, mirrorRipple, mirrorSurface } from './puddles.ts'
 
 export interface AsylumMaps {
@@ -157,12 +158,12 @@ export function meterBeam(source: string) {
 }
 
 function surface(name: string, maps: { map: THREE.Texture; normalMap: THREE.Texture }, noise: THREE.Texture,
-  functions: string, body: string, options: { normal: number; overhead?: boolean }) {
+  functions: string, body: string, options: { normal: number; overhead?: boolean; high: boolean }) {
   const material = new THREE.MeshStandardMaterial({
     name, ...maps, vertexColors: true, normalScale: new THREE.Vector2(options.normal, options.normal),
   })
   if (options.overhead) material.defines = { ...material.defines, OVERHEAD: '' }
-  material.customProgramCacheKey = () => `bodycam-asylum-${name}`
+  material.customProgramCacheKey = () => `bodycam-asylum-${name}${options.high ? '-penumbra' : ''}`
   material.onBeforeCompile = shader => {
     shader.uniforms.decay = { value: noise }
     shader.vertexShader = shader.vertexShader
@@ -177,6 +178,7 @@ function surface(name: string, maps: { map: THREE.Texture; normalMap: THREE.Text
         mapN.xy = mapN.xy * normalScale * (1.0 - 0.92 * flat_) + relief;
         normal = normalize(tbn * mapN);
       `)
+    if (options.high) shader.fragmentShader = softenShadows(shader.fragmentShader, THREE.ShaderChunk.lights_fragment_begin)
   }
   return material
 }
@@ -203,7 +205,7 @@ function reflective(material: THREE.MeshStandardMaterial) {
 }
 
 /** Colours are linear reflectance. */
-export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<Surface, THREE.MeshStandardMaterial> {
+export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture, high = false): Record<Surface, THREE.MeshStandardMaterial> {
   const scan = { map: maps.plaster, normalMap: maps.plasterNormal }
   const timber = { map: maps.timber, normalMap: maps.timberNormal }
   const plain = (r: number, g: number, b: number, roughness: number, metalness = 0) => {
@@ -214,10 +216,10 @@ export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<
     return material
   }
   return {
-    wall: surface('wall', scan, noise, plaster, plasterSurface, { normal: 0.9 }),
-    ceiling: surface('ceiling', scan, noise, plaster, plasterSurface, { normal: 0.9, overhead: true }),
-    floor: reflective(surface('floor', scan, noise, tiles, tileSurface, { normal: 0.35 })),
-    wood: surface('wood', timber, noise, '', woodSurface, { normal: 0.55 }),
+    wall: surface('wall', scan, noise, plaster, plasterSurface, { normal: 0.9, high }),
+    ceiling: surface('ceiling', scan, noise, plaster, plasterSurface, { normal: 0.9, overhead: true, high }),
+    floor: reflective(surface('floor', scan, noise, tiles, tileSurface, { normal: 0.35, high })),
+    wood: surface('wood', timber, noise, '', woodSurface, { normal: 0.55, high }),
     iron: plain(0.075, 0.066, 0.056, 0.55, 0.35),
     glass: plain(0.012, 0.014, 0.013, 0.14),
     paper: plain(0.26, 0.235, 0.175, 0.95),
