@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { listenForRise, riseSound } from '../riseFoley.ts'
+import { listenForSplashes, partnerSplash } from '../partnerSplash.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
@@ -21,6 +22,7 @@ interface FoleyState {
 }
 
 interface FoleyHost {
+  field?: import('../daybreak.ts').Daybreak
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   settings: MixVolumes & { quality: string }
@@ -321,6 +323,10 @@ export function registerBodycamModule(api: FoleyHost): void {
         void ctx?.suspend().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
+      if (!api.field) {
+        define('partnerSplash', 4, partnerSplash)
+        listenForSplashes(api.scene, signal, playAt)
+      }
       stride = state.player.stride
       yaw = state.player.yaw
     },
