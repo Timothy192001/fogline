@@ -1,6 +1,7 @@
 import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { fitFov } from '../../../engine/orient.ts'
 import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
+import { certainty, followFall, startFall, type Fall } from '../lostSubject.ts'
 
 // Narrow structural subset of the trial registry. The host never constructs
 // Fogline's combat HUD. This module owns just two non-interactive elements.
@@ -43,6 +44,8 @@ function createTracker(host: HudHost) {
   const solids: Mesh[] = []
   let locked: Object3D | null = null
   let box: Box | null = null
+  /** Set while the subject on lock is dead but still going down. */
+  let fall: Fall | null = null
   const visibility = new WeakMap<Object3D, { until: number; clear: boolean }>()
 
   function collect(node: Object3D) {
@@ -110,12 +113,21 @@ function createTracker(host: HudHost) {
       warp: lens && camera.fov === fitFov(lens.CHEST_CAMERA.fov, camera.aspect) ? lens.barrelNdc : undefined,
     }
     const candidates = []
+    let dying: ReturnType<typeof measure> = null
     for (const { root, alive } of state.zombies) {
-      if (!alive || !inScene(root, scene)) continue
+      if ((!alive && root !== locked) || !inScene(root, scene)) continue
       const candidate = measure(root, view)
-      if (candidate) candidates.push(candidate)
+      if (candidate && alive) candidates.push(candidate)
+      else dying ??= candidate
     }
     candidates.sort((a, b) => a.rank - b.rank)
+    // Anything still on its feet takes the box from the one going down.
+    if (dying) {
+      const skull = lookupRig(dying.root)?.head ?? dying.root
+      const height = eye.setFromMatrixPosition(skull.matrixWorld).y - feet.setFromMatrixPosition(dying.root.matrixWorld).y
+      fall = followFall(fall ?? startFall(), height, dt)
+      if (certainty(fall) > 0) candidates.push(dying)
+    }
     eye.setFromMatrixPosition(camera.matrixWorld)
     ray.layers.mask = camera.layers.mask
     let collected = false
@@ -136,9 +148,10 @@ function createTracker(host: HudHost) {
       if (!sight.clear) continue
       box = trackBox(locked === target.root ? box : null, target.box, dt)
       locked = target.root
-      return box
+      if (target !== dying) fall = null
+      return { box, opacity: fall ? certainty(fall) : 1 }
     }
-    locked = box = null
+    locked = box = fall = null
     return null
   }
 }
@@ -221,10 +234,12 @@ export function registerBodycamModule(host: HudHost): void {
     },
     onAfterRender() {
       const now = state.time
-      const box = state.dark ? null : tracker(width, height, now - lastTime)
+      const sight = state.dark ? null : tracker(width, height, now - lastTime)
       lastTime = now
-      frame.hidden = !box
-      if (box) {
+      frame.hidden = !sight
+      if (sight) {
+        const { box, opacity } = sight
+        frame.style.opacity = String(opacity)
         frame.style.transform = `translate(${box.left}px,${box.top}px)`
         frame.style.width = box.width + 'px'
         frame.style.height = box.height + 'px'
