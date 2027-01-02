@@ -119,6 +119,7 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
       uniform float time, width, screenHeight;
       varying vec4 lightCoord;
       varying float brightness;
+      varying vec3 footprint;
       void main() {
         float t = time * (0.28 + phase * 0.4) + phase * 139.0;
         vec3 drift = vec3(0.036, -0.013 - 0.017 * phase, 0.009) * time
@@ -132,17 +133,33 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
         float fade = 1.0 - smoothstep(width * 0.36, width * 0.5, d);
         brightness = fade * smoothstep(0.22, 0.8, lightCoord.w)
           * (0.07 + 0.48 * phase * phase) * (0.76 + 0.24 * sin(t * 3.0));
-        gl_PointSize = clamp(screenHeight * (0.006 + 0.007 * phase) / max(d, 0.5), 1.5, 7.0);
+        float diameter = clamp(screenHeight * (0.006 + 0.007 * phase) / max(d, 0.5), 1.5, 7.0);
+        // A parabolic profile of width w has variance w^2/20. Match the
+        // round mote's variance (diameter^2/32) on each screen axis.
+        float span = diameter * sqrt(20.0 / 32.0);
+        gl_PointSize = max(diameter, span + 1.0); // include both half-pixel margins
+        footprint = vec3(gl_PointSize, diameter, span);
         if (brightness <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       }
     `,
     fragmentShader: /* glsl */ `
       ${scattering}
       varying float brightness;
+      varying vec3 footprint;
       void main() {
-        vec2 p = 2.0 * gl_PointCoord - 1.0;
+        vec2 offset = (gl_PointCoord - 0.5) * footprint.x;
+        float diameter = footprint.y;
+        vec2 p = 2.0 * offset / diameter;
         float b = max(0.0, 1.0 - dot(p, p));
-        gl_FragColor = vec4(vec3(0.88, 0.94, 1.0) * brightness * visibility() * b * b, 1.0);
+        // Integrate small motes across the pixel so they don't wink out
+        // between sample centres. Smoothstep is the parabolic profile's
+        // integral. Preserve the original disc's total light (pi*d^2/12).
+        vec4 edges = offset.xyxy + vec4(-0.5, -0.5, 0.5, 0.5);
+        vec4 cdf = smoothstep(-0.5 * footprint.z, 0.5 * footprint.z, edges);
+        vec2 coverage = cdf.zw - cdf.xy;
+        float filtered = coverage.x * coverage.y * ${Math.PI / 12} * diameter * diameter;
+        float profile = mix(filtered, b * b, smoothstep(3.0, 4.5, diameter));
+        gl_FragColor = vec4(vec3(0.88, 0.94, 1.0) * brightness * visibility() * profile, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
