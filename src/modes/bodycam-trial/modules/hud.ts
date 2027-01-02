@@ -1,6 +1,6 @@
-import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
+import { Box3, Raycaster, type Ray, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { fitFov } from '../../../engine/orient.ts'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
+import { makeRigLookup, makeSightTest, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
 
 // Narrow structural subset of the trial registry. The host never constructs
 // Fogline's combat HUD. This module owns just two non-interactive elements.
@@ -26,12 +26,62 @@ const lens = import.meta.env
   ? import.meta.glob<Lens>('../cameraMotion.ts', { eager: true })['../cameraMotion.ts']
   : undefined
 
-function inScene(root: Object3D, scene: Scene) {
+function visibleUnder(root: Object3D, scene: Object3D) {
   for (let node: Object3D | null = root; node; node = node.parent) {
     if (!node.visible) return false
     if (node === scene) return true
   }
   return false
+}
+
+function solid(mesh: Mesh, camera: PerspectiveCamera) {
+  if (!mesh.isMesh || !camera.layers.test(mesh.layers)) return false
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+  return materials.some(m => m.visible && !m.transparent && m.depthWrite)
+}
+
+// Test the partner's animated silhouette without skinning thousands of
+// triangles per sightline. Bind once, then read the pose from this draw.
+function bindPartner(root: Object3D, ray: Ray, camera: PerspectiveCamera) {
+  const parts: [Object3D, Object3D, number][] = []
+  function add(from: string, to: string, radius: number) {
+    const a = root.getObjectByName(from), b = root.getObjectByName(to)
+    if (a && b) parts.push([a, b, radius])
+  }
+  add('pelvis', 'spine_03', 0.17)
+  add('neck_01', 'Head', 0.12)
+  if (parts.length < 2) return null // unknown rig keeps the mesh test
+  add('upperarm_l', 'upperarm_r', 0.09)
+  for (const side of ['l', 'r']) {
+    add('upperarm_' + side, 'lowerarm_' + side, 0.065)
+    add('lowerarm_' + side, 'hand_' + side, 0.055)
+    add('thigh_' + side, 'calf_' + side, 0.095)
+    add('calf_' + side, 'foot_' + side, 0.07)
+  }
+
+  // High and low detail share bones. Only a drawn body can block a lock.
+  const skins: Mesh[] = []
+  root.traverse(node => {
+    if (node.type === 'SkinnedMesh') skins.push(node as Mesh)
+  })
+  if (!skins.length) return null
+  const a = new Vector3(), b = new Vector3(), closest = new Vector3()
+  return (eye: Vector3, point: Vector3) => {
+    const near = camera.near
+    const far = eye.distanceTo(point) - 0.05
+    if (far <= near || !skins.some(mesh => visibleUnder(mesh, root) && solid(mesh, camera))) return false
+    ray.origin.copy(eye)
+    ray.direction.subVectors(point, eye).normalize()
+    ray.recast(near)
+    for (const [from, to, radius] of parts) {
+      a.setFromMatrixPosition(from.matrixWorld)
+      b.setFromMatrixPosition(to.matrixWorld)
+      if (to.name === 'Head') b.lerp(a, -1) // extend beyond the skull joint
+      if (ray.distanceSqToSegment(a, b, closest) <= radius * radius &&
+        closest.distanceToSquared(eye) <= far * far) return true
+    }
+    return false
+  }
 }
 
 function createTracker(host: HudHost) {
@@ -43,20 +93,27 @@ function createTracker(host: HudHost) {
   const solids: Mesh[] = []
   let locked: Object3D | null = null
   let box: Box | null = null
-  const visibility = new WeakMap<Object3D, { until: number; clear: boolean }>()
+  let partner: Object3D | undefined
+  let cover: ReturnType<typeof bindPartner> = null
+  let collected = false
+  const visible = makeSightTest<Object3D, Vector3>(
+    point => !!cover?.(eye, point), clearPath,
+  )
 
   function collect(node: Object3D) {
-    if (!node.visible || node === camera || node.userData.bodycamNoCollide ||
+    if (!node.visible || node === camera || (node === partner && cover) || node.userData.bodycamNoCollide ||
       state.zombies.some(z => z.root === node)) return
     const mesh = node as Mesh
-    if (mesh.isMesh && camera.layers.test(mesh.layers)) {
-      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-      if (materials.some(m => m.visible && !m.transparent && m.depthWrite)) solids.push(mesh)
-    }
+    if (solid(mesh, camera)) solids.push(mesh)
     for (const child of node.children) collect(child)
   }
 
   function clearPath(point: Vector3) {
+    if (!collected) {
+      solids.length = 0
+      collect(scene)
+      collected = true
+    }
     direction.subVectors(point, eye)
     ray.near = camera.near
     ray.far = direction.length() - 0.05
@@ -111,29 +168,23 @@ function createTracker(host: HudHost) {
     }
     const candidates = []
     for (const { root, alive } of state.zombies) {
-      if (!alive || !inScene(root, scene)) continue
+      if (!alive || !visibleUnder(root, scene)) continue
       const candidate = measure(root, view)
       if (candidate) candidates.push(candidate)
     }
     candidates.sort((a, b) => a.rank - b.rank)
     eye.setFromMatrixPosition(camera.matrixWorld)
     ray.layers.mask = camera.layers.mask
-    let collected = false
+    collected = false
+    const next = scene.children.find(node => node.name === 'Flashlight partner' && node.visible &&
+      !node.userData.bodycamNoCollide)
+    if (next !== partner) {
+      partner = next
+      cover = partner ? bindPartner(partner, ray.ray, camera) : null
+    }
     for (const target of candidates) {
-      // Probe in priority order. Limit raycasts against merged corridor
-      // geometry to 20 Hz, while still projecting the lock every frame.
-      let sight = visibility.get(target.root)
-      if (!sight || sight.until <= state.time) {
-        if (!collected) {
-          solids.length = 0
-          collect(scene)
-          collected = true
-        }
-        const clear = !!((target.chest && clearPath(target.chest)) || (target.head && clearPath(target.head)))
-        sight = { clear, until: state.time + 0.05 }
-        visibility.set(target.root, sight)
-      }
-      if (!sight.clear) continue
+      if (!visible(target.root, 'chest', target.chest, state.time) &&
+        !visible(target.root, 'head', target.head, state.time)) continue
       box = trackBox(locked === target.root ? box : null, target.box, dt)
       locked = target.root
       return box

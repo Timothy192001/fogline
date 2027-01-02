@@ -63,6 +63,29 @@ export function recognitionBox(view: View, head: Point, chest: Point, feet: Poin
   return { box: { left, top, width: w, height: h }, seeHead, seeChest, offset, depth: -chest.z }
 }
 
+/** Check moving cover on every frame. Only the corridor can be reused,
+ * and a clear chest says nothing about the path to the head. */
+export function makeSightTest<Root extends object, Anchor>(
+  blocked: (point: Anchor) => boolean, clearHall: (point: Anchor) => boolean,
+) {
+  type Probe = { until: number; clear: boolean }
+  const paths = new WeakMap<Root, { chest?: Probe; head?: Probe }>()
+  return (root: Root, joint: 'chest' | 'head', point: Anchor | null, now: number) => {
+    if (!point || blocked(point)) return false
+    let path = paths.get(root)
+    if (!path) {
+      path = {}
+      paths.set(root, path)
+    }
+    let probe = path[joint]
+    if (!probe || probe.until <= now) {
+      probe = { clear: clearHall(point), until: now + 0.05 }
+      path[joint] = probe
+    }
+    return probe.clear
+  }
+}
+
 /** Prefer the near, central threat. A small lead for the current subject
  * stops two shamblers crossing in the doorway from trading the lock. */
 export function priority(depth: number, offset: number, locked: boolean): number {
