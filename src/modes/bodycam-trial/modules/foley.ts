@@ -11,6 +11,7 @@ import {
 } from '../foley.ts'
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
+import { addSlideStop } from '../audioSynth.ts'
 import { BRASS } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -91,8 +92,26 @@ export function registerBodycamModule(api: FoleyHost): void {
     if (ctx.state !== 'running') void ctx.resume().catch(() => {})
   }
 
+  // Prepare the same last-round variant for the startup sound and the
+  // recordings. A single source keeps its timing through pitch variation,
+  // the microphone and all reflections, even at the voice limit.
+  function store(name: string, buffers: AudioBuffer[]) {
+    bank.set(name, buffers)
+    if (name !== 'pistol') return
+    bank.set('lockedPistol', buffers.map((source, i) => {
+      const { numberOfChannels, length, sampleRate } = source
+      const locked = ctx!.createBuffer(numberOfChannels, length, sampleRate)
+      for (let channel = 0; channel < numberOfChannels; channel++) {
+        const data = locked.getChannelData(channel)
+        data.set(source.getChannelData(channel))
+        addSlideStop(data, sampleRate, 31 + 17 * i)
+      }
+      return locked
+    }))
+  }
+
   function define(name: string, count: number, make: (sr: number, seed: number) => Float32Array) {
-    bank.set(name, Array.from({ length: count }, (_, i) => {
+    store(name, Array.from({ length: count }, (_, i) => {
       const data = make(ctx!.sampleRate, 31 + 17 * i)
       const buffer = ctx!.createBuffer(1, data.length, ctx!.sampleRate)
       buffer.getChannelData(0).set(data)
@@ -108,7 +127,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     }))
     if (off.signal.aborted) return
     const buffers = got.flatMap(r => r.status === 'fulfilled' ? [r.value] : [])
-    if (buffers.length) bank.set(name, buffers)
+    if (buffers.length) store(name, buffers)
     if (buffers.length < count) console.warn('Bodycam Trial sound did not load', name, `${buffers.length}/${count}`)
     if (name === 'wind' && buffers.length) draught()
   }
@@ -326,7 +345,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     },
     onShot() {
       const firedAt = ctx!.currentTime
-      play('pistol', { volume: SHOT, echo: 0.6, out: mic.pistol })
+      play(state.weapon.ammo === 0 ? 'lockedPistol' : 'pistol', { volume: SHOT, echo: 0.6, out: mic.pistol })
       // The case leaves to the right and rings on the tiles a moment later.
       camera.getWorldDirection(w)
       const { x, y, z } = state.player.position

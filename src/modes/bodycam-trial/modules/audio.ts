@@ -155,6 +155,7 @@ export function registerBodycamModule(api: AudioHost): void {
   /** Soonest needed first: a shot can come with the first click. */
   function prepare() {
     define('report', 3, seed => pistolReport(SR, seed))
+    define('lockedReport', 3, seed => pistolReport(SR, seed, true))
     // Impulse responses at the rate the context is asked for (see wake).
     for (const [name, shape, seed] of [['hall', CORRIDOR, 23], ['far', FAR_WING, 41]] as const) {
       total++
@@ -616,10 +617,11 @@ export function registerBodycamModule(api: AudioHost): void {
         },
       }
     },
-    onShot({ player }) {
+    onShot({ player, weapon }) {
       if (!ctx || !buses) return
+      const report = weapon.ammo === 0 ? 'lockedReport' : 'report'
       if (full) {
-        play('report', { volume: LEVEL.shot, echo: LEVEL.shotEcho, far: LEVEL.farShot, out: pistol })
+        play(report, { volume: LEVEL.shot, echo: LEVEL.shotEcho, far: LEVEL.farShot, out: pistol })
         camera.getWorldDirection(w)
         const { x, y, z } = player.position
         playAt(v.set(x - w.z * 0.9, y + 0.02, z + w.x * 0.9), 'shell', { volume: 0.5, echo: 0.6, delay: 0.36 + 0.15 * Math.random() })
@@ -635,7 +637,7 @@ export function registerBodycamModule(api: AudioHost): void {
         // Foley plays the report and its corridor echo. This adds the rest
         // of the building answering, a beat later and much darker.
         const far = buses.effects.far
-        play('report', { volume: LEVEL.farShot * 1.4, echo: 0, out: { dry: far, wet: far, far } })
+        play(report, { volume: LEVEL.farShot * 1.4, echo: 0, out: { dry: far, wet: far, far } })
       }
     },
     onReload({ weapon }) {
