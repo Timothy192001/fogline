@@ -242,19 +242,36 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
 export type Vec = readonly [number, number, number]
 export interface Capsule { a: Vec; b: Vec; radius: number; part: Part }
 
-/** Distance along a unit ray to a body part, or null for a miss. Uses the
- * closest approach, a few millimetres out at the ends. */
+const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+const subtract = (a: Vec, b: Vec, scale = 1): Vec =>
+  [a[0] - b[0] * scale, a[1] - b[1] * scale, a[2] - b[2] * scale]
+
+// First t >= 0 with |offset + t * velocity| <= radius. Projecting the
+// shot across a sloping bone shortens its velocity, so keep its scale.
+function entry(offset: Vec, velocity: Vec, radius: number): number | null {
+  const outside = dot(offset, offset) - radius * radius
+  if (outside <= 0) return 0
+  const approach = -dot(offset, velocity)
+  if (approach <= 0) return null
+  const discriminant = approach * approach - dot(velocity, velocity) * outside
+  return discriminant < 0 ? null : outside / (approach + Math.sqrt(discriminant))
+}
+
+/** Distance along a unit ray to the first surface of a body part, or null for a miss. */
 export function rayCapsule(from: Vec, way: Vec, c: Capsule): number | null {
-  const u = [c.b[0] - c.a[0], c.b[1] - c.a[1], c.b[2] - c.a[2]]
-  const w = [c.a[0] - from[0], c.a[1] - from[1], c.a[2] - from[2]]
-  const dot = (p: ArrayLike<number>, q: ArrayLike<number>) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2]
-  const uu = dot(u, u), ud = dot(u, way), uw = dot(u, w), dw = dot(way, w)
-  const det = uu - ud * ud
-  const s = det > 1e-9 ? clamp((ud * dw - uw) / det, 0, 1) : 0
-  const t = dw + s * ud
-  if (t <= 0) return null
-  const gap = Math.hypot(w[0] + s * u[0] - t * way[0], w[1] + s * u[1] - t * way[1], w[2] + s * u[2] - t * way[2])
-  return gap <= c.radius ? Math.max(0, t - Math.sqrt(c.radius ** 2 - gap ** 2)) : null
+  const axis = subtract(c.b, c.a), start = subtract(from, c.a)
+  const lengthSq = dot(axis, axis)
+  if (lengthSq === 0) return entry(start, way, c.radius)
+
+  // Project onto the plane perpendicular to the bone to test its infinite
+  // cylinder. An entry beyond either end can only reach the part via that cap.
+  const along = dot(start, axis) / lengthSq, speed = dot(way, axis) / lengthSq
+  const t = entry(subtract(start, axis, along), subtract(way, axis, speed), c.radius)
+  if (t === null) return null
+  const fraction = along + t * speed
+  if (fraction < 0) return entry(start, way, c.radius)
+  if (fraction > 1) return entry(subtract(from, c.b), way, c.radius)
+  return t
 }
 
 /** Nearest part first, so a raised arm can take a bullet meant for the head. */
