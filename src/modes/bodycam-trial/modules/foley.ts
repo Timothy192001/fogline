@@ -11,6 +11,8 @@ import {
 } from '../foley.ts'
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
+import { zombieCapsules } from '../zombieCapsules.ts'
+import { rayCapsule } from '../zombieBrain.ts'
 import { BRASS } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -21,6 +23,7 @@ interface FoleyState {
 }
 
 interface FoleyHost {
+  field?: unknown
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   settings: MixVolumes & { quality: string }
@@ -47,15 +50,6 @@ const THROAT: Record<ThroatCue, [sound: string, volume: number, rate: number]> =
   pain: ['zpain', 0.9, 0.95], die: ['zdie', 0.9, 0.92], drag: ['drag', 0.5, 1.05], step: ['boot', 0.4, 0.82],
   run: ['boot', 0.75, 0.95], fall: ['bodyfall', 1, 0.95],
 }
-
-/** Bones at the ends of each part a bullet can strike, as the zombies' own. */
-const BODY: [from: string, to: string, radius: number, part: 'head' | 'body'][] = [
-  ['neck_01', 'Head', 0.13, 'head'], ['pelvis', 'spine_03', 0.165, 'body'],
-  ...['l', 'r'].flatMap((s): [string, string, number, 'body'][] => [
-    [`upperarm_${s}`, `lowerarm_${s}`, 0.06, 'body'], [`lowerarm_${s}`, `hand_${s}`, 0.055, 'body'],
-    [`thigh_${s}`, `calf_${s}`, 0.095, 'body'], [`calf_${s}`, `foot_${s}`, 0.07, 'body'],
-  ]),
-]
 
 const MAX_SOUNDS = 28
 const SHOT = 3.2
@@ -227,15 +221,12 @@ export function registerBodycamModule(api: FoleyHost): void {
     const from = camera.getWorldPosition(v).toArray() as unknown as Vec
     const way = camera.getWorldDirection(v).toArray() as unknown as Vec
     let best: { mouth: Mouth; part: 'head' | 'body'; distance: number } | undefined
-    for (const m of mouths.values()) {
+    for (const [entry, m] of mouths) {
       if (!m.mind.alive) continue // still true for one this shot has just killed
-      for (const [a, b, radius, part] of BODY) {
-        const start = m.bones.get(a), end = m.bones.get(b)
-        if (!start || !end) continue
-        start.getWorldPosition(v)
-        end.getWorldPosition(w)
-        if (part === 'head') w.addScaledVector(up.subVectors(w, v).normalize(), 0.09)
-        const distance = rayNear(from, way, v.toArray(), w.toArray(), radius)
+      entry.root.updateWorldMatrix(true, true)
+      for (const c of zombieCapsules(m.bones, !!api.field)) {
+        const part = c.part === 'head' ? 'head' : 'body'
+        const distance = api.field ? rayNear(from, way, c.a, c.b, c.radius) : rayCapsule(from, way, c)
         if (distance !== null && (!best || distance < best.distance)) best = { mouth: m, part, distance }
       }
     }

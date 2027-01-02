@@ -1,3 +1,4 @@
+import { zombieCapsules } from '../zombieCapsules.ts'
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
@@ -13,6 +14,7 @@ import {
 } from '../zombieBrain.ts'
 import { ENTRY, type Daybreak } from '../daybreak.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
+export { BODY } from '../zombieCapsules.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
@@ -44,16 +46,6 @@ const ENTRANCE = [0, 6, 14]
 const BOUNCE = 0.42
 
 const GRIME = new THREE.Color(0.5, 0.48, 0.44)
-
-/** Bones at the ends of each capsule. The head's runs on past its bone. */
-export const BODY: [from: string, to: string, radius: number, part: Part][] = [
-  ['neck_01', 'Head', 0.13, 'head'],
-  ['pelvis', 'spine_03', 0.165, 'torso'],
-  ...(['l', 'r'] as const).flatMap((s): [string, string, number, Part][] => [
-    ['upperarm', 'lowerarm', 0.06, 'limb'], ['lowerarm', 'hand', 0.055, 'limb'],
-    ['thigh', 'calf', 0.095, 'limb'], ['calf', 'foot', 0.07, 'limb'],
-  ].map(([a, b, r, p]) => [`${a}_${s}`, `${b}_${s}`, r, p] as [string, string, number, Part])),
-]
 
 const SOLIDS = hallSolids()
 
@@ -134,12 +126,7 @@ class Actor {
   capsules(): Capsule[] {
     const { root, bones } = this.character
     root.updateWorldMatrix(true, true)
-    return BODY.map(([from, to, radius, part]) => {
-      bones.get(from)!.getWorldPosition(v)
-      bones.get(to)!.getWorldPosition(w)
-      if (part === 'head') w.addScaledVector(axis.subVectors(w, v).normalize(), 0.09)
-      return { a: v.toArray(), b: w.toArray(), radius, part }
-    })
+    return zombieCapsules(bones, !!this.field)
   }
 
   hit(part: Part, at: THREE.Vector3, way: THREE.Vector3) {

@@ -4,12 +4,12 @@ import { meterBeam } from '../asylumMaterials.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
 import { SHAPES, bleed, goreAmount, makeRing, makeSoup, mould, spatterBudget, stainSheet, type Landing, type Soup } from '../spatter.ts'
 import { firstHit, type Capsule } from '../zombieBrain.ts'
-import { BODY } from './zombies.ts'
+import { zombieCapsules } from '../zombieCapsules.ts'
 
 /** Each stain searches the whole set for the triangles under it. */
 const PER_FRAME = 3
 
-const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3()
+const v = new THREE.Vector3()
 
 /** The hall as loose triangles, or nothing until it has loaded. */
 function readHall(root: THREE.Object3D): Soup {
@@ -85,7 +85,7 @@ function build(quality: string) {
   return { mesh, geometry, material, texture, now, ring: makeRing(vertices) }
 }
 
-export function registerBodycamModule({ scene, camera, settings, state, register }: BodycamAPI): void {
+export function registerBodycamModule({ field, scene, camera, settings, state, register }: BodycamAPI): void {
   const random = generator(3307)
   const { share } = spatterBudget(settings.quality)
   const skeletons = new WeakMap<THREE.Object3D, Map<string, THREE.Object3D>>()
@@ -101,14 +101,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
       skeletons.set(root, bones)
     }
     root.updateWorldMatrix(true, true)
-    return BODY.flatMap(([from, to, radius, part]) => {
-      const a = bones.get(from), b = bones.get(to)
-      if (!a || !b) return []
-      a.getWorldPosition(v)
-      b.getWorldPosition(w)
-      if (part === 'head') w.addScaledVector(axis.subVectors(w, v).normalize(), 0.09)
-      return [{ a: v.toArray(), b: w.toArray(), radius, part }]
-    })
+    return zombieCapsules(bones, !!field)
   }
 
   function land(landing: Landing) {

@@ -5,8 +5,8 @@ import {
   Wounds, trace, wound, woundBody, woundHead, woundNormal, woundVertex, woundVertexHead,
   type Hide, type Ray, type Track, type Vec,
 } from '../wounds.ts'
-import { firstHit, type Capsule } from '../zombieBrain.ts'
-import { BODY } from './zombies.ts'
+import { firstHit } from '../zombieBrain.ts'
+import { zombieCapsules } from '../zombieCapsules.ts'
 
 type Entry = BodycamState['zombies'][number]
 interface Patient {
@@ -17,20 +17,7 @@ interface Patient {
   alive: boolean
 }
 
-const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3(), skin = new THREE.Matrix4()
-
-/** The zombies' own hitboxes. They decide who is hit, and the mesh only where
- * it shows, so every round that does damage leaves a mark and no other does. */
-function capsules({ bones }: Patient): Capsule[] {
-  return BODY.flatMap(([from, to, radius, part]) => {
-    const a = bones.get(from), b = bones.get(to)
-    if (!a || !b) return []
-    a.getWorldPosition(v)
-    b.getWorldPosition(w)
-    if (part === 'head') w.addScaledVector(axis.subVectors(w, v).normalize(), 0.09)
-    return [{ a: v.toArray(), b: w.toArray(), radius, part }]
-  })
-}
+const v = new THREE.Vector3(), w = new THREE.Vector3(), skin = new THREE.Matrix4()
 
 /** The bind pose as plain arrays. The model file packs its own. */
 function flay(mesh: THREE.SkinnedMesh): Hide {
@@ -87,7 +74,7 @@ function open(material: THREE.Material, uniforms: Record<string, THREE.IUniform>
   material.needsUpdate = true
 }
 
-export function registerBodycamModule({ camera, settings, state, register }: BodycamAPI): void {
+export function registerBodycamModule({ field, camera, settings, state, register }: BodycamAPI): void {
   const gore = settings.gore === 'off' ? 0 : settings.gore === 'reduced' ? 0.4 : 1
   if (!gore) return
   const random = generator(9049)
@@ -129,7 +116,7 @@ export function registerBodycamModule({ camera, settings, state, register }: Bod
         const patient = ward.get(entry)
         if (!patient || !entry.alive) continue
         entry.root.updateWorldMatrix(true, true)
-        const hit = firstHit(start, line, capsules(patient))
+        const hit = firstHit(start, line, zombieCapsules(patient.bones, !!field))
         if (!hit || hit.distance >= nearest) continue
         nearest = hit.distance
         struck = patient
