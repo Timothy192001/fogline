@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { REST_AIM, closeBeamAim, viewedDepth } from './closeBeam.ts'
+import { REST_AIM, closeBeamAim, makeBeamFocus, viewedDepth } from './closeBeam.ts'
 
 const mount = { x: 0.145, y: -0.21, z: -0.24 }
 
@@ -47,7 +47,7 @@ almost(last, 1)
 assert.ok(residual(1.0001) < 1e-7)
 assert.ok(1 - residual(1.9999) < 1e-7)
 
-// A lost hit must instantly relinquish the target to the existing light.
+// A lost hit immediately drops the target. Only the vest response remains.
 // Reject surfaces behind the emitter or inside its shadow near plane.
 for (const depth of [undefined, NaN, Infinity, -1, 0, 0.2, 0.35, 2, 2.01, 5]) {
   assert.equal(closeBeamAim(mount, depth), undefined)
@@ -65,3 +65,49 @@ assert.equal(viewedDepth({ ...eye, x: 2.875, z: -4.02 }, forward, latch), 0.875)
 assert.equal(viewedDepth(eye, { x: -0.8, y: 0, z: 0.6 }, latch), undefined)
 assert.equal(viewedDepth(eye, { x: 1, y: 0, z: 0 }, latch), undefined)
 assert.equal(viewedDepth(eye, forward, undefined), undefined)
+
+// Sweep across the edge of a door. No jump to the next depth sample,
+// no overshoot, and a steady latch returns to the exact geometric aim.
+const jamb = closeBeamAim(mount, 0.8)!
+const slope = (p: typeof mount) => (p.y - REST_AIM.y) / (jamb.y - REST_AIM.y)
+for (const hz of [15, 30, 60, 120, 240]) {
+  const focus = makeBeamFocus()
+  assert.equal(focus(undefined, 0), undefined)
+  let fraction = 0
+  for (let i = 1; i <= hz; i++) {
+    const next = focus(jamb, i / hz)!
+    const value = slope(next)
+    assert.ok(value >= fraction - 1e-12 && value <= 1 + 1e-12)
+    assert.ok(value - fraction < 17 / hz)
+    if (i * 5 === hz) assert.ok(value > 0.99)
+    almost((next.x - REST_AIM.x) / (jamb.x - REST_AIM.x), value)
+    fraction = value
+  }
+  almost(fraction, 1)
+  for (let i = 1; i <= hz; i++) {
+    const next = focus(undefined, 1 + i / hz)
+    const value = next ? slope(next) : 0
+    assert.ok(value <= fraction && value >= 0)
+    assert.ok(fraction - value < 17 / hz)
+    fraction = value
+  }
+  assert.equal(focus(undefined, 2), undefined)
+}
+
+// Same physical time for a rapid near/far/near sequence, including the
+// velocity left over from the previous sample. No second step on a redraw.
+function cross(hz: number) {
+  const focus = makeBeamFocus()
+  assert.deepEqual(focus(jamb, 0), jamb)
+  let value = 0
+  for (let i = 1; i <= hz / 10; i++) {
+    const time = i / hz
+    value = slope(focus(time <= 0.05 ? undefined : jamb, time)!)
+    almost(slope(focus(undefined, time)!), value)
+  }
+  assert.ok(value > 0.6 && value < 0.9)
+  assert.equal(focus(undefined, 1), undefined)
+  assert.deepEqual(focus(jamb, 0), jamb)
+  return value
+}
+for (const hz of [20, 60, 120]) almost(cross(hz), cross(240))

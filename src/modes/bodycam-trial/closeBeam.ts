@@ -36,3 +36,44 @@ export function closeBeamAim(mount: Vector, distance: number | undefined) {
     z: -1,
   }
 }
+
+/** The 20 Hz probe can cross from a near jamb to open air in one sample.
+ * Ease only the change in aim relative to the vest. Never hold a world
+ * target while the camera turns, or delay the light's own turning motion. */
+export function makeBeamFocus() {
+  const frequency = 44 // critically damped, 95% of a step in about 0.11 s
+  const aim: Vector = { ...REST_AIM }
+  let vx = 0, vy = 0
+  let previous = -Infinity
+
+  return (target: Vector | undefined, time: number) => {
+    const goal = target ?? REST_AIM
+    const dt = time - previous
+    previous = time
+    if (dt < 0 || dt > 0.15) {
+      // First draw, clock reset or a light that has been off for a while.
+      aim.x = goal.x
+      aim.y = goal.y
+      vx = vy = 0
+    } else if (dt > 0) {
+      // Exact spring step with a constant target between probe samples.
+      const x = aim.x - goal.x, y = aim.y - goal.y
+      const bx = vx + frequency * x, by = vy + frequency * y
+      const decay = Math.exp(-frequency * dt)
+      aim.x = goal.x + (x + bx * dt) * decay
+      aim.y = goal.y + (y + by * dt) * decay
+      vx = (vx - frequency * bx * dt) * decay
+      vy = (vy - frequency * by * dt) * decay
+    }
+    // Give the unmodified beam back to lighting once the correction is
+    // imperceptible. A zero crossing at speed is not a settled spring.
+    if (!target && Math.abs(aim.x - goal.x) + Math.abs(aim.y - goal.y) < 1e-4 &&
+        Math.abs(vx) + Math.abs(vy) < 0.005) {
+      aim.x = goal.x
+      aim.y = goal.y
+      vx = vy = 0
+      return
+    }
+    return aim
+  }
+}
