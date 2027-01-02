@@ -8,6 +8,7 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import { makeBootEcho } from '../bootReflections.ts'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
@@ -30,6 +31,7 @@ interface AudioState {
 }
 
 interface AudioHost {
+  scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   settings: MixVolumes & { quality: string }
   ui?: HTMLElement
@@ -99,6 +101,7 @@ export function registerBodycamModule(api: AudioHost): void {
   const { camera, state, settings } = api
   const mode: 'full' | 'layer' = foleyRuns(typeof location === 'undefined' ? '' : location.search) ? 'layer' : 'full'
   const full = mode === 'full'
+  const reflectStep = makeBootEcho(api)
   const off = new AbortController()
   const pcm = new Map<string, Float32Array[]>()
   const rates = new Map<string, number>()
@@ -384,7 +387,7 @@ export function registerBodycamModule(api: AudioHost): void {
     } else panner.setPosition(at.x, at.y, at.z)
   }
 
-  interface PlayOptions { volume?: number; rate?: number; echo?: number; far?: number; delay?: number; out?: Out; group?: Group }
+  interface PlayOptions { foot?: number; volume?: number; rate?: number; echo?: number; far?: number; delay?: number; out?: Out; group?: Group }
 
   /** `echo` goes down this corridor, `far` rolls on through the rest of the building. */
   function play(name: string, o: PlayOptions = {}): Playing | undefined {
@@ -406,6 +409,11 @@ export function registerBodycamModule(api: AudioHost): void {
       gain.connect(send).connect(to)
       sends.push(send)
     }
+    const start = ctx.currentTime + delay
+    if (o.foot !== undefined) {
+      const gate = reflectStep(gain, buses.effects.dry, o.foot, start)
+      if (gate) sends.push(gate)
+    }
     voices++
     source.onended = () => {
       voices--
@@ -413,7 +421,7 @@ export function registerBodycamModule(api: AudioHost): void {
       for (const send of sends) send.disconnect()
       out.release?.()
     }
-    source.start(ctx.currentTime + delay)
+    source.start(start)
     return {
       stop() {
         if (!ctx) return
@@ -651,7 +659,7 @@ export function registerBodycamModule(api: AudioHost): void {
       for (const foot of footfalls(stride, player.stride)) {
         const step = footstepPlayback(player.speed, foot, Math.random)
         if (full) {
-          play('boot', { volume: LEVEL.boot * step.gain, rate: step.rate, echo: 0.35, far: 0.04 })
+          play('boot', { foot, volume: LEVEL.boot * step.gain, rate: step.rate, echo: 0.35, far: 0.04 })
           play('cloth', { volume: LEVEL.cloth * step.cloth, echo: 0.03, delay: 0.03 })
         }
         if (step.jingle) play('jingle', { volume: LEVEL.jingle * step.jingle, echo: 0.05, delay: 0.015 + 0.02 * Math.random() })
