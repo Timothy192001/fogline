@@ -306,6 +306,11 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const [name, count] of Object.entries(RECORDINGS)) {
         load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })
       }
+      // A dead zombie's boot dropping back on the tiles as its leg jerks.
+      window.addEventListener('bodycam:throe', event => {
+        const { at, size } = (event as CustomEvent<{ at: THREE.Vector3; size: number }>).detail
+        playAt(at, 'boot', { volume: 0.55 * size, rate: 0.86, echo: 0.8 })
+      }, { signal })
       // A forearm across the vest that the microphone is clipped to.
       window.addEventListener('bodycam:struck', () => {
         play('bodyfall', { volume: 0.75, rate: 1.4, echo: 0.1 })
