@@ -9,6 +9,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { markFinger, markPalm } from './gloveSewing.ts'
 import { layoutSleeve, sleeveGrain, sleeveIndex, SLEEVE_VERTICES, type Vec, type Wrist } from './armSleeve.ts'
 import {
   CLOTH, clothColour, clothFragmentHead, clothNormal, clothVertexBody, clothVertexHead, type ClothName,
@@ -255,7 +256,7 @@ export function buildHand(kit: Kit, side: 1 | -1, articulated: boolean, curl = 0
     }
     palm.computeVertexNormals()
   }
-  body.add(mesh(palm, kit.glove, 0, 0, -0.046))
+  body.add(mesh(markPalm(palm), kit.glove, 0, 0, -0.046))
   // Moulded knuckle guard and the padded back panel.
   body.add(mesh(rbox(0.074, 0.011, 0.024, 0.005), kit.armour, 0, 0.0165, -0.078))
   body.add(mesh(rbox(0.06, 0.007, 0.038, 0.003), kit.armour, -side * 0.002, 0.0155, -0.038, 0.06, 0, 0))
@@ -278,7 +279,7 @@ export function buildHand(kit: Kit, side: 1 | -1, articulated: boolean, curl = 0
       if (j === 0) joint.position.set(side * f.x, -0.001, f.z)
       else joint.position.z = -f.len[j - 1]
       const r = f.r * (1 - j * 0.07)
-      joint.add(new THREE.Mesh(bone(r, len, j === 2 ? 0.92 : 0.97), kit.glove))
+      joint.add(new THREE.Mesh(markFinger(bone(r, len, j === 2 ? 0.92 : 0.97), len, j + 1), kit.glove))
       // Seam pads on the back of the first two segments.
       if (j < 2) joint.add(mesh(rbox(r * 1.3, r * 0.5, len * 0.55, r * 0.25), kit.armour, 0, r * 0.85, -len * 0.5))
       parent.add(joint)
@@ -298,7 +299,7 @@ export function buildHand(kit: Kit, side: 1 | -1, articulated: boolean, curl = 0
     ;[0.036, 0.03, 0.025].forEach((len, j) => {
       const joint = new THREE.Group()
       if (j) joint.position.z = -[0.036, 0.03][j - 1]
-      joint.add(new THREE.Mesh(bone(0.0122 - j * 0.0012, len, j === 2 ? 0.9 : 1), kit.glove))
+      joint.add(new THREE.Mesh(markFinger(bone(0.0122 - j * 0.0012, len, j === 2 ? 0.9 : 1), len, j + 1), kit.glove))
       if (j === 1) joint.add(mesh(rbox(0.013, 0.005, 0.016, 0.002), kit.armour, 0, 0.0105, -len * 0.5))
       parent.add(joint)
       thumb.push(joint)
