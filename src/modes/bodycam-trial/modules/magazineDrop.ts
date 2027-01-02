@@ -1,10 +1,11 @@
+import { Kicks, shoveMagazine } from '../kick.ts'
+import { BootRig, kicked, type Walkers } from '../kickRig.ts'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { DROP, fall, release, type Quat, type Spent, type Vec } from '../magazineDrop.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
-interface DropState {
-  player: { position: THREE.Vector3; velocity: THREE.Vector3 }
+interface DropState extends Walkers {
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
 }
 
@@ -49,6 +50,7 @@ export function registerBodycamModule(api: DropHost): void {
   material.color.setScalar(2.2)
   let held: THREE.Mesh | undefined
   let bodies: THREE.InstancedMesh | undefined, rounds: THREE.InstancedMesh | undefined
+  const boots = new BootRig(scene), kicks = new Kicks<Spent>()
   let due = false, loaded = false, next = 0
 
   const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion()
@@ -109,6 +111,14 @@ export function registerBodycamModule(api: DropHost): void {
       if (!held) return
       const { reloadRemaining, reloadTime } = state.weapon
       const done = reloadRemaining > 0 ? 1 - reloadRemaining / reloadTime : 1
+      // Only once it is on the tiles, not on its way down past the knees.
+      const down = spent.map(s => s.body).filter(body => body.landed !== null)
+      if (down.length) {
+        kicks.step(down, ({ at }) => ({ x: at[0], z: at[2] }), DROP.half[2], boots.update(state), dt, (body, push) => {
+          shoveMagazine(body, push)
+          kicked(body.at, 'magazine', push.speed)
+        })
+      }
       spent.forEach(({ body }, i) => {
         if (body.resting) return
         fall(body, dt)

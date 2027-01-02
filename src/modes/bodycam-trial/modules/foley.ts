@@ -1,3 +1,5 @@
+import { KICK } from '../kick.ts'
+import type { Kicked } from '../kickRig.ts'
 import * as THREE from 'three'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
@@ -187,6 +189,14 @@ export function registerBodycamModule(api: FoleyHost): void {
     playAt(at, 'boot', { volume: 0.32 + 0.43 * pace, rate: 1.1, echo: 0.55 })
   }
 
+  /** Brass or a magazine sent across the tiles by somebody's boot. */
+  function skitter(event: Event) {
+    const { at, item, speed } = (event as CustomEvent<Kicked>).detail
+    const force = Math.min(1, speed / KICK.most)
+    if (item === 'case') playAt(at, 'shell', { volume: 0.18 + 0.3 * force, rate: 1.2, echo: 0.7 })
+    else playAt(at, 'clip', { volume: 0.3 + 0.4 * force, rate: 0.95, echo: 0.8 })
+  }
+
   /** Cold air moving through the wing, under everything else. */
   function draught() {
     const [start, end] = LOOPS.wind_1
@@ -301,6 +311,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
+      window.addEventListener('bodycam:kicked', skitter, { signal })
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
       for (const [name, count] of Object.entries(RECORDINGS)) {
