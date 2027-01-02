@@ -579,6 +579,7 @@ export class WeaponAnimator {
   private random: () => number
   private time = 0
   private sinceShot = -1
+  private slideLead: number | null = 0
   private shots = -1
   private extendTimer = 0
   private w = { extend: 0, lowered: 0, move: 0 }
@@ -596,6 +597,7 @@ export class WeaponAnimator {
   /** Register a shot now (also detected automatically from weapon.shots). */
   shot(): void {
     this.sinceShot = 0
+    this.slideLead = null
     this.extendTimer = WEAPON.extendHold
     this.recoil.fire(this.random, 1 - (1 - RECOIL.extendedFlip) * this.w.extend)
     this.frame.shotId++
@@ -610,7 +612,12 @@ export class WeaponAnimator {
     const wpn = input.weapon
     if (this.shots < 0) this.shots = wpn.shots
     while (this.shots < wpn.shots) { this.shots++; this.shot() }
-    if (this.sinceShot >= 0) this.sinceShot += dt
+    // Start the flash on the same draw as the hall's MuzzlePulse. The
+    // preceding frame may have lasted longer than the entire flash.
+    // Show some slide travel immediately, at most to the rear stop, then
+    // keep that offset so a faster next frame cannot rewind the slide.
+    if (this.slideLead === null) this.slideLead = Math.min(dt, WEAPON.slideBack)
+    else if (this.sinceShot >= 0) this.sinceShot += dt
     this.extendTimer = Math.max(0, this.extendTimer - dt)
 
     // Reload: progress comes from the host's timer so the hands finish exactly when the ammo refills.
@@ -671,7 +678,7 @@ export class WeaponAnimator {
     // Per-shot pieces.
     const locked = wpn.ammo === 0 && !f.reloading
     const st = this.sinceShot
-    f.slide = rf && f.reloading ? rf.slide : slideCycle(st, locked)
+    f.slide = rf && f.reloading ? rf.slide : slideCycle(st + this.slideLead, locked)
     f.trigger = triggerPull(st)
     f.flash = flashCurve(st)
     f.glow = glowCurve(st)
