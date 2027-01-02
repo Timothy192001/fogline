@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
+import { cryGape, crying } from '../cryJaw.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
@@ -65,7 +66,7 @@ const TWIST = 0.7
 
 type Group = 'effects' | 'ambience'
 interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
-interface Playing { stop(): void }
+interface Playing { stop(): void; /** How far a mouth making this sound is open right now. */ gape(): number | undefined }
 interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
@@ -159,8 +160,16 @@ export function registerBodycamModule(api: FoleyHost): void {
       attack?.disconnect()
     }
     source.start(start)
+    let cut = false
     return {
+      gape() {
+        if (cut) return
+        // Go by what is coming out of the speaker, not what is queued for it.
+        const heard = ctx!.currentTime - (ctx!.outputLatency || 0) - start
+        return cryGape(name, source.buffer!, heard * source.playbackRate.value)
+      },
       stop() {
+        cut = true
         const t = ctx!.currentTime
         gain.gain.setTargetAtTime(0, t, 0.018)
         source.stop(t + 0.12)
@@ -378,6 +387,8 @@ export function registerBodycamModule(api: FoleyHost): void {
           const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out: m.out })
           if (vocal) m.cry = sound
         }
+        if (awake) crying.set(root, m.cry?.gape() ?? null)
+        else crying.delete(root)
         if (m.mind.fallAge !== undefined) {
           const hip = m.bones.get('pelvis')?.getWorldPosition(v)
           const chest = m.bones.get('spine_03')?.getWorldPosition(w)
@@ -409,6 +420,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       awake = false
       mouths.clear()
       bank.clear()
+      for (const { root } of state.zombies) crying.delete(root)
       void ctx?.close().catch(() => {})
       ctx = undefined
     },

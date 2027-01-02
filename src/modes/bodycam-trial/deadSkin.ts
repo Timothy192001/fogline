@@ -56,16 +56,19 @@ export function jawWeight(x: number, y: number, z: number, u: number, v: number,
 export interface Gape { open: number; phase: number }
 export const makeGape = (phase = 0): Gape => ({ open: 0.3, phase })
 
-/** Hangs slack, stretches wide for a charge, and snaps at anyone in reach. */
-export function advanceGape(o: Gape, now: { alive: boolean; speed: number; distance: number }, dt: number): number {
+/** Hangs slack, stretches wide for a charge, and snaps at anyone in reach.
+ * `cry` is how open the mouth making its cry is, null between cries. Left out,
+ * nothing can be heard, and a charge holds the scream it would have made. */
+export function advanceGape(o: Gape, now: { alive: boolean; speed: number; distance: number; cry?: number | null }, dt: number): number {
   if (dt <= 0) return o.open
   const biting = now.alive && now.distance < 1.35
   o.phase += dt * (biting ? 10 : 1.9)
   const wave = Math.sin(o.phase)
-  const want = !now.alive ? 0.62
+  const want = now.cry ?? (!now.alive ? 0.62
     : biting ? 0.6 + 0.4 * wave
-      : Math.max(0.36 + 0.1 * wave, 0.95 * smooth(now.speed, 1.3, 2.6))
-  o.open += (want - o.open) * (1 - Math.exp(-(now.alive ? 13 : 5) * dt))
+      : Math.max(0.36 + 0.1 * wave, (now.cry === null ? 0.5 + 0.08 * wave : 0.95) * smooth(now.speed, 1.3, 2.6)))
+  const quick = now.cry != null ? 30 : now.alive ? 13 : 5
+  o.open += (want - o.open) * (1 - Math.exp(-quick * dt))
   return o.open
 }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { decayNoise } from '../asylum.ts'
 import { meterBeam } from '../asylumMaterials.ts'
+import { crying } from '../cryJaw.ts'
 import {
   advanceGape, clothBody, clothHead, jawVertexHead, jawWeight, lipHeight, makeGape, skinBody, skinHead, type Gape,
 } from '../deadSkin.ts'
@@ -138,6 +139,7 @@ export function registerBodycamModule({ register }: BodycamAPI): void {
         corpse.z = z
         corpse.open.value = advanceGape(corpse.gape, {
           alive: entry.alive, speed: corpse.speed, distance: Math.hypot(x - player.position.x, z - player.position.z),
+          cry: crying.get(entry.root),
         }, dt)
       }
     },
