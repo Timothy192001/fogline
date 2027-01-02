@@ -1,4 +1,5 @@
 import { codeTable, resolveKeys, type KeyAction } from '../../engine/keymap.ts'
+import { driveLegs } from './legs.ts'
 import type { BodycamContext } from './registry.ts'
 
 const stickRadius = 56 // CSS pixels to a full walk
@@ -176,9 +177,8 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
       }
       const speed = limit / Math.max(1, Math.hypot(x, z))
       const c = Math.cos(player.yaw), s = Math.sin(player.yaw)
-      const v = player.velocity, k = 1 - Math.exp(-13 * dt)
-      v.x += ((x * c + z * s) * speed - v.x) * k
-      v.z += ((z * c - x * s) * speed - v.z) * k
+      const v = player.velocity
+      driveLegs(v, (x * c + z * s) * speed, (z * c - x * s) * speed, dt)
       player.position.addScaledVector(v, dt)
     },
     dispose() {
