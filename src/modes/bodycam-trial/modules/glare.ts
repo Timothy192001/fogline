@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { dazzle, framing, lensDirt, settle } from '../glare.ts'
+import { dazzle, lensDirt, TorchGlare } from '../glare.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface GlareState { lights: THREE.Light[] }
@@ -66,7 +66,7 @@ class Sightline {
   /** Drop the answer about a light that is no longer the one in question. */
   forget() {
     this.seen = this.asked = false
-    this.gl.deleteQuery(this.query)
+    if (this.query) this.gl.deleteQuery(this.query)
     this.query = null
   }
 
@@ -88,7 +88,7 @@ function makeVeil() {
   dirt.needsUpdate = true
   const uniforms = {
     dirt: { value: dirt }, at: { value: new THREE.Vector2() }, aspect: { value: 0 },
-    level: { value: 0 }, tint: { value: new THREE.Color() },
+    level: { value: 0 }, direct: { value: 0 }, tint: { value: new THREE.Color() },
   }
   const material = new THREE.ShaderMaterial({
     name: 'LensGlare', uniforms,
@@ -104,7 +104,7 @@ function makeVeil() {
       varying vec2 ndc;
       uniform sampler2D dirt;
       uniform vec2 at;
-      uniform float aspect, level;
+      uniform float aspect, level, direct;
       uniform vec3 tint;
 
       // A reflection between two elements: a dim disc, brighter at its rim.
@@ -120,7 +120,7 @@ function makeVeil() {
         float r2 = dot(d, d), r = sqrt(r2);
 
         // The clipped heart of the beam, its halo, and a veil over everything.
-        float core = 3.0 * exp(-r / (0.018 + 0.026 * level));
+        float core = 3.0 * exp(-r / (0.018 + 0.026 * direct));
         float halo = 0.014 / (r2 + 0.03);
         float veil = 0.009 / (r + 0.35);
 
@@ -143,12 +143,12 @@ function makeVeil() {
         float dust = texture2D(dirt, g + 0.17).a;
         float grime = (0.06 * smear + 0.075 * dust) / (r2 * 1.3 + 0.22);
 
-        vec3 c = tint * (core + halo + veil + rays + streak + grime);
+        vec3 c = tint * (core + halo + rays + streak + grime);
         // Coated glass sends green and amber images through the optical centre.
         c += vec3(0.20, 0.46, 0.27) * 0.032 * ghost(p, -0.42 * source, 0.13);
         c += vec3(0.50, 0.33, 0.16) * 0.018 * ghost(p, -0.95 * source, 0.27);
         c += vec3(0.24, 0.34, 0.50) * 0.036 * ghost(p, 0.38 * source, 0.055);
-        gl_FragColor = vec4(c * level, 1.0);
+        gl_FragColor = vec4(c * direct + tint * (veil * level), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -176,7 +176,8 @@ export function registerBodycamModule(api: GlareHost): void {
   let veil: ReturnType<typeof makeVeil> | undefined
   let sight: Sightline | undefined
   let source: THREE.SpotLight | undefined
-  let level = 0, elapsed = 0
+  const glare = new TorchGlare()
+  let elapsed = 0
 
   /** How strongly a torch shines into the lens, ignoring what is in the way. */
   function strength(light: THREE.SpotLight) {
@@ -214,11 +215,11 @@ export function registerBodycamModule(api: GlareHost): void {
       sight.read()
       camera.getWorldPosition(lens)
       const { light, strength: s } = brightest(lights)
-      if (light && light !== source) {
+      if (light !== source) {
         source = light
         sight.forget()
       }
-      let shown = 0, framed = false
+      let visible = false, framed = false
       if (light) {
         light.getWorldPosition(at)
         // Clear of the torch's own glass, on the side that faces the lens.
@@ -226,19 +227,19 @@ export function registerBodycamModule(api: GlareHost): void {
         const ahead = aim.dot(camera.getWorldDirection(axis)) < 0
         at.project(camera)
         framed = ahead && Math.max(Math.abs(at.x), Math.abs(at.y)) < 1
-        if (ahead) {
-          veil.uniforms.at.value.set(at.x, at.y)
-          veil.uniforms.tint.value.copy(light.color)
-          // Past the edge of the frame there is nothing to test against. The
-          // last answer stands while the light slides out of reach.
-          if (sight.seen) shown = s * framing(at.x, at.y)
-        }
-      } else sight.seen = false
-      level = settle(level, shown, dt, reducedMotion)
-      if (level < 0.002) level = 0
-      veil.uniforms.level.value = level * (reducedMotion ? 0.5 : 1)
+        // Outside the frame the last answer stands until the torch
+        // passes behind us. Never track a source through an occluder.
+        visible = ahead && sight.seen
+        if (visible) veil.uniforms.tint.value.copy(light.color)
+        if (!ahead) sight.forget()
+      }
+      glare.update(at.x, at.y, s, visible, dt, reducedMotion)
+      const gain = reducedMotion ? 0.5 : 1
+      veil.uniforms.at.value.set(glare.x, glare.y)
+      veil.uniforms.level.value = glare.level * gain
+      veil.uniforms.direct.value = glare.direct * gain
       veil.uniforms.aspect.value = camera.aspect
-      veil.mesh.visible = first || level > 0
+      veil.mesh.visible = first || glare.level > 0
       sight.probe.visible = first || framed
     },
     dispose() {
