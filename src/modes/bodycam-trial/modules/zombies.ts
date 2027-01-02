@@ -73,6 +73,8 @@ class Actor {
   /** How far it is into a grab, 0 to 1. */
   private grab = 0
   private twitch = 0
+  /** How far a gunshot has pulled it up out of its hunch, 0 to 1. */
+  private alert = 0
   private readonly stumble = new StumbleRig()
   private twitchTo = 0
   private twitchIn = 0
@@ -116,6 +118,7 @@ class Actor {
     this.countedDead = false
     this.stand()
     this.entry.alive = this.character.root.visible = true
+    this.alert = 0
   }
 
   hide() {
@@ -188,8 +191,17 @@ class Actor {
       this.twitchIn = (calm ? 1.6 : 0.22) + 1.1 * mind.random()
       this.twitchTo = (mind.random() * 2 - 1) * (calm ? 0.25 : 0.55)
     }
+    // A shot stops the jerking. The head snaps level and stays on the wearer.
+    const roused = mind.roused && mind.mode === 'freeze'
+    if (roused) this.twitchTo = this.twitchIn = 0
+    this.alert += ((roused ? 1 : 0) - this.alert) * (1 - Math.exp(-(roused ? 20 : 7) * dt))
     this.twitch += (this.twitchTo - this.twitch) * (1 - Math.exp(-30 * dt))
     axis.set(Math.sin(mind.heading), 0, Math.cos(mind.heading))
+    if (this.alert > 0.01) {
+      v.set(axis.z, 0, -axis.x)
+      body.twist('spine_01', v, -0.2 * this.alert)
+      body.twist('neck_01', v, -0.16 * this.alert)
+    }
     // Each one carries itself crooked, and sways over the bad leg.
     body.twist('spine_02', axis, this.crook + (mind.mode === 'shamble' ? 0.09 * Math.sin(mind.limp) : 0))
     body.twist('neck_01', axis, this.twitch - this.crook)
