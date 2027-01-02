@@ -3,6 +3,7 @@ import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
+import { CLOSE_MIC, closeVoice } from '../closeMic.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
   BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
@@ -66,7 +67,9 @@ const TWIST = 0.7
 type Group = 'effects' | 'ambience'
 interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
+/** A voice on its way to the microphone, and how close it is. */
+interface Voice { out: Out; hear(distance: number): void; dispose(): void }
+interface Mouth { mind: Throat; out: Out; voice: Voice; cry?: Playing; bones: Map<string, THREE.Object3D> }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
 const vary = (n: number) => 1 - n + 2 * n * Math.random()
@@ -117,7 +120,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   function place(at?: THREE.Vector3, group: Group = 'effects'): Out & { panner: PannerNode } {
     const panner = new PannerNode(ctx!, {
       panningModel: settings.quality === 'low' ? 'equalpower' : 'HRTF', distanceModel: 'inverse',
-      refDistance: 1.3, rolloffFactor: 1.15,
+      refDistance: CLOSE_MIC.field, rolloffFactor: 1.15,
     })
     // The echo fills the hall, so it falls away far more slowly than the sound itself.
     const wet = new GainNode(ctx!, { gain: 0.3 })
@@ -131,6 +134,29 @@ export function registerBodycamModule(api: FoleyHost): void {
     panner.positionX.value = at.x
     panner.positionY.value = at.y
     panner.positionZ.value = at.z
+  }
+
+  /** Swells and booms as the mouth comes up to the lens.
+   * Only the voice: the feet under it are no nearer than they ever were. */
+  function speak(into: Out): Voice {
+    const boom = new BiquadFilterNode(ctx!, { type: 'lowshelf', frequency: CLOSE_MIC.boomBelow, gain: 0 })
+    const near = new GainNode(ctx!), direct = new GainNode(ctx!, { gain: 0 })
+    boom.connect(near).connect(into.dry)
+    near.connect(direct).connect(mic.capsule)
+    let heard = 1
+    return {
+      out: { dry: boom, wet: into.wet },
+      hear(distance) {
+        const voice = closeVoice(distance), t = ctx!.currentTime
+        // A sleeping clock would pile every frame's change onto one moment.
+        if (!awake || voice.gain === heard) return
+        heard = voice.gain
+        for (const [param, to] of [[near.gain, voice.gain], [boom.gain, voice.boom], [direct.gain, voice.direct]] as const) {
+          param.setTargetAtTime(to, t, 0.025)
+        }
+      },
+      dispose() { for (const node of [boom, near, direct]) node.disconnect() },
+    }
   }
 
   /** `echo` is how much goes down the hall. Sounds on the body have no place. */
@@ -215,7 +241,8 @@ export function registerBodycamModule(api: FoleyHost): void {
     if (!found) {
       const bones = new Map<string, THREE.Object3D>()
       entry.root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(o.name, o) })
-      found = { mind: makeThroat(), out: place(), bones }
+      const out = place()
+      found = { mind: makeThroat(), out, voice: speak(out), bones }
       mouths.set(entry, found)
     }
     return found
@@ -369,13 +396,15 @@ export function registerBodycamModule(api: FoleyHost): void {
         const at = root.position
         const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
         if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+        const head = m.bones.get('Head')
+        m.voice.hear(head ? head.getWorldPosition(v).distanceTo(camera.getWorldPosition(w)) : Infinity)
         for (const cue of cues) {
           const [name, volume, rate] = THROAT[cue]
           const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
           // One throat: a new cry cuts off the last, and a head shot ends it mid-cry.
           if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
           if (cue === 'fall') continue // cut the cry now, wait for the body to land
-          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out: m.out })
+          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out: vocal ? m.voice.out : m.out })
           if (vocal) m.cry = sound
         }
         if (m.mind.fallAge !== undefined) {
@@ -391,6 +420,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const [entry, m] of mouths) {
         if (zombies.includes(entry)) continue
         m.cry?.stop()
+        m.voice.dispose()
         m.out.dry.disconnect()
         m.out.wet.disconnect()
         mouths.delete(entry)
