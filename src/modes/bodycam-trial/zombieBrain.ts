@@ -257,12 +257,20 @@ export function rayCapsule(from: Vec, way: Vec, c: Capsule): number | null {
   return gap <= c.radius ? Math.max(0, t - Math.sqrt(c.radius ** 2 - gap ** 2)) : null
 }
 
-/** Nearest part first, so a raised arm can take a bullet meant for the head. */
-export function firstHit(from: Vec, way: Vec, body: readonly Capsule[]): { distance: number; part: Part } | null {
-  let best: { distance: number; part: Part } | null = null
+/** `distance` is to the skin it breaks first, and `depth` to the part that takes
+ * the round. They differ only when it goes through an arm or a leg on the way. */
+export interface Hit { distance: number; depth: number; part: Part }
+
+/** Nearest part first. A forearm does not stop a pistol round, so with the head
+ * or trunk behind it the shot counts as one to the body. It has lost too much
+ * to kill outright, so a raised arm still saves the head. */
+export function firstHit(from: Vec, way: Vec, body: readonly Capsule[]): Hit | null {
+  let best: Hit | null = null, behind = Infinity
   for (const c of body) {
     const distance = rayCapsule(from, way, c)
-    if (distance !== null && (!best || distance < best.distance)) best = { distance, part: c.part }
+    if (distance === null) continue
+    if (c.part !== 'limb') behind = Math.min(behind, distance)
+    if (!best || distance < best.distance) best = { distance, depth: distance, part: c.part }
   }
-  return best
+  return best?.part === 'limb' && behind < Infinity ? { ...best, depth: behind, part: 'torso' } : best
 }

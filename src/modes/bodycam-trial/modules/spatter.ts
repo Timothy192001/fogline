@@ -152,7 +152,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
         if (hit && (!best || hit.distance < best.distance)) best = hit
       }
       if (!best) return
-      const { part, distance } = best, through = distance + (part === 'limb' ? 0.12 : 0.28)
+      const { part, depth } = best, through = depth + (part === 'limb' ? 0.12 : 0.28)
       const exit = from.map((k, i) => k + way[i] * through) as unknown as Vec
       for (const landing of bleed(exit, way, part, random, share, state.player.position.y, gore)) {
         falling.push({ ...landing, due: state.time + landing.delay })

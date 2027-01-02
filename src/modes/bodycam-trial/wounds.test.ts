@@ -51,6 +51,14 @@ assert.equal(trace(chest, [null]), null)
   assert.equal(hit.entry.bone, 1)
   near(hit.entry.at, [0.6, 1.3, 0.05])
   near(hit.exit!.at, [0.6, 1.3, -0.05])
+
+  // Picked up again behind the arm, the same round goes through the chest.
+  const on = trace(body, [shot(0, 1.3), across], hit.exit!.distance + 0.01)!
+  assert.equal(on.entry.bone, 0)
+  near(on.entry.at, [0, 1.3, 0.12])
+  near(on.exit!.at, [0, 1.3, -0.12])
+  // With nothing left in the way it leaves no mark, not even on the nearest skin.
+  assert.equal(trace(body, [shot(0, 1.3), across], on.exit!.distance + 0.01), null)
 }
 
 // Growth is quick, never goes back, and ends exactly on time.

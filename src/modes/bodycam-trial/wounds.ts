@@ -24,8 +24,10 @@ export interface Track { entry: Mark; exit: Mark | null; miss: number }
 /** Where a round goes in and comes out. The mesh stays in its bind pose and
  * every triangle is tried against the ray as its own bone sees it, which costs
  * one pass and no skinning. The game's hitboxes are a little wider than the
- * body, so a round that clips one but not the skin marks the nearest part. */
-export function trace(hide: Hide, rays: readonly (Ray | null)[]): Track | null {
+ * body, so a round that clips one but not the skin marks the nearest part.
+ * `beyond` leaves out everything up to that distance, to pick the round up again
+ * behind an arm it has already been through. There it marks skin or nothing. */
+export function trace(hide: Hide, rays: readonly (Ray | null)[], beyond = 0): Track | null {
   const { points: p, index, bone } = hide
   let entry: Mark | null = null
   const out: Mark[] = []
@@ -40,7 +42,7 @@ export function trace(hide: Hide, rays: readonly (Ray | null)[]): Track | null {
     const facing = dx * nx + dy * ny + dz * nz
     if (Math.abs(facing) < 1e-12) continue
     const t = ((p[a] - ox) * nx + (p[a + 1] - oy) * ny + (p[a + 2] - oz) * nz) / facing
-    if (t <= 0) continue
+    if (t <= beyond) continue
     // Barycentric, from the point's offset to the first corner.
     const qx = ox + dx * t - p[a], qy = oy + dy * t - p[a + 1], qz = oz + dz * t - p[a + 2]
     const nn = nx * nx + ny * ny + nz * nz
@@ -54,7 +56,7 @@ export function trace(hide: Hide, rays: readonly (Ray | null)[]): Track | null {
     if (facing > 0) out.push(mark)
     else if (!entry || t < entry.distance) entry = mark
   }
-  if (!entry) return graze(hide, rays)
+  if (!entry) return beyond > 0 ? null : graze(hide, rays)
   // The first way out behind the hole. Anything nearer is a fold of cloth.
   let exit: Mark | null = null
   for (const o of out) {
