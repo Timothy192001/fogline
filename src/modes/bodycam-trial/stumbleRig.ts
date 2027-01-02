@@ -27,7 +27,7 @@ function bonesOf(root: THREE.Object3D) {
 }
 
 /** Dead bodies on the floor. One still falling is not in the way yet. */
-function lying(contacts: readonly Contact[], floor: number): Lying[] {
+export function lying(contacts: readonly Contact[], floor: number): Lying[] {
   const bodies: Lying[] = []
   for (const { root, alive } of contacts) {
     if (alive || !root.visible) continue
