@@ -3,6 +3,7 @@ import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
+import type { Tackle } from '../tackle.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
   BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
@@ -319,6 +320,14 @@ export function registerBodycamModule(api: FoleyHost): void {
         if (!document.hidden) return wake()
         awake = false
         void ctx?.suspend().catch(() => {})
+      }, { signal })
+      // A running body into the vest, then two boots finding the floor again.
+      window.addEventListener('bodycam:tackled', event => {
+        const { force } = (event as CustomEvent<Tackle>).detail
+        play('bodyfall', { volume: 0.5 + 0.7 * force, rate: 1.05, echo: 0.2 })
+        play('rustle', { volume: 0.4 + 0.6 * force, rate: 0.75, echo: 0.03 })
+        play('boot', { volume: 0.3 + 0.4 * force, rate: 0.96, echo: 0.35, delay: 0.13 })
+        play('boot', { volume: 0.2 + 0.35 * force, rate: 1.03, echo: 0.35, delay: 0.31 })
       }, { signal })
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
       stride = state.player.stride
