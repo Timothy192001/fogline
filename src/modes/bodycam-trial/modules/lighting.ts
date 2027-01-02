@@ -48,6 +48,7 @@ function beamTexture() {
 const scattering = /* glsl */ `
   #include <packing>
   uniform sampler2D depthMap;
+  uniform float power;
   varying vec4 lightCoord;
   float visibility() {
     vec3 p = lightCoord.xyz / lightCoord.w;
@@ -61,6 +62,7 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
   const uniforms = {
     lightMatrix: { value: beam.shadow.matrix },
     depthMap: { value: null as THREE.Texture | null },
+    power: { value: 1 },
     pattern: { value: beam.map },
     time: { value: 0 },
     width: { value: FLASHLIGHT.dustWidth },
@@ -92,7 +94,7 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
         vec2 flow = world.xy + world.z * vec2(0.61, -0.74) + time * vec2(-0.036, 0.014);
         float cloud = texture2D(pattern, flow * 0.023).a;
         float wisp = texture2D(pattern, flow * 0.067 + time * 0.002).a;
-        float amount = visibility() * (0.28 + cloud + 0.44 * wisp);
+        float amount = power * visibility() * (0.28 + cloud + 0.44 * wisp);
         gl_FragColor = vec4(vec3(0.83, 0.91, 1.0) * 0.023 * amount, sliceWeight);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -142,7 +144,7 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
       void main() {
         vec2 p = 2.0 * gl_PointCoord - 1.0;
         float b = max(0.0, 1.0 - dot(p, p));
-        gl_FragColor = vec4(vec3(0.88, 0.94, 1.0) * brightness * visibility() * b * b, 1.0);
+        gl_FragColor = vec4(vec3(0.88, 0.94, 1.0) * brightness * power * visibility() * b * b, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -153,6 +155,8 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
   // Shadow targets are allocated during the renderer's first shadow pass.
   dust.onBeforeRender = haze.onBeforeRender = () => {
     uniforms.depthMap.value = beam.shadow.map?.texture ?? null
+    // The air is only as bright as the lamp is on this draw.
+    uniforms.power.value = beam.intensity / FLASHLIGHT.intensity
   }
   return { haze, dust, uniforms }
 }
