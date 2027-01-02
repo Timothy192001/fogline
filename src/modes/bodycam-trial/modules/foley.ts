@@ -4,6 +4,8 @@ import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
+import { chairRattle, chairSqueak } from '../wheelchair.ts'
+import type { ChairNoise } from './wheelchair.ts'
 import {
   BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
@@ -179,6 +181,11 @@ export function registerBodycamModule(api: FoleyHost): void {
     }, 4000)
   }
 
+  function wheelchair(event: Event) {
+    const { at, cue, volume } = (event as CustomEvent<ChairNoise>).detail
+    playAt(at, `chair_${cue}`, { volume: volume * (cue === 'squeak' ? 0.4 : 0.9), echo: 0.7 })
+  }
+
   // A lighter heel than the wearer's. Leave the sound on the tile as the
   // partner moves on, so a passing step stays on the correct side.
   function partnerStep(event: Event) {
@@ -323,6 +330,9 @@ export function registerBodycamModule(api: FoleyHost): void {
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
       stride = state.player.stride
       yaw = state.player.yaw
+      define('chair_squeak', 4, chairSqueak)
+      define('chair_rattle', 3, chairRattle)
+      window.addEventListener('bodycam:wheelchair', wheelchair, { signal })
     },
     onShot() {
       const firedAt = ctx!.currentTime
