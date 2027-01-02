@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
+import { DustWake, FLASHLIGHT, MuzzlePulse, aimBlend, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
 
 // Structural subset of the trial registry so this module can run in isolation.
 interface LightingContext {
@@ -63,6 +63,7 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
     depthMap: { value: null as THREE.Texture | null },
     pattern: { value: beam.map },
     time: { value: 0 },
+    remaining: { value: 0 },
     width: { value: FLASHLIGHT.dustWidth },
     screenHeight: { value: 540 },
     sliceWeight: { value: 1 / budget.layers },
@@ -107,14 +108,19 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
     haze.setMatrixAt(i, matrix.makeScale(diameter, diameter, 1).setPosition(0, 0, -z))
   }
 
-  const data = new THREE.InterleavedBuffer(dustPool(budget.motes), 4)
+  const wake = new DustWake(budget.motes)
+  const data = new THREE.InterleavedBuffer(wake.pool, 4).setUsage(THREE.DynamicDrawUsage)
+  const travel = new THREE.BufferAttribute(wake.travel, 3).setUsage(THREE.DynamicDrawUsage)
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(data, 3, 0))
+  geometry.setAttribute('travel', travel)
   geometry.setAttribute('phase', new THREE.InterleavedBufferAttribute(data, 1, 3))
   const dust = new THREE.Points(geometry, new THREE.ShaderMaterial({
     ...additive,
     vertexShader: /* glsl */ `
       attribute float phase;
+      attribute vec3 travel;
+      uniform float remaining;
       uniform mat4 lightMatrix;
       uniform float time, width, screenHeight;
       varying vec4 lightCoord;
@@ -123,7 +129,7 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
         float t = time * (0.28 + phase * 0.4) + phase * 139.0;
         vec3 drift = vec3(0.036, -0.013 - 0.017 * phase, 0.009) * time
           + 0.08 * vec3(sin(t), cos(t * 0.83), sin(t * 0.72));
-        vec3 delta = mod(position + drift - cameraPosition + 0.5 * width, width) - 0.5 * width;
+        vec3 delta = mod(position - travel * remaining + drift - cameraPosition + 0.5 * width, width) - 0.5 * width;
         vec4 world = vec4(cameraPosition + delta, 1.0);
         lightCoord = lightMatrix * world;
         gl_Position = projectionMatrix * viewMatrix * world;
@@ -154,7 +160,11 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
   dust.onBeforeRender = haze.onBeforeRender = () => {
     uniforms.depthMap.value = beam.shadow.map?.texture ?? null
   }
-  return { haze, dust, uniforms }
+  function stir(muzzle: THREE.Vector3, forward: THREE.Vector3) {
+    wake.fire(uniforms.time.value, muzzle, forward)
+    data.needsUpdate = travel.needsUpdate = true
+  }
+  return { haze, dust, uniforms, wake, stir }
 }
 
 function createLighting({ scene, camera, renderer, settings, state, reducedMotion }: LightingContext) {
@@ -167,7 +177,7 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
   beam.shadow.camera.near = 0.12
   beam.shadow.bias = -0.00008
   beam.shadow.normalBias = 0.008
-  const { haze, dust, uniforms } = makeAir(beam, budget)
+  const { haze, dust, uniforms, wake, stir } = makeAir(beam, budget)
   // Keep the light count constant. Switching visibility on shots would change
   // every lit material's program, potentially compiling on the first trigger.
   const flash = new THREE.PointLight(0xffbd76, 0, FLASHLIGHT.muzzleRange, FLASHLIGHT.muzzleDecay)
@@ -209,6 +219,7 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
     onUpdate(seconds: number) {
       dt = seconds
       uniforms.time.value += seconds
+      wake.advance(seconds)
     },
     onBeforeRender() {
       camera.getWorldQuaternion(rotation)
@@ -221,6 +232,7 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
         flash.position.set(0.085, -0.24, -0.58).applyMatrix4(camera.matrixWorld)
         eye.setFromMatrixPosition(camera.matrixWorld)
         flash.position.lerpVectors(eye, flash.position, muzzleReach(eye, flash.position))
+        if (!reducedMotion) stir(flash.position, desired.copy(forward).applyQuaternion(rotation))
         flash.shadow.needsUpdate = true
       }
       // Draw newcomers while dark, or the first shot would stall compiling
@@ -240,6 +252,7 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
       beam.target.position.copy(beam.position).add(direction)
       haze.position.copy(beam.position)
       haze.quaternion.setFromUnitVectors(forward, direction)
+      uniforms.remaining.value = wake.remaining
       flash.intensity = pulse.advance(dt)
     },
     onShot() {
