@@ -53,7 +53,8 @@ export function registerBodycamModule(api: BounceHost): void {
       if (partner) figures.push(partner.position)
 
       way.subVectors(beam.target.position, beam.position).normalize()
-      const glow = bounceFrom(beam.position.toArray() as Vec, way.toArray() as Vec, figures)
+      const doors = scene.children.some(child => child.visible && child.name === 'Asylum corridor')
+      const glow = bounceFrom(beam.position.toArray() as Vec, way.toArray() as Vec, figures, doors)
       const k = lit ? follow(elapsed) : 1
       elapsed = 0
       lit = true
