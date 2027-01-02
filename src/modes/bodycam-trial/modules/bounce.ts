@@ -26,6 +26,7 @@ export function registerBodycamModule(api: BounceHost): void {
   // start, because a new light would recompile every material.
   const lamp = new THREE.SpotLight(0xffffff, 0, BOUNCE.range, Math.PI / 2, 1, 2)
   lamp.name = 'Flashlight bounce'
+  lamp.userData.bodycamNoGlare = true // diffuse light from a surface, with no bulb to see
   const place = new THREE.Vector3(), normal = new THREE.Vector3(), way = new THREE.Vector3()
   const tint = new THREE.Color()
   let elapsed = 0, lit = false

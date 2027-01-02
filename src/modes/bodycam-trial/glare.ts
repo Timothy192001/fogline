@@ -30,6 +30,20 @@ export function dazzle(candela: number, distance: number, off: number, cone: num
   return 1 - Math.exp(-candela * seen / (distance * distance * GLARE.dazzle))
 }
 
+/** Only a visible emitter can win the lens sight test. A bright wall
+ * reflection should neither draw a flare nor mask a dimmer hand torch. */
+export function brightestTorch<T extends { visible: boolean; userData: Record<string, unknown> }>(
+  lights: readonly T[], strength: (light: T) => number,
+) {
+  let best: T | undefined, most = 0.004
+  for (const light of lights) {
+    if (!light.visible || light.userData.bodycamNoGlare) continue
+    const s = strength(light)
+    if (s > most) [best, most] = [light, s]
+  }
+  return { light: best, strength: best ? most : 0 }
+}
+
 /** Fades a light out as it leaves the frame. NDC, -1 to 1 inside it. */
 export function framing(x: number, y: number): number {
   return 1 - smooth(1, 1 + GLARE.beyond, Math.max(Math.abs(x), Math.abs(y)))

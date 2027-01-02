@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { GLARE, dazzle, framing, lensDirt, settle } from './glare.ts'
+import { GLARE, brightestTorch, dazzle, framing, lensDirt, settle } from './glare.ts'
 
 // The partner's torch, at the ranges the hall allows.
 const torch = (distance: number, off: number) => dazzle(42, distance, off, 0.31)
@@ -16,6 +16,20 @@ assert.ok(torch(2, 1.2) > 0 && torch(2, 1.2) < 0.15) // a glint from the side
 assert.equal(torch(2, 2), 0) // pointing away
 assert.equal(torch(GLARE.worn / 2, 0), 0) // the wearer's own lamp
 assert.equal(dazzle(0, 2, 0, 0.31), 0)
+
+// A nearby wall sends back more light than a distant torch. Only the
+// bulb gets a sight test, regardless of the order the modules loaded.
+{
+  const wall = { visible: true, userData: { bodycamNoGlare: true }, level: dazzle(2, 1, 0, Math.PI / 2) }
+  const partner = { visible: true, userData: {}, level: torch(6, 0) }
+  const hidden = { ...partner, visible: false, level: torch(1, 0) }
+  const strength = (light: { level: number }) => light.level
+  assert.ok(wall.level > partner.level)
+  assert.deepEqual(brightestTorch([wall, hidden], strength), { light: undefined, strength: 0 })
+  for (const lights of [[wall, partner, hidden], [hidden, partner, wall]]) {
+    assert.deepEqual(brightestTorch(lights, strength), { light: partner, strength: partner.level })
+  }
+}
 
 // Whole inside the frame, gone soon after leaving it on either axis.
 assert.equal(framing(0.9, -1), 1)
