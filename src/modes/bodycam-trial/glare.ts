@@ -42,6 +42,30 @@ export function settle(level: number, target: number, dt: number, reducedMotion:
   return level + (target - level) * (1 - Math.exp(-rate * Math.max(0, dt)))
 }
 
+/** The sharp image of the bulb disappears behind a passing body. Only
+ * the diffuse wash lingers on the sensor, at the last visible position. */
+export class TorchGlare {
+  x = 0
+  y = 0
+  level = 0
+  direct = 0
+
+  update(x: number, y: number, strength: number, visible: boolean, dt: number, reduced: boolean) {
+    const target = visible ? strength * framing(x, y) : 0
+    if (visible) {
+      this.x = x
+      this.y = y
+      this.direct = settle(this.direct, target, dt, reduced)
+    } else {
+      // A short fade bridges a missed probe. Keep the slower rise on
+      // reacquisition, especially with reduced motion.
+      this.direct *= Math.exp(-(reduced ? 40 : 80) * Math.max(0, dt))
+    }
+    this.level = settle(this.level, target, dt, reduced)
+    if (this.level < 0.002) this.level = this.direct = 0
+  }
+}
+
 /** Seamless RGBA: turbulence for the greasy smears in RGB, and in alpha the
  * dust stuck to the glass, too close to focus so each grain is a soft disc. */
 export function lensDirt(side = 256): Uint8Array<ArrayBuffer> {

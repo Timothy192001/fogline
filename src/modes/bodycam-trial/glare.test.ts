@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { GLARE, dazzle, framing, lensDirt, settle } from './glare.ts'
+import { GLARE, TorchGlare, dazzle, framing, lensDirt, settle } from './glare.ts'
 
 // The partner's torch, at the ranges the hall allows.
 const torch = (distance: number, off: number) => dazzle(42, distance, off, 0.31)
@@ -32,6 +32,37 @@ assert.ok(Math.abs(after(30) - after(120)) < 1e-9)
 assert.ok(after(60) > 0.9 && after(60, true) < 0.35)
 assert.equal(settle(0.4, 1, 0, false), 0.4)
 assert.ok(settle(1, 0, 0.05, false) < 0.6)
+
+// A body crosses the beam while the partner keeps moving. Leave a
+// diffuse afterimage where the light was last seen, not on the hidden bulb.
+for (const reduced of [false, true]) {
+  for (const hz of [30, 60, 120]) {
+    const glare = new TorchGlare()
+    const dt = 1 / hz
+    glare.update(-0.3, 0.1, 1, false, dt, reduced)
+    assert.equal(glare.level, 0)
+    for (let i = 0; i < hz; i++) glare.update(-0.3, 0.1, 1, true, dt, reduced)
+    assert.equal(glare.direct, glare.level)
+    const peak = glare.level
+    glare.update(0.2, 0.6, 1, false, 0, reduced)
+    assert.equal(glare.direct, peak)
+    for (let i = 1; i <= hz / 10; i++) glare.update(i / hz, -0.2, 1, false, dt, reduced)
+    assert.equal(glare.x, -0.3)
+    assert.equal(glare.y, 0.1)
+    assert.ok(Math.abs(glare.level - settle(peak, 0, 0.1, reduced)) < 1e-9)
+    assert.ok(glare.direct < 0.02 * peak)
+    // The first clear probe must not borrow the lingering brightness.
+    const faded = glare.direct
+    glare.update(0.4, -0.2, 1, true, dt, reduced)
+    assert.equal(glare.x, 0.4)
+    assert.equal(glare.y, -0.2)
+    assert.equal(glare.direct, settle(faded, 1, dt, reduced))
+    assert.ok(glare.direct < glare.level)
+    glare.update(0, 0, 0, false, 5, reduced)
+    assert.equal(glare.level, 0)
+    assert.equal(glare.direct, 0)
+  }
+}
 
 // Mostly clean glass, some dust, and no seam where it repeats.
 const side = 128, dirt = lensDirt(side)
