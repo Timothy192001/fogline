@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
+import { makeRigLookup, makeThreatBias, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
 
 function near(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`)
@@ -65,6 +65,38 @@ assert.equal(figure(warped, 6), null)
 assert.ok(priority(3, 0.2, true) < priority(3, 0.1, false), 'hold through small aim changes')
 assert.ok(priority(3, 0.8, true) > priority(3, 0, false), 'turn toward a different threat')
 assert.ok(priority(2, 0, false) < priority(6, 0, true), 'near threat takes precedence')
+// A runner can take the lock from a nearer walker, but a swipe in
+// progress or a deliberate pan away still wins.
+for (const fps of [15, 30, 60, 144]) {
+  const bias = makeThreatBias(), dt = 1 / fps
+  const runner = {}, walker = {}, eye = { x: 0, y: 1.46, z: 0 }
+  const at = (x: number, z: number) => ({ x, y: 0, z })
+  let rush = 0
+  for (let i = 0; i <= fps; i++) {
+    const t = i / fps
+    rush = bias(runner, at(0.6, -6.7 + 3.7 * t), eye, t, dt)
+    if (t < 0.2) near(rush, 0) // still too far away
+    near(bias(walker, at(0, -3.4 + t), eye, t, dt), 0)
+  }
+  const incoming = priority(3, 0.18, false) - rush
+  assert.ok(incoming < priority(2.4, 0, true))
+  assert.ok(priority(3, 0.95, true) - rush > priority(2.4, 0, false))
+  assert.ok(priority(1, 0.35, true) - bias({}, at(0.3, -1), eye, 1, dt) < incoming)
+  near(bias(runner, at(0.6, -3), eye, 1, 0), rush)
+  near(bias(runner, at(0.6, -2.9), eye, 1 + 3 * dt, dt), 0) // missed frames
+  near(bias(runner, at(0, -2), eye, 1 + 4 * dt, dt), 0) // pooled root moved
+  for (const actor of ['stationary', 'crossing', 'retreating']) {
+    const id = {}
+    for (let i = 0; i <= fps; i++) {
+      const t = i / fps
+      const target = actor === 'crossing' ? at(3.7 * t - 1.85, -5)
+        : at(0, actor === 'retreating' ? -2.5 - 3.7 * t : -5)
+      const camera = actor === 'stationary' ? at(0, -3 * t) : eye
+      near(bias(id, target, camera, t, dt), 0)
+    }
+  }
+}
+
 const box = { left: 60, top: 50, width: 45, height: 100 }
 const moved = { left: 63, top: 47, width: 48, height: 104 }
 assert.deepEqual(trackBox(null, box, 0), box)

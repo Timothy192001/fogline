@@ -1,5 +1,7 @@
 // Recognition works in CSS pixels. Keep the camera projection, target choice
 // and radio clock independent of both the renderer and browser frame rate.
+import { ZOMBIE } from './zombieBrain.ts'
+
 interface Point { x: number; y: number; z: number }
 export interface View {
   width: number
@@ -67,6 +69,43 @@ export function recognitionBox(view: View, head: Point, chest: Point, feet: Poin
  * stops two shamblers crossing in the doorway from trading the lock. */
 export function priority(depth: number, offset: number, locked: boolean): number {
   return offset + 0.34 * Math.log(depth) - (locked ? 0.22 : 0)
+}
+
+const unit = (x: number) => Math.max(0, Math.min(1, x))
+
+/** Give an incoming runner a head start over a walker in the centre of
+ * the frame. Measure only the actor's travel, so running at a stationary
+ * target or whipping the camera around cannot manufacture a charge. */
+export function makeThreatBias() {
+  const tracks = new WeakMap<object, { x: number; z: number; time: number; speed: number }>()
+  return (id: object, at: Point, eye: Point, time: number, dt: number) => {
+    const dx = eye.x - at.x, dz = eye.z - at.z
+    const range = Math.hypot(dx, dz)
+    const last = tracks.get(id)
+    let speed = 0
+    if (last) {
+      const x = at.x - last.x, z = at.z - last.z
+      // A repeated draw has no new movement. Discard gaps and spawn jumps.
+      if (time === last.time && !x && !z) speed = last.speed
+      else if (dt > 0 && dt <= 0.1 && Math.abs(time - last.time - dt) < 1e-6 &&
+        range > 0 && Math.hypot(x, z) <= 5.5 * dt) {
+        const closing = (x * dx + z * dz) / (range * dt)
+        speed = last.speed + (closing - last.speed) * (1 - Math.exp(-dt / 0.06))
+      }
+      last.x = at.x
+      last.z = at.z
+      last.time = time
+      last.speed = speed
+    } else tracks.set(id, { x: at.x, z: at.z, time, speed })
+
+    // A swipe is still a threat when the attacker plants its feet. Fade
+    // the running bonus from 0.7 to 1.25 seconds before it can reach us.
+    const gap = range - ZOMBIE.touch
+    const close = unit(1 - gap / 0.5)
+    const rush = speed > 1.5 ? unit((speed - 1.5) / 1.5) * unit((1.25 - gap / speed) / 0.55) : 0
+    // Enough to overcome lock hysteresis near centre, never a full half-screen pan.
+    return 0.62 * Math.max(close, rush)
+  }
 }
 
 /** New subjects acquire in one frame. Damp small pose noise more strongly
