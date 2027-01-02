@@ -317,6 +317,54 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   near(x, base, 0.003)
 }
 
+// Isolate the lateral response from normal gait, turn lag and reload motion.
+{
+  function compare(hz: number, patch: Partial<WeaponInput> = {}) {
+    const hands = new WeaponAnimator(), baseline = new WeaponAnimator()
+    const velocity = { x: 0, z: 0 }
+    const p = input(weapon(), patch)
+    return (x: number, z = 0, yaw = p.yaw, dt = 1 / hz) => {
+      // The host mutates one velocity vector in place.
+      velocity.x = x
+      velocity.z = z
+      p.speed = Math.hypot(x, z)
+      p.stride += p.speed * dt
+      p.yaw = yaw
+      const a = hands.update(dt, { ...p, velocity }).gun, b = baseline.update(dt, p).gun
+      return a.x - b.x
+    }
+  }
+  for (const hz of [15, 30, 60, 144]) {
+    const step = compare(hz)
+    let speed = 0
+    near(step(0, 0, 0, 0), 0)
+    for (const target of [1.85, 0, -1.85, 0]) {
+      const direction = Math.sign(target - speed)
+      let peak = 0, drift = 0
+      for (let i = 0; i < hz; i++) {
+        speed += (target - speed) * (1 - Math.exp(-13 / hz))
+        drift = step(speed)
+        peak = Math.max(peak, -direction * drift)
+      }
+      assert.ok(peak > 0.007 && peak < 0.009, `push or brake at ${hz} Hz: ${peak}`)
+      near(drift, 0)
+    }
+  }
+  const turn = compare(60)
+  near(turn(1), 0)
+  near(turn(1, 0, Math.PI / 2), 0) // unchanged world velocity
+  near(turn(-1), 0) // forward at this heading
+  assert.ok(turn(-1, -1) < 0) // right at this heading
+  const reverse = compare(60)
+  reverse(3.6)
+  for (let i = 0; i < 30; i++) assert.ok(Math.abs(reverse(-3.6)) <= 0.016)
+  for (const patch of [{ reducedMotion: true }, { weapon: weapon({ reloadRemaining: 0.65 }) }]) {
+    const steady = compare(60, patch)
+    steady(0)
+    near(steady(1.85), 0)
+  }
+}
+
 // Deterministic randomness.
 {
   const a = rng(5), b = rng(5)
