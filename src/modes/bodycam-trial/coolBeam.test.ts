@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { COOL_BEAM, luminance, recolour, type RGB } from './coolBeam.ts'
+import { reflector } from './lighting.ts'
 import { registerBodycamModule } from './modules/coolBeam.ts'
 import { registerBodycamModule as balanceShadows } from './modules/shadowBalance.ts'
 import { BODYCAM_POSTFX } from './postfx.ts'
@@ -63,6 +64,41 @@ for (const level of [0.5, 1, 2, 4]) {
   assert.ok(g < 1.15 * Math.max(r, b), `green at ${level}`)
   assert.ok(warm[0] > 1.3 * warm[2], `tungsten at ${level}`)
 }
+
+// Exercise every mask level through the module, including the packed haze
+// channel. Each channel should still fall away smoothly towards the edge.
+const ramp = new Uint8Array(256 * 4).map((_, i) => i % 4 === 3 ? 255 - (i >> 2) : i >> 2)
+const map = { isDataTexture: true, image: { data: ramp, width: 16, height: 16 }, needsUpdate: false }
+const mapped = session([{ ...beam, color: new Color(STOCK), map }])
+mapped.init()
+const mask = map.image.data
+assert.ok(map.needsUpdate && mask !== ramp)
+const emission = (i: number) => lit(beam.color.rgb, [mask[i * 4], mask[i * 4 + 1], mask[i * 4 + 2]], 1 / 255)
+for (let i = 0; i <= 255; i++) {
+  assert.equal(mask[i * 4 + 3], 255 - i)
+  assert.ok(Math.abs(luminance(emission(i)) / luminance(beam.color.rgb) * 255 - i) <= 0.5)
+  for (let c = 0; c < 3; c++) {
+    const at = i * 4 + c
+    if (i >= 204 || i === 0) assert.equal(mask[at], i)
+    if (i) assert.ok(mask[at] >= mask[at - 4] && mask[at] <= mask[at - 4] + 2)
+  }
+}
+// On neutral material the shoulder stays cool white. On yellow plaster the
+// warmer edge should still read after the body camera's colour grade.
+const rim = emission(Math.round(255 * reflector(0.55, 0)))
+assert.ok(rim[2] > rim[0] && rim[2] / rim[0] < 1.5)
+const wall = graded(lit(rim, PLASTER, 4))
+assert.ok(wall[0] > wall[2] && wall[0] < 1.25 * wall[2])
+mapped.dispose()
+assert.equal(map.image.data, ramp)
+
+const custom = session([{ ...beam, color: new Color(STOCK), map }])
+map.image.data = mask
+map.needsUpdate = false
+custom.init()
+assert.equal(map.image.data, mask)
+assert.equal(map.needsUpdate, false)
+custom.dispose()
 
 // Left as it was found, and harmless where there is no flashlight.
 trial.dispose()
