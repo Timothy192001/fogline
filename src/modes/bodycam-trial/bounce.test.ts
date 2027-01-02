@@ -26,6 +26,25 @@ near(castHall([1.5, 1.3, 0], [0, 0, -1]).distance, -HALL.far)
 near(castHall([0, 1.3, -3.9], [-1, 0, 0]).distance, 4.7)
 near(castHall([0, 1.3, -0.1], [-1, 0, 0]).distance, HALL.wall)
 
+// The same openings admit light through the gap but return it off the
+// angled wood. Check all three leaves, including the nearly edge-on left one.
+const right: Vec = [0.55, 1.3, -7], forward: Vec = [0, 0, -1]
+for (const [from, way, distance] of [
+  [right, forward, 1.397],
+  [[0, 1.3, -5], unit(-0.27, 0, -1), 3.432],
+  [[0, 1.3, -4.17], [-1, 0, 0], 2.769],
+] as [Vec, Vec, number][]) {
+  const hit = castHall(from, way)
+  near(hit.distance, distance, 0.001)
+  near(Math.hypot(...hit.normal), 1)
+  assert.ok(hit.normal[0] * way[0] + hit.normal[2] * way[2] < 0)
+  assert.deepEqual(hit.tint, castHall(chest, [0, 0, 1]).tint)
+}
+near(castHall(right, forward, [], false).distance, 12) // scaffold has no leaves
+near(castHall(right, forward, [{ x: 0.55, z: -7.8 }]).distance, 0.56)
+near(castHall([0.55, 2.75, -7], forward).distance, 12) // just above the door
+assert.ok(bounceFrom(right, forward).intensity < bounceFrom(right, forward, [], false).intensity)
+
 // Someone in the beam takes the light, unless it passes over their head.
 const body = castHall(chest, [0, 0, -1], [{ x: 0, z: -3 }])
 near(body.distance, 3 - 0.24)

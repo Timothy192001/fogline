@@ -214,6 +214,19 @@ export class Builder {
   }
 }
 
+// The corridor mesh and the reflected light use the same hinge and swing.
+export function sideLeaf(d: typeof DOORS[number]) {
+  const hinge: Vec = [d.side * (HALL.wall + 0.05), 0.01, d.at - d.width / 2]
+  return { hinge, yaw: -Math.PI / 2 + d.side * d.ajar, width: d.width - 0.01, height: d.height - 0.02 }
+}
+
+export function endLeaf(z: number, side: number) {
+  const hinge: Vec = [side * 0.855, 0.01, z + (z === HALL.near ? 0.05 : -0.05)]
+  const swing = z === HALL.far ? (side < 0 ? 1.72 : 0.85) : 0
+  // Turning the right-hand leaf half round puts its hinge on that side.
+  return { hinge, yaw: (side < 0 ? 0 : Math.PI) - side * swing, width: 0.85, height: 2.73 }
+}
+
 /** Panelled leaf. Hinged at the origin and reaching along +X. */
 function leaf(b: Builder, width: number, height: number, glazed: boolean) {
   const t = 0.045, stile = 0.11, y = height / 2
@@ -302,8 +315,8 @@ export function buildAsylum(seed = 1897): Map<Surface, Sheet> {
       for (const e of [-1, 1]) b.box('wood', [x, d.height / 2, d.at + e * (d.width / 2 + 0.05)], [0.1, d.height, 0.12], 0.012)
       b.box('wood', [x, d.height + 0.07, d.at], [0.11, 0.15, d.width + 0.3], 0.014)
       // Hinged on the far jamb and opening away from the corridor.
-      b.place([side * (wall + 0.05), 0.01, d.at - d.width / 2], -Math.PI / 2 + side * d.ajar,
-        () => leaf(b, d.width - 0.01, d.height - 0.02, d.boarded))
+      const panel = sideLeaf(d)
+      b.place(panel.hinge, panel.yaw, () => leaf(b, panel.width, panel.height, d.boarded))
       if (d.boarded) {
         for (const [y, roll] of [[0.75, 0.09], [1.3, -0.13], [1.72, 0.05]]) {
           b.place([side * (wall - 0.085), y, d.at], Math.PI / 2, () => {
@@ -327,7 +340,6 @@ export function buildAsylum(seed = 1897): Map<Surface, Sheet> {
 
   // Double doors at both ends of the reachable hall.
   for (const [z, face] of [[near, 1], [far, -1], [end, -1]]) {
-    const open = z === far
     for (const p of wallPanels(-wall, wall, height, [{ at: 0, width: 1.72, height: 2.76 }])) {
       const x = (p.from + p.to) / 2, w = p.to - p.from
       b.box('wall', [x, (p.bottom + p.top) / 2, z + face * 0.06], [w, p.top - p.bottom, 0.12])
@@ -339,10 +351,8 @@ export function buildAsylum(seed = 1897): Map<Surface, Sheet> {
     }
     for (const s of [-1, 1]) {
       b.box('wood', [s * 0.92, 1.38, z - face * 0.02], [0.13, 2.76, 0.16], 0.014)
-      // Turning the right-hand leaf half round puts its hinge on that side.
-      const swing = open ? (s < 0 ? 1.72 : 0.85) : 0
-      b.place([s * 0.855, 0.01, z + face * 0.05], (s < 0 ? 0 : Math.PI) - s * swing,
-        () => leaf(b, 0.85, 2.73, true))
+      const panel = endLeaf(z, s)
+      b.place(panel.hinge, panel.yaw, () => leaf(b, panel.width, panel.height, true))
     }
     b.box('wood', [0, 2.85, z - face * 0.03], [2.12, 0.17, 0.2], 0.018)
   }

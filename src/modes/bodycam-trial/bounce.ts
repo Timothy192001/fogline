@@ -1,4 +1,4 @@
-import { DOORS, HALL } from './asylum.ts'
+import { DOORS, HALL, endLeaf, sideLeaf } from './asylum.ts'
 import { FLASHLIGHT, reflector } from './lighting.ts'
 
 // Light the flashlight throws back off whatever it hits. Metres, radians and
@@ -35,6 +35,26 @@ const wing: Room = { low: [-HALL.wall, 0, HALL.end], high: [HALL.wall, HALL.heig
 const ward: Room = { low: [-4.7, 0, -5.1], high: [-HALL.wall, HALL.height, -2.7] }
 const open = DOORS.find(d => d.ajar > 0)!
 
+// For diffuse light a thin panel stands in for the rails, trim and inset.
+// Local +X runs from hinge to latch, local +Z is the face normal.
+function panel({ hinge, yaw, width, height }: ReturnType<typeof endLeaf>) {
+  const s = Math.sin(yaw), c = Math.cos(yaw)
+  const front: Vec = [s, 0, c], back: Vec = [-s, 0, -c]
+  return (from: Vec, way: Vec, hit: Hit): Hit => {
+    const speed = way[0] * s + way[2] * c
+    if (Math.abs(speed) < 1e-9) return hit
+    const x = from[0] - hinge[0], z = from[2] - hinge[2]
+    const distance = -(x * s + z * c) / speed
+    if (distance <= 0 || distance >= hit.distance) return hit
+    const across = (x + distance * way[0]) * c - (z + distance * way[2]) * s
+    const up = from[1] + distance * way[1] - hinge[1]
+    if (across < 0 || across > width || up < 0 || up > height) return hit
+    return { distance, normal: speed < 0 ? front : back, tint: WOOD }
+  }
+}
+const wardDoor = panel(sideLeaf(open))
+const leftDoor = panel(endLeaf(HALL.far, -1)), rightDoor = panel(endLeaf(HALL.far, 1))
+
 /** Where a ray from inside a room leaves it. */
 function leave(from: Vec, way: Vec, { low, high }: Room) {
   let distance = Infinity, axis = 1
@@ -59,7 +79,7 @@ function figureAt(from: Vec, way: Vec, { x, z }: Figure): Hit | null {
 }
 
 /** First thing along a unit ray that starts in the hall. */
-export function castHall(from: Vec, way: Vec, figures: readonly Figure[] = []): Hit {
+export function castHall(from: Vec, way: Vec, figures: readonly Figure[] = [], doors = true): Hit {
   let room = hall
   let { distance, axis } = leave(from, way, room)
   const at = (i: number) => from[i] + distance * way[i]
@@ -75,6 +95,9 @@ export function castHall(from: Vec, way: Vec, figures: readonly Figure[] = []): 
     distance, normal: side as unknown as Vec,
     tint: axis === 1 ? (way[1] < 0 ? TILE : PLASTER) : door || panelled ? WOOD : PLASTER,
   }
+  // Only rays through an opening can reach the leaves behind its jambs.
+  if (doors && room === ward) hit = wardDoor(from, way, hit)
+  if (doors && room === wing) hit = rightDoor(from, way, leftDoor(from, way, hit))
   for (const figure of figures) {
     const near = figureAt(from, way, figure)
     if (near && near.distance < hit.distance) hit = near
@@ -103,7 +126,7 @@ const RAYS = [[0, 0.2, 0, 1], [0.2, 0.5, 0.36, 6], [0.5, 0.9, 0.68, 6]].flatMap(
 })
 
 /** One lamp standing in for the whole lit patch. `way` is a unit vector. */
-export function bounceFrom(from: Vec, way: Vec, figures: readonly Figure[] = []): Glow {
+export function bounceFrom(from: Vec, way: Vec, figures: readonly Figure[] = [], doors = true): Glow {
   const flat = Math.hypot(way[0], way[2])
   const right: Vec = flat > 1e-4 ? [-way[2] / flat, 0, way[0] / flat] : [1, 0, 0]
   const up: Vec = [right[1] * way[2] - right[2] * way[1], right[2] * way[0] - right[0] * way[2], right[0] * way[1] - right[1] * way[0]]
@@ -113,7 +136,7 @@ export function bounceFrom(from: Vec, way: Vec, figures: readonly Figure[] = [])
     const ray = way.map((w, i) => w + x * right[i] + y * up[i])
     const size = Math.hypot(...ray)
     const unit = ray.map(c => c / size) as unknown as Vec
-    const hit = castHall(from, unit, figures)
+    const hit = castHall(from, unit, figures, doors)
     const flux = share * received(hit.distance) * hit.distance ** 2
     // Weigh places by the light they send on, so dark wood hardly counts.
     const sent = flux * (hit.tint[0] + hit.tint[1] + hit.tint[2]) / 3
