@@ -62,11 +62,30 @@ class ChestLens {
         vec2 ray = p * size;
         float r2 = dot(ray, ray) / dot(size, size);
         float scale = (1.0 - barrel) / (1.0 - barrel * r2);
-        gl_FragColor = texture2D(frame, 0.5 + 0.5 * p * scale);
+        #ifdef FILTER_FISHEYE
+          vec2 uv = 0.5 + 0.5 * p * scale;
+          // Differentiate r * scale. Only the radial axis can cover more
+          // than one source pixel. Keep the magnified centre single-tap.
+          float span = scale * (1.0 + barrel * r2) / (1.0 - barrel * r2);
+          if (span > 1.0) {
+            // Place two one-pixel samples at the ends of the footprint.
+            // p / length(ray) is a radial pixel in UVs, even in portrait.
+            vec2 delta = 0.5 * (span - 1.0) * p / length(ray);
+            gl_FragColor = 0.5 * (textureLod(frame, uv - delta, 0.0) + textureLod(frame, uv + delta, 0.0));
+          } else {
+            gl_FragColor = textureLod(frame, uv, 0.0);
+          }
+        #else
+          gl_FragColor = texture2D(frame, 0.5 + 0.5 * p * scale);
+        #endif
       }
     `,
   })
   private readonly quad = new FullScreenQuad(this.material)
+
+  constructor(filterFisheye: boolean) {
+    if (filterFisheye) this.material.defines.FILTER_FISHEYE = 1
+  }
 
   draw(renderer: THREE.WebGLRenderer): void {
     const { x: w, y: h } = renderer.getDrawingBufferSize(this.size)
@@ -104,7 +123,7 @@ export function registerBodycamModule(api: CameraHost): void {
   const { camera } = api
   const originalFov = camera.fov
   const harness = makeHarness(api.state.player.velocity)
-  const lens = new ChestLens()
+  const lens = new ChestLens(!api.field)
   let motion = startCamera(api.state.player)
 
   // Sent by whatever lands a blow on the wearer. (x, z) is where it stands,
