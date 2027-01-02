@@ -7,6 +7,7 @@ import { pistolAction, pistolPose, type Magazine } from '../pistolMotion.ts'
 // Structural subset of the optional trial registry, so the module can land
 // independently. No input listeners or second weapon state machine.
 interface PistolHost {
+  field?: import('../daybreak.ts').Daybreak
   camera: THREE.PerspectiveCamera
   reducedMotion: boolean
   state: { player: CameraInput }
@@ -34,7 +35,7 @@ export function registerBodycamModule(api: PistolHost) {
       age = fired ? 0 : age + dt
       fired = false
       const action = pistolAction(weapon, age)
-      motion = advanceCamera(motion, player, dt)
+      motion = advanceCamera(motion, player, dt, !api.field)
       const held = pistolPose(action, player, api.camera.fov, api.camera.aspect, api.reducedMotion)
       model.pose(leadPistol(held, aimLead(motion, api.reducedMotion), action.lift, age), action)
     },

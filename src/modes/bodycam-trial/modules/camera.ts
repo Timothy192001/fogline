@@ -137,7 +137,7 @@ export function registerBodycamModule(api: CameraHost): void {
       motion = fireCamera(motion, weapon.shots)
     },
     onUpdate(dt, { player }) {
-      motion = advanceCamera(motion, player, dt)
+      motion = advanceCamera(motion, player, dt, !api.field)
       const pose = cameraPose(motion, player.stride, api.reducedMotion)
       const lag = harness(player.velocity, dt, pose.yaw, api.reducedMotion)
       const actions = api.field?.actions
