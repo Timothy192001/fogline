@@ -33,6 +33,46 @@ function contact(z: number) { return { alive: true, root: { visible: true, posit
   assert.equal(mate.target, null)
 }
 
+// Search with the shoulders while planted. Track a crossing walker through
+// the yaw seam, then step all the way around for a contact behind us.
+for (const hz of [15, 60, 120]) for (const yaw of [0, Math.PI]) {
+  const p = { ...atRest(), yaw }, mate = new Partner(p)
+  const { heading, x, z } = mate
+  const sign = Math.cos(yaw), walker = contact(-5 * sign)
+  for (let i = 0; i < 10 * hz; i++) {
+    const t = i / hz
+    walker.root.position.x = x + 0.8 * Math.sin(3 * t)
+    const tracking = t >= 6
+    mate.update(1 / hz, p, tracking ? [walker] : [], t, false)
+    assert.equal(mate.speed, 0)
+    assert.equal(mate.heading, heading)
+    const look = tracking ? Math.atan2(walker.root.position.x - x, walker.root.position.z - z) : mate.patrol.look
+    if (!tracking || t > 6.25) assert.ok(Math.cos(mate.aim - look) > 0.9999)
+  }
+  const rear = contact(2 * sign)
+  rear.root.position.x = x + 0.5
+  for (let i = 0; i < hz; i++) {
+    const before = mate.heading
+    mate.update(1 / hz, p, [rear], 10 + i / hz)
+    assert.ok(Math.abs(mate.heading - before) <= 4.601 / hz)
+    assert.ok(Math.cos(mate.aim - mate.heading) >= Math.cos(1.051))
+  }
+  assert.equal(mate.target, rear)
+  assert.ok(Math.cos(mate.heading - mate.aim) > 0.99)
+
+  // After a side contact, leave room for the entire search arc in both
+  // directions without stepping back and forth on every pass.
+  mate.heading = mate.aim = heading + 0.6
+  for (let i = 0; i < 12 * hz; i++) {
+    const before = mate.heading
+    mate.update(1 / hz, p, [], 11 + i / hz, false)
+    if (i >= hz) {
+      assert.equal(mate.heading, before)
+      assert.ok(Math.cos(mate.aim - mate.patrol.look) > 0.9999)
+    }
+  }
+}
+
 // No advance warning for a distant spawn. A close contact earns one call,
 // even if the nearest threat changes several times in the next second.
 {
