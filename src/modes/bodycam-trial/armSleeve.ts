@@ -72,13 +72,15 @@ function along(ring: number, length: number) {
   return gathered + Math.max(0.02, length - gathered) * (ring - gatheredRings) / plainRings
 }
 
-/** Millimetres across, around and up the cloth, for the weave. Never changes. */
-export function sleeveGrain(): Float32Array {
+/** Millimetres across, around and up the cloth, for the weave. Never changes.
+ * `side` is +1 for the left arm and -1 for the right, as in buildHand. The two
+ * are cut as a mirrored pair, with +X always toward the thumb. */
+export function sleeveGrain(side: 1 | -1): Float32Array {
   const out = new Float32Array(SLEEVE_VERTICES * 3)
   for (let i = 0; i < rings; i++) {
     for (let j = 0; j < stride; j++) {
       const a = 2 * Math.PI * j / SLEEVE.sides
-      out.set([45 * Math.cos(a), 45 * Math.sin(a), 1000 * along(i, 0.42)], (i * stride + j) * 3)
+      out.set([side * 45 * Math.cos(a), 45 * Math.sin(a), 1000 * along(i, 0.42)], (i * stride + j) * 3)
     }
   }
   return out

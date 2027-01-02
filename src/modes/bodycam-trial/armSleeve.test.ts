@@ -3,7 +3,7 @@ import { layoutSleeve, sleeveGrain, sleeveIndex, SLEEVE, SLEEVE_VERTICES, type V
 import { CLOTH, clothColour } from './viewmodelCloth.ts'
 
 const stride = SLEEVE.sides + 1, rings = SLEEVE_VERTICES / stride
-const index = sleeveIndex(), grain = sleeveGrain()
+const index = sleeveIndex(), grain = sleeveGrain(1)
 const at = (a: Float32Array, i: number): Vec => ({ x: a[i * 3], y: a[i * 3 + 1], z: a[i * 3 + 2] })
 const sub = (a: Vec, b: Vec): Vec => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z })
 const dot = (a: Vec, b: Vec) => a.x * b.x + a.y * b.y + a.z * b.z

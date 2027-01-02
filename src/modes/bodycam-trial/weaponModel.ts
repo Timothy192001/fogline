@@ -200,6 +200,29 @@ function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y
   return m
 }
 const rbox = (w: number, h: number, d: number, r: number) => new RoundedBoxGeometry(w, h, d, 2, Math.min(r, w / 2, h / 2, d / 2) * 0.999)
+/** Give corners in the same place one normal, weighted by the faces round them.
+ * Rounded boxes come unindexed and capsules have a seam, so computeVertexNormals
+ * alone leaves a reshaped one looking like cut stone. */
+function smooth(g: THREE.BufferGeometry) {
+  const p = g.attributes.position, n = g.attributes.normal, sums = new Map<string, THREE.Vector3>()
+  const keys: string[] = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3()
+  for (let i = 0; i < p.count; i++) {
+    const key = [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 1e6)).join()
+    keys.push(key)
+    if (!sums.has(key)) sums.set(key, new THREE.Vector3())
+  }
+  const corner = (i: number) => g.index ? g.index.getX(i) : i
+  for (let i = 0; i < (g.index ?? p).count; i += 3) {
+    const [i0, i1, i2] = [corner(i), corner(i + 1), corner(i + 2)]
+    a.fromBufferAttribute(p, i0)
+    const face = b.fromBufferAttribute(p, i1).sub(a).cross(c.fromBufferAttribute(p, i2).sub(a))
+    for (const k of [i0, i1, i2]) sums.get(keys[k])!.add(face)
+  }
+  keys.forEach((key, i) => {
+    a.copy(sums.get(key)!).normalize()
+    n.setXYZ(i, a.x, a.y, a.z)
+  })
+}
 /** Capsule along -Z from the origin, `length` between cap centres. */
 function bone(radius: number, length: number, tip = 1) {
   const g = new THREE.CapsuleGeometry(radius, length, 4, 10).rotateX(Math.PI / 2).translate(0, 0, -length / 2)
@@ -211,7 +234,7 @@ function bone(radius: number, length: number, tip = 1) {
       p.setX(i, p.getX(i) * k)
       p.setY(i, p.getY(i) * k)
     }
-    g.computeVertexNormals()
+    smooth(g)
   }
   return g
 }
@@ -253,7 +276,7 @@ export function buildHand(kit: Kit, side: 1 | -1, articulated: boolean, curl = 0
       // Thumb side of the heel bulges (thenar pad).
       if (p.getX(i) * side > 0.01 && p.getY(i) < 0) p.setY(i, p.getY(i) - 0.004)
     }
-    palm.computeVertexNormals()
+    smooth(palm)
   }
   body.add(mesh(palm, kit.glove, 0, 0, -0.046))
   // Moulded knuckle guard and the padded back panel.
@@ -494,8 +517,8 @@ export interface Sleeve {
   lay(wrist: Wrist, elbow: Vec): void
 }
 
-/** Forearm in a dark jacket sleeve, reshaped as the wrist turns. */
-export function buildSleeve(kit: Kit): Sleeve {
+/** Forearm in a dark jacket sleeve, reshaped as the wrist turns. `side` as in buildHand. */
+export function buildSleeve(kit: Kit, side: 1 | -1): Sleeve {
   const geometry = new THREE.BufferGeometry()
   const moving = (size: number) =>
     new THREE.BufferAttribute(new Float32Array(SLEEVE_VERTICES * size), size).setUsage(THREE.DynamicDrawUsage)
@@ -503,7 +526,7 @@ export function buildSleeve(kit: Kit): Sleeve {
   geometry.setAttribute('position', position)
   geometry.setAttribute('normal', normal)
   geometry.setAttribute('fold', fold)
-  geometry.setAttribute('grain', new THREE.BufferAttribute(sleeveGrain(), 3))
+  geometry.setAttribute('grain', new THREE.BufferAttribute(sleeveGrain(side), 3))
   geometry.setIndex(new THREE.BufferAttribute(sleeveIndex(), 1))
   const mesh = new THREE.Mesh(geometry, kit.sleeve)
   mesh.name = 'sleeve'
