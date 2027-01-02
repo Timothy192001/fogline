@@ -195,6 +195,26 @@ const ndcY = (y: number, z: number, fov: number) => y / (-z * Math.tan((fov * Ma
   assert.ok(GRIP.length > 0.09)
 }
 
+// The seat already tilts with the well. Finish turning before the top
+// round reaches its mouth, then drive straight in without a sideways snap.
+for (const beats of [RELOAD, TACTICAL]) {
+  const at = (u: number) => reloadFrame(u, beats === RELOAD, 1.25)
+  let previous = at(beats.align).mag!
+  assert.ok(-previous.y >= GRIP.length + 0.009)
+  for (let i = 0; i <= 100; i++) {
+    const u = beats.align + (beats.seat - beats.align) * i / 100
+    const frame = at(u), mag = frame.mag!
+    assert.equal(frame.holdMag, 1)
+    assert.deepEqual(mag, pose(0, mag.y, 0))
+    assert.ok(mag.y >= previous.y && mag.y <= 0)
+    assert.ok(mag.y - previous.y < 0.003)
+    previous = mag
+  }
+  near(previous.y, 0)
+  // The rack and regrip must both begin at the handoff from the magazine.
+  assert.deepEqual(at(beats.seat).left, reloadFrame(TACTICAL.seat, false, 1.25).left)
+}
+
 // With rounds left, the hand returns below the slide. The catch and seat
 // match the camera and foley even on a frame that crosses several beats.
 {
