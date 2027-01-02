@@ -13,6 +13,7 @@ import { layoutSleeve, sleeveGrain, sleeveIndex, SLEEVE_VERTICES, type Vec, type
 import {
   CLOTH, clothColour, clothFragmentHead, clothNormal, clothVertexBody, clothVertexHead, type ClothName,
 } from './viewmodelCloth.ts'
+import { GUNMETAL, gunColour, gunReflection, gunRoughness, gunSheen, type GunmetalName } from './gunmetal.ts'
 import { GRIP, WEAPON } from './weaponAnim.ts'
 
 // ---------------------------------------------------------------- shading
@@ -43,7 +44,7 @@ export function createLook(): ViewmodelLook {
   }
 }
 
-function viewmodelMaterial(look: ViewmodelLook, params: THREE.MeshStandardMaterialParameters, cloth?: ClothName) {
+function viewmodelMaterial(look: ViewmodelLook, params: THREE.MeshStandardMaterialParameters, cloth?: ClothName, gun?: GunmetalName) {
   const m = new THREE.MeshStandardMaterial({ fog: false, ...params })
   m.onBeforeCompile = shader => {
     shader.uniforms.vmFill = look.fill
@@ -71,7 +72,7 @@ function viewmodelMaterial(look: ViewmodelLook, params: THREE.MeshStandardMateri
           // Wrapped bounce light so creases between fingers stay readable.
           float wrap = 0.5 + 0.5 * dot(normal, vmFillDir);
           reflectedLight.indirectDiffuse += material.diffuseColor * vmFill * ${cloth ? '(0.07 + 1.1 * wrap * wrap * wrap)' : '(0.12 + wrap * wrap)'};
-          reflectedLight.indirectSpecular += material.specularColor * vmFill * 0.35 * wrap;
+          ${gun ? gunReflection(GUNMETAL[gun], 'vmFill') : 'reflectedLight.indirectSpecular += material.specularColor * vmFill * 0.35 * wrap;'}
           // Muzzle flash: a hot point just ahead of the slide.
           vec3 toFlash = vmGlowPos + vViewPosition;
           float d = length(toFlash);
@@ -86,21 +87,30 @@ function viewmodelMaterial(look: ViewmodelLook, params: THREE.MeshStandardMateri
         float vmTop = vmCap + 0.9 * vmGlow / (1.0 + vmGlow);
         outgoingLight = vmTop * (vec3(1.0) - exp(-outgoingLight / vmTop));
         #include <opaque_fragment>`)
-    if (!cloth) return
+    if (!cloth && !gun) return
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${clothVertexHead}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${clothVertexBody}`)
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${clothFragmentHead}`)
-      .replace('#include <map_fragment>', `#include <map_fragment>\n${clothColour(CLOTH[cloth])}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${clothNormal}`)
+    if (gun) {
+      const metal = GUNMETAL[gun]
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <map_fragment>', `#include <map_fragment>\n${gunColour(metal)}`)
+        .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${gunRoughness(metal)}`)
+        .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n${gunSheen(metal)}`)
+    }
+    if (!cloth) return
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <map_fragment>', `#include <map_fragment>\n${clothColour(CLOTH[cloth])}`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         // Loose fibres have no glancing shine. Without this a flash down the hall
         // draws a white line round the edge of the arms.
         material.specularColor *= ${(CLOTH[cloth].sheen * 2).toFixed(3)};
         material.specularF90 = ${CLOTH[cloth].sheen.toFixed(3)};`)
   }
-  m.customProgramCacheKey = () => `bodycam-viewmodel-v2-${cloth ?? 'plain'}`
+  m.customProgramCacheKey = () => `bodycam-viewmodel-v2-${cloth ?? gun ?? 'plain'}`
   return m
 }
 
@@ -145,14 +155,15 @@ export function createKit(look: ViewmodelLook): Kit {
   const stipple = noiseTexture(64, 97)
   stipple.repeat.set(14, 14)
   const vm = (p: THREE.MeshStandardMaterialParameters, cloth?: ClothName) => viewmodelMaterial(look, p, cloth)
+  const metal = (name: GunmetalName, p: THREE.MeshStandardMaterialParameters) => viewmodelMaterial(look, p, undefined, name)
   return {
     // Charcoal gloves over a darker jacket: one low silhouette, with the pads
     // and creases still separable.
     glove: vm({ color: 0x3f3d39, roughness: 0.88, metalness: 0 }, 'knit'),
     armour: vm({ color: 0x1a1b1c, roughness: 0.55, metalness: 0 }, 'rubber'),
     sleeve: vm({ color: 0x33342c, roughness: 0.95, metalness: 0, defines: { USE_CLOTH_GRAIN: '' } }, 'twill'),
-    steel: vm({ color: 0x45484c, roughness: 0.42, metalness: 0.5 }),
-    polymer: vm({ color: 0x1f2021, roughness: 0.72, metalness: 0, bumpMap: stipple, bumpScale: 0.5 }),
+    steel: metal('oxide', { color: 0x17191c, metalness: 0 }),
+    polymer: metal('polymer', { color: 0x131415, metalness: 0, bumpMap: stipple, bumpScale: 0.5 }),
     dark: new THREE.MeshBasicMaterial({ color: 0x050505, fog: false }),
     brass: vm({ color: 0xb08a48, roughness: 0.32, metalness: 0.9 }),
     copper: vm({ color: 0x9a5a35, roughness: 0.35, metalness: 0.85 }),
