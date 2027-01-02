@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { Daybreak } from './daybreak.ts'
 import {
   HALL, ZOMBIE, advance, firstHit, hearShot, makeZombie, place, rayCapsule, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Mode, type Viewer, type Zombie,
@@ -52,6 +53,41 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
     assert.ok(peak > 3 && sighting(o, viewer).distance < ZOMBIE.reach)
     assert.ok(Math.abs(o.turnLead) < 0.1)
   }
+}
+
+// Cut across a full-speed charge. The hips take a wider arc, the feet brake
+// into the turn, and the zombie still catches the player on either side.
+for (const dt of [1 / 144, 1 / 60, 1 / 30, 0.075]) {
+  for (const side of [-1, 1]) {
+    const o = makeZombie(11)
+    place(o, 0, -1.75, 0, 'shamble')
+    o.mode = 'sprint'
+    o.speed = ZOMBIE.sprint * o.pace
+    const full = o.speed
+    let slowest = full, landed = false
+    for (let t = dt; t < 1.2 && !landed; t += dt) {
+      const { heading, speed } = o
+      const x = side * Math.min(1.35, 3.6 * t)
+      landed = advance(o, { ...viewer, x }, [], dt)
+      if (o.mode !== 'sprint') continue
+      const rate = Math.abs(o.heading - heading) / dt
+      assert.ok(rate * speed <= ZOMBIE.cornerAccel + 1e-9)
+      slowest = Math.min(slowest, o.speed)
+    }
+    assert.ok(slowest < full - 0.2 && slowest > full / 2)
+    assert.ok(landed && side * o.x > 0)
+  }
+}
+
+// Trench waves retain their original steering and full pace through a turn.
+{
+  const o = makeZombie(11)
+  place(o, 0, -1.5, Math.PI / 4, 'shamble')
+  o.mode = 'sprint'
+  o.speed = ZOMBIE.sprint * o.pace
+  advance(o, viewer, [], 1 / 60, new Daybreak())
+  assert.equal(o.speed, ZOMBIE.sprint * o.pace)
+  assert.ok(Math.abs(o.heading - (Math.PI / 4 - ZOMBIE.sprintTurn / 60)) < 1e-9)
 }
 
 // A hit still pushes a turning body back. Don't carry the twist into a
