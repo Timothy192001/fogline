@@ -36,3 +36,38 @@ export function closeBeamAim(mount: Vector, distance: number | undefined) {
     z: -1,
   }
 }
+
+const CLOSEST = 0.54
+
+/** Meter an animated joint in camera space. A body at the edge of the
+ * sight line contributes less as it leaves the picture centre. Only the
+ * range changes, never the point in the picture we converge on. */
+export function bodyRange(point: Vector, radius: number): number {
+  const depth = -point.z
+  if (depth <= 0.24 || depth >= CONVERGENCE_RANGE) return CONVERGENCE_RANGE
+  const edge = Math.hypot(point.x, point.y) / radius
+  const t = Math.max(0, Math.min(1, 1.6 - edge, (depth - 0.24) / 0.16))
+  // Stop short of swinging the lamp sideways as a face leans over it.
+  const near = Math.max(CLOSEST, depth)
+  return CONVERGENCE_RANGE + (near - CONVERGENCE_RANGE) * t * t * (3 - 2 * t)
+}
+
+/** Ease the angle as a body crosses the beam. At the offset mount, the
+ * aiming slopes are proportional to inverse distance from the emitter. */
+export function followRange(previous: number, target: number, dt: number, mountZ: number): number {
+  if (previous === target || dt <= 0) return previous
+  if (CLOSEST + mountZ <= 0) return CONVERGENCE_RANGE
+  const blend = 1 - Math.exp(-dt / 0.08)
+  const slope = (1 - blend) / (previous + mountZ) + blend / (target + mountZ)
+  const next = 1 / slope - mountZ
+  return Math.abs(target - next) < 0.001 ? target : next
+}
+
+/** Draw the lamp in toward the vest at grappling distance. Keeping part
+ * of the offset preserves the shadows without swinging up at the ceiling.
+ * A nearer door keeps the original mount and its own convergence. */
+export function lampTuck(range: number, wall: number | undefined) {
+  const lead = wall === undefined ? 1 : (wall - range) / 0.25
+  const t = Math.max(0, Math.min(1, lead, (1.2 - range) / (1.2 - CLOSEST)))
+  return 0.45 * t * t * (3 - 2 * t)
+}
