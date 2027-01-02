@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { Pacer, Rings, clipAtFloor, mirrorPose, mirrorScale } from '../puddles.ts'
+import { torsoContact } from '../foley.ts'
+import { Pacer, Rings, clipAtFloor, mirrorPose, mirrorScale, type WaterMap } from '../puddles.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface PuddleState {
@@ -21,6 +22,7 @@ interface PuddleHost {
 }
 
 interface Floor {
+  water?: WaterMap
   mesh: THREE.Mesh
   uniforms: { mirror: THREE.IUniform; mirrorLevel: THREE.IUniform; rings: THREE.IUniform }
 }
@@ -65,11 +67,26 @@ export function registerBodycamModule(api: PuddleHost): void {
     if (wait > 0) return
     wait = 0.2
     const mesh = scene.getObjectByName('Asylum floor') as THREE.Mesh | undefined
-    const uniforms = (mesh?.material as THREE.Material | undefined)?.userData.mirror
+    const data = (mesh?.material as THREE.Material | undefined)?.userData
+    const uniforms = data?.mirror
     if (!mesh || !uniforms) return
-    floor = { mesh, uniforms }
+    floor = { mesh, uniforms, water: data?.waterMap }
     uniforms.mirror.value = target.texture
     uniforms.rings.value = rings.data
+  }
+
+  // Watch each visible life once. Audio can time out on a suspended body,
+  // but water needs physical contact even when foley is disabled.
+  const pending = new WeakMap<THREE.Object3D, { hip?: THREE.Object3D; chest?: THREE.Object3D }>()
+  const hip = new THREE.Vector3(), chest = new THREE.Vector3()
+  function land(root: THREE.Object3D) {
+    const rig = pending.get(root)
+    if (!rig) return
+    const { point, grounded } = torsoContact(root.position,
+      rig.hip?.getWorldPosition(hip), rig.chest?.getWorldPosition(chest))
+    if (!grounded || !point) return
+    pending.delete(root)
+    if (floor?.water) rings.land(floor.water, point.x, point.z)
   }
 
   api.register({
@@ -80,7 +97,11 @@ export function registerBodycamModule(api: PuddleHost): void {
       const { x, z } = player.position
       step(own, x, z, player.yaw, 0.16 + 0.05 * player.speed)
       for (const { root, alive } of zombies) {
-        if (!alive || !root.visible) continue
+        if (!root.visible) { pending.delete(root); continue }
+        if (!alive) { land(root); continue }
+        if (!pending.has(root)) pending.set(root, {
+          hip: root.getObjectByName('pelvis'), chest: root.getObjectByName('spine_03'),
+        })
         let pacer = paces.get(root)
         if (!pacer) paces.set(root, pacer = new Pacer())
         step(pacer, root.position.x, root.position.z, root.rotation.y, 0.28)

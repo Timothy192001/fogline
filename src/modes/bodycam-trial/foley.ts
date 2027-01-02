@@ -117,15 +117,19 @@ interface Point { x: number; y: number; z: number }
 
 /** The root stays where the shot landed. The hips and chest travel with
  * the body. Use their ragdoll radii, allowing 25 mm for the posed spine. */
+export function torsoContact(root: Point, pelvis?: Point, chest?: Point) {
+  const hipGap = pelvis ? pelvis.y - root.y - 0.11 : Infinity
+  const chestGap = chest ? chest.y - root.y - 0.12 : Infinity
+  return { point: hipGap < chestGap ? pelvis : chest, grounded: Math.min(hipGap, chestGap) <= 0.025 }
+}
+
 export function bodyLanding(o: Throat, dt: number, root: Point, pelvis?: Point, chest?: Point) {
   if (o.fallAge === undefined || dt <= 0) return
   o.fallAge += dt
-  const hipGap = pelvis ? pelvis.y - root.y - 0.11 : Infinity
-  const chestGap = chest ? chest.y - root.y - 0.12 : Infinity
-  const contact = hipGap < chestGap ? pelvis : chest
+  const { point: contact, grounded } = torsoContact(root, pelvis, chest)
   // Keep the old timing for rigs without bones. Bound the wait if the
   // ragdoll cannot start or gets caught before reaching the floor.
-  if (Math.min(hipGap, chestGap) > 0.025 && o.fallAge < (contact ? 1.6 : 0.42)) return
+  if (!grounded && o.fallAge < (contact ? 1.6 : 0.42)) return
   o.fallAge = undefined
   const { x, z } = contact ?? root
   return { x, y: root.y + 0.02, z }
