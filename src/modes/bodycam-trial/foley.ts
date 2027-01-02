@@ -66,7 +66,7 @@ export interface Throat {
 export const makeThroat = (): Throat =>
   ({ alive: false, x: 0, z: 0, speed: 0, running: false, ground: 0, foot: 0, wait: 1, hit: null })
 
-export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolean }, distance: number,
+export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolean; stumbling?: boolean }, distance: number,
   dt: number, random: Random): ThroatCue[] {
   if (dt <= 0) return []
   const cues: ThroatCue[] = []
@@ -88,7 +88,7 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
   if (!now.alive) return cues
 
   o.speed += (moved / dt - o.speed) * (1 - Math.exp(-14 * dt))
-  o.ground += moved
+  o.ground = now.stumbling ? 0 : o.ground + moved
   o.wait -= dt
   if (o.ground >= (o.running ? FOLEY.runStep : FOLEY.dragStep)) {
     o.ground = 0

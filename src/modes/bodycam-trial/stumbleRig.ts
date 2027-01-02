@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { catchToe } from './stumbleFoley.ts'
 import type { Body } from '../../engine/body.ts'
 import { makeStumble, stumble, stumblePose, type Lying, type Walker } from './stumble.ts'
 
@@ -56,11 +57,15 @@ export class StumbleRig {
     this.left.setX(Infinity)
     stumble(this.mind, walker, lying(contacts, floor), dt)
     const { pitch, lunge, arms } = stumblePose(this.mind), { leg, tread } = this.mind
+    const ahead = leg > 0 ? 'l' : 'r'
+    if (dt > 0 && this.mind.age === 0) {
+      catchToe(body.c.root, walker, this.mind, floor, body.bone(`foot_${ahead}`), body.bone(`ball_${ahead}`))
+    }
     if (pitch + lunge + arms + tread < 0.002) return
 
     const before = this.sole(body)
     side.set(Math.cos(walker.heading), 0, -Math.sin(walker.heading)) // positive turns pitch forward
-    const [ahead, behind] = leg > 0 ? ['l', 'r'] : ['r', 'l']
+    const behind = leg > 0 ? 'r' : 'l'
     body.twist(`thigh_${ahead}`, side, -0.75 * lunge)
     body.twist(`calf_${ahead}`, side, 0.95 * lunge)
     body.twist(`thigh_${behind}`, side, 0.3 * lunge)
