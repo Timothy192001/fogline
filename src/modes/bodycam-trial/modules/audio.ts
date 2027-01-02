@@ -4,7 +4,7 @@
 // pistol, boots, reload and nearby zombie throats, partly from recordings.
 // When it is running this module adds only what it lacks, so nothing is
 // heard twice: the radio, the building (hum, settling boards, cries from
-// other floors), kit rattle on each step, and the long tail of every shot
+// other floors), kit rattle, sprint wind and the long tail of every shot
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
@@ -18,13 +18,13 @@ import { modulePaths } from '../lifecycle.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
   gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
-  seeded, shellCasing, squelch, synthVoice, voiceParams, zombieFoot, type Levels, type VoiceKind,
+  seeded, shellCasing, sprintWind, squelch, synthVoice, voiceParams, zombieFoot, type Levels, type VoiceKind,
 } from '../audioSynth.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface AudioState {
   time: number
-  player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
+  player: { position: THREE.Vector3; yaw: number; speed: number; stride: number; down: boolean }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
 }
@@ -74,7 +74,7 @@ const BUDGET = 4
 
 const LEVEL = {
   shot: 2.6, shotEcho: 0.75, farShot: 0.55, blast: 0.5,
-  boot: 1, cloth: 1, jingle: 1, creak: 1,
+  boot: 1, cloth: 1, jingle: 1, creak: 1, wind: 0.26,
   tone: 0.11, toneLayered: 0.06, distant: 0.9, settle: 0.35,
   squelch: 0.7, murmur: 0.22, hiss: 0.05, radioRoom: 0.12,
 }
@@ -110,6 +110,8 @@ export function registerBodycamModule(api: AudioHost): void {
   let buses: Record<Group, Bus> | undefined
   let pistol: Out | undefined
   let hiss: GainNode | undefined
+  let wind: GainNode | undefined
+  let windTarget = 0
   let analyser: AnalyserNode | undefined
   let levelNodes: GainNode[] = []
   let levels: Levels = mixLevels(settings)
@@ -291,6 +293,11 @@ export function registerBodycamModule(api: AudioHost): void {
     loop.buffer = noise
     loop.loop = true
     loop.connect(filter('bandpass', 2200, 0.6)).connect(hiss).connect(buses.voice.dry)
+    // Tap the raw noise before the radio filter and squelch. Air hitting
+    // the capsule is a low, dry sound with no return from the corridor.
+    wind = c.createGain()
+    wind.gain.value = 0
+    loop.connect(filter('lowpass', 190, -2)).connect(wind).connect(buses.effects.dry)
     loop.start()
   }
 
@@ -647,6 +654,12 @@ export function registerBodycamModule(api: AudioHost): void {
       if (!ambienceStarted) ambience()
       setLevels()
       listen()
+
+      const pressure = player.down ? 0 : sprintWind(player.speed, player.stride)
+      if (wind && pressure !== windTarget) {
+        windTarget = pressure
+        wind.gain.setTargetAtTime(LEVEL.wind * pressure, ctx.currentTime, 0.035)
+      }
 
       for (const foot of footfalls(stride, player.stride)) {
         const step = footstepPlayback(player.speed, foot, Math.random)

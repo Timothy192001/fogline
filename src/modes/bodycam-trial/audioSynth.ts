@@ -2,7 +2,7 @@
 // three, no Web Audio. modules/audio.ts turns these into buffers and a graph.
 // Seconds, metres, Hz. Every maker takes a seed so variants are repeatable.
 import { groupLevel, type MixVolumes } from '../../engine/mix.ts'
-import { seeded } from './foley.ts'
+import { FOLEY, seeded } from './foley.ts'
 
 export type Random = () => number
 export { seeded }
@@ -118,6 +118,18 @@ export const BODY_AUDIO = {
   /** Chance that a step on these old boards answers with a creak. */
   creakChance: 0.14,
 } as const
+
+/** Air pressure on the vest mic rises above a walk, with a swell between
+ * boot impacts. Vary it over several strides so successive gusts differ. */
+export function sprintWind(speed: number, stride: number): number {
+  const walk = 1.85
+  const run = clamp01((speed - walk) / (BODY_AUDIO.runSpeed - walk))
+  if (!run || !Number.isFinite(stride)) return 0
+  const phase = TAU * stride / FOLEY.strideLength
+  const lift = 0.8 + 0.2 * Math.sin(2 * phase)
+  const gust = 0.8 + 0.2 * Math.sin(0.37 * phase)
+  return run * run * lift * gust
+}
 
 export interface StepPlayback {
   gain: number
