@@ -36,6 +36,8 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
   const player = {
     position: new THREE.Vector3(), velocity: new THREE.Vector3(), yaw: 0, pitch: 0,
     speed: 0, stride: 0, height: 1.46, down: false,
+    // Controls accumulate every drag. Rescue can replace yaw with an absolute heading.
+    get continuousYaw() { return !this.down },
   }
   const state: BodycamState = { time: 0, player, camera, weapon, zombies: [], lights: [], dark: false }
   const ctx: BodycamContext = {
