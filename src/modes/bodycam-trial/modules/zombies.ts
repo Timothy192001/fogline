@@ -11,7 +11,7 @@ import {
   ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
-import { ENTRY, reinforce, type Daybreak } from '../daybreak.ts'
+import { ENTRY, type Daybreak } from '../daybreak.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -77,12 +77,13 @@ class Actor {
   private twitchIn = 0
   private readonly crook: number
   private lodElapsed = 0
+  countedDead = true
 
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
     private readonly lens: THREE.Vector3, private readonly field?: Daybreak, private readonly phone = false) {
     this.body = new Body(character)
     this.crook = 0.26 * mind.random() - 0.13
-    this.ragdoll = new Ragdoll(character, () => state.player.position.y)
+    this.ragdoll = new Ragdoll(character, () => this.floorY())
     this.charge = new Charge(mind.pace)
     character.root.visible = false
     const { detail } = character
@@ -103,17 +104,30 @@ class Actor {
     this.entry = { root: character.root, alive: false }
   }
 
+  private floorY(): number {
+    return this.field ? this.field.groundY(this.mind.x, this.mind.z) : this.state.player.position.y
+  }
+
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
     this.flinch = this.grab = 0
+    this.countedDead = false
     this.stand()
     this.entry.alive = this.character.root.visible = true
   }
 
+  hide() {
+    this.mind.mode = 'waiting'
+    this.mind.timer = -1
+    this.ragdoll.stop()
+    this.countedDead = true
+    this.entry.alive = this.character.root.visible = false
+  }
+
   private stand() {
     const { mind, character: { root } } = this
-    root.position.set(mind.x, this.state.player.position.y, mind.z)
+    root.position.set(mind.x, this.floorY(), mind.z)
     root.rotation.y = mind.heading
   }
 
@@ -179,7 +193,7 @@ class Actor {
     body.twist('spine_02', axis, this.crook + (mind.mode === 'shamble' ? 0.09 * Math.sin(mind.limp) : 0))
     body.twist('neck_01', axis, this.twitch - this.crook)
     if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
-    this.stumble.update(body, mind, this.state.zombies, this.state.player.position.y, dt)
+    this.stumble.update(body, mind, this.state.zombies, this.floorY(), dt)
 
     // Turn the face first. The neck inherits the shoulders' share of the yaw.
     if (Math.abs(mind.turnLead) > 0.001) {
@@ -332,8 +346,8 @@ export function registerBodycamModule(api: ZombieHost): void {
     scene.add(character.root)
     // Back turned, at the far edge of the light.
     if (field) {
-      const [x, z] = ENTRY[index]
-      actor.appear(x, z, Math.atan2(-x, -z), index === 0 ? 'lurk' : 'shamble')
+      // Wave defense spawns zombies through field.waves once the wave begins.
+      actor.hide()
     } else if (index === 0) actor.appear(0.55, -6.3, 2.75, 'lurk')
     else actor.mind.timer = -Math.max(0, ENTRANCE[index] - clock)
   }
@@ -349,13 +363,20 @@ export function registerBodycamModule(api: ZombieHost): void {
     for (const { mind } of actors) hearShot(mind)
   }
 
+  const onTrenchReset = () => {
+    for (const actor of actors) actor.hide()
+  }
+
   api.register({
     order: 10, // after the chest camera, before anything that tracks a target
     onInit() {
       RAGDOLL.on = true
       scene.add(bounce)
       state.lights.push(bounce)
-      if (field) window.addEventListener('bodycam:squad-hit', onSquadHit)
+      if (field) {
+        window.addEventListener('bodycam:squad-hit', onSquadHit)
+        window.addEventListener('bodycam:trench-reset', onTrenchReset)
+      }
       const count = field ? Math.min(ENTRY.length, phone ? 18 : 30) : CAST.length
       for (let i = 0; i < count; i++) {
         const id = CAST[i % CAST.length]
@@ -382,25 +403,47 @@ export function registerBodycamModule(api: ZombieHost): void {
       clock += dt
       camera.getWorldPosition(lens)
       const from = viewer(), minds = actors.map(a => a.mind)
-      for (const actor of actors) {
-        const { mind } = actor
-        if (mind.mode === 'waiting') mind.timer += dt
-        const ready = mind.mode === 'waiting' ? mind.timer >= 0 : mind.mode === 'dead' && mind.timer > ZOMBIE.corpse
-        // Bodies are only cleared, and new ones only arrive, out of sight.
-        const view = sighting(mind, from)
-        const seen = view.facing > 0.1 && (!field || field.clear(from, mind))
-        const distant = field && actor.entry.alive && view.distance > 42
-        const spot = (ready || distant) && !seen
-          ? field ? reinforce(from, minds, random) : spawnPoint(from, random)
-          : null
-        if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
-        actor.update(dt, from, minds)
+      if (field) {
+        // Count newly killed zombies toward the active wave.
+        for (const actor of actors) {
+          if (!actor.entry.alive && !actor.countedDead) {
+            actor.countedDead = true
+            const caption = field.waves.onZombieKilled()
+            if (caption) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text: caption } }))
+          }
+        }
+        // Spawn pending wave zombies across no man's land using idle or settled rigs.
+        while (field.waves.pendingSpawns() > 0) {
+          const free = actors.find(a => a.mind.mode === 'waiting') ??
+            actors.find(a => a.mind.mode === 'dead' && a.mind.timer > 2.2)
+          if (!free) break
+          const spot = field.waves.consumeSpawn(random)
+          if (!spot) break
+          free.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
+          hearShot(free.mind)
+        }
+        for (const actor of actors) actor.update(dt, from, minds)
+      } else {
+        for (const actor of actors) {
+          const { mind } = actor
+          if (mind.mode === 'waiting') mind.timer += dt
+          const ready = mind.mode === 'waiting' ? mind.timer >= 0 : mind.mode === 'dead' && mind.timer > ZOMBIE.corpse
+          // Bodies are only cleared, and new ones only arrive, out of sight.
+          const view = sighting(mind, from)
+          const seen = view.facing > 0.1
+          const spot = ready && !seen ? spawnPoint(from, random) : null
+          if (spot) actor.appear(spot.x, spot.z, Math.atan2(from.x - spot.x, from.z - spot.z), 'shamble')
+          actor.update(dt, from, minds)
+        }
       }
       shine(dt, from)
     },
     dispose() {
       gone = true
-      if (field) window.removeEventListener('bodycam:squad-hit', onSquadHit)
+      if (field) {
+        window.removeEventListener('bodycam:squad-hit', onSquadHit)
+        window.removeEventListener('bodycam:trench-reset', onTrenchReset)
+      }
       RAGDOLL.on = wasLimp
       bounce.removeFromParent()
       bounce.dispose()

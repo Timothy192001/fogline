@@ -1,126 +1,136 @@
-// Daybreak • a network of communication trenches. The banks are shared
-// by the builder, steering, shots and fallen bodies. Metres, forward is -Z.
-export const LANES = [-22, 0, 22]
-export const ROWS = [0, -22, -51, -76, -104]
-export const LIMIT = { side: 25, near: 4, far: -108 }
+// Daybreak • parallel horizontal WW1 trench lines separated by open no man's land.
+// Shared by the 3D builder, steering, shots, ragdolls and wave defense. Metres, forward is -Z.
+import {
+  GROUND_Y, TRENCH_HALF_LEN, TRENCH_HALF_W, TRENCH_Z, TrenchWaves,
+} from './trenchWaves.ts'
+
+export { GROUND_Y, TRENCH_HALF_LEN, TRENCH_HALF_W, TRENCH_Z } from './trenchWaves.ts'
+export const ROWS: readonly number[] = TRENCH_Z
+export const LANES = [-10, 0, 10] as const
+export const LIMIT = { side: TRENCH_HALF_LEN, near: TRENCH_HALF_W, far: -116 }
+
 type Point = { x: number; z: number }
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n))
 const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z)
 const bank = (x0: number, x1: number, z0: number, z1: number) => ({ x0, x1, z0, z1, y0: -0.3, y1: 2.05 })
-export const BANKS = ROWS.slice(1).flatMap((z, i) => {
-  const left = i % 2 ? 2.8 : 3.9, right = 6.7 - left
-  const end = ROWS[i] - (i === 0 ? 4 : 3)
-  return [bank(-19, -left, z + 3, end), bank(right, 19, z + 3, end)]
-})
-export const WALLS = [
-  ...BANKS, bank(-30, -25, -108, 4), bank(25, 30, -108, 4),
-  bank(-30, 30, -113, -108), bank(-30, 30, 4, 9),
-]
-const junctions = ROWS.flatMap(z => LANES.map(x => ({ x, z })))
 
-/** Segment against each bank. A swept body needs more clearance than a shot. */
-export function clear(a: Point, b: Point, pad = 0) {
-  const dx = b.x - a.x, dz = b.z - a.z
-  for (const w of BANKS) {
-    const l = w.x0 - pad, r = w.x1 + pad, f = w.z0 - pad, n = w.z1 + pad
-    if (Math.max(a.x, b.x) <= l || Math.min(a.x, b.x) >= r ||
-        Math.max(a.z, b.z) <= f || Math.min(a.z, b.z) >= n) continue
-    if (!dx || !dz) return false
-    const x0 = (l - a.x) / dx, x1 = (r - a.x) / dx
-    const z0 = (f - a.z) / dz, z1 = (n - a.z) / dz
-    if (Math.max(Math.min(x0, x1), Math.min(z0, z1)) < Math.min(Math.max(x0, x1), Math.max(z0, z1))) return false
+// Outer perimeter embankments keep ragdolls and movement inside the battlefield
+// while leaving no man's land open for line-of-sight firing and zombie charges.
+export const BANKS: readonly ReturnType<typeof bank>[] = []
+export const WALLS = [
+  bank(-TRENCH_HALF_LEN - 5, -TRENCH_HALF_LEN, LIMIT.far, LIMIT.near),
+  bank(TRENCH_HALF_LEN, TRENCH_HALF_LEN + 5, LIMIT.far, LIMIT.near),
+  bank(-TRENCH_HALF_LEN - 5, TRENCH_HALF_LEN + 5, LIMIT.far - 5, LIMIT.far),
+  bank(-TRENCH_HALF_LEN - 5, TRENCH_HALF_LEN + 5, LIMIT.near, LIMIT.near + 5),
+]
+
+const LIP_RAMP = 0.55
+
+/** Ground height at (x, z): 0 on trench duckboards, smoothly ramping to GROUND_Y on no man's land. */
+export function groundY(_x: number, z: number): number {
+  for (let i = 0; i < TRENCH_Z.length; i++) {
+    const dz = Math.abs(z - TRENCH_Z[i])
+    if (dz <= TRENCH_HALF_W) return 0
+    if (dz < TRENCH_HALF_W + LIP_RAMP) {
+      const t = (dz - TRENCH_HALF_W) / LIP_RAMP
+      return GROUND_Y * t * t * (3 - 2 * t)
+    }
   }
-  return true
+  return GROUND_Y
 }
 
-export function constrain(p: Point, pad = 0.48) {
+/** True when z lies inside the given trench's floor span. */
+export function inTrench(z: number, trenchIndex: number): boolean {
+  const tz = TRENCH_Z[trenchIndex]
+  return tz !== undefined && Math.abs(z - tz) <= TRENCH_HALF_W
+}
+
+/** Open no man's land has unobstructed sightlines from the trench parapet across the field. */
+export function clear(a: Point, b: Point, pad = 0): boolean {
+  const xMin = -LIMIT.side + pad, xMax = LIMIT.side - pad
+  const zMin = LIMIT.far + pad, zMax = LIMIT.near - pad
+  return a.x >= xMin && a.x <= xMax && b.x >= xMin && b.x <= xMax &&
+    a.z >= zMin && a.z <= zMax && b.z >= zMin && b.z <= zMax
+}
+
+export function constrain(p: Point, pad = 0.48, rearLimit = LIMIT.near): Point {
   p.x = clamp(p.x, -LIMIT.side + pad, LIMIT.side - pad)
-  p.z = clamp(p.z, LIMIT.far + pad, LIMIT.near - pad)
-  for (const w of BANKS) {
-    const l = w.x0 - pad, r = w.x1 + pad, f = w.z0 - pad, n = w.z1 + pad
-    if (p.x <= l || p.x >= r || p.z <= f || p.z >= n) continue
-    const d = Math.min(p.x - l, r - p.x, p.z - f, n - p.z)
-    if (d === p.x - l) p.x = l
-    else if (d === r - p.x) p.x = r
-    else p.z = d === p.z - f ? f : n
-  }
+  p.z = clamp(p.z, LIMIT.far + pad, rearLimit - pad)
   return p
 }
 
-// Any two junctions are connected by an orthogonal route. Cache the
-// cost from each to the wearer once, then steer to a visible junction.
 export class Daybreak {
   readonly bounds = LIMIT
   readonly walls = WALLS
+  readonly waves: TrenchWaves
   readonly clear = clear
-  readonly constrain = constrain
-  private readonly cost = new Float64Array(junctions.length)
-  private readonly direct = new Float64Array(junctions.length)
-  private readonly player = { x: NaN, z: NaN }
+  readonly groundY = groundY
+  private readonly player = { x: 0, z: 0 }
 
-  update(p: Point) {
-    if (this.player.x === p.x && this.player.z === p.z) return
+  constructor(phone = false) {
+    this.waves = new TrenchWaves(phone)
+  }
+
+  /** General actor constraint (zombies & squad): stay inside the field and ahead of the rear parados. */
+  constrain = (p: Point, pad = 0.48): Point => {
+    const rear = this.waves.currentTrenchZ() + TRENCH_HALF_W
+    return constrain(p, pad, rear)
+  }
+
+  /** Player constraint: locked inside the active trench until waves are cleared and parapet is vaulted. */
+  constrainPlayer(p: Point, pad = 0.54): Point {
+    p.x = clamp(p.x, -LIMIT.side + pad, LIMIT.side - pad)
+    const { phase } = this.waves
+    const tz = this.waves.currentTrenchZ()
+    if (phase === 'vaulting') return p
+    if (phase === 'advancing') {
+      const nextZ = this.waves.nextTrenchZ()
+      const frontLimit = (nextZ !== null ? nextZ - TRENCH_HALF_W : LIMIT.far) + pad
+      const backLimit = tz - TRENCH_HALF_W - 0.1
+      p.z = clamp(p.z, frontLimit, backLimit)
+      return p
+    }
+    // defending, clear, or victory: stay inside the current trench between rear parados and front parapet.
+    p.z = clamp(p.z, tz - TRENCH_HALF_W + pad, tz + TRENCH_HALF_W - pad)
+    return p
+  }
+
+  update(p: Point): void {
     this.player.x = p.x
     this.player.z = p.z
-    for (let i = 0; i < junctions.length; i++) {
-      const j = junctions[i]
-      this.direct[i] = clear(j, p, 0.43) ? distance(j, p) : Infinity
-    }
-    for (let i = 0; i < junctions.length; i++) {
-      const a = junctions[i]
-      let best = Infinity
-      for (let k = 0; k < junctions.length; k++) {
-        const b = junctions[k]
-        const d = Math.abs(a.x - b.x) + Math.abs(a.z - b.z) + this.direct[k]
-        if (d < best) best = d
-      }
-      this.cost[i] = best
-    }
   }
 
-  steer(from: Point, target: Point) {
-    if (clear(from, target, 0.43)) return target
-    let best = Infinity, next = this.player
-    for (let i = 0; i < junctions.length; i++) {
-      const j = junctions[i], d = distance(from, j)
-      if (d < 1.25 || d + this.cost[i] >= best || !clear(from, j, 0.43)) continue
-      best = d + this.cost[i]
-      next = j
-    }
-    return next
+  steer(_from: Point, target: Point): Point {
+    return target
   }
 
-  rescue(p: Point, threats: readonly Point[]) {
-    let best = -Infinity, spot = junctions[1]
-    for (const j of junctions) {
-      const gap = Math.min(16, ...threats.map(t => distance(j,t)))
-      const score = gap - distance(j, p) * 0.12
-      if (score > best) { best = score; spot = j }
+  rescue(p: Point, threats: readonly Point[]): { x: number; z: number; yaw: number } {
+    const tz = this.waves.currentTrenchZ()
+    let best = -Infinity
+    let spot = { x: 0, z: tz }
+    for (let x = -12; x <= 12; x += 4) {
+      const candidate = { x, z: tz }
+      const gap = threats.length ? Math.min(16, ...threats.map(t => distance(candidate, t))) : 16
+      const score = gap - distance(candidate, p) * 0.12
+      if (score > best) { best = score; spot = candidate }
     }
     return { ...spot, yaw: Math.atan2(spot.x - p.x, spot.z - p.z) }
   }
 }
 
-// Open with a few staggered contacts downrange, with the rest entering
-// from the flanks. Recycle a rig only where the player cannot see it.
-export const ENTRY: readonly [number, number][] = [
-  // Immediate horde visible down the centre trench on spawn.
-  [0.7, -11], [-1.2, -14.5], [1.5, -18], [-0.4, -21.5], [1.8, -25],
-  [-1.6, -29], [0.5, -33], [-1.1, -38], [1.3, -43], [-0.6, -48],
-  // Cross-trench contacts on row 1 (z = -22) and start flanks (z = 0).
-  [-9, -22], [-15, -22], [9, -22], [15, -22], [-14, 0], [14, 0],
-  [-21.5, -8], [21.5, -10], [-21.5, -20], [21.5, -24],
-  // Deeper trench lanes and cross-trenches (z = -51, -76, -104).
-  [-10, -51], [10, -51], [-21.5, -36], [21.5, -38],
-  [0.8, -58], [-1.1, -67], [0.4, -76], [-12, -76], [12, -76], [0, -92],
-]
+// Legacy initial entry list retained for compatibility; wave spawning is driven by Daybreak.waves.
+export const ENTRY: readonly [number, number][] = Array.from({ length: 30 }, (_, i) => {
+  const x = -13 + (i % 10) * 2.9
+  const z = -16 - Math.floor(i / 10) * 6
+  return [x, z] as [number, number]
+})
+
 export function reinforce(p: Point & { fx: number; fz: number }, others: readonly Point[], random: () => number) {
-  const start = Math.floor(random() * junctions.length)
-  for (let i = 0; i < junctions.length; i++) {
-    const j = junctions[(i + start) % junctions.length]
-    const d = distance(j, p)
-    if (d < 10 || d > 42 || others.some(o => distance(o, j) < 1.4)) continue
-    if ((j.x - p.x) * p.fx + (j.z - p.z) * p.fz < -0.2 * d || !clear(p, j)) return j
+  for (let tries = 0; tries < 12; tries++) {
+    const spot = { x: (random() * 2 - 1) * (TRENCH_HALF_LEN - 2), z: p.z - 16 - random() * 16 }
+    if (spot.z < LIMIT.far + 2) continue
+    if (others.some(o => distance(o, spot) < 1.4)) continue
+    return spot
   }
   return null
 }
