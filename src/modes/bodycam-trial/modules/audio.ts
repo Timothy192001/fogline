@@ -15,6 +15,7 @@ import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
 import { modulePaths } from '../lifecycle.ts'
+import { makeVoiceFilter } from '../voiceDirection.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
   gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
@@ -89,7 +90,10 @@ const THROAT: Record<ThroatCue, [bank: string, volume: number, rate: number]> = 
 type Group = 'effects' | 'ambience' | 'voice'
 interface Out { dry: AudioNode; wet: AudioNode; far: AudioNode; release?: () => void }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; panner: PannerNode; cry?: Playing }
+interface Mouth {
+  mind: Throat; out: Out; panner: PannerNode; cry?: Playing
+  voice: ReturnType<typeof makeVoiceFilter>
+}
 interface Bus { dry: GainNode; wet: GainNode; far: GainNode }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
@@ -513,7 +517,7 @@ export function registerBodycamModule(api: AudioHost): void {
     let found = mouths.get(entry)
     if (!found) {
       const out = place(entry.root.position)
-      found = { mind: makeThroat(), out, panner: out.panner }
+      found = { mind: makeThroat(), out, panner: out.panner, voice: makeVoiceFilter(entry.root, out.dry) }
       mouths.set(entry, found)
     }
     return found
@@ -524,17 +528,20 @@ export function registerBodycamModule(api: AudioHost): void {
       const m = mouth(entry), at = entry.root.position
       const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(state.player.position), dt, Math.random)
       move(m.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+      m.voice.update(camera)
       for (const cue of cues) {
         const [name, volume, rate] = THROAT[cue]
         const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
         if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
-        const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, far: vocal ? 0.25 : 0.1, delay: cue === 'fall' ? 0.42 : 0, out: { ...m.out, release: undefined } })
+        const out = { dry: vocal ? m.voice.dry : m.out.dry, wet: m.out.wet, far: m.out.far }
+        const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, far: vocal ? 0.25 : 0.1, delay: cue === 'fall' ? 0.42 : 0, out })
         if (vocal) m.cry = sound
       }
     }
     for (const [entry, m] of mouths) {
       if (list.includes(entry)) continue
       m.cry?.stop()
+      m.voice.dry.disconnect()
       m.out.release?.()
       mouths.delete(entry)
     }
@@ -682,7 +689,10 @@ export function registerBodycamModule(api: AudioHost): void {
       off.abort()
       clearTimeout(pumping)
       wanted = false
-      for (const m of mouths.values()) m.out.release?.()
+      for (const m of mouths.values()) {
+        m.voice.dry.disconnect()
+        m.out.release?.()
+      }
       mouths.clear()
       bank.clear()
       pcm.clear()
