@@ -111,6 +111,7 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
         if (!bone) continue
         bone.getWorldPosition(ankle)
         if (landed(foot, ankle.y - c.root.position.y, !!stride, state.time)) {
+          if (!api.reducedMotion) turn.land(foot, speed, !!mind.target)
           const at = new THREE.Vector3(ankle.x, c.root.position.y, ankle.z)
           window.dispatchEvent(new CustomEvent<PartnerStep>('bodycam:partner-step', { detail: { at, speed } }))
         }
