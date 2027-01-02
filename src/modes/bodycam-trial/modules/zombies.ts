@@ -1,5 +1,6 @@
 import { GRENADE_BLAST_RADIUS, MELEE_RANGE } from '../trenchActions.ts'
 import { soleLift, soleSamples } from '../zombieSoles.ts'
+import { headSamples, neckLift } from '../zombieHeadContact.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
@@ -65,6 +66,7 @@ class Actor {
   readonly entry: { root: THREE.Object3D; alive: boolean }
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
+  private readonly skull: { mesh: THREE.SkinnedMesh; samples: number[] }[] = []
   private readonly ragdoll: Ragdoll
   private readonly charge: Charge
   private flinch = 0
@@ -89,6 +91,13 @@ class Actor {
     character.root.visible = false
     const { detail } = character
     this.soles = detail[detail.level].map(mesh => ({ mesh, samples: soleSamples(mesh.geometry.attributes.position) }))
+    const head = character.bones.get('Head')
+    if (head && !field) {
+      for (const mesh of detail[detail.level]) {
+        const samples = headSamples(mesh.geometry.attributes, mesh.skeleton.bones.indexOf(head))
+        if (samples.length) this.skull.push({ mesh, samples })
+      }
+    }
     // Grimy enough to keep its detail when the chest lamp is an arm's length away.
     character.root.traverse(o => {
       const material = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
@@ -282,10 +291,34 @@ class Actor {
   /** One ragdoll step at a time, so a slow frame cannot carry it through a wall. */
   private fall(dt: number) {
     const { ragdoll } = this
+    if (!ragdoll.running || dt <= 0) return
     for (let left = dt; left > 0 && ragdoll.running; left -= 1 / 60) {
       ragdoll.update(Math.min(left, 1 / 60))
       settle(ragdoll['p'], ragdoll['o'], this.field?.walls ?? SOLIDS)
     }
+    if (this.skull.length) this.restHead()
+  }
+
+  // The solver supports the neck and crown, but the cheek can still
+  // sink through the tile. Adjust only the visible pose after the final
+  // substep. The next ragdoll update rewrites the neck from its points.
+  private restHead() {
+    const neck = this.body.bone('neck_01')!
+    neck.getWorldPosition(pole)
+    const height = pole.y - this.floorY()
+    if (height > 0.35) return
+    this.body.bone('Head')!.getWorldPosition(axis).sub(pole)
+    axis.y = 0
+    if (axis.lengthSq() < 1e-8) return
+    axis.normalize()
+    let angle = 0
+    for (const { mesh, samples } of this.skull) {
+      for (const i of samples) {
+        mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld).sub(pole)
+        angle = Math.max(angle, neckLift(height, v.dot(axis), v.y))
+      }
+    }
+    if (angle > 0) this.body.twist('neck_01', side.crossVectors(axis, up), angle)
   }
 
   dispose() {
