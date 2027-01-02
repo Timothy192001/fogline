@@ -73,13 +73,25 @@ export function priority(depth: number, offset: number, locked: boolean): number
  * than camera pans. A hard cut must never sweep a box across empty space. */
 export function trackBox(previous: Box | null, next: Box, dt: number): Box {
   if (!previous) return next
-  const delta = Math.hypot(next.left - previous.left, next.top - previous.top)
-  const motion = delta / Math.min(previous.width, next.width)
-  if (motion > 0.55 || dt > 0.15) return next
-  const t = 1 - Math.exp(-Math.max(0, dt) * (32 + 115 * motion))
+  const dx = next.left - previous.left, dy = next.top - previous.top
+  const width = Math.min(previous.width, next.width)
+  // While paused, only a hard cut should move an existing lock.
+  if (dt <= 0) return Math.hypot(dx, dy) > 0.55 * width ? next : previous
+  const delta = Math.max(Math.abs(dx), Math.abs(dy),
+    Math.abs(dx + next.width - previous.width), Math.abs(dy + next.height - previous.height))
+  // Up close a torso can fill the screen. Limit the smoothing scale to
+  // 100 CSS pixels so the lock can't trail by tens of pixels on a turn.
+  const motion = delta / Math.min(width, 100)
+  if (motion >= 0.30 || dt > 0.15) return next
+  // A fast pan can move a fifth of a body width even in a single 120 Hz
+  // frame. Ease out of smoothing before the lock trails the subject, using
+  // the fastest edge so a lunge toward the lens gets the same treatment.
+  const u = Math.max(0, (motion - 0.025) / (0.30 - 0.025))
+  const follow = u * u * (3 - 2 * u)
+  const t = 1 - (1 - follow) * Math.exp(-dt * (32 + 115 * motion))
   return {
-    left: previous.left + (next.left - previous.left) * t,
-    top: previous.top + (next.top - previous.top) * t,
+    left: previous.left + dx * t,
+    top: previous.top + dy * t,
     width: previous.width + (next.width - previous.width) * t,
     height: previous.height + (next.height - previous.height) * t,
   }

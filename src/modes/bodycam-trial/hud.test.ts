@@ -81,6 +81,34 @@ for (const fps of [30, 60, 120]) {
   near(current.left, moved.left)
 }
 
+// A fast pan used to leave the lock a quarter of a body width behind
+// at 120 Hz. Keep tracking through reversals and changes in apparent size.
+const lunge = { ...box, width: 52, height: 115 }
+assert.deepEqual(trackBox(box, lunge, 0), box)
+for (const fps of [30, 60, 90, 120, 144, 240]) {
+  let current = box
+  for (let i = 1; i <= fps; i++) {
+    const t = i / fps
+    const next = { ...box, left: box.left + 250 * Math.sin(2 * Math.PI * t) }
+    current = trackBox(current, next, 1 / fps)
+    assert.ok(Math.abs(next.left - current.left) < 0.09 * box.width, `pan at ${fps} Hz`)
+  }
+  // The upper left corner can stay still while the opposite edges rush out.
+  const tracked = trackBox(box, lunge, 1 / fps)
+  assert.ok(lunge.height - tracked.height < 0.09 * box.width)
+  const twitch = trackBox(box, { ...box, left: box.left + 1 }, 1 / fps)
+  assert.ok(twitch.left > box.left && twitch.left < box.left + 0.75)
+}
+
+// A nearby torso fills most of a phone screen. Keep the visible edges
+// attached through a turn with a missed frame, even as the legs leave view.
+let closeBox = figure(portrait, 0, -1.2)!.box
+for (const [x, frames] of [[0.04, 1], [0.12, 2], [0.08, 1], [0.04, 1], [-0.04, 2]]) {
+  const target = figure(portrait, x, -1.2)!.box
+  closeBox = trackBox(closeBox, target, frames / 120)
+  assert.ok(Math.abs(target.left - closeBox.left) < 8)
+}
+
 const exchange = transmit([], 4, '  >> Check in.  \n \n >> >>   All clear.\nAll clear.')
 assert.deepEqual(exchange.map(line => line.text), ['>> Check in.', '>> All clear.'])
 const [first, second] = exchange
