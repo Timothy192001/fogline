@@ -86,6 +86,41 @@ const rest = startCamera(idle)
   assert.equal(rest.shots.length, 0)
 }
 
+// A single pitch peak from phone to high refresh. Vary the direction
+// of the mount vibration without snapping the camera as the shot fires.
+for (const reduced of [false, true]) {
+  const peak = C.kick * (reduced ? 0.16 : 1)
+  for (const hz of [15, 24, 30, 45, 60, 90, 120, 144, 240]) {
+    let m = fireCamera(rest, 1)
+    assert.deepEqual(cameraPose(m, 0, reduced), cameraPose(rest, 0, reduced))
+    let last = 0, highest = 0, travel = 0
+    for (let i = 0; i < Math.ceil(hz * C.recovery); i++) {
+      m = advanceCamera(m, idle, 1 / hz)
+      const { pitch } = cameraPose(m, 0, reduced)
+      highest = Math.max(highest, pitch)
+      travel += Math.abs(pitch - last)
+      last = pitch
+    }
+    close(highest, peak, peak * 0.01)
+    close(travel, 2 * highest)
+    close(last, 0)
+  }
+}
+
+// A hitch across the attack still shows the peak. The next frame and
+// follow-up shot must agree with a smooth run at the same elapsed time.
+{
+  const shot = fireCamera(rest, 2)
+  const hitch = advanceCamera(advanceCamera(shot, idle, 0.005), idle, 0.075)
+  close(cameraPose(hitch, 0, false).pitch, C.kick)
+  const slow = advanceCamera(hitch, idle, 0.07)
+  let fast = shot
+  for (let i = 0; i < 18; i++) fast = advanceCamera(fast, idle, 1 / 120)
+  const followUp = (m: typeof rest) => cameraPose(advanceCamera(fireCamera(m, 3), idle, C.attack), 0, false)
+  close(followUp(slow).pitch, followUp(fast).pitch)
+  close(followUp(slow).z, followUp(fast).z)
+}
+
 // A blow drives the wearer the way it was thrown, whichever way they face, and
 // wrenches the view after the hand. Then the camera returns to exactly where it was.
 {
