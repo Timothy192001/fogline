@@ -107,7 +107,11 @@ function swing(o: Zombie, from: number) {
 /** Where a swiping hand is. `out` is to the arm's own side of the lens and `up`
  * is above it, in metres. It cocks beside the ear, whips across and drags off
  * low. `weight` is how far the shoulders are thrown behind it, -1 to 1. */
-export function swipeArc(t: number) {
+export function swipeArc(t: number, delay = 0) {
+  // A slow frame can step past contact by almost a tenth of the swing.
+  // Show that instant on the hit frame, then make up the lost time on
+  // the slower return so the hand never jumps ahead on the next frame.
+  if (delay > 0) t -= delay * (1 - ease(t, 0.68, 1))
   const back = ease(t, 0, 0.3), over = ease(t, 0.32, 0.6), home = ease(t, 0.68, 1)
   return {
     out: 0.2 + 0.16 * back - 0.44 * over + 0.28 * home,

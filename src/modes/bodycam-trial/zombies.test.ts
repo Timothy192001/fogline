@@ -130,6 +130,33 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   for (const k of ['out', 'up', 'weight'] as const) assert.ok(Math.abs(from[k] - to[k]) < 1e-9)
 }
 
+// Even a 75 ms frame during the shortest swing must show the hand and
+// shoulders at contact. Keep the follow-through continuous, and give
+// the next arm its normal starting pose without extending the attack.
+for (const dt of [1 / 144, 1 / 60, 1 / 30, 1 / 15, 0.075]) {
+  const o = makeZombie(11)
+  place(o, 0, -ZOMBIE.hold, 0, 'shamble')
+  o.mode = 'claw'
+  o.swipeTime = ZOMBIE.swipe * 0.8
+  o.swipe = ZOMBIE.lands - 0.0001
+  assert.ok(advance(o, viewer, [], dt))
+  const delay = o.swipe - ZOMBIE.lands
+  const contact = swipeArc(ZOMBIE.lands)
+  assert.deepEqual(swipeArc(o.swipe, delay), contact)
+  assert.ok(swipeArc(o.swipe).up < contact.up)
+  const peakSpeed = Math.hypot(0.44, 0.44) * 1.5 / (0.6 - 0.32) // peak slope of the smoothstep
+  let prev = contact
+  for (let i = 1; i <= 100; i++) {
+    const t = o.swipe + (1 - o.swipe) * i / 100
+    const pose = swipeArc(t, delay)
+    const travel = Math.hypot(pose.out - prev.out, pose.up - prev.up)
+    assert.ok(travel <= peakSpeed * (1 - o.swipe) / 100, 'no faster than the original downswing')
+    assert.ok(pose.up <= contact.up && pose.up >= -0.221)
+    prev = pose
+  }
+  assert.deepEqual(swipeArc(1, delay), swipeArc(1))
+}
+
 // Two bodies do not share a space.
 const pair = [makeZombie(1), makeZombie(2)]
 pair.forEach((o, i) => place(o, i * 0.3 - 0.15, -5, 0, 'shamble'))
