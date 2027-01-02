@@ -16,7 +16,8 @@
 // so a sound or haptics module can follow without importing this one.
 import * as THREE from 'three'
 import {
-  WeaponAnimator, gripAxis, magDrop, mixPose, pose, pressTrigger, stancePose, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
+  TRIGGER_FINGER, WeaponAnimator, gripAxis, magDrop, mixPose, pose, pressTrigger, stancePose, startReload, tickWeapon,
+  triggerFinger, type HandPose, type Pose, type WeaponState,
 } from '../weaponAnim.ts'
 import { GRENADE_THROW_DURATION, MELEE_DURATION } from '../trenchActions.ts'
 import {
@@ -113,6 +114,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
   const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3()
   const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(), s1 = new THREE.Vector3(1, 1, 1)
   const wrist = { at: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(), back: new THREE.Vector3() }
+  const finger: number[] = []
   const handPos = new THREE.Vector3(), magMatrix = new THREE.Matrix4(), adsPose = pose(), gunPose = pose()
   const holdMatrix = new THREE.Matrix4().compose(
     new THREE.Vector3(...VIEWMODEL.hold.pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...VIEWMODEL.hold.rot)), s1)
@@ -223,7 +225,12 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       : buildHand(k, -1, false, R.curl, R.thumb)
     right.root.position.set(R.pos[0], R.pos[1], R.pos[2])
     right.root.rotation.set(R.rot[0], R.rot[1], R.rot[2])
-    right.pose(R.curl, R.thumb, R.index)
+    if (c.daybreak) right.pose(R.curl, R.thumb, R.index)
+    else {
+      // Leave room for the padded finger in front of the blade.
+      pistol.trigger.position.z = TRIGGER_FINGER.triggerZ
+      poseIndex(0, c.state.weapon)
+    }
     gunPivot.add(right.root)
 
     left = c.daybreak ? buildTrenchHand(k, 1, true, 0.8, 0.32) : buildHand(k, 1, true)
@@ -282,6 +289,18 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       o.receiveShadow = false
     })
     c.camera.add(rig)
+  }
+
+  function poseIndex(pull: number, weapon: WeaponState) {
+    const [x, a, b, c, tilt] = triggerFinger(pull, weapon, finger)
+    const [base, middle, tip] = right.index
+    // Convert the knuckle from pistol space to the fixed firing glove.
+    // Roll the nail outwards so local -X flexes the next two joints inward.
+    q1.copy(right.root.quaternion).invert()
+    base.position.set(x, TRIGGER_FINGER.y, TRIGGER_FINGER.z).sub(right.root.position).applyQuaternion(q1)
+    base.quaternion.setFromEuler(e1.set(tilt, a, -Math.PI / 2)).premultiply(q1)
+    middle.rotation.x = a - b
+    tip.rotation.x = b - c
   }
 
   function checkLight(c: WeaponContext) {
@@ -375,8 +394,10 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       pistol.slide.position.z = f.slide * SLIDE_TRAVEL
       pistol.trigger.rotation.x = -0.32 * f.trigger
       pistol.release.position.x = -0.0118 + 0.0022 * f.release
-      const R = ctx.daybreak ? TRENCH_HANDS.right : VIEWMODEL.right
-      right.pose(R.curl, R.thumb, R.index + 0.28 * f.trigger)
+      if (ctx.daybreak) {
+        const R = TRENCH_HANDS.right
+        right.pose(R.curl, R.thumb, R.index + 0.28 * f.trigger)
+      } else poseIndex(f.trigger, state.weapon)
 
       // Magazines.
       const seated = !f.reloading || (f.mag === null && f.drop < 0)

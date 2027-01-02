@@ -353,6 +353,36 @@ export const TACTICAL = {
   release: 0.16, pouch: 0.34, align: 0.55, seat: 0.7, regrip: 0.84, tiltOut: [0.74, 1],
 } as const
 
+// The firing glove has to fit inside the guard. Lengths of the three
+// segments, from knuckle to pad. Angles below are absolute in gun space.
+export const TRIGGER_FINGER = {
+  lengths: [0.034, 0.022, 0.017], radius: 0.0075,
+  y: -0.015, z: -0.020, triggerZ: -0.0465,
+} as const
+
+// Withdraw sideways before straightening, then rest along the frame.
+// Each key is knuckle X, three headings around Y, then tilt up.
+const INDEX_CLEAR: Key[] = [
+  { u: 0, v: [0.023, -0.17, 1.573, 1.59, 0] },
+  { u: 0.22, v: [0.030, -0.39, 1.44, 1.59, 0] },
+  { u: 0.42, v: [0.033, -0.68, 1.2, 1.36, 0] },
+  { u: 0.6, v: [0.033, -0.68, 0.9, 1.2, 0.04] },
+  { u: 1, v: [0.023, -0.22, 0.16, 0.21, 0.2] },
+]
+
+export function triggerFinger(pull: number, weapon: Pick<WeaponState, 'reloadTime' | 'reloadRemaining'>, out: number[] = []) {
+  const u = weapon.reloadRemaining > 0 && weapon.reloadTime > 0 ? 1 - weapon.reloadRemaining / weapon.reloadTime : 0
+  const clear = smooth(0, RELOAD.tiltIn[1], u) * (1 - smooth(RELOAD.regrip, 1, u))
+  sampleTrack(INDEX_CLEAR, clear, out)
+  // A reload can start during trigger reset. Only follow the blade
+  // while the pad is still inside the guard.
+  const press = pull * (1 - smooth(0, 0.22, clear))
+  out[1] -= 0.2 * press
+  out[2] += (0.05 - 0.028 * press) * press
+  out[3] += 0.09 * press
+  return out
+}
+
 /** Left hand pose in gun space: x, y, z, pitch, yaw, roll, finger curl (0 open, 1 fist), thumb curl. */
 export type HandPose = [number, number, number, number, number, number, number, number]
 
