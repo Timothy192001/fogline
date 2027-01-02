@@ -1,3 +1,4 @@
+import { wearField, wearPars, wearRelief, wearTone } from './floorWear.ts'
 import * as THREE from 'three'
 import type { Surface } from './asylum.ts'
 import { PUDDLES, mirrorPars, mirrorRipple, mirrorSurface } from './puddles.ts'
@@ -67,9 +68,11 @@ const plasterSurface = /* glsl */ `
 `
 
 /** Half-metre chequered tiles: no two quite level, some cracked, with worn
- * glaze down the middle and black water in the low spots. */
+ * glaze down the middle and black water in the low spots. floorWear.ts says
+ * which have come up or lost a corner. */
 const tiles = /* glsl */ `
   float tileHash(vec2 t) { return fract(sin(dot(t, vec2(41.3, 289.1))) * 9371.7); }
+  ${wearPars}
 `
 const tileSurface = /* glsl */ `
   vec2 p = vMetres;
@@ -90,15 +93,17 @@ const tileSurface = /* glsl */ `
 
   float vein = texture2D(decay, p * 0.9 + h * 7.0).b;
   float crack = step(0.74, k) * (1.0 - smoothstep(0.0, 0.007 + fwidth(vein), abs(vein - 0.5))) * near;
-
+  ${wearField}
   vec3 glaze = mix(vec3(0.034, 0.032, 0.028), vec3(0.185, 0.165, 0.122), mod(cell.x + cell.y, 2.0));
   glaze *= (0.72 + 0.5 * h) * mix(1.0, grit, 0.35);
   vec3 tone = mix(glaze, vec3(0.062, 0.052, 0.038) * grit, 0.72 * dirt);
   tone = mix(tone, vec3(0.018, 0.016, 0.013), max(joint, crack) * 0.85);
+  ${wearTone}
   tone *= 1.0 - 0.5 * water;
   diffuseColor.rgb *= tone;
   vec2 toJoint = sign(f - 0.5) * smoothstep(0.012, 0.003, side) * near;
   vec2 relief = (vec2(h, k) - 0.5) * 0.045 + toJoint * 0.3;
+  ${wearRelief}
   relief *= 1.0 - 0.85 * water;
   float flat_ = water;
   float rough = mix(0.36 + 0.4 * dirt, 0.9, max(joint, crack));
