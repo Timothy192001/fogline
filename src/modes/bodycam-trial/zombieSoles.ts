@@ -20,6 +20,24 @@ export function soleSamples(p: Positions): number[] {
   return [...sole.values()]
 }
 
+/** The hands and shoes share a mesh. Keep the shoe indices with their
+ * vertex buffer when the fingers come close enough to see individually. */
+export function closeOutfit<G extends { attributes: Record<string, Positions> }>(
+  outfit: { mesh: { geometry: G }; samples: number[] }, detailed: G,
+) {
+  const original = outfit.mesh.geometry, originalSamples = outfit.samples
+  const detailedSamples = soleSamples(detailed.attributes.position)
+  let near = false
+  return (distance: number) => {
+    // A half metre of slack avoids toggling when a shambler rocks in place.
+    const next = distance < (near ? 3 : 2.5)
+    if (next === near) return
+    near = next
+    outfit.mesh.geometry = near ? detailed : original
+    outfit.samples = near ? detailedSamples : originalSamples
+  }
+}
+
 /** In a shamble one shoe always carries the weight. As the sprint fades
  * in, allow both shoes off the floor, still lifting any buried toes. */
 export function soleLift(gap: number, sprintWeight: number) {
