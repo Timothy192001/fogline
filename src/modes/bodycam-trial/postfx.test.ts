@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {
-  aberrationPixels, bloomHeight, BODYCAM_POSTFX, lensRadius, shutterScale, smearPixels, smearTaps, vignette,
+  aberrationPixels, bloomGrid, bloomHeight, BODYCAM_POSTFX, lensRadius, shutterScale, smearPixels, smearTaps, vignette,
 } from './postfx.ts'
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`)
@@ -45,6 +45,21 @@ assert.equal(bloomHeight(560), bloomHeight(2160))
 assert.ok(Math.abs(2.2 / bloomHeight(560) - config.bloom.radius) < 0.001)
 assert.equal(bloomHeight(560, 0), 140)
 assert.ok(bloomHeight(560, config.bloom.radius * 2) < bloomHeight(560))
+
+// Every level used by the blur must reduce whole pairs. In particular,
+// a 361x641 phone used to shrink 91x161 to 45x80, losing centre lights.
+for (const [width, height] of [[1, 1], [323, 181], [640, 360], [361, 641], [1080, 1920], [3840, 2160]]) {
+  const { columns, rows, w, h, level } = bloomGrid(width, height)
+  assert.equal(h, bloomHeight(height))
+  assert.ok(w > 0 && Math.abs(w - h * width / height) < 1)
+  const block = 2 ** Math.ceil(level)
+  for (const [pixels, cells] of [[width, columns], [height, rows]]) {
+    assert.equal(cells % block, 0)
+    assert.ok(cells * 4 >= pixels && (cells - block) * 4 < pixels)
+  }
+  near(2 ** level, Math.max(1, height / (4 * h)))
+}
+assert.equal(bloomGrid(361, 641, 0).level, 0)
 
 // The same pan leaves the same streak at any frame rate.
 const pan = (rate: number, fps: number) => smearPixels(rate / fps, 0, 1 / fps, 560, 83)

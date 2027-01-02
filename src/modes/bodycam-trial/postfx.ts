@@ -59,6 +59,18 @@ export function bloomHeight(height: number, radius = BODYCAM_POSTFX.bloom.radius
   return Math.max(1, Math.min(maxHeight, desired))
 }
 
+/** A 4x4 block feeds one light texel. Pad the right and top edges so
+ * each subsequent mip reduction combines whole pairs, even in portrait.
+ * An odd mip shrinking to an even one can skip the middle row entirely. */
+export function bloomGrid(width: number, height: number, radius = BODYCAM_POSTFX.bloom.radius) {
+  const h = bloomHeight(height, radius)
+  const w = Math.max(1, Math.round(h * width / height))
+  const level = Math.max(0, Math.log2(height / (4 * h)))
+  const block = 2 ** Math.ceil(level)
+  const padded = (size: number) => Math.ceil(size / (4 * block)) * block
+  return { w, h, level, columns: padded(width), rows: padded(height) }
+}
+
 /** How far the last frame's camera movement carries over one exposure. A long
  * frame moved further than the shutter saw, a short one not far enough. */
 export function shutterScale(dt: number, shutter = BODYCAM_POSTFX.smear.shutter): number {
