@@ -255,6 +255,25 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   assert.equal(startReload(w), false, 'full')
 }
 
+// A movement thumb drifting between 68 and 69 px produces about 2.54
+// and 2.63 m/s. Keep the stance we approached from until the pace changes.
+for (const hz of [15, 30, 60, 120]) {
+  const animator = new WeaponAnimator()
+  const w = weapon()
+  let stride = 0
+  const step = (speed: number) => {
+    stride += speed / hz
+    return animator.update(1 / hz, input(w, { speed, stride })).gun.pitch
+  }
+  for (const running of [false, true, false]) {
+    for (let i = 0; i < hz; i++) step(running ? 3.6 : WEAPON.walkSpeed)
+    for (let i = 0; i < 2 * hz; i++) {
+      const pitch = step(Math.floor(i * 5 / hz) % 2 ? 2.63 : 2.54)
+      assert.ok(running ? pitch < -0.4 : pitch > -0.05, `unstable carry at ${hz} Hz`)
+    }
+  }
+}
+
 // The whole animator against a simulated host.
 {
   const w = weapon()

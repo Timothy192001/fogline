@@ -68,8 +68,9 @@ export const WEAPON = {
   relax: 4.2,
   lowerIn: 5.5,
   lowerOut: 9,
-  /** Above this ground speed the shooter drops the muzzle into a low ready. */
+  /** Centre and half-width of the transition between ready and sprint (m/s). */
   sprintSpeed: 2.6,
+  sprintMargin: 0.15,
   /** One left + right cycle, matching the chest camera's stride. */
   strideLength: 1.8,
   walkSpeed: 1.85,
@@ -581,6 +582,7 @@ export class WeaponAnimator {
   private sinceShot = -1
   private shots = -1
   private extendTimer = 0
+  private running = false
   private w = { extend: 0, lowered: 0, move: 0 }
   private reload: { empty: boolean; u: number; loaded: boolean } | null = null
   private lastU = 0
@@ -641,8 +643,11 @@ export class WeaponAnimator {
     f.drop = this.dropT
     f.oldMagLoaded = R0 ? R0.loaded : wpn.ammo > 0
 
-    // Stance weights.
-    const sprint = input.speed > WEAPON.sprintSpeed && !f.reloading
+    // A tiny stick correction can cross sprintSpeed repeatedly. Keep the
+    // current carry inside the band and track pace even during a reload.
+    const threshold = WEAPON.sprintSpeed + (this.running ? -WEAPON.sprintMargin : WEAPON.sprintMargin)
+    this.running = input.speed > threshold
+    const sprint = this.running && !f.reloading
     const extend = (input.extend || this.extendTimer > 0) && !f.reloading && !sprint ? 1 : 0
     const w = this.w
     w.extend = approach(w.extend, extend, extend > w.extend ? WEAPON.raise : WEAPON.relax, dt)
