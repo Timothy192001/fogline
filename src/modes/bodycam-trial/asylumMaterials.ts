@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { Surface } from './asylum.ts'
-import { PUDDLES, mirrorPars, mirrorRipple, mirrorSurface } from './puddles.ts'
+import { WATER_PATCH, PUDDLES, mirrorPars, mirrorRipple, mirrorSurface } from './puddles.ts'
 
 export interface AsylumMaps {
   plaster: THREE.Texture
@@ -86,7 +86,8 @@ const tileSurface = /* glsl */ `
   float grit = clamp(luma(texture2D(map, vMapUv).rgb) / 0.13, 0.35, 1.7);
   float cloud = texture2D(decay, p * 0.17).r, fine = texture2D(decay, p * 1.3).g;
   float dirt = smoothstep(0.3, 0.9, 0.55 * cloud + 0.45 * fine + 0.16 * smoothstep(0.8, 2.1, abs(p.x)));
-  float water = smoothstep(0.57, 0.68, texture2D(decay, p * 0.13 + 0.41).b + 0.1 * (fine - 0.5));
+  float water = smoothstep(${WATER_PATCH.edge}, ${WATER_PATCH.deep},
+    texture2D(decay, p * ${WATER_PATCH.scale} + ${WATER_PATCH.offset}).b + 0.1 * (fine - 0.5));
 
   float vein = texture2D(decay, p * 0.9 + h * 7.0).b;
   float crack = step(0.74, k) * (1.0 - smoothstep(0.0, 0.007 + fwidth(vein), abs(vein - 0.5))) * near;
@@ -183,7 +184,8 @@ function surface(name: string, maps: { map: THREE.Texture; normalMap: THREE.Text
 
 /** Let the wet parts of the floor show what modules/puddles.ts draws for them.
  * Until it does, `mirrorLevel` is 0 and the floor looks as it always has. */
-function reflective(material: THREE.MeshStandardMaterial) {
+function reflective(material: THREE.MeshStandardMaterial, noise: THREE.Texture) {
+  material.userData.waterMap = noise.image
   const compile = material.onBeforeCompile
   const uniforms = material.userData.mirror = {
     mirror: { value: null }, mirrorLevel: { value: 0 }, rings: { value: new Float32Array(PUDDLES.rings * 4) },
@@ -216,7 +218,7 @@ export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<
   return {
     wall: surface('wall', scan, noise, plaster, plasterSurface, { normal: 0.9 }),
     ceiling: surface('ceiling', scan, noise, plaster, plasterSurface, { normal: 0.9, overhead: true }),
-    floor: reflective(surface('floor', scan, noise, tiles, tileSurface, { normal: 0.35 })),
+    floor: reflective(surface('floor', scan, noise, tiles, tileSurface, { normal: 0.35 }), noise),
     wood: surface('wood', timber, noise, '', woodSurface, { normal: 0.55 }),
     iron: plain(0.075, 0.066, 0.056, 0.55, 0.35),
     glass: plain(0.012, 0.014, 0.013, 0.14),

@@ -7,8 +7,9 @@ import type { PartnerStep } from '../partnerSteps.ts'
 import {
   BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
-  bodyLanding,
+  bodyLanding, bodySplash, torsoContact,
 } from '../foley.ts'
+import { displacedWater } from '../puddles.ts'
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
@@ -21,6 +22,7 @@ interface FoleyState {
 }
 
 interface FoleyHost {
+  daybreak?: boolean
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   settings: MixVolumes & { quality: string }
@@ -70,6 +72,19 @@ interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THRE
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
 const vary = (n: number) => 1 - n + 2 * n * Math.random()
+
+/** The thud can fire on a timeout. Only a real contact displaces water.
+ * Look up the active slab once per landing, even on Low without reflections. */
+export function splashVolume(scene: THREE.Scene, root: THREE.Vector3, hip?: THREE.Vector3, chest?: THREE.Vector3) {
+  const { point, grounded } = torsoContact(root, hip, chest)
+  if (!grounded || !point) return 0
+  const hall = scene.children.find(o => o.visible && o.name === 'Asylum corridor')
+  const floor = hall?.children.find(o => o.visible && o.name === 'Asylum floor') as THREE.Mesh | undefined
+  const water = (floor?.material as THREE.Material | undefined)?.userData.waterMap
+  if (!water) return 0
+  const wet = displacedWater(water, point.x, point.z)
+  return wet > 0.05 ? 0.55 * Math.sqrt(wet) : 0
+}
 
 export function registerBodycamModule(api: FoleyHost): void {
   const { camera, state, settings } = api
@@ -301,6 +316,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
+      if (!api.daybreak) define('bodySplash', 3, bodySplash)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
       for (const [name, count] of Object.entries(RECORDINGS)) {
@@ -384,7 +400,10 @@ export function registerBodycamModule(api: FoleyHost): void {
           const hit = bodyLanding(m.mind, dt, at, hip, chest)
           if (hit) {
             const [name, volume, rate] = THROAT.fall
+            // Read the hips before reusing v for the impact position.
+            const splash = awake && root.visible && !api.daybreak ? splashVolume(api.scene, at, hip, chest) : 0
             playAt(v.set(hit.x, hit.y, hit.z), name, { volume, rate, echo: 0.5 })
+            if (splash) playAt(v, 'bodySplash', { volume: splash, echo: 0.5 })
           }
         }
       }
