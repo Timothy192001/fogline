@@ -11,6 +11,8 @@ export const ZOMBIE = {
   space: 0.62,
   hold: 0.72, // stands this far off the player, and leans in from there
   swipe: 0.95, // seconds from one swipe to the next, give or take
+  commit: 0.2, // the arm is drawn back far enough to commit to a line
+  swipeRadius: 0.3, // half the vest width plus the hand, in metres
   lands: 0.46, // how far through a swipe the hand arrives
   touch: 1.15, // a swipe from further off than this misses
   corpse: 7, // seconds on the floor before it can be reused
@@ -22,6 +24,8 @@ export const HALL = { x: 1.5, near: 4.35, far: -7.1 } as const
 
 export type Mode = 'waiting' | 'lurk' | 'shamble' | 'freeze' | 'sprint' | 'claw' | 'stagger' | 'dead'
 export type Part = 'head' | 'torso' | 'limb'
+
+interface SwipeLine { x: number; z: number; sideX: number; sideZ: number }
 
 export interface Zombie {
   mode: Mode
@@ -47,6 +51,10 @@ export interface Zombie {
   swipe: number
   swipeTime: number
   arm: 1 | -1
+  /** Last wearer sample and the fixed line of attack for this arm. */
+  lastViewerX: number
+  lastViewerZ: number
+  swipeLine: SwipeLine | null
   random: () => number
 }
 
@@ -74,11 +82,12 @@ export function makeZombie(seed: number): Zombie {
   return {
     mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
     kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
-    swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, random,
+    swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, lastViewerX: 0, lastViewerZ: 0, swipeLine: null, random,
   }
 }
 
 export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
+  o.swipeLine = null
   Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
   o.timer = 1.5 + 3 * o.random()
 }
@@ -99,9 +108,37 @@ export function spawnPoint(v: Viewer, random: () => number): { x: number; z: num
 
 /** The other arm next, never quite in time with the last. */
 function swing(o: Zombie, from: number) {
+  o.swipeLine = null
   o.swipe = from
   o.swipeTime = ZOMBIE.swipe * (0.8 + 0.45 * o.random())
   o.arm = o.arm > 0 ? -1 : 1
+}
+
+/** Signed metres the vest has moved across the swing. Retreat still uses reach. */
+export function swipeDrift(line: SwipeLine, x: number, z: number) {
+  return (x - line.x) * line.sideX + (z - line.z) * line.sideZ
+}
+
+function advanceSwipe(o: Zombie, v: Viewer, dt: number) {
+  const from = o.swipe, step = dt / o.swipeTime
+  o.swipe += step
+  // Sample both instants inside the frame. On phones a frame can span
+  // nearly half the time between drawing the arm back and contact.
+  const dx = v.x - o.lastViewerX, dz = v.z - o.lastViewerZ
+  if (from < ZOMBIE.commit && o.swipe >= ZOMBIE.commit) {
+    const t = (ZOMBIE.commit - from) / step
+    const x = o.lastViewerX + dx * t, z = o.lastViewerZ + dz * t
+    const yaw = Math.atan2(x - o.x, z - o.z)
+    o.swipeLine = { x, z, sideX: -Math.cos(yaw), sideZ: Math.sin(yaw) }
+  }
+  let landed = false
+  if (from < ZOMBIE.lands && o.swipe >= ZOMBIE.lands && o.swipeLine) {
+    const t = (ZOMBIE.lands - from) / step
+    const x = o.lastViewerX + dx * t, z = o.lastViewerZ + dz * t
+    landed = Math.abs(swipeDrift(o.swipeLine, x, z)) < ZOMBIE.swipeRadius
+  }
+  if (o.swipe >= 1) swing(o, o.swipe - 1)
+  return landed
 }
 
 /** Where a swiping hand is. `out` is to the arm's own side of the lens and `up`
@@ -120,6 +157,7 @@ function enter(o: Zombie, mode: Mode) {
   const r = o.random()
   o.mode = mode
   if (mode === 'claw') swing(o, 0)
+  else o.swipeLine = null
   o.timer = mode === 'sprint' ? 1.3 + 1.6 * r : mode === 'freeze' ? 0.25 + 0.7 * r : mode === 'claw' ? 0.6 : 1.2 + 2.6 * r
 }
 
@@ -131,6 +169,7 @@ export function hearShot(o: Zombie) {
 /** Returns true if this shot killed it. (dx, dz) is the bullet's way along the floor. */
 export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
   if (o.mode === 'dead' || o.mode === 'waiting') return false
+  o.swipeLine = null
   o.health -= part === 'head' ? ZOMBIE.health : part === 'torso' ? 1 : 0.5
   const push = part === 'limb' ? 0.5 : 1.15
   o.kx += dx * push
@@ -177,15 +216,16 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
       if (o.timer <= 0) enter(o, o.random() < 0.65 ? 'sprint' : 'shamble')
       break
     case 'claw': {
-      const from = o.swipe
-      o.swipe += dt / o.swipeTime
-      landed = from < ZOMBIE.lands && o.swipe >= ZOMBIE.lands && distance < ZOMBIE.touch
-      if (o.swipe >= 1) swing(o, o.swipe - 1)
+      landed = advanceSwipe(o, v, dt) && distance < ZOMBIE.touch
       if (o.timer <= 0 && distance > ZOMBIE.reach + 0.3) enter(o, 'shamble')
       break
     }
   }
   if (distance < ZOMBIE.reach && (o.mode === 'shamble' || o.mode === 'sprint' || o.mode === 'freeze')) enter(o, 'claw')
+  if (o.mode === 'claw') {
+    o.lastViewerX = v.x
+    o.lastViewerZ = v.z
+  }
 
   o.weave += dt * (o.mode === 'sprint' ? 5.2 : 1.7)
   o.limp += dt * (3.4 + 2 * o.pace)

@@ -122,6 +122,41 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   for (let i = 0; i < 100; i++) assert.equal(advance(o, viewer, [], dt), false)
 }
 
+// A walking sidestep can clear the swing while still well within reach.
+// A small shuffle cannot. The other arm gets a fresh aim after a miss.
+for (const dt of [1 / 144, 1 / 30, 0.075]) {
+  for (const yaw of [0, 1.1]) for (const speed of [-1.85, -0.8, 0.8, 1.85]) {
+    const o = makeZombie(11), v = { ...viewer }
+    const x = Math.sin(yaw), z = Math.cos(yaw)
+    place(o, -0.8 * x, -0.8 * z, yaw, 'shamble')
+    advance(o, v, [], dt)
+    o.swipeTime = 1
+    const first = o.arm, hits: number[] = []
+    for (let t = dt; t < 1.7; t += dt) {
+      const step = speed * Math.min(0.35, Math.max(0, t - 0.1))
+      v.x = step * z
+      v.z = -step * x
+      assert.ok(sighting(o, v).distance < ZOMBIE.touch)
+      if (advance(o, v, [], dt)) hits.push(o.arm)
+    }
+    assert.deepEqual(hits, Math.abs(speed) > 1 ? [-first] : [first, -first])
+  }
+}
+
+// Interrupted and recycled attackers cannot carry a committed swing forward.
+{
+  const o = makeZombie(3)
+  place(o, 0, -0.8, 0, 'shamble')
+  run(o, 0.3)
+  assert.ok(o.swipeLine)
+  strike(o, 'limb', 0, -1)
+  assert.equal(o.swipeLine, null)
+  run(o, 0.65)
+  assert.ok(o.swipeLine)
+  place(o, 0, -6, 0, 'lurk')
+  assert.equal(o.swipeLine, null)
+}
+
 // The hand is over the lens as the blow lands, and one swipe runs into the next.
 {
   const over = swipeArc(ZOMBIE.lands), from = swipeArc(0), to = swipeArc(1)

@@ -9,7 +9,7 @@ import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { RAGDOLL, Ragdoll } from '../../../engine/ragdoll.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
-  ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc,
+  ZOMBIE, advance, firstHit, hearShot, makeZombie, place, sighting, spawnPoint, strike, swipeArc, swipeDrift,
   type Capsule, type Part, type Vec, type Viewer, type Zombie,
 } from '../zombieBrain.ts'
 import { ENTRY, type Daybreak } from '../daybreak.ts'
@@ -235,6 +235,14 @@ class Actor {
       // The idle hand hangs on at the shoulder strap, clear of the lens.
       v.copy(lens).addScaledVector(axis, -0.19)
         .addScaledVector(side, arm * (swiping ? out : 0.2)).addScaledVector(up, swiping ? height : -0.1)
+      // Carry the blow through the old vest position. Only track the
+      // wearer sideways again as this hand comes home to the strap.
+      if (swiping && mind.swipeLine) {
+        const line = mind.swipeLine, p = this.state.player.position
+        const drift = swipeDrift(line, p.x, p.z) * (1 - THREE.MathUtils.smoothstep(mind.swipe, 0.6, 1))
+        v.x -= line.sideX * drift
+        v.z -= line.sideZ * drift
+      }
       hand.getWorldPosition(w)
       v.lerpVectors(w, v, this.grab)
       // Bend the arm where it is already bent, then ease the elbow out and down.
