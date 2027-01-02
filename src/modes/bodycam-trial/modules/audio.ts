@@ -20,6 +20,7 @@ import {
   gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
   seeded, shellCasing, squelch, synthVoice, voiceParams, zombieFoot, type Levels, type VoiceKind,
 } from '../audioSynth.ts'
+import { makeSharedGain } from '../sharedMic.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface AudioState {
@@ -110,6 +111,8 @@ export function registerBodycamModule(api: AudioHost): void {
   let buses: Record<Group, Bus> | undefined
   let pistol: Out | undefined
   let hiss: GainNode | undefined
+  let capsule: GainNode | undefined
+  const shared = makeSharedGain()
   let analyser: AnalyserNode | undefined
   let levelNodes: GainNode[] = []
   let levels: Levels = mixLevels(settings)
@@ -233,8 +236,11 @@ export function registerBodycamModule(api: AudioHost): void {
     clip.curve = Float32Array.from({ length: 2049 }, (_, i) => softClip(i / 1024 - 1))
     const mic = filter('highpass', 90, 0.6)
     mic.connect(filter('peaking', 2600, 0.8, 3.5)).connect(filter('lowpass', 8800, 0.5)).connect(agc).connect(trim).connect(clip).connect(limiter)
+    // Everything but the far wings, whose only loud guest is the shot's own tail.
+    capsule = c.createGain()
+    capsule.connect(mic)
 
-    const convolver = (name: string, shape: typeof CORRIDOR, seed: number, level: number) => {
+    const convolver = (name: string, shape: typeof CORRIDOR, seed: number, level: number, into: AudioNode) => {
       const node = c.createConvolver()
       node.normalize = false
       // A convolver's buffer must match the context's rate.
@@ -246,18 +252,18 @@ export function registerBodycamModule(api: AudioHost): void {
       node.buffer = buffer
       const gain = c.createGain()
       gain.gain.value = level
-      node.connect(gain).connect(mic)
+      node.connect(gain).connect(into)
       return node
     }
     // Unit-energy responses: these levels are the echo's loudness.
-    const hall = convolver('hall', CORRIDOR, 23, 3.2), far = convolver('far', FAR_WING, 41, 2.4)
+    const hall = convolver('hall', CORRIDOR, 23, 3.2, capsule), far = convolver('far', FAR_WING, 41, 2.4, mic)
 
     const radio = filter('highpass', 380, 0.7)
     const shaper = c.createWaveShaper()
     shaper.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(3 * (i / 512 - 1)) / Math.tanh(3))
     const speaker = c.createGain()
     speaker.gain.value = 0.9
-    radio.connect(filter('peaking', 1800, 1.1, 6)).connect(filter('lowpass', 3300, 0.9)).connect(shaper).connect(speaker).connect(mic)
+    radio.connect(filter('peaking', 1800, 1.1, 6)).connect(filter('lowpass', 3300, 0.9)).connect(shaper).connect(speaker).connect(capsule)
     const room = c.createGain()
     room.gain.value = LEVEL.radioRoom
     speaker.connect(room).connect(hall)
@@ -271,7 +277,7 @@ export function registerBodycamModule(api: AudioHost): void {
       }
       return { dry: make(into), wet: make(hall), far: make(far) }
     }
-    buses = { effects: bus('effects', mic), ambience: bus('ambience', mic), voice: bus('voice', radio) }
+    buses = { effects: bus('effects', capsule), ambience: bus('ambience', capsule), voice: bus('voice', radio) }
 
     // A shot overloads the capsule before the gain can react, so the pistol
     // also goes straight into the clipping stage.
@@ -636,6 +642,15 @@ export function registerBodycamModule(api: AudioHost): void {
         // of the building answering, a beat later and much darker.
         const far = buses.effects.far
         play('report', { volume: LEVEL.farShot * 1.4, echo: 0, out: { dry: far, wet: far, far } })
+        // The foley's gain has just slammed shut. It is the same microphone.
+        if (capsule && ctx.state === 'running') {
+          const [from, ...rest] = shared.shot(ctx.currentTime, levels.effects)
+          if (from) {
+            capsule.gain.cancelScheduledValues(from.at)
+            capsule.gain.setValueAtTime(from.gain, from.at)
+            for (const { at, gain } of rest) capsule.gain.exponentialRampToValueAtTime(gain, at)
+          }
+        }
       }
     },
     onReload({ weapon }) {
