@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { PHONE_RESOLUTION, bufferSize } from './phoneResolution.ts'
 import { BLOCK, RECORDING, cosines, encoderLoad, quantise, steps, videoSize } from './recording.ts'
 
 const N = BLOCK, table = cosines()
@@ -61,6 +62,28 @@ for (const [w, h] of [[960, 540], [1920, 1080], [2880, 1620], [3840, 2160], [585
   assert.ok(v.height * v.shrink - h < N * v.shrink)
   if (h >= 540) assert.ok(h / v.shrink >= 450 && h / v.shrink <= 910)
 }
+
+// Auto can cross the 905-line threshold on either step down. Losing
+// resolution must never increase the work of the four block passes.
+for (const [w, h] of [[390, 680], [360, 800], [844, 390], [768, 1366], [391, 603], [391, 604]]) {
+  const full = bufferSize(w, h, 1.5)
+  const native = videoSize(full.width, full.height)
+  let previous = native.width * native.height
+  for (const scale of PHONE_RESOLUTION.scales) {
+    const size = bufferSize(w, h, 1.5 * scale)
+    const v = videoSize(size.width, size.height, full.height)
+    assert.equal(v.shrink, native.shrink)
+    assert.ok(v.width * v.height <= previous)
+    previous = v.width * v.height
+    for (const [encoded, drawn] of [[v.width, size.width], [v.height, size.height]]) {
+      assert.equal(encoded % N, 0)
+      assert.ok(encoded * v.shrink >= drawn && (encoded - N) * v.shrink < drawn)
+    }
+  }
+}
+// Same buffer, different host. A real resize is free to choose a new step.
+assert.deepEqual(videoSize(405, 900, 1200), { width: 208, height: 456, shrink: 2 })
+assert.deepEqual(videoSize(405, 900), { width: 408, height: 904, shrink: 1 })
 
 // Walking is free. A whip round is not, and frame rate makes no difference.
 const after = (rate: number, fps: number, seconds: number, load = 0) => {

@@ -89,6 +89,8 @@ const playback = /* glsl */ `
 /** Runs on the finished frame, after grain and the chest lens. Values are
  * display values throughout, with no exposure or transfer function. */
 class Recorder {
+  fullHeight?: number
+  private shrink = 0
   private readonly size = new THREE.Vector2()
   private readonly frame = { value: null as THREE.FramebufferTexture | null }
   private readonly targets: THREE.WebGLRenderTarget[]
@@ -127,13 +129,19 @@ class Recorder {
     const { renderer: r, targets: [a, b] } = this
     const { x: w, y: h } = r.getDrawingBufferSize(this.size)
     if (w < 1 || h < 1 || RECORDING.strength <= 0) return
-    const video = videoSize(w, h)
+    const video = videoSize(w, h, this.fullHeight)
     let frame = this.frame.value
+    let resized = false
     if (!frame || frame.image.width !== w || frame.image.height !== h) {
       frame?.dispose()
       frame = new THREE.FramebufferTexture(w, h)
       frame.minFilter = frame.magFilter = THREE.LinearFilter
       this.frame.value = frame
+      resized = true
+    }
+    // A host resize can change the sampling step even at the same buffer size.
+    if (resized || this.shrink !== video.shrink) {
+      this.shrink = video.shrink
       for (const target of this.targets) target.setSize(video.width, video.height)
       this.pixel.value.set(video.shrink / w, video.shrink / h)
       this.extent.value.set(w / video.shrink / video.width, h / video.shrink / video.height)
@@ -171,7 +179,7 @@ class Recorder {
   }
 }
 
-export function registerBodycamModule({ renderer, camera, settings, reducedMotion, register }: BodycamAPI): void {
+export function registerBodycamModule({ renderer, camera, settings, reducedMotion, daybreak, register }: BodycamAPI): void {
   // Rounding errors are signed and small, so they need a half-float target.
   const { extensions } = renderer
   if (settings.quality === 'low') return
@@ -183,6 +191,10 @@ export function registerBodycamModule({ renderer, camera, settings, reducedMotio
   register({
     order: 100, // after the chest camera has moved, and after its lens draws
     onInit() { camera.getWorldQuaternion(last) },
+    onResize(_, height, ratio) {
+      // The host reports the original ratio before phoneResolution scales it.
+      if (!daybreak && settings.quality === 'auto') recorder.fullHeight = Math.floor(height * ratio)
+    },
     onShot() { load = Math.max(load, reducedMotion ? 0 : RECORDING.shot) },
     onUpdate(dt) {
       if (reducedMotion || dt <= 0) return
