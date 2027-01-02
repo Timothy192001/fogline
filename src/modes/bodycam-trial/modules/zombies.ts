@@ -1,5 +1,5 @@
 import { GRENADE_BLAST_RADIUS, MELEE_RANGE } from '../trenchActions.ts'
-import { soleLift, soleSamples } from '../zombieSoles.ts'
+import { closeOutfit, soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
@@ -65,6 +65,7 @@ class Actor {
   readonly entry: { root: THREE.Object3D; alive: boolean }
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
+  private readonly updateOutfit?: (distance: number) => void
   private readonly ragdoll: Ragdoll
   private readonly charge: Charge
   private flinch = 0
@@ -89,6 +90,14 @@ class Actor {
     character.root.visible = false
     const { detail } = character
     this.soles = detail[detail.level].map(mesh => ({ mesh, samples: soleSamples(mesh.geometry.attributes.position) }))
+    if (!field && detail.level === 'low') {
+      // Low simplifies the fingers into spikes. Borrow only the full outfit's
+      // geometry from this rig, retaining Low's textures and shadow budget.
+      const isOutfit = (mesh: THREE.SkinnedMesh) => !Array.isArray(mesh.material) && mesh.material.name === 'mh_outfit'
+      const outfit = this.soles.find(({ mesh }) => isOutfit(mesh))
+      const full = detail.high.find(isOutfit)
+      if (outfit && full) this.updateOutfit = closeOutfit(outfit, full.geometry)
+    }
     // Grimy enough to keep its detail when the chest lamp is an arm's length away.
     character.root.traverse(o => {
       const material = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
@@ -251,12 +260,13 @@ class Actor {
     if (advance(mind, viewer, others, dt, this.field)) {
       window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
     }
+    const dist = Math.hypot(viewer.x - mind.x, viewer.z - mind.z)
+    this.updateOutfit?.(dist)
     if (mind.mode === 'dead') {
       this.fall(dt)
       return
     }
     this.stand()
-    const dist = Math.hypot(viewer.x - mind.x, viewer.z - mind.z)
     if (this.field) {
       const highCut = this.phone ? 8 : 14
       const lowCut = this.phone ? 18 : 30
