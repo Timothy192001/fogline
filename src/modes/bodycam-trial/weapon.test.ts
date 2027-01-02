@@ -195,6 +195,36 @@ const ndcY = (y: number, z: number, fov: number) => y / (-z * Math.tan((fov * Ma
   assert.ok(GRIP.length > 0.09)
 }
 
+// From contact to release the support glove stays fixed in slide space.
+{
+  const grab = reloadFrame(RELOAD.grab, true, 1.25)
+  const offset = grab.left[2] - grab.slide * WEAPON.slideTravel
+  for (const duration of [1, 1.25]) {
+    for (let i = 0; i <= 60; i++) {
+      const u = RELOAD.grab + (RELOAD.rack - RELOAD.grab) * i / 60
+      const f = reloadFrame(u, true, duration)
+      f.left.forEach((v, j) => {
+        const expected = j === 2 ? offset + f.slide * WEAPON.slideTravel : grab.left[j]
+        near(v, expected, 1e-9, `glove slips during rack at u=${u}`)
+      })
+    }
+    const released = reloadFrame(RELOAD.rack + WEAPON.slideHome / duration, true, duration)
+    near(released.slide, 0)
+    assert.ok(released.left[1] > grab.left[1] && released.left[6] < grab.left[6], 'lift and open on release')
+  }
+
+  // Switching glove models only affects the empty reload.
+  const w = weapon({ ammo: 0, reloadRemaining: 1.25 * (1 - RELOAD.rack) })
+  const trench = new WeaponAnimator().update(0, input(w, { trenchHands: true }))
+  const trial = new WeaponAnimator().update(0, input(w))
+  near(trench.left[2], 0.052)
+  near(trial.left[2], offset + trial.slide * WEAPON.slideTravel)
+  near(trial.slide, trench.slide)
+  for (const u of [0.6, RELOAD.grab, RELOAD.rack, 0.8]) {
+    assert.deepEqual(reloadFrame(u, false, 1.25), reloadFrame(u, false, 1.25, true))
+  }
+}
+
 // With rounds left, the hand returns below the slide. The catch and seat
 // match the camera and foley even on a frame that crosses several beats.
 {
