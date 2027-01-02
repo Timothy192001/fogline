@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { lettered } from './wallLetteringPaint.ts'
 import type { Surface } from './asylum.ts'
 import { PUDDLES, mirrorPars, mirrorRipple, mirrorSurface } from './puddles.ts'
 
@@ -214,7 +215,7 @@ export function asylumMaterials(maps: AsylumMaps, noise: THREE.Texture): Record<
     return material
   }
   return {
-    wall: surface('wall', scan, noise, plaster, plasterSurface, { normal: 0.9 }),
+    wall: lettered(surface('wall', scan, noise, plaster, plasterSurface, { normal: 0.9 })),
     ceiling: surface('ceiling', scan, noise, plaster, plasterSurface, { normal: 0.9, overhead: true }),
     floor: reflective(surface('floor', scan, noise, tiles, tileSurface, { normal: 0.35 })),
     wood: surface('wood', timber, noise, '', woodSurface, { normal: 0.55 }),
