@@ -381,12 +381,15 @@ const REGRIP: Key[] = [
   { u: T.regrip, v: SUPPORT, stop: true },
 ]
 
-const RACK: Key[] = [
+const REACH_SLIDE: Key[] = [
   ...reach(R.pouch),
   // (0.28-0.56 the hand is carried by the magazine, see holdMag)
   { u: 0.575, v: [-0.05, -0.12, 0.075, 0.1, -0.3, 1.4, 0.4, 0.15] },
-  // Round the left of the frame and up over the top of the slide: palm on
-  // top, fingers draped down its right side, heel of the hand on the left.
+]
+
+// Keep the smaller trench glove on its original path.
+const TRENCH_RACK: Key[] = [
+  ...REACH_SLIDE,
   { u: 0.6, v: [-0.1, -0.02, 0.07, 0.1, -0.8, 0.9, 0.3, 0.2] },
   { u: 0.63, v: [-0.075, 0.095, 0.035, 0, -1.35, 0.2, 0.3, 0.3] },
   { u: R.grab, v: [-0.052, 0.074, 0.022, 0, -1.45, 0.1, 0.92, 0.75], stop: true },
@@ -394,6 +397,27 @@ const RACK: Key[] = [
   // Let go hard: the hand flies on back and opens.
   { u: 0.755, v: [-0.07, 0.085, 0.075, 0.1, -1.2, 0.3, 0.5, 0.35] },
   { u: 0.81, v: [-0.085, -0.01, 0.07, 0, -0.6, 1.1, 0.5, 0.25] },
+  { u: R.regrip, v: SUPPORT, stop: true },
+  { u: 1, v: SUPPORT },
+]
+
+// The trial glove straddles the rear sight. Both contact keys stop, so
+// the wrist follows the slide's smoothstep exactly until the hand lets go.
+const OVERDRAW = 1.04
+const grasp = (slide: number): HandPose =>
+  [-0.073, 0.078, 0.0097 + slide * WEAPON.slideTravel, -0.3, -1.31, -0.16, 0.46, 0.62]
+
+const RACK: Key[] = [
+  ...REACH_SLIDE,
+  { u: 0.6, v: [-0.119, -0.032, 0.06, 0.1, -0.42, 1.12, 0.4, 0.6] },
+  { u: 0.625, v: [-0.148, 0.076, 0.038, 0.18, -0.69, 0.42, 0.18, 0.4] },
+  { u: 0.643, v: [-0.094, 0.1, 0.032, -0.12, -1.3, 0.05, 0.19, 0.35] },
+  { u: R.grab, v: grasp(WEAPON.slideLock), stop: true },
+  { u: R.rack, v: grasp(OVERDRAW), stop: true },
+  // Open and clear the steel before bringing the wrist down on the left.
+  { u: 0.755, v: [-0.087, 0.107, 0.038, -0.1, -1.29, 0.02, 0.17, 0.35] },
+  { u: 0.785, v: [-0.174, 0.088, 0.036, 0.18, -0.76, 0.38, 0.2, 0.24] },
+  { u: 0.82, v: [-0.124, -0.026, 0.05, 0, -0.32, 1.28, 0.49, 0.54] },
   { u: R.regrip, v: SUPPORT, stop: true },
   { u: 1, v: SUPPORT },
 ]
@@ -453,11 +477,12 @@ export interface ReloadFrame {
 
 /** The reload at fraction `u` of `duration` seconds. `empty` means the slide
  * started locked open. */
-export function reloadFrame(u: number, empty: boolean, duration: number): ReloadFrame {
+export function reloadFrame(u: number, empty: boolean, duration: number, trenchHands = false): ReloadFrame {
   const beats = empty ? R : T
   const stance = smooth(R.tiltIn[0], R.tiltIn[1], u) * (1 - smooth(beats.tiltOut[0], beats.tiltOut[1], u))
   const g = sampleTrack(empty ? DRY_GUN : TACTICAL_GUN, u)
-  const left = sampleTrack(empty ? RACK : REGRIP, u) as HandPose
+  const rack = trenchHands ? TRENCH_RACK : RACK
+  const left = sampleTrack(empty ? rack : REGRIP, u) as HandPose
   const holdMag = smooth(beats.pouch, beats.pouch + 0.015, u) * (1 - smooth(beats.seat, beats.seat + 0.035, u))
   let mag: Pose | null = null
   if (u >= beats.pouch) {
@@ -467,8 +492,8 @@ export function reloadFrame(u: number, empty: boolean, duration: number): Reload
   let slide = 0
   if (empty) {
     slide = u < R.rack
-      ? WEAPON.slideLock + (1.04 - WEAPON.slideLock) * smooth(R.grab, R.rack, u)
-      : 1.04 * (1 - easeOutCubic(((u - R.rack) * duration) / WEAPON.slideHome))
+      ? WEAPON.slideLock + (OVERDRAW - WEAPON.slideLock) * smooth(R.grab, R.rack, u)
+      : OVERDRAW * (1 - easeOutCubic(((u - R.rack) * duration) / WEAPON.slideHome))
   }
   const catchTime = u - beats.release
   const release = smooth(-0.025, 0, catchTime) * (1 - smooth(0.02, 0.06, catchTime))
@@ -546,6 +571,7 @@ export interface WeaponInput {
   fov: number
   aspect: number
   reducedMotion?: boolean
+  trenchHands?: boolean
 }
 
 export interface WeaponFrame {
@@ -628,7 +654,7 @@ export class WeaponAnimator {
     const R0 = this.reload
     let rf: ReloadFrame | null = null
     if (R0) {
-      rf = reloadFrame(R0.u, R0.empty, wpn.reloadTime || 1.25)
+      rf = reloadFrame(R0.u, R0.empty, wpn.reloadTime || 1.25, input.trenchHands)
       f.events.push(...reloadEvents(this.lastU, R0.u, R0.empty))
       this.lastU = R0.u
       if (R0.u >= 1) this.reload = null

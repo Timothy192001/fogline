@@ -455,6 +455,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       fov: cam.fov,
       aspect: cam.aspect,
       reducedMotion: ctx!.reducedMotion,
+      trenchHands: ctx!.daybreak,
     }
   }
 
