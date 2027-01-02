@@ -58,18 +58,29 @@ export interface Spring {
 
 /** Exact solution of x'' + 2w x' + w²(x - target) = 0. Interpolate look
  * input over the frame so a steady pan has the same lag at 30 and 144 Hz.
- * Work relative to the shortest arc, including on crossing +/- pi. */
-export function turnSpring(s: Spring, target: number, dt: number, w: number): Spring {
+ * Work relative to the shortest arc, including on crossing +/- pi.
+ * An optional stop bounds the stored offset in radians on fast turns. */
+export function turnSpring(s: Spring, target: number, dt: number, w: number, limit = Infinity): Spring {
   if (dt <= 0) return s
   const delta = target - s.target
   const rate = Math.atan2(Math.sin(delta), Math.cos(delta)) / dt
   const decay = Math.exp(-w * dt)
   const b = s.velocity + rate + w * s.offset
-  return {
-    target,
-    offset: (s.offset + b * dt) * decay + 2 * rate / w * Math.expm1(-w * dt),
-    velocity: (s.velocity - w * b * dt) * decay + rate * (1 - decay),
+  const offset = (s.offset + b * dt) * decay + 2 * rate / w * Math.expm1(-w * dt)
+  if (Math.abs(offset) <= limit) {
+    return { target, offset, velocity: (s.velocity - w * b * dt) * decay + rate * (1 - decay) }
   }
+
+  // The lens already shows nearly full lag here. Carry excess rotation
+  // directly into the view so it won't wait behind the tanh limit on release.
+  // Estimate when we reached the stop, keeping the free spring up to contact.
+  const stop = Math.sign(offset) * limit
+  const hit = Math.sign(stop) * s.offset >= limit ? 0 : dt * (stop - s.offset) / (offset - s.offset)
+  const atHit = rate + (s.velocity - rate - w * b * hit) * Math.exp(-w * hit)
+  // While held against the stop, v' = -2w v - w² stop. Integrate just
+  // the remaining time so a slow frame doesn't add an extra burst of roll.
+  const terminal = -w * stop / 2
+  return { target, offset: stop, velocity: terminal + (atHit - terminal) * Math.exp(-2 * w * (dt - hit)) }
 }
 
 /** Normalised kick and high-frequency impact. Fast attack, slower spring
@@ -125,11 +136,13 @@ export function strikeCamera(motion: CameraMotion, x: number, z: number, across:
   return { ...motion, blows: [...motion.blows.slice(-2), { age: 0, x, z, across }] }
 }
 
-export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number): CameraMotion {
+// At twice the lens limits the visible lag is already 92% of its maximum
+// in yaw and 88% in pitch. Only the asylum mount uses these travel stops.
+export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number, limitTurnLag = false): CameraMotion {
   if (dt <= 0) return m
   return {
-    yaw: turnSpring(m.yaw, player.yaw, dt, C.yawFrequency),
-    pitch: turnSpring(m.pitch, player.pitch, dt, C.pitchFrequency),
+    yaw: turnSpring(m.yaw, player.yaw, dt, C.yawFrequency, limitTurnLag ? 2 * C.maxYawLag : Infinity),
+    pitch: turnSpring(m.pitch, player.pitch, dt, C.pitchFrequency, limitTurnLag ? 2 * C.maxPitchLag : Infinity),
     speed: m.speed + (player.speed - m.speed) * (1 - Math.exp(-18 * dt)),
     // A long frame must still show the first impact.
     shots: m.shots.length ? m.shots.map(({ age, phase }) => ({

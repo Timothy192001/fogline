@@ -64,6 +64,50 @@ const rest = startCamera(idle)
   assert.ok(seam.velocity > 0 && seam.offset > -0.02 && seam.offset < 0)
 }
 
+// A quick half-turn should settle as soon as the wearer stops, without
+// first spending several frames at the visible lag cap.
+for (const sign of [-1, 1]) {
+  for (const hz of [15, 30, 60, 120, 144, 240]) {
+    const to = { ...idle, yaw: sign * Math.PI, pitch: -sign * 1.2 }
+    const steps = Math.ceil(hz / 10)
+    let m = rest
+    for (let i = 1; i <= steps; i++) {
+      m = advanceCamera(m, { ...idle, yaw: to.yaw * (i / steps), pitch: to.pitch * (i / steps) }, 1 / hz, true)
+    }
+    const lag = (seconds: number, reduced = false) => {
+      const pose = cameraPose(advanceCamera(m, to, seconds, true), 0, reduced)
+      return { yaw: sign * (to.yaw - pose.yaw), pitch: sign * (pose.pitch - to.pitch), roll: sign * pose.roll }
+    }
+    const peak = lag(0)
+    assert.ok(peak.yaw > 0.17 && peak.pitch > 0.09 && peak.roll > 0.15)
+    const after = lag(0.1)
+    assert.ok(after.yaw < 0.07 && after.pitch < 0.02)
+    close(lag(0.1, true).yaw, 0.16 * after.yaw)
+    close(lag(0.1, true).pitch, 0.16 * after.pitch)
+    let prev = peak
+    for (let i = 1; i <= hz; i++) {
+      const next = lag(i / hz)
+      assert.ok(next.yaw >= 0 && next.yaw < prev.yaw)
+      assert.ok(next.pitch >= 0 && next.pitch <= prev.pitch)
+      prev = next
+    }
+    const reverse = advanceCamera(m, idle, 1 / hz, true)
+    assert.ok(sign * reverse.yaw.offset > 0 && sign * reverse.pitch.offset < 0)
+  }
+}
+
+// No changes to an ordinary pan, including across the angle seam. The
+// uncapped spring remains available to the trench camera.
+{
+  const from = startCamera({ ...idle, yaw: Math.PI - 0.02 })
+  const pan = { ...idle, yaw: -Math.PI + 0.02, pitch: 0.03 }
+  assert.deepEqual(advanceCamera(from, pan, 1 / 60, true), advanceCamera(from, pan, 1 / 60))
+  const flick = { ...idle, yaw: 2, pitch: -1 }
+  const field = advanceCamera(rest, flick, 1 / 60)
+  assert.deepEqual(field.yaw, turnSpring(rest.yaw, flick.yaw, 1 / 60, C.yawFrequency))
+  assert.ok(field.yaw.offset < -1.9 && field.pitch.offset > 0.9)
+}
+
 // The first impact punches up, rattles, then leaves only the slower return.
 {
   close(recoilEnvelope(0).kick, 0)
