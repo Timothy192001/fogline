@@ -10,6 +10,7 @@ import {
   bodyLanding,
 } from '../foley.ts'
 import type { Gasp } from '../breath.ts'
+import { STEAM, steamHiss } from '../steam.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
 
@@ -314,6 +315,10 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
       }
+      define('steam', 2, steamHiss)
+      window.addEventListener('bodycam:steam', () => {
+        playAt(v.set(STEAM.leak.x, STEAM.leak.y, STEAM.leak.z), 'steam', { volume: 0.9, echo: 0.5 }, 'ambience')
+      }, { signal })
       window.addEventListener('bodycam:breath', pant, { signal })
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) return wake()
