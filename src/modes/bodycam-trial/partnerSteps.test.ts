@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { partnerBoot } from './audioSynth.ts'
 import { makePartnerSteps } from './partnerSteps.ts'
 
 // Sampled ankle heights (metres) from the partner's walk and jog clips.
@@ -34,3 +35,24 @@ assert.equal(landed(0, 0.23, false, 1.1), false)
 assert.equal(landed(0, 0.11, true, 1.2), false)
 assert.equal(landed(1, 0.26, false, 1.3), false)
 assert.equal(landed(1, 0.11, false, 1.4), false)
+
+// Both audio paths use one short, bounded buffer per planted foot.
+for (const sr of [22050, 44100, 48000, 96000]) {
+  const energy = (d: Float32Array, from: number, to: number) =>
+    d.subarray(Math.floor(sr * from), Math.floor(sr * to)).reduce((sum, x) => sum + x * x, 0)
+  for (const seed of [31, 48, 65, 82]) {
+    const walk = partnerBoot(sr, seed, 'partnerWalk'), jog = partnerBoot(sr, seed, 'partnerJog')
+    for (const d of [walk, jog]) {
+      assert.ok(d.length / sr < 0.38)
+      assert.ok(d.every(x => Math.abs(x) <= 0.801))
+      assert.equal(Math.abs(d[0]), 0)
+      assert.equal(Math.abs(d[d.length - 1]), 0)
+      assert.ok(energy(d, 0, 0.016) > energy(d, 0.016, 0.032), 'heel at contact')
+    }
+    // The toe follows much sooner on the jog. Listen for the buckle
+    // between the end of that slap and the quiet tail.
+    assert.ok(energy(walk, 0.061, 0.081) > energy(walk, 0.041, 0.061) * 2)
+    assert.ok(energy(jog, 0.021, 0.041) > energy(walk, 0.021, 0.041) * 2)
+    assert.ok(energy(jog, 0.084, 0.114) > energy(jog, 0.07, 0.084) * 1.5)
+  }
+}

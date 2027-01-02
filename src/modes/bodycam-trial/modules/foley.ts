@@ -3,7 +3,8 @@ import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
-import type { PartnerStep } from '../partnerSteps.ts'
+import { partnerBoot } from '../audioSynth.ts'
+import { PARTNER_BOOTS, listenForPartnerSteps } from '../partnerSteps.ts'
 import {
   BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
@@ -179,14 +180,6 @@ export function registerBodycamModule(api: FoleyHost): void {
     }, 4000)
   }
 
-  // A lighter heel than the wearer's. Leave the sound on the tile as the
-  // partner moves on, so a passing step stays on the correct side.
-  function partnerStep(event: Event) {
-    const { at, speed } = (event as CustomEvent<PartnerStep>).detail
-    const pace = Math.min(1, speed / 4.15)
-    playAt(at, 'boot', { volume: 0.32 + 0.43 * pace, rate: 1.1, echo: 0.55 })
-  }
-
   /** Cold air moving through the wing, under everything else. */
   function draught() {
     const [start, end] = LOOPS.wind_1
@@ -299,6 +292,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       listenForRise(signal, playAt)
       for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, (sr, seed) => riseSound(sr, seed, sound))
       define('boot', 8, bootStep)
+      for (const sound of PARTNER_BOOTS) define(sound, 4, (sr, seed) => partnerBoot(sr, seed, sound))
       define('rustle', 5, rustle)
       define('drip', 4, drip)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
@@ -320,7 +314,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         awake = false
         void ctx?.suspend().catch(() => {})
       }, { signal })
-      window.addEventListener('bodycam:partner-step', partnerStep, { signal })
+      listenForPartnerSteps(signal, playAt)
       stride = state.player.stride
       yaw = state.player.yaw
     },
