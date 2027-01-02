@@ -11,8 +11,8 @@ const vertexShader = /* glsl */ `
   }
 `
 
-// The camera moves while the shutter is open. Reproject each pixel to where it
-// was last frame and average along that path, still in linear light so lamps
+// The camera moves while the shutter is open. Estimate the local screen velocity
+// of each pixel and average along that path, still in linear light so lamps
 // and lit plaster leave bright streaks. Only the camera's own movement counts.
 const smearShader = /* glsl */ `
   varying vec2 vUv;
@@ -30,8 +30,10 @@ const smearShader = /* glsl */ `
     vec4 sharp = texture2D(tSharp, vUv);
     float amount = loose(vUv);
     vec4 was = toPrevious * vec4(2.0 * vec3(vUv, texture2D(tDepth, vUv).r) - 1.0, 1.0);
-    // Two texture coordinates make up the -1..1 picture. Measure in heights.
-    vec2 path = (vUv - 0.5 - 0.5 * was.xy / max(was.w, 0.0001)) * exposed;
+    // Differentiate xy/w at the current ray (w = 1), then convert NDC to UV.
+    // Dividing by the previous depth would stretch one side of a wide pan
+    // and shorten the other, especially when frames are far apart.
+    vec2 path = ((vUv - 0.5) * was.w - 0.5 * was.xy) * exposed;
     float aspect = size.x / size.y;
     float reach = length(path * vec2(aspect, 1.0));
     path *= min(1.0, limit / max(reach, 0.0001));

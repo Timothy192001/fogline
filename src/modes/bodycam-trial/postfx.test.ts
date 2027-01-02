@@ -51,6 +51,28 @@ const pan = (rate: number, fps: number) => smearPixels(rate / fps, 0, 1 / fps, 5
 for (const fps of [20, 30, 60, 144]) near(pan(2, fps), pan(2, 60))
 near(pan(4, 60), 2 * pan(2, 60))
 near(smearPixels(0.03, 0, 1 / 60, 1120, 83), 2 * smearPixels(0.03, 0, 1 / 60, 560, 83))
+
+// Mirror the shader on a horizontal row of the 640 x 360 chest view. Compare
+// to projecting a door jamb at the two actual ends of a centred exposure.
+const focal = 180 / Math.tan(95 * Math.PI / 360)
+function panPath(x: number, rate: number, fps: number) {
+  const angle = rate / fps, c = Math.cos(angle), s = Math.sin(angle)
+  const previousX = c * x - s * focal, previousW = c + s * x / focal
+  return (x * previousW - previousX) * shutterScale(1 / fps)
+}
+for (const rate of [-2.5, 2.5]) {
+  const half = rate * config.smear.shutter / 2
+  for (const x of [0, 98, 196]) {
+    const bearing = Math.atan(x / focal)
+    const span = focal * (Math.tan(bearing + half) - Math.tan(bearing - half))
+    for (const fps of [15, 30, 60, 144]) {
+      const path = panPath(x, rate, fps)
+      near(path, panPath(-x, rate, fps))
+      assert.ok(Math.abs(path - span) < 0.2)
+    }
+  }
+}
+
 // Standing still costs nothing, and neither does a frame with no time in it.
 near(smearPixels(0, 0, 1 / 60, 560, 83), 0)
 near(shutterScale(0), 0)
