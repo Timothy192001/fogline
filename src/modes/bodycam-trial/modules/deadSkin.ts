@@ -73,6 +73,7 @@ function rot(material: THREE.MeshStandardMaterial, uniforms: Record<string, THRE
       `)
   }
   material.customProgramCacheKey = () => `${key}|bodycam-dead-${face ? 'skin' : 'cloth'}`
+  material.userData.decay = uniforms.variant // modules/wardrobe.ts moves it for each new arrival
   material.needsUpdate = true
 }
 
