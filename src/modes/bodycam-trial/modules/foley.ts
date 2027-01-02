@@ -12,6 +12,8 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { overheadStep, type Footfall } from '../overhead.ts'
+import { HALL } from '../asylum.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -187,6 +189,13 @@ export function registerBodycamModule(api: FoleyHost): void {
     playAt(at, 'boot', { volume: 0.32 + 0.43 * pace, rate: 1.1, echo: 0.55 })
   }
 
+  /** Somebody on the floor above. It comes through the plaster over the spot
+   * where the dust falls, and fills the hall more than it points to itself. */
+  function overhead(event: Event) {
+    const { x, z, force } = (event as CustomEvent<Footfall>).detail
+    playAt(v.set(x, HALL.height, z), 'overhead', { volume: 1.1 * force, rate: force > 1.2 ? 0.88 : 1, echo: 0.7 }, 'ambience')
+  }
+
   /** Cold air moving through the wing, under everything else. */
   function draught() {
     const [start, end] = LOOPS.wind_1
@@ -301,6 +310,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
+      define('overhead', 4, overheadStep)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
       for (const [name, count] of Object.entries(RECORDINGS)) {
@@ -321,6 +331,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         void ctx?.suspend().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
+      window.addEventListener('bodycam:overhead', overhead, { signal })
       stride = state.player.stride
       yaw = state.player.yaw
     },

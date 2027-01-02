@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { HALL } from '../asylum.ts'
 import { CEILING_LAMPS, Pendulum, SWING, lampSheet, strikes } from '../ceilingLamps.ts'
+import { jolt, type Footfall } from '../overhead.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 const DOWN = new THREE.Vector3(0, -1, 0)
@@ -24,8 +25,17 @@ export function registerBodycamModule({ scene, camera, reducedMotion, register }
   let lamps: ReturnType<typeof hang>[] = []
   const lean = new THREE.Vector3(), from = new THREE.Vector3(), way = new THREE.Vector3(), shade = new THREE.Vector3()
 
+  /** A boot on the boards their hooks are screwed into. */
+  function shaken(event: Event) {
+    for (const { mesh: { position }, swing } of lamps) {
+      const push = jolt((event as CustomEvent<Footfall>).detail, position.x, position.z)
+      swing.push(push.x, push.z)
+    }
+  }
+
   register({
     order: -150, // straight after the asylum, so they arrive with its ceiling
+    onInit() { window.addEventListener('bodycam:overhead', shaken) },
     onUpdate(dt) {
       if (!lamps.length) {
         const hall = scene.children.find(o => o.name === 'Asylum corridor')
@@ -55,6 +65,7 @@ export function registerBodycamModule({ scene, camera, reducedMotion, register }
       }
     },
     dispose() {
+      window.removeEventListener('bodycam:overhead', shaken)
       for (const { mesh } of lamps) {
         mesh.removeFromParent()
         mesh.geometry.dispose() // the iron belongs to the asylum
