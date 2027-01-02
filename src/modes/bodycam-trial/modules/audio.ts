@@ -15,9 +15,10 @@ import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
 import { modulePaths } from '../lifecycle.ts'
+import type { LampCreak } from '../ceilingLamps.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
-  gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
+  gearJingle, hallImpulse, heavyBoot, lampCreak, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
   seeded, shellCasing, squelch, synthVoice, voiceParams, zombieFoot, type Levels, type VoiceKind,
 } from '../audioSynth.ts'
 
@@ -176,6 +177,7 @@ export function registerBodycamModule(api: AudioHost): void {
     define('close', 3, seed => squelch(SR, 'close', seed))
     define('jingle', 6, seed => gearJingle(SR, seed))
     define('creak', 5, seed => floorCreak(SR, seed))
+    define('hook', 4, seed => lampCreak(SR, seed))
     define('tone', 1, seed => roomTone(SR, 8, seed))
     for (let n = 2; n <= MURMURS; n++) define(`radio${n}`, 1, speech(n), VOICE_SR)
     define('howl', 4, voice('howl'), VOICE_SR)
@@ -597,6 +599,10 @@ export function registerBodycamModule(api: AudioHost): void {
         else if (wanted) void ctx.resume().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:radio', onRadio, { signal })
+      window.addEventListener('bodycam:lamp-creak', event => {
+        const { x, y, z, drop, strength } = (event as CustomEvent<LampCreak>).detail
+        playAt(v.set(x, y, z), 'hook', { volume: 0.56 * strength ** 0.75, rate: 1.15 - 0.2 * drop, echo: 0.75, far: 0.15 })
+      }, { signal })
       watchCaptions()
       // The click that opened the trial already counts as a gesture.
       const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation

@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { HALL } from '../asylum.ts'
-import { CEILING_LAMPS, Pendulum, SWING, lampSheet, strikes } from '../ceilingLamps.ts'
+import { CEILING_LAMPS, Pendulum, SWING, lampSheet, strikes, type LampCreak } from '../ceilingLamps.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 const DOWN = new THREE.Vector3(0, -1, 0)
@@ -35,8 +35,12 @@ export function registerBodycamModule({ scene, camera, reducedMotion, register }
         hall.add(...lamps.map(l => l.mesh))
       }
       if (reducedMotion) return
-      for (const { mesh, swing } of lamps) {
-        swing.advance(dt)
+      for (const { mesh, swing, drop } of lamps) {
+        const strength = swing.advance(dt)
+        if (strength > 0) {
+          const { x, y, z } = mesh.position
+          window.dispatchEvent(new CustomEvent<LampCreak>('bodycam:lamp-creak', { detail: { x, y, z, drop, strength } }))
+        }
         lean.set(Math.sin(swing.x), -Math.cos(swing.x) * Math.cos(swing.z), Math.sin(swing.z)).normalize()
         mesh.quaternion.setFromUnitVectors(DOWN, lean)
       }
