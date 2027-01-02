@@ -34,6 +34,38 @@ near(castHall(chest, unit(0, 0.5, -1), [{ x: 0, z: -3 }]).distance, castHall(che
 near(castHall(chest, [0, 0, -1], [{ x: 0, z: 3 }]).distance, -HALL.end) // behind
 near(castHall(chest, [1, 0, 0], [{ x: 0, z: 0 }]).distance, HALL.wall) // around the lens
 
+// The same torso stays in the beam as the actor dies. It only reveals
+// the wall when the bones fall below the beam, regardless of root position.
+const standing = { a: { x: 0, y: 0.8, z: -1 }, b: { x: 0, y: 1.32, z: -1 }, radius: 0.17 }
+const fallen = { a: { x: 0, y: 0.17, z: -1 }, b: { x: 0, y: 0.17, z: -1.5 }, radius: 0.17 }
+const ahead: Vec = [0, 0, -1]
+const clear = bounceFrom(chest, ahead)
+assert.ok(bounceFrom(chest, ahead, [standing]).intensity < clear.intensity / 2)
+assert.deepEqual(bounceFrom(chest, ahead, [fallen]), clear)
+const overhead = castHall([0, 1.3, -1.25], [0, -1, 0], [fallen])
+near(overhead.distance, 1.3 - 0.34)
+near(overhead.normal[1], 1)
+
+// A tilted trunk returns light upwards. Swapping the ends changes nothing.
+const tilted = { ...standing, b: { x: 0, y: 1.8, z: -2 } }
+for (const segment of [tilted, { ...tilted, a: tilted.b, b: tilted.a }]) {
+  const hit = castHall(chest, ahead, [segment])
+  near(hit.distance, 1.5 - Math.SQRT2 * tilted.radius)
+  near(hit.normal[1], Math.SQRT1_2)
+  near(hit.normal[2], Math.SQRT1_2)
+}
+
+// Rounded ends, axial rays, collapsed joints and the nearest of two bodies.
+const end = castHall([0, 1.42, 0], ahead, [standing])
+near(end.distance, 1 - Math.sqrt(standing.radius ** 2 - 0.1 ** 2))
+near(end.normal[1], 0.1 / standing.radius)
+near(castHall([0, 0.17, 0], ahead, [fallen]).distance, 0.83)
+near(castHall([0, 0.17, -2], [0, 0, 1], [fallen]).distance, 0.33)
+near(castHall(chest, ahead, [{ ...standing, a: standing.b }]).distance, 1 - Math.sqrt(0.17 ** 2 - 0.02 ** 2))
+near(castHall(chest, ahead, [tilted, standing]).distance, 0.83)
+near(castHall(chest, [0, 0, 1], [standing]).distance, HALL.near)
+near(castHall([0, 1.3, -1], ahead, [standing]).distance, -HALL.end - 1)
+
 // The beam only ever gets dimmer with distance past the metered range.
 for (let d = 6; d < 18; d += 0.5) assert.ok(received(d) > received(d + 0.5))
 assert.ok(received(0) < 7)
