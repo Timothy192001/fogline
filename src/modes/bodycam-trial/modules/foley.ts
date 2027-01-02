@@ -12,6 +12,7 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { VIEWMODEL_ROOT } from './singlePistol.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -74,6 +75,7 @@ const vary = (n: number) => 1 - n + 2 * n * Math.random()
 export function registerBodycamModule(api: FoleyHost): void {
   const { camera, state, settings } = api
   const off = new AbortController()
+  const muzzle = new THREE.Vector3()
   const bank = new Map<string, AudioBuffer[]>()
   const mouths = new Map<FoleyState['zombies'][number], Mouth>()
   let ctx: AudioContext | undefined
@@ -133,6 +135,18 @@ export function registerBodycamModule(api: FoleyHost): void {
     panner.positionZ.value = at.z
   }
 
+  // Sample before recoil, while the hands still hold the shot pose. The
+  // optional gun anchors can arrive late or belong to a hidden weapon.
+  function shotOrigin() {
+    const rig = camera.children.find(child => child.name === VIEWMODEL_ROOT)
+    const tip = rig?.userData.foglineGun?.muzzle
+    if (!(tip instanceof THREE.Object3D)) return
+    for (let node: THREE.Object3D | null = tip; node; node = node.parent) {
+      if (!node.visible) return
+      if (node === rig) return tip.getWorldPosition(muzzle)
+    }
+  }
+
   /** `echo` is how much goes down the hall. Sounds on the body have no place. */
   function play(name: string, o: { volume?: number; rate?: number; echo?: number; delay?: number; out?: Out } = {}): Playing | undefined {
     const list = bank.get(name)
@@ -149,7 +163,8 @@ export function registerBodycamModule(api: FoleyHost): void {
     if (out === mic.pistol) {
       camera.getWorldPosition(v)
       w.setFromMatrixColumn(camera.matrixWorld, 0)
-      attack = mic.reflect(gain, start, v, w, api.scene.children.some(o => o.name === 'Asylum corridor'))
+      const asylum = api.scene.children.some(o => o.name === 'Asylum corridor')
+      attack = mic.reflect(gain, start, v, w, asylum, shotOrigin())
     }
     sounding++
     source.onended = () => {

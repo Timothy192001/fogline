@@ -47,3 +47,36 @@ for (const x of [-FOOTPRINT.x - 0.1, 0, FOOTPRINT.x + 0.1]) {
     assert.ok(taps.reduce((sum, t) => sum + t.gain, 0) < 0.55)
   }
 }
+
+// A muzzle 40 cm down the hall shortens the front echo by 80 cm of
+// travel relative to the direct report. The rear delay stays the same.
+const mic = { x: 0, y: 1.46, z: 0 }
+const tip = { ...mic, z: -0.4 }
+const close = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-10, `${a} != ${b}`)
+const forward = shotReflections(mic, right, false, tip)
+close(forward[2].delay, far.delay - 0.8 / 343)
+close(forward[3].delay, near.delay)
+const path = Math.hypot(2 * HALL.wall, 0.4)
+close(forward[0].delay, (path - 0.4) / 343)
+close(forward[0].pan, -0.8 * 2 * HALL.wall / path)
+assert.ok(forward[0].gain < left.gain)
+assert.deepEqual(shotReflections(mic, right, true, mic), at(0))
+
+// Offset the pistol below the mic, then roll the camera onto its side.
+const low = shotReflections(mic, { x: 0, y: 1, z: 0 }, false, { ...tip, y: mic.y - 0.2 })
+close(low[0].pan, -0.8 * 0.2 / Math.hypot(path, 0.2))
+close(low[0].delay, (Math.hypot(path, 0.2) - Math.hypot(0.4, 0.2)) / 343)
+
+// The reflected path crosses the middle of an opening even though the
+// mic is off-centre. Closed doors still return the full crack.
+const besideDoor = { ...mic, z: door.at + 0.2 }
+const pastDoor = { ...mic, z: door.at - 0.2 }
+close(shotReflections(besideDoor, right, true, pastDoor)[0].gain, forward[0].gain * 0.25)
+close(shotReflections(besideDoor, right, false, pastDoor)[0].gain, forward[0].gain)
+const endWall = (asylum: boolean) => shotReflections({ ...mic, x: 0.2 }, right, asylum, { ...mic, x: -0.2 })[2]
+close(endWall(true).gain, endWall(false).gain * 0.25)
+
+// Even a posed muzzle through the wall stays inside the flash clearance.
+const edge = { ...mic, x: FOOTPRINT.x }
+const outside = shotReflections(edge, right, true, { ...mic, x: HALL.wall + 0.1 })
+close(outside[1].delay, 2 * (HALL.wall - FOOTPRINT.x - 0.22) / 343)
