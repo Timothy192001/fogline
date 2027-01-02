@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { FOOTPRINT, HALL } from './asylum.ts'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from './lighting.ts'
+import {
+  FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, partnerDustGain, reflector,
+} from './lighting.ts'
 
 const pulse = new MuzzlePulse()
 assert.equal(pulse.advance(0), 0)
@@ -98,3 +100,21 @@ for (const x of [-FOOTPRINT.x, 0, FOOTPRINT.x]) {
 }
 // A camera already past the limit fires from where it is.
 assert.equal(muzzleReach({ x: 2, z: 0 }, { x: 2.5, z: 0 }), 0)
+
+// A late join, a dimmed beam, hidden rig and removal from the scene.
+const scene = { visible: true, parent: null }
+const wrist = { visible: true, parent: scene as typeof scene | null }
+const torch = { visible: true, parent: wrist, intensity: 42 }
+const full = partnerDustGain(torch, scene)
+assert.ok(full > 0 && full < 1)
+torch.intensity *= 0.5
+assert.equal(partnerDustGain(torch, scene), full / 2)
+torch.intensity = 0
+assert.equal(partnerDustGain(torch, scene), 0)
+torch.intensity = 100
+assert.equal(partnerDustGain(torch, scene), full)
+wrist.visible = false
+assert.equal(partnerDustGain(torch, scene), 0)
+wrist.visible = true
+wrist.parent = null
+assert.equal(partnerDustGain(torch, scene), 0)
