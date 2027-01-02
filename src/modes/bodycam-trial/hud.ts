@@ -17,30 +17,55 @@ export interface Box { left: number; top: number; width: number; height: number 
  * when its root stands still. Unrigged stand-ins use the bounds fallback. */
 export function makeRigLookup<Joint>() {
   type Root = { getObjectByName(name: string): Joint | undefined }
-  const rigs = new WeakMap<Root, { head: Joint; chest: Joint } | null>()
+  type Rig = { head: Joint; chest: Joint; boots: { joint: Joint; drop: number }[] }
+  const rigs = new WeakMap<Root, Rig | null>()
   return (root: Root) => {
     let rig = rigs.get(root)
     if (rig === undefined) {
       const head = root.getObjectByName('Head'), chest = root.getObjectByName('spine_03')
-      rig = head && chest ? { head, chest } : null
+      rig = head && chest ? { head, chest, boots: [] } : null
+      if (rig) for (const side of ['l', 'r']) {
+        // Distance from each joint to the sole, in metres.
+        const ankle = root.getObjectByName('foot_' + side), toe = root.getObjectByName('ball_' + side)
+        if (ankle) rig.boots.push({ joint: ankle, drop: 0.125 })
+        if (toe) rig.boots.push({ joint: toe, drop: 0.07 })
+      }
       rigs.set(root, rig)
     }
     return rig
   }
 }
 
+function projectPoint(view: View, p: Point, dx: number, dy: number, dz = 0) {
+  const { width, height, near, focalX, focalY, warp } = view
+  const depth = Math.max(-p.z - dz, near)
+  const x = (p.x + dx) * focalX / depth
+  const y = (p.y + dy) * focalY / depth
+  const ndc = warp ? warp(x, y, width / height) : { x, y }
+  return { x: (1 + ndc.x) * width / 2, y: (1 - ndc.y) * height / 2 }
+}
+
+/** Extend the displayed lock around a planted or advancing boot. A sole
+ * projects closer than its joint. Keep the extra reach inside the frame. */
+export function includeBoot(view: View, box: Box, p: Point, scale: number, drop: number) {
+  const reach = 0.05 * scale
+  if (-p.z <= view.near + reach || -p.z >= view.far) return
+  const sole = projectPoint(view, p, 0, -drop * scale, reach)
+  box.height = Math.max(box.height, Math.min(sole.y, view.height) - box.top)
+  if (sole.y > view.height || sole.y < box.top) return
+  const left = Math.max(0, projectPoint(view, p, -0.09 * scale, 0).x)
+  const right = Math.min(view.width, projectPoint(view, p, 0.09 * scale, 0).x)
+  const edge = Math.max(box.left + box.width, right)
+  box.left = Math.min(box.left, left)
+  box.width = edge - box.left
+}
+
 /** Camera-space anchors, looking down -Z. Warp the edges separately: a
  * constant pixel offset after a wide lens would overestimate peripheral size. */
 export function recognitionBox(view: View, head: Point, chest: Point, feet: Point, scale: number) {
-  const { width, height, near, far, focalX, focalY, warp } = view
+  const { width, height, near, far } = view
   if (!(width > 0 && height > 0 && scale > 0 && -chest.z > near && -chest.z < far)) return null
-  function project(p: Point, dx = 0, dy = 0) {
-    const depth = Math.max(-p.z, near)
-    const x = (p.x + dx * scale) * focalX / depth
-    const y = (p.y + dy * scale) * focalY / depth
-    const ndc = warp ? warp(x, y, width / height) : { x, y }
-    return { x: (1 + ndc.x) * width / 2, y: (1 - ndc.y) * height / 2 }
-  }
+  const project = (p: Point, dx = 0, dy = 0) => projectPoint(view, p, dx * scale, dy * scale)
   const inside = (p: Point) => {
     if (!(-p.z > near && -p.z < far)) return false
     const q = project(p)

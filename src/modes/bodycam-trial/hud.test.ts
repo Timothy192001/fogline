@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
+import { includeBoot, makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
 
 function near(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`)
@@ -33,7 +33,8 @@ Object.assign(joints.get('spine_03')!, { x: 0.25, y: -0.32, z: -2.7 })
 const lunging = pose()
 assert.ok(lunging.box.top > standing.box.top && lunging.box.left > standing.box.left)
 near(lunging.depth, 2.7)
-assert.equal(searches, 2, 'resolve each joint once per actor')
+assert.deepEqual(lookup(root)!.boots, [])
+assert.equal(searches, 6, 'resolve each joint once per actor')
 assert.equal(lookup({ getObjectByName: name => name === 'Head' ? joints.get(name) : undefined }), null)
 assert.equal(lookup({ getObjectByName: () => undefined }), null)
 
@@ -61,6 +62,36 @@ assert.ok(!tipped.seeHead && tipped.seeChest && tipped.box.top < 0)
 const warped = { ...landscape, warp: (x: number, y: number) => ({ x: x * 1.2, y: y * 1.2 }) }
 near(figure(warped)!.box.width, figure(landscape)!.box.width * 1.2)
 assert.equal(figure(warped, 6), null)
+
+// A leading toe can pass well below the projected root during a charge.
+// Resolve the moving joints once, including on rigs with a missing foot.
+const ankle = { x: 0, y: -1.34, z: -3 }
+const toe = { x: 0, y: -1.42, z: -3 }
+joints.set('foot_l', ankle)
+joints.set('ball_l', toe)
+const runner = { getObjectByName: root.getObjectByName }
+const boots = lookup(runner)!.boots
+assert.equal(boots.length, 2)
+Object.assign(toe, { x: 0.45, z: -2 })
+assert.equal(lookup(runner)!.boots[1].joint, toe)
+for (const screen of [landscape, portrait, warped]) {
+  const original = figure(screen)!.box
+  const display = { ...original }
+  for (const { joint, drop } of boots) includeBoot(screen, display, joint, 1, drop)
+  const factor = screen.warp ? 1.2 : 1
+  near(display.top + display.height, screen.height / 2 * (1 + factor * 1.49 / 1.95))
+  near(display.left + display.width, screen.width / 2 + screen.height / 2 * factor * 0.54 / 2)
+  near(display.top, original.top)
+  near(display.left, original.left)
+  includeBoot(screen, display, { ...toe, x: -toe.x }, 1, 0.07)
+  near(2 * display.left + display.width, screen.width)
+  const stable = { ...display }
+  for (const z of [-0.05, 1, -100]) includeBoot(screen, display, { ...toe, z }, 1, 0.07)
+  assert.deepEqual(display, stable)
+  includeBoot(screen, display, { ...toe, z: -0.2 }, 1, 0.07)
+  near(display.top + display.height, screen.height)
+  near(display.width, stable.width)
+}
 
 assert.ok(priority(3, 0.2, true) < priority(3, 0.1, false), 'hold through small aim changes')
 assert.ok(priority(3, 0.8, true) > priority(3, 0, false), 'turn toward a different threat')
