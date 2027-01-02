@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { FOOTPRINT, HALL } from './asylum.ts'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from './lighting.ts'
+import { AIR_GAIN, FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from './lighting.ts'
 
 const pulse = new MuzzlePulse()
 assert.equal(pulse.advance(0), 0)
@@ -43,6 +43,23 @@ for (let a = 0; a < 2 * Math.PI; a += Math.PI / 16) {
     assert.ok(at(r) >= at(r + 0.01) && at(r) <= 1)
   }
 }
+
+// Integrate over the projected disc, including the shader's soft edge and
+// the 8-bit reflector. Each haze slice covers the same normalised footprint.
+const airGain = (x: number, y: number) =>
+  AIR_GAIN.spill + (AIR_GAIN.core - AIR_GAIN.spill) * Math.round(255 * reflector(x, y)) / 255
+let before = 0, after = 0
+for (let i = 0; i < 128 * 128; i++) {
+  const x = (i % 128 + 0.5) / 64 - 1, y = (Math.floor(i / 128) + 0.5) / 64 - 1
+  const t = Math.min(1, Math.max(0, (Math.hypot(x, y) - 0.1) / 0.9))
+  const weight = 1 - t * t * (3 - 2 * t)
+  before += weight
+  after += weight * airGain(x, y)
+}
+assert.ok(Math.abs(after / before - 1) < 0.01)
+assert.ok(airGain(0, 0) > 1.3 && airGain(0, 0) < 1.5)
+assert.ok(airGain(0.5, 0) > 0.9 && airGain(0.5, 0) < 1.1)
+assert.ok(airGain(0.85, 0) > 0.5 && airGain(0.85, 0) < 0.75)
 
 for (const quality of ['low', 'auto', 'medium', 'high']) {
   const { shadow, layers, motes } = lightingBudget(quality)

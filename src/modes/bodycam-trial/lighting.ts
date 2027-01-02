@@ -52,6 +52,11 @@ export function reflector(x: number, y: number): number {
   return Math.min(1, (core + shoulder) * (1 - r ** 4))
 }
 
+/** Relative scatter at the dimmest and brightest parts of the reflector.
+ * Keep some diffuse haze in the spill. The cone-weighted mean of the
+ * reflector is 0.475, so this redistributes light without lifting the hall. */
+export const AIR_GAIN = { spill: 0.62, core: 1.42 } as const
+
 /** Pin the peak to the first draw after a shot, including on a slow frame.
  * The tail then follows simulation time and cannot accumulate across shots. */
 export class MuzzlePulse {

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
+import { AIR_GAIN, FLASHLIGHT, MuzzlePulse, aimBlend, dustPool, layerDepth, lightingBudget, muzzleReach, reflector } from '../lighting.ts'
 
 // Structural subset of the trial registry so this module can run in isolation.
 interface LightingContext {
@@ -47,13 +47,19 @@ function beamTexture() {
 // off the volume at walls and keeps it off the hands in front of the lamp.
 const scattering = /* glsl */ `
   #include <packing>
-  uniform sampler2D depthMap;
+  uniform sampler2D depthMap, pattern;
   varying vec4 lightCoord;
   float visibility() {
     vec3 p = lightCoord.xyz / lightCoord.w;
     float depth = unpackRGBAToDepth(texture2D(depthMap, p.xy));
     float r = length(p.xy * 2.0 - 1.0);
     return step(p.z, depth) * (1.0 - smoothstep(0.10, 1.0, r));
+  }
+  float litAir() {
+    // Project the same reflector as the walls. Only the noise in alpha drifts.
+    vec2 uv = lightCoord.xy / lightCoord.w;
+    float beam = texture2D(pattern, uv).r;
+    return visibility() * mix(${AIR_GAIN.spill}, ${AIR_GAIN.core}, beam);
   }
 `
 
@@ -85,14 +91,13 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
     `,
     fragmentShader: /* glsl */ `
       ${scattering}
-      uniform sampler2D pattern;
       uniform float time, sliceWeight;
       varying vec3 world;
       void main() {
         vec2 flow = world.xy + world.z * vec2(0.61, -0.74) + time * vec2(-0.036, 0.014);
         float cloud = texture2D(pattern, flow * 0.023).a;
         float wisp = texture2D(pattern, flow * 0.067 + time * 0.002).a;
-        float amount = visibility() * (0.28 + cloud + 0.44 * wisp);
+        float amount = litAir() * (0.28 + cloud + 0.44 * wisp);
         gl_FragColor = vec4(vec3(0.83, 0.91, 1.0) * 0.023 * amount, sliceWeight);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -142,7 +147,7 @@ function makeAir(beam: THREE.SpotLight, budget: ReturnType<typeof lightingBudget
       void main() {
         vec2 p = 2.0 * gl_PointCoord - 1.0;
         float b = max(0.0, 1.0 - dot(p, p));
-        gl_FragColor = vec4(vec3(0.88, 0.94, 1.0) * brightness * visibility() * b * b, 1.0);
+        gl_FragColor = vec4(vec3(0.88, 0.94, 1.0) * brightness * litAir() * b * b, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
