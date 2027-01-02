@@ -39,9 +39,12 @@ const smearShader = /* glsl */ `
       gl_FragColor = sharp;
       return;
     }
-    // Stagger the samples from pixel to pixel. The grain hides what is left.
+    // Bilinear taps already overlap on short streaks. A random shift there
+    // makes lit edges crawl. Bring it back as gaps open up on fast turns.
+    float spacing = min(reach, limit) * size.y / float(TAPS);
     vec2 dither = gl_FragCoord.xy + 5.588238 * mod(frame, 64.0);
     float start = fract(52.9829189 * fract(dot(dither, vec2(0.06711056, 0.00583715))));
+    start = mix(0.5, start, smoothstep(1.0, 1.5, spacing));
     // Never pull the sharp pistol out into the hall behind it.
     vec4 sum = vec4(sharp.rgb, 1.0) * 0.001;
     for (int i = 0; i < TAPS; i++) {
