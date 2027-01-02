@@ -12,6 +12,8 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { reloadSound } from '../audioSynth.ts'
+import { listenForPouch } from '../pouchFoley.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -300,6 +302,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, (sr, seed) => riseSound(sr, seed, sound))
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
+      define('pouch', 2, (sr, seed) => reloadSound(sr, 'reach', seed))
+      listenForPouch(window, camera, signal, () => play('pouch', { volume: 0.5, echo: 0.05 }))
       define('drip', 4, drip)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))

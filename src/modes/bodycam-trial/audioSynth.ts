@@ -241,6 +241,11 @@ export function reloadSound(sr: number, kind: ReloadSound, seed: number): Float3
     for (let n = 0; n < 40; n++) {
       burst(d, sr, random, { at: 0.03 + 0.15 * (n / 40) + 0.004 * random(), length: 0.004, decay: 0.001, low: 1500, high: 7000, gain: 0.3 + 0.4 * random() })
     }
+    // The magazine drags against the lining as it clears the flap. Let the
+    // cloth swell under the last fasteners, then fall away before seating.
+    const rub = bandNoise(random, sr, 450, 3100)
+    const start = Math.floor(0.09 * sr), length = Math.floor((0.12 + 0.03 * random()) * sr)
+    for (let i = 0; i < length; i++) d[start + i] += 0.22 * rub() * Math.sin(Math.PI * i / length) ** 2
     return normalize(d, 0.55)
   }
   if (kind === 'release') {

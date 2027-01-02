@@ -15,6 +15,8 @@ import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
 import { modulePaths } from '../lifecycle.ts'
+import { listenForPouch } from '../pouchFoley.ts'
+import { findRigs } from './singlePistol.ts'
 import {
   CORRIDOR, FAR_WING, RADIO, aimedAt, bodyFall, distantDelay, distantSpot, fleshHit, floorCreak, footstepPlayback,
   gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
@@ -505,7 +507,8 @@ export function registerBodycamModule(api: AudioHost): void {
   function handleReload(cue: ReloadCue) {
     const { position } = state.player
     if (cue === 'clatter') playAt(v.set(position.x + 0.15, position.y + 0.02, position.z), 'clatter', { volume: 0.75, echo: 0.7 })
-    else if (cue === 'reach') play('reach', { volume: 0.5, echo: 0.05 })
+    // Without the animated grip there is no pouch event. Keep the timed sound.
+    else if (cue === 'reach') play(findRigs(camera).viewmodel ? 'cloth' : 'reach', { volume: 0.5, echo: 0.05 })
     else play(cue, { volume: cue === 'slide' ? 0.85 : 0.65, echo: 0.2 })
   }
 
@@ -588,6 +591,7 @@ export function registerBodycamModule(api: AudioHost): void {
       if (full) listenForRise(signal, playAt)
       prepare()
       warm()
+      if (full) listenForPouch(window, camera, signal, () => play('reach', { volume: 0.5, echo: 0.05 }))
       for (const type of ['pointerdown', 'mousedown', 'touchend', 'keydown']) {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
       }
