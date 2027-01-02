@@ -317,6 +317,39 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   near(x, base, 0.003)
 }
 
+// Firing at a run: the bore is on the shot line by the flash, whatever the
+// frame rate, the arms follow it up, and the carry returns after the last shot.
+for (const dt of [1 / 144, 1 / 60, 1 / 30, 0.075]) {
+  const w = weapon()
+  const a = new WeaponAnimator(5)
+  const standing = new WeaponAnimator(5).update(dt, input(weapon())).gun
+  const settle = (seconds: number, speed = 3.6) => {
+    let f = a.frame
+    for (let t = 0; t < seconds; t += dt) { tickWeapon(w, dt); f = a.update(dt, input(w, { speed, reducedMotion: true })) }
+    return { ...f.gun }
+  }
+  const carry = settle(2)
+  assert.ok(carry.pitch < -0.4, 'muzzle down at a run')
+
+  assert.equal(pressTrigger(w), 'shot')
+  const f = a.update(dt, input(w, { speed: 3.6, reducedMotion: true }))
+  assert.ok(f.gun.pitch > -0.03 && f.gun.pitch < 0.35, `bore level on the shot frame: ${f.gun.pitch} at ${dt}`)
+  assert.ok(f.gun.y > carry.y && f.gun.y < standing.y + 0.03, 'the arms start up without jumping there')
+
+  // Still up through a string of shots, not dipping between them.
+  settle(0.3)
+  for (let i = 0; i < 3; i++) {
+    assert.equal(pressTrigger(w), 'shot')
+    const held = settle(0.4)
+    assert.ok(held.pitch > -0.05 && held.y > standing.y - 0.01, 'held up between shots')
+  }
+  // Then back into the carry, with no trace left on the next run or walk.
+  const after = settle(2.5)
+  near(after.pitch, carry.pitch, 0.03, 'low ready again')
+  near(after.y, carry.y, 0.01)
+  near(settle(2, 0).pitch, standing.pitch, 0.02)
+}
+
 // Deterministic randomness.
 {
   const a = rng(5), b = rng(5)
