@@ -12,6 +12,14 @@ export interface View {
 }
 export interface Box { left: number; top: number; width: number; height: number }
 
+export interface TrackingState { player: { down: boolean }; dark?: boolean }
+
+/** The picture returns before the wearer can stand and aim again. Keep
+ * recognition and its phone sight probes off for the entire rescue. */
+export function canTrack(state: TrackingState): boolean {
+  return !state.player.down && !state.dark
+}
+
 /** Rocketbox meshes at all detail levels share the same skeleton. Cache
  * the joints, never their positions: a pooled actor keeps animating even
  * when its root stands still. Unrigged stand-ins use the bounds fallback. */

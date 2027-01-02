@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
+import { DOWN, dark } from './down.ts'
+import { canTrack, makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
 
 function near(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`)
@@ -8,6 +9,21 @@ function near(actual: number, expected: number) {
 function view(width: number, height: number): View {
   return { width, height, near: 0.04, far: 80, focalX: height / width, focalY: 1 }
 }
+
+// The rescue call stays legible across the cut. Recognition waits until
+// control returns, even in reduced motion where the first flicker is absent.
+for (const reduced of [false, true]) {
+  const trackingAt = (t: number) => canTrack({ player: { down: t >= 0 && t < DOWN.up }, dark: dark(t, reduced) })
+  assert.ok(trackingAt(-0.1))
+  for (const t of [0, DOWN.ground, DOWN.cut, DOWN.drag, DOWN.wake, DOWN.up - 0.01]) {
+    assert.ok(!trackingAt(t), `lock during rescue at ${t}`)
+  }
+  assert.ok(trackingAt(DOWN.up))
+}
+assert.ok(!canTrack({ player: { down: false }, dark: true }))
+const [rescue] = transmit([], DOWN.drag, 'Hang on. I’ve got you.')
+assert.equal(radioOpacity(rescue, DOWN.move), 1)
+assert.equal(radioOpacity(rescue, DOWN.wake), 1)
 
 const landscape = view(844, 390)
 const portrait = view(390, 844)
