@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { magazineImpacts } from '../magazineImpact.ts'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { DROP, fall, release, type Quat, type Spent, type Vec } from '../magazineDrop.ts'
 
@@ -100,6 +101,7 @@ export function registerBodycamModule(api: DropHost): void {
       if (!held) return // another weapon, or none
       bodies = pool(held.geometry.clone().translate(0, -MIDDLE, 0), 'Spent magazines')
       rounds = pool(topRound(), 'Spent magazine rounds')
+      magazineImpacts.set(camera, null)
     },
     onReload({ weapon }) {
       due = true
@@ -111,7 +113,8 @@ export function registerBodycamModule(api: DropHost): void {
       const done = reloadRemaining > 0 ? 1 - reloadRemaining / reloadTime : 1
       spent.forEach(({ body }, i) => {
         if (body.resting) return
-        fall(body, dt)
+        const hit = fall(body, dt)
+        if (hit) magazineImpacts.set(camera, hit)
         draw(i)
       })
       if (due && done >= DROP.release) {
@@ -122,6 +125,7 @@ export function registerBodycamModule(api: DropHost): void {
       held.visible = done < DROP.release || done >= DROP.fresh
     },
     dispose() {
+      magazineImpacts.delete(camera)
       if (held) held.visible = true
       for (const mesh of [bodies, rounds]) {
         if (!mesh) continue

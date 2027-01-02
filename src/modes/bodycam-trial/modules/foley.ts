@@ -12,6 +12,7 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { magazineImpacts, takeMagazineImpact } from '../magazineImpact.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -29,6 +30,7 @@ interface FoleyHost {
     order: number
     onInit(): void
     onShot(state: FoleyState): void
+    onBeforeRender(): void
     onReload(state: FoleyState): void
     onUpdate(dt: number, state: FoleyState): void
     dispose(): void
@@ -198,12 +200,17 @@ export function registerBodycamModule(api: FoleyHost): void {
     source.start(0, start)
   }
 
+  function clatter(at: THREE.Vector3) {
+    playAt(at, 'clip', { volume: 0.7, rate: 0.8, echo: 0.8 })
+  }
+
   function handle(cue: ReloadCue) {
     const { position } = state.player
     if (cue === 'reach') play('rustle', { volume: 0.5, echo: 0.05 })
     else if (cue === 'release') play('mag_out', { volume: 0.5 })
-    else if (cue === 'clatter') playAt(v.set(position.x, position.y + 0.02, position.z), 'clip', { volume: 0.7, rate: 0.8, echo: 0.8 })
-    else if (cue === 'seat') play('mag_in', { volume: 0.7, rate: 0.85 })
+    else if (cue === 'clatter') {
+      if (!magazineImpacts.has(camera)) clatter(v.set(position.x, position.y + 0.02, position.z))
+    } else if (cue === 'seat') play('mag_in', { volume: 0.7, rate: 0.85 })
     else {
       play('slide_back', { volume: 0.4, rate: 0.9 })
       play('slide_fwd', { volume: 0.75, rate: 0.85, delay: 0.035 })
@@ -323,6 +330,10 @@ export function registerBodycamModule(api: FoleyHost): void {
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
       stride = state.player.stride
       yaw = state.player.yaw
+    },
+    onBeforeRender() {
+      const hit = takeMagazineImpact(camera)
+      if (hit) clatter(v.fromArray(hit))
     },
     onShot() {
       const firedAt = ctx!.currentTime

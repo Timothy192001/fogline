@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { magazineImpacts, takeMagazineImpact } from './magazineImpact.ts'
 import { reloadCues, seeded } from './foley.ts'
 import { DROP, fall, flatness, reach, release, type Quat, type Spent, type Vec } from './magazineDrop.ts'
 import { pistolAction } from './pistolMotion.ts'
@@ -52,11 +53,46 @@ for (const [axis, spread] of [[0, 0.25], [2, 0.35]]) {
   assert.ok(Math.max(...along) - Math.min(...along) > spread)
 }
 
-// It is heard as it lands.
+// Without physics, the timed fallback approximates a standing drop.
 const heard = (at: number) => reloadCues(at - 1e-6, at + 1e-6, false).includes('clatter')
 const cue = Array.from({ length: 1000 }, (_, i) => i / 1000).find(heard)!
 for (const landed of landings) {
   assert.ok(Math.abs(DROP.release * RELOAD + landed - cue * RELOAD) < 0.045, `${landed}`)
+}
+
+// A running reload crosses the first bounce mid-frame. The sound stays
+// at that tile, even when a single update also includes the entire slide.
+{
+  const carried = { x: 1.1, z: -3.4 }
+  const reference = drop(7, carried, 1.5)
+  while (reference.landed === null && reference.age < 2) fall(reference, 1 / 240)
+  const landed = reference.landed
+  if (landed === null) throw new Error('Expected a floor contact')
+  const expected = [reference.at[0], reference.floor, reference.at[2]]
+  for (const dt of [1 / 144, 1 / 30, 0.075, 3]) {
+    const body = drop(7, carried, 1.5)
+    const hits = []
+    for (let t = 0; t < 4; t += dt) {
+      const hit = fall(body, dt)
+      if (hit) {
+        assert.ok(t <= landed && t + dt >= landed - 1e-9)
+        hits.push(hit)
+      }
+    }
+    assert.deepEqual(hits, [expected])
+  }
+}
+
+// Consuming the impact must keep the timed cue suppressed until disposal.
+{
+  const camera = {}, hit: Vec = [0.2, 0, -1.1]
+  magazineImpacts.set(camera, hit)
+  assert.equal(takeMagazineImpact({}), undefined)
+  assert.equal(takeMagazineImpact(camera), hit)
+  assert.equal(takeMagazineImpact(camera), null)
+  assert.ok(magazineImpacts.has(camera))
+  magazineImpacts.delete(camera)
+  assert.equal(takeMagazineImpact(camera), undefined)
 }
 
 // The same fall at any frame rate, whatever the floor's height.

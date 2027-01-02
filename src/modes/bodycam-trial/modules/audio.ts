@@ -20,6 +20,7 @@ import {
   gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
   seeded, shellCasing, squelch, synthVoice, voiceParams, zombieFoot, type Levels, type VoiceKind,
 } from '../audioSynth.ts'
+import { magazineImpacts, takeMagazineImpact } from '../magazineImpact.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface AudioState {
@@ -38,6 +39,7 @@ interface AudioHost {
     order: number
     onInit(): void
     onShot(state: AudioState): void
+    onBeforeRender(): void
     onReload(state: AudioState): void
     onUpdate(dt: number, state: AudioState): void
     dispose(): void
@@ -502,10 +504,15 @@ export function registerBodycamModule(api: AudioHost): void {
 
   // ---- Body, pistol and zombies (only without the foley module) -----------
 
+  function clatter(at: THREE.Vector3) {
+    playAt(at, 'clatter', { volume: 0.75, echo: 0.7 })
+  }
+
   function handleReload(cue: ReloadCue) {
     const { position } = state.player
-    if (cue === 'clatter') playAt(v.set(position.x + 0.15, position.y + 0.02, position.z), 'clatter', { volume: 0.75, echo: 0.7 })
-    else if (cue === 'reach') play('reach', { volume: 0.5, echo: 0.05 })
+    if (cue === 'clatter') {
+      if (!magazineImpacts.has(camera)) clatter(v.set(position.x + 0.15, position.y + 0.02, position.z))
+    } else if (cue === 'reach') play('reach', { volume: 0.5, echo: 0.05 })
     else play(cue, { volume: cue === 'slide' ? 0.85 : 0.65, echo: 0.2 })
   }
 
@@ -615,6 +622,11 @@ export function registerBodycamModule(api: AudioHost): void {
           return Math.sqrt(data.reduce((s, x) => s + x * x, 0) / data.length)
         },
       }
+    },
+    onBeforeRender() {
+      if (!full) return
+      const hit = takeMagazineImpact(camera)
+      if (hit) clatter(v.fromArray(hit))
     },
     onShot({ player }) {
       if (!ctx || !buses) return

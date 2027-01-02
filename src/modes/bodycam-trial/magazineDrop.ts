@@ -146,12 +146,17 @@ function step(o: Spent) {
   }
 }
 
-/** Fixed steps, so it lands in the same place at any frame rate. */
+/** Return the first tile contact exactly once. A long frame can include
+ * several more physics steps after the magazine has bounced away. */
 export function fall(o: Spent, dt: number) {
   if (o.resting || dt <= 0) return
+  let touch: Vec | undefined
   o.owed += dt
   while (o.owed >= STEP && !o.resting) {
     o.owed -= STEP
+    const airborne = o.landed === null
     step(o)
+    if (airborne && o.landed !== null) touch = [o.at[0], o.floor, o.at[2]]
   }
+  return touch
 }
