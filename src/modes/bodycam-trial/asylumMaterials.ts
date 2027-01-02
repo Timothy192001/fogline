@@ -24,6 +24,19 @@ const plaster = /* glsl */ `
   float peelField(vec2 p) {
     return 0.62 * texture2D(decay, p * 0.21).r + 0.38 * texture2D(decay, p * 0.83 + 0.37).g;
   }
+
+  // Approximate the pixel as a box filter. Projecting it onto a linear
+  // field gives variance |gradient|^2/12, unchanged when the camera rolls.
+  float pixelVariance(float value) {
+    vec2 gradient = vec2(dFdx(value), dFdy(value));
+    return dot(gradient, gradient) / 12.0;
+  }
+  // The derivative of a smoothstep ramp has variance width^2/20. Add
+  // the pixel variance and widen around the original midpoint.
+  float paintRamp(float x, float width, float variance) {
+    float halfWidth = 0.5 * sqrt(width * width + 20.0 * variance);
+    return smoothstep(-halfWidth, halfWidth, x - 0.5 * width);
+  }
 `
 const plasterSurface = /* glsl */ `
   vec2 p = vMetres;
@@ -42,15 +55,21 @@ const plasterSurface = /* glsl */ `
     float soot = 0.55 * high + 0.5 * low;
   #endif
   float field = peelField(p);
-  float bare = smoothstep(threshold, threshold + 0.018, field);
-  float lip = smoothstep(threshold - 0.05, threshold, field) * (1.0 - bare);
+  float edge = field - threshold;
+  float variance = pixelVariance(edge);
+  float bare = paintRamp(edge, 0.018, variance);
+  float lip = max(0.0, paintRamp(edge + 0.05, 0.05, variance) - bare);
   const float e = 0.008;
   vec2 slope = vec2(peelField(p + vec2(e, 0.0)), peelField(p + vec2(0.0, e))) - field;
   vec2 relief = -slope * lip * 26.0;
 
   float crack = texture2D(decay, p * 0.31 + 0.13).b + 0.12 * texture2D(decay, p * 2.3).r;
-  // Broken into short runs, or the contour closes up like a coastline.
-  crack = (1.0 - smoothstep(0.0, 0.004 + fwidth(crack), abs(crack - 0.6)))
+  // A symmetric smoothstep hairline has variance 2r^2/15 and area r.
+  // Reduce its peak as it widens so cracks keep the same total darkness.
+  float line = crack - 0.6;
+  const float radius = 0.004;
+  float across = sqrt(radius * radius + 7.5 * pixelVariance(line));
+  crack = radius / across * (1.0 - smoothstep(0.0, across, abs(line)))
     * smoothstep(0.5, 0.62, texture2D(decay, p * 0.43 + 0.71).r);
   float grime = smoothstep(0.35, 0.95, texture2D(decay, p * 0.47 + 0.2).g);
 
