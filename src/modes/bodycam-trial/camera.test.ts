@@ -34,6 +34,46 @@ const rest = startCamera(idle)
   close(cameraPose(stopped, d / 4, false).x, 0, 1e-6)
 }
 
+// Stepping right and left on opposite feet mirrors the lean. A quarter
+// turn of the whole walk preserves the local motion. The lens still aims
+// along the same ray direction, with the same two vertical dips.
+{
+  const speed = C.walkSpeed
+  const move = (x: number, z: number, yaw = 0) => ({ ...idle, speed, yaw, velocity: { x, z } })
+  const right = startCamera(move(speed, 0)), left = startCamera(move(-speed, 0))
+  const turned = startCamera(move(0, -speed, Math.PI / 2))
+  const ahead = startCamera(move(0, -speed))
+  let lean = 0, shift = 0
+  for (let i = 0; i < 32; i++) {
+    const stride = C.strideLength * i / 32
+    const r = cameraPose(right, stride, false), l = cameraPose(left, stride + C.strideLength / 2, false)
+    const t = cameraPose(turned, stride, false), f = cameraPose(ahead, stride, false)
+    close(r.x, -l.x); close(r.z, l.z); close(r.roll, -l.roll)
+    close(t.x, r.z); close(t.z, -r.x); close(t.roll, r.roll)
+    close(r.y, f.y); close(r.pitch, f.pitch); close(r.yaw, f.yaw)
+    assert.deepEqual(cameraPose(right, stride, true), cameraPose(ahead, stride, true))
+    lean += r.roll / 32
+    shift += r.x / 32
+  }
+  assert.ok(lean < -0.025 && lean > -0.045 && shift > 0.015 && shift < 0.03)
+  const at = (fraction: number) => cameraPose(right, fraction * C.strideLength, false)
+  assert.ok(at(0.25).z - at(0.75).z > 0.04, 'leading shoulder swings back')
+  assert.deepEqual(ahead, startCamera({ ...idle, speed }))
+
+  // A reversal crosses neutral smoothly, including on a 75 ms frame.
+  const reverse = move(-speed, 0)
+  assert.equal(advanceCamera(right, reverse, 0), right)
+  const crossing = advanceCamera(right, reverse, 0.075)
+  assert.ok(Math.abs(crossing.strafe) < 0.05)
+  for (const fps of [30, 60, 144]) {
+    let m = right
+    for (let i = 0; i < fps / 2; i++) m = advanceCamera(m, reverse, 1 / fps)
+    close(m.strafe, advanceCamera(right, reverse, 0.5).strafe)
+    assert.ok(m.strafe < -0.95)
+    close(cameraPose(advanceCamera(m, idle, 1), 0.3, false).roll, 0, 1e-6)
+  }
+}
+
 // Exact critical damping for both constant and linearly changing targets.
 {
   const spring = { target: 0, offset: -1, velocity: 0 }
