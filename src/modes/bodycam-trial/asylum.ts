@@ -1,9 +1,7 @@
 // Asylum layout and mesh data. Metres and radians, Y up, the player starts
 // looking down -Z. No three import, so node can test it.
 
-/** Where the player may stand. Same as the scaffold corridor, which the
- * zombies' own walkable area was measured from. */
-export const FOOTPRINT = { x: 1.68, near: 4.2, far: -7.2 } as const
+export { FOOTPRINT, confine } from './hallMotion.ts'
 
 export const HALL = {
   wall: 2.25, // inner face, either side of the centre line
@@ -34,18 +32,6 @@ export const DOORS = [
 ] as const
 const ROOM = { x: -4.7, near: -2.7, far: -5.1 } as const
 export const RIBS = [2.1, -2.35, -6.8, -9.6, -13, -17] as const
-
-/** Hold a body inside the footprint. Returns true if a wall took some speed. */
-export function confine(position: { x: number; z: number }, velocity: { x: number; z: number }): boolean {
-  const x = Math.min(FOOTPRINT.x, Math.max(-FOOTPRINT.x, position.x))
-  const z = Math.min(FOOTPRINT.near, Math.max(FOOTPRINT.far, position.z))
-  const hit = x !== position.x || z !== position.z
-  if (x !== position.x) velocity.x = 0
-  if (z !== position.z) velocity.z = 0
-  position.x = x
-  position.z = z
-  return hit
-}
 
 /** Brightness of a failing lamp, 0.25 to 1. Two quick sags in each cycle and
  * never more, to stay well under three flashes a second. */

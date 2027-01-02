@@ -3,6 +3,7 @@ import type { BodycamContext, BodycamCtx, BodycamState } from './registry.ts'
 import { bindControls } from './controls.ts'
 import { Daybreak } from './daybreak.ts'
 import { blockout } from './corridor.ts'
+import { confineStep } from './hallMotion.ts'
 import { createRegistry } from './lifecycle.ts'
 
 export type { BodycamCtx } from './registry.ts'
@@ -92,13 +93,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
     if (player.down || ctx.field?.waves.phase === 'vaulting') player.velocity.set(0, 0, 0)
     else controls.move(dt)
     const corridor = !modules.replaces('corridor')
-    if (corridor) {
-      const p = player.position
-      if (Math.abs(p.x) > 1.68) player.velocity.x = 0
-      if (p.z < -7.2 || p.z > 4.2) player.velocity.z = 0
-      p.x = THREE.MathUtils.clamp(p.x, -1.68, 1.68)
-      p.z = THREE.MathUtils.clamp(p.z, -7.2, 4.2)
-    }
+    const walked = corridor ? confineStep(player.position, player.velocity, dt) : undefined
     if (ctx.field) {
       const p = player.position, x = p.x, z = p.z
       ctx.field.constrainPlayer(p, 0.54)
@@ -107,7 +102,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
       ctx.field.update(p)
     }
     player.speed = Math.hypot(player.velocity.x, player.velocity.z)
-    player.stride += player.speed * dt
+    player.stride += walked ?? player.speed * dt
     poseCamera()
     modules.update(dt)
     fallback.sync(corridor, !modules.replaces('flashlight'))
