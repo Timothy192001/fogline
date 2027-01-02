@@ -6,7 +6,7 @@ import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
-import { Partner } from '../partner.ts'
+import { Partner, TORCH_RANGE } from '../partner.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
 import { TorchWrist } from '../partnerTorch.ts'
@@ -55,7 +55,7 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
   torch.add(casing, lens)
   // Narrower and slightly warmer than the player's blue-white chest light.
   // Avoid another full-scene shadow pass on auto and low quality.
-  const beam = new THREE.SpotLight(0xfff0d4, 42, 11, 0.31, 0.84, 1.5)
+  const beam = new THREE.SpotLight(0xfff0d4, 42, TORCH_RANGE, 0.31, 0.84, 1.5)
   beam.name = 'Partner flashlight'
   if (api.field) beam.intensity = 2
   beam.castShadow = !api.field && (settings.quality === 'high' || settings.quality === 'medium')
@@ -73,6 +73,11 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
   let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
   if (!soldier) state.lights.push(beam)
+
+  function onImpact(event: Event) {
+    mind.watchImpact((event as CustomEvent<THREE.Vector3>).detail, state.time)
+  }
+  api.canvas.addEventListener('bodycam:impact', onImpact)
 
   return {
     torch,
@@ -138,6 +143,9 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
         if (chest) chest.getWorldPosition(aim)
         else aim.copy(target.position).addScaledVector(up, 1.16)
         aim.sub(torch.position)
+      } else if (mind.watch) {
+        const { x, y, z } = mind.watch
+        aim.set(x, y, z).sub(torch.position)
       } else {
         aim.copy(forward).addScaledVector(up, Math.tan(pitch))
       }
@@ -149,6 +157,7 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
       poseHands(body, dt, c.root.position.distanceTo(state.player.position), 'loose', 'grip')
     },
     dispose() {
+      api.canvas.removeEventListener('bodycam:impact', onImpact)
       body.mixer.stopAllAction()
       release(c)
       torch.removeFromParent()

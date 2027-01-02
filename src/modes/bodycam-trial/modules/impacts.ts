@@ -105,7 +105,7 @@ function build(quality: string) {
   }
 }
 
-export function registerBodycamModule({ scene, camera, settings, state, register }: BodycamAPI): void {
+export function registerBodycamModule({ canvas, scene, camera, settings, state, register }: BodycamAPI): void {
   const random = generator(9019)
   const ray = new THREE.Raycaster()
   const color = new THREE.Color()
@@ -241,6 +241,8 @@ export function registerBodycamModule({ scene, camera, settings, state, register
       while (set.parent && set.parent !== scene) set = set.parent
       marked = set
       strike(hit, way, now.player.position.y)
+      // Share the confirmed surface hit without casting through the hall again.
+      canvas.dispatchEvent(new CustomEvent('bodycam:impact', { detail: hit.point }))
     },
     onUpdate(dt) {
       if (!kit) return

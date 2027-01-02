@@ -4,6 +4,8 @@ import { Patrol, type Player } from './partnerBrain.ts'
 interface Point { x: number; z: number }
 interface Contact { root: { visible: boolean; position: Point & { y: number } }; alive: boolean }
 
+export const TORCH_RANGE = 11
+
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, n))
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 
@@ -18,6 +20,7 @@ export class Partner {
   aim = 0
   speed = 0
   target: Contact | null = null
+  watch?: Point & { y: number; until: number }
   private flank = -1
   readonly patrol = new Patrol()
   backpedal = false
@@ -31,6 +34,11 @@ export class Partner {
     this.x = this.goalX
     this.z = this.goalZ
     this.heading = this.aim = Math.PI + player.yaw
+  }
+
+  // A fresh strike can interrupt the idle sweep, never a contact or door check.
+  watchImpact({ x, y, z }: Point & { y: number }, time: number) {
+    if (this.patrol.mode === 'lead') this.watch = { x, y, z, until: time + 1.35 }
   }
 
   // Score both shoulders and a trailing position. Prefer the current side
@@ -178,8 +186,15 @@ export class Partner {
     }
     const moved = Math.hypot(x - this.x, z - this.z)
     this.speed = dt > 0 ? moved / dt : 0
-    const look = threat ? Math.atan2(threat.x - x, threat.z - z)
-      : this.patrol.look
+    // Drop a spent cue permanently, including when we pass it or turn away.
+    if (this.watch) {
+      const dx = this.watch.x - x, dz = this.watch.z - z
+      const range = Math.hypot(dx, dz)
+      if (this.patrol.mode !== 'lead' || player.down || time >= this.watch.until ||
+          range < 1 || range > TORCH_RANGE || dx * sx + dz * cz > 0) this.watch = undefined
+    }
+    const focus = threat ?? this.watch
+    const look = focus ? Math.atan2(focus.x - x, focus.z - z) : this.patrol.look
     const travel = Math.atan2(x - this.x, z - this.z)
     this.backpedal = !!threat && this.speed > 0.55 && Math.cos(travel - look) < -0.7
     const face = this.speed > 0.55 ? travel + (this.backpedal ? Math.PI : 0) : look
