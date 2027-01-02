@@ -4,12 +4,12 @@ import { Body } from '../../../engine/body.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
-import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
+import { Hands, poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
 import { Partner } from '../partner.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
-import { TorchWrist } from '../partnerTorch.ts'
+import { TORCH_GRIP, TorchWrist } from '../partnerTorch.ts'
 
 // The loader shares geometry and texture maps. Only the skeleton and cloned
 // materials belong to this instance, including the lower-detail variants.
@@ -32,6 +32,17 @@ function dress(c: Character) {
   }
 }
 
+// Keep the wide bezel at the lens, with a narrow barrel under the fingers.
+// One surface and material for the whole casing.
+function torchCasing() {
+  const r = TORCH_GRIP.radius
+  const profile = [
+    [0, -0.073], [0.013, -0.073], [0.013, -0.070], [r, -0.068], [r, 0.042],
+    [0.015, 0.045], [0.015, 0.055], [0.026, 0.074], [0.026, 0.095], [0, 0.095],
+  ]
+  return new THREE.LatheGeometry(profile.map(([radius, z]) => new THREE.Vector2(radius, z)), 16)
+}
+
 export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
   const { scene, state, settings } = api
   const leader = soldier ? undefined : new Partner(state.player, api.field)
@@ -45,8 +56,16 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
   c.root.name = 'Flashlight partner'
   body.play('Idle_Loop', 0)
 
+  const grip = !api.field && !soldier
+  if (grip && c.detail.level === 'low') {
+    // The simplified uniform collapses the fingers into the handle. These
+    // meshes share a skeleton. Keep the Low material, head and equipment.
+    const uniform = c.detail.low.find(m => m.name === 'body_lod')
+    const detailed = c.detail.high.find(m => m.name === 'body')
+    if (uniform && detailed) uniform.geometry = detailed.geometry
+  }
   const torch = new THREE.Group()
-  const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.018, 0.19, 12),
+  const casing = new THREE.Mesh(grip ? torchCasing() : new THREE.CylinderGeometry(0.026, 0.018, 0.19, 12),
     new THREE.MeshStandardMaterial({ color: 0x22252a, metalness: 0.5, roughness: 0.39 }))
   casing.rotation.x = Math.PI / 2
   const lens = new THREE.Mesh(new THREE.CircleGeometry(0.023, 12),
@@ -69,10 +88,32 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
   const up = new THREE.Vector3(0, 1, 0)
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
+  let hold: Hands | undefined
   const turn = new TorchWrist()
   let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
   if (!soldier) state.lights.push(beam)
+
+  function wrapHand(dt: number) {
+    // Slide the grip back along the same ray so the elbow can bend without
+    // steering the beam. Solve the arm once the wrist has a firm seat.
+    const g = TORCH_GRIP, q = torch.quaternion
+    torch.position.addScaledVector(forward, -g.tuck)
+    wrist.fromArray(g.wrist).applyQuaternion(q).add(torch.position)
+    reach(body, 'r', wrist, pole.fromArray(g.elbow).applyQuaternion(q))
+    turnHand(body, 'r', aim.fromArray(g.fingers).applyQuaternion(q), pole.fromArray(g.palm).applyQuaternion(q))
+
+    // The grip is already closed when the partner appears. Remove random
+    // finger variation and curl the longer fingers around the cylinder.
+    hold ??= new Hands(body, 0)
+    hold.set('loose')
+    hold.pose(dt, true)
+    body.twist('index_01_r', forward, -0.1)
+    body.twist('middle_01_r', forward, 0.15)
+    body.twist('ring_01_r', forward, 0.13)
+    body.aim('thumb_01_r', 'thumb_02_r', pole.fromArray(g.thumbBase).applyQuaternion(q))
+    body.aim('thumb_02_r', 'thumb_03_r', pole.fromArray(g.thumbTip).applyQuaternion(q))
+  }
 
   return {
     torch,
@@ -124,8 +165,12 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
       forward.set(Math.sin(mind.aim), 0, Math.cos(mind.aim))
       right.crossVectors(forward, up)
       shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38).addScaledVector(up, -0.1)
-      reach(body, 'r', wrist, pole.copy(right).multiplyScalar(0.4).sub(up))
-      hand.getWorldPosition(torch.position).addScaledVector(up, -0.032)
+      if (grip) torch.position.copy(wrist)
+      else {
+        reach(body, 'r', wrist, pole.copy(right).multiplyScalar(0.4).sub(up))
+        hand.getWorldPosition(torch.position)
+      }
+      torch.position.addScaledVector(up, -0.032)
 
       // Sample the current pose after the zombie update. Unrigged contacts
       // retain the standing aim point, and an empty hall gets a slow sweep.
@@ -144,6 +189,7 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
       turn.update(dt, aim.dot(right), aim.y, aim.dot(forward))
       torch.rotation.set(-turn.pitch, mind.aim - turn.yaw, 0, 'YXZ')
       forward.set(0, 0, 1).applyQuaternion(torch.quaternion)
+      if (grip) return wrapHand(dt)
       torch.position.addScaledVector(forward, 0.082)
       turnHand(body, 'r', forward, pole.copy(up).negate())
       poseHands(body, dt, c.root.position.distanceTo(state.player.position), 'loose', 'grip')
