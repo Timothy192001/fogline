@@ -16,10 +16,11 @@
 // so a sound or haptics module can follow without importing this one.
 import * as THREE from 'three'
 import {
-  WeaponAnimator, gripAxis, magDrop, pressTrigger, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
+  WeaponAnimator, gripAxis, magDrop, mixPose, pose, pressTrigger, stancePose, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
 } from '../weaponAnim.ts'
+import { GRENADE_THROW_DURATION, MELEE_DURATION } from '../trenchActions.ts'
 import {
-  buildCase, buildHand, buildMagazine, buildPistol, buildSleeve, createKit, createLook, flameTexture, flashTextures,
+  buildCase, buildHand, buildMagazine, buildPistol, buildSleeve, buildTrenchHand, createKit, createLook, flameTexture, flashTextures,
   haloTexture, smokeTexture, SLIDE_TRAVEL, type Hand, type Kit, type Sleeve,
 } from '../weaponModel.ts'
 
@@ -27,6 +28,7 @@ import {
 // builds and runs on its own.
 export interface WeaponContext {
   daybreak?: boolean
+  field?: import('../daybreak.ts').Daybreak
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   canvas?: HTMLCanvasElement
@@ -63,6 +65,14 @@ export const VIEWMODEL = {
   flashFill: { r: 10, g: 6, b: 3 },
   flashSize: 0.105,
 } as const
+
+const TRENCH_HANDS = {
+  right: { pos: [0.024, -0.008, 0.056], rot: [-0.26, 0.08, -1.52], curl: 0.86, thumb: 0.55, index: 0.25 },
+  support: [-0.031, -0.022, 0.036, -0.18, -0.24, 1.52, 0.8, 0.32] as HandPose,
+  rightElbow: [0.30, -0.34, 0.06] as readonly number[],
+  leftElbow: [-0.32, -0.34, 0.06] as readonly number[],
+  ads: { ndcX: 0.0, ndcY: -0.13, depth: 1.18, pitch: 0.0, yaw: 0.0, roll: 0.0 },
+}
 
 type HostWindow = { bodycamTrial?: { shot?: () => void; reload?: () => void } }
 const hostWindow = () => (typeof window === 'undefined' ? undefined : (window as unknown as HostWindow))
@@ -103,7 +113,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
   const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3()
   const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(), s1 = new THREE.Vector3(1, 1, 1)
   const wrist = { at: new THREE.Vector3(), right: new THREE.Vector3(), up: new THREE.Vector3(), back: new THREE.Vector3() }
-  const handPos = new THREE.Vector3(), magMatrix = new THREE.Matrix4()
+  const handPos = new THREE.Vector3(), magMatrix = new THREE.Matrix4(), adsPose = pose(), gunPose = pose()
   const holdMatrix = new THREE.Matrix4().compose(
     new THREE.Vector3(...VIEWMODEL.hold.pos), new THREE.Quaternion().setFromEuler(new THREE.Euler(...VIEWMODEL.hold.rot)), s1)
 
@@ -123,10 +133,23 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     const canvas = c.canvas
     if (canvas) {
       // Right mouse: punch the arms out. Not an aim-down-sights; the gun stays low.
-      canvas.addEventListener('mousedown', e => { if (e.button === 2) extendHeld = true }, { signal })
-      window.addEventListener('mouseup', e => { if (e.button === 2) extendHeld = false }, { signal })
+      canvas.addEventListener('mousedown', e => {
+        if (e.button === 2) {
+          if (c.field) c.field.actions.setAdsHold(true)
+          else extendHeld = true
+        }
+      }, { signal })
+      window.addEventListener('mouseup', e => {
+        if (e.button === 2) {
+          if (c.field) c.field.actions.setAdsHold(false)
+          else extendHeld = false
+        }
+      }, { signal })
       canvas.addEventListener('contextmenu', e => e.preventDefault(), { signal })
-      window.addEventListener('blur', () => { extendHeld = false }, { signal })
+      window.addEventListener('blur', () => {
+        extendHeld = false
+        c.field?.actions.setAdsHold(false)
+      }, { signal })
     }
     if (options.standalone) {
       // Without the trial host nothing else listens for the trigger and reload keys.
@@ -142,7 +165,8 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       ${edge}:max(14px,env(safe-area-inset-${edge}));width:78px;height:78px;border-radius:50%;
       color:#fffa;font:600 14px system-ui;letter-spacing:.04em;background:#1116;border:1px solid #fff3;
       touch-action:none;user-select:none;-webkit-user-select:none`
-    b.hidden = typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches
+    const forceTouch = c.daybreak && typeof location !== 'undefined' && new URLSearchParams(location.search).get('touch') === '1'
+    b.hidden = !forceTouch && typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches
     // Tap to fire (hold keeps the arms up); drag down off the button to reload.
     let pressY = NaN
     b.addEventListener('pointerdown', e => {
@@ -193,14 +217,16 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     pistol.seated.matrixAutoUpdate = false
     seatedRound = pistol.seated.getObjectByName('round')!
 
-    const R = VIEWMODEL.right
-    right = buildHand(k, -1, false, R.curl, R.thumb)
+    const R = c.daybreak ? TRENCH_HANDS.right : VIEWMODEL.right
+    right = c.daybreak
+      ? buildTrenchHand(k, -1, false, R.curl, R.thumb)
+      : buildHand(k, -1, false, R.curl, R.thumb)
     right.root.position.set(R.pos[0], R.pos[1], R.pos[2])
     right.root.rotation.set(R.rot[0], R.rot[1], R.rot[2])
     right.pose(R.curl, R.thumb, R.index)
     gunPivot.add(right.root)
 
-    left = buildHand(k, 1, true)
+    left = c.daybreak ? buildTrenchHand(k, 1, true, 0.8, 0.32) : buildHand(k, 1, true)
     gunPivot.add(left.root)
 
     sleeves = [buildSleeve(k), buildSleeve(k)]
@@ -317,12 +343,40 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       const f = animator.update(dt, inputFrom(state))
       for (const beat of f.events) broadcast(beat)
 
-      applyPose(gunPivot, f.gun)
+      const actions = ctx.field?.actions
+      gunPose.x = f.gun.x; gunPose.y = f.gun.y; gunPose.z = f.gun.z
+      gunPose.pitch = f.gun.pitch; gunPose.yaw = f.gun.yaw; gunPose.roll = f.gun.roll
+      if (actions) {
+        if (actions.adsBlend > 0.001 && !f.reloading) {
+          stancePose(TRENCH_HANDS.ads, ctx.camera.fov, ctx.camera.aspect, adsPose)
+          // Keep subtle recoil kick during ADS, dampen hip sway
+          adsPose.y += f.gun.pitch * 0.008
+          adsPose.z += Math.max(0, f.gun.z - adsPose.z) * 0.15
+          adsPose.pitch += f.gun.pitch * 0.45
+          mixPose(gunPose, gunPose, adsPose, actions.adsBlend)
+        }
+        // Subtle vertical inertia when jumping or landing
+        gunPose.y += actions.landDip * 0.35 - Math.max(-0.025, Math.min(0.025, actions.vy * 0.004))
+        // Melee shove/slash arc
+        if (actions.meleeTimer > 0) {
+          const u = 1 - actions.meleeTimer / MELEE_DURATION
+          const swing = Math.sin(u * Math.PI)
+          const jab = Math.sin(Math.min(1, u * 1.4) * Math.PI)
+          gunPose.x -= swing * 0.14
+          gunPose.y += swing * 0.045
+          gunPose.z -= jab * 0.16
+          gunPose.yaw += swing * 0.72
+          gunPose.pitch -= swing * 0.22
+          gunPose.roll += swing * 0.95
+        }
+      }
+      applyPose(gunPivot, gunPose)
       gunPivot.updateMatrix()
       pistol.slide.position.z = f.slide * SLIDE_TRAVEL
       pistol.trigger.rotation.x = -0.32 * f.trigger
       pistol.release.position.x = -0.0118 + 0.0022 * f.release
-      right.pose(VIEWMODEL.right.curl, VIEWMODEL.right.thumb, VIEWMODEL.right.index + 0.22 * f.trigger)
+      const R = ctx.daybreak ? TRENCH_HANDS.right : VIEWMODEL.right
+      right.pose(R.curl, R.thumb, R.index + 0.28 * f.trigger)
 
       // Magazines.
       const seated = !f.reloading || (f.mag === null && f.drop < 0)
@@ -336,10 +390,18 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       updateDrop(f.drop, f.oldMagLoaded)
 
       // Support hand: its own track, or carried by the fresh magazine.
-      const L = f.left as HandPose
+      const L = (ctx.daybreak && !f.reloading) ? TRENCH_HANDS.support : (f.left as HandPose)
       handPos.set(L[0], L[1], L[2])
       q1.setFromEuler(e1.set(L[3], L[4], L[5]))
       let curl = L[6], thumb = L[7]
+      if (actions && actions.grenadeThrowTimer > 0 && !f.reloading) {
+        const u = 1 - actions.grenadeThrowTimer / GRENADE_THROW_DURATION
+        const lob = Math.sin(u * Math.PI)
+        handPos.x -= lob * 0.11
+        handPos.y += lob * 0.08
+        handPos.z -= lob * 0.14
+        curl = Math.max(0.15, curl - lob * 0.65)
+      }
       if (f.holdMag > 0 && f.mag) {
         magMatrix.copy(pistol.seated.matrix).multiply(holdMatrix)
         magMatrix.decompose(v4, q2, v3)
@@ -352,8 +414,16 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       left.root.quaternion.copy(q1)
       left.pose(curl, thumb)
 
-      sleeveTo(sleeves[0], right.root, VIEWMODEL.rightElbow, f.gun)
-      sleeveTo(sleeves[1], left.root, VIEWMODEL.leftElbow, f.gun)
+      if (ctx.daybreak) {
+        const ads = actions?.adsBlend ?? 0
+        const rElbow = [TRENCH_HANDS.rightElbow[0] + ads * 0.08, TRENCH_HANDS.rightElbow[1] - ads * 0.16, TRENCH_HANDS.rightElbow[2] - ads * 0.08]
+        const lElbow = [TRENCH_HANDS.leftElbow[0] - ads * 0.08, TRENCH_HANDS.leftElbow[1] - ads * 0.16, TRENCH_HANDS.leftElbow[2] - ads * 0.08]
+        sleeveTo(sleeves[0], right.root, rElbow, gunPose)
+        sleeveTo(sleeves[1], left.root, lElbow, gunPose)
+      } else {
+        sleeveTo(sleeves[0], right.root, VIEWMODEL.rightElbow, gunPose)
+        sleeveTo(sleeves[1], left.root, VIEWMODEL.leftElbow, gunPose)
+      }
 
       updateFlash(f.flash, f.glow, f.shotId)
       updateBrass(dt)

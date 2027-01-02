@@ -3,6 +3,7 @@
 import {
   GROUND_Y, TRENCH_HALF_LEN, TRENCH_HALF_W, TRENCH_Z, TrenchWaves,
 } from './trenchWaves.ts'
+import { TrenchActions } from './trenchActions.ts'
 
 export { GROUND_Y, TRENCH_HALF_LEN, TRENCH_HALF_W, TRENCH_Z } from './trenchWaves.ts'
 export const ROWS: readonly number[] = TRENCH_Z
@@ -63,6 +64,7 @@ export class Daybreak {
   readonly bounds = LIMIT
   readonly walls = WALLS
   readonly waves: TrenchWaves
+  readonly actions = new TrenchActions()
   readonly clear = clear
   readonly groundY = groundY
   private readonly player = { x: 0, z: 0 }

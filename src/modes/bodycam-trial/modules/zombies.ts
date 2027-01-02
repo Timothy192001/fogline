@@ -1,3 +1,4 @@
+import { GRENADE_BLAST_RADIUS, MELEE_RANGE } from '../trenchActions.ts'
 import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
@@ -257,13 +258,13 @@ class Actor {
     this.stand()
     const dist = Math.hypot(viewer.x - mind.x, viewer.z - mind.z)
     if (this.field) {
-      const highCut = this.phone ? 6 : 10
-      const lowCut = this.phone ? 14 : 22
+      const highCut = this.phone ? 8 : 14
+      const lowCut = this.phone ? 18 : 30
       setDetail(this.character, dist < highCut ? 'high' : dist < lowCut ? 'low' : 'far')
-      const farCut = this.phone ? 12 : 18
+      const farCut = this.phone ? 28 : 48
       if (dist > farCut && mind.mode !== 'claw' && this.flinch <= 0) {
         this.lodElapsed += dt
-        if (this.lodElapsed < 0.055) return
+        if (this.lodElapsed < 0.028) return
         const step = this.lodElapsed
         this.lodElapsed = 0
         this.animate(step)
@@ -367,6 +368,52 @@ export function registerBodycamModule(api: ZombieHost): void {
     for (const actor of actors) actor.hide()
   }
 
+  const onMelee = () => {
+    if (!field) return
+    camera.updateWorldMatrix(true, false)
+    const from = camera.getWorldPosition(new THREE.Vector3())
+    const way = camera.getWorldDirection(new THREE.Vector3())
+    way.y = 0
+    if (way.lengthSq() < 1e-6) way.set(0, 0, -1)
+    else way.normalize()
+    const to = new THREE.Vector3()
+    for (const actor of actors) {
+      if (!actor.entry.alive) continue
+      to.set(actor.mind.x - from.x, 0, actor.mind.z - from.z)
+      const dist = to.length()
+      if (dist > MELEE_RANGE || dist < 1e-4) continue
+      const dir = to.clone().divideScalar(dist)
+      if (dir.dot(way) < 0.35) continue
+      // Heavy shove: knocks back and deals a lethal or staggering blow at point-blank range
+      actor.mind.x += dir.x * 0.95
+      actor.mind.z += dir.z * 0.95
+      field.constrain(actor.mind, 0.48)
+      const hitAt = actor.entry.root.position.clone().add(new THREE.Vector3(0, 1.3, 0))
+      actor.hit(dist < 1.6 ? 'head' : 'torso', hitAt, dir)
+    }
+  }
+
+  const onGrenadeBlast = (event: Event) => {
+    if (!field) return
+    const center = (event as CustomEvent<{ x: number; y: number; z: number }>).detail
+    if (!center) return
+    const dir = new THREE.Vector3()
+    for (const actor of actors) {
+      if (!actor.entry.alive) continue
+      const dx = actor.mind.x - center.x
+      const dz = actor.mind.z - center.z
+      const dist = Math.hypot(dx, dz)
+      if (dist > GRENADE_BLAST_RADIUS) continue
+      const inv = dist > 1e-3 ? 1 / dist : 1
+      dir.set(dx * inv, 0.35, dz * inv).normalize()
+      const hitAt = actor.entry.root.position.clone().add(new THREE.Vector3(0, 1.25, 0))
+      // Direct kill within 4.2 m; heavy hit on outer edge
+      actor.hit(dist <= 4.2 ? 'head' : 'torso', hitAt, dir)
+      if (actor.entry.alive && dist <= 4.8) actor.hit('head', hitAt, dir)
+    }
+    for (const { mind } of actors) hearShot(mind)
+  }
+
   api.register({
     order: 10, // after the chest camera, before anything that tracks a target
     onInit() {
@@ -376,6 +423,8 @@ export function registerBodycamModule(api: ZombieHost): void {
       if (field) {
         window.addEventListener('bodycam:squad-hit', onSquadHit)
         window.addEventListener('bodycam:trench-reset', onTrenchReset)
+        window.addEventListener('bodycam:melee', onMelee)
+        window.addEventListener('bodycam:grenade-blast', onGrenadeBlast)
       }
       const count = field ? Math.min(ENTRY.length, phone ? 18 : 30) : CAST.length
       for (let i = 0; i < count; i++) {
@@ -443,6 +492,8 @@ export function registerBodycamModule(api: ZombieHost): void {
       if (field) {
         window.removeEventListener('bodycam:squad-hit', onSquadHit)
         window.removeEventListener('bodycam:trench-reset', onTrenchReset)
+        window.removeEventListener('bodycam:melee', onMelee)
+        window.removeEventListener('bodycam:grenade-blast', onGrenadeBlast)
       }
       RAGDOLL.on = wasLimp
       bounce.removeFromParent()
