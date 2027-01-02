@@ -1,3 +1,4 @@
+import { makeOcclusion } from '../occlusionPass.ts'
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
@@ -166,6 +167,7 @@ export class BodycamPostFX {
   private readonly extract: THREE.ShaderMaterial
   private readonly blur: THREE.ShaderMaterial
   private readonly finish: THREE.ShaderMaterial
+  private readonly occlusion: ReturnType<typeof makeOcclusion>
   private readonly quad = new FullScreenQuad()
   /** What the bloom and lens read: the sharp picture, or the smeared one. */
   private readonly picture: { value: THREE.Texture }
@@ -189,6 +191,7 @@ export class BodycamPostFX {
       ...options, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter,
     })
     this.scratch = new THREE.WebGLRenderTarget(1, 1, options)
+    this.occlusion = makeOcclusion(this.sceneTarget, quality)
     this.glow = new THREE.WebGLRenderTarget(1, 1, options)
     const tScene = this.picture = { value: this.sceneTarget.texture }
     this.smear = material(smearShader, {
@@ -239,7 +242,7 @@ export class BodycamPostFX {
     lastView.copy(camera.matrixWorldInverse)
     lastPosition.copy(position)
     lastRotation.copy(rotation)
-    this.picture.value = this.sceneTarget.texture
+    u.tSharp.value = this.picture.value
     // Draw once at the start, so the first step does not wait for a shader.
     if (pixels < 0.5 && !first) return
     const c = BODYCAM_POSTFX.smear
@@ -294,6 +297,8 @@ export class BodycamPostFX {
       r.setRenderTarget(this.sceneTarget)
       r.render(scene, camera)
       r.autoClear = false
+      this.picture.value = this.occlusion?.draw((shader, target) => this.pass(shader, target), camera, width, height)
+        ?? this.sceneTarget.texture
       const c = BODYCAM_POSTFX
       if (dt !== undefined) this.expose(camera, dt, width, height)
       if (c.bloom.strength > 0) this.bloom(width, height)
@@ -322,6 +327,7 @@ export class BodycamPostFX {
     for (const target of [this.sceneTarget, this.smeared, this.lights, this.scratch, this.glow]) target.dispose()
     for (const shader of [this.smear, this.extract, this.blur, this.finish]) shader.dispose()
     this.quad.dispose()
+    this.occlusion?.dispose()
   }
 }
 
