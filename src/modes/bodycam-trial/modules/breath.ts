@@ -2,20 +2,21 @@ import * as THREE from 'three'
 import { breathe, breathPose, startBreath, startle } from '../breath.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
-interface BreathState { player: { speed: number } }
+interface BreathState { player: { speed: number }; armBreath?: number }
 
 interface BreathHost {
+  state: BreathState
   camera: THREE.PerspectiveCamera
   reducedMotion: boolean
   register(hooks: {
     order: number
     onShot(): void
-    onUpdate(dt: number, state: BreathState): void
+    onUpdate(dt: number): void
     dispose(): void
   }): void
 }
 
-export function registerBodycamModule({ camera, reducedMotion, register }: BreathHost): void {
+export function registerBodycamModule({ state, camera, reducedMotion, register }: BreathHost): void {
   const breath = startBreath()
   const right = new THREE.Vector3(), forward = new THREE.Vector3()
   const pistol = () => camera.getObjectByName('Bodycam pistol')
@@ -23,10 +24,11 @@ export function registerBodycamModule({ camera, reducedMotion, register }: Breat
   register({
     order: -90, // on top of the chest camera's pose, before everything that follows the lens
     onShot: () => startle(breath),
-    onUpdate(dt, { player }) {
-      const gasp = breathe(breath, player.speed, dt)
+    onUpdate(dt) {
+      const gasp = breathe(breath, state.player.speed, dt)
       // The camera is posed afresh every frame, so none of this adds up.
       const pose = breathPose(breath, reducedMotion)
+      state.armBreath = pose.armBreath
       const yaw = camera.rotation.y
       right.set(Math.cos(yaw), 0, -Math.sin(yaw))
       forward.set(-Math.sin(yaw), 0, -Math.cos(yaw))
@@ -40,6 +42,7 @@ export function registerBodycamModule({ camera, reducedMotion, register }: Breat
       if (gasp) window.dispatchEvent(new CustomEvent('bodycam:breath', { detail: gasp }))
     },
     dispose() {
+      delete state.armBreath
       const gun = pistol()
       if (gun) gun.position.y = 0
     },

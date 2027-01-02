@@ -39,6 +39,7 @@ export interface WeaponContext {
 }
 export interface WeaponHostState {
   player: { yaw: number; pitch: number; speed: number; stride: number }
+  armBreath?: number
   weapon: WeaponState
 }
 export interface WeaponHooks {
@@ -448,6 +449,7 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
     return {
       speed: state.player.speed,
       stride: state.player.stride,
+      armBreath: state.armBreath,
       yaw: state.player.yaw,
       pitch: state.player.pitch,
       extend: extendHeld,

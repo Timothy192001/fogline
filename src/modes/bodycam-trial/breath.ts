@@ -74,8 +74,9 @@ export function breathe(o: Breath, speed: number, dt: number): Gasp | null {
  * lifts the camera and tips it back, and feet planted still let it wander. */
 export function breathPose(o: Breath, reducedMotion: boolean) {
   const amount = reducedMotion ? 0.16 : 1
-  const depth = amount * (0.35 + 0.65 * o.effort) * o.ribs
-  const chest = depth * lungs(o), drift = amount * o.stance, t = o.time
+  const depth = (0.35 + 0.65 * o.effort) * o.ribs
+  const armBreath = depth * o.arms
+  const chest = amount * depth * lungs(o), drift = amount * o.stance, t = o.time
   return {
     side: drift * (0.006 * Math.sin(0.61 * t) + 0.0025 * Math.sin(1.43 * t)),
     up: 0.011 * chest,
@@ -83,8 +84,10 @@ export function breathPose(o: Breath, reducedMotion: boolean) {
     pitch: 0.016 * chest + drift * 0.0022 * Math.sin(0.83 * t),
     yaw: drift * (0.004 * Math.sin(0.47 * t) + 0.0015 * Math.sin(1.21 * t)),
     roll: 0.003 * chest - drift * 0.0045 * Math.sin(0.61 * t),
+    // Normalised shoulder movement. Each rig applies its own motion scale once.
+    armBreath,
     /** The pistol hangs from the shoulders, so it sinks in the picture as the
      * camera tips back. In the pistol's own reduced scale. */
-    pistol: -0.0021 * depth * o.arms,
+    pistol: -0.0021 * amount * armBreath,
   }
 }

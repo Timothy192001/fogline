@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { BREATH, breathPose, breathe, lungs, startBreath, startle, type Gasp } from './breath.ts'
+import { WeaponAnimator, breathSway, pose } from './weaponAnim.ts'
 import { BREATH_LENGTH, gasp } from './foley.ts'
 
 function live(speed: number, time: number, dt = 1 / 60, o = startBreath()) {
@@ -73,6 +74,48 @@ const calm = reach(startBreath()), winded = reach(run), reduced = reach(run, tru
 assert.ok(calm.pitch > 0.004 && calm.up > 0.003 && calm.pistol < 0)
 assert.ok(winded.pitch > 1.5 * calm.pitch && winded.up > 1.8 * calm.up)
 assert.ok(reduced.pitch < 0.2 * winded.pitch)
+
+// Follow one breath through the actual two-handed grip. The exhale cue
+// marks the top of the chest rise, then the shoulders finish settling.
+function gripCycle(dt: number, effort: number, reducedMotion = false, extend = false) {
+  const o = { ...startBreath(), effort }
+  const animator = new WeaponAnimator()
+  const input = {
+    speed: 0, stride: 0, yaw: 0, pitch: 0, extend, reducedMotion, fov: 95, aspect: 16 / 9,
+    weapon: { ammo: 12, capacity: 12, shots: 0, cooldown: 0, reloadRemaining: 0, reloadTime: 1.25 },
+  }
+  // A second, identically posed rig isolates the breath from raising the arms.
+  const still = new WeaponAnimator()
+  let out = 0, lowest = 0, drop = 0
+  for (let frame = 1; frame * dt < 5; frame++) {
+    const cue = breathe(o, 0, dt)
+    if (cue?.way === 'in') break
+    if (cue?.way === 'out') out = frame * dt
+    const { armBreath } = breathPose(o, reducedMotion)
+    const gun = animator.update(dt, { ...input, armBreath }).gun
+    const reference = still.update(dt, { ...input, armBreath: 0 }).gun
+    assert.ok(gun.y <= reference.y && gun.z >= reference.z && gun.pitch <= reference.pitch)
+    assert.equal(gun.yaw, reference.yaw)
+    if (reference.y - gun.y > drop) {
+      drop = reference.y - gun.y
+      lowest = frame * dt
+    }
+  }
+  assert.ok(out > 0 && lowest >= out && lowest - out < 0.16)
+  return { out, drop }
+}
+
+for (const dt of [0.075, 1 / 30, 1 / 144]) {
+  const rest = gripCycle(dt, 0), hard = gripCycle(dt, run.effort)
+  assert.ok(rest.drop > 0.002 && rest.drop < 0.0023)
+  assert.ok(hard.drop > 2 * rest.drop && hard.drop < 0.0062 && hard.out < rest.out / 2)
+  assert.ok(Math.abs(gripCycle(dt, run.effort, true).drop / hard.drop - 0.35) < 1e-6)
+  assert.ok(gripCycle(dt, run.effort, false, true).drop < 0.6 * hard.drop)
+}
+
+// Empty lungs hold still even as the standalone oscillator passes its peak.
+assert.equal(breathSway(4.1 / 4, pose()).y, 0.0021)
+assert.equal(Math.abs(breathSway(4.1 / 4, pose(), 0).y), 0)
 
 // Each breath is a clean sound that starts and ends on silence.
 for (const way of ['in', 'out'] as const) {
