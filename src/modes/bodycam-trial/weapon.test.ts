@@ -317,6 +317,55 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   near(x, base, 0.003)
 }
 
+// Only the last shot turns the locked slide into view. Both hands stay
+// together and the empty and loaded poses agree through recoil and at rest.
+for (const dt of [1 / 144, 1 / 60, 1 / 30, 0.075]) {
+  for (const patch of [{}, { fov: 98, aspect: 9 / 16, extend: true }, { reducedMotion: true }, { speed: 3.6 }]) {
+    const pair = [1, 2].map(ammo => {
+      const w = weapon({ ammo }), a = new WeaponAnimator()
+      for (let t = 0; t < 2; t += dt) a.update(dt, input(w, patch))
+      pressTrigger(w)
+      return () => a.update(dt, input(w, patch))
+    })
+    for (let t = dt; t < 1.1; t += dt) {
+      const [dry, loaded] = pair.map(step => step())
+      assert.deepEqual(dry.events, loaded.events)
+      if (t <= 0.14 || t >= 0.86 || patch.reducedMotion || patch.speed) {
+        near(dry.gun.yaw, loaded.gun.yaw)
+        near(dry.gun.roll, loaded.gun.roll)
+      } else if (t >= 0.35 && t <= 0.54) {
+        near(dry.slide, WEAPON.slideLock)
+        assert.ok(dry.gun.yaw > 0.4 && dry.gun.roll < -0.35)
+        assert.ok(dry.gun.z > loaded.gun.z && dry.gun.y < 0)
+        assert.deepEqual(dry.left, SUPPORT)
+      }
+    }
+  }
+}
+
+// Reload can take over at any point without snapping to the normal hold
+// or carrying the check through the fresh magazine and rack.
+for (const delay of [0, 0.22, 0.45, 0.68, 1]) {
+  const w = weapon({ ammo: 1 }), a = new WeaponAnimator()
+  const step = (dt: number) => { tickWeapon(w, dt); return a.update(dt, input(w)) }
+  step(0)
+  pressTrigger(w)
+  step(0)
+  for (let i = 0; i < Math.round(delay * 100); i++) step(0.01)
+  const before = { ...a.frame.gun }
+  assert.ok(startReload(w))
+  assert.deepEqual(step(0).gun, before)
+  const events = []
+  for (let i = 0; i < 20; i++) {
+    const f = step(0.0625)
+    events.push(...f.events)
+    if (i === 3) near(f.gun.yaw, STANCES.reload.yaw, 0.02)
+  }
+  assert.deepEqual(events, ['release', 'pouch', 'seat', 'grab', 'rack', 'ready'])
+  assert.equal(w.ammo, w.capacity)
+  near(a.frame.slide, 0)
+}
+
 // Deterministic randomness.
 {
   const a = rng(5), b = rng(5)
