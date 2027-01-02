@@ -1,6 +1,9 @@
 import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { fitFov } from '../../../engine/orient.ts'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
+import {
+  coveredAnchor, makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit,
+  type Box, type RadioLine, type TrackedBody, type View,
+} from '../hud.ts'
 
 // Narrow structural subset of the trial registry. The host never constructs
 // Fogline's combat HUD. This module owns just two non-interactive elements.
@@ -43,7 +46,8 @@ function createTracker(host: HudHost) {
   const solids: Mesh[] = []
   let locked: Object3D | null = null
   let box: Box | null = null
-  const visibility = new WeakMap<Object3D, { until: number; clear: boolean }>()
+  const bodies: TrackedBody[] = []
+  const visibility = new WeakMap<Object3D, { until: number; chest?: boolean; head?: boolean }>()
 
   function collect(node: Object3D) {
     if (!node.visible || node === camera || node.userData.bodycamNoCollide ||
@@ -92,11 +96,12 @@ function createTracker(host: HudHost) {
       chest.copy(feet).y += 1.34 * scale
     }
     const inverse = camera.matrixWorldInverse
-    const result = recognitionBox(view, head.clone().applyMatrix4(inverse), chest.clone().applyMatrix4(inverse),
-      feet.applyMatrix4(inverse), scale)
+    const body = { head: head.clone().applyMatrix4(inverse), chest: chest.clone().applyMatrix4(inverse), scale }
+    bodies.push(body)
+    const result = recognitionBox(view, body.head, body.chest, feet.applyMatrix4(inverse), scale)
     if (!result) return null
     return {
-      root, box: result.box, rank: priority(result.depth, result.offset, locked === root),
+      root, body, box: result.box, rank: priority(result.depth, result.offset, locked === root),
       head: result.seeHead ? head.clone() : null, chest: result.seeChest ? chest.clone() : null,
     }
   }
@@ -110,6 +115,7 @@ function createTracker(host: HudHost) {
       warp: lens && camera.fov === fitFov(lens.CHEST_CAMERA.fov, camera.aspect) ? lens.barrelNdc : undefined,
     }
     const candidates = []
+    bodies.length = 0
     for (const { root, alive } of state.zombies) {
       if (!alive || !inScene(root, scene)) continue
       const candidate = measure(root, view)
@@ -120,20 +126,28 @@ function createTracker(host: HudHost) {
     ray.layers.mask = camera.layers.mask
     let collected = false
     for (const target of candidates) {
-      // Probe in priority order. Limit raycasts against merged corridor
-      // geometry to 20 Hz, while still projecting the lock every frame.
+      // Cache hall geometry per joint. A moving body can cover one probe
+      // and expose the other between the 20 Hz corridor checks.
       let sight = visibility.get(target.root)
       if (!sight || sight.until <= state.time) {
-        if (!collected) {
-          solids.length = 0
-          collect(scene)
-          collected = true
-        }
-        const clear = !!((target.chest && clearPath(target.chest)) || (target.head && clearPath(target.head)))
-        sight = { clear, until: state.time + 0.05 }
+        sight = { until: state.time + 0.05 }
         visibility.set(target.root, sight)
       }
-      if (!sight.clear) continue
+      let clear = false
+      for (const joint of ['chest', 'head'] as const) {
+        const point = target[joint]
+        if (!point || coveredAnchor(target.body, joint, bodies)) continue
+        if (sight[joint] === undefined) {
+          if (!collected) {
+            solids.length = 0
+            collect(scene)
+            collected = true
+          }
+          sight[joint] = clearPath(point)
+        }
+        if (sight[joint]) { clear = true; break }
+      }
+      if (!clear) continue
       box = trackBox(locked === target.root ? box : null, target.box, dt)
       locked = target.root
       return box
