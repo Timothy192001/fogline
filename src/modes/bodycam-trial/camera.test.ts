@@ -113,6 +113,39 @@ const rest = startCamera(idle)
   assert.deepEqual(advanceCamera(advanceCamera(m, idle, 0.01), idle, C.blowRecovery), rest)
 }
 
+// Three swipes can land in one frame. The mount has some give beyond a
+// single hit, but the same travel limit in every direction.
+{
+  const front = strikeCamera(rest, 0, 1, 1)
+  const pile = strikeCamera(strikeCamera(front, 0.8, 0.6, 1), -0.8, 0.6, 1)
+  const opposed = strikeCamera(front, 0, -1, 1)
+  const peak = cameraPose(advanceCamera(pile, idle, C.blowAttack), 0, false)
+  assert.ok(peak.z > C.shove && peak.z <= 1.35 * C.shove)
+  close(peak.x, 0)
+  close(cameraPose(advanceCamera(opposed, idle, C.blowAttack), 0, false).z, 0)
+
+  const diagonal = strikeCamera(strikeCamera(rest, 0.8, 0.6, 1), 0.8, 0.6, 1)
+  const push = cameraPose(advanceCamera(diagonal, idle, C.blowAttack), 0, false)
+  close(push.x * 0.6, push.z * 0.8)
+  assert.ok(Math.hypot(push.x, push.z) <= 1.35 * C.shove)
+
+  for (const dt of [1 / 144, 1 / 30, 0.075]) {
+    let m = pile
+    for (let t = 0; t < 1; t += dt) {
+      m = advanceCamera(m, idle, dt)
+      const pose = cameraPose(m, 0, false)
+      assert.ok(Math.abs(pose.yaw) < 0.25 && Math.abs(pose.roll) < 0.3)
+      close(cameraPose(m, 0, true).z, 0.16 * pose.z)
+    }
+    assert.deepEqual(m, rest)
+  }
+  // A shot during a hit still supplies its full recoil.
+  const atShot = (m: typeof rest) => cameraPose(advanceCamera(m, idle, C.attack), 0, false)
+  const firing = atShot(fireCamera(pile, 1)), hit = atShot(pile), shot = atShot(fireCamera(rest, 1))
+  close(firing.pitch - hit.pitch, shot.pitch)
+  close(firing.roll - hit.roll, shot.roll)
+}
+
 // Dampen the spring separation, banking, walk and shot without scaling the aim.
 {
   const input = { yaw: 0.8, pitch: 0.3, speed: 1.85, stride: 0.3 }
