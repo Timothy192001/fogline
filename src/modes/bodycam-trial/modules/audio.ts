@@ -11,6 +11,7 @@ import * as THREE from 'three'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
+import { bootScrape, makeBootBrake } from '../bootBrake.ts'
 import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
@@ -24,7 +25,7 @@ import {
 // Structural subset of the trial registry, so this file builds without it.
 interface AudioState {
   time: number
-  player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
+  player: { position: THREE.Vector3; yaw: number; speed: number; stride: number; down: boolean }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
 }
@@ -99,6 +100,7 @@ export function registerBodycamModule(api: AudioHost): void {
   const { camera, state, settings } = api
   const mode: 'full' | 'layer' = foleyRuns(typeof location === 'undefined' ? '' : location.search) ? 'layer' : 'full'
   const full = mode === 'full'
+  const brake = makeBootBrake()
   const off = new AbortController()
   const pcm = new Map<string, Float32Array[]>()
   const rates = new Map<string, number>()
@@ -167,6 +169,7 @@ export function registerBodycamModule(api: AudioHost): void {
     if (full) {
       for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, seed => riseSound(SR, seed, sound))
       define('boot', 8, seed => heavyBoot(SR, seed))
+      define('scrape', 4, seed => bootScrape(SR, seed))
       define('cloth', 5, seed => rustle(SR, seed))
       for (const kind of ['release', 'clatter', 'seat', 'slide', 'reach'] as ReloadCue[]) define(kind, 2, seed => reloadSound(SR, kind, seed))
       define('shell', 3, seed => shellCasing(SR, seed))
@@ -663,6 +666,7 @@ export function registerBodycamModule(api: AudioHost): void {
       stride = player.stride
 
       if (full) {
+        if (brake(dt, player)) play('scrape', { volume: 0.42, echo: 0.32, far: 0.04 })
         const turned = Math.abs(Math.atan2(Math.sin(player.yaw - yaw), Math.cos(player.yaw - yaw)))
         twist = Math.max(0, twist + turned - 0.9 * dt)
         if (twist > 0.7) {

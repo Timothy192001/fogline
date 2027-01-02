@@ -4,6 +4,7 @@ import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
+import { bootScrape, makeBootBrake } from '../bootBrake.ts'
 import {
   BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
@@ -15,7 +16,7 @@ import { BRASS } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
-  player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
+  player: { position: THREE.Vector3; yaw: number; speed: number; stride: number; down: boolean }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
 }
@@ -73,6 +74,7 @@ const vary = (n: number) => 1 - n + 2 * n * Math.random()
 
 export function registerBodycamModule(api: FoleyHost): void {
   const { camera, state, settings } = api
+  const brake = makeBootBrake()
   const off = new AbortController()
   const bank = new Map<string, AudioBuffer[]>()
   const mouths = new Map<FoleyState['zombies'][number], Mouth>()
@@ -300,6 +302,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, (sr, seed) => riseSound(sr, seed, sound))
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
+      define('scrape', 4, bootScrape)
       define('drip', 4, drip)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
@@ -344,6 +347,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       if (!ctx) return
       listen()
 
+      if (brake(dt, player)) play('scrape', { volume: 0.42, echo: 0.32 })
       const pace = Math.min(1, player.speed / 3.6)
       for (const foot of footfalls(stride, player.stride)) {
         play('boot', { volume: 0.34 + 0.5 * pace, rate: foot ? 1 : 0.94, echo: 0.35 })
