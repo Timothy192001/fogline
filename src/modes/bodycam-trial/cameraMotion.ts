@@ -1,4 +1,5 @@
 import { fitFov } from '../../engine/orient.ts'
+import { FOOTPRINT } from './asylum.ts'
 
 // Metres, seconds and radians, except for Three's vertical field of view.
 export const CHEST_CAMERA = {
@@ -12,6 +13,7 @@ export const CHEST_CAMERA = {
     const secant = Math.hypot(1, diagonal)
     return Math.min(0.38, (secant - 1) / (secant + 1))
   },
+  mount: 0.105, // metres from the torso's turn axis to the lens
   strideLength: 1.8, // one left + right cycle
   walkSpeed: 1.85,
   yawFrequency: 23, // angular frequencies of critically damped springs
@@ -141,9 +143,17 @@ export function advanceCamera(m: CameraMotion, player: CameraInput, dt: number):
   }
 }
 
+/** Draw the chest back near the limits of the aisle. Leave the existing
+ * clearance for the flashlight, including during a turn against a pillar. */
+function mountDepth(feet: { x: number; z: number }) {
+  const room = Math.min(FOOTPRINT.x - Math.abs(feet.x), FOOTPRINT.near - feet.z, feet.z - FOOTPRINT.far)
+  const t = Math.max(0, Math.min(1, room / 0.32))
+  return C.mount * t * t * (3 - 2 * t)
+}
+
 /** Offsets relative to the host's chest anchor, angles absolute (YXZ).
- * Keep simulation input free of feedback from the spring, steps and recoil. */
-export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boolean) {
+ * Without a foot position, return just the motion relative to the mount. */
+export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boolean, feet?: { x: number; z: number }) {
   const bob = walkBob(stride, m.speed)
   const amount = reducedMotion ? 0.16 : 1
   // Feed through some input directly and bound the separation on flicks.
@@ -175,7 +185,9 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
     shakeRoll += 0.05 * shock * Math.sin(71 * age)
   }
   const side = amount * (bob.side - 0.052 * bank)
-  const forward = amount * (bob.forward - 0.027 * kick)
+  // Sweep the lens around the spine with the delayed torso yaw. Steps and
+  // recoil can rotate the lens on its clip without turning the whole chest.
+  const forward = amount * ((feet ? mountDepth(feet) : 0) + bob.forward - 0.027 * kick)
   const cos = Math.cos(yaw), sin = Math.sin(yaw)
   return {
     x: side * cos - forward * sin + amount * C.shove * shoveX,

@@ -138,7 +138,7 @@ export function registerBodycamModule(api: CameraHost): void {
     },
     onUpdate(dt, { player }) {
       motion = advanceCamera(motion, player, dt)
-      const pose = cameraPose(motion, player.stride, api.reducedMotion)
+      const pose = cameraPose(motion, player.stride, api.reducedMotion, player.position)
       const lag = harness(player.velocity, dt, pose.yaw, api.reducedMotion)
       const actions = api.field?.actions
       if (actions) {

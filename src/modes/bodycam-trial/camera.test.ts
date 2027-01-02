@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { FOOTPRINT } from './asylum.ts'
 import { fitFov } from '../../engine/orient.ts'
 import {
   CHEST_CAMERA as C, advanceCamera, barrelNdc, cameraPose, fireCamera,
@@ -62,6 +63,53 @@ const rest = startCamera(idle)
   assert.ok(flick.roll < 0 && flick.yaw <= -3 + C.maxYawLag)
   const seam = turnSpring({ ...rest.yaw, target: Math.PI - 0.01 }, 0.01 - Math.PI, 0.01, 23)
   assert.ok(seam.velocity > 0 && seam.offset > -0.02 && seam.offset < 0)
+}
+
+// The lens swings in front of the delayed torso, even through the yaw seam.
+// Compare to the same pose at the pivot to isolate the arc from turn sway.
+{
+  const feet = { x: 0, z: 0 }
+  for (const hz of [15, 30, 60, 144]) {
+    let m = startCamera({ ...idle, yaw: Math.PI / 2 })
+    for (let i = 1; i <= hz; i++) {
+      const target = Math.PI / 2 + Math.PI * i / hz
+      const yaw = Math.atan2(Math.sin(target), Math.cos(target))
+      m = advanceCamera(m, { ...idle, yaw }, 1 / hz)
+      for (const reduced of [false, true]) {
+        const pivot = cameraPose(m, 0, reduced)
+        const lens = cameraPose(m, 0, reduced, feet)
+        const radius = C.mount * (reduced ? 0.16 : 1)
+        close(lens.x - pivot.x, -radius * Math.sin(pivot.yaw))
+        close(lens.z - pivot.z, -radius * Math.cos(pivot.yaw))
+        for (const key of ['y', 'yaw', 'pitch', 'roll'] as const) close(lens[key], pivot[key])
+      }
+    }
+  }
+
+  // Neither a swinging step nor recoil rotates the lever arm on the vest.
+  const moving = { ...idle, speed: C.walkSpeed, pitch: -1.3 }
+  const m = advanceCamera(fireCamera(startCamera(moving), 1), moving, C.attack)
+  const pivot = cameraPose(m, 0.4, false), lens = cameraPose(m, 0.4, false, feet)
+  close(lens.x, pivot.x)
+  close(lens.z, pivot.z - C.mount)
+}
+
+// Approaching any wall gives back the mount depth smoothly. The view
+// never reverses direction or adds travel outside the walking bounds.
+for (const edge of [
+  (d: number) => ({ x: FOOTPRINT.x - d, z: 0 }),
+  (d: number) => ({ x: -FOOTPRINT.x + d, z: 0 }),
+  (d: number) => ({ x: 0, z: FOOTPRINT.far + d }),
+  (d: number) => ({ x: 0, z: FOOTPRINT.near - d }),
+]) {
+  let last = 0
+  for (let mm = 0; mm <= 400; mm++) {
+    const depth = -cameraPose(rest, 0, false, edge(mm / 1000)).z
+    assert.ok(depth >= last && depth - last < 0.001)
+    if (!mm) close(depth, 0)
+    last = depth
+  }
+  close(last, C.mount)
 }
 
 // The first impact punches up, rattles, then leaves only the slower return.
