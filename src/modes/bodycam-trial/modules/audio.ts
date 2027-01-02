@@ -9,6 +9,7 @@
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
 import { listenForRise, riseSound } from '../riseFoley.ts'
+import { listenForSplashes, partnerSplash } from '../partnerSplash.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
 import {
@@ -30,6 +31,8 @@ interface AudioState {
 }
 
 interface AudioHost {
+  field?: import('../daybreak.ts').Daybreak
+  scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   settings: MixVolumes & { quality: string }
   ui?: HTMLElement
@@ -190,6 +193,7 @@ export function registerBodycamModule(api: AudioHost): void {
       define('zstep', 4, seed => zombieFoot(SR, seed, false))
       define('zdrag', 3, seed => zombieFoot(SR, seed, true))
       define('drip', 4, seed => drip(SR, seed))
+      if (!api.field) define('partnerSplash', 4, seed => partnerSplash(SR, seed))
     } else {
       define('groan', 3, voice('groan'), VOICE_SR)
       define('fall', 2, seed => bodyFall(SR, seed))
@@ -586,6 +590,7 @@ export function registerBodycamModule(api: AudioHost): void {
     onInit() {
       const { signal } = off
       if (full) listenForRise(signal, playAt)
+      if (full && !api.field) listenForSplashes(api.scene, signal, playAt)
       prepare()
       warm()
       for (const type of ['pointerdown', 'mousedown', 'touchend', 'keydown']) {
