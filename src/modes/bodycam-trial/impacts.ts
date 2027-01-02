@@ -1,6 +1,7 @@
 // What a pistol round does to the building. Metres, seconds and radians.
 // No three import, so node can test it.
 import { generator } from './asylum.ts'
+import { BODYCAM_POSTFX } from './postfx.ts'
 
 export type Kind = 'plaster' | 'tile' | 'wood' | 'iron'
 export type Vec = readonly [number, number, number]
@@ -134,6 +135,42 @@ function thrown(n: Vec, way: Vec, spread: number, random: Random): [number, numb
   const lift = Math.max(0, 0.25 - out) // nothing is thrown into the wall
   const size = Math.hypot(...v.map((k, i) => k + lift * n[i])) || 1
   return v.map((k, i) => (k + lift * n[i]) / size) as [number, number, number]
+}
+
+/** Tiny fragments knocked off iron cool before the heavier chips settle.
+ * Sample both ends of one shutter interval, independent of the render rate. */
+export function throwSpark(at: Vec, n: Vec, way: Vec, floor: number, random: Random) {
+  const [x, y, z] = thrown(n, way, 1.25, random)
+  const speed = 2.4 + 5.6 * random()
+  return {
+    x: at[0] + n[0] * 0.005, y: at[1] + n[1] * 0.005, z: at[2] + n[2] * 0.005,
+    vx: x * speed, vy: y * speed, vz: z * speed, floor, age: 0, life: 0.11 + random() * 0.13,
+  }
+}
+
+type Spark = ReturnType<typeof throwSpark>
+
+function sparkPoint(s: Spark, t: number, positions: Float32Array, i: number) {
+  // Linear drag and gravity, sampled from the launch point.
+  const drag = 7, travel = -Math.expm1(-drag * t) / drag
+  positions[i] = s.x + s.vx * travel
+  positions[i + 1] = s.y + s.vy * travel - 9.81 * (t - travel) / drag
+  positions[i + 2] = s.z + s.vz * travel
+}
+
+/** A dim tail trailing a hot tip. Stop at the tiles, even on a long frame. */
+export function writeSpark(s: Spark, dt: number, positions: Float32Array, colors: Float32Array, i: number) {
+  s.age += dt
+  if (s.age >= s.life) return false
+  sparkPoint(s, s.age, positions, i)
+  if (positions[i + 1] <= s.floor) return false
+  sparkPoint(s, Math.max(0, s.age - BODYCAM_POSTFX.smear.shutter), positions, i + 3)
+  const heat = 1 - s.age / s.life
+  colors[i] = 2.8 * heat
+  colors[i + 1] = 1.05 * heat ** 2
+  colors[i + 2] = 0.32 * heat ** 3
+  for (let k = 0; k < 3; k++) colors[i + 3 + k] = colors[i + k] * 0.08
+  return true
 }
 
 export function throwPuff(at: Vec, n: Vec, way: Vec, kind: Kind, random: Random): Puff {

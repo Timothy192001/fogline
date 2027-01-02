@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { decayNoise, generator } from '../asylum.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
-  DAMAGE, KINDS, driftPuff, dropChip, impactBudget, kindOf, plough, puffLook, scarSheet, throwChip, throwPuff,
+  DAMAGE, KINDS, driftPuff, dropChip, impactBudget, kindOf, plough, puffLook, scarSheet, throwChip, throwPuff, throwSpark, writeSpark,
   type Chip, type Puff, type Vec,
 } from '../impacts.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
@@ -38,7 +38,55 @@ function dustTexture(side = 64) {
   return texture(pixels, side, side, false)
 }
 
-function build(quality: string) {
+function makeSparks(count: number) {
+  // Two overlapping bursts at the pistol's 150 ms cadence. Keep their
+  // randomness separate so an iron hit never changes the next scar.
+  const random = generator(715)
+  const sparks: ReturnType<typeof throwSpark>[] = []
+  const points = new Float32Array(count * 2 * 6), colors = new Float32Array(points.length)
+  const position = new THREE.BufferAttribute(points, 3).setUsage(THREE.DynamicDrawUsage)
+  const color = new THREE.BufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage)
+  const geometry = new THREE.BufferGeometry().setAttribute('position', position).setAttribute('color', color)
+  const material = new THREE.LineBasicMaterial({
+    vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  })
+  const lines = new THREE.LineSegments(geometry, material)
+  lines.name = 'Iron sparks'
+  lines.frustumCulled = false
+  geometry.setDrawRange(0, 0)
+  // Warm the shader with the other impact pools, then skip idle draws.
+  lines.onAfterRender = () => { if (!geometry.drawRange.count) lines.visible = false }
+
+  return {
+    lines,
+    burst(at: Vec, normal: Vec, way: Vec, floor: number) {
+      const amount = Math.ceil(count * (0.6 + 0.4 * random()))
+      for (let i = 0; i < amount && sparks.length < 2 * count; i++) sparks.push(throwSpark(at, normal, way, floor, random))
+    },
+    update(dt: number) {
+      if (!sparks.length) return
+      let live = 0
+      for (const s of sparks) {
+        if (writeSpark(s, dt, points, colors, live * 6)) sparks[live++] = s
+      }
+      sparks.length = live
+      geometry.setDrawRange(0, live * 2)
+      lines.visible = live > 0
+      position.needsUpdate = color.needsUpdate = true
+    },
+    clear() {
+      sparks.length = 0
+      geometry.setDrawRange(0, 0)
+      lines.visible = false
+    },
+    dispose() {
+      geometry.dispose()
+      material.dispose()
+    },
+  }
+}
+
+function build(quality: string, reducedMotion: boolean) {
   const budget = impactBudget(quality)
   const sheet = scarSheet(quality === 'low' ? 64 : 128)
   const maps = [texture(sheet.color, sheet.width, sheet.height, true), texture(sheet.normal, sheet.width, sheet.height, false), dustTexture()]
@@ -73,6 +121,8 @@ function build(quality: string) {
   const group = new THREE.Group()
   group.name = 'Bullet impacts'
   group.userData.bodycamNoCollide = true // the HUD's sight line looks past them
+  const sparks = reducedMotion ? undefined : makeSparks(12 * budget.share)
+  if (sparks) group.add(sparks.lines)
   function pool(name: string, geometry: THREE.BufferGeometry, material: THREE.Material, count: number, extra?: string) {
     const mesh = new THREE.InstancedMesh(geometry, material, count)
     mesh.name = name
@@ -92,9 +142,10 @@ function build(quality: string) {
   const puffs = pool('Impact dust', new THREE.PlaneGeometry(), puffMaterial, budget.puffs, 'fade')
   const chips = pool('Impact debris', new THREE.TetrahedronGeometry(0.6), chipMaterial, budget.chips)
   return {
-    budget, group, scars, puffs, chips,
+    budget, group, scars, puffs, chips, sparks,
     dispose() {
       group.removeFromParent()
+      sparks?.dispose()
       for (const mesh of [scars, puffs, chips]) {
         mesh.geometry.dispose()
         ;(mesh.material as THREE.Material).dispose()
@@ -105,7 +156,7 @@ function build(quality: string) {
   }
 }
 
-export function registerBodycamModule({ scene, camera, settings, state, register }: BodycamAPI): void {
+export function registerBodycamModule({ scene, camera, settings, state, register, reducedMotion }: BodycamAPI): void {
   const random = generator(9019)
   const ray = new THREE.Raycaster()
   const color = new THREE.Color()
@@ -171,7 +222,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
   }
 
   function strike(hit: THREE.Intersection, way: THREE.Vector3, floor: number) {
-    const { budget, scars, puffs: dust, chips: debris } = kit!
+    const { budget, scars, puffs: dust, chips: debris, sparks } = kit!
     const kind = kindOf(hit.object.name), damage = DAMAGE[kind]
     z.copy(hit.face!.normal).transformDirection(hit.object.matrixWorld)
     if (z.dot(way) > 0) z.negate()
@@ -198,6 +249,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
     }
 
     const from = at.toArray() as Vec, out = z.toArray() as Vec, going = way.toArray() as Vec
+    if (kind === 'iron') sparks?.burst(from, out, going, floor)
     for (let n = Math.ceil(damage.puffs * budget.share); n > 0; n--) {
       const i = nextPuff++ % budget.puffs
       puffs[i] = throwPuff(from, out, going, kind, random)
@@ -217,6 +269,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
   function clear() {
     if (!kit) return
     kit.scars.count = kit.puffs.count = kit.chips.count = 0
+    kit.sparks?.clear()
     nextScar = nextPuff = nextChip = 0
     puffs.length = chips.length = 0
     marked = undefined
@@ -226,7 +279,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
   register({
     order: 5, // before the zombies react, while one this shot kills still stands in its way
     onInit() {
-      kit = build(settings.quality)
+      kit = build(settings.quality, reducedMotion)
       scene.add(kit.group)
     },
     onShot(now) {
@@ -245,6 +298,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
     onUpdate(dt) {
       if (!kit) return
       if (marked && (!marked.visible || marked.parent !== scene)) clear()
+      kit.sparks?.update(dt)
       if (!moving) return
       moving = false
       const { puffs: dust, chips: debris } = kit
