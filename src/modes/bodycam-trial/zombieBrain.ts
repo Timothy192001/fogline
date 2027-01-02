@@ -128,6 +128,16 @@ export function hearShot(o: Zombie) {
   if (o.mode === 'lurk') o.lit = Math.max(o.lit, 1.4 + 0.8 * o.random())
 }
 
+type XZ = { x: number; z: number }
+
+/** Signed share of the shoulder twist, from the Y component of
+ * (impact - spine) × shot direction. Keep the unit ray's horizontal
+ * components so a steep hit produces less yaw. */
+export function flinchTwist(spine: XZ, impact: XZ, way: XZ): number {
+  const moment = (impact.z - spine.z) * way.x - (impact.x - spine.x) * way.z
+  return clamp(9 * moment, -1, 1)
+}
+
 /** Returns true if this shot killed it. (dx, dz) is the bullet's way along the floor. */
 export function strike(o: Zombie, part: Part, dx: number, dz: number): boolean {
   if (o.mode === 'dead' || o.mode === 'waiting') return false
