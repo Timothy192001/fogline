@@ -26,11 +26,12 @@ export const RECORDING = {
 export const BLOCK = 8
 
 /** Encode at 450 to 900 lines or so whatever the screen, so blocks keep their
- * size. Halving lands each sample between pixels, where filtering averages. */
+ * size. A linear read covers at most two source pixels on each axis. */
 export function videoSize(width: number, height: number) {
   const shrink = 2 ** Math.max(0, Math.round(Math.log2(height / 640)))
   const blocks = (pixels: number) => BLOCK * Math.max(1, Math.ceil(pixels / shrink / BLOCK))
-  return { width: blocks(width), height: blocks(height), shrink }
+  const pairs = Math.max(1, shrink / 2)
+  return { width: blocks(width), height: blocks(height), shrink, pairs }
 }
 
 /** Orthonormal DCT-II. Row = frequency, column = sample. */

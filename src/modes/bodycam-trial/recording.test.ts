@@ -62,6 +62,28 @@ for (const [w, h] of [[960, 540], [1920, 1080], [2880, 1620], [3840, 2160], [585
   if (h >= 540) assert.ok(h / v.shrink >= 450 && h / v.shrink <= 910)
 }
 
+// One bright speck per video pixel, alternating across rows. Moving it a
+// source pixel at a time must not invent stripes for the encoder to crush.
+for (const height of [1080, 1811, 2160, 4320]) {
+  const { pairs, shrink } = videoSize(16 * height / 9, height)
+  const sample = (x: number, y: number) => {
+    let hits = 0
+    for (let j = 0; j < pairs; j++) {
+      for (let i = 0; i < pairs; i++) {
+        if (Math.floor(x / 2) === i && Math.floor(y / 2) === j) hits++
+      }
+    }
+    return hits / (4 * pairs * pairs)
+  }
+  for (let phase = 0; phase < shrink; phase++) {
+    const block = make((_, y) => sample((phase + y % 2) % shrink, phase))
+    near(block[0], 1 / (shrink * shrink))
+    near(spread(record(block, 1 + RECORDING.surge)), 0)
+  }
+}
+assert.equal(videoSize(960, 540).pairs, 1)
+assert.equal(videoSize(1920, 1080).pairs, 1)
+
 // Walking is free. A whip round is not, and frame rate makes no difference.
 const after = (rate: number, fps: number, seconds: number, load = 0) => {
   for (let i = 0; i < Math.round(seconds * fps); i++) load = encoderLoad(load, rate / fps, 1 / fps)
