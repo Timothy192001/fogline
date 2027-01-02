@@ -25,10 +25,11 @@ export const RECORDING = {
 
 export const BLOCK = 8
 
-/** Encode at 450 to 900 lines or so whatever the screen, so blocks keep their
- * size. Halving lands each sample between pixels, where filtering averages. */
-export function videoSize(width: number, height: number) {
-  const shrink = 2 ** Math.max(0, Math.round(Math.log2(height / 640)))
+/** Choose the sampling step at full resolution (roughly 450–900 lines).
+ * Keep that step when a slow phone reduces its drawing buffer. Otherwise
+ * crossing a halving threshold can quadruple the number of blocks. */
+export function videoSize(width: number, height: number, fullHeight = height) {
+  const shrink = 2 ** Math.max(0, Math.round(Math.log2(fullHeight / 640)))
   const blocks = (pixels: number) => BLOCK * Math.max(1, Math.ceil(pixels / shrink / BLOCK))
   return { width: blocks(width), height: blocks(height), shrink }
 }
