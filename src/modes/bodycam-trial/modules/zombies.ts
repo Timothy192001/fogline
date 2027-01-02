@@ -1,5 +1,5 @@
 import { GRENADE_BLAST_RADIUS, MELEE_RANGE } from '../trenchActions.ts'
-import { soleLift, soleSamples } from '../zombieSoles.ts'
+import { bootSamples, bootSwing, soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
@@ -59,12 +59,13 @@ export const BODY: [from: string, to: string, radius: number, part: Part][] = [
 const SOLIDS = hallSolids()
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3()
+const bootTurn = new THREE.Quaternion()
 const side = new THREE.Vector3(), pole = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
 
 class Actor {
   readonly entry: { root: THREE.Object3D; alive: boolean }
   private readonly body: Body
-  private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
+  private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[]; boots?: ReturnType<typeof bootSamples> }[]
   private readonly ragdoll: Ragdoll
   private readonly charge: Charge
   private flinch = 0
@@ -88,7 +89,10 @@ class Actor {
     this.charge = new Charge(mind.pace)
     character.root.visible = false
     const { detail } = character
-    this.soles = detail[detail.level].map(mesh => ({ mesh, samples: soleSamples(mesh.geometry.attributes.position) }))
+    this.soles = detail[detail.level].map(mesh => {
+      const positions = mesh.geometry.attributes.position
+      return { mesh, samples: soleSamples(positions), boots: field ? undefined : bootSamples(positions) }
+    })
     // Grimy enough to keep its detail when the chest lamp is an arm's length away.
     character.root.traverse(o => {
       const material = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
@@ -279,13 +283,45 @@ class Actor {
     this.ragdoll.track(dt)
   }
 
+  // The ragdoll stops the ankle and ball, but a sideways shoe can still
+  // cut through the tiles. Swing the shin without moving the knee or
+  // stretching the ankle. The next physics pose replaces this rotation.
+  private settleBoots() {
+    const floor = this.floorY()
+    for (const s of ['l', 'r'] as const) {
+      const knee = this.body.bone(`calf_${s}`), ankle = this.body.bone(`foot_${s}`)
+      if (!knee || !ankle) continue
+      knee.getWorldPosition(v)
+      ankle.getWorldPosition(axis).sub(v).setY(0)
+      const span = axis.length()
+      if (!span) continue
+      axis.divideScalar(span)
+      let angle = 0
+      for (const { mesh, boots } of this.soles) {
+        if (!boots) continue
+        for (const i of boots[s]) {
+          mesh.getVertexPosition(i, w).applyMatrix4(mesh.matrixWorld)
+          const depth = floor - w.y
+          if (depth > 0) angle = Math.max(angle, bootSwing(depth, w.sub(v).dot(axis), span))
+        }
+      }
+      if (angle > 0) {
+        axis.cross(up).applyQuaternion(knee.getWorldQuaternion(bootTurn).invert())
+        knee.quaternion.multiply(bootTurn.setFromAxisAngle(axis, angle))
+        knee.updateMatrixWorld(true)
+      }
+    }
+  }
+
   /** One ragdoll step at a time, so a slow frame cannot carry it through a wall. */
   private fall(dt: number) {
     const { ragdoll } = this
+    if (!ragdoll.running || dt <= 0) return
     for (let left = dt; left > 0 && ragdoll.running; left -= 1 / 60) {
       ragdoll.update(Math.min(left, 1 / 60))
       settle(ragdoll['p'], ragdoll['o'], this.field?.walls ?? SOLIDS)
     }
+    if (!this.field) this.settleBoots()
   }
 
   dispose() {
