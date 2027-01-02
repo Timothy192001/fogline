@@ -7,6 +7,7 @@
 // other floors), kit rattle on each step, and the long tail of every shot
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
+import { ZombieVoice } from '../zombieVoice.ts'
 import * as THREE from 'three'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
@@ -89,7 +90,7 @@ const THROAT: Record<ThroatCue, [bank: string, volume: number, rate: number]> = 
 type Group = 'effects' | 'ambience' | 'voice'
 interface Out { dry: AudioNode; wet: AudioNode; far: AudioNode; release?: () => void }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; panner: PannerNode; cry?: Playing }
+interface Mouth { voice: ZombieVoice; mind: Throat; out: Out; panner: PannerNode; cry?: Playing }
 interface Bus { dry: GainNode; wet: GainNode; far: GainNode }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
@@ -384,7 +385,7 @@ export function registerBodycamModule(api: AudioHost): void {
     } else panner.setPosition(at.x, at.y, at.z)
   }
 
-  interface PlayOptions { volume?: number; rate?: number; echo?: number; far?: number; delay?: number; out?: Out; group?: Group }
+  interface PlayOptions { voice?: ZombieVoice; volume?: number; rate?: number; echo?: number; far?: number; delay?: number; out?: Out; group?: Group }
 
   /** `echo` goes down this corridor, `far` rolls on through the rest of the building. */
   function play(name: string, o: PlayOptions = {}): Playing | undefined {
@@ -393,8 +394,8 @@ export function registerBodycamModule(api: AudioHost): void {
     const { volume = 1, rate = 1, echo = 0.25, far = 0, delay = 0, group = 'effects' } = o
     const out: Out = o.out ?? buses[group]
     const source = ctx.createBufferSource()
-    source.buffer = list[Math.floor(Math.random() * list.length)]
-    source.playbackRate.value = rate * vary(0.035)
+    source.buffer = o.voice ? o.voice.pick(name, list, Math.random()) : list[Math.floor(Math.random() * list.length)]
+    source.playbackRate.value = rate * (o.voice?.rate ?? 1) * vary(0.035)
     const gain = ctx.createGain()
     gain.gain.value = volume * vary(0.08)
     source.connect(gain).connect(out.dry)
@@ -513,7 +514,7 @@ export function registerBodycamModule(api: AudioHost): void {
     let found = mouths.get(entry)
     if (!found) {
       const out = place(entry.root.position)
-      found = { mind: makeThroat(), out, panner: out.panner }
+      found = { voice: new ZombieVoice(entry.root.name), mind: makeThroat(), out, panner: out.panner }
       mouths.set(entry, found)
     }
     return found
@@ -528,7 +529,10 @@ export function registerBodycamModule(api: AudioHost): void {
         const [name, volume, rate] = THROAT[cue]
         const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
         if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
-        const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, far: vocal ? 0.25 : 0.1, delay: cue === 'fall' ? 0.42 : 0, out: { ...m.out, release: undefined } })
+        const sound = play(name, {
+          volume, rate, voice: vocal ? m.voice : undefined, echo: vocal ? 0.8 : 0.5, far: vocal ? 0.25 : 0.1,
+          delay: cue === 'fall' ? 0.42 : 0, out: { ...m.out, release: undefined },
+        })
         if (vocal) m.cry = sound
       }
     }

@@ -1,3 +1,4 @@
+import { ZombieVoice, voiceTakes } from '../zombieVoice.ts'
 import * as THREE from 'three'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
@@ -66,7 +67,7 @@ const TWIST = 0.7
 type Group = 'effects' | 'ambience'
 interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
+interface Mouth { voice: ZombieVoice; mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
 const vary = (n: number) => 1 - n + 2 * n * Math.random()
@@ -75,6 +76,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   const { camera, state, settings } = api
   const off = new AbortController()
   const bank = new Map<string, AudioBuffer[]>()
+  const voices = new Map<string, AudioBuffer[][]>()
   const mouths = new Map<FoleyState['zombies'][number], Mouth>()
   let ctx: AudioContext | undefined
   let mic: ReturnType<typeof makeMic>
@@ -107,6 +109,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       return ctx!.decodeAudioData(await reply.arrayBuffer())
     }))
     if (off.signal.aborted) return
+    const groups = voiceTakes(name, got)
+    if (groups) voices.set(name, groups)
     const buffers = got.flatMap(r => r.status === 'fulfilled' ? [r.value] : [])
     if (buffers.length) bank.set(name, buffers)
     if (buffers.length < count) console.warn('Bodycam Trial sound did not load', name, `${buffers.length}/${count}`)
@@ -134,11 +138,15 @@ export function registerBodycamModule(api: FoleyHost): void {
   }
 
   /** `echo` is how much goes down the hall. Sounds on the body have no place. */
-  function play(name: string, o: { volume?: number; rate?: number; echo?: number; delay?: number; out?: Out } = {}): Playing | undefined {
-    const list = bank.get(name)
+  function play(name: string, o: { voice?: ZombieVoice; volume?: number; rate?: number; echo?: number; delay?: number; out?: Out } = {}): Playing | undefined {
+    const { voice } = o
+    const group = voice && voices.get(name)?.[voice.register]
+    const list = group?.length ? group : bank.get(name)
     if (!ctx || !awake || !list || sounding >= MAX_SOUNDS) return
     const { volume = 1, rate = 1, echo = 0.25, delay = 0, out = mic.effects } = o
-    const source = new AudioBufferSourceNode(ctx, { buffer: list[Math.floor(Math.random() * list.length)], playbackRate: rate * vary(0.04) })
+    const buffer = voice ? voice.pick(name, list, Math.random()) : list[Math.floor(Math.random() * list.length)]
+    const playbackRate = rate * (voice?.rate ?? 1) * vary(0.04)
+    const source = new AudioBufferSourceNode(ctx, { buffer, playbackRate })
     const gain = new GainNode(ctx, { gain: volume * vary(0.08) })
     const send = new GainNode(ctx, { gain: echo })
     source.connect(gain)
@@ -215,7 +223,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     if (!found) {
       const bones = new Map<string, THREE.Object3D>()
       entry.root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(o.name, o) })
-      found = { mind: makeThroat(), out: place(), bones }
+      found = { voice: new ZombieVoice(entry.root.name), mind: makeThroat(), out: place(), bones }
       mouths.set(entry, found)
     }
     return found
@@ -375,7 +383,7 @@ export function registerBodycamModule(api: FoleyHost): void {
           // One throat: a new cry cuts off the last, and a head shot ends it mid-cry.
           if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
           if (cue === 'fall') continue // cut the cry now, wait for the body to land
-          const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out: m.out })
+          const sound = play(name, { volume, rate, voice: vocal ? m.voice : undefined, echo: vocal ? 0.8 : 0.5, out: m.out })
           if (vocal) m.cry = sound
         }
         if (m.mind.fallAge !== undefined) {
@@ -408,6 +416,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       off.abort()
       awake = false
       mouths.clear()
+      voices.clear()
       bank.clear()
       void ctx?.close().catch(() => {})
       ctx = undefined
