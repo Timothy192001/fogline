@@ -14,6 +14,7 @@ import {
 } from '../zombieBrain.ts'
 import { ENTRY, type Daybreak } from '../daybreak.ts'
 import { hallSolids, settle } from '../hallSolids.ts'
+import { beamCoverage } from '../closeBeam.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface ZombieState {
@@ -34,7 +35,7 @@ interface ZombieHost {
     onUpdate(dt: number, state: ZombieState): void
     onShot(): void
     dispose(): void
-  }): void
+  } | { order: number; onBeforeRender(): void }): void
 }
 
 const CAST = ['rb_zombie_2', 'rb_zombie', 'rb_zombie_3']
@@ -321,15 +322,52 @@ export function registerBodycamModule(api: ZombieHost): void {
     return { x: state.player.position.x, z: state.player.position.z, fx: v.x / flat, fz: v.z / flat }
   }
 
-  function shine(dt: number, from: Viewer) {
+  const beamAxis = new THREE.Vector3()
+  const patches = [['spine_01', 0.165], ['spine_03', 0.165], ['Head', 0.13]] as const
+
+  function shine(dt: number, from: Viewer, beam?: THREE.SpotLight) {
+    if (beam) beamAxis.subVectors(beam.target.position, beam.position).normalize()
+    const spread = beam ? Math.tan(beam.angle) : 0
     let want = 0
-    for (const { entry, mind } of actors) {
+    for (const { entry, mind, character } of actors) {
       if (!entry.alive) continue
       const { distance, facing } = sighting(mind, from)
-      want = Math.max(want, THREE.MathUtils.smoothstep(1.7 - distance, 0, 0.8) * THREE.MathUtils.smoothstep(facing, 0.6, 0.95))
+      const strength = THREE.MathUtils.smoothstep(1.7 - distance, 0, 0.8) * THREE.MathUtils.smoothstep(facing, 0.6, 0.95)
+      if (strength <= want) continue
+      if (!beam) {
+        want = strength
+        continue
+      }
+      // Sample only nearby poses. One patch filling the cone is enough,
+      // even when several bodies overlap in front of the lens.
+      for (const [name, radius] of patches) {
+        const bone = character.bones.get(name)
+        if (!bone) continue
+        const coverage = beamCoverage(beam.position, beamAxis, spread, bone.getWorldPosition(v), radius)
+        want = Math.max(want, strength * coverage)
+        if (coverage === 1) break
+      }
     }
     bounce.intensity += (BOUNCE * want - bounce.intensity) * (1 - Math.exp(-14 * dt))
     bounce.position.set(-0.07, -0.3, -0.27).applyMatrix4(camera.matrixWorld)
+  }
+
+  let elapsed = 0
+  if (!field) {
+    // The scaffold torch is already mounted before optional modules register.
+    const fallback = state.lights.find(light => light instanceof THREE.SpotLight)
+    api.register({
+      order: 45, // after the chest light and close aim, before reflections
+      onBeforeRender() {
+        if (gone) return
+        const lamp = state.lights.find(light => light.name === 'Body flashlight') ?? fallback
+        if (!(lamp instanceof THREE.SpotLight) || !lamp.visible || lamp.intensity <= 0) {
+          bounce.intensity = 0
+          return
+        }
+        shine(elapsed, viewer(), lamp)
+      },
+    })
   }
 
   const phone = api.settings.quality === 'low' ||
@@ -485,7 +523,8 @@ export function registerBodycamModule(api: ZombieHost): void {
           actor.update(dt, from, minds)
         }
       }
-      shine(dt, from)
+      if (field) shine(dt, from)
+      else elapsed = dt
     },
     dispose() {
       gone = true
