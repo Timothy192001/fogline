@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearPixels, smearTaps } from '../postfx.ts'
+import { BODYCAM_POSTFX, bloomHeight, shutterScale, smearLimit, smearPixels, smearTaps } from '../postfx.ts'
 export { BODYCAM_POSTFX }
 
 const vertexShader = /* glsl */ `
@@ -246,7 +246,7 @@ export class BodycamPostFX {
     u.clip.value.set(camera.near, camera.far)
     u.held.value.fromArray(c.held)
     u.exposed.value = shutterScale(dt)
-    u.limit.value = c.limit
+    u.limit.value = smearLimit(width, height, c.limit)
     u.frame.value = this.frame
     this.smeared.setSize(width, height)
     this.pass(this.smear, this.smeared)
