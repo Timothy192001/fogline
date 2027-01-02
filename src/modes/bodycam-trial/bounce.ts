@@ -10,6 +10,8 @@ export const BOUNCE = {
   limit: 5,
   /** Seconds for the glow to follow the beam onto a new surface. */
   settle: 0.07,
+  /** Maximum lag in metres. Leave room for the sample rays to cross a doorway. */
+  trail: 1.2,
   /** The lamp stands this far off the surface. */
   lift: 0.12,
   range: 13,
@@ -135,7 +137,13 @@ export function bounceFrom(from: Vec, way: Vec, figures: readonly Figure[] = [])
   }
 }
 
-/** Fraction of the way to the new glow after `dt`, the same at any frame rate. */
-export function follow(dt: number): number {
-  return 1 - Math.exp(-Math.max(0, dt) / BOUNCE.settle)
+/** Smooth small movements on a surface. Bound the distance left after
+ * smoothing so a long pan cannot drag the lamp through the viewer.
+ * Fade out the old patch between 60° and 90° of normal change. Opposing
+ * walls share no light history and their normals must never cancel. */
+export function follow(dt: number, distance = 0, alignment = 1): number {
+  const decay = Math.exp(-Math.max(0, dt) / BOUNCE.settle)
+  const keep = Math.min(decay, BOUNCE.trail / Math.max(BOUNCE.trail, distance))
+  const t = Math.max(0, Math.min(1, 2 * alignment))
+  return 1 - keep * t * t * (3 - 2 * t)
 }
