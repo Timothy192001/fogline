@@ -17,7 +17,7 @@ import { BRASS } from '../discharge.ts'
 interface FoleyState {
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
-  zombies: { root: THREE.Object3D; alive: boolean }[]
+  zombies: { root: THREE.Object3D; alive: boolean; readonly sprinting?: boolean }[]
 }
 
 interface FoleyHost {
@@ -367,7 +367,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const entry of zombies) {
         const m = mouth(entry), { root } = entry
         const at = root.position
-        const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
+        const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive, sprinting: entry.sprinting },
+          at.distanceTo(player.position), dt, Math.random)
         if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
         for (const cue of cues) {
           const [name, volume, rate] = THROAT[cue]

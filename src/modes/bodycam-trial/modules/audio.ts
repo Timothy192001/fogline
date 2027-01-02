@@ -26,7 +26,7 @@ interface AudioState {
   time: number
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
-  zombies: { root: THREE.Object3D; alive: boolean }[]
+  zombies: { root: THREE.Object3D; alive: boolean; readonly sprinting?: boolean }[]
 }
 
 interface AudioHost {
@@ -522,7 +522,8 @@ export function registerBodycamModule(api: AudioHost): void {
   function zombies(dt: number, list: AudioState['zombies']) {
     for (const entry of list) {
       const m = mouth(entry), at = entry.root.position
-      const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(state.player.position), dt, Math.random)
+      const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive, sprinting: entry.sprinting },
+        at.distanceTo(state.player.position), dt, Math.random)
       move(m.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
       for (const cue of cues) {
         const [name, volume, rate] = THROAT[cue]
