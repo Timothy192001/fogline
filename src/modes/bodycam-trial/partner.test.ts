@@ -33,6 +33,41 @@ function contact(z: number) { return { alive: true, root: { visible: true, posit
   assert.equal(mate.target, null)
 }
 
+// Strafe from the wall to mid-hall, passing the walker's bearing at ±π.
+// Leave the wrist room for grip offset and chest motion even as we brake.
+for (const hz of [15, 30, 60, 120]) for (const dir of [-1, 1]) {
+  const p = atRest(), walker = contact(-5)
+  p.position.x = -dir * 1.55
+  walker.root.position.x = dir * 0.65
+  const mate = new Partner(p)
+  for (let n = -hz; n <= 2 * hz; n++) {
+    const t = n / hz
+    p.position.x = dir * (-1.55 + 1.85 * Math.min(0.85, Math.max(0, t)))
+    p.velocity.x = t > 0 && t <= 0.85 ? dir * 1.85 : 0
+    const before = mate.aim
+    mate.update(1 / hz, p, [walker], t + 1)
+    assert.ok(Math.abs(mate.aim - before) <= 6.201 / hz)
+    if (t < 0) continue
+    const { x, z } = walker.root.position
+    const bearing = Math.atan2(x - mate.x, z - mate.z)
+    assert.ok(Math.cos(bearing - mate.aim) > Math.cos(0.18), 'keep the walker within wrist reach')
+    assert.ok(Math.cos(mate.aim - mate.heading) >= -1e-9, 'keep the arm in front')
+    if (t >= 0.6 && t <= 0.8) assert.ok(dir * Math.sin(mate.heading) > 0.99, 'feet follow travel')
+  }
+}
+
+// At full reach, pivot the feet toward a new contact behind the other
+// shoulder. The arm must unwind across the chest even on the first frame.
+{
+  const p = atRest(), mate = new Partner(p), rear = contact(1.8)
+  mate.heading = Math.PI / 2
+  mate.aim = Math.PI
+  rear.root.position.x = -1.55
+  mate.update(1 / 60, p, [rear], 1)
+  assert.ok(mate.heading < Math.PI / 2 && mate.aim < Math.PI)
+  assert.ok(mate.aim - mate.heading <= Math.PI / 2)
+}
+
 // No advance warning for a distant spawn. A close contact earns one call,
 // even if the nearest threat changes several times in the next second.
 {

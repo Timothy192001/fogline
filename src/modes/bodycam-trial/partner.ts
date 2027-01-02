@@ -184,8 +184,14 @@ export class Partner {
     this.backpedal = !!threat && this.speed > 0.55 && Math.cos(travel - look) < -0.7
     const face = this.speed > 0.55 ? travel + (this.backpedal ? Math.PI : 0) : look
     this.heading += clamp(wrap(face - this.heading), -4.6 * dt, 4.6 * dt)
-    const reach = this.heading + clamp(wrap(look - this.heading), -1.05, 1.05)
-    this.aim += clamp(wrap(reach - this.aim), -6.2 * dt, 6.2 * dt)
+    // Let the arm cover a contact abeam while the feet follow the stride.
+    // The spine takes 42% of this turn, leaving the wrist free to track the chest.
+    const limit = threat ? Math.PI / 2 : 1.05
+    const reach = clamp(wrap(look - this.heading), -limit, limit)
+    // Work in the feet's frame so a switch between shoulders goes across
+    // the chest even if turning feet put the shorter arc behind the back.
+    const twist = wrap(this.aim - this.heading)
+    this.aim += clamp(reach - twist, -6.2 * dt, 6.2 * dt)
     this.x = x
     this.z = z
 
