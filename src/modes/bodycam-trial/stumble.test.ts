@@ -57,3 +57,55 @@ for (const dt of [1 / 144, 1 / 60, 1 / 30, 0.075]) {
   stumble(s, o, body, 1 / 60)
   assert.ok(s.tread < 1e-6 && s.age === Infinity)
 }
+
+// A fast runner can clear a 26 cm leg between frames. Vary where the leg
+// falls within one step, including a glancing pass by the rounded ankle.
+const leg = { ax: -0.6, az: 0, bx: 0, bz: 0, radius: 0.13 }
+const speed = ZOMBIE.sprint * makeZombie(175).pace
+for (const dt of [0.075, 1 / 15, 1 / 30, 1 / 60, 1 / 144]) {
+  for (const x of [-0.3, 0.125, 0.131]) {
+    for (let phase = 0; phase < 32; phase++) {
+      const s = makeStumble()
+      let draws = 0
+      const o = { x, z: 0, heading: 0, speed, random: () => { draws++; return 0.5 } }
+      for (let z = -0.6 + speed * dt * phase / 32; z < 0.6; z += speed * dt) {
+        o.z = z - STUMBLE.toe
+        stumble(s, o, [leg], dt)
+      }
+      assert.equal(draws, x < leg.radius ? 2 : 0, `one catch or a clean miss at ${x}, ${dt}, ${phase}`)
+    }
+  }
+}
+
+// No phantom path from the origin, across a respawn, or out of a newly
+// fallen leg. A real crossing with both samples clear still trips once.
+{
+  const s = makeStumble()
+  const o = { x: -0.3, z: 0, heading: 0, speed, random: () => 0.5 }
+  const step = (z: number, bodies = [leg]) => {
+    o.z = z - STUMBLE.toe
+    stumble(s, o, bodies, 0.075)
+  }
+  step(0.5)
+  step(-0.5)
+  step(0, [])
+  step(0.14)
+  assert.equal(s.force, 0)
+  step(-0.14)
+  assert.equal(s.age, 0)
+  assert.equal(s.over, false)
+  assert.ok(s.force > 0.8)
+}
+
+// Turning changes the toe path even with little hip travel. A foreshortened
+// leg seen end-on still has a rounded edge. Just touching it is a miss.
+for (const gap of [0.129, 0.13, 0.131]) {
+  const s = makeStumble()
+  const turn = 0.16
+  const o = { x: 0, z: -STUMBLE.toe * Math.cos(turn), heading: -turn, speed: 0.4, random: () => 0.5 }
+  const point = [{ ax: 0, az: gap, bx: 0, bz: gap, radius: 0.13 }]
+  stumble(s, o, point, 0.075)
+  o.heading = turn
+  stumble(s, o, point, 0.075)
+  assert.equal(s.force > 0, gap < 0.13)
+}
