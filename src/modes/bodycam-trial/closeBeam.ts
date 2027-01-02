@@ -17,6 +17,16 @@ export function viewedDepth(origin: Vector, forward: Vector, hit: Vector | undef
   if (depth > 0 && lateralSq <= 0.25 ** 2) return depth
 }
 
+/** Fraction of the offset mount to keep as the wearer backs the lamp
+ * against the vest. Ease from full extension at 60 cm to just off the
+ * lens at 24 cm. This leaves the stock mount at least 27 cm of throw
+ * (shadow near plane plus aim fade) for surfaces from 30 cm out. */
+export function wallReach(distance: number | undefined) {
+  if (distance === undefined || !(distance > 0 && distance < 0.6)) return 1
+  const t = Math.max(0, (distance - 0.24) / 0.36)
+  return 0.05 + 0.95 * t * t * (3 - 2 * t)
+}
+
 /**
  * Aim from the offset emitter at (0, 0, -distance) in camera space.
  * Interpolate slopes so the blend is linear in displacement on the door.

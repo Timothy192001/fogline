@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { CONVERGENCE_RANGE, REST_AIM, closeBeamAim, viewedDepth } from '../closeBeam.ts'
+import { CONVERGENCE_RANGE, REST_AIM, closeBeamAim, wallReach, viewedDepth } from '../closeBeam.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 const sampleInterval = 1 / 20
@@ -57,7 +57,8 @@ export function registerBodycamModule({ scene, register }: BodycamAPI) {
       if (!hall) return
 
       const depth = probe(hall, camera, time)
-      mount.copy(beam.position).applyMatrix4(camera.matrixWorldInverse)
+      const reach = wallReach(depth)
+      mount.copy(beam.position).applyMatrix4(camera.matrixWorldInverse).multiplyScalar(reach)
       const aim = closeBeamAim(mount, depth)
       if (!aim) return
 
@@ -68,9 +69,11 @@ export function registerBodycamModule({ scene, register }: BodycamAPI) {
       near.copy(aim).transformDirection(camera.matrixWorld)
       correction.setFromUnitVectors(rest, near)
       direction.subVectors(beam.target.position, beam.position).applyQuaternion(correction)
+      if (reach < 1) beam.position.copy(mount).applyMatrix4(camera.matrixWorld)
       beam.target.position.copy(beam.position).add(direction)
 
       const haze = scene.children.find(child => child.name === 'Flashlight haze')
+      haze?.position.copy(beam.position)
       haze?.quaternion.setFromUnitVectors(forward, direction.normalize())
     },
   })
