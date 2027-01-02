@@ -6,6 +6,7 @@ export const FLASHLIGHT = {
   angle: 0.41,
   range: 19,
   intensity: 148,
+  muzzleOffset: [0.085, -0.24, -0.58],
   muzzleIntensity: 70,
   // Plaster on every side hands the light on down the hall, so it falls off
   // more slowly than in the open. It also spares whoever is beside the muzzle.

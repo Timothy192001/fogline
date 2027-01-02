@@ -218,7 +218,7 @@ function createLighting({ scene, camera, renderer, settings, state, reducedMotio
         // Burnt in where the shot went off, so the shadows stay put on the
         // walls while the recoil throws the camera about.
         fired = false
-        flash.position.set(0.085, -0.24, -0.58).applyMatrix4(camera.matrixWorld)
+        flash.position.set(...FLASHLIGHT.muzzleOffset).applyMatrix4(camera.matrixWorld)
         eye.setFromMatrixPosition(camera.matrixWorld)
         flash.position.lerpVectors(eye, flash.position, muzzleReach(eye, flash.position))
         flash.shadow.needsUpdate = true
