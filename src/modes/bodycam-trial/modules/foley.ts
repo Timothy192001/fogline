@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { makeBootEcho } from '../bootReflections.ts'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
@@ -73,6 +74,7 @@ const vary = (n: number) => 1 - n + 2 * n * Math.random()
 
 export function registerBodycamModule(api: FoleyHost): void {
   const { camera, state, settings } = api
+  const reflectStep = makeBootEcho(api)
   const off = new AbortController()
   const bank = new Map<string, AudioBuffer[]>()
   const mouths = new Map<FoleyState['zombies'][number], Mouth>()
@@ -134,7 +136,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   }
 
   /** `echo` is how much goes down the hall. Sounds on the body have no place. */
-  function play(name: string, o: { volume?: number; rate?: number; echo?: number; delay?: number; out?: Out } = {}): Playing | undefined {
+  function play(name: string, o: { foot?: number; volume?: number; rate?: number; echo?: number; delay?: number; out?: Out } = {}): Playing | undefined {
     const list = bank.get(name)
     if (!ctx || !awake || !list || sounding >= MAX_SOUNDS) return
     const { volume = 1, rate = 1, echo = 0.25, delay = 0, out = mic.effects } = o
@@ -145,6 +147,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     gain.connect(out.dry)
     gain.connect(send).connect(out.wet)
     const start = ctx.currentTime + delay
+    const step = o.foot === undefined ? undefined : reflectStep(gain, mic.effects.dry, o.foot, start)
     let attack: GainNode | undefined
     if (out === mic.pistol) {
       camera.getWorldPosition(v)
@@ -157,6 +160,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       gain.disconnect()
       send.disconnect()
       attack?.disconnect()
+      step?.disconnect()
     }
     source.start(start)
     return {
@@ -346,7 +350,7 @@ export function registerBodycamModule(api: FoleyHost): void {
 
       const pace = Math.min(1, player.speed / 3.6)
       for (const foot of footfalls(stride, player.stride)) {
-        play('boot', { volume: 0.34 + 0.5 * pace, rate: foot ? 1 : 0.94, echo: 0.35 })
+        play('boot', { foot, volume: 0.34 + 0.5 * pace, rate: foot ? 1 : 0.94, echo: 0.35 })
         play('rustle', { volume: 0.12 + 0.3 * pace, echo: 0.03, delay: 0.03 })
       }
       stride = player.stride
