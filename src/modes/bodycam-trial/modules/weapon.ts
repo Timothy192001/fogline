@@ -16,7 +16,7 @@
 // so a sound or haptics module can follow without importing this one.
 import * as THREE from 'three'
 import {
-  WeaponAnimator, gripAxis, magDrop, pressTrigger, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
+  WeaponAnimator, addPose, gripAxis, magDrop, pressTrigger, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
 } from '../weaponAnim.ts'
 import {
   buildCase, buildHand, buildMagazine, buildPistol, buildSleeve, createKit, createLook, flameTexture, flashTextures,
@@ -315,6 +315,8 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       if (options.standalone) tickWeapon(state.weapon, dt)
       if (!lightChecked) checkLight(ctx)
       const f = animator.update(dt, inputFrom(state))
+      // Another module's push on the gun. The gloves and sleeves follow it.
+      if (rig.userData.nudge) addPose(f.gun, rig.userData.nudge)
       for (const beat of f.events) broadcast(beat)
 
       applyPose(gunPivot, f.gun)
