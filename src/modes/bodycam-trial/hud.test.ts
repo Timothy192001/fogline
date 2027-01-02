@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
+import { makeRigLookup, makeTargetPicker, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
 
 function near(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`)
@@ -65,6 +65,43 @@ assert.equal(figure(warped, 6), null)
 assert.ok(priority(3, 0.2, true) < priority(3, 0.1, false), 'hold through small aim changes')
 assert.ok(priority(3, 0.8, true) > priority(3, 0, false), 'turn toward a different threat')
 assert.ok(priority(2, 0, false) < priority(6, 0, true), 'near threat takes precedence')
+
+// A head lined up with the lens can lose the old chest-only ranking.
+// Holding it briefly should switch once, independently of aspect or fps.
+for (const screen of [landscape, portrait, warped]) {
+  const current = { ...figure(screen, 0.45, -4)!, root: {} }
+  const head = { ...recognitionBox(screen, { x: 0, y: 0, z: -4.5 }, { x: 0, y: -0.4, z: -4.5 },
+    { x: 0, y: -1.7, z: -4.5 }, 1)!, root: {} }
+  assert.equal(current.aim, null)
+  assert.equal(head.aim, 'head')
+  assert.equal(figure(screen)!.aim, 'chest')
+  assert.ok(priority(current.depth, current.offset, true) < priority(head.depth, head.offset, false))
+  for (const fps of [15, 30, 60, 144]) {
+    const pick = makeTargetPicker<typeof head>()
+    const ranked = [current, head]
+    const dt = 1 / fps
+    for (let i = 0; i < fps; i++) {
+      const target = pick(ranked, dt, () => true)
+      assert.equal(target, i / fps < 0.12 ? current : head)
+    }
+    assert.equal(pick(ranked, dt, (_, joint) => joint !== 'head'), current, 'head behind cover')
+    assert.equal(pick(ranked, dt, () => true), current, 'fresh hold after cover')
+    assert.equal(pick(ranked, 0.2, () => true), current, 'a stall is not a hold')
+    assert.equal(pick(ranked, dt, t => t === head), head, 'lost targets release immediately')
+    assert.equal(pick([], dt, () => true), undefined)
+  }
+  const inReach = makeTargetPicker<typeof head>()
+  const distant = makeTargetPicker<typeof head>()
+  const crossing = makeTargetPicker<typeof head>()
+  const close = { ...current, depth: 1 }
+  const far = { ...head, depth: 7 }
+  for (let i = 0; i < 10; i++) {
+    assert.equal(inReach([close, { ...head, depth: 1.3 }], 0.05, () => true), close)
+    assert.equal(distant([current, far], 0.05, () => true), current)
+    assert.equal(crossing([current, { ...head, root: {} }], 0.05, () => true), current)
+  }
+}
+
 const box = { left: 60, top: 50, width: 45, height: 100 }
 const moved = { left: 63, top: 47, width: 48, height: 104 }
 assert.deepEqual(trackBox(null, box, 0), box)

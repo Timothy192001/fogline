@@ -1,6 +1,6 @@
 import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { fitFov } from '../../../engine/orient.ts'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
+import { makeRigLookup, makeTargetPicker, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
 
 // Narrow structural subset of the trial registry. The host never constructs
 // Fogline's combat HUD. This module owns just two non-interactive elements.
@@ -43,7 +43,7 @@ function createTracker(host: HudHost) {
   const solids: Mesh[] = []
   let locked: Object3D | null = null
   let box: Box | null = null
-  const visibility = new WeakMap<Object3D, { until: number; clear: boolean }>()
+  const visibility = new WeakMap<Object3D, { until: number; head?: boolean; chest?: boolean }>()
 
   function collect(node: Object3D) {
     if (!node.visible || node === camera || node.userData.bodycamNoCollide ||
@@ -96,11 +96,13 @@ function createTracker(host: HudHost) {
       feet.applyMatrix4(inverse), scale)
     if (!result) return null
     return {
-      root, box: result.box, rank: priority(result.depth, result.offset, locked === root),
+      root, box: result.box, depth: result.depth, aim: result.aim,
+      rank: priority(result.depth, result.offset, locked === root),
       head: result.seeHead ? head.clone() : null, chest: result.seeChest ? chest.clone() : null,
     }
   }
 
+  const pick = makeTargetPicker<NonNullable<ReturnType<typeof measure>>>()
   return (width: number, height: number, dt: number) => {
     // After render, the world matrices include the final camera roll, recoil
     // and this frame's zombie poses. No second scene matrix update needed.
@@ -119,21 +121,26 @@ function createTracker(host: HudHost) {
     eye.setFromMatrixPosition(camera.matrixWorld)
     ray.layers.mask = camera.layers.mask
     let collected = false
-    for (const target of candidates) {
-      // Probe in priority order. Limit raycasts against merged corridor
-      // geometry to 20 Hz, while still projecting the lock every frame.
-      let sight = visibility.get(target.root)
+    const target = pick(candidates, dt, (subject, joint) => {
+      const point = subject[joint]
+      if (!point) return false
+      // Share one 50 ms cache window, testing each joint only on demand.
+      let sight = visibility.get(subject.root)
       if (!sight || sight.until <= state.time) {
-        if (!collected) {
-          solids.length = 0
-          collect(scene)
-          collected = true
-        }
-        const clear = !!((target.chest && clearPath(target.chest)) || (target.head && clearPath(target.head)))
-        sight = { clear, until: state.time + 0.05 }
-        visibility.set(target.root, sight)
+        sight = { until: state.time + 0.05 }
+        visibility.set(subject.root, sight)
       }
-      if (!sight.clear) continue
+      if (sight[joint] !== undefined) return sight[joint]
+      if (!collected) {
+        solids.length = 0
+        collect(scene)
+        collected = true
+      }
+      const clear = clearPath(point)
+      sight[joint] = clear
+      return clear
+    })
+    if (target) {
       box = trackBox(locked === target.root ? box : null, target.box, dt)
       locked = target.root
       return box
@@ -222,7 +229,7 @@ export function registerBodycamModule(host: HudHost): void {
     onAfterRender() {
       const now = state.time
       const box = state.dark ? null : tracker(width, height, now - lastTime)
-      lastTime = now
+      lastTime = state.dark ? -1 : now
       frame.hidden = !box
       if (box) {
         frame.style.transform = `translate(${box.left}px,${box.top}px)`
