@@ -1,4 +1,5 @@
 import { decayNoise, generator } from './asylum.ts'
+import { FLASHLIGHT } from './lighting.ts'
 
 // What a torch does to a cheap, unwiped lens. Metres, radians and seconds.
 // No three import, so node can test it.
@@ -33,6 +34,13 @@ export function dazzle(candela: number, distance: number, off: number, cone: num
 /** Fades a light out as it leaves the frame. NDC, -1 to 1 inside it. */
 export function framing(x: number, y: number): number {
   return 1 - smooth(1, 1 + GLARE.beyond, Math.max(Math.abs(x), Math.abs(y)))
+}
+
+/** Follow the hall's pulse directly. The torch's slow fade would leave
+ * the glass lit after the shot, and a muzzle behind the lens cannot light it. */
+export function muzzleScatter(candela: number, ndc: { x: number; y: number; z: number }, reducedMotion: boolean) {
+  if (reducedMotion || !(candela > 0 && ndc.z >= -1 && ndc.z <= 1)) return 0
+  return Math.min(1, candela / FLASHLIGHT.muzzleIntensity) * framing(ndc.x, ndc.y)
 }
 
 /** Hides the frame or two an occlusion answer takes, and any flicker as an
