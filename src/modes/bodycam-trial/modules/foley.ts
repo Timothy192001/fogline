@@ -12,6 +12,7 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { hingeCreak, type DoorNoise } from '../doorSwing.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -271,6 +272,13 @@ export function registerBodycamModule(api: FoleyHost): void {
     }
   }
 
+  /** An open door turning on its hinges, or reaching the end of its travel. */
+  function door(event: Event) {
+    const { sound, at, force } = (event as CustomEvent<DoorNoise>).detail
+    if (sound === 'hinge') playAt(v.fromArray(at), 'hinge', { volume: 0.5 + 0.9 * force, rate: 0.82 + 0.3 * force, echo: 0.9 })
+    else playAt(v.fromArray(at), 'wood', { volume: 0.6 + 2 * force, rate: 0.7, echo: 0.9 })
+  }
+
   /** Barely there at rest, close and ragged after a run. */
   function pant(event: Event) {
     const { way, effort, seconds } = (event as CustomEvent<Gasp>).detail
@@ -301,6 +309,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
+      define('hinge', 4, hingeCreak)
       for (const way of ['in', 'out'] as const) define(`breath_${way}`, 4, (sr, seed) => gasp(sr, seed, way))
       for (const name of ['mag_out', 'mag_in', 'slide_back', 'slide_fwd']) bank.set(name, SFX[name](ctx))
       for (const [name, count] of Object.entries(RECORDINGS)) {
@@ -315,6 +324,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
       }
       window.addEventListener('bodycam:breath', pant, { signal })
+      window.addEventListener('bodycam:door', door, { signal })
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) return wake()
         awake = false
