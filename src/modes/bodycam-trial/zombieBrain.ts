@@ -4,6 +4,7 @@ export const ZOMBIE = {
   health: 3,
   reach: 0.95, // stops and claws inside this distance
   charge: 4.2, // a shambler this close may break into a run
+  chargeRate: 1.1, // per second spent shambling within range
   walk: 0.72,
   sprint: 3.7,
   walkTurn: 2.1,
@@ -33,6 +34,8 @@ export interface Zombie {
   speed: number
   /** Seconds left in this mode, or since death. */
   timer: number
+  /** Seconds in range before this shamble breaks into a sprint. */
+  chargeIn: number
   health: number
   /** Time the body light has been on a lurker. */
   lit: number
@@ -72,15 +75,22 @@ const ease = (t: number, a: number, b: number) => {
 export function makeZombie(seed: number): Zombie {
   const random = generator(seed)
   return {
-    mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, health: ZOMBIE.health, lit: 0,
-    kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
+    mode: 'waiting', x: 0, z: 0, heading: 0, turnLead: 0, speed: 0, timer: 0, chargeIn: Infinity,
+    health: ZOMBIE.health, lit: 0, kx: 0, kz: 0, pace: 0.85 + 0.35 * random(), limp: 6 * random(), weave: 6 * random(),
     swipe: 0, swipeTime: ZOMBIE.swipe, arm: 1, random,
   }
+}
+
+// Draw once per shamble. This keeps the same probability 1 - exp(-rate * t)
+// over t seconds without tying the next rush to how many frames were drawn.
+function chargeDelay(o: Zombie) {
+  return -Math.log1p(-o.random()) / ZOMBIE.chargeRate
 }
 
 export function place(o: Zombie, x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
   Object.assign(o, { x, z, heading, mode, turnLead: 0, speed: 0, lit: 0, kx: 0, kz: 0, health: ZOMBIE.health })
   o.timer = 1.5 + 3 * o.random()
+  o.chargeIn = mode === 'shamble' ? chargeDelay(o) : Infinity
 }
 
 /** Cosine of the angle off the viewer's centre line, and the distance. */
@@ -120,6 +130,7 @@ function enter(o: Zombie, mode: Mode) {
   const r = o.random()
   o.mode = mode
   if (mode === 'claw') swing(o, 0)
+  if (mode === 'shamble') o.chargeIn = chargeDelay(o)
   o.timer = mode === 'sprint' ? 1.3 + 1.6 * r : mode === 'freeze' ? 0.25 + 0.7 * r : mode === 'claw' ? 0.6 : 1.2 + 2.6 * r
 }
 
@@ -153,6 +164,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     return false
   }
   const { distance, facing } = sighting(o, v)
+  const remaining = o.timer
   o.timer -= dt
   let landed = false
 
@@ -164,11 +176,15 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     case 'freeze':
       if (o.timer <= 0) enter(o, o.random() < (distance < ZOMBIE.charge ? 0.75 : 0.3) ? 'sprint' : 'shamble')
       break
-    case 'shamble':
-      // Close in without warning, or stop dead and twitch.
-      if (distance < ZOMBIE.charge && o.random() < 1 - Math.exp(-1.1 * dt)) enter(o, 'sprint')
+    case 'shamble': {
+      // Stepping out of range pauses the countdown. If both clocks expire
+      // this frame, only time before the scheduled freeze counts.
+      const inRange = distance < ZOMBIE.charge
+      if (inRange) o.chargeIn -= Math.min(dt, remaining)
+      if (inRange && o.chargeIn <= 0) enter(o, 'sprint')
       else if (o.timer <= 0) enter(o, 'freeze')
       break
+    }
     case 'sprint':
       // A run falters unless it is about to arrive.
       if (o.timer <= 0 && distance > 1.8) enter(o, o.random() < 0.5 ? 'shamble' : 'freeze')

@@ -28,6 +28,46 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
 }
 assert.deepEqual([...modes].sort(), ['claw', 'freeze', 'shamble', 'sprint'])
 
+// Give each shambler the same time in range at different frame rates.
+// The neck can take extra random samples without changing the planned rush.
+for (const dt of [1 / 144, 1 / 60, 1 / 30, 0.075]) {
+  const o = makeZombie(138)
+  const delay = 0.843
+  o.random = () => 1 - Math.exp(-1.1 * delay)
+  place(o, 0, -3.5, 0, 'shamble')
+  o.random = makeZombie(71).random
+  let close = 0
+  for (let i = 0; i < 2 / dt && o.mode === 'shamble'; i++) {
+    const far = i * dt >= 0.25 && i * dt < 0.65
+    if (!far) close += dt
+    o.random()
+    advance(o, far ? { ...viewer, z: 3 } : viewer, [], dt)
+  }
+  assert.equal(o.mode, 'sprint')
+  assert.ok(close >= delay && close < delay + dt, 'only time in range counts')
+}
+
+// A freeze and a rush can fall in the same slow frame. The earlier wins.
+// Returning to a shamble or reusing the actor starts a fresh countdown.
+{
+  const o = makeZombie(3)
+  place(o, 0, -3, 0, 'shamble')
+  o.timer = 0.03
+  o.chargeIn = 0.04
+  advance(o, viewer, [], 0.075)
+  assert.equal(o.mode, 'freeze')
+  o.random = () => 0.9
+  o.timer = 0.01
+  advance(o, viewer, [], 0.075)
+  assert.equal(o.mode, 'shamble')
+  assert.ok(o.chargeIn > 2)
+  o.random = () => 0.02
+  place(o, 0, -3, 0, 'shamble')
+  o.timer = 0.03
+  advance(o, viewer, [], 0.075)
+  assert.equal(o.mode, 'sprint')
+}
+
 // A charge from a standstill with the player behind either shoulder.
 // Turn the short way despite the weave, then drive out of the pivot.
 for (const dt of [1 / 144, 1 / 30, 0.075]) {
