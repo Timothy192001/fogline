@@ -72,6 +72,7 @@ export function blockout(scene: THREE.Scene, state: BodycamState) {
   scene.add(hall)
 
   const beam = new THREE.SpotLight(0xe4eeff, 95, 17, 0.42, 0.85, 1.5)
+  beam.name = 'Fallback flashlight'
   scene.add(beam, beam.target)
   state.lights.push(...lamps, beam)
   return {

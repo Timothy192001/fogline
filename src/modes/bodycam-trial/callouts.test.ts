@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { CALLS, PACE, makeSpotter, makeVoice, type Callout, type Contact, type Scene } from './callouts.ts'
+import { CALLS, PACE, inFlashlight, makeSpotter, makeVoice, type Callout, type Contact, type Scene } from './callouts.ts'
 
 const words = (cue: Callout) => CALLS[cue].lines
 function talk(voice: ReturnType<typeof makeVoice>, seconds: number, calm = false, dt = 1 / 60) {
@@ -45,6 +45,42 @@ const base = { time: 20, player: { x: 0, z: 0, fx: 0, fz: -1 }, ammo: 12, reload
 const zombie = (z: number, o: Partial<Contact<string>> = {}): Contact<string> => ({ id: 'a', alive: true, x: 0, z, ...o })
 const scene = (contacts: Contact<string>[], o: Partial<Scene<string>> = {}): Scene<string> => ({ ...base, contacts, ...o })
 const dt = 1 / 60
+{
+  // Aim from an offset mount. The target sets a direction, not the throw.
+  const position = { x: 0.15, y: 1.25, z: -0.25 }
+  const aim = { ...position, z: -2.25 }
+  const lamp = { position, target: { position: aim }, angle: 0.41, distance: 8 }
+  const chest = { ...position, z: -5.25 }
+  assert.ok(inFlashlight(lamp, chest))
+  assert.ok(!inFlashlight(lamp, { ...chest, z: 2 }))
+  assert.ok(!inFlashlight(lamp, { ...chest, z: -9 }))
+  for (const sign of [-1, 1]) {
+    aim.y = position.y + sign * 2 * Math.tan(0.40)
+    assert.ok(inFlashlight(lamp, chest))
+    aim.y = position.y + sign * 2 * Math.tan(0.42)
+    assert.ok(!inFlashlight(lamp, chest))
+  }
+}
+for (const dt of [1 / 120, 1 / 30, 0.075]) {
+  const spot = makeSpotter<string>()
+  let lit = false
+  const frame = (z: number, alive = true) =>
+    spot(scene([zombie(z, { alive })], { inLight: () => lit }), dt).cues
+  assert.deepEqual(frame(-6), [])
+  assert.deepEqual(frame(-6, false), [], 'never saw the kill')
+  assert.deepEqual(frame(-5), [])
+  lit = true
+  assert.deepEqual(frame(-5), ['ahead'], 'looking up did not spend the first sighting')
+  lit = false
+  assert.deepEqual(frame(-5 + 4 * dt), [], 'charge outside the beam')
+  lit = true
+  assert.deepEqual(frame(-5 + 4 * dt), [], 'sweeping back cannot invent a charge or repeat contact')
+  assert.deepEqual(frame(-5 + 8 * dt), ['running'])
+  lit = false
+  assert.deepEqual(frame(-1), ['close'], 'immediate danger still gets through')
+  assert.deepEqual(frame(-1, false), ['down'])
+  assert.deepEqual(spot(scene([zombie(-4)], { inLight: () => false, reloading: true }), dt).cues, ['hurry'])
+}
 {
   const spot = makeSpotter<string>()
   assert.deepEqual(spot(scene([]), dt), { cues: [], calm: true })

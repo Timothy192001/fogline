@@ -60,6 +60,20 @@ export function makeVoice(random: () => number = Math.random) {
 }
 
 export interface Contact<T> { id: T; alive: boolean; x: number; z: number }
+interface Point { x: number; y: number; z: number }
+interface Beam { position: Point; target: { position: Point }; angle: number; distance: number }
+
+/** The mounted lamp sits below and to the right of the lens. Test its
+ * actual cone in world space, including the lag while it swings around. */
+export function inFlashlight(beam: Beam, point: Point) {
+  const { position: from, target: { position: to } } = beam
+  const x = point.x - from.x, y = point.y - from.y, z = point.z - from.z
+  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z
+  const range = Math.hypot(x, y, z)
+  if (beam.distance > 0 && range > beam.distance) return false
+  return x * dx + y * dy + z * dz > range * Math.hypot(dx, dy, dz) * Math.cos(beam.angle)
+}
+
 /** Unit vector (fx, fz) is the way the player faces along the floor. */
 export interface Scene<T> {
   time: number
@@ -67,6 +81,7 @@ export interface Scene<T> {
   ammo: number
   reloading: boolean
   contacts: readonly Contact<T>[]
+  inLight?: (id: T) => boolean
 }
 
 /** Turns what can be seen into calls. Nothing behind the player is ever
@@ -87,7 +102,7 @@ export function makeSpotter<T>() {
       }
       const dx = x - p.x, dz = z - p.z, range = Math.hypot(dx, dz)
       const facing = (dx * p.fx + dz * p.fz) / Math.max(range, 1e-4)
-      const seen = facing > 0.92 && range < 9
+      const seen = facing > 0.92 && range < 9 && (scene.inLight?.(id) ?? true)
       // Project only the zombie's movement toward the player. A change in
       // range alone also counts the player's own sprint or retreat.
       const approach = last && dt > 0 && range > 0
