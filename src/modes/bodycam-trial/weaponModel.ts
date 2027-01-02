@@ -13,7 +13,7 @@ import { layoutSleeve, sleeveGrain, sleeveIndex, SLEEVE_VERTICES, type Vec, type
 import {
   CLOTH, clothColour, clothFragmentHead, clothNormal, clothVertexBody, clothVertexHead, type ClothName,
 } from './viewmodelCloth.ts'
-import { GRIP, WEAPON } from './weaponAnim.ts'
+import { GRIP, TRIGGER_FINGER, WEAPON } from './weaponAnim.ts'
 
 // ---------------------------------------------------------------- shading
 
@@ -270,14 +270,16 @@ export function buildHand(kit: Kit, side: 1 | -1, articulated: boolean, curl = 0
   body.add(mesh(rbox(0.05, 0.006, 0.02, 0.003), kit.armour, -side * 0.006, 0.0245, 0.006, 0, 0, side * 0.08))
 
   const chains: THREE.Group[][] = []
-  FINGERS.forEach(f => {
+  FINGERS.forEach((f, i) => {
+    const trigger = !articulated && side === -1 && i === 0
+    const lengths = trigger ? TRIGGER_FINGER.lengths : f.len
     let parent: THREE.Object3D = body
     const joints: THREE.Group[] = []
-    f.len.forEach((len, j) => {
+    lengths.forEach((len, j) => {
       const joint = new THREE.Group()
       if (j === 0) joint.position.set(side * f.x, -0.001, f.z)
-      else joint.position.z = -f.len[j - 1]
-      const r = f.r * (1 - j * 0.07)
+      else joint.position.z = -lengths[j - 1]
+      const r = (trigger ? TRIGGER_FINGER.radius : f.r) * (1 - j * 0.07)
       joint.add(new THREE.Mesh(bone(r, len, j === 2 ? 0.92 : 0.97), kit.glove))
       // Seam pads on the back of the first two segments.
       if (j < 2) joint.add(mesh(rbox(r * 1.3, r * 0.5, len * 0.55, r * 0.25), kit.armour, 0, r * 0.85, -len * 0.5))
