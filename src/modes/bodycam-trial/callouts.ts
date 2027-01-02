@@ -5,7 +5,7 @@ export type Callout = 'ahead' | 'running' | 'close' | 'down' | 'dry' | 'hurry' |
 interface Call { lines: readonly string[]; /** Higher talks over lower. */ rank: number; /** Seconds before it can be said again. */ rest: number }
 
 export const CALLS: Record<Callout, Call> = {
-  ahead: { lines: ['Contact, front.', 'Another one. Down the hall.', 'There. In your light.'], rank: 2, rest: 8 },
+  ahead: { lines: ['Contact, front.', 'Another one. Down the hall.', 'There. In the light.'], rank: 2, rest: 8 },
   running: { lines: ['It’s running!', 'Here it comes!'], rank: 4, rest: 7 },
   close: { lines: ['Get back!', 'It’s on you. Shoot it!'], rank: 4, rest: 8 },
   down: { lines: ['It’s down.', 'Good hit.', 'That one’s done.'], rank: 2, rest: 3 },

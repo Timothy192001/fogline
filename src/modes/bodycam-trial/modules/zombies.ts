@@ -20,6 +20,7 @@ interface ZombieState {
   player: { position: THREE.Vector3 }
   zombies: { root: THREE.Object3D; alive: boolean }[]
   lights: THREE.Light[]
+  torch?: boolean
 }
 
 interface ZombieHost {
@@ -318,7 +319,7 @@ export function registerBodycamModule(api: ZombieHost): void {
   function viewer(): Viewer {
     camera.getWorldDirection(v)
     const flat = Math.hypot(v.x, v.z) || 1
-    return { x: state.player.position.x, z: state.player.position.z, fx: v.x / flat, fz: v.z / flat }
+    return { x: state.player.position.x, z: state.player.position.z, fx: v.x / flat, fz: v.z / flat, dark: state.torch === false }
   }
 
   function shine(dt: number, from: Viewer) {

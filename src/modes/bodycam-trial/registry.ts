@@ -40,6 +40,8 @@ export interface BodycamState {
   lights: THREE.Light[]
   /** The recording has cut out. Nothing drawn from the picture should show. */
   dark: boolean
+  /** False while the wearer's own flashlight is switched off. */
+  torch?: boolean
 }
 
 export interface BodycamContext extends BodycamCtx {
