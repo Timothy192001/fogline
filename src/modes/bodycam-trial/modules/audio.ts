@@ -20,6 +20,7 @@ import {
   gearJingle, hallImpulse, heavyBoot, mixLevels, occlusion, pistolReport, radioSchedule, reloadSound, roomTone,
   seeded, shellCasing, squelch, synthVoice, voiceParams, zombieFoot, type Levels, type VoiceKind,
 } from '../audioSynth.ts'
+import type { Drip } from '../leaks.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface AudioState {
@@ -556,6 +557,13 @@ export function registerBodycamModule(api: AudioHost): void {
     }
   }
 
+  /** One landing you can see. While they are heard, none are made up. */
+  function leak(event: Event) {
+    const { x, z, rate } = (event as CustomEvent<Drip>).detail
+    drop = 3.5 + 8 * Math.random()
+    playAt(v.set(x, state.player.position.y + 0.02, z), 'drip', { group: 'ambience', volume: 0.36, rate, echo: 0.9 })
+  }
+
   function building(dt: number, alive: number) {
     const { x, y, z } = state.player.position
     distant -= dt
@@ -587,6 +595,7 @@ export function registerBodycamModule(api: AudioHost): void {
       const { signal } = off
       if (full) listenForRise(signal, playAt)
       prepare()
+      if (full) window.addEventListener('bodycam:drip', leak, { signal })
       warm()
       for (const type of ['pointerdown', 'mousedown', 'touchend', 'keydown']) {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
