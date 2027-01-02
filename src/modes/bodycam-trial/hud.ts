@@ -1,3 +1,5 @@
+import { closeness, CLOSE_LOCK } from './closeLock.ts'
+
 // Recognition works in CSS pixels. Keep the camera projection, target choice
 // and radio clock independent of both the renderer and browser frame rate.
 interface Point { x: number; y: number; z: number }
@@ -60,7 +62,24 @@ export function recognitionBox(view: View, head: Point, chest: Point, feet: Poin
   if (!(w >= 10 && h >= 22 && w < width * 2 && h < height * 4)) return null
   const center = project(chest)
   const offset = Math.hypot(2 * center.x / width - 1, 2 * center.y / height - 1)
-  return { box: { left, top, width: w, height: h }, seeHead, seeChest, offset, depth: -chest.z }
+  const box = { left, top, width: w, height: h }
+  const close = closeness(view, -chest.z, scale)
+  if (close > 0) {
+    // A body in the lens leaves two stray lines down the picture. Draw the
+    // sides in to the shoulders and the bottom up to the breastbone, and hold
+    // all four edges, and the label over them, inside the frame.
+    const edge = Math.max(CLOSE_LOCK.least, CLOSE_LOCK.margin * Math.min(width, height))
+    const within = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v))
+    const x0 = within(Math.min(project(chest, -0.24).x, project(head, -0.15).x), edge, width - edge)
+    const x1 = within(Math.max(project(chest, 0.24).x, project(head, 0.15).x), edge, width - edge)
+    const y0 = within(top, edge + CLOSE_LOCK.label, height - edge)
+    const y1 = within(Math.max(project(chest, 0, -0.1).y, project(head, 0, -0.16).y), edge, height - edge)
+    box.left += (x0 - left) * close
+    box.top += (y0 - top) * close
+    box.width += (x1 - x0 - w) * close
+    box.height += (y1 - y0 - h) * close
+  }
+  return { box, seeHead, seeChest, offset, depth: -chest.z }
 }
 
 /** Prefer the near, central threat. A small lead for the current subject
