@@ -13,8 +13,14 @@ export const RECORDING = {
   mean: 0.03,
   // Fraction of a step rounded away on top of the usual half.
   dead: 0.12,
-  // Anything in a block fainter than this is sensor grain. Let it through.
+  // Damage fainter than this is only sensor grain moving. Let the grain through.
   grain: 0.012,
+  // Seconds between whole pictures. In between the encoder only sends what has
+  // changed by most of a step, so dark walls hold still and keep faint remains
+  // of what crossed them, until the next whole picture wipes them clean.
+  whole: 2,
+  // Load from sending one. It arrives a little rough, then sharpens.
+  refresh: 0.35,
   // Turning faster than this (radians a second) starves the encoder of bits.
   calm: 1.2,
   frantic: 5.5,
@@ -59,9 +65,21 @@ export function steps(config = RECORDING): Float32Array {
 }
 
 /** Match `quantise` in modules/recording.ts. */
-export function quantise(value: number, step: number, dead: number, grain: number): number {
-  if (Math.abs(value) < grain) return value
+export function quantise(value: number, step: number, dead: number): number {
   return Math.sign(value) * Math.floor(Math.abs(value) / step + 0.5 - dead) * step
+}
+
+/** What the recording holds of one frequency after another frame. Only a big
+ * enough change from what it already held gets sent. A whole picture forgets
+ * the past. Either way the error stays under (0.5 + dead) of a step. */
+export function hold(held: number, value: number, whole: boolean, step: number, dead: number): number {
+  const from = whole ? 0 : held
+  return from + quantise(value - from, step, dead)
+}
+
+/** True on the frames that send a whole picture, however long a frame takes. */
+export function wholeDue(before: number, now: number, config = RECORDING): boolean {
+  return Math.floor(now / config.whole) > Math.floor(before / config.whole)
 }
 
 /** Bits run short at once and come back slowly. `turned` is in radians. */
