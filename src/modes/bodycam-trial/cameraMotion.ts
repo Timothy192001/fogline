@@ -174,13 +174,24 @@ export function cameraPose(m: CameraMotion, stride: number, reducedMotion: boole
     shakePitch += 0.034 * shock * Math.sin(97 * age)
     shakeRoll += 0.05 * shock * Math.sin(71 * age)
   }
+
+  // The lens sits above and in front of the waist. Rotate that lever
+  // with the delayed torso, leaving quick aim corrections, recoil and
+  // steps out of the arc. Only part of a steep look comes from the waist.
+  const height = 0.30, reach = 0.125
+  const lean = -0.32 * Math.tanh(1.35 * (m.pitch.target + m.pitch.offset))
+  const s = Math.sin(lean), c = Math.cos(lean)
+  const chestForward = amount * (height * s + reach * (c - 1))
+  const chestDrop = amount * (reach * s + height * (1 - c))
+  const heading = m.yaw.target + m.yaw.offset
+
   const side = amount * (bob.side - 0.052 * bank)
   const forward = amount * (bob.forward - 0.027 * kick)
   const cos = Math.cos(yaw), sin = Math.sin(yaw)
   return {
-    x: side * cos - forward * sin + amount * C.shove * shoveX,
-    y: amount * (bob.up + 0.012 * kick - 0.02 * Math.abs(duck)),
-    z: -side * sin - forward * cos + amount * C.shove * shoveZ,
+    x: side * cos - forward * sin - chestForward * Math.sin(heading) + amount * C.shove * shoveX,
+    y: amount * (bob.up + 0.012 * kick - 0.02 * Math.abs(duck)) - chestDrop,
+    z: -side * sin - forward * cos - chestForward * Math.cos(heading) + amount * C.shove * shoveZ,
     yaw: yaw + amount * (bob.yaw + 0.15 * wrench) + shakeYaw,
     pitch: Math.max(-1.54, Math.min(1.54, pitch + amount * (bob.pitch + C.kick * kick + 0.08 * duck) + shakePitch)),
     roll: amount * (bob.roll + C.maxBank * bank + 0.17 * wrench) + shakeRoll,
