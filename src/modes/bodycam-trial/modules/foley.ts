@@ -12,6 +12,8 @@ import {
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
+import { CRIES, prepareCries, loadTakes } from '../voiceBank.ts'
+import VoiceWorker from '../voiceWorker.ts?worker&inline'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
@@ -21,6 +23,7 @@ interface FoleyState {
 }
 
 interface FoleyHost {
+  daybreak?: boolean
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   settings: MixVolumes & { quality: string }
@@ -101,13 +104,13 @@ export function registerBodycamModule(api: FoleyHost): void {
   }
 
   async function load(name: string, count: number) {
-    const got = await Promise.allSettled(Array.from({ length: count }, async (_, i) => {
+    const progressive = !api.daybreak && Object.hasOwn(CRIES, name)
+    const buffers = await loadTakes(count, async i => {
       const reply = await fetch(`${import.meta.env.BASE_URL}audio/${name}_${i + 1}.mp3`, { signal: off.signal })
       if (!reply.ok) throw new Error(`${reply.status} ${name}_${i + 1}`)
       return ctx!.decodeAudioData(await reply.arrayBuffer())
-    }))
+    }, off.signal, progressive ? takes => bank.set(name, takes) : undefined)
     if (off.signal.aborted) return
-    const buffers = got.flatMap(r => r.status === 'fulfilled' ? [r.value] : [])
     if (buffers.length) bank.set(name, buffers)
     if (buffers.length < count) console.warn('Bodycam Trial sound did not load', name, `${buffers.length}/${count}`)
     if (name === 'wind' && buffers.length) draught()
@@ -306,6 +309,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const [name, count] of Object.entries(RECORDINGS)) {
         load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })
       }
+      if (!api.daybreak) prepareCries(ctx, bank, signal, VoiceWorker)
       // A forearm across the vest that the microphone is clipped to.
       window.addEventListener('bodycam:struck', () => {
         play('bodyfall', { volume: 0.75, rate: 1.4, echo: 0.1 })
