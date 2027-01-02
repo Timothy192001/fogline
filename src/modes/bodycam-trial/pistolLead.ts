@@ -1,7 +1,7 @@
 import { cameraPose, type CameraMotion } from './cameraMotion.ts'
 
 // The hands go to the aim first and the chest, with the camera on it, comes
-// round after them. Radians, millimetres and seconds, as in pistolMotion.ts.
+// round after them. Angles in radians, positions in the caller’s units.
 export const LEAD = {
   arms: 0.7, // share of the turn made by the arms, the rest by the wrists
   level: 0.55, // share of the camera's lean that the hands do not follow
@@ -13,9 +13,9 @@ export const LEAD = {
 export interface Lead { yaw: number; pitch: number; roll: number }
 
 /** How far the aim is ahead of the chest. Asks the camera's own pose, with
- * its steps and recoil left out, so the two always meet when a turn ends. */
+ * its steps, recoil and hits left out, so the two always meet when a turn ends. */
 export function aimLead(motion: CameraMotion, reducedMotion: boolean): Lead {
-  const chest = cameraPose({ ...motion, speed: 0, shots: [] }, 0, reducedMotion)
+  const chest = cameraPose({ ...motion, speed: 0, shots: [], blows: [] }, 0, reducedMotion)
   return {
     yaw: motion.yaw.target - chest.yaw,
     pitch: motion.pitch.target - chest.pitch,

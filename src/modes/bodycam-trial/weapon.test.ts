@@ -1,5 +1,7 @@
 // Pure animation curves for the Bodycam Trial pistol (weaponAnim.ts). No three, no page.
 import assert from 'node:assert/strict'
+import { advanceCamera, startCamera, strikeCamera } from './cameraMotion.ts'
+import { aimLead } from './pistolLead.ts'
 import { reloadCues } from './foley.ts'
 import { BEAT } from './reloadBody.ts'
 import {
@@ -118,6 +120,56 @@ const ndcY = (y: number, z: number, fov: number) => y / (-z * Math.tan((fov * Ma
   let maxX = 0
   for (let s = 0; s < 2; s += 0.01) maxX = Math.max(maxX, Math.abs(walkSway(s, 1, out).x))
   assert.ok(maxX > 0.006 && maxX < 0.015, `walk sway ${maxX}`)
+}
+
+// Compare identical visible rigs with and without a turn. Subtracting the
+// stationary rig isolates the hands from breathing, the reload and recoil.
+for (const dt of [1 / 144, 1 / 30, 0.075]) {
+  for (const sign of [-1, 1]) {
+    const player = { yaw: 0, pitch: 0, speed: 0, stride: 0 }
+    const still = startCamera(player)
+    let chest = still
+    const moving = new WeaponAnimator(7), stationary = new WeaponAnimator(7)
+    const w = weapon()
+    function step(turn: boolean, reducedMotion = false) {
+      if (turn) {
+        player.yaw += sign * 3 * dt
+        player.pitch += sign * dt
+      }
+      chest = advanceCamera(chest, player, dt)
+      const lead = aimLead(chest, reducedMotion)
+      const a = moving.update(dt, input(w, { ...player, turnLead: lead, reducedMotion })).gun
+      const b = stationary.update(dt, input(w, { turnLead: aimLead(still, reducedMotion), reducedMotion })).gun
+      return { x: a.x - b.x, y: a.y - b.y, yaw: a.yaw - b.yaw, pitch: a.pitch - b.pitch, roll: a.roll - b.roll, lead }
+    }
+    step(false)
+    for (let elapsed = 0; elapsed < 0.25; elapsed += dt) step(true)
+    const free = step(true)
+    assert.ok(sign * free.x < -0.025 && sign * free.y > 0.005 && sign * free.roll < -0.05)
+    near(free.yaw, free.lead.yaw)
+    near(free.pitch, free.lead.pitch)
+    assert.deepEqual(aimLead(strikeCamera(chest, 0, 1, 1), false), free.lead)
+    const calm = step(true, true)
+    near(calm.yaw, calm.lead.yaw)
+    assert.ok(Math.abs(calm.yaw) < 0.2 * Math.abs(free.yaw))
+
+    assert.equal(pressTrigger(w), 'shot')
+    const fired = step(true)
+    near(fired.yaw, 0)
+    near(fired.pitch, 0)
+    assert.ok(sign * fired.x < -0.025)
+    for (let elapsed = 0; elapsed < 0.45; elapsed += dt) step(true)
+    const resumed = step(true)
+    near(resumed.yaw, resumed.lead.yaw)
+    w.reloadRemaining = 0.5 * w.reloadTime
+    const busy = step(true)
+    near(busy.yaw, 0.5 * busy.lead.yaw)
+    w.reloadRemaining = 0
+    for (let elapsed = 0; elapsed < 0.7; elapsed += dt) step(false)
+    const settled = step(false)
+    near(settled.x, 0, 1e-5)
+    near(settled.yaw, 0, 1e-5)
+  }
 }
 
 // Tracks: hit the keys, clamp at the ends, stop dead on contact keys.
@@ -307,7 +359,7 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
     return hi - lo
   }
   assert.ok(swing(true) < swing(false) * 0.5)
-  // Turning: the gun trails against the turn, then recovers.
+  // Without the chest camera the standalone pistol keeps its inertial sway.
   const c = new WeaponAnimator(1)
   const base = c.update(1 / 60, input(weapon())).gun.x
   let x = 0

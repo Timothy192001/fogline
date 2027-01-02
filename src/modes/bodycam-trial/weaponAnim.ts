@@ -8,6 +8,8 @@
 // its origin at the top of the grip, where the web of the firing hand sits,
 // the bore running along -Z above it.
 
+import { leadPistol, type Lead } from './pistolLead.ts'
+
 export interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number }
 
 export const pose = (x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0): Pose => ({ x, y, z, pitch, yaw, roll })
@@ -537,6 +539,8 @@ export interface WeaponInput {
   /** Ground speed (m/s) and distance walked (m). */
   speed: number
   stride: number
+  /** Chest spring lag, already scaled for reduced motion. */
+  turnLead?: Lead
   /** Look angles, radians. */
   yaw: number
   pitch: number
@@ -664,7 +668,15 @@ export class WeaponAnimator {
     const steadiness = 1 - 0.45 * w.extend + 0.4 * w.lowered
     addPose(gun, breathSway(this.time, b), motion * steadiness)
     addPose(gun, walkSway(input.stride, w.move, b), motion * (1 - 0.35 * w.extend) * (rf ? 0.5 : 1))
-    addPose(gun, this.look.step(dt, input.yaw, input.pitch, c), motion)
+    if (input.turnLead) {
+      // Swing the whole hold before adding recoil. A shot squares the wrists
+      // to the lens while the arms stay ahead of the turning chest.
+      const age = this.sinceShot < 0 ? Infinity : this.sinceShot
+      copyPose(gun, leadPistol(gun, input.turnLead, rf?.stance ?? 0, age))
+    } else {
+      // Standalone or camera skipped: no delayed chest to catch up.
+      addPose(gun, this.look.step(dt, input.yaw, input.pitch, c), motion)
+    }
     const k = this.recoil.step(dt, b)
     addPose(gun, k, 1)
 
