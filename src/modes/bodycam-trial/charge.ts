@@ -62,14 +62,25 @@ function sling(t: number, seed: number, stride: number): Arm {
 }
 
 /** `stride` runs 0 to 1 over a left and a right step, and `lead` is the arm
- * that reaches first: 1 for the right. The bad leg is on the other side. */
-export function chargePose(time: number, stride: number, distance: number, lead: 1 | -1, seed: number): ChargePose {
+ * that reaches first: 1 for the right. The bad leg is on the other side.
+ * `brace` is the 0–1 arm weight from the stumble pose. */
+export function chargePose(time: number, stride: number, distance: number, lead: 1 | -1, seed: number, brace = 0): ChargePose {
   const close = smooth((CHARGE.far - distance) / (CHARGE.far - CHARGE.near))
   const first = grasp(time, seed, -0.2)
   const loose = sling(time, seed + 5, stride + (lead > 0 ? 0.5 : 0))
   const second = grasp(time, seed + 9, -0.5)
   const other = { upper: mix(loose.upper, second.upper, close), fore: mix(loose.fore, second.fore, close) }
-  const arm = ({ upper, fore }: Arm): Arm => ({ upper: unit(upper), fore: unit(fore) })
+  // When a foot catches, throw both hands forward and down. Keep the elbows
+  // wide and bent, with the reaching hand a little farther out in front.
+  const arm = (leading: boolean): Arm => {
+    const { upper, fore } = leading ? first : other
+    if (!brace) return { upper: unit(upper), fore: unit(fore) }
+    const down = leading ? -0.65 : -0.85
+    return {
+      upper: unit(mix(upper, [0.44, down, 0.68], brace)),
+      fore: unit(mix(fore, [-0.06, -0.72, 0.8], brace)),
+    }
+  }
   // Down hard on the bad leg, and slowly back up off it.
   const step = TAU * (stride + (lead > 0 ? 0 : 0.5))
   const drop = Math.sin(step + 0.45 * Math.sin(step))
@@ -78,8 +89,8 @@ export function chargePose(time: number, stride: number, distance: number, lead:
     yaw: -lead * CHARGE.wring * (0.5 + 0.5 * drop) * (1 - 0.6 * close),
     chin: CHARGE.chin + 0.07 * jitter(time, seed + 4),
     loll: lead * 0.16 + 0.2 * jitter(0.7 * time, seed + 6),
-    right: arm(lead > 0 ? first : other),
-    left: arm(lead > 0 ? other : first),
+    right: arm(lead > 0),
+    left: arm(lead < 0),
   }
 }
 

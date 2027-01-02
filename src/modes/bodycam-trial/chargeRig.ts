@@ -20,14 +20,14 @@ export class Charge {
     this.lead = Math.floor(this.seed) % 2 ? 1 : -1
   }
 
-  pose(body: Body, running: boolean, heading: number, distance: number, dt: number) {
+  pose(body: Body, running: boolean, heading: number, distance: number, dt: number, brace: number) {
     this.weight = chargeWeight(this.weight, running, dt)
     this.time += dt
     const k = this.weight
     if (!k) return
     const run = body.action('Sprint_Loop')
     const stride = run ? (run.time / run.getClip().duration) % 1 : 0
-    const pose = chargePose(this.time, stride, distance, this.lead, this.seed)
+    const pose = chargePose(this.time, stride, distance, this.lead, this.seed, brace)
     ahead.set(Math.sin(heading), 0, Math.cos(heading))
     right.crossVectors(ahead, UP)
 

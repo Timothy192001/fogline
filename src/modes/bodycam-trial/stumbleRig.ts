@@ -47,16 +47,16 @@ export class StumbleRig {
   private readonly kept = new THREE.Vector3()
   private readonly left = new THREE.Vector3(Infinity)
 
-  /** Call once the clip has posed the body for this frame. */
+  /** Return the brace weight so the charge can carry it through its own arm aim. */
   update(body: Body, walker: Walker, contacts: readonly Contact[], floor: number, dt: number) {
     const hips = body.bone('pelvis')
-    if (!hips) return
+    if (!hips) return 0
     // The mixer leaves a bone alone while its clip holds still.
     if (hips.position.equals(this.left)) hips.position.copy(this.kept)
     this.left.setX(Infinity)
     stumble(this.mind, walker, lying(contacts, floor), dt)
     const { pitch, lunge, arms } = stumblePose(this.mind), { leg, tread } = this.mind
-    if (pitch + lunge + arms + tread < 0.002) return
+    if (pitch + lunge + arms + tread < 0.002) return 0
 
     const before = this.sole(body)
     side.set(Math.cos(walker.heading), 0, -Math.sin(walker.heading)) // positive turns pitch forward
@@ -80,6 +80,7 @@ export class StumbleRig {
     hips.position.copy(parent.worldToLocal(hips.getWorldPosition(v).setY(v.y + rise)))
     this.left.copy(hips.position)
     hips.updateMatrixWorld(true)
+    return arms
   }
 
   private sole(body: Body) {

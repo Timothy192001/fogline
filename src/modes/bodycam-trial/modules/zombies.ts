@@ -160,7 +160,7 @@ class Actor {
     this.spun = THREE.MathUtils.clamp(((at.x - x) * dz - (at.z - z) * dx) * 9, -1, 1)
   }
 
-  private animate(dt: number) {
+  private animate(dt: number, dist: number) {
     const { body, mind } = this
     if (mind.mode === 'sprint') body.play('Sprint_Loop', 0.16, 0.35 + mind.speed * 0.19)
     // It rears up out of its hunch. Every zombie clip stoops below a chest camera's
@@ -194,7 +194,7 @@ class Actor {
     body.twist('spine_02', axis, this.crook + (mind.mode === 'shamble' ? 0.09 * Math.sin(mind.limp) : 0))
     body.twist('neck_01', axis, this.twitch - this.crook)
     if (mind.mode === 'sprint') body.twist('spine_01', v.set(axis.z, 0, -axis.x), 0.22) // head down, falling forward
-    this.stumble.update(body, mind, this.state.zombies, this.floorY(), dt)
+    const brace = this.stumble.update(body, mind, this.state.zombies, this.floorY(), dt)
 
     // Turn the face first. The neck inherits the shoulders' share of the yaw.
     if (Math.abs(mind.turnLead) > 0.001) {
@@ -213,6 +213,7 @@ class Actor {
       body.twist('neck_01', this.recoil, -0.5 * jolt) // the head is left behind
       this.flinch = Math.max(0, this.flinch - dt * 3.2)
     }
+    this.charge.pose(body, mind.mode === 'sprint', mind.heading, dist, dt, this.field ? 0 : brace)
   }
 
   /** Leans its face into the lens and swipes across it, one arm then the other. */
@@ -267,15 +268,13 @@ class Actor {
         if (this.lodElapsed < 0.028) return
         const step = this.lodElapsed
         this.lodElapsed = 0
-        this.animate(step)
-        this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, dist, step)
+        this.animate(step, dist)
         return
       }
       dt += this.lodElapsed
       this.lodElapsed = 0
     }
-    this.animate(dt)
-    this.charge.pose(this.body, mind.mode === 'sprint', mind.heading, dist, dt)
+    this.animate(dt, dist)
     this.ragdoll.track(dt)
   }
 

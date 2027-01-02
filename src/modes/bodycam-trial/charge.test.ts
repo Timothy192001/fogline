@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { CHARGE, chargePose, chargeWeight, type Arm, type Way } from './charge.ts'
+import { makeStumble, STUMBLE, stumblePose } from './stumble.ts'
 
 const seeds = [84.7, 95, 101.3, 118.2]
 const frames = (each: (time: number, stride: number, lead: 1 | -1, seed: number) => void) => {
@@ -50,6 +51,33 @@ for (const seed of seeds) {
       assert.ok(angle(last[side][part], next[side][part]) < 0.45, `${side} ${part} at ${t}`)
     }
     last = next
+  }
+}
+
+// Catch a foot at different points in the stride, including when the loose
+// hand is swinging backwards. Both hands must come out before the back dips.
+for (const lead of [1, -1] as const) for (const distance of [1.5, 3, 8]) {
+  for (let start = 0; start < 1; start += 1 / 16) {
+    const trip = { ...makeStumble(), force: 1, age: 0 }
+    let last = chargePose(start, start, distance, lead, 101.3)
+    for (let i = 1; i <= 72; i++) {
+      trip.age = i / 60
+      const t = start + trip.age, stride = (start + trip.age * 1.6) % 1
+      const { arms } = stumblePose(trip)
+      const pose = chargePose(t, stride, distance, lead, 101.3, arms)
+      for (const side of ['left', 'right'] as const) {
+        for (const part of ['upper', 'fore'] as const) {
+          assert.ok(angle(last[side][part], pose[side][part]) < 0.45)
+        }
+        if (i === 10) {
+          const [out, up, forward] = hand(pose[side])
+          assert.ok(out > 0 && up < -0.5 && forward > 0.5)
+          assert.ok(angle(pose[side].upper, pose[side].fore) > 0.25)
+        }
+      }
+      if (trip.age >= STUMBLE.recover) assert.deepEqual(pose, chargePose(t, stride, distance, lead, 101.3))
+      last = pose
+    }
   }
 }
 
