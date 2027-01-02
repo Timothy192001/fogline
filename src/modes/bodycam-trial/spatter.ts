@@ -198,80 +198,105 @@ export function mould({ at, normal: n, right: r, width, height }: Landing, soup:
 
 // ---- the stains themselves ----
 
-/** One square per shape, side by side. Red and green are the slope of the
- * surface, blue when that part is reached as a run creeps down (0 at once,
- * 1 last), alpha how thick it lies. */
+/** Rows of the sheet. Each is a different take on every shape, because the
+ * same stain twice in one hall gives it away as a picture. */
+export const TAKES = 3
+
+/** One square per shape, side by side, and one row per take. Red and green are
+ * the slope of the surface, blue when that part is reached as a run creeps down
+ * (0 at once, 1 last), alpha how thick it lies. */
 export function stainSheet(side: number, random: Random) {
-  const width = side * SHAPES.length, pixels = new Uint8Array(width * side * 4)
-  SHAPES.forEach((shape, column) => {
+  const width = side * SHAPES.length, height = side * TAKES, pixels = new Uint8Array(width * height * 4)
+  for (let cell = 0; cell < SHAPES.length * TAKES; cell++) {
+    const column = cell % SHAPES.length, row = Math.floor(cell / SHAPES.length), shape = SHAPES[column]
     const depth = new Float32Array(side * side), late = new Float32Array(side * side)
+    const smallest = 1.6 / side
     /** A bead of liquid with a ragged edge, long in its own x. */
     function bead(cx: number, cy: number, rx: number, ry: number, angle = 0, thick = 1, rough = 0.16, edge = 6) {
-      const c = Math.cos(angle), s = Math.sin(angle), reach = Math.max(rx, ry) * 1.6
+      rx = Math.max(rx, smallest)
+      ry = Math.max(ry, smallest)
+      const c = Math.cos(angle), s = Math.sin(angle)
       const waves = Array.from({ length: edge }, (_, i) => [i + 2, rough * random() / Math.sqrt(i + 1), 6.283 * random()])
+      const swell = 1 + waves.reduce((sum, [, size]) => sum + size, 0), reach = Math.max(rx, ry) * Math.min(1.6, swell)
       const pixel = (v: number) => Math.min(side - 1, Math.max(0, Math.floor((v + 1) * side / 2)))
       for (let j = pixel(cy - reach); j <= pixel(cy + reach); j++) {
         for (let i = pixel(cx - reach); i <= pixel(cx + reach); i++) {
           const dx = (i + 0.5) * 2 / side - 1 - cx, dy = (j + 0.5) * 2 / side - 1 - cy
-          const x = (dx * c + dy * s) / rx, y = (dy * c - dx * s) / ry, a = Math.atan2(y, x)
-          const d = Math.hypot(x, y) / (1 + waves.reduce((sum, [n, size, at]) => sum + size * Math.sin(n * a + at), 0))
+          const x = (dx * c + dy * s) / rx, y = (dy * c - dx * s) / ry, far = Math.sqrt(x * x + y * y)
+          if (far >= swell) continue // most of the square, and well before the slow part
+          const a = Math.atan2(y, x), d = far / (1 + waves.reduce((sum, [n, size, at]) => sum + size * Math.sin(n * a + at), 0))
           // Domed, with the pull of a wet edge.
           if (d < 1) depth[j * side + i] = Math.max(depth[j * side + i], thick * (1 - d * d) ** 0.6)
         }
       }
     }
-    const speck = (x: number, y: number, r: number, thick: number, angle = 0, long = 1) =>
-      bead(x, y, Math.max(r * long, 1.6 / side), Math.max(r, 1.6 / side), angle, thick, 0.08, 3)
+    /** Mostly pinpricks, now and then a fat one. */
+    const drop = (most: number) => 0.005 + most * random() ** 7
 
     if (shape === 'splash') {
-      bead(0, 0, 0.36, 0.34, 6.283 * random(), 1, 0.34, 11)
-      for (let i = 0; i < 20; i++) {
-        const a = 6.283 * (i + random()) / 20, r = 0.3 + 0.2 * random(), long = 0.08 + 0.17 * random()
-        bead(r * Math.cos(a), r * Math.sin(a), long, 0.018 + 0.026 * random(), a, 0.75)
-        speck((r + long + 0.09) * Math.cos(a), (r + long + 0.09) * Math.sin(a), 0.016 + 0.02 * random(), 0.8, a, 1.5)
+      // A burst never opens evenly. It is thrown out along a few sides, dense
+      // where it struck and breaking into separate drops as it spreads.
+      const sides = Array.from({ length: 4 }, () => ({ a: 6.283 * random(), far: 0.45 + 0.45 * random() }))
+      for (let i = 0; i < 9; i++) {
+        const { a, far } = sides[i % 4], r = 0.3 * far * random(), size = 0.08 + 0.13 * random()
+        bead(r * Math.cos(a), r * Math.sin(a), size, size * (0.6 + 0.4 * random()), 6.283 * random(), i < 4 ? 1 : 0.2 + 0.5 * random(), 0.4, 9)
       }
-      for (let i = 0; i < 70; i++) {
-        const a = 6.283 * random(), r = 0.4 + 0.52 * random() ** 1.4
-        speck(r * Math.cos(a), r * Math.sin(a), 0.006 + 0.016 * random() ** 3, 0.65, a, 1.4)
+      for (let i = 0; i < 330; i++) {
+        const { a: way, far } = sides[Math.floor(4 * random())], stray = random() < 0.35
+        const a = stray ? 6.283 * random() : way + 0.9 * (random() + random() - 1)
+        const r = 0.08 + (stray ? 0.75 : far) * random() ** 1.5, size = drop(0.045) * (1.15 - 0.6 * r)
+        bead(r * Math.cos(a), r * Math.sin(a), size * (1 + 0.8 * random()), size, a, 0.35 + 0.6 * random(), 0.2, 4)
       }
     } else if (shape === 'streak') {
       // Thrown from the left. Heavy where it first lands, breaking up as it goes.
-      bead(-0.45, 0, 0.4, 0.3, 0, 1, 0.34, 11)
-      for (let i = 0; i < 64; i++) {
-        const far = random() ** 1.3, a = 0.85 * (random() - 0.5), r = 0.25 + 1.45 * far
-        const x = -0.85 + r * Math.cos(a), y = r * Math.sin(a)
-        if (Math.abs(x) < 0.86 && Math.abs(y) < 0.94) bead(x, y, 0.035 + 0.12 * random() * (1.2 - far), 0.01 + 0.032 * random() * (1.2 - far), a, 0.85 - 0.3 * far)
+      for (let i = 0; i < 7; i++) {
+        const x = -0.62 + 0.5 * random(), size = 0.06 + 0.09 * random()
+        bead(x, 0.26 * (random() - 0.5), size * 1.7, size, 0.3 * (random() - 0.5), i < 3 ? 1 : 0.25 + 0.5 * random(), 0.4, 9)
+      }
+      for (let i = 0; i < 230; i++) {
+        const far = random() ** 1.6, a = 0.8 * (random() + random() - 1), r = 0.15 + 1.5 * far
+        const x = -0.85 + r * Math.cos(a), y = r * Math.sin(a) * 0.8, size = drop(0.042) * (1.2 - 0.6 * far)
+        if (Math.abs(x) < 0.86 && Math.abs(y) < 0.9) bead(x, y, size * (1.5 + 2.5 * random()), size, a, 0.85 - 0.4 * far * random(), 0.12, 4)
       }
     } else if (shape === 'mist') {
-      for (let i = 0; i < 150; i++) {
-        const a = 6.283 * random(), r = 0.93 * random() ** 0.8
-        speck(r * Math.cos(a), r * Math.sin(a), 0.006 + 0.022 * random() ** 4, 0.6)
+      // Drifts, not an even dusting.
+      const drifts = Array.from({ length: 3 }, () => ({ x: 0.7 * (random() - 0.5), y: 0.7 * (random() - 0.5) }))
+      for (let i = 0; i < 210; i++) {
+        const { x, y } = drifts[i % 3], a = 6.283 * random(), r = 0.58 * random(), size = drop(0.026)
+        bead(x + r * Math.cos(a), y + r * Math.sin(a), size, size, a, 0.4 + 0.3 * random(), 0.1, 3)
       }
     } else {
-      for (let i = 0; i < 7; i++) {
-        const x = -0.78 + 1.56 * (i + 0.2 + 0.6 * random()) / 7, long = 0.45 + 1.35 * random() ** 1.3, wide = 0.02 + 0.022 * random()
-        const phase = 6.283 * random(), tip = 0.92 - long, sway = (y: number) => x + 0.012 * Math.sin(4 * y + phase)
+      // Each finds its own way down, from its own height and at its own speed.
+      // They start inside the heavy middle of the stain that feeds them.
+      const paths = Array.from({ length: 6 }, () => ({ x: 0.6 * (random() + random() - 1), top: 0.94 - 0.35 * random() ** 2, slow: 0.6 + 0.4 * random() }))
+      for (const { x, top } of paths) {
+        const long = 0.25 + 1.45 * random() ** 1.7, wide = 0.012 + 0.026 * random() ** 2, tip = Math.max(-0.9, top - long)
+        const phase = 6.283 * random(), sway = (y: number) => x + 0.016 * Math.sin(4 * y + phase) + 0.006 * Math.sin(17 * y + 2 * phase)
         for (let j = 0; j < side; j++) {
           const y = (j + 0.5) * 2 / side - 1
-          if (y < tip || y > 0.94) continue
+          if (y < tip || y > top) continue
+          // It thins behind the bead at its head, and pools where it caught.
+          const trail = 0.55 + 0.45 * (top - y) / (top - tip) + 0.2 * Math.sin(9 * y + phase)
           for (let k = 0; k < side; k++) {
-            const off = Math.abs((k + 0.5) * 2 / side - 1 - sway(y)) / Math.max(wide * (0.65 + 0.35 * (0.94 - y) / long), 1.6 / side)
-            if (off >= 1) continue
-            depth[j * side + k] = Math.max(depth[j * side + k], 0.8 * (1 - off * off) ** 0.6)
+            const off = Math.abs((k + 0.5) * 2 / side - 1 - sway(y)) / Math.max(wide * trail, smallest)
+            if (off < 1) depth[j * side + k] = Math.max(depth[j * side + k], (0.3 + 0.5 * trail) * (1 - off * off) ** 0.6)
           }
         }
-        bead(sway(tip), tip, wide * 1.35, wide * 1.9, 0, 1, 0.05, 2)
-        // Whole columns, so that filtering never mixes in a neighbour's time.
-        const from = Math.floor(i * side / 7), to = Math.floor((i + 1) * side / 7)
+        bead(sway(tip), tip, wide * 1.35, wide * 2, 0, 1, 0.05, 2)
+      }
+      // Whole columns, so that filtering never mixes times within a run.
+      for (let k = 0; k < side; k++) {
+        const x = (k + 0.5) * 2 / side - 1
+        const { slow } = paths.reduce((a, b) => Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a)
         for (let j = 0; j < side; j++) {
-          late.fill(Math.min(1, Math.max(0, (0.92 - ((j + 0.5) * 2 / side - 1)) / 1.85)), j * side + from, j * side + to)
+          late[j * side + k] = Math.min(1, Math.max(0, slow * (0.92 - ((j + 0.5) * 2 / side - 1)) / 1.85))
         }
       }
     }
     const at = (i: number, j: number) => depth[Math.min(side - 1, Math.max(0, j)) * side + Math.min(side - 1, Math.max(0, i))]
     for (let j = 0; j < side; j++) {
       for (let i = 0; i < side; i++) {
-        const k = (j * width + column * side + i) * 4, lean = side / 128 * 0.75
+        const k = ((row * side + j) * width + column * side + i) * 4, lean = side / 128 * 0.75
         const nx = (at(i - 1, j) - at(i + 1, j)) * lean, ny = (at(i, j - 1) - at(i, j + 1)) * lean, size = Math.hypot(nx, ny, 1)
         pixels[k] = Math.round(127.5 + 127.5 * nx / size)
         pixels[k + 1] = Math.round(127.5 + 127.5 * ny / size)
@@ -281,8 +306,8 @@ export function stainSheet(side: number, random: Random) {
         pixels[k + 3] = rim < 2 ? 0 : Math.round(255 * depth[j * side + i])
       }
     }
-  })
-  return { pixels, width, height: side }
+  }
+  return { pixels, width, height }
 }
 
 /** A ring of vertices. New stains push out the oldest, always whole. */
