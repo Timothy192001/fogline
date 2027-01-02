@@ -1,15 +1,15 @@
-// Phone haze budget. Pure numbers and strings, no three, so node can test it.
+// Flashlight haze and phone budget. Pure numbers and strings, no three, so node can test it.
 //
 // The flashlight haze in ../modules/lighting.ts is a stack of additive planes
 // facing the lamp, one per logarithmic depth slab, each scaled to the cone
 // and given the same slice weight. Every plane covers most of the beam disk on
 // screen, so on a phone the stack is the single biggest fill cost of the mode.
-// Here we keep every other plane: the survivors are spread back over the WHOLE
+// On phones we keep every other plane, spread back over the whole
 // logarithmic range (not just the near half), rescaled to the cone at their new
 // depth and given twice the weight, so the open beam keeps its brightness.
 //
-// Halving the planes doubles the step each one adds where the stack is cut
-// off by a floor, wall or body: bands. The shader patch below replaces each
+// Even at full quality, a floor, wall or body cutting across a plane
+// can change the beam by 1/12 in one frame. At both budgets replace each
 // hard step with a ramp across its slab, measured against the lamp's own
 // shadow depth, so the haze in front of any surface rises continuously with
 // the surface's distance, exactly as a continuous medium would.
@@ -133,6 +133,17 @@ export function planHaze(slices: Slices, weight: number, count: number, soft: bo
     span: Math.log(far / near) / count,
     near, far, soft,
   }
+}
+
+/** Keep every slice on desktop and higher presets, but fade each across
+ * its depth interval just as on phones. Without shadow depth or a matching
+ * shader only the phone budget needs to change the original geometry. */
+export function planBeam(slices: Slices, weight: number, policy: HazePolicy, soft: boolean): HazePlan | null {
+  if (policy.why === 'disabled') return null
+  const n = slices.depths.length
+  const count = policy.reduce ? retainedCount(n) : n
+  if (!soft && count === n) return null
+  return planHaze(slices, weight, count, soft)
 }
 
 /** Write the planned planes into the first plan.depths.length matrix slots.
