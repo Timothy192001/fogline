@@ -6,6 +6,7 @@ import { PARTNER_MODEL, dutyTint } from '../partnerUniform.ts'
 import { playStride, standGait, strideFor } from '../../../engine/gait.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
 import { makePartnerSteps, type PartnerStep } from '../partnerSteps.ts'
+import { makePartnerBreath, type PartnerBreath } from '../partnerBreath.ts'
 import { Partner } from '../partner.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
@@ -40,6 +41,7 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
   const body = new Body(c)
   const boots = [c.bones.get('foot_l'), c.bones.get('foot_r')]
   const landed = makePartnerSteps()
+  const exhale = makePartnerBreath(), head = c.bones.get('Head')
   const ankle = new THREE.Vector3()
   const shoulder = c.bones.get('upperarm_r')!, hand = c.bones.get('hand_r')!
   c.root.name = 'Flashlight partner'
@@ -121,6 +123,10 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
       const twist = Math.atan2(Math.sin(mind.aim - heading), Math.cos(mind.aim - heading))
       body.twist('spine_02', up, 0.42 * twist)
       body.twist('neck_01', up, 0.43 * twist)
+      const effort = exhale(dt, stride?.clip === 'Jog_Fwd_Loop', line?.duration)
+      if (head && effort) {
+        window.dispatchEvent(new CustomEvent<PartnerBreath>('bodycam:partner-breath', { detail: { head, effort } }))
+      }
       forward.set(Math.sin(mind.aim), 0, Math.cos(mind.aim))
       right.crossVectors(forward, up)
       shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38).addScaledVector(up, -0.1)

@@ -4,6 +4,7 @@ import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
+import type { PartnerBreath } from '../partnerBreath.ts'
 import {
   BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
@@ -65,7 +66,7 @@ const TWIST = 0.7
 
 type Group = 'effects' | 'ambience'
 interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
-interface Playing { stop(): void }
+interface Playing { source: AudioBufferSourceNode; stop(): void }
 interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
@@ -160,6 +161,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     }
     source.start(start)
     return {
+      source,
       stop() {
         const t = ctx!.currentTime
         gain.gain.setTargetAtTime(0, t, 0.018)
@@ -185,6 +187,26 @@ export function registerBodycamModule(api: FoleyHost): void {
     const { at, speed } = (event as CustomEvent<PartnerStep>).detail
     const pace = Math.min(1, speed / 4.15)
     playAt(at, 'boot', { volume: 0.32 + 0.43 * pace, rate: 1.1, echo: 0.55 })
+  }
+
+  // Unlike the planted heel, an exhale crosses the hall with the partner.
+  // Reuse one panner and only track the animated head while audible.
+  let partnerOut: ReturnType<typeof place> | undefined
+  let exhale: { head: THREE.Object3D; voice: Playing } | undefined
+  function partnerBreath(event: Event) {
+    if (!ctx || !awake) return
+    const { head, effort } = (event as CustomEvent<PartnerBreath>).detail
+    partnerOut ??= place()
+    move(partnerOut.panner, head.getWorldPosition(v))
+    const voice = play('breath_out', {
+      volume: 0.29 * effort, rate: 1.1 + 0.32 * effort, echo: 0.42, out: partnerOut,
+    })
+    if (!voice) return
+    exhale?.voice.stop()
+    exhale = { head, voice }
+    voice.source.addEventListener('ended', () => {
+      if (exhale?.voice === voice) exhale = undefined
+    }, { once: true })
   }
 
   /** Cold air moving through the wing, under everything else. */
@@ -321,6 +343,12 @@ export function registerBodycamModule(api: FoleyHost): void {
         void ctx?.suspend().catch(() => {})
       }, { signal })
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
+      window.addEventListener('bodycam:partner-breath', partnerBreath, { signal })
+      window.addEventListener('bodycam:radio', event => {
+        if (!(event as CustomEvent).detail?.kind) return
+        exhale?.voice.stop()
+        exhale = undefined
+      }, { signal })
       stride = state.player.stride
       yaw = state.player.yaw
     },
@@ -343,6 +371,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     onUpdate(dt, { player, weapon, zombies }) {
       if (!ctx) return
       listen()
+      if (exhale && partnerOut) move(partnerOut.panner, exhale.head.getWorldPosition(v))
 
       const pace = Math.min(1, player.speed / 3.6)
       for (const foot of footfalls(stride, player.stride)) {
@@ -407,6 +436,9 @@ export function registerBodycamModule(api: FoleyHost): void {
     dispose() {
       off.abort()
       awake = false
+      partnerOut?.dry.disconnect()
+      partnerOut?.wet.disconnect()
+      partnerOut = exhale = undefined
       mouths.clear()
       bank.clear()
       void ctx?.close().catch(() => {})
