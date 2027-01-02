@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { advance, makeZombie, place } from './zombieBrain.ts'
 import {
   FOLEY, bodyLanding, bootStep, drip, footfalls, hallEcho, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle, seeded,
 } from './foley.ts'
@@ -44,6 +45,48 @@ assert.equal(count(run, 'screech'), 1)
 assert.ok(count(run, 'run') >= 2)
 assert.ok(count(follow(0, 20, 5).cues, 'idle') >= 2)
 assert.ok(count(follow(0, 6, 1).cues, 'attack') >= 3)
+
+// Run alternating swings through the AI. Each cry should precede the vest
+// hit by 16% of that swing, within one frame of sampling error.
+for (const dt of [1 / 144, 1 / 30, 0.075]) {
+  const actor = makeZombie(41), voice = makeThroat(), random = seeded(7)
+  place(actor, 0, -0.8, 0, 'shamble')
+  let cry = -1, hits = 0
+  for (let time = 0; time < 10; time += dt) {
+    const landed = advance(actor, { x: 0, z: 0, fx: 0, fz: -1 }, [], dt)
+    const swipe = actor.mode === 'claw' ? actor.swipe : null
+    const cues = hearZombie(voice, { x: actor.x, z: actor.z, alive: true, swipe }, 0.8, dt, random)
+    if (cues.includes('attack')) {
+      assert.equal(cry, -1, 'only one cry per swing')
+      cry = time
+    }
+    if (landed) {
+      assert.ok(cry >= 0 && time > cry)
+      assert.ok(Math.abs(time - cry - 0.16 * actor.swipeTime) <= dt)
+      cry = -1
+      hits++
+    }
+  }
+  assert.ok(hits >= 8)
+}
+
+// Stagger before the arm starts forward. Even an expired timer at point
+// blank cannot turn the pain or the following recovery into an attack.
+{
+  const voice = makeThroat(), random = seeded(7)
+  const near = { x: 0, z: -0.8, alive: true }
+  const hear = (swipe: number | null, dt = 0.05) => hearZombie(voice, { ...near, swipe }, 0.8, dt, random)
+  hear(null)
+  voice.wait = 0
+  assert.deepEqual(hear(0.24), [])
+  voice.hit = 'body'
+  assert.deepEqual(hear(null), ['pain'])
+  for (let i = 0; i < 80; i++) assert.ok(!hear(null).includes('attack'))
+  assert.deepEqual(hear(0.29), [])
+  assert.deepEqual(hear(0.31, 0), [])
+  assert.deepEqual(hear(0.31), ['attack'])
+  assert.deepEqual(hear(0.31), [])
+}
 
 // Deaths. A head shot is silent but for the body landing, and the dead say nothing.
 for (const [part, expected] of [['head', ['fall']], ['body', ['die', 'fall']], [null, ['die', 'fall']]] as const) {
