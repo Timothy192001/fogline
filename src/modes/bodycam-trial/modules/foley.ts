@@ -9,6 +9,7 @@ import {
   type ReloadCue, type Throat, type ThroatCue, type Vec,
   bodyLanding,
 } from '../foley.ts'
+import { bodyShade, makeBodyShadow } from '../bodyShadow.ts'
 import type { Gasp } from '../breath.ts'
 import { makeMic } from '../foleyMic.ts'
 import { BRASS } from '../discharge.ts'
@@ -69,11 +70,14 @@ interface Playing { stop(): void }
 interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
+// move() is handed v or w, so it needs its own.
+const chest = new THREE.Vector3(), facing = new THREE.Vector3()
 const vary = (n: number) => 1 - n + 2 * n * Math.random()
 
 export function registerBodycamModule(api: FoleyHost): void {
   const { camera, state, settings } = api
   const off = new AbortController()
+  const shadows = new WeakMap<PannerNode, ReturnType<typeof makeBodyShadow>>()
   const bank = new Map<string, AudioBuffer[]>()
   const mouths = new Map<FoleyState['zombies'][number], Mouth>()
   let ctx: AudioContext | undefined
@@ -121,7 +125,9 @@ export function registerBodycamModule(api: FoleyHost): void {
     })
     // The echo fills the hall, so it falls away far more slowly than the sound itself.
     const wet = new GainNode(ctx!, { gain: 0.3 })
-    panner.connect(mic[group].dry)
+    const shadow = makeBodyShadow(ctx!)
+    shadows.set(panner, shadow)
+    panner.connect(shadow.node).connect(mic[group].dry)
     wet.connect(mic[group].wet)
     if (at) move(panner, at)
     return { dry: panner, wet, panner }
@@ -131,6 +137,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     panner.positionX.value = at.x
     panner.positionY.value = at.y
     panner.positionZ.value = at.z
+    shadows.get(panner)?.set(bodyShade(camera.getWorldPosition(chest), camera.getWorldDirection(facing), at))
   }
 
   /** `echo` is how much goes down the hall. Sounds on the body have no place. */
