@@ -31,12 +31,16 @@ export interface Breath {
 
 export const startBreath = (): Breath => ({ time: 0, phase: 0, effort: 0, ribs: 1, stance: 1, arms: 0 })
 
+/** Only the moving part of the exhale makes sound. */
+function exhale(effort: number) {
+  return (1 - B.inhale) * (0.68 + 0.32 * effort)
+}
+
 /** How full the lungs are, 0 to 1. The air goes out faster than it came in.
  * At rest there is a pause before the next breath, winded there is none. */
 export function lungs({ phase, effort }: Pick<Breath, 'phase' | 'effort'>): number {
   if (phase < B.inhale) return smooth(phase / B.inhale)
-  const length = (1 - B.inhale) * (0.68 + 0.32 * effort)
-  return 1 - smooth(Math.min(1, (phase - B.inhale) / length) ** 0.75)
+  return 1 - smooth(Math.min(1, (phase - B.inhale) / exhale(effort)) ** 0.75)
 }
 
 export function startle(o: Breath) {
@@ -46,7 +50,7 @@ export function startle(o: Breath) {
 export interface Gasp {
   way: 'in' | 'out'
   effort: number
-  /** How long this half of the breath will last. */
+  /** Seconds of airflow left at the current pace, excluding the pause. */
   seconds: number
 }
 
@@ -65,8 +69,11 @@ export function breathe(o: Breath, speed: number, dt: number): Gasp | null {
   const from = o.phase, to = from + rate * dt
   o.phase = to % 1
   o.arms += (lungs(o) - o.arms) * (1 - Math.exp(-7 * dt))
-  if (to >= 1) return { way: 'in', effort: o.effort, seconds: B.inhale / rate }
-  if (from < B.inhale && to >= B.inhale) return { way: 'out', effort: o.effort, seconds: (1 - B.inhale) / rate }
+  // The cue starts on this frame, slightly past the phase boundary.
+  if (to >= 1) return { way: 'in', effort: o.effort, seconds: (B.inhale - o.phase) / rate }
+  if (from < B.inhale && to >= B.inhale) {
+    return { way: 'out', effort: o.effort, seconds: (B.inhale + exhale(o.effort) - o.phase) / rate }
+  }
   return null
 }
 

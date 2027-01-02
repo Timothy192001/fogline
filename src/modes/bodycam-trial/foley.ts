@@ -145,8 +145,8 @@ export function rayNear(from: Vec, way: Vec, a: Vec, b: Vec, radius: number): nu
   return t > 0 && Math.hypot(...w.map((v, i) => v + s * u[i] - t * way[i])) <= radius ? t : null
 }
 
-/** Seconds. Played faster or slower to fit the breath. */
-export const BREATH_LENGTH = 0.9
+// The longest resting exhale lasts 1.78 s. Leave room for 4% pitch variation.
+export const BREATH_LENGTH = 1.9
 
 const seconds = (sr: number, t: number) => new Float32Array(Math.ceil(sr * t))
 
@@ -219,16 +219,23 @@ export function rustle(sr: number, seed: number): Float32Array {
   return level(d, 0.5)
 }
 
-/** Breath close under the wearer's chin. In is thin and hissing and stops
- * short. Out is lower, starts at once and trails away. */
-export function gasp(sr: number, seed: number, way: 'in' | 'out'): Float32Array {
+/** Shape the flow separately so faster breathing doesn't pitch up the voice.
+ * In is thin and stops short. Out starts at once and trails away. */
+function breathCurve(out: boolean) {
+  return Float32Array.from({ length: 129 }, (_, i) => {
+    const t = i / 128
+    return out ? Math.min(1, t / 0.09) * (1 - t) ** 1.7 : Math.min(1, t / 0.5) ** 1.4 * Math.min(1, (1 - t) / 0.16)
+  })
+}
+
+export const breathCurves = { in: breathCurve(false), out: breathCurve(true) }
+
+export function breathAir(sr: number, seed: number, way: 'in' | 'out'): Float32Array {
   const random = seeded(seed), d = seconds(sr, BREATH_LENGTH), out = way === 'out'
   const throat = out ? band(random, sr, 260, 1500) : band(random, sr, 900, 3400)
   const teeth = band(random, sr, 2600, 7000), flutter = 5 + 4 * random(), phase = 6 * random()
   for (let i = 0; i < d.length; i++) {
-    const t = i / d.length
-    const swell = out ? Math.min(1, t / 0.09) * (1 - t) ** 1.7 : Math.min(1, t / 0.5) ** 1.4 * Math.min(1, (1 - t) / 0.16)
-    d[i] = (throat() + (out ? 0.22 : 0.4) * teeth()) * swell * (1 + 0.16 * Math.sin(2 * Math.PI * flutter * t + phase))
+    d[i] = (throat() + (out ? 0.22 : 0.4) * teeth()) * (1 + 0.16 * Math.sin(2 * Math.PI * flutter * i / sr + phase))
   }
   return level(d, 0.5)
 }
