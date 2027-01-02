@@ -21,3 +21,17 @@ export class TorchWrist {
     this.pitch += dy * step
   }
 }
+
+// The partner's right hand in torch space, +Z towards the lens. Metres.
+// Fit to rb_soldier_2. The wrist sits below the tail, the thumb reaches
+// towards the bezel and the four knuckles run along the handle.
+export const TORCH_GRIP = {
+  radius: 0.012,
+  tuck: 0.065,
+  wrist: [-0.0266, -0.0588, -0.055],
+  elbow: [-0.6, -0.8, 0],
+  fingers: [0.724, 0.707, 0.476],
+  palm: [-0.8, 0.6, 0.326],
+  thumbBase: [-0.214, 0.848, 1.22],
+  thumbTip: [-0.28, 0.96, 1.26],
+} as const
