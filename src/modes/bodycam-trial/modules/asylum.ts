@@ -73,6 +73,7 @@ function build(maps: AsylumMaps) {
 
   const root = new THREE.Group()
   root.name = 'Asylum corridor'
+  root.userData.waterMap = noise.image
   const materials = asylumMaterials(maps, noise)
   for (const [surface, sheet] of buildAsylum()) {
     const geometry = new THREE.BufferGeometry()

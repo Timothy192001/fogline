@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { WetStep, zombieSplash } from '../zombieSplash.ts'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
@@ -22,6 +23,7 @@ interface FoleyState {
 
 interface FoleyHost {
   scene: THREE.Scene
+  field?: unknown
   camera: THREE.PerspectiveCamera
   settings: MixVolumes & { quality: string }
   state: FoleyState
@@ -66,7 +68,7 @@ const TWIST = 0.7
 type Group = 'effects' | 'ambience'
 interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
+interface Mouth { water?: WetStep; mind: Throat; out: Out; cry?: Playing; bones: Map<string, THREE.Object3D> }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
 const vary = (n: number) => 1 - n + 2 * n * Math.random()
@@ -216,6 +218,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       const bones = new Map<string, THREE.Object3D>()
       entry.root.traverse(o => { if ((o as THREE.Bone).isBone) bones.set(o.name, o) })
       found = { mind: makeThroat(), out: place(), bones }
+      if (!api.field) found.water = new WetStep(entry.root)
       mouths.set(entry, found)
     }
     return found
@@ -298,6 +301,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       }
       listenForRise(signal, playAt)
       for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, (sr, seed) => riseSound(sr, seed, sound))
+      if (!api.field) define('zombieSplash', 3, zombieSplash)
       define('boot', 8, bootStep)
       define('rustle', 5, rustle)
       define('drip', 4, drip)
@@ -369,6 +373,7 @@ export function registerBodycamModule(api: FoleyHost): void {
         const at = root.position
         const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(player.position), dt, Math.random)
         if (m.out.panner) move(m.out.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+        let step: ThroatCue | undefined
         for (const cue of cues) {
           const [name, volume, rate] = THROAT[cue]
           const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
@@ -377,7 +382,9 @@ export function registerBodycamModule(api: FoleyHost): void {
           if (cue === 'fall') continue // cut the cry now, wait for the body to land
           const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out: m.out })
           if (vocal) m.cry = sound
+          else if (sound) step = cue
         }
+        m.water?.update(dt, step, entry, api.scene, v, playAt)
         if (m.mind.fallAge !== undefined) {
           const hip = m.bones.get('pelvis')?.getWorldPosition(v)
           const chest = m.bones.get('spine_03')?.getWorldPosition(w)

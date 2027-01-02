@@ -8,6 +8,7 @@
 // rolling through the far wings. With foley skipped (&skip=foley) or absent,
 // this module plays the whole soundscape itself from code-made sounds.
 import * as THREE from 'three'
+import { WetStep, zombieSplash } from '../zombieSplash.ts'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
@@ -30,6 +31,8 @@ interface AudioState {
 }
 
 interface AudioHost {
+  scene: THREE.Scene
+  field?: unknown
   camera: THREE.PerspectiveCamera
   settings: MixVolumes & { quality: string }
   ui?: HTMLElement
@@ -89,7 +92,7 @@ const THROAT: Record<ThroatCue, [bank: string, volume: number, rate: number]> = 
 type Group = 'effects' | 'ambience' | 'voice'
 interface Out { dry: AudioNode; wet: AudioNode; far: AudioNode; release?: () => void }
 interface Playing { stop(): void }
-interface Mouth { mind: Throat; out: Out; panner: PannerNode; cry?: Playing }
+interface Mouth { water?: WetStep; mind: Throat; out: Out; panner: PannerNode; cry?: Playing }
 interface Bus { dry: GainNode; wet: GainNode; far: GainNode }
 
 const v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3()
@@ -188,6 +191,7 @@ export function registerBodycamModule(api: AudioHost): void {
       define('gurgle', 3, voice('gurgle'), VOICE_SR)
       define('fall', 3, seed => bodyFall(SR, seed))
       define('zstep', 4, seed => zombieFoot(SR, seed, false))
+      if (!api.field) define('zombieSplash', 3, seed => zombieSplash(SR, seed))
       define('zdrag', 3, seed => zombieFoot(SR, seed, true))
       define('drip', 4, seed => drip(SR, seed))
     } else {
@@ -514,6 +518,7 @@ export function registerBodycamModule(api: AudioHost): void {
     if (!found) {
       const out = place(entry.root.position)
       found = { mind: makeThroat(), out, panner: out.panner }
+      if (!api.field) found.water = new WetStep(entry.root)
       mouths.set(entry, found)
     }
     return found
@@ -524,13 +529,16 @@ export function registerBodycamModule(api: AudioHost): void {
       const m = mouth(entry), at = entry.root.position
       const cues = hearZombie(m.mind, { x: at.x, z: at.z, alive: entry.alive }, at.distanceTo(state.player.position), dt, Math.random)
       move(m.panner, v.set(at.x, at.y + (entry.alive ? 1.45 : 0.3), at.z))
+      let step: ThroatCue | undefined
       for (const cue of cues) {
         const [name, volume, rate] = THROAT[cue]
         const vocal = !['drag', 'step', 'run', 'fall'].includes(cue)
         if (vocal || (cue === 'fall' && !cues.includes('die'))) m.cry?.stop()
         const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, far: vocal ? 0.25 : 0.1, delay: cue === 'fall' ? 0.42 : 0, out: { ...m.out, release: undefined } })
         if (vocal) m.cry = sound
+        else if (sound) step = cue
       }
+      m.water?.update(dt, step, entry, api.scene, v, playAt)
     }
     for (const [entry, m] of mouths) {
       if (list.includes(entry)) continue
