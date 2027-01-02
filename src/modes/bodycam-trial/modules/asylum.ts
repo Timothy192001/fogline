@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { sconceGeometry } from '../sconce.ts'
-import { HALL, LAMPS, buildAsylum, confine, decayNoise, flicker, type Surface } from '../asylum.ts'
+import { HALL, LAMPS, buildAsylum, decayNoise, flicker, type Surface } from '../asylum.ts'
+import { confineStep } from '../hallMotion.ts'
 import { fallbackScans, upgradeScan } from '../asylumFallback.ts'
 import { asylumMaterials, type AsylumMaps } from '../asylumMaterials.ts'
 
@@ -169,10 +170,10 @@ export function registerBodycamModule(api: AsylumHost): void {
     },
     onUpdate(dt, { time, player }) {
       if (!asylum || !hooks.replaces) return
-      if (confine(player.position, player.velocity)) {
-        const speed = Math.hypot(player.velocity.x, player.velocity.z)
-        player.stride += (speed - player.speed) * dt
-        player.speed = speed
+      const walked = confineStep(player.position, player.velocity, dt)
+      if (walked !== undefined) {
+        player.stride += walked - player.speed * dt
+        player.speed = Math.hypot(player.velocity.x, player.velocity.z)
         camera.position.x = player.position.x
         camera.position.z = player.position.z
       }
