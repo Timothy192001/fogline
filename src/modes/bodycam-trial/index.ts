@@ -48,7 +48,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
     },
   }
 
-  let disposed = false, frame = 0, previous = 0
+  let disposed = false, frame = 0, previous = 0, smoothDt = 1 / 60
   const fallback = blockout(scene, state)
   const modules = registry?.registerModules(ctx, location.search) ?? createRegistry(ctx, {}, '')
   const controls = bindControls(ctx, shot, reload)
@@ -81,8 +81,9 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
   }
   function tick(now: number) {
     if (disposed) return
-    const dt = previous ? Math.max(0, Math.min((now - previous) / 1000, 0.075)) : 0
+    const rawDt = previous ? Math.max(0, Math.min((now - previous) / 1000, ctx.field ? 0.05 : 0.075)) : 0
     previous = now
+    const dt = ctx.field && rawDt > 0 ? (smoothDt = smoothDt + (rawDt - smoothDt) * 0.35) : rawDt
     state.time += dt
     weapon.cooldown = Math.max(0, weapon.cooldown - dt)
     if (weapon.reloadRemaining > 0) {
@@ -102,8 +103,11 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
     if (ctx.field) {
       const p = player.position, x = p.x, z = p.z
       ctx.field.constrainPlayer(p, 0.54)
-      if (x !== p.x) player.velocity.x = 0
-      if (z !== p.z) player.velocity.z = 0
+      if (x !== p.x) player.velocity.x *= 0.25
+      if (z !== p.z) player.velocity.z *= 0.25
+      const vaulting = ctx.field.waves.phase === 'vaulting'
+      p.y = ctx.field.actions.step(dt, ctx.field.groundY(p.x, p.z), p.y, vaulting)
+      player.height = ctx.field.actions.eyeHeight()
       ctx.field.update(p)
     }
     player.speed = Math.hypot(player.velocity.x, player.velocity.z)

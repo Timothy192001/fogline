@@ -349,6 +349,135 @@ export function buildHand(kit: Kit, side: 1 | -1, articulated: boolean, curl = 0
   return result
 }
 
+
+const TRENCH_FINGERS = [
+  // Anatomically proportioned gloved fingers (metres): index, middle, ring, pinky.
+  { x: 0.022, z: -0.072, len: [0.034, 0.022, 0.017], r: 0.0074 },
+  { x: 0.0075, z: -0.075, len: [0.037, 0.024, 0.018], r: 0.0077 },
+  { x: -0.0075, z: -0.073, len: [0.034, 0.022, 0.017], r: 0.0074 },
+  { x: -0.021, z: -0.068, len: [0.027, 0.018, 0.014], r: 0.0066 },
+]
+
+/** Sculpted tactical gloved hand for Bodycam Trench Zombies: slender tapered
+ * phalanges, flush knuckle armour, natural wrap curl without self-intersection,
+ * and a forward-resting thumb that stays below the pistol slide. */
+export function buildTrenchHand(kit: Kit, side: 1 | -1, articulated: boolean, curl = 0.8, thumbCurl = 0.35): Hand {
+  const root = new THREE.Group()
+  root.name = side === 1 ? 'Left glove' : 'Right glove'
+  const body = new THREE.Group()
+  root.add(body)
+
+  // Contoured palm: slimmer profile that seats cleanly against the grip panels.
+  const palm = rbox(0.068, 0.024, 0.076, 0.009)
+  {
+    const p = palm.attributes.position
+    for (let i = 0; i < p.count; i++) {
+      const z = p.getZ(i)
+      p.setX(i, p.getX(i) * (1 + z * 0.7))
+      if (p.getY(i) < 0) p.setY(i, p.getY(i) * (1 + 2.2 * Math.max(0, z)))
+      if (p.getX(i) * side > 0.008 && p.getY(i) < 0) p.setY(i, p.getY(i) - 0.003)
+    }
+    palm.computeVertexNormals()
+  }
+  body.add(mesh(palm, kit.glove, 0, 0, -0.039))
+  // Low-profile carbon knuckle ridge and dorsal reinforcement panel.
+  body.add(mesh(rbox(0.062, 0.0075, 0.018, 0.0035), kit.armour, 0, 0.0125, -0.067))
+  body.add(mesh(rbox(0.048, 0.005, 0.03, 0.0025), kit.armour, -side * 0.002, 0.012, -0.034, 0.04, 0, 0))
+  // Wrist cuff tucked neatly into the sleeve hem.
+  const cuff = new THREE.CylinderGeometry(0.0285, 0.0265, 0.03, 20, 1, true).rotateX(Math.PI / 2).scale(1.12, 0.76, 1)
+  body.add(mesh(cuff, kit.glove, 0, -0.001, 0.012))
+  body.add(mesh(new THREE.SphereGeometry(0.0265, 16, 10).scale(1.12, 0.76, 0.55), kit.glove, 0, -0.001, -0.002))
+  body.add(mesh(rbox(0.042, 0.0045, 0.016, 0.002), kit.armour, -side * 0.004, 0.0195, 0.005, 0, 0, side * 0.06))
+
+  const chains: THREE.Group[][] = []
+  TRENCH_FINGERS.forEach(f => {
+    let parent: THREE.Object3D = body
+    const joints: THREE.Group[] = []
+    f.len.forEach((len, j) => {
+      const joint = new THREE.Group()
+      if (j === 0) joint.position.set(side * f.x, -0.001, f.z)
+      else joint.position.z = -f.len[j - 1]
+      const r = f.r * (1 - j * 0.08)
+      joint.add(new THREE.Mesh(bone(r, len, j === 2 ? 0.84 : 0.94), kit.glove))
+      // Flush knuckle strip on the proximal phalanx only, avoiding bulky blobs.
+      if (j === 0) joint.add(mesh(rbox(r * 1.15, r * 0.32, len * 0.44, r * 0.16), kit.armour, 0, r * 0.86, -len * 0.45))
+      parent.add(joint)
+      joints.push(joint)
+      parent = joint
+    })
+    chains.push(joints)
+  })
+
+  // Thumb anchored at the base of the palm, aimed forward along the frame
+  // (never sticking straight up above the pistol slide).
+  const thumbRoot = new THREE.Group()
+  thumbRoot.position.set(side * 0.025, -0.008, -0.024)
+  thumbRoot.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 0, -1),
+    new THREE.Vector3(side * 0.16, -0.22, -0.96).normalize(),
+  )
+  body.add(thumbRoot)
+  const thumb: THREE.Group[] = []
+  {
+    let parent: THREE.Object3D = thumbRoot
+    const lens = [0.027, 0.023, 0.018]
+    lens.forEach((len, j) => {
+      const joint = new THREE.Group()
+      if (j) joint.position.z = -lens[j - 1]
+      joint.add(new THREE.Mesh(bone(0.0092 - j * 0.0009, len, j === 2 ? 0.84 : 0.94), kit.glove))
+      if (j === 1) joint.add(mesh(rbox(0.009, 0.003, 0.011, 0.0014), kit.armour, 0, 0.0076, -len * 0.5))
+      parent.add(joint)
+      thumb.push(joint)
+      parent = joint
+    })
+  }
+
+  function pose(c: number, t: number, idx = c) {
+    chains.forEach((joints, i) => {
+      if (i === 0 && side === -1) {
+        // Right trigger finger: reaches forward along the trigger guard and curves onto the trigger.
+        joints[0].rotation.set(-0.22 - idx * 0.42, -0.08, 0)
+        joints[1].rotation.x = -0.35 - idx * 0.72
+        joints[2].rotation.x = -0.2 - idx * 0.45
+      } else {
+        const f = c * (1 + i * 0.03)
+        joints[0].rotation.x = -f * 1.12
+        joints[1].rotation.x = -f * 1.24
+        joints[2].rotation.x = -f * 0.64
+        joints[0].rotation.y = side * (1.5 - i) * 0.045 * (1 - f * 0.65)
+      }
+    })
+    // Thumb flexes gently palmward/inward, staying neatly below the slide.
+    thumb[0].rotation.set(-0.28 * t, -side * 0.14 * t, 0)
+    thumb[1].rotation.set(-0.24 * t, -side * 0.1 * t, 0)
+    thumb[2].rotation.set(-0.18 * t, 0, 0)
+  }
+  pose(curl, thumbCurl)
+
+  let index: THREE.Group[] = []
+  if (!articulated) {
+    index = chains[0]
+    const baked = bake(body, [index[0]])
+    const indexRoot = index[0]
+    indexRoot.updateMatrix()
+    root.remove(body)
+    root.add(baked, indexRoot)
+    disposeTree(body, indexRoot)
+  }
+  return {
+    root,
+    index,
+    pose(c, t, idx = c) {
+      if (articulated) pose(c, t, idx)
+      else {
+        index[0].rotation.set(-0.22 - idx * 0.42, -0.08, 0)
+        index[1].rotation.x = -0.35 - idx * 0.72
+        index[2].rotation.x = -0.2 - idx * 0.45
+      }
+    },
+  }
+}
+
 /** Dispose geometry of meshes under `root` that weren't moved elsewhere. */
 function disposeTree(root: THREE.Object3D, except: THREE.Object3D) {
   const skip = new Set<THREE.Object3D>()

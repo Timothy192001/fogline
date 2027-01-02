@@ -109,11 +109,11 @@ export function registerBodycamModule(api: BodycamAPI) {
         }
 
         const dist = camPos.distanceTo(c.root.position)
-        const far = dist > (phone ? 10 : 16)
-        setDetail(c, dist < (phone ? 4 : 8) ? 'high' : far ? 'far' : 'low')
+        const far = dist > (phone ? 24 : 36)
+        setDetail(c, dist < (phone ? 6 : 12) ? 'high' : far ? 'far' : 'low')
 
         actor.elapsed += dt
-        if (far && actor.elapsed < 0.06 && !flash.visible && partner.torch.visible) continue
+        if (far && actor.elapsed < 0.028 && !flash.visible && partner.torch.visible) continue
         partner.torch.visible = true
         partner.update(actor.elapsed)
         actor.elapsed = 0

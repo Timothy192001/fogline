@@ -4,6 +4,7 @@ import { fieldPose, mulberry, placeField, type FieldProp } from '../../../engine
 import { createTrenchMaterials } from '../../bodycam-trench-warfare/trenchMaterials.ts'
 import { codeTable, resolveKeys } from '../../../engine/keymap.ts'
 import { GROUND_Y, LIMIT, TRENCH_HALF_LEN, TRENCH_HALF_W, TRENCH_Z, WALLS } from '../daybreak.ts'
+import { GRENADE_FUSE } from '../trenchActions.ts'
 import type { BodycamAPI } from '../registry.ts'
 
 export function registerBodycamModule(api: BodycamAPI) {
@@ -11,7 +12,8 @@ export function registerBodycamModule(api: BodycamAPI) {
   const field = api.field
   const { scene, renderer, state, settings, ui } = api
   const lite = settings.quality === 'low'
-  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+  const forceTouch = typeof location !== 'undefined' && new URLSearchParams(location.search).get('touch') === '1'
+  const touch = forceTouch || (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
   const random = mulberry(1944)
   const world = new THREE.Group()
   world.name = 'Daybreak Trenches'
@@ -187,8 +189,12 @@ export function registerBodycamModule(api: BodycamAPI) {
     const mesh = new THREE.InstancedMesh(material === m.sack ? sack : box, material, matrices.length)
     matrices.forEach((matrix, i) => {
       mesh.setMatrixAt(i, matrix)
-      const shade = material === m.sack ? 1.0 + random() * 0.25 : 0.72 + random() * 0.36
-      mesh.setColorAt(i, new THREE.Color().setScalar(shade))
+      if (material === m.sack) {
+        const s = 1.45 + random() * 0.28
+        mesh.setColorAt(i, new THREE.Color(s * 1.05, s * 0.96, s * 0.78))
+      } else {
+        mesh.setColorAt(i, new THREE.Color().setScalar(0.76 + random() * 0.32))
+      }
     })
     mesh.castShadow = mesh.receiveShadow = true
     batches3D.push(mesh)
@@ -226,18 +232,140 @@ export function registerBodycamModule(api: BodycamAPI) {
   function resetRun() {
     state.player.position.set(0, 0, TRENCH_Z[0])
     state.player.velocity.set(0, 0, 0)
+    field.actions.reset()
+    lastTrenchIndex = 0
     for (const flag of flags) flag.material.color.setHex(0xffbf24)
     window.dispatchEvent(new CustomEvent('bodycam:trench-reset'))
   }
 
+  // E / F climb out when the line is clear; Space is handled by controls.ts (jumps anytime + vaults when clear).
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
-    const actions = keys.get(e.code)
-    if (e.code === 'Space' || e.code === 'KeyE' || e.code === 'KeyF' ||
-      actions?.includes('jump') || actions?.includes('use')) {
+    const acts = keys.get(e.code)
+    if (e.code === 'KeyE' || e.code === 'KeyF' || acts?.includes('use')) {
       triggerVault()
     }
   }
+
+  // Tactical weapon-mounted flashlight (toggled with T or phone Light button).
+  const torch = new THREE.SpotLight(0xfff4de, 0, 34, Math.PI / 5.5, 0.48, 1.35)
+  torch.position.set(0.06, -0.06, -0.1)
+  torch.target.position.set(0, -0.04, -12)
+
+  // Frag grenades & explosion FX pool (low per-frame allocation).
+  interface LiveGrenade {
+    mesh: THREE.Mesh
+    pos: THREE.Vector3
+    vel: THREE.Vector3
+    fuse: number
+    active: boolean
+  }
+  const nadeGeo = new THREE.SphereGeometry(0.052, 10, 8)
+  const nadeMat = new THREE.MeshStandardMaterial({ color: 0x3b4432, roughness: 0.7, metalness: 0.25 })
+  const grenades: LiveGrenade[] = Array.from({ length: 3 }, () => {
+    const mesh = new THREE.Mesh(nadeGeo, nadeMat)
+    mesh.visible = false
+    world.add(mesh)
+    return { mesh, pos: new THREE.Vector3(), vel: new THREE.Vector3(), fuse: 0, active: false }
+  })
+  const blastGeo = new THREE.SphereGeometry(1, 14, 10)
+  const blastMat = new THREE.MeshBasicMaterial({ color: 0xffa83c, transparent: true, opacity: 0, depthWrite: false })
+  const blastMesh = new THREE.Mesh(blastGeo, blastMat)
+  blastMesh.visible = false
+  world.add(blastMesh)
+  const smokeMat = new THREE.MeshBasicMaterial({ color: 0x4b4843, transparent: true, opacity: 0, depthWrite: false })
+  const smokeMesh = new THREE.Mesh(blastGeo, smokeMat)
+  smokeMesh.visible = false
+  world.add(smokeMesh)
+  const blastLight = new THREE.PointLight(0xff9c38, 0, 18, 1.6)
+  world.add(blastLight)
+  let blastAge = 9
+  const throwDir = new THREE.Vector3()
+  const camPos = new THREE.Vector3()
+
+  const onGrenadeThrow = () => {
+    const slot = grenades.find(g => !g.active) ?? grenades[0]
+    api.camera.updateWorldMatrix(true, false)
+    api.camera.getWorldPosition(camPos)
+    api.camera.getWorldDirection(throwDir)
+    slot.pos.copy(camPos).addScaledVector(throwDir, 0.45)
+    slot.pos.y -= 0.08
+    slot.vel.copy(throwDir).multiplyScalar(14.5)
+    slot.vel.y += 4.2
+    slot.fuse = GRENADE_FUSE
+    slot.active = true
+    slot.mesh.position.copy(slot.pos)
+    slot.mesh.visible = true
+  }
+
+  // Desktop controls hint (compact, unobtrusive, bottom-right).
+  const hint = document.createElement('div')
+  hint.hidden = touch
+  hint.style.cssText = `position:absolute;right:12px;bottom:10px;padding:5px 10px;border-radius:6px;
+    background:rgba(10,12,15,.58);border:1px solid rgba(255,255,255,.16);color:rgba(255,255,255,.82);
+    font:500 11.5px/1.35 system-ui,-apple-system,sans-serif;letter-spacing:.01em;pointer-events:none;
+    user-select:none;white-space:nowrap;text-shadow:0 1px 2px #000`
+
+  // Unified thumb-reachable phone tactical buttons (zero overlap with Fire at bottom:74px,right:14px,78x78).
+  const touchEls: HTMLElement[] = []
+  const edge = settings.stickRight ? 'left' : 'right'
+  const opp = settings.stickRight ? 'right' : 'left'
+  const touchBtn = (label: string, css: string, onPress: () => void) => {
+    const b = document.createElement('button')
+    b.textContent = label
+    b.setAttribute('aria-label', label)
+    b.hidden = !touch
+    b.style.cssText = `position:absolute;${css};color:#fffd;font:600 12px/1 system-ui,sans-serif;
+      letter-spacing:.02em;background:rgba(14,17,20,.64);border:1px solid rgba(255,255,255,.26);
+      border-radius:10px;touch-action:none;user-select:none;-webkit-user-select:none;
+      display:flex;align-items:center;justify-content:center;padding:0 6px;box-sizing:border-box`
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault()
+      e.stopPropagation()
+      onPress()
+    })
+    b.addEventListener('contextmenu', e => e.preventDefault())
+    touchEls.push(b)
+    return b
+  }
+
+  const hostWin = () => window as unknown as { bodycamTrial?: { reload?: () => void } }
+  const btnJump = touchBtn('Jump', `bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px);${edge}:calc(max(14px,env(safe-area-inset-${edge})) + 86px);width:68px;height:52px`, () => {
+    if (state.player.down) return
+    const p = state.player.position
+    const res = field.actions.requestJump(p.x, p.z, field.waves)
+    if (res.vault?.caption) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text: res.vault.caption } }))
+    if (res.vault?.restarted) resetRun()
+  })
+  const btnAds = touchBtn('ADS', `bottom:calc(max(12px,env(safe-area-inset-bottom)) + 122px);${edge}:calc(max(14px,env(safe-area-inset-${edge})) + 86px);width:68px;height:44px`, () => {
+    field.actions.toggleAds()
+  })
+  touchBtn('Reload', `bottom:max(12px,env(safe-area-inset-bottom));${edge}:max(14px,env(safe-area-inset-${edge}));width:78px;height:46px`, () => {
+    hostWin().bodycamTrial?.reload?.()
+  })
+  touchBtn('Melee', `bottom:max(12px,env(safe-area-inset-bottom));${edge}:calc(max(14px,env(safe-area-inset-${edge})) + 86px);width:68px;height:46px`, () => {
+    if (!state.player.down && field.actions.triggerMelee()) window.dispatchEvent(new CustomEvent('bodycam:melee'))
+  })
+  const btnFrag = touchBtn('Frag 3', `bottom:calc(max(12px,env(safe-area-inset-bottom)) + 150px);${edge}:max(14px,env(safe-area-inset-${edge}));width:78px;height:44px`, () => {
+    if (!state.player.down && field.actions.triggerGrenade()) window.dispatchEvent(new CustomEvent('bodycam:grenade-throw'))
+  })
+  const btnSprint = touchBtn('Sprint', `top:calc(max(10px,env(safe-area-inset-top)) + 56px);${opp}:max(10px,env(safe-area-inset-${opp}));width:68px;height:38px`, () => {
+    field.actions.toggleSprint()
+  })
+  const btnCrouch = touchBtn('Crouch', `top:calc(max(10px,env(safe-area-inset-top)) + 102px);${opp}:max(10px,env(safe-area-inset-${opp}));width:68px;height:38px`, () => {
+    field.actions.toggleCrouch()
+  })
+  const btnLight = touchBtn('Light', `top:calc(max(10px,env(safe-area-inset-top)) + 148px);${opp}:max(10px,env(safe-area-inset-${opp}));width:68px;height:38px`, () => {
+    field.actions.toggleFlashlight()
+  })
+
+  const setActiveStyle = (b: HTMLButtonElement, active: boolean) => {
+    b.style.background = active ? 'rgba(210,160,52,.78)' : 'rgba(14,17,20,.64)'
+    b.style.borderColor = active ? 'rgba(255,232,160,.85)' : 'rgba(255,255,255,.26)'
+  }
+
+  let lastTrenchIndex = 0
+  let lastHintText = ''
   const onPromptClick = (e: Event) => {
     e.stopPropagation()
     triggerVault()
@@ -253,8 +381,10 @@ export function registerBodycamModule(api: BodycamAPI) {
       scene.background = new THREE.Color(0xc9e0ef)
       renderer.shadowMap.enabled = !lite
       scene.add(world)
-      ui.append(prompt)
+      api.camera.add(torch, torch.target)
+      ui.append(prompt, hint, ...touchEls)
       window.addEventListener('keydown', onKeyDown)
+      window.addEventListener('bodycam:grenade-throw', onGrenadeThrow)
       if (touch) prompt.addEventListener('click', onPromptClick)
       void placeField(scenery, props, {
         tint: 0xaaa49b, alive: () => live,
@@ -267,17 +397,86 @@ export function registerBodycamModule(api: BodycamAPI) {
       if (step.caption) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text: step.caption } }))
       if (step.restarted) resetRun()
 
-      // Smoothly match player elevation to trench floor (0) or open ground (GROUND_Y) when not mid-vault.
-      if (field.waves.phase !== 'vaulting') {
-        const targetY = field.groundY(p.x, p.z)
-        p.y += (targetY - p.y) * (1 - Math.exp(-14 * dt))
-        if (Math.abs(targetY - p.y) < 0.002) p.y = targetY
+      // Refill 2 grenades whenever advancing into a fresh trench.
+      if (field.waves.trenchIndex !== lastTrenchIndex) {
+        if (field.waves.trenchIndex > lastTrenchIndex) field.actions.refillGrenades(2)
+        lastTrenchIndex = field.waves.trenchIndex
+      }
+
+      // Tactical flashlight intensity (smooth transition).
+      const wantTorch = field.actions.flashlightOn ? 24 : 0
+      torch.intensity += (wantTorch - torch.intensity) * (1 - Math.exp(-18 * dt))
+
+      // Step live frag grenades and blast FX.
+      for (const g of grenades) {
+        if (!g.active) continue
+        g.vel.y -= 15.5 * dt
+        g.pos.addScaledVector(g.vel, dt)
+        const gy = field.groundY(g.pos.x, g.pos.z) + 0.055
+        if (g.pos.y <= gy) {
+          g.pos.y = gy
+          g.vel.y = Math.abs(g.vel.y) * 0.28
+          g.vel.x *= 0.55
+          g.vel.z *= 0.55
+        }
+        g.mesh.position.copy(g.pos)
+        g.mesh.rotation.x += dt * 7
+        g.fuse -= dt
+        if (g.fuse <= 0) {
+          g.active = false
+          g.mesh.visible = false
+          blastAge = 0
+          blastMesh.position.copy(g.pos)
+          smokeMesh.position.copy(g.pos)
+          blastLight.position.set(g.pos.x, g.pos.y + 0.9, g.pos.z)
+          const dist = Math.hypot(g.pos.x - p.x, g.pos.z - p.z)
+          if (dist < 18) field.actions.addBlastShake(Math.max(0.15, 1 - dist / 18))
+          window.dispatchEvent(new CustomEvent('bodycam:grenade-blast', { detail: { x: g.pos.x, y: g.pos.y, z: g.pos.z } }))
+        }
+      }
+      if (blastAge < 0.75) {
+        blastAge += dt
+        const flashT = Math.min(1, blastAge / 0.24)
+        blastMesh.visible = flashT < 1
+        blastMesh.scale.setScalar(0.35 + flashT * 3.8)
+        blastMat.opacity = (1 - flashT) * 0.85
+        const smokeT = Math.min(1, blastAge / 0.75)
+        smokeMesh.visible = smokeT < 1
+        smokeMesh.scale.setScalar(0.6 + smokeT * 4.6)
+        smokeMesh.position.y += dt * 1.4
+        smokeMat.opacity = (1 - smokeT) * 0.45
+        blastLight.intensity = flashT < 1 ? (1 - flashT) * 42 : 0
+      } else if (blastMesh.visible || smokeMesh.visible || blastLight.intensity > 0) {
+        blastMesh.visible = false
+        smokeMesh.visible = false
+        blastLight.intensity = 0
+      }
+
+      // Update desktop controls hint & phone toggle states.
+      const a = field.actions
+      if (!touch) {
+        const lightTag = a.flashlightOn ? 'ON' : 'OFF'
+        const txt = `WASD Move · Shift Sprint · Space Jump · C Crouch · RMB/Q ADS · R Reload · V Melee · G Frag (${a.grenades}) · T Light (${lightTag})`
+        if (txt !== lastHintText) {
+          hint.textContent = txt
+          lastHintText = txt
+        }
+      } else {
+        const fragLabel = `Frag ${a.grenades}`
+        if (btnFrag.textContent !== fragLabel) btnFrag.textContent = fragLabel
+        btnFrag.style.opacity = a.grenades > 0 ? '1' : '0.45'
+        setActiveStyle(btnAds, a.aiming)
+        setActiveStyle(btnCrouch, a.crouching)
+        setActiveStyle(btnSprint, a.sprintToggle)
+        setActiveStyle(btnLight, a.flashlightOn)
+        const jumpLabel = field.waves.phase === 'clear' ? 'Climb' : 'Jump'
+        if (btnJump.textContent !== jumpLabel) btnJump.textContent = jumpLabel
       }
 
       // Show temporary climb prompt only when the line is clear (or on victory).
       const { phase } = field.waves
       if (phase === 'clear') {
-        const label = touch ? 'Tap to climb out' : 'Press [Space] or [E] to climb out'
+        const label = touch ? 'Tap to climb out' : 'Press [Space] or [E] to jump over the parapet'
         if (prompt.textContent !== label) prompt.textContent = label
         prompt.hidden = false
       } else if (phase === 'victory') {
@@ -290,7 +489,8 @@ export function registerBodycamModule(api: BodycamAPI) {
 
       sky.position.copy(p)
       if (!api.reducedMotion) sky.material.uniforms.time.value = state.time
-      sun.target.position.set(Math.round(p.x * 20) / 20, 0, Math.round(p.z * 20) / 20)
+      sun.target.position.lerp(p, 1 - Math.exp(-8 * dt))
+      sun.target.position.y = 0
       sun.position.copy(sun.target.position).add(offset)
 
       for (const [i, flag] of flags.entries()) {
@@ -309,8 +509,16 @@ export function registerBodycamModule(api: BodycamAPI) {
     dispose() {
       live = false
       window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('bodycam:grenade-throw', onGrenadeThrow)
       if (touch) prompt.removeEventListener('click', onPromptClick)
       prompt.remove()
+      hint.remove()
+      for (const el of touchEls) el.remove()
+      api.camera.remove(torch, torch.target)
+      torch.dispose()
+      blastLight.dispose()
+      nadeGeo.dispose(); nadeMat.dispose()
+      blastGeo.dispose(); blastMat.dispose(); smokeMat.dispose()
       scene.remove(world)
       scene.background = background
       scene.fog = fog

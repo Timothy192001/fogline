@@ -5,8 +5,8 @@ import { averageTurn, rowSkew } from '../rollingShutter.ts'
 /** Skews the camera's own axes for the draw alone. Whatever hangs from the
  * camera is skewed with it and cancels out, so the hall leans and the pistol,
  * which turns with the lens, does not. */
-export function registerBodycamModule({ camera, reducedMotion, register }: BodycamAPI): void {
-  if (reducedMotion) return
+export function registerBodycamModule({ camera, field, reducedMotion, register }: BodycamAPI): void {
+  if (reducedMotion || field) return
   const last = new THREE.Quaternion(), moved = new THREE.Quaternion()
   const skew = new THREE.Matrix4()
   let turn = { yaw: 0, pitch: 0 }

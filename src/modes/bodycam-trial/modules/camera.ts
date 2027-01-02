@@ -14,6 +14,7 @@ interface CameraState {
 }
 
 interface CameraHost {
+  field?: import('../daybreak.ts').Daybreak
   renderer: THREE.WebGLRenderer
   camera: THREE.PerspectiveCamera
   state: CameraState
@@ -115,8 +116,11 @@ export function registerBodycamModule(api: CameraHost): void {
     motion = strikeCamera(motion, dx / away, dz / away, across)
   }
 
+  let baseFov: number = CHEST_CAMERA.fov
+  let shakeClock = 0
   function setFov() {
-    camera.fov = fitFov(CHEST_CAMERA.fov, camera.aspect)
+    baseFov = fitFov(CHEST_CAMERA.fov, camera.aspect)
+    camera.fov = baseFov
     lens.barrel.value = CHEST_CAMERA.barrel(camera.aspect)
     camera.updateProjectionMatrix()
   }
@@ -136,10 +140,35 @@ export function registerBodycamModule(api: CameraHost): void {
       motion = advanceCamera(motion, player, dt)
       const pose = cameraPose(motion, player.stride, api.reducedMotion)
       const lag = harness(player.velocity, dt, pose.yaw, api.reducedMotion)
-      camera.position.set(player.position.x + pose.x + lag.x, player.position.y + player.height + pose.y,
-        player.position.z + pose.z + lag.z)
-      const pitch = THREE.MathUtils.clamp(pose.pitch + lag.pitch, -1.54, 1.54)
-      camera.rotation.set(pitch, pose.yaw, pose.roll + lag.roll, 'YXZ')
+      const actions = api.field?.actions
+      if (actions) {
+        shakeClock += dt
+        const bobScale = (actions.airborne ? 0.12 : 0.42) * (1 - 0.55 * actions.adsBlend)
+        const lagScale = 0.45 * (1 - 0.45 * actions.adsBlend)
+        const shake = actions.blastShake
+        const shakeX = shake > 0 ? Math.sin(shakeClock * 47) * 0.018 * shake : 0
+        const shakeY = shake > 0 ? Math.cos(shakeClock * 53) * 0.016 * shake : 0
+        const shakePitch = shake > 0 ? Math.sin(shakeClock * 41) * 0.028 * shake : 0
+        const px = pose.x * bobScale + lag.x * lagScale + shakeX
+        const py = pose.y * bobScale + actions.landDip + shakeY
+        const pz = pose.z * bobScale + lag.z * lagScale
+        camera.position.set(player.position.x + px, player.position.y + player.height + py, player.position.z + pz)
+        const landPitch = actions.landDip * 0.35
+        const dyaw = (pose.yaw - player.yaw) * bobScale
+        const dpitch = (pose.pitch - player.pitch) * bobScale
+        const pitch = THREE.MathUtils.clamp(player.pitch + dpitch + lag.pitch * lagScale + landPitch + shakePitch, -1.54, 1.54)
+        camera.rotation.set(pitch, player.yaw + dyaw, pose.roll * bobScale + lag.roll * lagScale, 'YXZ')
+        const targetFov = baseFov - 13 * actions.adsBlend
+        if (Math.abs(camera.fov - targetFov) > 0.01) {
+          camera.fov = targetFov
+          camera.updateProjectionMatrix()
+        }
+      } else {
+        camera.position.set(player.position.x + pose.x + lag.x, player.position.y + player.height + pose.y,
+          player.position.z + pose.z + lag.z)
+        const pitch = THREE.MathUtils.clamp(pose.pitch + lag.pitch, -1.54, 1.54)
+        camera.rotation.set(pitch, pose.yaw, pose.roll + lag.roll, 'YXZ')
+      }
       camera.updateMatrixWorld()
     },
     onAfterRender: () => lens.draw(api.renderer),

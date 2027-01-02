@@ -44,7 +44,8 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   const back = button('Back', 'top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left))', ctx.quit)
   const edge = settings.stickRight ? 'left' : 'right'
   const mag = button('Reload', `bottom:max(12px,env(safe-area-inset-bottom));${edge}:max(12px,env(safe-area-inset-${edge}))`, reload)
-  mag.hidden = !matchMedia('(pointer: coarse)').matches
+  // Trench Zombies mounts a unified thumb-reachable phone cluster (including Reload) in modules/daybreak.ts.
+  mag.hidden = !!ctx.field || !matchMedia('(pointer: coarse)').matches
 
   let stick: { id: number; x: number; y: number } | undefined
   let aim: { id: number; x: number; y: number; travel: number; start: number } | undefined
@@ -56,12 +57,39 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   }
   window.addEventListener('blur', clear, { signal })
   window.addEventListener('keydown', e => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
+    if (e.altKey || e.metaKey || e.repeat) return
+    if (e.code === 'ControlLeft' && ctx.field) {
+      ctx.field.actions.setCrouchHold(true)
+      return
+    }
+    if (e.ctrlKey) return
     if (e.code === 'Escape') return ctx.quit()
     held.add(e.code)
     if (keys.get(e.code)?.includes('reload')) reload()
+    if (ctx.field && !player.down) {
+      const a = ctx.field.actions
+      if (e.code === 'Space') {
+        e.preventDefault()
+        const res = a.requestJump(player.position.x, player.position.z, ctx.field.waves)
+        if (res.vault?.caption) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text: res.vault.caption } }))
+        if (res.vault?.restarted) window.dispatchEvent(new CustomEvent('bodycam:trench-reset'))
+      } else if (e.code === 'KeyC') {
+        a.toggleCrouch()
+      } else if (e.code === 'KeyQ') {
+        a.toggleAds()
+      } else if (e.code === 'KeyV') {
+        if (a.triggerMelee()) window.dispatchEvent(new CustomEvent('bodycam:melee'))
+      } else if (e.code === 'KeyG') {
+        if (a.triggerGrenade()) window.dispatchEvent(new CustomEvent('bodycam:grenade-throw'))
+      } else if (e.code === 'KeyT') {
+        a.toggleFlashlight()
+      }
+    }
   }, { signal })
-  window.addEventListener('keyup', e => held.delete(e.code), { signal })
+  window.addEventListener('keyup', e => {
+    held.delete(e.code)
+    if (e.code === 'ControlLeft' && ctx.field) ctx.field.actions.setCrouchHold(false)
+  }, { signal })
 
   function look(x: number, y: number, touch: boolean) {
     const k = settings.sensitivity * (touch ? settings.touchSensitivity * 2.4 / canvas.clientHeight : 0.0022)
@@ -88,7 +116,7 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
     if (mouse) {
       shot()
       if (document.pointerLockElement === canvas) return
-    } else {
+    } else if (!ctx.field) {
       mag.hidden = false
     }
     // Capture first: Chromium can already reject capture as soon as lock
@@ -136,7 +164,16 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
     move(dt: number) {
       const x = side + down('right') - down('left')
       const z = down('back') - down('forward') - forward
-      const limit = down('sprint') ? sprint : touchSpeedLimit(side, forward)
+      const a = ctx.field?.actions
+      let limit = (down('sprint') || a?.sprintToggle) ? (ctx.field ? 3.85 : sprint) : touchSpeedLimit(side, forward)
+      if (a) {
+        if (down('sprint') && (Math.abs(x) > 0.05 || Math.abs(z) > 0.05)) {
+          a.crouchToggle = false
+          a.adsToggle = false
+        }
+        if (a.crouching) limit = Math.min(limit, 1.15)
+        if (a.aiming) limit = Math.min(limit, 1.25)
+      }
       const speed = limit / Math.max(1, Math.hypot(x, z))
       const c = Math.cos(player.yaw), s = Math.sin(player.yaw)
       const v = player.velocity, k = 1 - Math.exp(-13 * dt)
