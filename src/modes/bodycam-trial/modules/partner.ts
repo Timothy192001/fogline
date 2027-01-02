@@ -10,6 +10,7 @@ import { Partner } from '../partner.ts'
 import { makePartnerHaze } from '../partnerHaze.ts'
 import type { BodycamAPI } from '../registry.ts'
 import { TorchWrist } from '../partnerTorch.ts'
+import { PartnerGaze } from '../partnerGaze.ts'
 
 // The loader shares geometry and texture maps. Only the skeleton and cloned
 // materials belong to this instance, including the lower-detail variants.
@@ -70,6 +71,9 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
   const forward = new THREE.Vector3(), right = new THREE.Vector3()
   const wrist = new THREE.Vector3(), pole = new THREE.Vector3(), aim = new THREE.Vector3()
   const turn = new TorchWrist()
+  const gaze = new PartnerGaze(), head = c.bones.get('Head')
+  const look = new THREE.Vector3(), eyes = new THREE.Vector3()
+  let face: THREE.Object3D | undefined
   let tracked: THREE.Object3D | undefined, chest: THREE.Object3D | undefined
   scene.add(c.root, torch)
   if (!soldier) state.lights.push(beam)
@@ -119,8 +123,8 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
       // The torso leads the reaching arm. The wrist carries the lamp through
       // each stride, even when the target moves across the partner's path.
       const twist = Math.atan2(Math.sin(mind.aim - heading), Math.cos(mind.aim - heading))
-      body.twist('spine_02', up, 0.42 * twist)
-      body.twist('neck_01', up, 0.43 * twist)
+      const spine = 0.42 * twist
+      body.twist('spine_02', up, spine)
       forward.set(Math.sin(mind.aim), 0, Math.cos(mind.aim))
       right.crossVectors(forward, up)
       shoulder.getWorldPosition(wrist).addScaledVector(forward, 0.38).addScaledVector(up, -0.1)
@@ -133,7 +137,20 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
       if (target !== tracked) {
         tracked = target instanceof THREE.Object3D ? target : undefined
         chest = tracked?.getObjectByName('spine_03')
+        face = tracked?.getObjectByName('Head')
       }
+      // Look at the attacker's face while keeping the lamp on its chest.
+      if (target && head) {
+        if (face) face.getWorldPosition(look)
+        else look.copy(target.position).addScaledVector(up, 1.55)
+        look.sub(head.getWorldPosition(eyes))
+      }
+      const shoulders = heading + spine
+      gaze.update(dt, shoulders, 0.43 * twist, target && head ? look : undefined)
+      body.twist('neck_01', up, gaze.yaw)
+      const bearing = shoulders + gaze.yaw
+      body.twist('neck_01', pole.set(-Math.cos(bearing), 0, Math.sin(bearing)), gaze.pitch)
+
       if (target) {
         if (chest) chest.getWorldPosition(aim)
         else aim.copy(target.position).addScaledVector(up, 1.16)
