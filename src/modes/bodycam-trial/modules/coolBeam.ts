@@ -7,6 +7,7 @@ import type { BodycamAPI } from '../registry.ts'
 export function registerBodycamModule({ register }: Pick<BodycamAPI, 'register'>): void {
   let beam: THREE.Light | undefined
   let original: THREE.Color | undefined
+  let originalUp: THREE.Vector3 | undefined
 
   register({
     order: 42, // the lighting module adds the beam at 40
@@ -14,12 +15,20 @@ export function registerBodycamModule({ register }: Pick<BodycamAPI, 'register'>
       beam = state.lights.find(light => light.name === 'Body flashlight')
       if (!beam) return
       original = beam.color.clone()
+      originalUp = beam.shadow?.camera.up.clone()
       const { r, g, b } = original
       beam.color.setRGB(...recolour([r, g, b]))
     },
+    onBeforeRender({ camera }) {
+      // Three projects the reflector and its shadows through the same camera.
+      // World up makes that projection spin when the beam sweeps past vertical.
+      // Use the vest's up axis, leaving the lamp's lag and convergence intact.
+      beam?.shadow?.camera.up.setFromMatrixColumn(camera.matrixWorld, 1).normalize()
+    },
     dispose() {
       if (beam && original) beam.color.copy(original)
-      beam = original = undefined
+      if (originalUp) beam?.shadow?.camera.up.copy(originalUp)
+      beam = original = originalUp = undefined
     },
   })
 }
