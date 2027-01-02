@@ -2,11 +2,18 @@ import { codeTable, resolveKeys, type KeyAction } from '../../engine/keymap.ts'
 import type { BodycamContext } from './registry.ts'
 
 const stickRadius = 56 // CSS pixels to a full walk
+const stickRest = 5 // CSS pixels of thumb drift
 const walk = 1.85, sprint = 3.6
 
 function ease(t: number) {
   const x = Math.max(0, Math.min(1, t))
   return x * x * (3 - 2 * x)
+}
+
+/** Keep a resting thumb from starting a stride. Fade both axes together
+ * so a slow diagonal keeps its heading. Full response by half throw. */
+export function touchStickGain(dx: number, dy: number) {
+  return ease((Math.hypot(dx, dy) - stickRest) / (stickRadius / 2 - stickRest))
 }
 
 /** Drag beyond the walking radius to run. Feather the transition both
@@ -136,8 +143,10 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   }, { signal })
   canvas.addEventListener('pointermove', e => {
     if (stick?.id === e.pointerId) {
-      side = (e.clientX - stick.x) / stickRadius
-      forward = (stick.y - e.clientY) / stickRadius
+      const dx = e.clientX - stick.x, dy = stick.y - e.clientY
+      const gain = touchStickGain(dx, dy)
+      side = dx * gain / stickRadius
+      forward = dy * gain / stickRadius
     } else if (aim?.id === e.pointerId && document.pointerLockElement !== canvas) {
       const x = e.clientX - aim.x, y = e.clientY - aim.y
       aim.travel += Math.hypot(x, y)
