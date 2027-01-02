@@ -11,6 +11,7 @@ import * as THREE from 'three'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
+import { RECORD, recordCue, recordTone, startRecorder } from '../recordTone.ts'
 import {
   drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
@@ -24,6 +25,7 @@ import {
 // Structural subset of the trial registry, so this file builds without it.
 interface AudioState {
   time: number
+  dark?: boolean
   player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
@@ -105,6 +107,7 @@ export function registerBodycamModule(api: AudioHost): void {
   const bank = new Map<string, AudioBuffer[]>()
   const jobs: (() => void)[] = []
   const mouths = new Map<AudioState['zombies'][number], Mouth>()
+  const recorder = startRecorder()
   const heard = new Map<string, number>() // radio lines already keyed up, by text
   let ctx: AudioContext | undefined
   let buses: Record<Group, Bus> | undefined
@@ -164,6 +167,7 @@ export function registerBodycamModule(api: AudioHost): void {
         pcm.set(`${name}R`, [right])
       })
     }
+    define('beep', 1, () => recordTone(SR))
     if (full) {
       for (const sound of ['palmBrace', 'bootPlant'] as const) define(sound, 2, seed => riseSound(SR, seed, sound))
       define('boot', 8, seed => heavyBoot(SR, seed))
@@ -642,11 +646,13 @@ export function registerBodycamModule(api: AudioHost): void {
       dry = weapon.ammo === 0
       reload = 0
     },
-    onUpdate(dt, { player, weapon, zombies: list }) {
+    onUpdate(dt, { player, weapon, zombies: list, dark }) {
       if (!ctx) return
       if (!ambienceStarted) ambience()
       setLevels()
       listen()
+      // The camera is in the same housing as the microphone, so there is hardly any room in it.
+      if (recordCue(recorder, dt, dark ?? false, ctx.state === 'running' && bank.has('beep'))) play('beep', { volume: RECORD.volume, echo: 0.06 })
 
       for (const foot of footfalls(stride, player.stride)) {
         const step = footstepPlayback(player.speed, foot, Math.random)
