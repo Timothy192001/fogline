@@ -1,4 +1,5 @@
 import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
+import { makeOpening } from '../openingRadio.ts'
 import { fitFov } from '../../../engine/orient.ts'
 import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
 
@@ -14,6 +15,7 @@ interface HudHost {
     order: number
     onInit(): void
     onResize(width: number, height: number): void
+    onShot(): void
     onAfterRender(): void
     dispose(): void
   }): void
@@ -175,7 +177,8 @@ export function registerBodycamModule(host: HudHost): void {
 
   let width = 0, height = 0, lastTime = 0
   let lines: RadioLine[] = []
-  let external = false, contact = false
+  let external = false
+  const opening = makeOpening()
 
   // Partner/audio modules can take over the channel at any time:
   // window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: { text, duration, live } }))
@@ -212,12 +215,15 @@ export function registerBodycamModule(host: HudHost): void {
     onInit() {
       ui.append(layer)
       window.addEventListener('bodycam:radio', receive)
-      lines = transmit([], state.time + 0.55, 'Radio check.\nCopy. Keep it quiet.')
+      lines = opening.start(state.time)
     },
     onResize(w, h) {
       width = w
       height = h
       lastTime = -1 // don't interpolate across an orientation change
+    },
+    onShot() {
+      if (!external) lines = opening.shot(lines, state.time, !frame.hidden)
     },
     onAfterRender() {
       const now = state.time
@@ -228,11 +234,8 @@ export function registerBodycamModule(host: HudHost): void {
         frame.style.transform = `translate(${box.left}px,${box.top}px)`
         frame.style.width = box.width + 'px'
         frame.style.height = box.height + 'px'
-        if (!external && !contact) {
-          contact = true
-          lines = transmit(lines, now, 'Movement up ahead.')
-        }
       }
+      if (!external) lines = opening.sight(lines, now, !!box)
       captions(now)
     },
     dispose() {
