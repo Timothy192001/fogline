@@ -17,11 +17,11 @@ assert.deepEqual(talk(voice, 0.1), [words('ahead')[0]])
 // Urgent calls talk over routine ones. Routine ones wait their turn, or go stale.
 voice.say('down')
 voice.say('running')
-voice.say('dry')
+voice.say('hurry')
 assert.deepEqual(talk(voice, 0.1), [words('running')[0]])
-voice.say('dry')
+voice.say('hurry')
 assert.deepEqual(talk(voice, 0.5), [])
-assert.deepEqual(talk(voice, 1), [words('dry')[0]])
+assert.deepEqual(talk(voice, 1), [words('hurry')[0]])
 voice.say('down')
 assert.deepEqual(talk(voice, 0.1), [])
 voice.say('close')
@@ -101,4 +101,32 @@ for (const dt of [1 / 120, 1 / 30, 0.075]) {
   spot(scene([]), dt)
   assert.deepEqual(spot(scene([], { ammo: 0 }), dt).cues, ['dry'])
 }
+// The last shot can coincide with a lunge, or follow a warning by one frame.
+// Run the spotter and voice together, in the same order as modules/callouts.
+for (const threat of ['close', 'running', 'recent charge']) {
+  const spot = makeSpotter<string>(), radio = makeVoice(() => 0.99)
+  function frame(z: number, ammo: number, reloading = false) {
+    const report = spot(scene([zombie(z)], { ammo, reloading }), dt)
+    report.cues.forEach(radio.say)
+    return radio.step(dt, report.calm)
+  }
+  if (threat !== 'close') frame(-3, 1)
+  if (threat === 'recent charge') assert.equal(frame(-2.9, 1), words('running')[1])
+  assert.equal(frame(threat === 'running' ? -2.9 : -1, 0), words('dry')[1], threat)
+
+  // One second empty, a 1.25 s reload and rapid fire all fit inside five seconds.
+  const followUp: string[] = []
+  function hold(seconds: number, ammo: number, reloading = false) {
+    for (let i = 0; i < Math.round(seconds / dt); i++) {
+      const line = frame(-1, ammo, reloading)
+      if (line) followUp.push(line)
+    }
+  }
+  hold(1, 0)
+  hold(1.25, 0, true)
+  assert.deepEqual(followUp, [words('close')[1]], 'one movement warning during the reload')
+  for (let ammo = 12; ammo > 0; ammo--) hold(0.15, ammo)
+  assert.equal(frame(-1, 0), words('dry')[0], 'the next magazine gets its own warning')
+}
+for (const line of words('close')) assert.ok(!/shoot/i.test(line), 'may play during a reload')
 console.log('bodycam trial callouts tests passed')
