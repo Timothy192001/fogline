@@ -1,10 +1,11 @@
 import { Box3, Raycaster, Vector3, type Mesh, type Object3D, type PerspectiveCamera, type Scene } from 'three'
 import { fitFov } from '../../../engine/orient.ts'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
+import { makeRigLookup, priority, radioOpacity, recognitionBox, sightPriority, trackBox, transmit, type Box, type RadioLine, type View } from '../hud.ts'
 
 // Narrow structural subset of the trial registry. The host never constructs
 // Fogline's combat HUD. This module owns just two non-interactive elements.
 interface HudHost {
+  daybreak?: boolean
   ui: HTMLElement
   scene: Scene
   camera: PerspectiveCamera
@@ -36,7 +37,7 @@ function inScene(root: Object3D, scene: Scene) {
 
 function createTracker(host: HudHost) {
   const { camera, scene, state } = host
-  const eye = new Vector3(), direction = new Vector3(), feet = new Vector3()
+  const eye = new Vector3(), forward = new Vector3(), direction = new Vector3(), feet = new Vector3()
   const head = new Vector3(), chest = new Vector3(), size = new Vector3()
   const lookupRig = makeRigLookup<Object3D>()
   const bounds = new Box3(), ray = new Raycaster()
@@ -95,8 +96,11 @@ function createTracker(host: HudHost) {
     const result = recognitionBox(view, head.clone().applyMatrix4(inverse), chest.clone().applyMatrix4(inverse),
       feet.applyMatrix4(inverse), scale)
     if (!result) return null
+    const rank = host.daybreak
+      ? priority(result.depth, result.offset, locked === root)
+      : sightPriority(direction.subVectors(chest, eye), forward, locked === root)
     return {
-      root, box: result.box, rank: priority(result.depth, result.offset, locked === root),
+      root, box: result.box, rank,
       head: result.seeHead ? head.clone() : null, chest: result.seeChest ? chest.clone() : null,
     }
   }
@@ -109,6 +113,9 @@ function createTracker(host: HudHost) {
       width, height, near: camera.near, far: camera.far, focalX: projection[0], focalY: projection[5],
       warp: lens && camera.fov === fitFov(lens.CHEST_CAMERA.fov, camera.aspect) ? lens.barrelNdc : undefined,
     }
+    eye.setFromMatrixPosition(camera.matrixWorld)
+    // The optical axis stays fixed even when rolling shutter skews the other axes.
+    if (!host.daybreak) forward.setFromMatrixColumn(camera.matrixWorld, 2).negate().normalize()
     const candidates = []
     for (const { root, alive } of state.zombies) {
       if (!alive || !inScene(root, scene)) continue
@@ -116,7 +123,6 @@ function createTracker(host: HudHost) {
       if (candidate) candidates.push(candidate)
     }
     candidates.sort((a, b) => a.rank - b.rank)
-    eye.setFromMatrixPosition(camera.matrixWorld)
     ray.layers.mask = camera.layers.mask
     let collected = false
     for (const target of candidates) {

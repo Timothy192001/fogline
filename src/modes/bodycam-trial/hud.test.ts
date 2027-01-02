@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { makeRigLookup, priority, radioOpacity, recognitionBox, trackBox, transmit, type View } from './hud.ts'
+import { makeRigLookup, priority, radioOpacity, recognitionBox, sightPriority, trackBox, transmit, type View } from './hud.ts'
 
 function near(actual: number, expected: number) {
   assert.ok(Math.abs(actual - expected) < 1e-7, `${actual} != ${expected}`)
@@ -65,6 +65,20 @@ assert.equal(figure(warped, 6), null)
 assert.ok(priority(3, 0.2, true) < priority(3, 0.1, false), 'hold through small aim changes')
 assert.ok(priority(3, 0.8, true) > priority(3, 0, false), 'turn toward a different threat')
 assert.ok(priority(2, 0, false) < priority(6, 0, true), 'near threat takes precedence')
+
+// Both contenders fit on either screen. The centered one wins acquisition,
+// but the nearer one is close enough to keep an existing lock.
+const forward = { x: 0, y: 0, z: -1 }
+const flank = { x: 0.88, y: 0, z: -3 }
+const centered = sightPriority({ x: 0, y: 0, z: -6 }, forward, false)
+const score = sightPriority(flank, forward, false)
+assert.ok(score > centered)
+assert.ok(sightPriority(flank, forward, true) < centered)
+near(score, priority(Math.hypot(3, 0.88), Math.atan2(0.88, 3), false))
+near(score, sightPriority({ x: 0, y: -0.88, z: -3 }, forward, false))
+near(score, sightPriority({ x: 3, y: 0, z: 0.88 }, { x: 1, y: 0, z: 0 }, false))
+assert.equal(sightPriority({ x: 0, y: 0, z: 0 }, forward, true), Infinity)
+
 const box = { left: 60, top: 50, width: 45, height: 100 }
 const moved = { left: 63, top: 47, width: 48, height: 104 }
 assert.deepEqual(trackBox(null, box, 0), box)

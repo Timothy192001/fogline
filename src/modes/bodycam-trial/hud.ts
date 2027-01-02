@@ -69,6 +69,15 @@ export function priority(depth: number, offset: number, locked: boolean): number
   return offset + 0.34 * Math.log(depth) - (locked ? 0.22 : 0)
 }
 
+/** Score the chest against the unit camera forward vector before lens distortion.
+ * A radian of aim error costs the same on either axis at any screen aspect. */
+export function sightPriority(delta: Point, forward: Point, locked: boolean): number {
+  const range = Math.hypot(delta.x, delta.y, delta.z)
+  if (!(range > 0)) return Infinity
+  const cosine = (delta.x * forward.x + delta.y * forward.y + delta.z * forward.z) / range
+  return priority(range, Math.acos(Math.max(-1, Math.min(1, cosine))), locked)
+}
+
 /** New subjects acquire in one frame. Damp small pose noise more strongly
  * than camera pans. A hard cut must never sweep a box across empty space. */
 export function trackBox(previous: Box | null, next: Box, dt: number): Box {
