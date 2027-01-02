@@ -117,15 +117,19 @@ interface Point { x: number; y: number; z: number }
 
 /** The root stays where the shot landed. The hips and chest travel with
  * the body. Use their ragdoll radii, allowing 25 mm for the posed spine. */
+export function torsoContact(root: Point, pelvis?: Point, chest?: Point) {
+  const hipGap = pelvis ? pelvis.y - root.y - 0.11 : Infinity
+  const chestGap = chest ? chest.y - root.y - 0.12 : Infinity
+  return { point: hipGap < chestGap ? pelvis : chest, grounded: Math.min(hipGap, chestGap) <= 0.025 }
+}
+
 export function bodyLanding(o: Throat, dt: number, root: Point, pelvis?: Point, chest?: Point) {
   if (o.fallAge === undefined || dt <= 0) return
   o.fallAge += dt
-  const hipGap = pelvis ? pelvis.y - root.y - 0.11 : Infinity
-  const chestGap = chest ? chest.y - root.y - 0.12 : Infinity
-  const contact = hipGap < chestGap ? pelvis : chest
+  const { point: contact, grounded } = torsoContact(root, pelvis, chest)
   // Keep the old timing for rigs without bones. Bound the wait if the
   // ragdoll cannot start or gets caught before reaching the floor.
-  if (Math.min(hipGap, chestGap) > 0.025 && o.fallAge < (contact ? 1.6 : 0.42)) return
+  if (!grounded && o.fallAge < (contact ? 1.6 : 0.42)) return
   o.fallAge = undefined
   const { x, z } = contact ?? root
   return { x, y: root.y + 0.02, z }
@@ -231,6 +235,28 @@ export function gasp(sr: number, seed: number, way: 'in' | 'out'): Float32Array 
     d[i] = (throat() + (out ? 0.22 : 0.4) * teeth()) * swell * (1 + 0.16 * Math.sin(2 * Math.PI * flutter * t + phase))
   }
   return level(d, 0.5)
+}
+
+/** A broad sheet pushed out by the torso, then scattered drops falling
+ * back onto the tiles. The recorded bodyfall supplies the low impact. */
+export function bodySplash(sr: number, seed: number) {
+  const random = seeded(seed), d = seconds(sr, 0.42)
+  const wash = band(random, sr, 260, 2100), spray = band(random, sr, 2100, 8400)
+  for (let i = 0; i < d.length; i++) {
+    const t = i / sr
+    d[i] = Math.min(1, t / 0.008) * (wash() * Math.exp(-t / 0.066) + 0.55 * spray() * Math.exp(-t / 0.039))
+  }
+  for (let n = 0; n < 64; n++) {
+    const delay = 0.035 + 0.32 * random() ** 1.8
+    const at = Math.floor(sr * delay), hz = 650 + 2600 * random()
+    const size = (0.06 + 0.14 * random()) * (1 - 2 * delay)
+    for (let i = 0; i < 0.05 * sr; i++) {
+      const t = i / sr
+      const bubble = Math.sin(2 * Math.PI * hz * t * (1 + 4 * t))
+      d[at + i] += size * (bubble + spray()) * Math.min(1, t / 0.0007) * Math.exp(-t / 0.007)
+    }
+  }
+  return level(d, 0.85)
 }
 
 /** A drop into standing water: the note climbs as the bubble closes. */
