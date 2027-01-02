@@ -4,6 +4,13 @@ import type { BodycamContext } from './registry.ts'
 const stickRadius = 56 // CSS pixels to a full walk
 const walk = 1.85, sprint = 3.6
 
+/** Radians per CSS pixel. Keep landscape thumb travel when the phone
+ * turns upright. The daylight modes retain their height-based controls. */
+export function touchLookScale(width: number, height: number, sensitivity: number, daybreak = false) {
+  const span = daybreak ? height : Math.min(width, height)
+  return span > 0 ? sensitivity * 2.4 / span : 0
+}
+
 function ease(t: number) {
   const x = Math.max(0, Math.min(1, t))
   return x * x * (3 - 2 * x)
@@ -64,7 +71,9 @@ export function bindControls(ctx: BodycamContext, shot: () => void, reload: () =
   window.addEventListener('keyup', e => held.delete(e.code), { signal })
 
   function look(x: number, y: number, touch: boolean) {
-    const k = settings.sensitivity * (touch ? settings.touchSensitivity * 2.4 / canvas.clientHeight : 0.0022)
+    const k = settings.sensitivity * (touch
+      ? touchLookScale(canvas.clientWidth, canvas.clientHeight, settings.touchSensitivity, ctx.daybreak)
+      : 0.0022)
     player.yaw -= x * k
     player.pitch = Math.max(-1.48, Math.min(1.48, player.pitch + y * k * (settings.invertY ? 1 : -1)))
   }
