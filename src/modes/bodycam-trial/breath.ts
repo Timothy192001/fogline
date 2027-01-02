@@ -7,6 +7,9 @@ export const BREATH = {
   tire: 5, // time constants for getting winded and getting over it
   recover: 11,
   shot: 0.07, // each shot fired tightens the chest a little
+  expel: 0.28, // a blow forces out the air left in the chest
+  catch: 0.48, // seconds from impact to the next intake
+  reset: 1.4, // let that intake finish even under repeated blows
   nerves: 0.6, // as far as shooting alone can take it
 } as const
 
@@ -27,13 +30,15 @@ export interface Breath {
   stance: number
   /** Lungs as the arms feel them, a moment behind the chest. */
   arms: number
+  hit?: { age: number; air: number }
 }
 
 export const startBreath = (): Breath => ({ time: 0, phase: 0, effort: 0, ribs: 1, stance: 1, arms: 0 })
 
 /** How full the lungs are, 0 to 1. The air goes out faster than it came in.
  * At rest there is a pause before the next breath, winded there is none. */
-export function lungs({ phase, effort }: Pick<Breath, 'phase' | 'effort'>): number {
+export function lungs({ phase, effort, hit }: Pick<Breath, 'phase' | 'effort' | 'hit'>): number {
+  if (hit && hit.age < B.catch) return hit.air * (1 - smooth(hit.age / B.expel))
   if (phase < B.inhale) return smooth(phase / B.inhale)
   const length = (1 - B.inhale) * (0.68 + 0.32 * effort)
   return 1 - smooth(Math.min(1, (phase - B.inhale) / length) ** 0.75)
@@ -48,6 +53,15 @@ export interface Gasp {
   effort: number
   /** How long this half of the breath will last. */
   seconds: number
+  forced?: boolean
+}
+
+/** Start at the current rib height, even halfway through breathing in. */
+export function knockWindOut(o: Breath): Gasp | null {
+  if (o.hit) return null
+  const air = lungs(o)
+  o.hit = { age: 0, air }
+  return { way: 'out', effort: 0.45 + 0.55 * air, seconds: B.expel, forced: true }
 }
 
 /** Returns the half-breath that begins in this step, if one does. */
@@ -61,8 +75,22 @@ export function breathe(o: Breath, speed: number, dt: number): Gasp | null {
   o.ribs += (1 - 0.5 * smooth(speed / 3) - o.ribs) * settle
   o.stance += (1 - smooth(speed) - o.stance) * settle
 
+  let elapsed = dt
+  if (o.hit) {
+    const before = o.hit.age
+    o.hit.age += dt
+    if (o.hit.age < B.catch) elapsed = 0
+    else if (before < B.catch) {
+      // Resume at empty lungs. Carry the remainder of a slow frame into
+      // the new inhale without cutting a runner's effort.
+      o.phase = 1
+      elapsed = o.hit.age - B.catch
+      o.effort = Math.max(o.effort, B.nerves)
+    }
+    if (o.hit.age >= B.reset) o.hit = undefined
+  }
   const rate = B.restRate + (B.windedRate - B.restRate) * o.effort
-  const from = o.phase, to = from + rate * dt
+  const from = o.phase, to = from + rate * elapsed
   o.phase = to % 1
   o.arms += (lungs(o) - o.arms) * (1 - Math.exp(-7 * dt))
   if (to >= 1) return { way: 'in', effort: o.effort, seconds: B.inhale / rate }
