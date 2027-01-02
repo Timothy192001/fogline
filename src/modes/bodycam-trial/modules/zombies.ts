@@ -72,6 +72,7 @@ class Actor {
   private spun = 0
   /** How far it is into a grab, 0 to 1. */
   private grab = 0
+  private swipeDelay = 0
   private twitch = 0
   private readonly stumble = new StumbleRig()
   private twitchTo = 0
@@ -112,7 +113,7 @@ class Actor {
   appear(x: number, z: number, heading: number, mode: 'lurk' | 'shamble') {
     place(this.mind, x, z, heading, mode)
     this.ragdoll.reset()
-    this.flinch = this.grab = 0
+    this.flinch = this.grab = this.swipeDelay = 0
     this.countedDead = false
     this.stand()
     this.entry.alive = this.character.root.visible = true
@@ -223,7 +224,7 @@ class Actor {
     const near = lens.distanceTo(this.character.root.position)
     poseHands(body, dt, near, on ? 'grab' : 'relaxed')
     if (this.grab < 0.02) return
-    const { out, up: height, weight } = swipeArc(mind.swipe)
+    const { out, up: height, weight } = swipeArc(mind.swipe, this.swipeDelay)
     side.set(-axis.z, 0, axis.x) // its right
     body.twist('spine_01', side, -this.grab * (0.15 + 0.1 * Math.max(0, weight)))
     body.twist('spine_02', up, this.grab * 0.3 * weight * mind.arm)
@@ -248,7 +249,14 @@ class Actor {
   update(dt: number, viewer: Viewer, others: Zombie[]) {
     const { mind } = this
     if (mind.mode === 'waiting') return
-    if (advance(mind, viewer, others, dt, this.field)) {
+    const landed = advance(mind, viewer, others, dt, this.field)
+    // Keep the simulation clock intact. Only a connected swipe needs the
+    // contact pose, and the next arm starts its windup on the original beat.
+    if (!this.field) {
+      if (landed) this.swipeDelay = mind.swipe - ZOMBIE.lands
+      else if (mind.swipe < ZOMBIE.lands) this.swipeDelay = 0
+    }
+    if (landed) {
       window.dispatchEvent(new CustomEvent('bodycam:struck', { detail: { x: mind.x, z: mind.z, across: mind.arm } }))
     }
     if (mind.mode === 'dead') {
