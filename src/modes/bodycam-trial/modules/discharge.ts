@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import { decayNoise } from '../asylum.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
-  BRASS, SMOKE, advanceCase, advancePuff, blast, chance, eject, puffLook, wisp,
-  type Aim, type Case, type Puff, type Vec,
+  BRASS, SMOKE, advanceCase, advancePuff, blast, chance, eject, puffLook, receiveDischarge, wisp,
+  type Aim, type Case, type Puff, type ShotSource, type Vec,
 } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
@@ -163,6 +163,8 @@ function createDischarge({ scene, camera, settings, state }: DischargeHost) {
   scene.add(brass, smoke.mesh)
 
   let next = 0, fired = false, heat = 0, wait = 0
+  let source: ShotSource | undefined
+  const release = receiveDischarge(camera, gun => { source = gun; fired = true })
   const v = new THREE.Vector3()
   const right = new THREE.Vector3(), up = new THREE.Vector3(), back = new THREE.Vector3()
   const lampTint = new THREE.Color(0.8, 0.9, 1)
@@ -181,22 +183,25 @@ function createDischarge({ scene, camera, settings, state }: DischargeHost) {
   }
 
   function emit(dt: number) {
-    // Ask the pistol after it has taken up this frame's pose.
-    camera.updateMatrixWorld()
-    const slide = camera.getObjectByName('Pistol slide')
-    const muzzle = onPistol(slide, MUZZLE, HELD.muzzle)
+    if (!fired && heat <= 0) return
+    // The viewmodel already uses metres. Only the smaller fallback pistol
+    // needs the lens-distance correction in onPistol.
+    const slide = source ? undefined : camera.getObjectByName('Pistol slide')
+    const muzzle = source ? source.root.localToWorld(v.copy(source.muzzle)).toArray() : onPistol(slide, MUZZLE, HELD.muzzle)
     if (fired) {
       fired = false
       heat = SMOKE.wisp
       wait = 0.12
-      camera.matrixWorld.extractBasis(right, up, back)
+      const basis = source?.root ?? camera
+      basis.matrixWorld.extractBasis(right, up, back)
       const aim: Aim = { right: right.toArray(), up: up.toArray(), forward: back.negate().toArray() }
-      const port = onPistol(slide, PORT, HELD.port)
+      const port = source ? source.root.localToWorld(v.copy(source.port)).toArray() : onPistol(slide, PORT, HELD.port)
       blast(muzzle, port, aim, random).forEach(add)
       cases[next] = eject(port, aim, state.player.velocity, random)
       next = (next + 1) % brass.count
     }
     heat = Math.max(0, heat - dt)
+    if (!heat) source = undefined
     for (wait -= dt; wait <= 0; wait += SMOKE.wispEvery) if (heat > 0) add(wisp(muzzle, heat / SMOKE.wisp, random))
   }
 
@@ -254,13 +259,14 @@ function createDischarge({ scene, camera, settings, state }: DischargeHost) {
   }
 
   return {
-    fire() { fired = true },
+    fire() { fired = true; source = undefined },
     update(dt: number) {
       emit(dt)
       drawBrass(dt)
       drawSmoke(dt)
     },
     dispose() {
+      release()
       scene.remove(brass, smoke.mesh)
       brass.dispose()
       brass.geometry.dispose()
@@ -275,10 +281,9 @@ function createDischarge({ scene, camera, settings, state }: DischargeHost) {
 export function registerBodycamModule(api: DischargeHost): void {
   let rig: ReturnType<typeof createDischarge> | undefined
   api.register({
-    order: 25, // after the pistol has moved
+    order: 31, // both pistols have posed, and the viewmodel has offered its ports
     onInit() { rig = createDischarge(api) },
-    // The point-shooting viewmodel (#13) brings its own smoke and brass.
-    onShot() { if (!api.camera.getObjectByName('Bodycam viewmodel')?.visible) rig?.fire() },
+    onShot() { rig?.fire() },
     onUpdate(dt) { rig?.update(dt) },
     dispose() {
       rig?.dispose()

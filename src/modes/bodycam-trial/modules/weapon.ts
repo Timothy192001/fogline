@@ -15,6 +15,7 @@
 // Beats are broadcast as `bodycam-weapon` window events ({ detail: { beat } })
 // so a sound or haptics module can follow without importing this one.
 import * as THREE from 'three'
+import { handOffDischarge } from '../discharge.ts'
 import {
   WeaponAnimator, gripAxis, magDrop, mixPose, pose, pressTrigger, stancePose, startReload, tickWeapon, type HandPose, type Pose, type WeaponState,
 } from '../weaponAnim.ts'
@@ -496,9 +497,11 @@ export function createBodycamWeapon(options: WeaponOptions = {}): WeaponHooks & 
       halo.scale.setScalar(size * 4.2)
       const l = 0.06 + random() * 0.05
       for (const f of flames) f.scale.set(size * 0.55, l, 1)
-      ejectFrom(brass[brassIndex])
-      brassIndex = (brassIndex + 1) % brass.length
-      puff()
+      if (ctx && !handOffDischarge(ctx.camera, pistol)) {
+        ejectFrom(brass[brassIndex])
+        brassIndex = (brassIndex + 1) % brass.length
+        puff()
+      }
     }
     const on = flash > 0.01
     for (const o of [star, halo, ...flames]) o.visible = on

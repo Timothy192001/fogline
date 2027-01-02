@@ -1,6 +1,29 @@
 // What a shot leaves behind: the spent case and the smoke. Metres, seconds and
-// radians, Y up. No three import, so node can test it.
+// radians, Y up. No runtime three import, so node can test it.
 import { HALL, generator } from './asylum.ts'
+import type { Object3D } from 'three'
+import type { Pistol } from './weaponModel.ts'
+
+/** The world pass is optional. Offer it the posed gun on the camera that
+ * fired, leaving standalone weapons free to use their local effects. */
+export type ShotSource = Pick<Pistol, 'root' | 'port' | 'muzzle'>
+const receivers = new WeakMap<object, (gun: ShotSource) => void>()
+
+export function receiveDischarge(camera: object, receive: (gun: ShotSource) => void) {
+  receivers.set(camera, receive)
+  return () => { if (receivers.get(camera) === receive) receivers.delete(camera) }
+}
+
+export function handOffDischarge(camera: object, gun: ShotSource): boolean {
+  const receive = receivers.get(camera)
+  if (!receive) return false
+  // A hidden or detached grip leaves this shot to the fallback pistol.
+  for (let node: Object3D | null = gun.root; node !== camera; node = node.parent) {
+    if (!node?.visible) return true
+  }
+  receive(gun)
+  return true
+}
 
 export const BRASS = {
   radius: 0.005,
