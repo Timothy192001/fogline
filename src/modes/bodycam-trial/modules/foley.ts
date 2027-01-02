@@ -378,13 +378,13 @@ export function registerBodycamModule(api: FoleyHost): void {
           const sound = play(name, { volume, rate, echo: vocal ? 0.8 : 0.5, out: m.out })
           if (vocal) m.cry = sound
         }
-        if (m.mind.fallAge !== undefined) {
+        if (m.mind.fall) {
           const hip = m.bones.get('pelvis')?.getWorldPosition(v)
           const chest = m.bones.get('spine_03')?.getWorldPosition(w)
           const hit = bodyLanding(m.mind, dt, at, hip, chest)
           if (hit) {
             const [name, volume, rate] = THROAT.fall
-            playAt(v.set(hit.x, hit.y, hit.z), name, { volume, rate, echo: 0.5 })
+            playAt(v.set(hit.x, hit.y, hit.z), name, { volume: volume * hit.gain, rate, echo: 0.5 })
           }
         }
       }

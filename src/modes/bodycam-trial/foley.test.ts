@@ -70,21 +70,49 @@ for (const dt of [1 / 120, 1 / 30, 0.075]) {
   for (let t = 0; t < 0.7; t += dt) assert.equal(bodyLanding(o, dt, root, hip, chest), undefined)
   chest.y = 2.13
   assert.equal(bodyLanding(o, 0, root, hip, chest), undefined)
-  assert.deepEqual(bodyLanding(o, dt, root, hip, chest), { x: 0.4, y: 2.02, z: -4.9 })
+  const { gain, ...spot } = bodyLanding(o, dt, root, hip, chest)!
+  assert.deepEqual(spot, { x: 0.4, y: 2.02, z: -4.9 })
+  assert.ok(gain > 0 && gain <= 1)
   hip.y = 2.11
   assert.equal(bodyLanding(o, dt, root, hip, chest), undefined)
-  assert.deepEqual(bodyLanding(falling(), dt, root, hip, chest), { x: 0.3, y: 2.02, z: -4.5 })
+  assert.deepEqual(bodyLanding(falling(), dt, root, hip, chest), { x: 0.3, y: 2.02, z: -4.5, gain: 1 })
 }
 const missing = falling()
 assert.equal(bodyLanding(missing, 0.4, root), undefined)
-assert.deepEqual(bodyLanding(missing, 0.03, root), { x: 0, y: 2.02, z: -4 })
+assert.deepEqual(bodyLanding(missing, 0.03, root), { x: 0, y: 2.02, z: -4, gain: 1 })
 const caught = falling(), chest = { x: 0.5, y: 2.5, z: -4.5 }
 assert.equal(bodyLanding(caught, 0.6, root, undefined, chest), undefined)
-assert.deepEqual(bodyLanding(caught, 1, root, undefined, chest), { x: 0.5, y: 2.02, z: -4.5 })
+assert.deepEqual(bodyLanding(caught, 1, root, undefined, chest), { x: 0.5, y: 2.02, z: -4.5, gain: 1 })
 assert.equal(bodyLanding(caught, 1, root, undefined, chest), undefined)
 const reused = falling()
 hearZombie(reused, { ...root, alive: true }, 4, 0.02, seeded(1))
 assert.equal(bodyLanding(reused, 2, root), undefined)
+
+// The 60 Hz ragdoll repeats poses on faster displays. Only the first
+// joint to touch should drive the sound, even if the other drops faster.
+function landingGain(hz: number, speed: number, hipsFirst: boolean, early = 0) {
+  const o = falling()
+  for (let i = 0; i <= hz; i++) {
+    const remaining = Math.max(0, 1 - early - Math.floor(i * 60 / hz) / 60)
+    const hip = { ...root, y: root.y + 0.11 + (hipsFirst ? speed * remaining : 0.3 + 3 * remaining) }
+    const chest = { ...root, y: root.y + 0.12 + (hipsFirst ? 0.3 + 3 * remaining : speed * remaining) }
+    const hit = bodyLanding(o, 1 / hz, root, hip, chest)
+    if (hit) return hit.gain
+  }
+  throw new Error('missed landing')
+}
+for (const hz of [15, 30, 60, 120, 144, 240]) {
+  for (const hipsFirst of [true, false]) {
+    const soft = landingGain(hz, 0.6, hipsFirst)
+    const heavy = landingGain(hz, 2.4, hipsFirst)
+    assert.ok(Math.abs(soft - 0.5) < 0.025)
+    assert.ok(Math.abs(heavy - 0.95) < 0.04)
+    assert.equal(landingGain(hz, 5, hipsFirst), 1)
+  }
+}
+
+// Contact just after a slow frame starts leaves most of it stationary.
+assert.ok(Math.abs(landingGain(15, 2.4, true, 0.05) - landingGain(60, 2.4, true, 0.05)) < 0.025)
 
 const hurt = follow(1, 1, 5).o
 hurt.hit = 'body'

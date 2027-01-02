@@ -59,8 +59,8 @@ export interface Throat {
   wait: number
   /** Set by a shot, used up by the next update. */
   hit: 'head' | 'body' | null
-  /** Seconds since death, only while waiting for the first torso contact. */
-  fallAge?: number
+  /** Track motion only between death and the first torso contact. */
+  fall?: { age: number; hip?: Drop; chest?: Drop }
 }
 
 export const makeThroat = (): Throat =>
@@ -76,13 +76,13 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
   const hit = o.hit
   Object.assign(o, { x: now.x, z: now.z, alive: now.alive, hit: null })
   if (arrived) {
-    o.fallAge = undefined
+    o.fall = undefined
     Object.assign(o, { speed: 0, running: false, ground: 0, wait: 0.6 + 2 * random() })
     return cues
   }
   // A head shot ends it without a sound but the body landing.
   if (died) {
-    o.fallAge = 0
+    o.fall = { age: 0 }
     return hit === 'head' ? ['fall'] : ['die', 'fall']
   }
   if (!now.alive) return cues
@@ -115,20 +115,48 @@ export function hearZombie(o: Throat, now: { x: number; z: number; alive: boolea
 
 interface Point { x: number; y: number; z: number }
 
+interface Drop { height: number; velocity: number; speed?: number }
+
+/** Downward speed in m/s. The ragdoll steps at 60 Hz, so a fast display
+ * sees repeated poses and a slow frame can include the stop at the floor.
+ * Filter twice over 50 ms to keep the approach rather than that last delta. */
+function descent(drop: Drop | undefined, joint: Point | undefined, dt: number): Drop | undefined {
+  if (!joint) return
+  if (!drop) return { height: joint.y, velocity: 0 }
+  const blend = 1 - Math.exp(-dt / 0.05)
+  drop.velocity += ((drop.height - joint.y) / dt - drop.velocity) * blend
+  drop.speed ??= 0
+  drop.speed += (drop.velocity - drop.speed) * blend
+  drop.height = joint.y
+  return drop
+}
+
 /** The root stays where the shot landed. The hips and chest travel with
  * the body. Use their ragdoll radii, allowing 25 mm for the posed spine. */
 export function bodyLanding(o: Throat, dt: number, root: Point, pelvis?: Point, chest?: Point) {
-  if (o.fallAge === undefined || dt <= 0) return
-  o.fallAge += dt
+  const fall = o.fall
+  if (!fall || dt <= 0) return
+  fall.age += dt
   const hipGap = pelvis ? pelvis.y - root.y - 0.11 : Infinity
   const chestGap = chest ? chest.y - root.y - 0.12 : Infinity
-  const contact = hipGap < chestGap ? pelvis : chest
+  const first = hipGap < chestGap ? 'hip' : 'chest'
+  const contact = first === 'hip' ? pelvis : chest
+  // At low frame rates the joint may have been resting for most of the
+  // contact frame. Keep the approach speed from just before it as well.
+  const before = fall[first]?.speed ?? 0
+  fall.hip = descent(fall.hip, pelvis, dt)
+  fall.chest = descent(fall.chest, chest, dt)
   // Keep the old timing for rigs without bones. Bound the wait if the
   // ragdoll cannot start or gets caught before reaching the floor.
-  if (Math.min(hipGap, chestGap) > 0.025 && o.fallAge < (contact ? 1.6 : 0.42)) return
-  o.fallAge = undefined
+  const grounded = Math.min(hipGap, chestGap) <= 0.025
+  if (!grounded && fall.age < (contact ? 1.6 : 0.42)) return
+  // Only the joint that landed drives the thud. A slow slump still makes
+  // some noise, and a hard fall never exceeds the original recording level.
+  const speed = fall[first]?.speed
+  const gain = grounded && speed !== undefined ? Math.min(1, 0.35 + 0.25 * Math.max(0, before, speed)) : 1
+  o.fall = undefined
   const { x, z } = contact ?? root
-  return { x, y: root.y + 0.02, z }
+  return { x, y: root.y + 0.02, z, gain }
 }
 
 export type Vec = readonly [number, number, number]
