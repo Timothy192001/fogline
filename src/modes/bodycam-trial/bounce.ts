@@ -102,19 +102,34 @@ const RAYS = [[0, 0.2, 0, 1], [0.2, 0.5, 0.36, 6], [0.5, 0.9, 0.68, 6]].flatMap(
   })
 })
 
-/** One lamp standing in for the whole lit patch. `way` is a unit vector. */
-export function bounceFrom(from: Vec, way: Vec, figures: readonly Figure[] = []): Glow {
+interface Patch extends Hit { /** Unit vector from the lamp. */ way: Vec; /** Light landing on it. */ flux: number }
+
+/** What the beam lands on, one patch per ray. `way` is a unit vector. */
+export function litPatches(from: Vec, way: Vec, figures: readonly Figure[] = []): Patch[] {
   const flat = Math.hypot(way[0], way[2])
   const right: Vec = flat > 1e-4 ? [-way[2] / flat, 0, way[0] / flat] : [1, 0, 0]
   const up: Vec = [right[1] * way[2] - right[2] * way[1], right[2] * way[0] - right[0] * way[2], right[0] * way[1] - right[1] * way[0]]
-  const position = [0, 0, 0], normal = [0, 0, 0], color = [0, 0, 0]
-  let total = 0
-  for (const { x, y, share } of RAYS) {
+  return RAYS.map(({ x, y, share }) => {
     const ray = way.map((w, i) => w + x * right[i] + y * up[i])
     const size = Math.hypot(...ray)
     const unit = ray.map(c => c / size) as unknown as Vec
     const hit = castHall(from, unit, figures)
-    const flux = share * received(hit.distance) * hit.distance ** 2
+    return { ...hit, way: unit, flux: share * received(hit.distance) * hit.distance ** 2 }
+  })
+}
+
+/** Everybody standing. Bodies on the floor are left out: the beam passes over them. */
+export function standing(zombies: readonly { root: { position: Figure }; alive?: boolean }[], partner?: { position: Figure }): Figure[] {
+  const figures = zombies.filter(z => z.alive).map(z => z.root.position)
+  return partner ? [...figures, partner.position] : figures
+}
+
+/** One lamp standing in for the whole lit patch. `way` is a unit vector. */
+export function bounceFrom(from: Vec, way: Vec, figures: readonly Figure[] = []): Glow {
+  const position = [0, 0, 0], normal = [0, 0, 0], color = [0, 0, 0]
+  let total = 0
+  for (const hit of litPatches(from, way, figures)) {
+    const { flux, way: unit } = hit
     // Weigh places by the light they send on, so dark wood hardly counts.
     const sent = flux * (hit.tint[0] + hit.tint[1] + hit.tint[2]) / 3
     for (let i = 0; i < 3; i++) {

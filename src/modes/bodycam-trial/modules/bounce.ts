@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-import { BOUNCE, bounceFrom, follow, type Figure, type Vec } from '../bounce.ts'
+import { BOUNCE, bounceFrom, follow, standing, type Vec } from '../bounce.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface BounceState {
-  zombies: { root: THREE.Object3D }[]
+  zombies: { root: THREE.Object3D; alive?: boolean }[]
   lights: THREE.Light[]
 }
 
@@ -44,14 +44,7 @@ export function registerBodycamModule(api: BounceHost): void {
         lit = false
         return
       }
-      const figures: Figure[] = []
-      // Bodies on the floor are left out: the beam passes over them.
-      for (const entry of zombies as { root: THREE.Object3D; alive?: boolean }[]) {
-        if (entry.alive) figures.push(entry.root.position)
-      }
-      const partner = scene.getObjectByName('Flashlight partner')
-      if (partner) figures.push(partner.position)
-
+      const figures = standing(zombies, scene.getObjectByName('Flashlight partner'))
       way.subVectors(beam.target.position, beam.position).normalize()
       const glow = bounceFrom(beam.position.toArray() as Vec, way.toArray() as Vec, figures)
       const k = lit ? follow(elapsed) : 1
