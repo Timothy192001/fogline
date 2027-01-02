@@ -71,10 +71,43 @@ export class MuzzlePulse {
   }
 }
 
-/** A short wrist lag on pans. Never let a snap turn leave the beam behind. */
-export function aimBlend(dt: number, alignment: number): number {
-  if (alignment < 0.95) return 1
-  return 1 - Math.exp(-24 * dt)
+interface Direction { x: number; y: number; z: number }
+
+/** Follow a unit world direction. Keep the filter independent of the
+ * near-wall correction applied later to the light and its haze. */
+export class BeamAim {
+  private last = { x: 0, y: 0, z: 0 }
+  private lag = { x: 0, y: 0, z: 0 }
+  private aim = { x: 0, y: 0, z: 0 }
+
+  update(dt: number, target: Direction) {
+    const { last, lag, aim } = this
+    // Forget old motion on a cut or a near reversal in a single frame.
+    // The zero initial direction also starts the beam exactly on target.
+    const dot = last.x * target.x + last.y * target.y + last.z * target.z
+    const keep = Math.min(1, Math.max(0, 2 * dot))
+    // Exact exponential following a target moving linearly over this
+    // frame. Using the end pose for the entire frame loses lag at low fps.
+    const t = 24 * dt
+    const decay = keep * Math.exp(-t)
+    const travel = t > 0 ? keep * -Math.expm1(-t) / t : keep
+    lag.x = decay * lag.x + travel * (last.x - target.x)
+    lag.y = decay * lag.y + travel * (last.y - target.y)
+    lag.z = decay * lag.z + travel * (last.z - target.z)
+    last.x = target.x
+    last.y = target.y
+    last.z = target.z
+
+    // Softly bound the offset to 0.18 on the unit sphere (under 11°).
+    // Only limit the output, so a steady sweep never resets the filter.
+    const scale = 0.18 / Math.hypot(0.18, lag.x, lag.y, lag.z)
+    const x = target.x + scale * lag.x, y = target.y + scale * lag.y, z = target.z + scale * lag.z
+    const length = Math.hypot(x, y, z)
+    aim.x = x / length
+    aim.y = y / length
+    aim.z = z / length
+    return aim
+  }
 }
 
 /** Geometric sampling puts most slices in the first few metres where
