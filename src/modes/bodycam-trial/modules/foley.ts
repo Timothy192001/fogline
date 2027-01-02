@@ -5,7 +5,7 @@ import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
 import { LOOPS, SFX } from '../../../engine/sfx.ts'
 import type { PartnerStep } from '../partnerSteps.ts'
 import {
-  BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, pistolBurst, rayNear, reloadCues, rustle,
+  BREATH_LENGTH, bootStep, drip, footfalls, gasp, hearZombie, makeThroat, makeTurnRustle, pistolBurst, rayNear, reloadCues, rustle,
   type ReloadCue, type Throat, type ThroatCue, type Vec,
   bodyLanding,
 } from '../foley.ts'
@@ -15,7 +15,7 @@ import { BRASS } from '../discharge.ts'
 
 // Structural subset of the trial registry, so this file builds without it.
 interface FoleyState {
-  player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
+  player: { position: THREE.Vector3; yaw: number; down: boolean; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
 }
@@ -60,8 +60,6 @@ const BODY: [from: string, to: string, radius: number, part: 'head' | 'body'][] 
 const MAX_SOUNDS = 28
 const SHOT = 3.2
 const DRAUGHT = 0.07
-/** Turning this far (radians) drags the harness across the microphone. */
-const TWIST = 0.7
 
 type Group = 'effects' | 'ambience'
 interface Out { dry: AudioNode; wet: AudioNode; panner?: PannerNode }
@@ -79,7 +77,8 @@ export function registerBodycamModule(api: FoleyHost): void {
   let ctx: AudioContext | undefined
   let mic: ReturnType<typeof makeMic>
   let awake = false, sounding = 0
-  let stride = 0, yaw = 0, twist = 0
+  const turnRustle = makeTurnRustle(state.player.yaw)
+  let stride = 0
   let reload = 0, dry = false
   let drop = 3
 
@@ -322,7 +321,6 @@ export function registerBodycamModule(api: FoleyHost): void {
       }, { signal })
       window.addEventListener('bodycam:partner-step', partnerStep, { signal })
       stride = state.player.stride
-      yaw = state.player.yaw
     },
     onShot() {
       const firedAt = ctx!.currentTime
@@ -351,14 +349,7 @@ export function registerBodycamModule(api: FoleyHost): void {
       }
       stride = player.stride
 
-      // Quick turns count, a slow pan never adds up to one.
-      const turned = Math.abs(Math.atan2(Math.sin(player.yaw - yaw), Math.cos(player.yaw - yaw)))
-      yaw = player.yaw
-      twist = Math.max(0, twist + turned - 0.9 * dt)
-      if (twist > TWIST) {
-        twist = 0
-        play('rustle', { volume: 0.4, rate: 0.85, echo: 0.04 })
-      }
+      if (turnRustle(player, dt)) play('rustle', { volume: 0.4, rate: 0.85, echo: 0.04 })
 
       const done = weapon.reloadRemaining > 0 ? 1 - weapon.reloadRemaining / weapon.reloadTime : reload > 0 ? 1 : 0
       reloadCues(reload, done, dry).forEach(handle)

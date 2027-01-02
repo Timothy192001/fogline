@@ -12,7 +12,7 @@ import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { softClip } from '../../../engine/mix.ts'
 import {
-  drip, footfalls, hearZombie, makeThroat, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
+  drip, footfalls, hearZombie, makeThroat, makeTurnRustle, reloadCues, rustle, type ReloadCue, type Throat, type ThroatCue,
 } from '../foley.ts'
 import { modulePaths } from '../lifecycle.ts'
 import {
@@ -24,7 +24,7 @@ import {
 // Structural subset of the trial registry, so this file builds without it.
 interface AudioState {
   time: number
-  player: { position: THREE.Vector3; yaw: number; speed: number; stride: number }
+  player: { position: THREE.Vector3; yaw: number; down: boolean; speed: number; stride: number }
   weapon: { ammo: number; reloadTime: number; reloadRemaining: number }
   zombies: { root: THREE.Object3D; alive: boolean }[]
 }
@@ -114,7 +114,8 @@ export function registerBodycamModule(api: AudioHost): void {
   let levelNodes: GainNode[] = []
   let levels: Levels = mixLevels(settings)
   let wanted = false, ambienceStarted = false, voices = 0, total = 0
-  let stride = 0, yaw = 0, twist = 0, reload = 0, dry = false
+  const turnRustle = makeTurnRustle(state.player.yaw)
+  let stride = 0, reload = 0, dry = false
   let distant = 6, settle = 4, drop = 5, lastRadio = -Infinity
   let diagnostics: Window['bodycamTrialAudio']
   let pumping: ReturnType<typeof setTimeout> | undefined
@@ -602,7 +603,6 @@ export function registerBodycamModule(api: AudioHost): void {
       const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation
       if (activation?.hasBeenActive) wake()
       stride = state.player.stride
-      yaw = state.player.yaw
       window.bodycamTrialAudio = diagnostics = {
         mode,
         state: () => ctx?.state ?? 'asleep',
@@ -643,6 +643,7 @@ export function registerBodycamModule(api: AudioHost): void {
       reload = 0
     },
     onUpdate(dt, { player, weapon, zombies: list }) {
+      const rustled = full && turnRustle(player, dt)
       if (!ctx) return
       if (!ambienceStarted) ambience()
       setLevels()
@@ -663,18 +664,12 @@ export function registerBodycamModule(api: AudioHost): void {
       stride = player.stride
 
       if (full) {
-        const turned = Math.abs(Math.atan2(Math.sin(player.yaw - yaw), Math.cos(player.yaw - yaw)))
-        twist = Math.max(0, twist + turned - 0.9 * dt)
-        if (twist > 0.7) {
-          twist = 0
-          play('cloth', { volume: 0.4, rate: 0.85, echo: 0.04 })
-        }
+        if (rustled) play('cloth', { volume: 0.4, rate: 0.85, echo: 0.04 })
         const done = weapon.reloadRemaining > 0 ? 1 - weapon.reloadRemaining / weapon.reloadTime : reload > 0 ? 1 : 0
         reloadCues(reload, done, dry).forEach(handleReload)
         reload = weapon.reloadRemaining > 0 ? done : 0
         zombies(dt, list)
       }
-      yaw = player.yaw
 
       building(dt, list.reduce((n, z) => n + (z.alive ? 1 : 0), 0))
     },
