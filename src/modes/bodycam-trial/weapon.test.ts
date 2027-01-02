@@ -317,6 +317,28 @@ for (const dt of [1 / 144, 1 / 30, 0.075]) {
   near(x, base, 0.003)
 }
 
+// Project a point on the lens axis into the grip's YXZ frame. The barrel
+// should pass close to it through a stride, even with the slide canted.
+for (const [hz, fov, aspect] of [[15, 98, 9 / 16], [60, 95, 16 / 9], [144, 68, 2]]) {
+  const a = new WeaponAnimator(), w = weapon()
+  const dt = 1 / hz, speed = WEAPON.walkSpeed
+  let left = Infinity, right = -Infinity
+  for (let i = 0; i < 2 * hz; i++) {
+    const move = { speed, stride: speed * i * dt, extend: true, fov, aspect, reducedMotion: hz === 15 }
+    const { gun: g } = a.update(dt, input(w, move))
+    if (i < hz) continue
+    const x = -g.x * Math.cos(g.yaw) + (4 + g.z) * Math.sin(g.yaw)
+    const z = -g.x * Math.sin(g.yaw) - (4 + g.z) * Math.cos(g.yaw)
+    const y = -g.y * Math.cos(g.pitch) + z * Math.sin(g.pitch)
+    const miss = Math.hypot(x + GRIP.bore * Math.sin(g.roll), y - GRIP.bore * Math.cos(g.roll))
+    assert.ok(miss < 0.025, `barrel off by ${miss} m at 4 m, ${hz} Hz`)
+    assert.ok(ndcY(g.y, g.z, fov) < -0.25, 'keep the hands low')
+    left = Math.min(left, g.x)
+    right = Math.max(right, g.x)
+  }
+  assert.ok(right - left > (hz === 15 ? 0.003 : 0.009), 'the grip still swings')
+}
+
 // Deterministic randomness.
 {
   const a = rng(5), b = rng(5)
