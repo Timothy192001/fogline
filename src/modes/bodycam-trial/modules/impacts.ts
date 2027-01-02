@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { decayNoise, generator } from '../asylum.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
-  DAMAGE, KINDS, driftPuff, dropChip, impactBudget, kindOf, plough, puffLook, scarSheet, throwChip, throwPuff,
+  DAMAGE, KINDS, SCARS, driftPuff, dropChip, impactBudget, kindOf, plough, puffLook, scarSheet, throwChip, throwPuff,
   type Chip, type Puff, type Vec,
 } from '../impacts.ts'
 import type { BodycamAPI, BodycamState } from '../registry.ts'
@@ -55,6 +55,8 @@ function build(quality: string) {
       .replace('#include <uv_vertex>', /* glsl */ `
         #include <uv_vertex>
         vMapUv.x = vNormalMapUv.x = (uv.x + column) / ${KINDS.length}.0;
+        // Slots are filled in turn, so neighbouring shots never match.
+        vMapUv.y = vNormalMapUv.y = (uv.y + float(gl_InstanceID % ${SCARS})) / ${SCARS}.0;
       `)
     shader.fragmentShader = meterBeam(shader.fragmentShader)
   }
