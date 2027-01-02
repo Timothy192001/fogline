@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { ricochet, type Ricochet, type Skip } from '../ricochet.ts'
 import { decayNoise, generator } from '../asylum.ts'
 import { meterBeam } from '../asylumMaterials.ts'
 import {
@@ -115,6 +116,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
   let moving = false
   /** The set the marks were made on. They go when it does. */
   let marked: THREE.Object3D | undefined
+  let loose: (Skip & { from: THREE.Vector3; frames: number; age: number }) | undefined
 
   function solids() {
     const found: THREE.Mesh[] = []
@@ -152,6 +154,32 @@ export function registerBodycamModule({ scene, camera, settings, state, register
     return nearest
   }
 
+  /** A shallow round skips off what it hit and carries on. */
+  function skipOff({ object, point }: THREE.Intersection, way: THREE.Vector3) {
+    if (/glass/i.test(object.name)) return // it breaks instead
+    // strike() left the surface's normal in z.
+    const skip = ricochet(way.toArray() as Vec, z.toArray() as Vec, kindOf(object.name), random)
+    if (skip) loose = { ...skip, from: point.clone().addScaledVector(z, 0.01), frames: 0, age: 0 }
+  }
+
+  /** Then marks whatever it meets next, if anything does. A frame after the
+   * shot, about when it would arrive, so one frame never traces both. */
+  function skipOn(dt: number) {
+    if (!loose) return
+    loose.age += dt
+    if (loose.frames++ < 1) return
+    const { from, way, keep, age } = loose, on = new THREE.Vector3(...way)
+    loose = undefined
+    ray.set(from, on)
+    ray.near = 0
+    ray.far = Math.min(RANGE, flesh(from, on, state))
+    const hit = ray.intersectObjects(solids(), false).find(h => h.face)
+    if (!hit) return
+    strike(hit, on, state.player.position.y, keep)
+    const detail: Ricochet = { from: from.toArray() as Vec, to: hit.point.toArray() as Vec, mesh: hit.object.name, keep, age }
+    window.dispatchEvent(new CustomEvent('bodycam:ricochet', { detail }))
+  }
+
   /** Largest size whose corners all lie on the face that was hit, so a scar
    * never hangs over the edge of a door frame. Zero on a rail or a pipe. */
   function fit(mesh: THREE.Object3D, at: THREE.Vector3, wide: number, high: number) {
@@ -170,7 +198,8 @@ export function registerBodycamModule({ scene, camera, settings, state, register
     return 0
   }
 
-  function strike(hit: THREE.Intersection, way: THREE.Vector3, floor: number) {
+  /** `force` is the share of its speed the round has left. */
+  function strike(hit: THREE.Intersection, way: THREE.Vector3, floor: number, force = 1) {
     const { budget, scars, puffs: dust, chips: debris } = kit!
     const kind = kindOf(hit.object.name), damage = DAMAGE[kind]
     z.copy(hit.face!.normal).transformDirection(hit.object.matrixWorld)
@@ -184,7 +213,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
     if (x.lengthSq() < 1e-6) x.set(z.y, z.z, z.x).cross(z)
     x.normalize()
     y.crossVectors(z, x)
-    const size = damage.scar * (0.8 + 0.4 * random()), long = kind === 'wood' ? 1 : plough(facing)
+    const size = damage.scar * force * (0.8 + 0.4 * random()), long = kind === 'wood' ? 1 : plough(facing)
     const k = fit(hit.object, at, size * long, size)
     if (k) {
       matrix.makeBasis(x, y, z).scale(scale.set(size * long * k, size * k, 1)).setPosition(v.copy(at).addScaledVector(z, 0.0015))
@@ -198,12 +227,12 @@ export function registerBodycamModule({ scene, camera, settings, state, register
     }
 
     const from = at.toArray() as Vec, out = z.toArray() as Vec, going = way.toArray() as Vec
-    for (let n = Math.ceil(damage.puffs * budget.share); n > 0; n--) {
+    for (let n = Math.ceil(damage.puffs * budget.share * force); n > 0; n--) {
       const i = nextPuff++ % budget.puffs
       puffs[i] = throwPuff(from, out, going, kind, random)
       dust.setColorAt(i, color.setRGB(...damage.dust))
     }
-    for (let n = Math.ceil(damage.chips * budget.share); n > 0; n--) {
+    for (let n = Math.ceil(damage.chips * budget.share * force); n > 0; n--) {
       const i = nextChip++ % budget.chips
       chips[i] = { chip: throwChip(from, out, going, kind, random), floor }
       debris.setColorAt(i, color.setRGB(...damage.chip).multiplyScalar(0.6 + 0.6 * random()))
@@ -215,6 +244,7 @@ export function registerBodycamModule({ scene, camera, settings, state, register
   }
 
   function clear() {
+    loose = undefined
     if (!kit) return
     kit.scars.count = kit.puffs.count = kit.chips.count = 0
     nextScar = nextPuff = nextChip = 0
@@ -241,9 +271,11 @@ export function registerBodycamModule({ scene, camera, settings, state, register
       while (set.parent && set.parent !== scene) set = set.parent
       marked = set
       strike(hit, way, now.player.position.y)
+      skipOff(hit, way)
     },
     onUpdate(dt) {
       if (!kit) return
+      skipOn(dt)
       if (marked && (!marked.visible || marked.parent !== scene)) clear()
       if (!moving) return
       moving = false
