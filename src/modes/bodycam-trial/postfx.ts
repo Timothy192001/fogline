@@ -71,6 +71,20 @@ export function smearPixels(turn: number, travel: number, dt: number, height: nu
   return shutterScale(dt) * (turn + travel) * height / (2 * Math.tan(fov * Math.PI / 360))
 }
 
+/** Estimate motion from the same current-to-previous view transform as
+ * the shader, before projection. Rolling shutter stretches and shears the
+ * axes, so neither camera matrix is necessarily a pure rotation. */
+export function viewSmearPixels(m: ArrayLike<number>, dt: number, height: number, fov: number): number {
+  // For a rotation the combined axis displacement divided by sqrt(2) is
+  // 2 sin(angle / 2), effectively radians at the half-pixel cutoff.
+  const turn = Math.SQRT1_2 * Math.hypot(
+    m[0] - 1, m[1], m[2],
+    m[4], m[5] - 1, m[6],
+    m[8], m[9], m[10] - 1,
+  )
+  return smearPixels(turn, Math.hypot(m[12], m[13], m[14]), dt, height, fov)
+}
+
 /** Enough samples to hide the steps at the longest streak. Auto includes phones. */
 export function smearTaps(quality: string): number {
   return quality === 'low' ? 5 : 9
