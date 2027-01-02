@@ -6,6 +6,21 @@ export const REST_AIM = { x: -0.145 / 5, y: 0.09 / 5, z: -1 } as const
 
 type Vector = { x: number; y: number; z: number }
 
+/** Approximate how much light a rounded patch of clothing or skin returns.
+ * The core gives full bounce while it falls on the patch. Feather the
+ * remaining spill to zero as the cone's outer edge clears it. */
+export function beamCoverage(origin: Vector, axis: Vector, spread: number, center: Vector, radius: number) {
+  const x = center.x - origin.x, y = center.y - origin.y, z = center.z - origin.z
+  const depth = x * axis.x + y * axis.y + z * axis.z
+  if (depth <= 0) return 0
+  const offset = Math.sqrt(Math.max(0, x * x + y * y + z * z - depth * depth))
+  const width = depth * spread // tangent of the half angle times axial distance
+  if (offset >= radius + width) return 0
+  if (offset <= radius) return 1
+  const t = (offset - radius) / width
+  return 1 - t * t * (3 - 2 * t)
+}
+
 /** Reproject the last sample onto the live, unit camera ray. Walking
  * changes the depth between probes, but the target follows the current
  * view. Drop stale samples when a turn moves the ray off the patch. */

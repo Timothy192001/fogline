@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { REST_AIM, closeBeamAim, viewedDepth } from './closeBeam.ts'
+import { REST_AIM, beamCoverage, closeBeamAim, viewedDepth } from './closeBeam.ts'
 
 const mount = { x: 0.145, y: -0.21, z: -0.24 }
 
@@ -11,6 +11,35 @@ function onDoor(distance: number, aim: typeof mount, origin = mount) {
 
 function almost(value: number, expected: number) {
   assert.ok(Math.abs(value - expected) < 1e-10, `${value} vs ${expected}`)
+}
+
+// The chest stays straight ahead on the floor plan even when the wearer
+// points the lamp at the ceiling. Only the real cone lights the shirt.
+const chest = { ...mount, z: mount.z - 0.7 }
+const ahead = { x: 0, y: 0, z: -1 }
+const spread = Math.tan(0.41)
+const radius = 0.165
+assert.equal(beamCoverage(mount, ahead, spread, chest, radius), 1)
+for (const y of [-1, 1]) {
+  assert.equal(beamCoverage(mount, { x: 0, y, z: 0 }, spread, chest, radius), 0)
+}
+assert.equal(beamCoverage(mount, ahead, spread, mount, radius), 0)
+assert.equal(beamCoverage(mount, ahead, spread, { ...mount, z: 1 }, radius), 0)
+
+// Sweep a tilted cone across a moving joint at different depths. The
+// same angular spill covers more of a distant patch, with no hard cut.
+for (const depth of [0.25, 0.7, 1.4]) {
+  const axis = { x: 0, y: 0.6, z: -0.8 }
+  const point = { x: mount.x, y: mount.y + depth * axis.y, z: mount.z + depth * axis.z }
+  let previous = 1
+  for (let i = 0; i <= 100; i++) {
+    point.x = mount.x + radius + depth * spread * i / 100
+    const light = beamCoverage(mount, axis, spread, point, radius)
+    assert.ok(light >= 0 && light <= previous && previous - light < 0.016)
+    if (i === 50) almost(light, 0.5)
+    previous = light
+  }
+  almost(previous, 0)
 }
 
 // Before convergence a centred latch is more than 20 cm from the hotspot.
