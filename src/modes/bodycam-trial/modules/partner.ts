@@ -86,12 +86,19 @@ export function join(api: BodycamAPI, c: Character, soldier?: SquadSoldier) {
           leader.z = state.player.position.z - 1
         }
         leader.update(dt, state.player, state.zombies, state.time, asylum)
+        if (api.field) {
+          const ph = api.field.waves.phase
+          if (ph === 'defending' || ph === 'clear' || ph === 'victory') {
+            const tz = api.field.waves.currentTrenchZ()
+            leader.z = THREE.MathUtils.clamp(leader.z, tz - 0.62, tz + 0.62)
+          }
+        }
         pitch = leader.patrol.pitch
         const { line } = leader.patrol
         if (line) window.dispatchEvent(new CustomEvent('bodycam:radio', { detail: line }))
       }
       const { x, z, speed, heading } = mind
-      c.root.position.set(x, state.player.position.y, z)
+      c.root.position.set(x, api.field ? api.field.groundY(x, z) : state.player.position.y, z)
       c.root.rotation.y = heading
       c.root.updateMatrixWorld(true)
       const stride = strideFor(speed)

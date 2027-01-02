@@ -39,7 +39,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
   }
   const state: BodycamState = { time: 0, player, camera, weapon, zombies: [], lights: [], dark: false }
   const ctx: BodycamContext = {
-    ...host, field: host.daybreak ? new Daybreak() : undefined, renderer, scene, camera, state,
+    ...host, field: host.daybreak ? new Daybreak(settings.quality === 'low' || (settings.quality === 'auto' && matchMedia('(pointer: coarse)').matches)) : undefined, renderer, scene, camera, state,
     reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
     quit() {
       if (disposed) return
@@ -89,7 +89,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
       weapon.reloadRemaining = Math.max(0, weapon.reloadRemaining - dt)
       if (!weapon.reloadRemaining) weapon.ammo = weapon.capacity
     }
-    if (player.down) player.velocity.set(0, 0, 0)
+    if (player.down || ctx.field?.waves.phase === 'vaulting') player.velocity.set(0, 0, 0)
     else controls.move(dt)
     const corridor = !modules.replaces('corridor')
     if (corridor) {
@@ -101,7 +101,7 @@ export async function enterBodycamTrial(host: BodycamCtx): Promise<void> {
     }
     if (ctx.field) {
       const p = player.position, x = p.x, z = p.z
-      ctx.field.constrain(p, 0.54)
+      ctx.field.constrainPlayer(p, 0.54)
       if (x !== p.x) player.velocity.x = 0
       if (z !== p.z) player.velocity.z = 0
       ctx.field.update(p)

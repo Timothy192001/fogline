@@ -28,6 +28,10 @@ export function registerBodycamModule(api: BodycamAPI) {
   const actors: SquadActor[] = []
   const squad = createSquad(count, state.player.position, field)
   const threats: { x: number; z: number; alive: boolean }[] = []
+  const onReset = () => {
+    const fresh = createSquad(count, state.player.position, field)
+    for (let i = 0; i < squad.length && i < fresh.length; i++) Object.assign(squad[i], fresh[i])
+  }
 
   async function spawn(soldier: SquadSoldier) {
     const c = await loadCharacter(import.meta.env.BASE_URL + PARTNER_MODEL, { lod: true })
@@ -52,6 +56,7 @@ export function registerBodycamModule(api: BodycamAPI) {
   api.register({
     order: 15, // after zombies (10) so targets are fresh
     onInit() {
+      window.addEventListener('bodycam:trench-reset', onReset)
       for (const soldier of squad) {
         void spawn(soldier).catch(err => console.warn('Squad partner did not load', err))
       }
@@ -91,7 +96,7 @@ export function registerBodycamModule(api: BodycamAPI) {
       const camPos = api.camera.position
       for (const actor of actors) {
         const { character: c, partner, flash, soldier: m } = actor
-        c.root.position.set(m.x, state.player.position.y, m.z)
+        c.root.position.set(m.x, field.groundY(m.x, m.z), m.z)
         c.root.rotation.y = m.heading
 
         const age = actor.shotAge
@@ -116,6 +121,7 @@ export function registerBodycamModule(api: BodycamAPI) {
     },
     dispose() {
       gone = true
+      window.removeEventListener('bodycam:trench-reset', onReset)
       for (const actor of actors) {
         actor.flash.material.dispose()
         actor.partner.dispose()
