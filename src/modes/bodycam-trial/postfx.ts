@@ -71,6 +71,12 @@ export function smearPixels(turn: number, travel: number, dt: number, height: nu
   return shutterScale(dt) * (turn + travel) * height / (2 * Math.tan(fov * Math.PI / 360))
 }
 
+/** Start fading a shutter sample once the two surfaces drift this many
+ * pixels apart. Keep the angle consistent down to a one-pixel footprint. */
+export function parallaxTolerance(height: number): number {
+  return Math.max(1, height / 560)
+}
+
 /** Enough samples to hide the steps at the longest streak. Auto includes phones. */
 export function smearTaps(quality: string): number {
   return quality === 'low' ? 5 : 9
