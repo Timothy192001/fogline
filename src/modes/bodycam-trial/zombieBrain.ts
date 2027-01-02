@@ -8,6 +8,7 @@ export const ZOMBIE = {
   sprint: 3.7,
   walkTurn: 2.1,
   sprintTurn: 4.6,
+  cornerAccel: 7, // lateral grip on the tiles, m/s²
   space: 0.62,
   hold: 0.72, // stands this far off the player, and leans in from there
   swipe: 0.95, // seconds from one swipe to the next, give or take
@@ -190,7 +191,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   o.weave += dt * (o.mode === 'sprint' ? 5.2 : 1.7)
   o.limp += dt * (3.4 + 2 * o.pace)
   const running = o.mode === 'sprint'
-  let drive = 1, lead = 0
+  let drive = 1, lead = 0, speedLimit = Infinity
   if (o.mode !== 'lurk' && o.mode !== 'stagger') {
     // Pick the short turn before adding the weave. Otherwise a small sway
     // can reverse a half-turn when the player is directly behind us.
@@ -200,7 +201,17 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
     const error = wrap(Math.atan2(goal.x - o.x, goal.z - o.z) - o.heading)
     const stray = clamp((distance - 1) / 3, 0, 1) * (running ? 0.3 : 0.55) * (Math.sin(o.weave) + 0.5 * Math.sin(2.3 * o.weave))
     const turn = error + stray * clamp(1.6 * Math.cos(error), 0, 1)
-    const most = (running ? ZOMBIE.sprintTurn : ZOMBIE.walkTurn) * dt
+    let turnRate: number = running ? ZOMBIE.sprintTurn : ZOMBIE.walkTurn
+    if (running && !field) {
+      // A planted foot can pivot fast. At speed, sideways acceleration is
+      // speed × turn rate, so the same push only buys a wider arc.
+      if (o.speed > 0) turnRate = Math.min(turnRate, ZOMBIE.cornerAccel / o.speed)
+      // Brake for the circle tangent to our heading that reaches the player.
+      // Ignore the gait weave here so every limp doesn't pump the brakes.
+      const bend = 2 * Math.abs(Math.sin(error))
+      if (bend > 0) speedLimit = Math.sqrt(ZOMBIE.cornerAccel * distance / bend)
+    }
+    const most = turnRate * dt
     const step = clamp(turn, -most, most)
     o.heading = wrap(o.heading + step)
     // Keep the feet turning under the body until they can push toward
@@ -213,7 +224,7 @@ export function advance(o: Zombie, v: Viewer, others: readonly Zombie[], dt: num
   const pace = running ? ZOMBIE.sprint * o.pace
     : o.mode === 'shamble' ? ZOMBIE.walk * o.pace * (1 + 0.55 * Math.sin(o.limp))
     : o.mode === 'claw' && distance > ZOMBIE.hold + 0.03 ? ZOMBIE.walk : 0 // presses in as it swipes
-  const want = pace * drive
+  const want = Math.min(pace * drive, speedLimit)
   o.speed += (want - o.speed) * (1 - Math.exp(-(want > o.speed ? 5 : 9) * dt))
   const slow = Math.exp(-7 * dt)
   o.x += (Math.sin(o.heading) * o.speed + o.kx) * dt
