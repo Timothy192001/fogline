@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { listenForVestImpact, vestImpact } from '../vestImpact.ts'
 import { listenForRise, riseSound } from '../riseFoley.ts'
 import type { MixVolumes } from '../../../engine/mix.ts'
 import { STRIKES, strikeSound, surfaceStrike } from '../surfaceFoley.ts'
@@ -134,7 +135,7 @@ export function registerBodycamModule(api: FoleyHost): void {
   }
 
   /** `echo` is how much goes down the hall. Sounds on the body have no place. */
-  function play(name: string, o: { volume?: number; rate?: number; echo?: number; delay?: number; out?: Out } = {}): Playing | undefined {
+  function play(name: string, o: { volume?: number; rate?: number; echo?: number; delay?: number; pan?: number; out?: Out } = {}): Playing | undefined {
     const list = bank.get(name)
     if (!ctx || !awake || !list || sounding >= MAX_SOUNDS) return
     const { volume = 1, rate = 1, echo = 0.25, delay = 0, out = mic.effects } = o
@@ -142,7 +143,9 @@ export function registerBodycamModule(api: FoleyHost): void {
     const gain = new GainNode(ctx, { gain: volume * vary(0.08) })
     const send = new GainNode(ctx, { gain: echo })
     source.connect(gain)
-    gain.connect(out.dry)
+    const pan = o.pan === undefined ? undefined : new StereoPannerNode(ctx, { pan: o.pan })
+    gain.connect(pan ?? out.dry)
+    pan?.connect(out.dry)
     gain.connect(send).connect(out.wet)
     const start = ctx.currentTime + delay
     let attack: GainNode | undefined
@@ -155,6 +158,7 @@ export function registerBodycamModule(api: FoleyHost): void {
     source.onended = () => {
       sounding--
       gain.disconnect()
+      pan?.disconnect()
       send.disconnect()
       attack?.disconnect()
     }
@@ -306,11 +310,8 @@ export function registerBodycamModule(api: FoleyHost): void {
       for (const [name, count] of Object.entries(RECORDINGS)) {
         load(name, count).catch(error => { if (!signal.aborted) console.warn('Bodycam Trial sound failed', name, error) })
       }
-      // A forearm across the vest that the microphone is clipped to.
-      window.addEventListener('bodycam:struck', () => {
-        play('bodyfall', { volume: 0.75, rate: 1.4, echo: 0.1 })
-        play('rustle', { volume: 0.9, rate: 0.8, echo: 0.03 })
-      }, { signal })
+      define('vestImpact', 4, vestImpact)
+      listenForVestImpact(signal, state.player.position, camera, play)
       for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) {
         window.addEventListener(type, wake, { signal, capture: true, passive: true })
       }
