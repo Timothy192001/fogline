@@ -641,9 +641,11 @@ export class WeaponAnimator {
     f.drop = this.dropT
     f.oldMagLoaded = R0 ? R0.loaded : wpn.ammo > 0
 
-    // Stance weights.
-    const sprint = input.speed > WEAPON.sprintSpeed && !f.reloading
-    const extend = (input.extend || this.extendTimer > 0) && !f.reloading && !sprint ? 1 : 0
+    // Keep following the player's stance under the reload pose. As the hands
+    // turn back out they go straight to the current hold, even after a change
+    // of pace during the magazine exchange.
+    const sprint = input.speed > WEAPON.sprintSpeed
+    const extend = (input.extend || this.extendTimer > 0) && !sprint ? 1 : 0
     const w = this.w
     w.extend = approach(w.extend, extend, extend > w.extend ? WEAPON.raise : WEAPON.relax, dt)
     w.lowered = approach(w.lowered, sprint ? 1 : 0, sprint ? WEAPON.lowerIn : WEAPON.lowerOut, dt)
@@ -659,11 +661,14 @@ export class WeaponAnimator {
       addPose(gun, rf.gun)
     }
 
-    // Sway: steadier when punched out, looser at a low ready.
+    // Blend sway on the same curve as the grip. At full tilt the reload
+    // keeps its own breathing and half-strength walking motion.
     const motion = input.reducedMotion ? 0.35 : 1
+    const tilt = rf?.stance ?? 0
     const steadiness = 1 - 0.45 * w.extend + 0.4 * w.lowered
-    addPose(gun, breathSway(this.time, b), motion * steadiness)
-    addPose(gun, walkSway(input.stride, w.move, b), motion * (1 - 0.35 * w.extend) * (rf ? 0.5 : 1))
+    const sway = 1 - 0.35 * w.extend
+    addPose(gun, breathSway(this.time, b), motion * (steadiness + (1 - steadiness) * tilt))
+    addPose(gun, walkSway(input.stride, w.move, b), motion * (sway + (0.5 - sway) * tilt))
     addPose(gun, this.look.step(dt, input.yaw, input.pitch, c), motion)
     const k = this.recoil.step(dt, b)
     addPose(gun, k, 1)
