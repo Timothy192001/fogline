@@ -3,6 +3,7 @@ import { soleLift, soleSamples } from '../zombieSoles.ts'
 import * as THREE from 'three'
 import { StumbleRig } from '../stumbleRig.ts'
 import { Body } from '../../../engine/body.ts'
+import { ZombieBlend } from '../zombieBlend.ts'
 import { Charge } from '../chargeRig.ts'
 import { loadCharacter, setDetail, type Character } from '../../../engine/character.ts'
 import { poseHands, reach, turnHand } from '../../../engine/hands.ts'
@@ -67,6 +68,7 @@ class Actor {
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
   private readonly charge: Charge
+  private readonly blend?: ZombieBlend
   private flinch = 0
   private readonly recoil = new THREE.Vector3()
   private spun = 0
@@ -83,6 +85,7 @@ class Actor {
   constructor(readonly character: Character, readonly mind: Zombie, private readonly state: ZombieState,
     private readonly lens: THREE.Vector3, private readonly field?: Daybreak, private readonly phone = false) {
     this.body = new Body(character)
+    if (!field) this.blend = new ZombieBlend()
     this.crook = 0.26 * mind.random() - 0.13
     this.ragdoll = new Ragdoll(character, () => this.floorY())
     this.charge = new Charge(mind.pace)
@@ -160,14 +163,19 @@ class Actor {
     this.spun = THREE.MathUtils.clamp(((at.x - x) * dz - (at.z - z) * dx) * 9, -1, 1)
   }
 
+  private play(dt: number, name: string, fade: number, speed: number) {
+    if (this.blend) this.blend.play(this.body, name, fade, speed, dt)
+    else this.body.play(name, fade, speed)
+  }
+
   private animate(dt: number) {
     const { body, mind } = this
-    if (mind.mode === 'sprint') body.play('Sprint_Loop', 0.16, 0.35 + mind.speed * 0.19)
+    if (mind.mode === 'sprint') this.play(dt, 'Sprint_Loop', 0.16, 0.35 + mind.speed * 0.19)
     // It rears up out of its hunch. Every zombie clip stoops below a chest camera's
     // sight at this range. The arms are grapple()'s.
-    else if (mind.mode === 'claw') body.play('Idle_Loop', 0.22, 1.6)
-    else if (mind.mode === 'shamble') body.play('Zombie_Walk_Fwd_Loop', 0.22, Math.max(0.25, mind.speed * 1.05))
-    else body.play('Zombie_Idle_Loop', mind.mode === 'stagger' ? 0.08 : 0.25, mind.mode === 'lurk' ? 0.5 : 1.3)
+    else if (mind.mode === 'claw') this.play(dt, 'Idle_Loop', 0.22, 1.6)
+    else if (mind.mode === 'shamble') this.play(dt, 'Zombie_Walk_Fwd_Loop', 0.22, Math.max(0.25, mind.speed * 1.05))
+    else this.play(dt, 'Zombie_Idle_Loop', mind.mode === 'stagger' ? 0.08 : 0.25, mind.mode === 'lurk' ? 0.5 : 1.3)
     body.update(dt)
 
     // Body.update refreshed the skeleton and the inverse bind transform.
