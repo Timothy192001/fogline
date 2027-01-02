@@ -64,9 +64,11 @@ export function recognitionBox(view: View, head: Point, chest: Point, feet: Poin
 }
 
 /** Prefer the near, central threat. A small lead for the current subject
- * stops two shamblers crossing in the doorway from trading the lock. */
-export function priority(depth: number, offset: number, locked: boolean): number {
-  return offset + 0.34 * Math.log(depth) - (locked ? 0.22 : 0)
+ * stops two shamblers crossing in the doorway from trading the lock.
+ * A fresh hit can move the box to the flinching subject. Use the larger
+ * of the two leads so a hit never doubles down on an existing lock. */
+export function priority(depth: number, offset: number, locked: boolean, flinch = 0): number {
+  return offset + 0.34 * Math.log(depth) - Math.max(locked ? 0.22 : 0, 0.44 * flinch)
 }
 
 /** New subjects acquire in one frame. Damp small pose noise more strongly

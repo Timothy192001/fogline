@@ -65,6 +65,23 @@ assert.equal(figure(warped, 6), null)
 assert.ok(priority(3, 0.2, true) < priority(3, 0.1, false), 'hold through small aim changes')
 assert.ok(priority(3, 0.8, true) > priority(3, 0, false), 'turn toward a different threat')
 assert.ok(priority(2, 0, false) < priority(6, 0, true), 'near threat takes precedence')
+// The shot lands on the second walker. Acquire on impact, then keep it
+// through the recoil without letting the two bonuses stack.
+{
+  const first = priority(3, 0.12, true)
+  assert.ok(priority(3.6, 0.06, false) > first)
+  assert.ok(priority(3.6, 0.06, false, 1) < first)
+  near(priority(3.6, 0.06, true, 1), priority(3.6, 0.06, false, 1))
+  for (const flinch of [1, 0.75, 0.5, 0.25, 0]) {
+    assert.ok(priority(3.6, 0.15, true, flinch) < priority(3, 0.12, false))
+  }
+  near(priority(3.6, 0.06, false, 0), priority(3.6, 0.06, false))
+  assert.ok(priority(3.6, 0.06, false, 0.25) > first)
+  // An immediate threat or a deliberate pan still takes precedence.
+  assert.ok(priority(0.9, 0, false) < priority(4, 0, true, 1))
+  assert.ok(priority(3, 0, false) < priority(3, 0.6, true, 1))
+}
+
 const box = { left: 60, top: 50, width: 45, height: 100 }
 const moved = { left: 63, top: 47, width: 48, height: 104 }
 assert.deepEqual(trackBox(null, box, 0), box)

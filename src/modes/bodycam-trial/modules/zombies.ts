@@ -62,7 +62,7 @@ const v = new THREE.Vector3(), w = new THREE.Vector3(), axis = new THREE.Vector3
 const side = new THREE.Vector3(), pole = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0)
 
 class Actor {
-  readonly entry: { root: THREE.Object3D; alive: boolean }
+  readonly entry: { root: THREE.Object3D; alive: boolean; flinch: number }
   private readonly body: Body
   private readonly soles: { mesh: THREE.SkinnedMesh; samples: number[] }[]
   private readonly ragdoll: Ragdoll
@@ -102,7 +102,7 @@ class Actor {
       }
       material.customProgramCacheKey = () => key + '|bodycam-metered'
     })
-    this.entry = { root: character.root, alive: false }
+    this.entry = { root: character.root, alive: false, flinch: 0 }
   }
 
   private floorY(): number {
@@ -147,6 +147,7 @@ class Actor {
     const flat = Math.hypot(way.x, way.z) || 1
     const dx = way.x / flat, dz = way.z / flat
     if (strike(this.mind, part, dx, dz)) {
+      this.entry.flinch = 0
       this.entry.alive = false
       // Drop from the running pose with its momentum. A head shot folds, a body shot throws.
       const force = part === 'head' ? 1.1 : 1.9
@@ -205,6 +206,8 @@ class Actor {
 
     this.grapple(dt)
 
+    // Publish the reaction drawn this frame before advancing its clock.
+    this.entry.flinch = this.flinch
     if (this.flinch > 0) {
       const jolt = this.flinch ** 2
       body.twist('spine_01', this.recoil, 0.3 * jolt)

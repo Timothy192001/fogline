@@ -36,7 +36,8 @@ export interface BodycamState {
     reloadTime: number
     reloadRemaining: number
   }
-  zombies: { root: THREE.Object3D; alive: boolean }[]
+  /** Remaining hit reaction, from 1 to 0, when the actor provides it. */
+  zombies: { root: THREE.Object3D; alive: boolean; readonly flinch?: number }[]
   lights: THREE.Light[]
   /** The recording has cut out. Nothing drawn from the picture should show. */
   dark: boolean
